@@ -13,11 +13,11 @@ namespace WolfArena.UI
     /// "+", ADD COINS anywhere): CoinsPage.Open(host, focus) with `host` the lobby's UI layer and `focus` "win" for the
     /// DIAMONDS side; the phone's back while it is open: CoinsPage.Back(). The page: the two wallets big and side by
     /// side (CoinsWallet_coins: DEPOSIT with ADD COINS; CoinsWallet_diamonds: WINNING with WITHDRAW) and their total
-    /// (CoinsTotal) with TRANSACTIONS (CoinsTx), ADD COINS: a card per pack (CoinsBuy_&lt;id&gt;: CoinsBuy's UPI order),
-    /// what the payments' check said (CoinsCheckNote), and the server's state (CoinsOffline, CoinsClosed); an old
-    /// version gets UPDATE NEEDED instead. Every order made here and not finished is asked about when it opens
-    /// (ServerApi.CheckOrders). The account section (player ID, recovery code, RESTORE COINS), TRANSACTIONS and
-    /// WITHDRAW come with the lane's next step (TxOpener, WithdrawOpener, AccountFill).
+    /// (CoinsTotal) with TRANSACTIONS (CoinsTx: CoinsTx's page), ADD COINS: a card per pack (CoinsBuy_&lt;id&gt;:
+    /// CoinsBuy's UPI order), what the payments' check said (CoinsCheckNote), the server's state (CoinsOffline,
+    /// CoinsClosed) and ACCOUNT (CoinsAccount: the player ID, the recovery code, RESTORE COINS); WITHDRAW opens
+    /// CoinsWithdraw's page. An old version gets UPDATE NEEDED instead. Every order made here and not finished is
+    /// asked about when it opens (ServerApi.CheckOrders).
     /// </summary>
     public static class CoinsPage
     {
@@ -32,12 +32,6 @@ namespace WolfArena.UI
 
         /// <summary>PAID CUSTOM on the DIAMONDS hint: the lobby's CUSTOM ROOM page on its PAID tab (lobby.friends).</summary>
         public static Action OpenPaidCustom;
-
-        /// <summary>TRANSACTIONS (open_tx), WITHDRAW (open_withdraw) and the account section (_account): the lane's
-        /// next step sets them.</summary>
-        public static Action<CoinsFrame> TxOpener, WithdrawOpener;
-
-        public static Action<CoinsFrame, UiBox> AccountFill;
 
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
@@ -71,7 +65,7 @@ namespace WolfArena.UI
             api.CoinsChanged += follow.LaterN;
             api.ConfigChanged += follow.Later;
             api.PaidChanged += follow.Later;                        // (RESTORE COINS greyed while in a paid room)
-            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            Until(frame, root, () =>
             {
                 api.AccountChanged -= follow.Later;
                 api.CoinsChanged -= follow.LaterN;
@@ -87,7 +81,7 @@ namespace WolfArena.UI
                 api.CheckOrders(paidN =>
                 {
                     CheckNote = CoinsTexts.CheckedNote(paidN);
-                    follow.Later();                                  // (account_changed: the page says it)
+                    Api?.TellAccountChanged();                       // (the page says it)
                 });
             }
             else
@@ -128,7 +122,7 @@ namespace WolfArena.UI
                 if (asked || Gone)
                     return;
                 asked = true;
-                col.schedule.Execute(Fill);
+                Defer(col, Fill);
             }
 
             public void LaterN(long _) => Later();
@@ -142,7 +136,7 @@ namespace WolfArena.UI
                 col.Clear();
                 Wallets(frame, col);
                 Packs(frame, col);
-                AccountFill?.Invoke(frame, col);
+                CoinsAccount.Fill(frame, col);
                 if (at > 0f)
                     col.schedule.Execute(() => scroll.ScrollVertical = at);
             }
@@ -191,9 +185,47 @@ namespace WolfArena.UI
                 col.AddChild(ClosedStrip(shut, "CoinsClosed"));
         }
 
+        /// <summary>A page's or popup's follower goes with it (Godot: a node of the page, connected to the autoload
+        /// Server): `stop` runs once, when the frame closes or replaces it, or when it leaves the screen.</summary>
+        internal static void Until(CoinsFrame frame, VisualElement page, Action stop)
+        {
+            bool done = false;
+            Action once = null;
+            EventCallback<DetachFromPanelEvent> detached = null;
+            once = () =>
+            {
+                if (done)
+                    return;
+                done = true;
+                frame.ModalClosed -= once;
+                page.UnregisterCallback(detached);
+                stop();
+            };
+            detached = _ => once();
+            frame.ModalClosed += once;
+            page.RegisterCallback(detached);
+        }
+
+        /// <summary>call_deferred: `call` at the next frame (the element's scheduler); at once when the element is on no
+        /// panel (a page built off screen, as the tests build them: nothing would run it there).</summary>
+        internal static void Defer(VisualElement el, Action call)
+        {
+            if (el.panel == null)
+                call();
+            else
+                el.schedule.Execute(call);
+        }
+
+        /// <summary>A button's drawing again (its canvas: DrawnButton's, a chip's), as queue_redraw.</summary>
+        internal static void Redraw(VisualElement b)
+        {
+            b.MarkDirtyRepaint();
+            b.Query<Canvas2D>().ForEach(c => c.QueueRedraw());
+        }
+
         /// <summary>A button that draws itself (`draw` with its size and whether it is held), drawn again when it is
         /// pressed or let go: its StyleBoxes empty.</summary>
-        static UiButton DrawnButton(string name, Vector2 minSize, Action<ICanvas2D, Vector2, UiButton> draw)
+        internal static UiButton DrawnButton(string name, Vector2 minSize, Action<ICanvas2D, Vector2, UiButton> draw)
         {
             var b = new UiButton { name = name };
             b.focusable = false;
@@ -216,7 +248,7 @@ namespace WolfArena.UI
             return b;
         }
 
-        static readonly string[] BR = { "br" };
+        internal static readonly string[] BR = { "br" };
 
         /// <summary>CoinsTx: TRANSACTIONS, a receipt drawn beside its words.</summary>
         static UiButton TxButton(CoinsFrame frame)
@@ -242,7 +274,7 @@ namespace WolfArena.UI
             tx.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
-                TxOpener?.Invoke(frame);
+                CoinsTx.Open(frame);
             };
             return tx;
         }
@@ -325,7 +357,7 @@ namespace WolfArena.UI
                 if (Api.ClosedWhy(what) != "")
                     ClosedNotice(frame, what, () => Open(frame.Host, PageFocus));
                 else if (gem)
-                    WithdrawOpener?.Invoke(frame);
+                    CoinsWithdraw.Open(frame);
                 else
                     ScrollTo(col, "CoinsAddHead");
             };
@@ -354,7 +386,7 @@ namespace WolfArena.UI
 
         /// <summary>_win_hint: under the cards when the page was opened on the DIAMONDS side (CoinsWinHint): our gem,
         /// WIN DIAMONDS IN PAID CUSTOM ROOMS, and PAID CUSTOM (CoinsPaidGo).</summary>
-        static UiPanel WinHint()
+        internal static UiPanel WinHint()
         {
             var p = new UiPanel { name = "CoinsWinHint" };
             p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.04f, 0.12f, 0.22f, 0.92f), 8, 1, UiColor.WithAlpha(CoinsDraw.GEM_BLUE, 0.6f), 14f, BR));

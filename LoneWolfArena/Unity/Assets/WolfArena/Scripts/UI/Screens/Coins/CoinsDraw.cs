@@ -2,14 +2,16 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
     /// <summary>
     /// scripts/lobby_coins.gd's drawings (on main): our coin (draw_coin: the DEPOSIT wallet's COINS), our gem
     /// (draw_gem: the WINNING wallet's DIAMONDS, assets/ui/icons/gem*.png), the coin's shine and the gem's glint, a
-    /// pack's pile of coins (draw_pile), the round marks (draw_mark: closed, update, notice) and the small controls
-    /// that draw them (coin_icon, gem_icon, mark_icon).
+    /// pack's pile of coins (draw_pile), the round marks (draw_mark: closed, update, notice), the small controls
+    /// that draw them (coin_icon, gem_icon, mark_icon), an amount beside its wallet's icon (coin_line, gem_line),
+    /// the status pills (status_pill) and ui.gd's empty_state.
     /// </summary>
     public static class CoinsDraw
     {
@@ -20,6 +22,8 @@ namespace WolfArena.UI
         public static readonly Color GEM_EDGE = new Color(0.06f, 0.33f, 0.62f);
         public static readonly Color GEM_PLATE = new Color(0.03f, 0.08f, 0.16f, 0.94f);
         public static readonly Color COIN_PLATE = new Color(0.1f, 0.075f, 0.03f, 0.92f);
+        /// <summary>GREEN: what came in (a TRANSACTIONS row's +80, the PAID pills).</summary>
+        public static readonly Color GREEN = new Color(0.38f, 0.86f, 0.44f);
         /// <summary>A big icon catches a shine this often (s) ..</summary>
         public const float SHINE_S = 4.5f;
         /// <summary>.. for this long.</summary>
@@ -197,6 +201,97 @@ namespace WolfArena.UI
 
         /// <summary>gem_icon: our gem, `px` square.</summary>
         public static VisualElement GemIcon(float px = 26f) => Drawn(px, (ci, s) => DrawGem(ci, s * 0.5f, px * 0.42f));
+
+        /// <summary>coin_line: a row of our coin and `text` (an amount: ENTRY FEE 20 COINS, 100 COINS).</summary>
+        public static UiBox CoinLine(string text, int size = 20, Color? col = null, string nodeName = "") =>
+            WalletLine(text, size, col ?? UiKit.TEXT, nodeName, false);
+
+        /// <summary>gem_line: a row of our gem and `text` (an amount of diamonds: PRIZE POOL UP TO 80 DIAMONDS).</summary>
+        public static UiBox GemLine(string text, int size = 20, Color? col = null, string nodeName = "") =>
+            WalletLine(text, size, col ?? UiKit.TEXT, nodeName, true);
+
+        /// <summary>wallet_line: the icon (`size` + 6 px) and the words ("Text", heavy, centred on the icon).</summary>
+        public static UiBox WalletLine(string text, int size, Color col, string nodeName, bool gem)
+        {
+            var h = new UiBox(false);
+            h.Separation = 8;
+            UiLayout.SetMouseFilter(h, UiLayout.MOUSE_FILTER_IGNORE);
+            if (nodeName != "")
+                h.name = nodeName;
+            h.AddChild(gem ? GemIcon(size + 6f) : CoinIcon(size + 6f));
+            Label l = UiKit.Label(text, size, col, "heavy");
+            l.name = "Text";
+            l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            h.AddChild(l);
+            return h;
+        }
+
+        /// <summary>status_pill's colour: a payment's PAID green, PENDING yellow, FAILED / EXPIRED red; a withdrawal's
+        /// REQUESTED yellow, PAID green, REJECTED red.</summary>
+        public static Color PillColor(string text)
+        {
+            switch (CoinsTexts.PillTone(text))
+            {
+                case "green":
+                    return GREEN;
+                case "accent":
+                    return UiKit.ACCENT;
+            }
+            return UiKit.BAD;
+        }
+
+        /// <summary>status_pill (TxStatus, meta "text"): `text` in a rounded pill of its colour, 136 x 36 at least.</summary>
+        public static VisualElement StatusPill(string text)
+        {
+            var c = new VisualElement { name = "TxStatus" };
+            UiLayout.SetCustomMinimumSize(c, new Vector2(136f, 36f));
+            UiLayout.SetSizeFlagsVertical(c, UiLayout.SIZE_SHRINK_CENTER);
+            UiLayout.SetMouseFilter(c, UiLayout.MOUSE_FILTER_IGNORE);
+            UiLayout.SetMeta(c, "text", text);
+            Color col = PillColor(text);
+            var box = UiKit.FullRect(new UiPanelBox { Panel = UiKit.Box(UiColor.WithAlpha(col, 0.18f), 18, 2, col, 0f) });
+            box.pickingMode = PickingMode.Ignore;
+            c.Add(box);
+            var canvas = new Canvas2D();
+            Color ink = UiColor.Lightened(col, 0.2f);
+            canvas.Draw += ci => HudDraw.Text(ci, text, ci.Size * 0.5f, 16, ink, 1, 0, "heavy");
+            c.Add(canvas);
+            return c;
+        }
+
+        static readonly Color EMPTY_STRIPE = new Color(1f, 1f, 1f, 0.16f);
+        static readonly Color EMPTY_BG = new Color(1f, 1f, 1f, 0.05f);
+        static readonly Color EMPTY_EDGE = new Color(1f, 1f, 1f, 0.22f);
+
+        /// <summary>ui.gd empty_state (EmptyState): a small hazard-striped plate and `text` (EmptyText) under it, centred:
+        /// what a list says when it has nothing to show.</summary>
+        public static UiBox EmptyState(string text)
+        {
+            var v = new UiBox(true) { name = "EmptyState", Alignment = UiBox.AlignmentMode.Center };
+            v.Separation = 10;
+            var mark = new VisualElement();
+            UiLayout.SetCustomMinimumSize(mark, new Vector2(0f, 54f));
+            UiLayout.SetMouseFilter(mark, UiLayout.MOUSE_FILTER_IGNORE);
+            var pc = new PolyCanvas();
+            mark.generateVisualContent += mgc =>
+            {
+                Vector2 s = mark.layout.size;
+                if (!(s.x > 0f) || !(s.y > 0f))
+                    return;
+                pc.Clear();
+                var r = new Rect(s.x * 0.5f - 34f, 4f, 68f, 46f);
+                UiKit.DrawHazard(pc, r, 6f, EMPTY_STRIPE, EMPTY_BG);
+                pc.DrawRect(r, EMPTY_EDGE, false, 1.5f);
+                pc.Paint(mgc);
+            };
+            v.AddChild(mark);
+            Label l = UiKit.Label(text, 20, UiKit.TEXT_DIM, "bold");
+            l.name = "EmptyText";
+            l.style.unityTextAlign = TextAnchor.UpperCenter;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            v.AddChild(l);
+            return v;
+        }
 
         /// <summary>PrizeBanner.glint_on: `canvas` drawn again every frame while its shine runs (`phase` into a
         /// `cycle` of seconds, the shine SHINE_LEN long), and once more after it.</summary>

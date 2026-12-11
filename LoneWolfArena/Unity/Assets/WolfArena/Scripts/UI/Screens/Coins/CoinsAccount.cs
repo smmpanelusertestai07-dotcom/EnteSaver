@@ -1,0 +1,268 @@
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Net.Protocol;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// The COINS page's ACCOUNT and RESTORE COINS: scripts/lobby_coins.gd _plate, _account, restore_popup,
+    /// RestoreFollow, stay, show_restored (on main). ACCOUNT: the player ID (CoinsPlayerId), the recovery code while it
+    /// is kept on this phone (CoinsRecovery: CoinsRecoveryCode, I SAVED IT: CoinsSaved), RESTORE COINS (CoinsRestore):
+    /// greyed while this account is in a paid room (the server would refuse it, 409 "busy" {mine: true}), why under it
+    /// (CoinsRestoreWait). RESTORE COINS's popup takes the old phone's recovery code (RestoreCode, RestoreGo,
+    /// RestoreNote, ConfirmCancel), then /v1/recover: COINS RESTORED, or why not. ShowRestored is also the bare lobby's
+    /// (Godot's LobbyCoins.process: a restore whose popup was gone before its answer came).
+    /// </summary>
+    public static class CoinsAccount
+    {
+        static readonly Color RECOVERY_PLATE = new Color(0.12f, 0.09f, 0.02f, 0.92f);
+        static readonly Color CODE_BG = new Color(0f, 0f, 0f, 0.5f);
+
+        static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
+
+        /// <summary>_plate: a row's plate on the COINS page.</summary>
+        internal static UiPanel Plate()
+        {
+            var p = new UiPanel();
+            StyleBoxFlat st = UiKit.Chamfer(UiKit.ROW, 8, 0, Color.clear, 16f, CoinsPage.BR);
+            st.ContentMarginTop = 10f;
+            st.ContentMarginBottom = 10f;
+            p.AddThemeStyleboxOverride("panel", st);
+            return p;
+        }
+
+        /// <summary>_account: ACCOUNT under the packs (the COINS page's column `col`).</summary>
+        public static void Fill(CoinsFrame frame, UiBox col)
+        {
+            ServerApi api = Api;
+            if (api == null)
+                return;
+            col.AddChild(UiKit.Section(CoinsTexts.ACCOUNT_HEAD));
+            ICloudLink cloud = api.Cloud;
+            string id = cloud != null ? cloud.MyId ?? "" : "";
+            UiPanel idrow = Plate();
+            col.AddChild(idrow);
+            var h = new UiBox(false);
+            h.Separation = 14;
+            idrow.AddChild(h);
+            Label k = UiKit.Label("PLAYER ID", 18, UiKit.TEXT_DIM, "bold");
+            k.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsHorizontal(k, UiLayout.SIZE_EXPAND_FILL);
+            h.AddChild(k);
+            Label v = UiKit.Label(id != "" ? Cloud.FriendCode(id) : CoinsTexts.NO_ID, 24, UiKit.TEXT, "number");
+            v.name = "CoinsPlayerId";
+            h.AddChild(v);
+            string code = api.KeptRecovery(id);
+            if (code != "")
+            {
+                var box = new UiPanel { name = "CoinsRecovery" };
+                box.AddThemeStyleboxOverride("panel", UiKit.Chamfer(RECOVERY_PLATE, 8, 2, UiKit.ACCENT, 14f, CoinsPage.BR));
+                col.AddChild(box);
+                var bv = new UiBox(true);
+                bv.Separation = 6;
+                box.AddChild(bv);
+                var top = new UiBox(false);
+                top.Separation = 14;
+                bv.AddChild(top);
+                var cv = new UiBox(true);
+                cv.Separation = 0;
+                UiLayout.SetSizeFlagsHorizontal(cv, UiLayout.SIZE_EXPAND_FILL);
+                top.AddChild(cv);
+                cv.AddChild(UiKit.Label("RECOVERY CODE", 15, UiKit.ACCENT, "heavy"));
+                Label cl = UiKit.Label(code, 30, UiKit.TEXT, "number");
+                cl.name = "CoinsRecoveryCode";
+                cv.AddChild(cl);
+                UiButton saved = UiKit.Button(CoinsTexts.SAVED_OK, 18, "primary", new Vector2(170f, UiKit.TOUCH_MIN));
+                saved.name = "CoinsSaved";
+                UiLayout.SetSizeFlagsVertical(saved, UiLayout.SIZE_SHRINK_CENTER);
+                saved.Pressed += () => frame.Confirm(CoinsTexts.SAVED_TITLE, CoinsTexts.SAVED_TEXT, CoinsTexts.SAVED_OK, () =>
+                {
+                    Api?.SavedRecovery();
+                    CoinsPage.Open(frame.Host);
+                }, () => CoinsPage.Open(frame.Host));
+                top.AddChild(saved);
+                Label why = UiKit.Label(CoinsTexts.RECOVERY_WHY, 14, UiKit.TEXT, "semi");
+                why.style.whiteSpace = WhiteSpace.Normal;
+                bv.AddChild(why);
+            }
+            var rrow = new UiBox(false);
+            rrow.Separation = 14;
+            col.AddChild(rrow);
+            Label rl = UiKit.Label(CoinsTexts.RESTORE_LINE, 15, UiKit.TEXT_DIM, "semi");
+            rl.style.whiteSpace = WhiteSpace.Normal;
+            rl.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsHorizontal(rl, UiLayout.SIZE_EXPAND_FILL);
+            rrow.AddChild(rl);
+            UiButton restore = UiKit.Button(CoinsTexts.RESTORE_TITLE, 18, "light", new Vector2(220f, UiKit.TOUCH_MIN));
+            restore.name = "CoinsRestore";
+            restore.Disabled = api.InPaidRoom();
+            restore.Pressed += () => RestorePopup(frame);
+            rrow.AddChild(restore);
+            if (restore.Disabled)
+            {
+                Label wait = UiKit.Label(CoinsTexts.RestoreWaitText(api), 15, UiKit.ACCENT, "bold");
+                wait.name = "CoinsRestoreWait";
+                wait.style.whiteSpace = WhiteSpace.Normal;
+                col.AddChild(wait);
+            }
+        }
+
+        /// <summary>restore_popup: RESTORE COINS, the old phone's recovery code (ABCD-EFGH-JKLM), then /v1/recover: its
+        /// coins and diamonds move onto this account (the old one closes; a code works once). It stays until the
+        /// answer (RESTORING...: the server moves the coins whatever the phone does meanwhile), then COINS RESTORED
+        /// (ShowRestored) or why not (CoinsTexts.RestoreError). Back: the COINS page.</summary>
+        public static void RestorePopup(CoinsFrame frame)
+        {
+            ServerApi api = Api;
+            if (api == null)
+                return;
+            UiBox v = frame.OpenModal(CoinsTexts.RESTORE_TITLE, 680f, true);
+            VisualElement modal = frame.Modal;
+            frame.OnBack = () => CoinsPage.Open(frame.Host);
+            Label t = UiKit.Label(CoinsTexts.RESTORE_TEXT, 18, UiKit.TEXT, "semi");
+            t.style.whiteSpace = WhiteSpace.Normal;
+            UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
+            v.AddChild(t);
+            var le = new UiLineEdit { name = "RestoreCode" };
+            le.PlaceholderText = CoinsTexts.CODE_HINT;
+            le.MaxLength = CoinsTexts.CODE_MAX;
+            UiLayout.SetCustomMinimumSize(le, new Vector2(0f, UiKit.TOUCH_MIN));
+            le.AddThemeFontOverride("number");
+            le.AddThemeFontSizeOverride(24);
+            le.AddThemeStyleboxOverride("normal", UiKit.Box(CODE_BG, 0, 0, Color.clear, 12f));
+            StyleBoxFlat fs = UiKit.Box(CODE_BG, 0, 0, Color.clear, 12f);
+            fs.BorderWidthBottom = 2;
+            fs.BorderColor = UiKit.ACCENT;
+            le.AddThemeStyleboxOverride("focus", fs);
+            le.AddThemeStyleboxOverride("read_only", UiKit.Box(CODE_BG, 0, 0, Color.clear, 12f));   // (RESTORING...: the same box, the code greyed)
+            v.AddChild(le);
+            Label note = UiKit.Label("", 17, UiKit.ACCENT, "bold");
+            note.name = "RestoreNote";
+            note.style.whiteSpace = WhiteSpace.Normal;
+            v.AddChild(note);
+            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
+            row.Separation = 12;
+            v.AddChild(row);
+            UiButton cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(190f, UiKit.TOUCH_MIN));
+            cancel.name = "ConfirmCancel";
+            cancel.Pressed += frame.Back;
+            row.AddChild(cancel);
+            UiButton go = UiKit.Button("RESTORE", 22, "primary", new Vector2(210f, UiKit.TOUCH_MIN));
+            go.name = "RestoreGo";
+            row.AddChild(go);
+            var follow = new RestoreFollow(frame, modal, le, note, new[] { go, cancel }, modal.Q<UiButton>("Close"));
+            api.RestoredReady += follow.OnRestored;
+            CoinsPage.Until(frame, modal, () =>
+            {
+                api.RestoredReady -= follow.OnRestored;
+                follow.Gone = true;
+            });
+            go.Pressed += follow.Send;
+            le.TextSubmitted += _ => follow.Send();
+        }
+
+        /// <summary>RestoreFollow: RESTORE COINS's /v1/recover. While the call is out (RESTORING...) the popup stays as it
+        /// is: RESTORE, CANCEL and the X greyed, the code not editable, back does nothing (Stay): the server moves the
+        /// coins whatever the phone does meanwhile, so the player is never left on a page whose coins change with no
+        /// word. The answer: COINS RESTORED in the popup's place (ShowRestored: ServerApi keeps it for the bare lobby when
+        /// the popup is gone by then), else why not and the popup usable again. A restore whose answer never came but
+        /// that the ledger shows later (RestoredReady) says COINS RESTORED here too while the popup is open.</summary>
+        sealed class RestoreFollow
+        {
+            readonly CoinsFrame frame;
+            readonly VisualElement modal;
+            readonly UiLineEdit field;
+            readonly Label note;
+            readonly UiButton[] locks;
+            readonly UiButton closeX;
+            bool sent;
+            public bool Gone;
+
+            public RestoreFollow(CoinsFrame frame, VisualElement modal, UiLineEdit field, Label note, UiButton[] locks, UiButton closeX)
+            {
+                this.frame = frame;
+                this.modal = modal;
+                this.field = field;
+                this.note = note;
+                this.locks = locks;
+                this.closeX = closeX;
+            }
+
+            public void Send()
+            {
+                if (sent)
+                    return;                                   // (ENTER again while RESTORING...)
+                string code = ServerApi.CleanCode(field.Text);
+                if (code == "")
+                {
+                    note.text = CoinsTexts.CODE_SHORT;
+                    return;
+                }
+                Lock(true);
+                note.text = CoinsTexts.RESTORING;
+                Api?.Recover(code, Answered);
+            }
+
+            void Answered(ServerReply r)
+            {
+                Lock(false);
+                ServerApi api = Api;
+                if (!IsOpen() || api == null)
+                    return;
+                if (!api.Restored.IsEmpty())
+                    ShowRestored(frame);                      // (this restore's, or one before it whose answer never came)
+                else if (!r.Ok)
+                    note.text = CoinsTexts.RestoreError(api, r.Err, r.Data);
+            }
+
+            public void OnRestored()
+            {
+                if (IsOpen() && !sent)
+                    ShowRestored(frame);
+            }
+
+            bool IsOpen() => !Gone && frame.Modal == modal;
+
+            void Lock(bool on)
+            {
+                sent = on;
+                foreach (UiButton b in locks)
+                    b.Disabled = on;
+                if (closeX != null)
+                {
+                    closeX.Disabled = on;
+                    closeX.style.opacity = on ? 0.35f : 1f;      // (it draws its own X: no greyed look of its own)
+                }
+                field.Editable = !on;
+                if (frame.Modal == modal)
+                    frame.OnBack = on ? (Action)Stay : () => CoinsPage.Open(frame.Host);
+            }
+        }
+
+        /// <summary>stay: a popup's back that does nothing (RESTORE COINS while its call is out).</summary>
+        static void Stay()
+        {
+        }
+
+        /// <summary>show_restored: COINS RESTORED (ServerApi.TakeRestored: said once): the coins and diamonds on this
+        /// phone now and, when this phone's welcome bonus went back with them, a line that says so. Nothing when there
+        /// is nothing to say.</summary>
+        public static void ShowRestored(CoinsFrame frame)
+        {
+            ServerApi api = Api;
+            if (api == null)
+                return;
+            GDict r = api.TakeRestored();
+            if (r.IsEmpty())
+                return;
+            frame.Notice(CoinsTexts.RESTORED_TITLE, CoinsTexts.RestoredText(GV.Int(r.Get("coins", 0L)), GV.Int(r.Get("bonus_back", 0L))));
+        }
+
+        /// <summary>The bare lobby's COINS RESTORED (LobbyCoins.process): in the coins' frame of `host` (the lobby's UI
+        /// layer).</summary>
+        public static void ShowRestored(VisualElement host) => ShowRestored(CoinsFrame.For(host));
+    }
+}
