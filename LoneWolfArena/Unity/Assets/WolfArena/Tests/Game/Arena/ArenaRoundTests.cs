@@ -219,6 +219,9 @@ namespace WolfArena.Game.Tests
         public void TheClockRunningOutEndsTheRound()
         {
             var a = Fighting();
+            // (the zone's damage never takes the fighters down before the time-out: the fake's HP decide the round)
+            a.Player.EndlessHp = true;
+            a.Bot.EndlessHp = true;
             combat.PlayerHp = 120f;
             combat.BotHp = 80f;
             TickFor(a, a.RoundTime() + 0.2);

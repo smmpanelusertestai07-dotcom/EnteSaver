@@ -285,7 +285,9 @@ namespace WolfArena.Game.Tests
             for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
                 Assert.That(b.ZoneAt(i).GetComponent<Collider>().enabled, Is.False, "die(): the zones off");
 
-            // a dead fighter takes nothing: the shot goes through where its head was
+            // a dead fighter takes nothing: the shot goes through where its head was (the death decided the round, whose
+            // round_over holds every shot: ADeathInACountedMatchEndsTheRoundWithTheFightersOwnNumbers; let this one fire)
+            p.RoundOver = false;
             Assert.That(ShootAt(b.HeadPosition()), Is.True);
             Assert.That(hits.Count, Is.EqualTo(3));
             Assert.That(b.TakeDamage(50.0, "body", p, p.transform.position), Is.Zero);
@@ -300,6 +302,53 @@ namespace WolfArena.Game.Tests
             Assert.That(b.Stats.Taken, Is.EqualTo(200.0));
             for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
                 Assert.That(b.ZoneAt(i).GetComponent<Collider>().enabled, Is.True, "reset_for_round: the zones on");
+        }
+
+        [Test]
+        public void ADeathInACountedMatchEndsTheRoundWithTheFightersOwnNumbers()
+        {
+            // the round's flow meets the fighters (arena.gd _spawn_fighters: f.died.connect(_on_fighter_died)): a death
+            // decides the round, _freeze_all's round_over holds every shot until the next round, and the scoreboard and
+            // ELIMINATED BY read the fighters' own numbers (FighterMatchCombat)
+            Assert.That(arena.Combat, Is.InstanceOf<FighterMatchCombat>(), "Arena.Create: the round's end reads the fighters");
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            p.HoldFire = false;
+            for (int i = 0; i < 3; i++)
+                ShootAt(b.HeadPosition());
+            Assert.That(b.Alive, Is.False);
+            Assert.That(arena.ScorePlayer, Is.EqualTo(1), "the killer's round");
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Break));
+            Assert.That(p.RoundOver && b.RoundOver && p.Frozen && b.Frozen, Is.True, "_freeze_all");
+            Assert.That(ShootAt(b.HeadPosition()), Is.False, "no shot once the round is decided");
+            IReadOnlyList<GDict> rows = arena.ScoreboardRows();
+            Assert.That(rows[0]["kills"], Is.EqualTo(1L));
+            Assert.That(rows[0]["damage"], Is.EqualTo(200L));
+            Assert.That(rows[0]["headshots"], Is.EqualTo(3L));
+            Assert.That(rows[0]["accuracy"], Is.EqualTo(100L), "3 hits of 3 shots");
+            Assert.That(rows[0]["hp"], Is.EqualTo(200L));
+            Assert.That(rows[0]["weapon"], Is.EqualTo(Weapons.DEFS[Weapons.DEFAULT_PICK].Name), "gun()'s name");
+            Assert.That(rows[1]["alive"], Is.EqualTo(false));
+            Assert.That(rows[1]["hp"], Is.EqualTo(0L), "down: 0");
+
+            // the break, then the next round: both on their feet, round_over cleared
+            for (int i = 0; i < 2000 && arena.Phase == ArenaPhase.Break; i++)
+                arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep));
+            Assert.That(arena.RoundIndex, Is.EqualTo(2));
+            Assert.That(b.Alive, Is.True);
+            Assert.That(p.RoundOver || b.RoundOver, Is.False, "_next_round");
+
+            // the bot's kill: the round is the bot's, ELIMINATED BY names its weapon in hand and what it took this round
+            p.TakeDamage(1000.0, "body", b, b.transform.position);
+            Assert.That(p.Alive, Is.False);
+            Assert.That(arena.ScoreBot, Is.EqualTo(1));
+            Assert.That(arena.Deaths, Is.EqualTo(1));
+            Assert.That(arena.EliminatedBy["cause"], Is.EqualTo("gun"));
+            Assert.That(arena.EliminatedBy["name"], Is.EqualTo(b.DisplayName));
+            Assert.That(arena.EliminatedBy["gun"], Is.EqualTo(Weapons.DEFS[Weapons.DEFAULT_PICK].Name));
+            Assert.That(arena.EliminatedBy["gun_id"], Is.EqualTo(Weapons.DEFAULT_PICK));
+            Assert.That(arena.EliminatedBy["damage"], Is.EqualTo(200L), "round_taken[bot]");
         }
 
         [Test]

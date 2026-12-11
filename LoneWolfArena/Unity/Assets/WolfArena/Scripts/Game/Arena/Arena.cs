@@ -310,6 +310,7 @@ namespace WolfArena.Game
                 arena.RoundsToWin = game.RoundsToWin(arena.Online);
             arena.Rules = RoomRules.Active(arena.Online, game?.RoomRules);
             arena.ZoneWall = ZoneWall.Build(go.transform);              // _build_zone()
+            arena.Combat = new FighterMatchCombat();                    // (what the round's end reads of the fighters)
             arena.SpawnFighters(camera);
             if (hud != null)
             {
@@ -384,7 +385,8 @@ namespace WolfArena.Game
         // against the dummy it is the dummy, with endless HP (the player's too: unity/combat); `fighters` holds the
         // two. Both get the gun this player last picked (setup_fighter(bundle, pick): the setting last_pick, a gun of
         // DEFS, else DEFAULT_PICK); the outfits come with the character models (the bot's draw from bot_bundles is
-        // made here, so the arena's draws stay Godot's) and the bot's level (bot.gd configure) with STEP 3.
+        // made here, so the arena's draws stay Godot's) and the bot's level (bot.gd configure) with STEP 3. Each
+        // fighter's death goes to the round's flow (f.died.connect(_on_fighter_died): OnFighterDied).
         void SpawnFighters(Camera camera)
         {
             string pick = LastPick();
@@ -409,7 +411,14 @@ namespace WolfArena.Game
                 Player.EndlessHp = true;
             }
             Fighters = Array.AsReadOnly(new IFighterView[] { Player, Bot });
+            Player.Died += FighterDied;
+            Bot.Died += FighterDied;
         }
+
+        // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null
+        // killer is nobody's kill: the zone, a fall)
+        void FighterDied(FighterBase victim, FighterBase killer, bool headshot) =>
+            OnFighterDied((IFighterView)victim, killer as IFighterView, headshot);
 
         /// <summary>
         /// String(Game.profile.name), the player's name: the data lane's GameState's profile once AppRoot registers it
