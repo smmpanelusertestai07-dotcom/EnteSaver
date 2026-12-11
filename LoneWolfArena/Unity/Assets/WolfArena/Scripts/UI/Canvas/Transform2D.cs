@@ -1,4 +1,7 @@
 // Godot's Transform2D for ICanvas2D (hud lane): two basis columns and an origin, floats like Godot's real_t.
+// Ported from the Godot Engine 4.7.2 (Transform2D, in this file: core/math/transform_2d.cpp, transform_2d.h), MIT:
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel
+// Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 using UnityEngine;
 

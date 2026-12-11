@@ -30,7 +30,7 @@ namespace WolfArena.UI.Hud
         };
         static readonly string[] BottomIds = { "medkit", "grenade", "crouch", "prone", "wall" };
 
-        static Texture2D lens;
+        static GradientTexture2D lens;
         readonly Vector2[] quad = new Vector2[4];
         readonly Color[] quadCols = new Color[4];
         readonly Vector2[] ring33 = new Vector2[33];
@@ -135,45 +135,14 @@ namespace WolfArena.UI.Hud
             HudDraw.Disk(ci, c, 2.2, hot ? new Color(1f, 0.15f, 0.1f) : new Color(0.05f, 0.05f, 0.05f));
         }
 
-        /// hud.gd _make_lens_texture: a GradientTexture2D, 256 px, radial from the centre to the edge's middle, black
-        /// at alphas 0, 0.04, 0.42, 0.85 at offsets 0, 0.72, 0.93, 1 (made once).
+        /// hud.gd _make_lens_texture: a GradientTexture2D (the ui kit's port of Godot's), 256 px, radial from the centre
+        /// to the edge's middle, black at alphas 0, 0.04, 0.42, 0.85 at offsets 0, 0.72, 0.93, 1 (made once).
         public static Texture2D LensTexture()
         {
-            if (lens != null)
-                return lens;
-            const int n = 256;
-            var px = new Color32[n * n];
-            for (int y = 0; y < n; y++)
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    double dx = (double)x / (n - 1) - 0.5, dy = (double)y / (n - 1) - 0.5;
-                    double ofs = GMath.Clampf(Math.Sqrt(dx * dx + dy * dy) / 0.5, 0.0, 1.0);
-                    px[y * n + x] = new Color32(0, 0, 0, LensByte(ofs));
-                }
-            }
-            lens = new Texture2D(n, n, TextureFormat.RGBA32, false)
-            {
-                name = "HudLens", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
-                hideFlags = HideFlags.DontSave,
-            };
-            lens.SetPixels32(px);
-            lens.Apply(false, false);
-            return lens;
-        }
-
-        /// The lens texture's alpha byte at `ofs`, rounded as Godot 4.7 stores GradientTexture2D's pixels (checked
-        /// against its own: a row of 86 pixels).
-        public static byte LensByte(double ofs) => (byte)Math.Round(GMath.Clampf(LensAlpha(ofs) * 255.0, 0.0, 255.0), MidpointRounding.AwayFromZero);
-
-        /// The lens gradient's alpha at `ofs` (linear between its four points).
-        public static double LensAlpha(double ofs)
-        {
-            if (ofs <= 0.72)
-                return GMath.Lerp(0.0, 0.04, ofs / 0.72);
-            if (ofs <= 0.93)
-                return GMath.Lerp(0.04, 0.42, (ofs - 0.72) / 0.21);
-            return GMath.Lerp(0.42, 0.85, GMath.Clampf((ofs - 0.93) / 0.07, 0.0, 1.0));
+            lens ??= new GradientTexture2D(new[] { 0f, 0.72f, 0.93f, 1f },
+                new[] { new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0.04f), new Color(0f, 0f, 0f, 0.42f), new Color(0f, 0f, 0f, 0.85f) },
+                256, 256, new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), true);
+            return lens.Texture;
         }
 
         void DrawDamageDirs(ICanvas2D ci, Vector2 c, double u)

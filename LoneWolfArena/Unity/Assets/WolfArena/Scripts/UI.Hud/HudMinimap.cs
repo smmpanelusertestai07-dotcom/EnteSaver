@@ -9,6 +9,9 @@
 // overflow); until the render exists (first frames) a dark floor plan from the arena's obstacles stands in, and in the
 // HUD editor a stand-in plan turned the way the setting says. The HUD places it from its layout. DUO / SQUAD's
 // teammates (ally_marks) come with the team layer.
+// Ported from the Godot Engine 4.7.2 (AdjustBcs: Image's adjust_bcs and its RGBA8 store, core/io/image.cpp), MIT:
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky,
+// Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 using System.Collections.Generic;
 using UnityEngine;

@@ -108,8 +108,8 @@ scripts/hud.gd 041233d 65f9cbc
   PointerTouchSource.cs). HUD.Draw.cs: _draw's controls half (_glyph, _draw_controls, zoom_label, _draw_button,
   fire_scale, _draw_cycle_arrows, _draw_joystick, _draw_weapon_panel, ammo_bar, _panel_bar, _fist_tile,
   _slot_cell, _draw_picking_slots, _can_repick, _infinity) and _draw's order. Step 2: HUD.Info.cs (_spread_px,
-  _draw_item_aim, _draw_crosshair, _draw_hit_marker, _draw_red_dot, _draw_scope with _make_lens_texture made as
-  Godot 4.7.2 makes it, _draw_heal, _draw_vignette, _draw_zone_splats, _edge_glow, _draw_damage_dirs,
+  _draw_item_aim, _draw_crosshair, _draw_hit_marker, _draw_red_dot, _draw_scope with _make_lens_texture (the ui
+  kit's GradientTexture2D), _draw_heal, _draw_vignette, _draw_zone_splats, _edge_glow, _draw_damage_dirs,
   _draw_damage_numbers, _draw_kill_x, _bottom_limits, hp_subject, _hp_full, hp_label, hp_geometry, _draw_hp_block
   with the bar's lag, _armor_icon, _draw_kill_feed, _draw_feed_line, _draw_score_bar, _draw_zone_strip,
   _draw_zone_banner, _draw_noise_cue, the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating, _draw_eliminated_by,
