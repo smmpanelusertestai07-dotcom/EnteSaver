@@ -35,6 +35,8 @@ PIECES (server/match/)
     codec.js       protocol v1: encode / decode of every message below.
     world.js       the map's boxes as data: sweeps, rays, line of sight, a grid to find boxes fast.
     motion.js      the movement step (fighter.gd's movement over Godot's move_and_slide).
+    bodies.js      fighters' bodies as solids around that step: room for a stance, the lying
+                   body's pads and turn, never inside another fighter or the map (BODIES).
     combat.js      weapons, shots, hit shapes, lag compensation, damage, armour, items.
     rules.js       rounds, picks, the zone, the team referee (knock, revive), the end of a match.
     room.js        MatchRoom: connections, the tick loop, input queues, snapshots, interest,
@@ -335,12 +337,16 @@ PREDICTION AND RECONCILIATION (the phone)
   sends, the same step as the room's (MOVEMENT). On each snapshot it takes YOUR STATE, puts its
   fighter there and steps again every input it sent after ack_seq. A small difference is smoothed
   out on screen over 100 ms; a large one (over 2 m, or "moved by the room") is a cut.
-- YOUR STATE carries all of the room's movement state, so an honest phone is never corrected:
+- YOUR STATE carries all of the room's movement state, so an honest phone is never corrected, but
+  where its fighter touches another (BODIES: the room keeps bodies apart, and the phone sees the
+  others about 100 ms in the past, so it cannot know the push; a small correction, smoothed):
   test/predict.test.mjs has phones step the room's own code from each YOUR STATE through their own
   inputs (walking, sprinting, jumps, crouch, prone, ADS, the sidearm, shooting, crates, ramps, the
-  barriers) and land exactly where the next snapshot puts them, every time. Its timers (stance
-  lock, cooldown, reload) come in whole ms: the phone keeps its own exact timers while they agree
-  with YOUR STATE's to the ms, and takes YOUR STATE's when they do not.
+  barriers) and land exactly where the next snapshot puts them, every time (it was written while
+  fighters passed through each other: its phones that bump into a teammate in PREP are now
+  corrected by the push, and its two tests fail there until it leaves those snapshots out). Its
+  timers (stance lock, cooldown, reload) come in whole ms: the phone keeps its own exact timers
+  while they agree with YOUR STATE's to the ms, and takes YOUR STATE's when they do not.
 - Everything that is not movement (ammo, HP, items, shots that hit) is the room's word: the phone
   may show its own guess at once (the muzzle flash, the tracer, the recoil, the ammo count going
   down) but takes the room's numbers from each snapshot; hit markers and damage come only from HIT.
@@ -348,7 +354,8 @@ PREDICTION AND RECONCILIATION (the phone)
 MOVEMENT (the same step on the room and in FighterMotion)
 - Per player per tick, dt = 1/60 s, in this order (fighter.gd and player.gd at the pin):
   1. the input: hand (switch_weapon), stance (set_stance: a taller stance needs head room, a ray up
-     from the capsule's top - 0.1 m, 0.15 m past the new height, against the map), ADS, SPRINT
+     from the capsule's top - 0.1 m, 0.15 m past the new height, against the map; on the room the
+     new body also needs room among the map, the walls and the fighters: BODIES), ADS, SPRINT
      (set_sprint), JUMP (want_jump), RELOAD, HEAL, WALL, THROW.
   2. stance_lock -= dt; bleeding while knocked; firing (FIRE, COMBAT); the weapon's timers; the heal.
   3. the movement lines of fighter.gd's _physics_process: wish = the stick (limit_length 1) turned
@@ -357,6 +364,8 @@ MOVEMENT (the same step on the room and in FighterMotion)
      toward it by move_toward at 38 m/s^2 on the floor, 9 in the air; on the floor a jump sets
      vy = JUMP_V x rule_jump (or stands up from a crouch / prone); in the air vy -= GRAVITY x dt;
      then move_and_slide; a landing after a drop of more than FALL_SAFE m hurts (drop - 4) x 12.
+     On the room, before it a lying body turns toward the aim as far as it fits, and after it the
+     body is kept out of the other fighters and the map (BODIES).
 - move_speed(): RUN 4.6, SPRINT 5.5 (sprinting and stick y > 0.3), a stick under 0.45 walks at
   WALK 1.85 x deflection / 0.45, CROUCH 1.6, PRONE 0.7, KNOCKED 0.8; x the weapon in hand's
   move_mult, x 0.7 ADS, x the gun's fire_move on a shot's tick and the 11 ticks after it
@@ -369,9 +378,8 @@ MOVEMENT (the same step on the room and in FighterMotion)
   4 passes at 0.4 of the depth, then swept, then its contacts taken with the margin). The body is
   a vertical capsule, feet at the position: standing radius 0.36 height 1.8, crouching 0.36 / 1.25,
   prone 0.32 / 0.7. It collides with the map's boxes (some turned about any axis) and with shield
-  walls. Fighters do not block each other on the room (Godot's bodies do): a phone sees the others
-  about 100 ms in the past and could not predict a block, so its own movement would be corrected
-  every time two players touch.
+  walls. The fighters' bodies are solid to each other too, but around this step, not in it
+  (BODIES): the step stays the engine's own, which the movement vectors below replay.
 - The proof that both agree: the arena lane's Goldens/Arena/motion_vectors.json (made by the
   real Godot game: walk, run, sprint, crouch, prone, jumps, turns, a wall slide, an inside corner,
   a wall's end, a blocked stand-up, steps of 10 .. 25 cm, ledges) and the room's own
@@ -386,6 +394,44 @@ MOVEMENT (the same step on the room and in FighterMotion)
   room that part at an edge meet again at the next correction.
 - The room steps the capsule against the map as DATA (src/core/gen/map_cargo.js: every box collider
   map_builder.gd makes, centre, size and rotation; the spawn barriers apart).
+
+BODIES (fighters solid to each other, never inside the map: src/core/bodies.js as fighter.gd)
+- The owner's rule (10 Dec 2026): players never pass through each other, and no stance change,
+  jump or slide leaves a body inside a wall, a prop or another body. In an online match the room
+  decides; the phone's own fighter does the same, so a touch is a light push and no jerk.
+- A body: its movement capsule (MOVEMENT); lying prone also three pads (balls of 0.28 m) at
+  fighter.gd's PRONE_PADS in the lying body's frame (the head and the arms with the gun, the hips,
+  the legs: the lying body reaches 0.72 m ahead of its feet and 1.24 m behind). The pads clear a
+  flat floor by 2 cm, so on the flat the lying body moves as its capsule alone; a wall or a
+  fighter stops them. They lie along the body yaw: lying down it lies along the aim, and then turns
+  toward the aim at 3.5 rad/s, only as far as its pads fit (never into a wall or a fighter).
+- Room for a stance (set_stance): where the new body would overlap the map, a wall or a fighter
+  by more than 2 mm it is moved sideways to where it fits, at most 9 cm (all of a tick's stance
+  changes together), never through a wall, and stops there; lying down it may lie turned off the
+  aim by 45, 90, 135 or 180 degrees, the nearest first; with no room the change is refused and
+  nothing moves. A knock lies the body down where it is all the same (moved if it can be).
+- After each fighter's move: what the move made of an overlap with another fighter (the depth past
+  the one it had where it started) is taken back at once, against the other's side flat (a body
+  is a wall: nobody climbs one; it slides along, never through), on top of it or under it along
+  the way out; where a third body or the map blocks that, back along its own move as far as that
+  frees it. What overlap was there before (the other came into it) eases out at half its depth a
+  tick, at most 4 cm, to the side. The velocity into the other goes. Then the body is put out of
+  anything of the map or a wall it is in by more than 2 mm (a rounding of the step, a knock with
+  no room to lie in), and the velocity into it goes. Every push is swept against the map.
+- None of it moves a body faster than a sprint: a nudge and the tick's move from a stop stay
+  within one tick of one.
+- test/collide.test.mjs (a stage of its own: a wall, a corner, a doorway, stairs, a crate, a
+  shelf): every stance change, jumps and crawling next to each; fighters walking, crouching and
+  crawling into each other head on and off centre, four into one spot, sprinting with jumps;
+  standing on a head, lying down beside a fighter; a knock at a wall; a quick wall before a
+  fighter: after every tick no overlap of 1 cm, nobody through or over anybody.
+  tests/collide_check.gd checks the same in the game, with the other phone's fighter.
+- A quick wall never lands inside a fighter: before one that stands in the way, none (and none
+  spent) when one is right there.
+- The hit zones stay where COMBAT puts them, at the aim's yaw, lying too: the solid pads follow
+  the body yaw, which lags the aim while the lying body turns (the snapshot has no body yaw).
+- FighterMotion (Unity) must do the same around its step, the others' bodies where the phone draws
+  them, and smooth the room's pushes it could not know.
 
 COMBAT (all on the room)
 - Weapons, numbers and rules are weapons.gd's, weapon_state.gd's, fighter.gd's, player.gd's,
