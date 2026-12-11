@@ -265,7 +265,8 @@ GET  /v1/t/<tid>                     -> {t: CARD + {state, started, ended, pot, 
                                           me: {st, team, prize} | null}
      state: "open" | "started" | "done" | "refunded". st (an entry): "paid" | "left" | "in" | "won"
      | "lost" | "refunded". outcome: {win_team: 0|1|-1, prize_each, winners: [id], why} once
-     decided (why: votes | draw | split | novotes | noreport | nowinner | timeout | cancel).
+     decided (why: votes | draw | split | novotes | noreport | nowinner | timeout | cancel |
+     nostart).
      No such challenge: 404 "none" (also for every call below). A read settles it when due.
 POST /v1/t/<tid>/join {}  [paid]     -> {coins, win_coins}  (pays the fee, DEPOSIT first; open only;
                                                            409 "full" when paid == total; 409 "busy";
@@ -304,9 +305,8 @@ POST /v1/t/<tid>/result {win_team, cheat?}
      - A player's first report counts; later ones change nothing. Not a roster player: 403
        "player"; not started yet: 409 "state". Once decided: settled = true + outcome.
      - While a roster player has not entered the match (no beat since START, no report), a report
-       waits: settled = false up to NOSTART (5 min) after START; then the missing player counts
-       against the other team and the votes decide, or the match is void (DECIDING A CHALLENGE;
-       MONEY_AUTO R9).
+       waits: settled = false up to NOSTART (5 min) after START; then the votes of those who
+       entered decide, the missing player having no vote (DECIDING A CHALLENGE; MONEY_AUTO R9).
 POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  (moves the coins,
                                                            both wallets (and old paid_coins), of
                                                            the account that code belongs to onto
@@ -641,10 +641,10 @@ COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
   admin "Added by admin: <note>" / "Removed by admin: <note>" ("Adjusted by admin" without a note) |
   admin_bonus "Bonus: <note>" | writeoff "Removed (account deleted): <note>".
   - A refund's why is told by the row's own moment: at the challenge's end, how it ended (host closed
-    the room | match did not start in time | match did not start | a player did not join the match |
-    no result was reported | no result was agreed | players did not agree on the result | draw | no
-    winner); at its start, "left out of the match"; at any other moment, "you left"; after the admin
-    panel's FORCE REFUND, "refunded by admin".
+    the room | match did not start in time | nobody joined the match | no result was reported | no
+    result was agreed | players did not agree on the result | draw | no winner); at its start, "left
+    out of the match"; at any other moment, "you left"; after the admin panel's FORCE REFUND,
+    "refunded by admin".
   - A ": <note>" part is left out when the note is "" (withdraw_back: the withdrawal's note then).
   - A withdrawal that came back without the owner (by 'SERVER': the cron; by 'PLAYER': a cancel;
     POST /v1/withdraw, NO REQUEST WAITS FOR GOOD) is told as what happened: its request row "Withdrawal
@@ -674,21 +674,21 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   from the reports there are (no report at all -> refund all).
 - Every roster player should enter the match: a beat since START (a phone beats 30 s after its
   match starts) or a report. While one has not, nothing decides the match before NOSTART (5 min)
-  after START (a report waits: /result answers settled = false). From then on (MONEY_AUTO R8, R9):
-  no roster player entered: refund all, the host fee too, why 'nostart' (the relay was down, every
-  app closed, or START's answer never reached the host's game); else the votes of those who
-  entered decide as above, each missing player counting as a vote for his own team against any
-  other result (the other team's win, a draw), never for his own team's win, and a team none of
-  whose players entered never wins. When that gives no winner (everyone present reported, the
-  deadline, or no report can make a side win any more): refund all, the host fee too, why
-  'noshow' (a player's app was in the background, or never got the match), or the votes' own why
-  when they refund without the missing players too. So hiding from the server never gets a
-  player more than a report for his own team would: 1v1 with one missing is void at NOSTART, a 2v2
-  whose fourth player never came is paid when the three agree. Each settle decides on what it
-  reads, and its batch holds only while the numbers of missing players and of votes are what it
-  read: a beat or a report that comes before puts that player in the match, and the next settle
-  decides on what is there. A player who entered the match and left it is in it: the votes decide
-  (it has no vote once it stops beating).
+  after START (a report waits: /result answers settled = false). From then on (MONEY_AUTO R8, and
+  R9 as the owner decided it on 10 Dec 2026, Option A): no roster player entered: refund all, the
+  host fee too, why 'nostart' (the relay was down, every app closed, or START's answer never
+  reached the host's game); that is the only refund a player's absence brings. Else the votes of
+  those who entered decide exactly as above: a missing player has no vote, is never present and
+  never makes the match void, and his team's result is his. So 1v1 with one missing: the report of
+  the one who entered decides at NOSTART (with no report: refund all at the deadline, why
+  'noreport'); a 2v2 whose fourth player never came is paid when two of the three who came report
+  the same winning team. Each settle decides on what it reads, and its batch holds only while the
+  numbers of missing players and of votes are what it read: a beat or a report that comes before
+  puts that player in the match, and the next settle decides on what is there. A player who
+  entered the match and left it is in it: the votes decide (it has no vote once it stops beating).
+  (The owner's TODO, not built: the server confirms each player's arrival from its own record, the
+  relay's or the match server's list of who joined, before a result counts; until then "entered"
+  is the app's word, a beat or a report.)
 - The cron (every 5 min) settles the due challenges (a few a run: past the deadline, the first
   report REPORT_WAIT old (with a roster player not in the match, only from NOSTART after START),
   or a roster player not in the match, from NOSTART after START for 10 min) and deletes old
@@ -1053,7 +1053,7 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     with their entries (the host first, then as they joined, the ones who left last; the rooms past
     their deadline marked) and their outcome ({win_team, prize_each, winners, why}; why, for one
     with no winner: cancel, timeout, noreport, novotes, split, draw, nowinner, admin, nostart (R8:
-    nobody entered the match), noshow (R9: a roster player did not)). FORCE REFUND: POST
+    nobody entered the match)). FORCE REFUND: POST
     rooms/refund {tid,
     reason, op} -> {again, state}: an open or running challenge becomes 'refunded' (outcome
     "admin") and every live entry's fee goes back to the wallets it came from, through the refund
