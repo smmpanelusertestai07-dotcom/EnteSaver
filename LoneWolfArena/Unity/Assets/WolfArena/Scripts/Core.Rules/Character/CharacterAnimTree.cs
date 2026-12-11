@@ -209,6 +209,11 @@ namespace WolfArena.Core.Rules.Character
         /// parameters/<shot>_shot/active: the shot plays (fading out too).
         public bool ShotActive(int shot) => active[shot];
 
+        /// The one-shot's internal_active, fade_in_remaining and fade_out_remaining (Godot's parameters of the node).
+        public bool ShotInternalActive(int shot) => internalActive[shot];
+        public double ShotFadeInRemaining(int shot) => fadeInRemaining[shot];
+        public double ShotFadeOutRemaining(int shot) => fadeOutRemaining[shot];
+
         /// One frame of the tree (AnimationTree's process, `delta` s). The first one seeks every clip to its start, as
         /// the tree's first process after it is activated does.
         public void Process(double delta)
