@@ -7,6 +7,7 @@ using UnityEngine.AI;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
@@ -99,9 +100,6 @@ namespace WolfArena.Game
         /// <summary>The bot's name after "BOT " (_spawn_fighters draws one).</summary>
         public static readonly ReadOnlyCollection<string> BOT_NAMES =
             Array.AsReadOnly(new[] { "KAI", "REX", "VIPER", "NOVA", "BLAZE", "GHOST", "RAPTOR", "ONYX", "TITAN", "ZED" });
-
-        // _spawn_fighters' bot_bundles: the outfits the bot's is drawn from (it wears it with the character models)
-        static readonly string[] BotBundles = { "desert", "neon", "shadow", "royal", "default" };
 
         public const string DUMMY_NAME = "TARGET DUMMY";
 
@@ -384,9 +382,10 @@ namespace WolfArena.Game
         // end), the bot named "BOT " and one of BOT_NAMES at spawn B facing spawn B's yaw, frozen and holding fire;
         // against the dummy it is the dummy, with endless HP (the player's too: unity/combat); `fighters` holds the
         // two. Both get the gun this player last picked (setup_fighter(bundle, pick): the setting last_pick, a gun of
-        // DEFS, else DEFAULT_PICK); the outfits come with the character models (the bot's draw from bot_bundles is
-        // made here, so the arena's draws stay Godot's) and the bot's level (bot.gd configure) with STEP 3. Each
-        // fighter's death goes to the round's flow (f.died.connect(_on_fighter_died): OnFighterDied).
+        // DEFS, else DEFAULT_PICK) and are drawn as the character holding it (the player in the profile's outfit, the
+        // bot in the one BundleBody.pick_bot_bundle draws, so the arena's draws stay Godot's); the bot's level (bot.gd
+        // configure) comes with STEP 3. Each fighter's death goes to the round's flow (f.died.connect(_on_fighter_died):
+        // OnFighterDied).
         void SpawnFighters(Camera camera)
         {
             string pick = LastPick();
@@ -397,9 +396,11 @@ namespace WolfArena.Game
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Player.SetLoadout(pick);
             Player.HoldFire = true;
-            Bot = Bot.Create(transform, World);
-            Bot.DisplayName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
-            _ = BotBundles[Rng.Randi() % (uint)BotBundles.Length];      // bot_bundles[_rng.randi() % bot_bundles.size()]
+            // (the draws in Godot's order: the name, then BundleBody.pick_bot_bundle's outfit)
+            string botName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
+            string botBundle = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0));
+            Bot = Bot.Create(transform, World, botBundle, CharacterModel.GunModel(pick));
+            Bot.DisplayName = botName;
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.SetLoadout(pick);
             Bot.HoldFire = true;
@@ -1028,17 +1029,18 @@ namespace WolfArena.Game
 
         /// <summary>
         /// arena.gd apply_graphics(): the graphics level and the visual effects on the match, as it starts and on
-        /// Game.settings_changed. Every time the HUD's layout again (and the outlines, apply_outlines: with the fighters'
-        /// character models); the rest only when the level or the visual effects changed, so any other save (the gun
+        /// Game.settings_changed. Every time the HUD's layout again and the outlines (apply_outlines); the rest only when
+        /// the level or the visual effects changed, so any other save (the gun
         /// pick's last_pick, the pause menu's sensitivity) leaves the frame-rate governor's lowered scale and its
         /// measurements alone: the level's Unity quality level (QualitySettings: LOW, MEDIUM, HIGH, EXTREME, each with its
         /// URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d, and its main light's shadow map, the
         /// shadow atlas Godot sizes with directional_shadow_atlas_set_size), the level's 3D scale (LEVEL_SCALE_3D as the
         /// viewport's float, GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's shadows from MEDIUM up
-        /// (sun.shadow_enabled = g >= 1: soft, as the map makes them), then the map's quality (map.apply_quality: its look's
-        /// level, the minor decoration, the small props' shadows). The environment's glow (glow_enabled from MEDIUM up) is not
-        /// drawn (MapLook: it needs a post pass; deferred), and the outfits' glow (set_glow) and Effects.configure come
-        /// with the character models and the effects.
+        /// (sun.shadow_enabled = g >= 1: soft, as the map makes them), the outfits' glow on each fighter's character model
+        /// (set_glow(g >= 1): a body's glow map, off on LOW), then the map's quality (map.apply_quality: its look's level,
+        /// the minor decoration, the small props' shadows). The environment's glow (glow_enabled from MEDIUM up) is not
+        /// drawn (MapLook: it needs a post pass; deferred), nor a body's far LOD bias (update_detail: CharacterModel.Look.cs
+        /// says why), and Effects.configure comes with the effects.
         /// </summary>
         public void ApplyGraphics()
         {
@@ -1052,6 +1054,7 @@ namespace WolfArena.Game
             }
             int g = (int)GV.Int(Setting("graphics"));
             Hud?.ReloadLayout();
+            ApplyOutlines();
             bool effects = GV.Truthy(Setting("visual_effects"));
             if (graphicsOn.HasValue && graphicsOn.Value.level == g && graphicsOn.Value.effects == effects)
                 return;
@@ -1064,8 +1067,34 @@ namespace WolfArena.Game
             PerfGovernor.Attach(gameObject, scale);       // lowers it while frames run long (and AUTO measures)
             if (Map.Sun != null)
                 Map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
+            foreach (IFighterView f in Fighters)
+            {
+                CharacterModel model = ModelOf(f);
+                if (model != null)
+                    model.SetGlow(g >= 1);        // an outfit's emission (CharacterModel.GlowWanted): off on LOW
+            }
             Map.ApplyQuality(g);
         }
+
+        /// <summary>
+        /// arena.gd apply_outlines(): ENEMY OUTLINE (setting enemy_outline, colour outline_color): the outline on every
+        /// fighter of the other side (CharacterModel.SetOutline; is_enemy: in the 1 vs 1, the fighter that is not the
+        /// player).
+        /// </summary>
+        public void ApplyOutlines()
+        {
+            bool on = GV.Truthy(Setting("enemy_outline"));
+            CharacterModel.SetOutlineColor((int)GV.Int(Setting("outline_color")));
+            foreach (IFighterView f in Fighters)
+            {
+                CharacterModel model = ModelOf(f);
+                if (model != null)
+                    model.SetOutline(on && !ReferenceEquals(f, Player));
+            }
+        }
+
+        // f.model: a fighter's character model (null while it is drawn as a capsule)
+        static CharacterModel ModelOf(IFighterView f) => f is Player p ? p.Model : f is Bot b ? b.Model : null;
 
         /// <summary>
         /// Game.settings[key]: the data lane's GameState's once AppRoot registers it (Services), until then a new install's

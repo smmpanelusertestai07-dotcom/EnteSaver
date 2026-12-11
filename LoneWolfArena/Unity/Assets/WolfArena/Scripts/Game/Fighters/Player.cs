@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Save;
@@ -62,6 +64,8 @@ namespace WolfArena.Game
         public const double BODY_TURN_RATE = 14.0;     // 1/s: the turn toward where the body should face (exponential) ...
         public const double BODY_TURN_MAX = 14.0;      // ... at most this fast (rad/s: half a turn in about a quarter second)
         public const double FACE_RUN_DELAY = 0.45;     // s the moving body keeps facing the crosshair after a shot, the sight or an item
+        public const double HEAD_FOLLOW = 0.9;         // rad the held body's head turns at most toward the camera's look
+        public const float HEAD_LIFT = (float)FighterRules.HEAD_LIFT;     // fighter.gd: the head hit zone's centre this far along head_up() over the head bone
 
         // LOOK.curve: "the rate as a share of the full one at each distance (screen heights) of the finger from where it
         // went down, straight lines between: a slow first stretch (fine aim, and a thumb settling on FIRE does not shake
@@ -94,7 +98,8 @@ namespace WolfArena.Game
         double bodyTurn;               // fighter.gd body_turn: the drawn body's yaw off the aim (radians)
         double turnAim = double.PositiveInfinity;      // _turn_aim: aim_yaw when body_turn was last updated
         double sinceAim = 99.0;        // _since_aim: s since the body last had to face the crosshair (facing_mode)
-        MeshRenderer bodyRenderer;
+        MeshRenderer bodyRenderer;     // the capsule's, without the character model
+        CharacterModel model;          // model (character_model.gd): the drawn body (chars lane STEP 1)
         MotionStance shownStance = (MotionStance)(-1);
 
         /// <summary>
@@ -116,11 +121,17 @@ namespace WolfArena.Game
         /// <summary>The camera rig (player.gd's rig, spring arm and camera).</summary>
         public PlayerCamera Rig { get; private set; }
 
-        /// <summary>The drawn body (the capsule of the stance).</summary>
+        /// <summary>
+        /// The drawn body: the character model (fighter.gd's model, "Model": its origin at the drawn feet, turned by
+        /// body_turn), or without the character's GLB the capsule of the stance (its centre half the height up).
+        /// </summary>
         public Transform Body { get; private set; }
 
+        /// <summary>The character model (character_model.gd), or null when the capsule stands in for it.</summary>
+        public CharacterModel Model => model;
+
         /// <summary>Whether the own model shows (model.visible: hidden in the scope and with the camera at the head).</summary>
-        public bool ModelVisible => bodyRenderer.enabled;
+        public bool ModelVisible => model != null ? model.Visible : bodyRenderer.enabled;
 
         /// <summary>The boxes the body moves through.</summary>
         public MotionWorld World => world;
@@ -149,8 +160,19 @@ namespace WolfArena.Game
             var player = go.AddComponent<Player>();
             player.world = world;
             player.motion = FighterMotion.Spawn(GodotSpace.ToGodot(go.transform.localPosition), 0.0, world);
-            player.Body = FighterCapsule.Add(go.transform, "Greybox player", BodyColor);
-            player.bodyRenderer = player.Body.GetComponent<MeshRenderer>();
+            // setup_fighter(String(Game.profile.bundle), pick): the model wearing the profile's outfit, the picked gun in
+            // its hands (set_loadout)
+            player.model = CharacterModel.Create(go.transform, ProfileBundle());
+            if (player.model != null)
+            {
+                player.Body = player.model.transform;
+                player.model.SetLoadout(CharacterModel.GunModel(GunPick()));
+            }
+            else
+            {
+                player.Body = FighterCapsule.Add(go.transform, "Greybox player", BodyColor);
+                player.bodyRenderer = player.Body.GetComponent<MeshRenderer>();
+            }
             player.Rig = new PlayerCamera(camera);
             player.InitCombat();
             player.ShowStance();
@@ -214,7 +236,9 @@ namespace WolfArena.Game
         public void Tick()
         {
             tickFrom = transform.localPosition;
-            if (motion.Alive)
+            // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
+            bool alive = motion.Alive;
+            if (alive)
             {
                 // fighter.gd _physics_process: stance_lock counts down first (FighterMotion.Step's own first step),
                 // then _think (not frozen), the weapon's timers and the heal, then the movement.
@@ -224,6 +248,8 @@ namespace WolfArena.Game
                 thinkLock = -1.0;
                 CombatTick(FighterMotion.Dt);
             }
+            // the take-off (a jump from the floor standing calls model.on_jump()), after _think, the weapon and the heal
+            bool takeOff = CharacterLocomotion.TakesOff(motion);
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             tickTo = transform.localPosition;
@@ -232,6 +258,30 @@ namespace WolfArena.Game
             if (motion.Alive)
                 TurnToAim();
             PlaceHitZones(bodyTurn);
+            if (model != null && alive)
+            {
+                if (takeOff)
+                    model.OnJump();
+                // the end of _physics_process: local_v = Basis(UP, drawn_yaw()).inverse() * velocity
+                GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, DrawnYaw());
+                model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
+                SetModelAim();
+            }
+        }
+
+        /// <summary>
+        /// fighter.gd _set_model_aim(): the model's aim along the aim; a body turned off it (body_turn) points its gun
+        /// the way it faces, and the chest's bend after the pitch fades out with the turn.
+        /// </summary>
+        void SetModelAim()
+        {
+            if (Math.Abs(bodyTurn) <= 0.01)
+            {
+                model.SetAim((float)AimPitch, CharacterModel.AimForward(AimYaw, AimPitch));
+                return;
+            }
+            double pitch = AimPitch * Math.Max(Math.Cos(bodyTurn), 0.0);
+            model.SetAim((float)pitch, CharacterModel.AimForward(DrawnYaw(), pitch));
         }
 
         // After the frame's ticks and Updates, as Godot's _process comes after its input events and its physics tick.
@@ -267,7 +317,8 @@ namespace WolfArena.Game
                 EaseFreeLook(delta);
             ShowStance();
             Vector3 drawn = DrawnPosition(fraction);
-            Body.position = drawn + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
+            // model.position: at the drawn feet (the capsule: its centre half the stance's height up)
+            Body.position = model != null ? drawn : drawn + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
             PlaceHitZones(bodyTurn);
             // player.gd _process: the climb, its sideways part and the kick ease back; the view takes them with the
             // shake (the global randf(), as Godot's), the zoom the gun's sight.
@@ -279,9 +330,16 @@ namespace WolfArena.Game
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + sx) * DegToRad, AimPitch + free.y,
                 motion.Stance == MotionStance.Prone, motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone, which Godot's _process puts on the drawn model's
-            // bones: the zone (FighterBase's, at the tick's place) where the body is drawn.
-            bool gone = Rig.UpdateFade(drawn + (HeadPosition() - transform.position), motion.Alive);
-            if (bodyRenderer.enabled == gone)
+            // bones (fighter.gd _update_hitboxes: the head bone HEAD_LIFT along head_up()); without the character model
+            // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. The see-through of the
+            // own body near the camera (GeometryInstance3D.transparency 0.75) is not ported: the game's Compatibility
+            // renderer ignores it (a Forward+ feature), so the Godot game draws the body opaque.
+            Vector3 head = model != null ? model.BonePosition("head") + model.HeadUp() * HEAD_LIFT
+                : drawn + (HeadPosition() - transform.position);
+            bool gone = Rig.UpdateFade(head, motion.Alive);
+            if (model != null)
+                model.SetVisible(!gone);
+            else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
         }
 
@@ -377,6 +435,12 @@ namespace WolfArena.Game
             if (motion.Alive)
                 TurnToAim();
             Body.localRotation = Quaternion.identity;        // model.rotation.y = 0.0
+            if (model != null)
+            {
+                model.Twist = 0.0;
+                model.SetAim((float)AimPitch, CharacterModel.AimForward(AimYaw, AimPitch));
+                model.PlaceGun();    // (a shot this frame leaves from the muzzle on the crosshair)
+            }
         }
 
         /// <summary>
@@ -409,6 +473,13 @@ namespace WolfArena.Game
                     bodyTurn = goal;
             }
             Body.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);     // model.rotation.y = body_turn
+            if (model != null)
+            {
+                // The held body looks where the camera looks (the head and a little of the chest), up to HEAD_FOLLOW;
+                // with the camera round at its face it looks ahead again. Running it looks where it runs.
+                double want = mode == "hold" && Math.Abs(bodyTurn) < 1.9 ? GMath.Clampf(-bodyTurn, -HEAD_FOLLOW, HEAD_FOLLOW) : 0.0;
+                model.Twist = GMath.Lerp(model.Twist, want, 1.0 - Math.Exp(-6.0 * delta));
+            }
         }
 
         // _process: once the eye button is let go (and no jump's free look goes on), the free look's offset eases back to
@@ -426,16 +497,35 @@ namespace WolfArena.Game
             }
         }
 
-        // set_stance's capsule (FighterCapsule); Draw puts its centre at half the height above the drawn feet.
+        // set_stance's capsule (FighterCapsule); Draw puts its centre at half the height above the drawn feet. (The
+        // character model shows the stance by its animation.)
         void ShowStance()
         {
-            if (shownStance == motion.Stance)
+            if (model != null || shownStance == motion.Stance)
                 return;
             shownStance = motion.Stance;
             FighterCapsule.Shape(Body, shownStance);
         }
 
         // ------------------------------------------------------------------ the look (player.gd)
+
+        /// <summary>
+        /// arena.gd _spawn_fighters' pick: the setting last_pick when it is a gun (Weapons.DEFS), else DEFAULT_PICK, from
+        /// the data lane's GameState once AppRoot registers it (Services); a new install's until then.
+        /// </summary>
+        public static string GunPick()
+        {
+            string pick = Services.TryGet<GameState>(out var game)
+                ? GV.Str(game.Settings.Get("last_pick", SaveTables.DEFAULT_PICK)) : SaveTables.DEFAULT_PICK;
+            return SaveTables.PICKABLE.Contains(pick) ? pick : SaveTables.DEFAULT_PICK;
+        }
+
+        /// <summary>
+        /// String(Game.profile.bundle): the outfit the profile wears, from the data lane's GameState once AppRoot registers
+        /// it (Services); a new install's ("default") until then.
+        /// </summary>
+        public static string ProfileBundle() =>
+            Services.TryGet<GameState>(out var game) ? GV.Str(game.Profile.Get("bundle", "default")) : "default";
 
         /// <summary>
         /// game.gd's setting `key` as a number: from the data lane's GameState once AppRoot registers it (Services), until

@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Motion;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
@@ -10,23 +12,24 @@ namespace WolfArena.Game
     /// target dummy, which is the bot of a practice match (arena.gd _spawn_fighters: frozen, hold_fire, endless HP, named
     /// Arena.DUMMY_NAME; arena.gd _place_dummy stands it in plain sight of the player when the fight starts). Its body
     /// steps through fighter.gd's movement every physics tick as any fighter's does (frozen: the stick held at rest), so
-    /// it stands on its floor, faces its aim (rotation.y = aim_yaw) and is drawn as the capsule of its stance (in the
-    /// other side's colour, map_builder.gd's ORANGE) until the character model. Godot draws it where its last tick left
-    /// it (only the player is drawn between ticks), as Unity draws a body its FixedUpdate moves. It runs after the arena
-    /// and the player in each tick (Godot's tree: the arena, then its children in order). Its brain (bot.gd's _think:
-    /// the navigation, the cover, the aim, the shots) comes with STEP 3 (bot_check.gd); its health, hits and items with
-    /// the fighter after the guns lane's merge (STEP 2c). Places are the arena's own space, Unity's (the motion state's
-    /// in Godot space). The combat lane (unity/combat STEP 1): its fight is FighterBase's (fighter.gd on main
-    /// 041233d): the kit, the HP (endless for the dummy: hits land and show, HP never drops), the hit zones the shots
-    /// meet, the damage and the death; each tick runs its weapon's timers before the movement.
+    /// it stands on its floor, faces its aim (rotation.y = aim_yaw) and is drawn as the character model in a bot's
+    /// outfit with the round's gun (chars lane; without the model's GLB: the capsule of its stance in the other side's
+    /// colour, map_builder.gd's ORANGE). Godot draws it where its last tick left it (only the player is drawn between
+    /// ticks), as Unity draws a body its FixedUpdate moves. It runs after the arena and the player in each tick (Godot's
+    /// tree: the arena, then its children in order). Its brain (bot.gd's _think: the navigation, the cover, the aim, the
+    /// shots) comes with STEP 3 (bot_check.gd). Places are the arena's own space, Unity's (the motion state's in Godot
+    /// space). The combat lane (unity/combat STEP 1): its fight is FighterBase's (fighter.gd on main 041233d): the kit,
+    /// the HP (endless for the dummy: hits land and show, HP never drops), the hit zones the shots meet, the damage and
+    /// the death; each tick runs its weapon's timers before the movement.
     /// </summary>
     [DefaultExecutionOrder(1)]
     public sealed class Bot : FighterBase, IFighterView
     {
-        // The capsule's colour until the character model: map_builder.gd's ORANGE (the HUD's colour of the other side).
+        // The capsule's colour without the character model: map_builder.gd's ORANGE (the HUD's colour of the other side).
         static readonly Color BodyColor = new Color32(0xe2, 0x7a, 0x24, 0xff);
 
         MotionStance shownStance = (MotionStance)(-1);
+        CharacterModel model;          // model (character_model.gd): the drawn body
 
         /// <summary>fighter.gd display_name ("PLAYER" until the arena names it).</summary>
         public string DisplayName { get; set; } = "PLAYER";
@@ -55,11 +58,18 @@ namespace WolfArena.Game
         /// <summary>The movement state after the last tick (or the last placing).</summary>
         public FighterMotionState Motion => motion;
 
-        /// <summary>The drawn body (the capsule of the stance).</summary>
+        /// <summary>The drawn body: the character model (fighter.gd's model), or the capsule of the stance without it.</summary>
         public Transform Body { get; private set; }
 
-        /// <summary>A bot under `parent` (arena.gd _spawn_fighters: Bot.new(), named "Bot") moving through `world`.</summary>
-        public static Bot Create(Transform parent, MotionWorld world)
+        /// <summary>The character model (character_model.gd), or null when the capsule stands in for it.</summary>
+        public CharacterModel Model => model;
+
+        /// <summary>
+        /// A bot under `parent` (arena.gd _spawn_fighters: Bot.new(), named "Bot") moving through `world`, drawn as the
+        /// character wearing `bundle` with `gunModel` in its hands (setup_fighter(bot_bundle, pick)).
+        /// </summary>
+        public static Bot Create(Transform parent, MotionWorld world, string bundle = "default",
+            string gunModel = CharacterModel.FallbackGunModel)
         {
             if (world == null)
                 throw new ArgumentNullException(nameof(world));
@@ -68,7 +78,16 @@ namespace WolfArena.Game
             var bot = go.AddComponent<Bot>();
             bot.world = world;
             bot.motion = FighterMotion.Spawn(GodotSpace.ToGodot(go.transform.localPosition), 0.0, world);
-            bot.Body = FighterCapsule.Add(go.transform, "Greybox bot", BodyColor);
+            bot.model = CharacterModel.Create(go.transform, bundle);
+            if (bot.model != null)
+            {
+                bot.Body = bot.model.transform;
+                bot.model.SetLoadout(gunModel);
+            }
+            else
+            {
+                bot.Body = FighterCapsule.Add(go.transform, "Greybox bot", BodyColor);
+            }
             bot.InitCombat();
             bot.ShowStance();
             return bot;
@@ -109,13 +128,27 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick()
         {
+            // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
+            bool alive = motion.Alive;
             CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
+            // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3), after the weapon's timers and the heal
+            bool takeOff = CharacterLocomotion.TakesOff(motion);
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             Landing();                              // fighter.gd: if _was_air and now_floor: _land()
             FaceAim();
             ShowStance();
             PlaceHitZones(0.0);
+            if (model != null && alive)
+            {
+                if (takeOff)
+                    model.OnJump();
+                // the end of _physics_process: update_locomotion, then _set_model_aim (a bot's body never turns off
+                // its aim: body_turn 0)
+                GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, motion.AimYaw);
+                model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
+                model.SetAim((float)AimPitch, CharacterModel.AimForward(motion.AimYaw, AimPitch));
+            }
         }
 
         void FaceAim()
@@ -125,7 +158,7 @@ namespace WolfArena.Game
 
         void ShowStance()
         {
-            if (shownStance == motion.Stance)
+            if (model != null || shownStance == motion.Stance)
                 return;
             shownStance = motion.Stance;
             FighterCapsule.Shape(Body, shownStance);

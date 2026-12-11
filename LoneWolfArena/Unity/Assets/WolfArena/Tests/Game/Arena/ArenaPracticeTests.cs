@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -298,23 +299,22 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheDummyIsDrawnAsTheOrangeStandingCapsule()
+        public void TheDummyIsDrawnAsTheCharacterInABotsOutfit()
         {
             var arena = NewArena();
             var bot = arena.Bot;
             Assert.That(bot.gameObject.layer, Is.EqualTo(Layers.Body));
+            var model = bot.Model;
+            Assert.That(model, Is.Not.Null, "character.glb is in Resources/Art/character: the model, not the capsule");
             var body = bot.Body;
+            Assert.That(body, Is.SameAs(model.transform), "fighter.gd's model");
             Assert.That(body.parent, Is.SameAs(bot.transform));
             Assert.That(body.gameObject.layer, Is.EqualTo(Layers.Actors));
-            Assert.That(body.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(Greybox.PrimitiveMesh(PrimitiveType.Capsule)));
-            var renderer = body.GetComponent<MeshRenderer>();
-            Assert.That(renderer.sharedMaterial.shader, Is.SameAs(Greybox.Shader));
-            Color c = renderer.sharedMaterial.GetColor("_BaseColor");
-            Color orange = new Color32(0xe2, 0x7a, 0x24, 0xff);
-            Golden.Near(new Vector3(c.r, c.g, c.b), new Vector3(orange.r, orange.g, orange.b), 1e-5f,
-                "map_builder.gd ORANGE: the other side's colour");
-            Golden.Near(renderer.bounds.size, new Vector3(0.72f, 1.8f, 0.72f), 1e-4f, "the standing capsule's size");
-            Golden.Near(renderer.bounds.center, arena.Map.SpawnB + new Vector3(0f, 0.9f, 0f), 1e-4f, "standing on the floor");
+            // _spawn_fighters' draws: the bot's name, then BundleBody.pick_bot_bundle's outfit
+            Assert.That(CharacterBundles.BotBundles, Does.Contain(model.Bundle), "one of BOT_BUNDLES");
+            Assert.That(CharacterBundles.BotBundlesFor((int)Player.Setting("graphics", 1.0)), Does.Contain(model.Bundle));
+            Assert.That(model.WeaponId, Is.EqualTo(CharacterModel.GunModel(Player.GunPick())), "the player's pick");
+            Golden.Near(body.position, arena.Map.SpawnB, 1e-4f, "standing on the floor at spawn B");
             // drawn only, FighterMotion moves it as data: its only colliders are the hit zones the shots ask for (triggers
             // on Layers.Hitbox: the combat lane's FighterBase)
             Assert.That(body.GetComponentsInChildren<Collider>(), Is.Empty, "drawn only: FighterMotion moves it as data");
