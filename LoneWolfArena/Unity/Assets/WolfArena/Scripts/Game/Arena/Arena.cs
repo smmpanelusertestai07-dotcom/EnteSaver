@@ -7,6 +7,7 @@ using UnityEngine.AI;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -135,7 +136,6 @@ namespace WolfArena.Game
         // _update_zone's ZONE SHRINKING line where stage 2 is announced: Color(0.5, 0.75, 1.0), 1.6 s, size 64.
         static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
 
-        static readonly IReadOnlyDictionary<int, string> NoPicks = new ReadOnlyDictionary<int, string>(new Dictionary<int, string>());
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
 
         // Physics.RaycastNonAlloc's results (dummy_spot runs on the main thread, once a fight)
@@ -541,8 +541,8 @@ namespace WolfArena.Game
         // is announced, a warning counts down its last 10 s: never in the 1 vs 1, quiet_stage_change()); from the first
         // tick of stage 2 it shrinks (once: the ZONE SHRINKING line and a beep where announced), its centre and radius
         // zone_at(elapsed), closed once stage 2 has run out, the wall placed on it. A custom room without the zone has
-        // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside;
-        // the zone's damage from it (ZoneDps, take_damage) is the fighters' health's: STEP 2c.
+        // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside
+        // and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour, the fractions kept).
         void UpdateZone(double delta)
         {
             if (!Rules.Zone())
@@ -589,8 +589,8 @@ namespace WolfArena.Game
                 if (ZoneHurts(f) && !InZone(transform.InverseTransformPoint(f.Position)))
                 {
                     outside[i] += delta;
-                    // (f.take_damage(ZoneDps(outside[i]) * delta, "zone", null, f.global_position, "zone"): the fighters'
-                    // health, STEP 2c)
+                    if (f is FighterBase fighter)
+                        fighter.TakeDamage(ZoneDps(outside[i]) * delta, "zone", null, f.Position, "zone");
                 }
             }
         }
@@ -1038,8 +1038,97 @@ namespace WolfArena.Game
         /// <summary>arena.gd quiet_stage_change(): the 1 vs 1 announces nothing when stage 1 turns into stage 2.</summary>
         public bool QuietStageChange() => true;
 
-        /// <summary>arena.gd pick_cooldowns(): none against the target dummy (the others' with the guns, STEP 2c).</summary>
-        public IReadOnlyDictionary<string, int> PickCooldowns() => Practice ? NoCooldowns : throw NotYet(nameof(PickCooldowns), "2c");
+        /// <summary>arena.gd pick_cooldowns(): the guns on cooldown at this round's pick (gun -> rounds left; none against the dummy).</summary>
+        public IReadOnlyDictionary<string, int> PickCooldowns()
+        {
+            if (Practice)
+                return NoCooldowns;
+            var cooldowns = new Dictionary<string, int>();
+            foreach (KeyValuePair<string, long> kv in RoundRules.Cooldowns(Weapons.PICKABLE, RoundIndex, picks))
+                cooldowns[kv.Key] = (int)kv.Value;
+            return cooldowns;
+        }
+
+        // ------------------------------------------------------------------ the weapon pick (combat lane STEP 2)
+
+        readonly Dictionary<long, string> picks = new Dictionary<long, string>();     // arena.gd picks: pick round -> gun
+        readonly Dictionary<int, string> picksShown = new Dictionary<int, string>();  // (the same, as IArenaView reads it)
+        bool repickOpen;                // the pick panel Repick opened is up (hud.panels.pick_open: until its pick lands)
+
+        /// <summary>
+        /// arena.gd preselected_pick(): the gun the pick panel starts on and the one taken when nothing is chosen in time:
+        /// the last one this player picked (the setting last_pick), or the first free gun when that one rests.
+        /// </summary>
+        public string PreselectedPick()
+        {
+            string last = Weapons.DEFAULT_PICK;
+            if (Services.TryGet<GameState>(out var game) && game.Settings.TryGetValue("last_pick", out object v) && v is string id)
+                last = id;
+            return LegalPick(last);
+        }
+
+        /// <summary>
+        /// arena.gd legal_pick(id): `id` when it may be picked for this round, else the first free gun (both phones alike);
+        /// against the dummy any gun of DEFS (else DEFAULT_PICK).
+        /// </summary>
+        public string LegalPick(string id)
+        {
+            if (Practice)
+                return id != null && Weapons.DEFS.ContainsKey(id) ? id : Weapons.DEFAULT_PICK;
+            return RoundRules.LegalPick(id, Weapons.PICKABLE, RoundIndex, picks);
+        }
+
+        /// <summary>
+        /// arena.gd repick(): against the target dummy the weapon pick opens again during the fight (the HUD's CHANGE GUN
+        /// slot), so guns can be compared without leaving the match; both fighters get the new gun at once.
+        /// </summary>
+        public void Repick()
+        {
+            if (Practice && Phase == ArenaPhase.Fight && Hud != null && !repickOpen)
+            {
+                repickOpen = true;
+                Hud.OpenWeaponPick(Weapons.PICKABLE, RoundGun(), (float)PREP_TIME, OnWeaponPicked);
+            }
+        }
+
+        /// <summary>arena.gd _round_gun(): the round's gun, picked_weapon (DEFAULT_PICK until a pick).</summary>
+        public string RoundGun() => Weapons.DEFS.ContainsKey(PickedWeapon) ? PickedWeapon : Weapons.DEFAULT_PICK;
+
+        /// <summary>
+        /// arena.gd _on_weapon_picked(id): this phone's player picked (or the pick timer ran out on its turn): the legal
+        /// gun, kept as the setting last_pick (saved), and every fighter gets it (_apply_pick).
+        /// </summary>
+        public void OnWeaponPicked(string id)
+        {
+            repickOpen = false;
+            if (id == null || !Weapons.DEFS.ContainsKey(id))
+                id = Weapons.DEFAULT_PICK;
+            id = LegalPick(id);
+            if (Services.TryGet<GameState>(out var game))
+            {
+                game.Settings["last_pick"] = id;
+                game.SaveSettings();
+            }
+            ApplyPick(id);
+        }
+
+        // _apply_pick(id): the round's gun (it rests for the next rounds' picks in a counted match), every fighter's kit
+        // (set_loadout), the prep's line (whose pick it was) and the "weapon picked" mark.
+        void ApplyPick(string id)
+        {
+            PickedWeapon = id;
+            if (!Practice)
+            {
+                long round = RoundRules.PickRoundOf(RoundIndex);
+                picks[round] = id;
+                picksShown[(int)round] = id;
+            }
+            Player.SetLoadout(id);
+            Bot.SetLoadout(id);
+            bool first = (RoundIndex - 1) / 2 % 2 == 0;           // _i_pick() offline
+            PickNote = first ? "" : Bot.DisplayName + " PICKED: " + Weapons.DEFS[id].Name;
+            Mark("weapon picked: " + id);
+        }
 
         // ------------------------------------------------------------------ IArenaView (arena.gd's state for the HUD)
 
@@ -1053,8 +1142,8 @@ namespace WolfArena.Game
         IFighterView IArenaView.Player => Player.Fighter;
         IFighterView IArenaView.Bot => Bot;
 
-        /// <summary>picks: pick round -> the gun picked (never against the dummy: the guns, STEP 2c).</summary>
-        public IReadOnlyDictionary<int, string> Picks => NoPicks;
+        /// <summary>picks: pick round -> the gun picked (never against the dummy).</summary>
+        public IReadOnlyDictionary<int, string> Picks => picksShown;
 
         public string MapName => Map.MapName;
         public Rect MapRect => Map.MapRect;
@@ -1065,12 +1154,9 @@ namespace WolfArena.Game
 
         float IArenaView.StageLeft() => (float)StageLeft();
         float IArenaView.ZoneNext() => (float)ZoneNext();
-        public string PreselectedPick() => throw NotYet(nameof(PreselectedPick), "2c");
-        public string LegalPick(string id) => throw NotYet(nameof(LegalPick), "2c");
         public string WatchedPlayerId(IFighterView f) => throw NotYet(nameof(WatchedPlayerId), "2b");
         public IReadOnlyList<GDict> ScoreboardRows() => throw NotYet(nameof(ScoreboardRows), "2b");
         public void OpenPause() => throw NotYet(nameof(OpenPause), "2b");
-        public void Repick() => throw NotYet(nameof(Repick), "2c");
 
         static NotSupportedException NotYet(string member, string step) =>
             new NotSupportedException("WolfArena: Arena." + member + " comes with unity/arena STEP " + step);

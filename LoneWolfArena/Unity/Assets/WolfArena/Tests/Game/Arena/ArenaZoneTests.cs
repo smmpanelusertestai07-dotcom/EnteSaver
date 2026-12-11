@@ -174,6 +174,10 @@ namespace WolfArena.Game.Tests
             CheckZoneWall(arena, Golden.Obj(fight["start"]), "the prep's zone");
             Assert.That(arena.ZoneState, Is.EqualTo("stationary"));
 
+            // make_zone.gd's arena has no fighters: endless HP keeps both up through the zone's damage (counted taken)
+            arena.Player.EndlessHp = true;
+            arena.Bot.EndlessHp = true;
+
             // the fight starts (make_zone.gd seeds the arena's _rng with FIGHT_SEED before zone_final_for(1))
             arena.PrepLeft = 0.5 * FighterMotion.Dt;
             arena.Rng.Seed = (ulong)Golden.D(fight["seed"]);
@@ -191,16 +195,22 @@ namespace WolfArena.Game.Tests
             int next = 0;
             var spawnA = GodotSpace.ToGodot(arena.Map.SpawnA);
             var spawnB = GodotSpace.ToGodot(arena.Map.SpawnB);
-            double outA = 0.0, outB = 0.0;
+            double outA = 0.0, outB = 0.0, takenA = 0.0, takenB = 0.0;
             int lastTick = (int)Golden.D(Golden.Obj(rows[rows.Count - 1])["tick"]);
             Assert.That(lastTick, Is.EqualTo(6601), "Godot's time-out: 110 s of 1/60 s ticks, and one");
             for (int tick = 1; tick < lastTick; tick++)
             {
                 arena.Tick(FighterMotion.Dt);
                 if (!InZoneGodot(arena, spawnA))
+                {
                     outA += FighterMotion.Dt;
+                    takenA += Arena.ZoneDps(outA) * FighterMotion.Dt;
+                }
                 if (!InZoneGodot(arena, spawnB))
+                {
                     outB += FighterMotion.Dt;
+                    takenB += Arena.ZoneDps(outB) * FighterMotion.Dt;
+                }
                 var row = Golden.Obj(rows[next]);
                 if ((int)Golden.D(row["tick"]) == tick)
                 {
@@ -226,6 +236,16 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Outside(arena.Bot), Is.EqualTo(outB + (InZoneGodot(arena, spawnB) ? 0.0 : FighterMotion.Dt)).Within(1e-9),
                 "_outside[bot]");
             Assert.That(arena.Outside(arena.Bot), Is.LessThan(arena.Elapsed - RoundRules.STAGE1_S), "never in stage 1");
+            // and the zone's damage for it: ZoneDps(time outside) a second, "zone" (no armour, the fractions kept)
+            if (!InZoneGodot(arena, spawnA))
+                takenA += Arena.ZoneDps(outA + FighterMotion.Dt) * FighterMotion.Dt;
+            if (!InZoneGodot(arena, spawnB))
+                takenB += Arena.ZoneDps(outB + FighterMotion.Dt) * FighterMotion.Dt;
+            Assert.That(takenA, Is.GreaterThan(0.0));
+            Assert.That(arena.Player.Stats.Taken, Is.EqualTo(takenA).Within(1e-9), "the player's zone damage");
+            Assert.That(arena.Bot.Stats.Taken, Is.EqualTo(takenB).Within(1e-9), "the bot's zone damage");
+            Assert.That(arena.Player.HpValue, Is.EqualTo(200.0), "endless HP");
+            Assert.That(arena.Player.LastHitCause, Is.EqualTo("zone"));
         }
 
         // arena.gd in_zone(p): Vector2(p.x - zone_center.x, p.z - zone_center.z).length() <= zone_radius (GDScript's double
