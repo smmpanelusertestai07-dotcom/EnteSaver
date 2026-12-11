@@ -74,13 +74,21 @@ assets/ui/icons/v_tick.png 19eeff1 3154cff
 assets/ui/icons/v_vest.png 19eeff1 3154cff
 assets/ui/icons/v_wall.png 19eeff1 3154cff
 assets/ui/icons/v_zone.png 19eeff1 3154cff
-assets/ui/icons/weapon_ar.png 19eeff1 3154cff
-assets/ui/icons/weapon_pistol.png 19eeff1 3154cff
-assets/ui/icons/weapon_sg.png 19eeff1 3154cff
-assets/ui/icons/weapon_sg_lever.png 19eeff1 3154cff
-assets/ui/icons/weapon_sidearm.png 19eeff1 ed20d82
-assets/ui/icons/weapon_smg.png 19eeff1 3154cff
-assets/ui/icons/weapon_sniper.png 19eeff1 3154cff
+# (hud2: every gun's own icon as on main 041233d, Weapons.icons(): the pin's six changed, seven are new, and
+# weapon_sg_lever is gone; hud_draw_helpers.json made again with make_hud.gd at 041233d.)
+assets/ui/icons/weapon_ak.png 041233d 65f9cbc
+assets/ui/icons/weapon_ar.png 041233d 65f9cbc
+assets/ui/icons/weapon_bizon.png 041233d 65f9cbc
+assets/ui/icons/weapon_groza.png 041233d 65f9cbc
+assets/ui/icons/weapon_kar98k.png 041233d 65f9cbc
+assets/ui/icons/weapon_lever.png 041233d 65f9cbc
+assets/ui/icons/weapon_m1917.png 041233d 65f9cbc
+assets/ui/icons/weapon_pistol.png 041233d 65f9cbc
+assets/ui/icons/weapon_sg.png 041233d 65f9cbc
+assets/ui/icons/weapon_sidearm.png 041233d 65f9cbc
+assets/ui/icons/weapon_sks.png 041233d 65f9cbc
+assets/ui/icons/weapon_smg.png 041233d 65f9cbc
+assets/ui/icons/weapon_sniper.png 041233d 65f9cbc
 # hud2 (the HUD itself, from main 041233d: "<path> 041233d <the file's last commit there>"). Step 1: the layout, its
 # file, the controls and the weapon panel; step 2: the rest of hud.gd's drawing and its layers (hud_panels.gd,
 # hud_team.gd, hud_net.gd, hud_hits.gd), the HUD editor.
@@ -139,6 +147,9 @@ scripts/hud_minimap.gd 041233d 23554b2
   team_hud_unit.gd's ally_marks.
 scripts/hud_draw.gd 041233d 65f9cbc
   weapon_tex's fallback (weapon_ar) and text_popped (one font size, grown by the drawing): Scripts/UI/Canvas/HudDraw.cs.
+  Goldens/Hud/hud_draw_helpers.json made again at 041233d (make_hud.gd; the gun icons' SHA-256 and sizes; its
+  weapon_icon_name / weapon_tex cases are main's guns now: weapon_sg_lever and its pump gun fallback are gone);
+  the other files make_hud.gd writes come out the same at 041233d but for their "pin".
 scripts/hud_panels.gd 041233d 65f9cbc
   All of it: Scripts/UI.Hud/HudPanels.cs. The weapon pick (open_pick, close_pick, pick_header, the cards, the
   resting strip, the stat panel and its chips, the countdown ring, SELECT and the close X, the watched pick) and
