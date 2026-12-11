@@ -108,11 +108,13 @@ TEST
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
                                                              after a new migration)
-  node -e "console.log('IP_KEY=' + require('crypto').randomBytes(32).toString('base64'))" >> .dev.vars
+  node -e "console.log('\nIP_KEY=' + require('crypto').randomBytes(32).toString('base64'))" >> .dev.vars
                                                              (once: an IP_KEY of this computer's
                                                              own, which wrangler dev reads and git
                                                              ignores; without one a new account
-                                                             and a restore look-up get 500)
+                                                             and a restore look-up get 500. The
+                                                             "\n" starts it on a new line, should
+                                                             the file's last line have none)
   npx wrangler dev --local --port 8787 --test-scheduled
   node tools/smoke.mjs http://127.0.0.1:8787                 (two local test accounts)
   curl "http://127.0.0.1:8787/__scheduled?cron=*/5+*+*+*+*"   (runs the cron once)
@@ -165,21 +167,25 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      accounts.bought_paise: without 0009 every signed call of the new wa-api fails with 500
      "server"; wa-admin's HOME reads downloads: without 0010 it fails), so they come first.
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
-     version (from LoneWolfArena/server):
-       node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-       npx wrangler secret put IP_KEY
-     and paste the 44 characters when asked (not shown, not kept in the shell history; the put
-     deploys the running wa-api again with it, which does not read it). Then
+     version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
+     which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
+     history):
+       node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64'))" | npx wrangler secret put IP_KEY
+     (the put deploys the running wa-api again with it, which does not read it). Through the pipe
+     wrangler cannot ask anything: if it stops for a login (npx wrangler login, then the line
+     again) or for which account (its message says how to name it), the key went nowhere. Then
        npx wrangler secret list
      must name IP_KEY (it shows names only). Never in a file, [vars] or a chat; nobody needs to
-     keep it (it is never typed again), and a new one (after a leak: the same two commands) only
-     starts each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
+     keep it (it is never typed again), and a new one (after a leak: the same line) only starts
+     each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
      keep of an IP (PRIVACY below). Without it this wa-api makes no new account and answers no
      restore look-up (500 "server"; the log says "IP_KEY is not set"); everything else works.
      On the day of the deploy each IP's counts start afresh: the rows of the wa-api before (a
      SHA-256 with a salt in this public repository, which trying every IPv4 address undoes)
      match nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at
-     once (it only starts the day's counts afresh once more), right after the deploy:
+     once (it only starts the day's counts afresh once more), a few minutes after the deploy
+     (the wa-api before can still finish a few requests while the new one takes over; a row it
+     writes after the DELETE goes with the cron within 2 days as well):
        npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM ip_days"
      A rollback to a wa-api before this one (THE WAY BACK below) writes such rows again.
      npx wrangler deploy                                     (wa-api)

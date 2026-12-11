@@ -64,9 +64,38 @@ describe('the hash', () => {
   });
 
   test('the key in either base64 alphabet, padded or not, with whitespace around it: the same 32 bytes, the same h', async () => {
-    const h = await ipDayHash({ IP_KEY }, 'restore', IP, T0);
-    const url = Buffer.from(IP_KEY, 'base64').toString('base64url');
-    for (const k of [IP_KEY.replace(/=$/, ''), url, `${url}=`, `  ${IP_KEY}\n`]) assert.equal(await ipDayHash({ IP_KEY: k }, 'restore', IP, T0), h, k);
+    // this run's random key, and a fixed one that always has both characters the two alphabets
+    // spell differently ("+" and "/"; "-" and "_" in base64url): about 1 random key in 4 has neither
+    const both = Buffer.concat([Buffer.alloc(16, 0xfb), Buffer.alloc(16, 0xff)]).toString('base64');
+    const bothUrl = Buffer.from(both, 'base64').toString('base64url');
+    assert.ok(both.includes('+') && both.includes('/') && bothUrl.includes('-') && bothUrl.includes('_'), `${both} ${bothUrl}`);
+    for (const key of [IP_KEY, both]) {
+      const h = await ipDayHash({ IP_KEY: key }, 'restore', IP, T0);
+      assert.equal(h, hmac(key, `wolf-arena/ip-day/v2|restore|${DATE}|${IP}`), key);
+      const url = Buffer.from(key, 'base64').toString('base64url');
+      for (const k of [key.replace(/=$/, ''), url, `${url}=`, `  ${key}\n`, `\t${url}= `]) assert.equal(await ipDayHash({ IP_KEY: k }, 'restore', IP, T0), h, k);
+    }
+  });
+
+  test('the key is imported once per isolate, not on every call: again only when IP_KEY changes, and not at all without one', async (t) => {
+    const importKey = t.mock.method(globalThis.crypto.subtle, 'importKey');
+    const fresh = await import('../src/iphash.js?import-count'); // an isolate of its own: no key imported yet
+    const env = { IP_KEY };
+    const calls = async (n) => {
+      for (let i = 0; i < n; i++) {
+        const use = IP_USES[i % 2];
+        const ip = `203.0.113.${i}`;
+        assert.equal(await fresh.ipDayHash(env, use, ip, T0), hmac(env.IP_KEY, `wolf-arena/ip-day/v2|${use}|${DATE}|${ip}`));
+      }
+    };
+    await calls(50);
+    assert.equal(importKey.mock.callCount(), 1, '50 calls, one import');
+    env.IP_KEY = newKey(); // a new value of the secret: imported once more, then kept
+    await calls(50);
+    assert.equal(importKey.mock.callCount(), 2, 'a new IP_KEY, one more import');
+    delete env.IP_KEY; // no key: nothing to import, and that answer is kept too
+    for (let i = 0; i < 50; i++) await assert.rejects(fresh.ipDayHash(env, IP_USES[i % 2], IP, T0), /^Error: IP_KEY is not set: /);
+    assert.equal(importKey.mock.callCount(), 2, 'no IP_KEY, no import');
   });
 
   test('no IP in what is kept: 64 hex digits, never the IP, and trying every IP without the key finds nothing (the old public salt\'s hash it did)', async () => {
@@ -125,16 +154,23 @@ describe('the hash', () => {
   test('the key is a secret: never a variable in wrangler.toml; the README\'s commands make keys the server takes', async () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
     assert.doesNotMatch(toml, /^\s*IP_KEY\s*=/m);
-    // DEPLOY step 3 (the secret) and RUN LOCALLY (.dev.vars): each run makes a new key of 32 bytes
-    const deploy = /^ {7}node -e "(console\.log\(require\('crypto'\)\.randomBytes\(32\)\.toString\('base64'\)\))"$/m.exec(README)?.[1];
-    const local = /^ {2}node -e "(console\.log\('IP_KEY=' \+ require\('crypto'\)\.randomBytes\(32\)\.toString\('base64'\)\))" >> \.dev\.vars$/m.exec(README)?.[1];
+    // DEPLOY step 3 pipes a new key of 32 bytes straight into the secret (never on the screen);
+    // RUN LOCALLY appends one to .dev.vars on a line of its own
+    const deploy = /^ {7}node -e "(process\.stdout\.write\(require\('crypto'\)\.randomBytes\(32\)\.toString\('base64'\)\))" \| npx wrangler secret put IP_KEY$/m.exec(README)?.[1];
+    const local = /^ {2}node -e "(console\.log\('\\nIP_KEY=' \+ require\('crypto'\)\.randomBytes\(32\)\.toString\('base64'\)\))" >> \.dev\.vars$/m.exec(README)?.[1];
     assert.ok(deploy && local, 'README has both commands');
     const run = (js) => execFileSync(process.execPath, ['-e', js], { encoding: 'utf8' });
-    const keys = [run(deploy), run(deploy), run(local).replace(/^IP_KEY=/, '')];
+    const piped = [run(deploy), run(deploy)];
+    for (const k of piped) assert.match(k, /^[A-Za-z0-9+/]{43}=$/, 'only the key, nothing else on the pipe');
+    // appended to a .dev.vars whose last line has no new line, and to one that has
+    const added = run(local);
+    const lines = (vars) => vars.split('\n').filter((line) => line.trim());
+    for (const vars of ['FOO=bar', 'FOO=bar\n']) assert.deepEqual(lines(vars + added), ['FOO=bar', added.trim()], JSON.stringify(vars));
+    const keys = [...piped, added.trim().replace(/^IP_KEY=/, '')];
     assert.equal(new Set(keys).size, 3);
     for (const k of keys) {
-      assert.match(k, /^[A-Za-z0-9+/]{43}=\n$/);
-      assert.equal(await ipDayHash({ IP_KEY: k }, 'accounts', IP, T0), hmac(k.trim(), `wolf-arena/ip-day/v2|accounts|${DATE}|${IP}`));
+      assert.match(k, /^[A-Za-z0-9+/]{43}=$/);
+      assert.equal(await ipDayHash({ IP_KEY: k }, 'accounts', IP, T0), hmac(k, `wolf-arena/ip-day/v2|accounts|${DATE}|${IP}`));
     }
   });
 });

@@ -723,7 +723,8 @@ TABLES (migrations/0001..0012, applied in order; D1 runs each file as one batch)
   entries      (tid, pid), name, amt, win_amt, held, st, team, joined, beat, vote, voted, cheat,
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
-  ip_days      h (a keyed hash of an IP with its counter and day: hello, IP_KEY), day, n, op
+  ip_days      h (a keyed hash of an IP with its counter and day: hello, IP_KEY; the comment in
+               0001, a salted SHA-256, is from before src/iphash.js), day, n, op
   pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan |
                upi_refunded), created, expires, paid_at, utr, op, next_check, misses, failed_at,
                closed_at, asked_inr, asked_coins, orphan_at, refunded_at, refunded_by,
