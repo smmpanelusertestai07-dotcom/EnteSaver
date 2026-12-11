@@ -162,7 +162,7 @@ namespace WolfArena.UI.Hud
             return (float)d;
         }
 
-        bool ButtonVisible(string id)
+        internal bool ButtonVisible(string id)
         {
             if (editorMode)
                 return true;

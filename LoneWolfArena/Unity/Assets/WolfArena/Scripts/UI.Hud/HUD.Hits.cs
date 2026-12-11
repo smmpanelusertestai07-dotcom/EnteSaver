@@ -349,17 +349,20 @@ namespace WolfArena.UI.Hud
         }
 
         /// Camera3D.is_position_behind(p): behind the camera's near plane.
-        static bool Behind(Camera cam, Vector3 p)
+        internal static bool Behind(Camera cam, Vector3 p)
         {
             Transform t = cam.transform;
             return Vector3.Dot(t.forward, p - t.position) < cam.nearClipPlane;
         }
 
         /// Camera3D.unproject_position(p): the point on the HUD's canvas (y down, canvas units).
-        Vector2 Unproject(Camera cam, Vector3 p)
+        Vector2 Unproject(Camera cam, Vector3 p) => Project(cam, p, size.y);
+
+        /// Camera3D.unproject_position(p) on a canvas `canvasH` units high (y down).
+        internal static Vector2 Project(Camera cam, Vector3 p, float canvasH)
         {
             Vector3 sp = cam.WorldToScreenPoint(p);
-            float k = cam.pixelHeight > 0 ? size.y / cam.pixelHeight : 1f;
+            float k = cam.pixelHeight > 0 ? canvasH / cam.pixelHeight : 1f;
             return new Vector2(sp.x * k, (cam.pixelHeight - sp.y) * k);
         }
 

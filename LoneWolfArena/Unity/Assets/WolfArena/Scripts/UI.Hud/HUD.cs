@@ -4,9 +4,9 @@
 // CHANGE GUN, the gear, the weapon panel) through the TouchRouter, and their drawing (HUD.Draw.cs) on a Canvas2D.
 // The hits and the match's marks (HUD.Hits.cs, hud_hits.gd's fixed look), the info widgets (HUD.Info.cs: crosshair,
 // scope, hit marker, damage numbers, HP block, kill feed, score bar, prep, break, result and round bands, banners,
-// cards, tips) and the minimap (HudMinimap.cs) draw over the controls as hud.gd's _draw. Not ported yet: the panels'
-// drawing (hud_panels.gd: the weapon pick and the scoreboard), DUO / SQUAD's layer (hud_team.gd), the online layer
-// (hud_net.gd: nothing offline) and the HUD editor's drawing.
+// cards, tips) and the minimap (HudMinimap.cs) draw over the controls as hud.gd's _draw; over them DUO / SQUAD's layer
+// (HudTeam.cs: hud_team.gd) and the weapon pick and the scoreboard (HudPanels.cs: hud_panels.gd), each on its own
+// canvas. Not ported yet: the online layer (hud_net.gd: nothing offline) and the HUD editor's drawing.
 // The frame as Godot's: the fingers in the frame's input phase (InputPhase: before the physics ticks, as _input),
 // then Update (_process: the stick's move_dir and sprint for the next tick, the timers, a redraw).
 using System;
@@ -193,6 +193,11 @@ namespace WolfArena.UI.Hud
 
         /// The weapon pick and the scoreboard (hud_panels.gd), drawn over everything else.
         readonly HudPanels panels = new HudPanels();
+        VisualElement panelsElement;
+        IUiFonts uiFonts;
+
+        /// DUO / SQUAD's layer (hud_team.gd): made by Bind for a team arena (HudTeam.Wanted), null in a 1 vs 1.
+        HudTeam team;
 
         // ------------------------------------------------------------------ making it
 
@@ -241,7 +246,10 @@ namespace WolfArena.UI.Hud
             minimap.Bind(this, arena);
             canvas.Add(minimap.Element);
             // The panels over the minimap (Godot's child controls in this order: the minimap, then the panels).
-            canvas.Add(panels.MakeElement(fonts));
+            panelsElement = panels.MakeElement(fonts);
+            canvas.Add(panelsElement);
+            uiFonts = fonts;
+            AddTeamElement();
             size = ScreenCanvas();
             UpdateSafeArea();
             PlaceMinimap();
@@ -399,8 +407,8 @@ namespace WolfArena.UI.Hud
             minimap.Place(R(HudLayout.MinimapRect(w, Vs)), Opacity(w));
         }
 
-        /// hud.gd bind(p, a): the player and the arena the HUD shows and drives, the player's hits and damage. (HudNet
-        /// shows nothing offline; HudTeam comes with DUO / SQUAD.)
+        /// hud.gd bind(p, a): the player and the arena the HUD shows and drives, the player's hits and damage, and in
+        /// DUO / SQUAD the team layer (HudTeam). (HudNet shows nothing offline.)
         public void Bind(IPlayerControls p, IArenaView a)
         {
             DisconnectPlayer();
@@ -410,14 +418,43 @@ namespace WolfArena.UI.Hud
                 ConnectPlayer(p);
             minimap?.Bind(this, a);
             panels.Bind(this, a);
+            // DUO / SQUAD: teammates, ally tags, knocked markers, REVIVE, spectating (HudTeam.attach): asked about a
+            // finger before the HUD, drawn over the minimap and under the panels.
+            DetachTeam();
+            if (HudTeam.Wanted(a))
+            {
+                team = new HudTeam(this, (ITeamArenaView)a);
+                router?.AddFirst(team);
+                AddTeamElement();
+            }
             feedLines = HasTeam ? 3 : 2;
         }
 
-        /// DUO / SQUAD's team layer (HudTeam): none until the team modes come.
-        bool HasTeam => false;
+        void AddTeamElement()
+        {
+            if (team == null || team.Element != null || canvas == null || uiFonts == null)
+                return;
+            int at = panelsElement != null ? canvas.IndexOf(panelsElement) : -1;
+            canvas.Insert(at >= 0 ? at : canvas.childCount, team.MakeElement(uiFonts));
+        }
+
+        void DetachTeam()
+        {
+            if (team == null)
+                return;
+            router?.Remove(team);
+            team.Element?.RemoveFromHierarchy();
+            team = null;
+        }
+
+        /// DUO / SQUAD's team layer (HudTeam).
+        bool HasTeam => team != null;
+
+        /// The team layer (null in a 1 vs 1).
+        public HudTeam Team => team;
 
         /// HudTeam.wanted(a): a HUD bound to `a` gets the team layer: a team arena with more than one player a team.
-        public static bool TeamWanted(IArenaView a) => a is ITeamArenaView t && t.TeamSize > 1;
+        public static bool TeamWanted(IArenaView a) => HudTeam.Wanted(a);
 
         /// hud.gd show_center: during the prep the HUD draws its own block, so the arena's words are not repeated on it.
         public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "")
@@ -754,6 +791,7 @@ namespace WolfArena.UI.Hud
                 PlaceMinimap();
                 canvas?.QueueRedraw();
                 minimap?.QueueRedraw();
+                team?.Tick(delta);         // (it draws nothing in the editor: redrawn blank)
                 return;
             }
             if (player != null)
@@ -782,6 +820,7 @@ namespace WolfArena.UI.Hud
                     killFeed.RemoveAt(i);
             }
             panels.Tick(delta, real);
+            team?.Tick(delta);
             if (panels.Watching && arena != null && (!string.IsNullOrEmpty(arena.PickedWeapon) || arena.Phase != 0))
                 panels.ClosePick();            // the pick watched arrived (or the prep is over)
             if (panels.BoardOpen)
@@ -811,6 +850,12 @@ namespace WolfArena.UI.Hud
         GVec2 Vs => new GVec2(size.x, size.y);
 
         GDict W(string id) => layout.Get(id) as GDict ?? (GDict)HudLayout.DEFAULTS[id];
+
+        /// The layout's widget `id` (its defaults where the layout has none): the team layer's places.
+        internal GDict Widget(string id) => W(id);
+
+        /// The setting show_fps: the FPS line under the minimap's zone strip.
+        internal bool ShowFps => SettingOn("show_fps", false);
 
         static double Opacity(GDict w) => GV.Float(w.Get("o", 1.0));
 

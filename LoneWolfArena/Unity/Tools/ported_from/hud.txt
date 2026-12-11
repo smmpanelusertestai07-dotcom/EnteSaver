@@ -115,12 +115,13 @@ scripts/hud.gd 041233d 65f9cbc
   _draw_zone_banner, _draw_noise_cue, the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating, _draw_eliminated_by,
   death_card_rect, _fit_fs, _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result,
   _draw_victory_word, _draw_victory_top, _draw_result_band, _draw_break_score, split_band_rect, _draw_split_score,
-  _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips); HUD.Hits.cs
+  _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips, _draw_team_matchup,
+  team_matchup_lines); the score bar's team HP (team.team_hp); HUD.Hits.cs
   (_on_hit_landed, confirm_kill, _add_float_number, dmg_alive, dmg_offset, _on_damaged, add_damage_dir, reveal,
   shot_heard, gun_alert, gun_alert_alpha, footstep, _update_seen and _process's hit timers; of the hit settings
   only "damage_numbers" is read: the HIT FEEDBACK page leaves Godot, its look is fixed); feed_verb, solo_feed_y,
-  side_color, hit_kind and _place_minimap in HUD.cs. Not yet: _draw_away, _draw_team_matchup and ADD FRIEND
-  (spectate_friend_state: online), _draw_editor. Its tests:
+  side_color, hit_kind and _place_minimap in HUD.cs. Not yet: _draw_away and ADD FRIEND (spectate_friend_state),
+  both online, and _draw_editor. Its tests:
   Tests/UI.Hud/HudTouchTests.cs, with tests/run_tests.gd _test_hud_close_up's FIRE growth and magazine bar,
   _test_hud_look's CHANGE GUN, and shots_hud.gd's tap on PRONE; Tests/UI.Hud/HudInfoTests.cs, with
   tests/hud_feedback_unit.gd _test_death_card, _test_solo_feed's solo_feed_y and _test_gun_alert, run_tests.gd
@@ -130,11 +131,12 @@ scripts/hud_hits.gd 041233d 30c2a81
   numbers: number_color, number_size, float rise, alpha and lanes, the kill marker's time; dir_angle and the damage
   direction's arc). The style settings and the page that set them are left out.
 scripts/hud_minimap.gd 041233d 23554b2
-  Scripts/UI.Hud/HudMinimap.cs: all of it but the team's marks (online): the view (VIEW_M, view_m, view_center,
+  Scripts/UI.Hud/HudMinimap.cs: all of it: the view (VIEW_M, view_m, view_center,
   view_xform, view_dir, view_world_rect), the map's render through Image.adjust_bcs(0.6, 1.3, 1.25) as Godot 4.7.2
   stores it (AdjustBcs), the obstacles' stand-in, the cage, the zone, footprints, shots heard, enemies in sight,
-  the player's arrow and cone, the north mark. Tests/UI.Hud/HudInfoTests.cs, with tests/hud_feedback_unit.gd
-  _test_minimap_whole's view.
+  the player's arrow and cone, the north mark, DUO / SQUAD's teammates (ally_marks; enemy_marks leaves them out).
+  Tests/UI.Hud/HudInfoTests.cs, with tests/hud_feedback_unit.gd _test_minimap_whole's view; HudTeamTests.cs, with
+  team_hud_unit.gd's ally_marks.
 scripts/hud_draw.gd 041233d 65f9cbc
   weapon_tex's fallback (weapon_ar) and text_popped (one font size, grown by the drawing): Scripts/UI/Canvas/HudDraw.cs.
 scripts/hud_panels.gd 041233d 65f9cbc
@@ -146,6 +148,17 @@ scripts/hud_panels.gd 041233d 65f9cbc
   (Scripts/Game/Contracts/HudTeamContracts.cs, hud2's contract for the team arena); ScoreboardRows that still
   throws NotSupportedException shows stand-in rows. Tests/UI.Hud/HudPanelsTests.cs, with
   tests/round_rules_unit.gd _pick_panel and weapons_unit.gd _panel_fits.
+scripts/hud_team.gd 041233d 5015257
+  All of it but HudNet's places (online): Scripts/UI.Hud/HudTeam.cs (wanted, the read API: player, my_team, members,
+  status, badge, slot_color, leader, revive_progress, team_rows, revive_target, reviving, revive_shown, reviver_of,
+  spectated, team_hp; tag_point, edge_point, free_spot; blocked_rects, panel_size, panel_rect, revive_center,
+  revive_radius, spectate_rects, next_shown, bar_rect; _input's REVIVE and NEXT: button_at, press; _process; _draw:
+  the team list, ally tags, knocked markers, REVIVE / STOP, the REVIVING, BLEEDING OUT and BEING REVIVED bars,
+  SPECTATING and NEXT). It reads ITeamArenaView and ITeamFighterView (Scripts/Game/Contracts/HudTeamContracts.cs,
+  hud2's contract for the team arena and its fighters). HUD.Bind makes it (attach) and gives it the fingers first
+  (TouchRouter.AddFirst); its canvas sits over the minimap's and under the panels'. Tests/UI.Hud/HudTeamTests.cs,
+  with tests/team_hud_unit.gd _test_rows_and_revive and _test_geometry (edge_point, tag_point, free_spot,
+  ally_marks).
 scripts/weapons.gd 041233d 65f9cbc
   What the HUD reads (Scripts/UI.Hud/HudKit.cs): each gun's icon, mag, reserve, scope and attachments; GUN, FISTS,
   SIDE, CYCLE, DEFAULT_PICK, SIDEARM; player.gd sight_of. Step 2: the whole DEFS table and what the pick shows

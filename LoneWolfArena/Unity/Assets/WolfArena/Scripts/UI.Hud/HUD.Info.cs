@@ -91,7 +91,7 @@ namespace WolfArena.UI.Hud
             ci.DrawSetTransform(Vector2.zero);
         }
 
-        void EdgeGlow(ICanvas2D ci, Vector2 vs, Color col, double t)
+        internal void EdgeGlow(ICanvas2D ci, Vector2 vs, Color col, double t)
         {
             Color clear = A(col, 0.0);
             float k = (float)t;
@@ -706,7 +706,12 @@ namespace WolfArena.UI.Hud
                 IFighterView b = arena.Bot;
                 if (b != null)
                     hpBot = GMath.Clampf(HudFighters.Hp(b) / HudFighters.HpMax(b), 0.0, 1.0);
-                // (DUO / SQUAD: each bar the team's HP still standing, with the team layer)
+                if (team != null)
+                {
+                    // DUO / SQUAD: each bar is the team's HP still standing (knocked and out count 0)
+                    hpMe = team.TeamHp(team.MyTeam());
+                    hpBot = team.TeamHp(1 - team.MyTeam());
+                }
             }
             HudDraw.Vband(ci, Rc(cx - cw, 0.0, cw * 2.0, ph), new Color(0f, 0f, 0f, 0.5f), new Color(0f, 0f, 0f, 0.32f));
             // Blue plate (your rounds) and bar, orange plate (enemy rounds) and bar, slanted like a V.

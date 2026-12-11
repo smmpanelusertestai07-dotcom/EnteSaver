@@ -7,8 +7,9 @@
 // a small N on the edge shows where north is. NORTH UP keeps north up and the arrow turns. Both are one transform
 // (ViewXform: world X / Z, Godot's, to minimap units). It clips its drawing to its own rect (its element hides its
 // overflow); until the render exists (first frames) a dark floor plan from the arena's obstacles stands in, and in the
-// HUD editor a stand-in plan turned the way the setting says. The HUD places it from its layout. DUO / SQUAD's
-// teammates (ally_marks) come with the team layer.
+// HUD editor a stand-in plan turned the way the setting says. The HUD places it from its layout. DUO / SQUAD: the
+// teammates always, as dots in their list colour with their number (a knocked one in a red ring, one out of the round
+// not at all: AllyMarks); every enemy as in the 1 vs 1, teammates never.
 // Ported from the Godot Engine 4.7.2 (AdjustBcs: Image's adjust_bcs and its RGBA8 store, core/io/image.cpp), MIT:
 // Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky,
 // Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -253,6 +254,38 @@ namespace WolfArena.UI.Hud
 
         static Vector2 XZ(Vector3 p) => new Vector2(p.x, -p.z);
 
+        /// A teammate's mark (ally_marks' dictionary): where on the minimap, its number (badge), knocked or not.
+        public struct AllyMark
+        {
+            public Vector2 Pos;
+            public int N;
+            public bool Knocked;
+        }
+
+        readonly List<AllyMark> allies = new List<AllyMark>(4);
+
+        /// hud_minimap.gd ally_marks(team, xf): the teammates' marks (the player's own arrow aside) for every teammate
+        /// still in the round, through the view's transform `xf` (ViewXform), into `into` (cleared first); none
+        /// without a team layer.
+        public static void AllyMarks(HudTeam team, Transform2D xf, List<AllyMark> into)
+        {
+            into.Clear();
+            if (team == null)
+                return;
+            IFighterView me = team.Player();
+            IReadOnlyList<IFighterView> list = team.Members(team.MyTeam());
+            for (int i = 0; i < list.Count; i++)
+            {
+                IFighterView f = list[i];
+                if (f == null)
+                    continue;
+                string st = team.Status(f);
+                if (f == me || st == "out" || st == "left")
+                    continue;
+                into.Add(new AllyMark { Pos = xf.Xform(XZ(f.Position)), N = i + 1, Knocked = st == "knocked" });
+            }
+        }
+
         static Color A(Color c, double a) => new Color(c.r, c.g, c.b, (float)a);
 
         // ------------------------------------------------------------------ drawing
@@ -325,7 +358,18 @@ namespace WolfArena.UI.Hud
                 ci.DrawCircle(Vector2.zero, 4.4f, new Color(1.0f, 0.3f, 0.22f, (float)(0.85 * o * GMath.Clampf(st.T / 0.8, 0.0, 1.0))), true, -1f, true);
             }
             ci.DrawSetTransform(Vector2.zero);
-            // (Teammates, DUO / SQUAD: with the team layer.)
+            // Teammates (DUO / SQUAD): dots numbered and coloured as the team list's boxes, always.
+            HudTeam team = hud.Team;
+            AllyMarks(team, xf, allies);
+            for (int i = 0; i < allies.Count; i++)
+            {
+                AllyMark m = allies[i];
+                if (m.Knocked)
+                    ci.DrawCircle(m.Pos, 10f, new Color(0.95f, 0.24f, 0.2f, (float)(0.95 * o)), false, 2.5f, true);
+                ci.DrawCircle(m.Pos, 7.5f, new Color(0f, 0f, 0f, (float)(0.6 * o)), true, -1f, true);
+                ci.DrawCircle(m.Pos, 6.2f, A(HudTeam.SlotColor(m.N), o), true, -1f, true);
+                HudDraw.Text(ci, HUD.Num(m.N), m.Pos + new Vector2(0f, 0.5f), 10, new Color(1f, 1f, 1f, (float)o), 1, 0, "number");
+            }
             // Enemy shots fired out of sight: small red marks where they were, fading.
             IReadOnlyList<HUD.MapMark> shots = hud.ShotsHeard;
             for (int i = 0; i < shots.Count; i++)
@@ -343,6 +387,8 @@ namespace WolfArena.UI.Hud
             {
                 IFighterView f = fighters[i];
                 if (f == null || f == me || !f.Alive || !hud.Seen(f))
+                    continue;
+                if (team != null && f.Team == team.MyTeam())
                     continue;
                 Vector2 ep = xf.Xform(XZ(f.Position));
                 double fy = HudFighters.AimYaw(f);

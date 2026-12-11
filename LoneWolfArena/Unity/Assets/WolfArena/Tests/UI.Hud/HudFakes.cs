@@ -42,7 +42,9 @@ namespace WolfArena.UI.Hud.Tests
             Log.Add(logged);
         }
 
-        public IFighterView Fighter => null;
+        /// The player's fighter (none unless a test gives one: DUO / SQUAD's tests, the team arena's member).
+        public IFighterView FighterNow;
+        public IFighterView Fighter => FighterNow;
 
         public Vector2 MoveDir
         {
@@ -105,7 +107,8 @@ namespace WolfArena.UI.Hud.Tests
         public float CurrentSpread() => Later(nameof(CurrentSpread), 0f);
         public bool Firing => FiringNow;
         public bool HoldFire => HoldFireNow;
-        public Camera Camera => null;
+        public Camera CameraNow;
+        public Camera Camera => CameraNow;
 
         public event Action<IFighterView, float, bool, Vector3, bool> HitLanded;
         public event Action<float, Vector3, bool, IFighterView> Damaged;
@@ -249,7 +252,8 @@ namespace WolfArena.UI.Hud.Tests
         public IReadOnlyList<IFighterView> Members(int team) => team == 0 ? Blue : Orange;
         public IFighterView TeamLeader(int team) => Leader;
         public string StatusOf(IFighterView f) =>
-            f != null && StatusNow.TryGetValue(f, out string st) ? st : f == null || !f.Alive ? "out" : "up";
+            f != null && StatusNow.TryGetValue(f, out string st) ? st
+            : f == null || !f.Alive ? "out" : f is ITeamFighterView t && t.Knocked ? "knocked" : "up";
         public IFighterView ReviveCandidate(IFighterView f) => Candidate;
         public float ReviveProgress(IFighterView target) => target != null && ReviveNow.TryGetValue(target, out float p) ? p : -1f;
         public IFighterView Spectated() => SpectatedNow;

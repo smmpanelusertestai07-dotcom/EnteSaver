@@ -1,9 +1,10 @@
 // HUD's match-flow drawing (hud.gd main: _draw_prep, _draw_spectating, _draw_eliminated_by, death_card_rect, _fit_fs,
 // _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result, _draw_victory_word, _draw_victory_top,
 // _draw_result_band, _draw_break_score, split_band_rect, _draw_split_score, _draw_sparks, _their_name,
-// _draw_kill_banner, _draw_knock_banner, _draw_out_banner, _draw_center_text, _draw_tips). DUO / SQUAD's match-up
-// (_draw_team_matchup) and its SPECTATING card come with the team layer (hud_team.gd).
+// _draw_kill_banner, _draw_knock_banner, _draw_out_banner, _draw_center_text, _draw_tips, _draw_team_matchup,
+// team_matchup_lines). DUO / SQUAD's SPECTATING card is the team layer's (HudTeam).
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
@@ -27,7 +28,7 @@ namespace WolfArena.UI.Hud
         readonly Upper specName = new Upper(), mineName = new Upper(), theirName = new Upper(), elimName = new Upper();
 
         /// A name in capitals, made again only when the name changes (GStr.ToUpper: Godot's own tables).
-        sealed class Upper
+        internal sealed class Upper
         {
             string src, dst = "";
 
@@ -76,7 +77,11 @@ namespace WolfArena.UI.Hud
             HudDraw.Text(ci, "PREPARE", P(cx, vs.y * 0.215), (int)(0.042 * u), new Color(1f, 1f, 1f, 0.95f), 1, 4, "bold");
             HudDraw.TextPopped(ci, Num(n), P(cx, vs.y * 0.315), (int)(0.15 * u), pop, new Color(1.0f, 0.2f, 0.16f), 1, 6, "title");
             IFighterView b = arena.Bot;
-            if (!HasTeam && player != null && b != null)
+            if (HasTeam)
+            {
+                DrawTeamMatchup(ci, vs, u);
+            }
+            else if (player != null && b != null)
             {
                 // The match-up on a dark plate: readable over the bright, red-tinted alcove.
                 matchup[0] = new TextPart(PlayerName(), new Color(0.62f, 0.86f, 1.0f));
@@ -91,6 +96,102 @@ namespace WolfArena.UI.Hud
             string note = arena.PickNote ?? "";
             if (note != "")
                 HudDraw.Text(ci, note, P(cx, vs.y * 0.49), (int)(0.03 * u), new Color(1.0f, 0.86f, 0.35f), 1, 3, "bold");
+        }
+
+        // team_matchup_lines' parts, made again when a member or a name changes (MatchupSame)
+        readonly List<IFighterView> matchupFighters = new List<IFighterView>(10);
+        readonly List<string> matchupNames = new List<string>(10);
+        readonly TextPart[] matchupBlue = new TextPart[2], matchupOrange = new TextPart[2];
+        readonly TextPart[] matchupOne = new TextPart[5], matchupTwo = new TextPart[3];
+        static readonly TextPart VsOne = new TextPart("   VS   ", new Color(1f, 1f, 1f, 0.85f));
+        static readonly TextPart VsTwo = new TextPart("VS   ", new Color(1f, 1f, 1f, 0.85f));
+
+        /// DUO / SQUAD prep: "BLUE: A, B  VS  ORANGE: C, D" on a dark plate (two lines when one would not fit the
+        /// screen).
+        void DrawTeamMatchup(ICanvas2D ci, Vector2 vs, double u)
+        {
+            if (!MatchupSame())
+                BuildMatchup();
+            int mfs = (int)(0.03 * u);
+            double room = vs.x * 0.92;
+            double cx = vs.x * 0.5;
+            double my = vs.y * 0.415;
+            double mw = HudDraw.PartsWidth(ci, matchupOne, mfs);
+            if (mw <= room)
+            {
+                HudDraw.Plate(ci, Rc(cx - mw * 0.5 - 0.06 * u, my - 0.03 * u, mw + 0.12 * u, 0.06 * u), 0.62);
+                HudDraw.TextParts(ci, matchupOne, P(cx, my), mfs, 1, 3, "bold");
+                return;
+            }
+            double w = Math.Max(HudDraw.PartsWidth(ci, matchupBlue, mfs), HudDraw.PartsWidth(ci, matchupTwo, mfs));
+            if (w > room)
+            {
+                mfs = Math.Max(10, (int)(mfs * room / w));
+                w = room;
+            }
+            HudDraw.Plate(ci, Rc(cx - w * 0.5 - 0.05 * u, my - 0.035 * u, w + 0.1 * u, 0.1 * u), 0.62);
+            HudDraw.TextParts(ci, matchupBlue, P(cx, my - 0.005 * u), mfs, 1, 3, "bold");
+            HudDraw.TextParts(ci, matchupTwo, P(cx, my + 0.04 * u), mfs, 1, 3, "bold");
+        }
+
+        /// team_matchup_lines()[side]: the prep line's halves as text parts: "BLUE: " and the player's team's names
+        /// (side 0), "ORANGE: " and the other team's (side 1).
+        public IReadOnlyList<TextPart> TeamMatchupLine(int side)
+        {
+            if (team != null && !MatchupSame())
+                BuildMatchup();
+            return side == 0 ? matchupBlue : matchupOrange;
+        }
+
+        // Whether the members and their names are those the parts were made of (a null ends each side's list).
+        bool MatchupSame()
+        {
+            int n = 0;
+            for (int side = 0; side < 2; side++)
+            {
+                IReadOnlyList<IFighterView> list = team.Members(side == 0 ? team.MyTeam() : 1 - team.MyTeam());
+                for (int i = 0; i <= list.Count; i++, n++)
+                {
+                    IFighterView f = i < list.Count ? list[i] : null;
+                    if (n >= matchupFighters.Count || matchupFighters[n] != f || !ReferenceEquals(matchupNames[n], f?.DisplayName))
+                        return false;
+                }
+            }
+            return n == matchupFighters.Count;
+        }
+
+        void BuildMatchup()
+        {
+            matchupFighters.Clear();
+            matchupNames.Clear();
+            var names = new System.Text.StringBuilder();
+            for (int side = 0; side < 2; side++)
+            {
+                IReadOnlyList<IFighterView> list = team.Members(side == 0 ? team.MyTeam() : 1 - team.MyTeam());
+                names.Clear();
+                for (int i = 0; i <= list.Count; i++)
+                {
+                    IFighterView f = i < list.Count ? list[i] : null;
+                    matchupFighters.Add(f);
+                    matchupNames.Add(f?.DisplayName);
+                    if (f == null)
+                        continue;
+                    if (names.Length > 0)
+                        names.Append(", ");
+                    names.Append(GStr.ToUpper(f.DisplayName ?? ""));
+                }
+                TextPart[] line = side == 0 ? matchupBlue : matchupOrange;
+                line[0] = new TextPart(side == 0 ? "BLUE: " : "ORANGE: ", side == 0 ? HudDraw.BLUE : HudDraw.ORANGE);
+                line[1] = new TextPart(names.ToString(), side == 0 ? BLUE_TEXT : ORANGE_TEXT);
+            }
+            matchupOne[0] = matchupBlue[0];
+            matchupOne[1] = matchupBlue[1];
+            matchupOne[2] = VsOne;
+            matchupOne[3] = matchupOrange[0];
+            matchupOne[4] = matchupOrange[1];
+            matchupTwo[0] = VsTwo;
+            matchupTwo[1] = matchupOrange[0];
+            matchupTwo[2] = matchupOrange[1];
         }
 
         /// Eliminated and following the killer's view: SPECTATING and their name at the bottom right (the controls are
