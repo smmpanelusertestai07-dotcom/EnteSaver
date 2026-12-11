@@ -38,7 +38,6 @@ const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_
 const SHORT_LABELS := {"settings": "MENU", "fire_l": "L FIRE"}
 const LEFT_FIRE_OFF := 2           # setting left_fire: 0 always, 1 while aiming, 2 off
 const HIT_T := 0.22                # the hit marker's life
-const HIT_BLOOM := 0.18            # the hit ring's growth
 const FEED_LIFE := 6.0
 const ROUND_BANNER_TIME := 1.9
 ## The elimination badge stays through the break's beat only (the result band follows at
@@ -1577,11 +1576,6 @@ func _draw_crosshair(c: Vector2, u: float) -> void:
 		var ip := c + Vector2(0.075 * u, -0.06 * u)
 		HudDraw.disk(self, ip, 0.026 * u * pop, Color(0.6, 0.06, 0.04, 0.75 * ia))
 		HudDraw.icon(self, HudDraw.tex("v_headshot"), ip, Vector2(0.04, 0.04) * u * pop, Color(HudHits.marker_color("head").lightened(0.35), ia))
-
-
-## The hit ring's full radius on `vs`: 1/16 of the width across (a headshot 15 % larger).
-static func hit_bloom_radius(vs: Vector2, head: bool) -> float:
-	return HudHits.bloom_radius(vs, head)
 
 
 ## What the hit marker shows now: "kill", "head", "body" or "" (none).

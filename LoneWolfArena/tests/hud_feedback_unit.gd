@@ -15,7 +15,6 @@ static func run(runner: Node) -> void:
 	me._test_death_card()
 	me._test_damage_numbers()
 	me._test_migration_v8()
-	me._test_hit_bloom()
 	me._test_minimap_whole()
 	me._test_break_controls()
 	me._test_solo_feed()
@@ -113,13 +112,6 @@ func _test_migration_v8() -> void:
 		and Game.settings.gunshot_alerts == true and Game.settings.kill_badges == true and Game.settings.damage_numbers == true,
 		"round 8's switches start on and bad values fall back (the ring style and the outline switch gone since v12)")
 	Game.settings = keep
-
-
-## The hit ring blooms to 1/16 of the screen width across (a headshot's larger).
-func _test_hit_bloom() -> void:
-	var vs := Vector2(1280, 720)
-	_check(is_equal_approx(HUD.hit_bloom_radius(vs, false) * 2.0, 80.0), "the hit ring is 1/16 of the width across")
-	_check(HUD.hit_bloom_radius(vs, true) > HUD.hit_bloom_radius(vs, false), "a headshot's ring is larger")
 
 
 ## At the spawn (an end alcove) the minimap shows the whole arena: the view covers map_rect along

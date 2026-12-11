@@ -85,11 +85,6 @@ static func draw_marker(ci: CanvasItem, c: Vector2, u: float, kind: String, age:
 			ci.draw_line(c + d * (g.x + 1.5), c + d * (g.y - 1.5), Color(1.0, 0.75, 0.6, 0.8 * a), maxf(1.0, g.z * 0.3), true)
 
 
-## The ring bloom's full radius on `vs`: 1/16 of the width across (a headshot's 15 % larger).
-static func bloom_radius(vs: Vector2, head: bool) -> float:
-	return vs.x * 0.0625 * 0.5 * (1.15 if head else 1.0)
-
-
 ## Font size of a damage number of `amount` HP: 0.032u .. 0.05u growing a little with the damage,
 ## a headshot's 1.3 times that.
 static func number_size(amount: float, head: bool, u: float) -> int:
