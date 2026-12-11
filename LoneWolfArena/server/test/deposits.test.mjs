@@ -9,6 +9,7 @@ import { after, before, describe, test } from 'node:test';
 import * as C from '../src/config.js';
 import worker from '../src/index.js';
 import { DUE_SQL } from '../src/pay.js';
+import { DUE_ROOMS_SQL } from '../src/settle.js';
 import { MIN, Player, QR_PAGE, SEC, T0, audit, challenge, clock, get, hello, makeEnv, makeKeys, players, post, q, q1, sweep, wallet } from './helpers.mjs';
 
 before(async () => {
@@ -587,7 +588,7 @@ describe('the order checks (the cron)', () => {
       const prepare = env.DB.prepare.bind(env.DB);
       // the rooms part fails: the paid order is credited all the same
       env.DB.prepare = (sql) => {
-        if (sql.includes('ORDER BY deadline > ?1')) throw new Error('D1_ERROR: rooms broken');
+        if (sql === DUE_ROOMS_SQL) throw new Error('D1_ERROR: rooms broken');
         return prepare(sql);
       };
       clock.set(T0 + C.OPEN_MAX + MIN);
