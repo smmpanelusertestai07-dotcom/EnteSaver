@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// scripts/lobby_coins.gd's drawings (on main): our coin (draw_coin: the DEPOSIT wallet's COINS), our gem
+    /// (draw_gem: the WINNING wallet's DIAMONDS, assets/ui/icons/gem*.png), the coin's shine and the gem's glint, a
+    /// pack's pile of coins (draw_pile), the round marks (draw_mark: closed, update, notice) and the small controls
+    /// that draw them (coin_icon, gem_icon, mark_icon).
+    /// </summary>
+    public static class CoinsDraw
+    {
+        public static readonly Color COIN_DARK = new Color(0.45f, 0.28f, 0f);
+        public const float GEM_BIG_FILL = 0.70f * 0.94f;
+        public const float GEM_SMALL_FILL = 0.94f * 0.94f;
+        public static readonly Color GEM_BLUE = new Color(0.45f, 0.82f, 1f);
+        public static readonly Color GEM_EDGE = new Color(0.06f, 0.33f, 0.62f);
+        public static readonly Color GEM_PLATE = new Color(0.03f, 0.08f, 0.16f, 0.94f);
+        public static readonly Color COIN_PLATE = new Color(0.1f, 0.075f, 0.03f, 0.92f);
+        /// <summary>A big icon catches a shine this often (s) ..</summary>
+        public const float SHINE_S = 4.5f;
+        /// <summary>.. for this long.</summary>
+        public const float SHINE_LEN = 0.6f;
+
+        static Texture2D gemTex, gemSmallTex;
+
+        /// <summary>draw_coin: a gold disc with a darker rim and an inner ring around a small fang mark, `r` its
+        /// radius, centred on `c`.</summary>
+        public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
+        {
+            HudDraw.Disk(ci, c + new Vector2(0f, r * 0.14f), r, COIN_DARK);      // (its edge, seen under it)
+            HudDraw.Disk(ci, c, r, UiKit.ACCENT_EDGE);
+            HudDraw.Disk(ci, c, r * 0.84f, UiKit.ACCENT);
+            HudDraw.Ring(ci, c, r * 0.6f, UiKit.ACCENT_EDGE, Mathf.Max(1.5f, r * 0.1f));
+            float k = r * 0.3f;
+            ci.DrawColoredPolygon(new[] { c + new Vector2(-k, -k * 0.75f), c + new Vector2(k, -k * 0.75f), c + new Vector2(0f, k * 1.15f) }, UiKit.ACCENT_EDGE);
+        }
+
+        /// <summary>draw_gem: our gem centred on `c` (2.2 r across, 1.9 r high): gem.png from a 20 px radius up,
+        /// gem_small.png below.</summary>
+        public static void DrawGem(ICanvas2D ci, Vector2 c, float r, float alpha = 1f)
+        {
+            bool big = r >= 20f;
+            float fill = big ? GEM_BIG_FILL : GEM_SMALL_FILL;
+            float side = 2.2f * r / fill;
+            float dy = side * 0.07f * (big ? 0.70f : 0.94f);      // (the gem sits a little low in its picture)
+            Texture2D tex = big ? (gemTex ??= UiKit.IconTexture("gem")) : (gemSmallTex ??= UiKit.IconTexture("gem_small"));
+            if (tex != null)
+                ci.DrawTextureRect(tex, new Rect(c - new Vector2(side * 0.5f, side * 0.5f + dy), new Vector2(side, side)), new Color(1f, 1f, 1f, alpha));
+        }
+
+        /// <summary>gem_glint_at: where the gem of DrawGem(c, r) catches the light (its table's top left corner).</summary>
+        public static Vector2 GemGlintAt(Vector2 c, float r) => c + new Vector2(-0.23f, -0.36f) * (2.2f * r / 0.94f);
+
+        /// <summary>draw_shine: a bright slanted band sweeping over our coin (radius r at c), k 0..1: the band clipped
+        /// to the coin's face (Geometry2D.intersect_polygons of two convex polygons).</summary>
+        public static void DrawShine(ICanvas2D ci, Vector2 c, float r, float k)
+        {
+            float x = Mathf.Lerp(-r * 1.6f, r * 1.6f, k);
+            float a = Mathf.Sin(k * Mathf.PI) * 0.75f;
+            var band = new List<Vector2>
+            {
+                c + new Vector2(x - r * 0.25f, -r), c + new Vector2(x + r * 0.2f, -r), c + new Vector2(x - r * 0.2f, r), c + new Vector2(x - r * 0.65f, r),
+            };
+            var disc = new List<Vector2>(16);
+            for (int i = 0; i < 16; i++)
+            {
+                float ang = Mathf.PI * 2f * i / 16f;
+                disc.Add(c + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r * 0.86f);
+            }
+            List<Vector2> poly = ClipConvex(band, disc);
+            if (poly.Count >= 3)
+                ci.DrawColoredPolygon(poly, new Color(1f, 1f, 0.92f, a));
+        }
+
+        /// <summary>`subject` clipped to the convex polygon `clip` (Sutherland-Hodgman).</summary>
+        public static List<Vector2> ClipConvex(List<Vector2> subject, List<Vector2> clip)
+        {
+            var output = new List<Vector2>(subject);
+            float turn = Cross(clip[1] - clip[0], clip[2] - clip[1]) >= 0f ? 1f : -1f;
+            for (int i = 0; i < clip.Count && output.Count > 0; i++)
+            {
+                Vector2 a = clip[i], b = clip[(i + 1) % clip.Count];
+                var input = output;
+                output = new List<Vector2>(input.Count + 2);
+                for (int j = 0; j < input.Count; j++)
+                {
+                    Vector2 p = input[j], q = input[(j + 1) % input.Count];
+                    bool pIn = turn * Cross(b - a, p - a) >= 0f, qIn = turn * Cross(b - a, q - a) >= 0f;
+                    if (pIn)
+                        output.Add(p);
+                    if (pIn != qIn)
+                    {
+                        float dp = Cross(b - a, p - a), dq = Cross(b - a, q - a);
+                        output.Add(p + (q - p) * (dp / (dp - dq)));
+                    }
+                }
+            }
+            return output;
+        }
+
+        static float Cross(Vector2 u, Vector2 v) => u.x * v.y - u.y * v.x;
+
+        static readonly Vector2[] GlintArm = { new Vector2(0f, -1f), new Vector2(0.16f, 0f), new Vector2(0f, 1f), new Vector2(-0.16f, 0f) };
+
+        /// <summary>draw_glint: a four-point glint on our gem at `p`, arms up to `r` long, k 0..1 (it grows and fades).</summary>
+        public static void DrawGlint(ICanvas2D ci, Vector2 p, float r, float k)
+        {
+            float a = Mathf.Sin(Mathf.Clamp01(k) * Mathf.PI);
+            if (a <= 0.02f)
+                return;
+            var col = new Color(1f, 1f, 1f, 0.95f * a);
+            ci.DrawSetTransform(p, 0f, new Vector2(r * a, r * a));
+            ci.DrawColoredPolygon(GlintArm, col);
+            ci.DrawSetTransform(p, Mathf.PI * 0.5f, new Vector2(r * a, r * a));
+            ci.DrawColoredPolygon(GlintArm, col);
+            ci.DrawSetTransform(Vector2.zero, 0f, Vector2.one);
+            ci.DrawCircle(p, Mathf.Max(1f, r * 0.14f * a), col);
+        }
+
+        static readonly int[][] Stacks = { new[] { 2 }, new[] { 3, 4 }, new[] { 3, 5, 4 }, new[] { 4, 6, 7, 5 } };
+
+        /// <summary>draw_pile: a pile of our coins for pack `k` (0 the smallest .. 3), its foot centred on `c`: stacks
+        /// that grow with the pack, a few coins lying in front.</summary>
+        public static void DrawPile(ICanvas2D ci, Vector2 c, int k, float r = 15f)
+        {
+            int[] stacks = Stacks[Mathf.Clamp(k, 0, 3)];
+            float w = r * 1.7f;
+            float x0 = c.x - (stacks.Length - 1) * w * 0.5f;
+            for (int i = 0; i < stacks.Length; i++)
+            {
+                float x = x0 + i * w;
+                for (int j = 0; j < stacks[i]; j++)
+                {
+                    float y = c.y - r * 0.5f - j * r * 0.42f;
+                    ci.DrawSetTransform(new Vector2(x, y), 0f, new Vector2(1f, 0.42f));
+                    ci.DrawCircle(new Vector2(0f, r * 0.32f / 0.42f), r, COIN_DARK);
+                    ci.DrawCircle(Vector2.zero, r, UiKit.ACCENT_EDGE);
+                    ci.DrawCircle(Vector2.zero, r * 0.82f, UiKit.ACCENT);
+                    ci.DrawArc(Vector2.zero, r * 0.58f, 0f, Mathf.PI * 2f, 20, UiKit.ACCENT_EDGE, 1.2f);
+                    ci.DrawSetTransform(Vector2.zero, 0f, Vector2.one);
+                }
+            }
+            if (k >= 1)
+                DrawCoin(ci, new Vector2(c.x + stacks.Length * w * 0.5f + r * 0.2f, c.y - r * 0.9f), r * 0.8f);
+            if (k >= 2)
+                DrawCoin(ci, new Vector2(c.x - stacks.Length * w * 0.5f - r * 0.1f, c.y - r * 0.75f), r * 0.7f);
+        }
+
+        /// <summary>draw_mark: a round mark: "closed" (a "!" on yellow), "update" (an arrow down into a tray, on
+        /// yellow), "notice" (an "i" on white).</summary>
+        public static void DrawMark(ICanvas2D ci, Vector2 c, float r, string kind)
+        {
+            Color col = kind == "notice" ? UiKit.TEXT : UiKit.ACCENT;
+            HudDraw.Disk(ci, c, r, col);
+            HudDraw.Ring(ci, c, r * 0.86f, UiColor.WithAlpha(UiKit.INK, 0.25f), Mathf.Max(1f, r * 0.06f));
+            float u = r / 10f;
+            switch (kind)
+            {
+                case "update":
+                    ci.DrawRect(new Rect(c + new Vector2(-1.4f, -6.5f) * u, new Vector2(2.8f, 7.5f) * u), UiKit.INK);
+                    ci.DrawColoredPolygon(new[] { c + new Vector2(-4.4f, 0f) * u, c + new Vector2(4.4f, 0f) * u, c + new Vector2(0f, 4.6f) * u }, UiKit.INK);
+                    ci.DrawRect(new Rect(c + new Vector2(-5.5f, 5.4f) * u, new Vector2(11f, 1.8f) * u), UiKit.INK);
+                    break;
+                case "notice":
+                    ci.DrawCircle(c + new Vector2(0f, -4.6f) * u, 1.5f * u, UiKit.INK);
+                    ci.DrawRect(new Rect(c + new Vector2(-1.3f, -1.8f) * u, new Vector2(2.6f, 7.6f) * u), UiKit.INK);
+                    break;
+                default:
+                    ci.DrawRect(new Rect(c + new Vector2(-1.4f, -6.2f) * u, new Vector2(2.8f, 8f) * u), UiKit.INK);
+                    ci.DrawCircle(c + new Vector2(0f, 4.6f) * u, 1.6f * u, UiKit.INK);
+                    break;
+            }
+        }
+
+        /// <summary>A control `px` square (SHRINK_CENTER, touches pass) that draws with `draw` (its size).</summary>
+        public static VisualElement Drawn(float px, Action<ICanvas2D, Vector2> draw, string name = "")
+        {
+            var holder = new VisualElement { name = name };
+            UiLayout.SetCustomMinimumSize(holder, new Vector2(px, px));
+            UiLayout.SetSizeFlagsVertical(holder, UiLayout.SIZE_SHRINK_CENTER);
+            UiLayout.SetMouseFilter(holder, UiLayout.MOUSE_FILTER_IGNORE);
+            var canvas = new Canvas2D();
+            canvas.Draw += ci => draw(ci, ci.Size);
+            holder.Add(canvas);
+            return holder;
+        }
+
+        /// <summary>mark_icon: a round mark `px` square.</summary>
+        public static VisualElement MarkIcon(string kind, float px) => Drawn(px, (ci, s) => DrawMark(ci, s * 0.5f, px * 0.46f, kind));
+
+        /// <summary>coin_icon: our coin, `px` square.</summary>
+        public static VisualElement CoinIcon(float px = 26f) => Drawn(px, (ci, s) => DrawCoin(ci, s * 0.5f - new Vector2(0f, px * 0.05f), px * 0.42f));
+
+        /// <summary>gem_icon: our gem, `px` square.</summary>
+        public static VisualElement GemIcon(float px = 26f) => Drawn(px, (ci, s) => DrawGem(ci, s * 0.5f, px * 0.42f));
+
+        /// <summary>PrizeBanner.glint_on: `canvas` drawn again every frame while its shine runs (`phase` into a
+        /// `cycle` of seconds, the shine SHINE_LEN long), and once more after it.</summary>
+        public static void ShineOn(Canvas2D canvas, float phase, float cycle = SHINE_S)
+        {
+            bool was = false;
+            canvas.schedule.Execute(() =>
+            {
+                float t = Mathf.Repeat(UiTime.TicksMs / 1000f + phase, cycle);
+                bool now = t < SHINE_LEN;
+                if (now || was)
+                    canvas.QueueRedraw();
+                was = now;
+            }).Every(0);
+        }
+    }
+}
