@@ -1,6 +1,7 @@
 // unet lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchClockTests.cs. MatchClock call by call, at
 // times the test sets (design/MATCH_SERVER.txt TIMING at c59ec9c): D from WELCOME and from a reconnect's; tick_now from
-// PONG (its tick, half a tick in, plus half the round trip, smoothed); the PONGs it refuses or does not believe; the
+// PONG (its tick, half a tick in, plus half the round trip, smoothed); the PONGs it refuses or does not believe, and
+// one that waited on the line (A LINE THAT HOLDS); the
 // room's clock moving; phone_time's 32 bits wrapping; the lead; no tick before the first PONG, then the run's first
 // INPUT as the target reaches its seq; the queue's band (moved up for a longer INPUT), 61.2 ticks a second at 2 %
 // faster; the late jump only when the room has stepped every seq sent; the early rebase, on when the snapshot's clock
@@ -198,11 +199,32 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             MatchClock c = Started(80, 104);
             double now = NextPing(c, 1080, out uint p);
+            Frames(c, now, now + 300);
+            double before = c.TickNow(now + 300);
+            // 300 ms, more than twice the 80 the line takes: a queue on one way, nobody knows which (but no later than
+            // the line takes, which a PONG that waited on it is: A LINE THAT HOLDS)
+            Assert.That(c.HeldAfterMs, Is.GreaterThan(300));
+            Assert.That(c.OnPong(p, (uint)Math.Floor(c.TickNow(now + 150)), now + 300), Is.True);
+            Assert.That(c.RttMs, Is.EqualTo(190).Within(Eps), "the second sample of the round trip");
+            Assert.That(c.TickNow(now + 300), Is.EqualTo(before).Within(Eps));
+            Assert.That(c.Pongs, Is.EqualTo(2));
+            Assert.That(c.PongsHeld, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void APongLaterThanTheLineTakesMovesNeitherTheRoundTripNorTheClock()
+        {
+            // A LINE THAT HOLDS: 400 ms where the line takes 80 is past HeldAfterMs (its lowest round trip + 250 ms +
+            // the phone's long frame): the PONG waited on the line, and measures the wait, not the line
+            MatchClock c = Started(80, 104);
+            double now = NextPing(c, 1080, out uint p);
             Frames(c, now, now + 400);
             double before = c.TickNow(now + 400);
-            // 400 ms, more than twice the 80 the line takes: a queue on one way, nobody knows which
+            Assert.That(c.HeldAfterMs, Is.LessThan(400));
             Assert.That(c.OnPong(p, (uint)Math.Floor(c.TickNow(now + 200)), now + 400), Is.True);
-            Assert.That(c.RttMs, Is.EqualTo(240).Within(Eps), "the second sample of the round trip");
+            Assert.That(c.PongsHeld, Is.EqualTo(1));
+            Assert.That(c.Pongs, Is.EqualTo(1), "no measure of the line");
+            Assert.That(c.RttMs, Is.EqualTo(80).Within(Eps), "the round trip as it was");
             Assert.That(c.TickNow(now + 400), Is.EqualTo(before).Within(Eps));
         }
 
