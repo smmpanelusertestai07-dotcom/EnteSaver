@@ -240,6 +240,40 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
+        public void TheGamesSearchSharesADuoRoomWithTheStacksOwnPhones()
+        {
+            // the TeamArenaNet scene's PlayMode test's way into a room: the player's search through ServerApi, the
+            // room's three other seats through the stack's POST /local/seats
+            string api = StartStack();
+            using var env = new ServerUrlEnv(api);
+            using var http = new ThreadHttp();
+            using var web = new HttpClient { Timeout = TimeSpan.FromSeconds(WaitS + 10) };
+            var phone = new Phone();
+            phone.Api = Api(http, phone.Cloud);
+            phone.Search = new MatchSearch(phone.Api);
+            phone.Search.Seated += phone.Seats.Add;
+            phone.Search.Failed += phone.Failures.Add;
+            Task<string> others = web.PostAsync(api + "/local/seats", new StringContent("{\"mode\":2,\"n\":3}"))
+                .ContinueWith(t => t.Result.Content.ReadAsStringAsync().Result, TaskScheduler.Default);
+            phone.Search.Quick(2, Proto, Numbers);              // MatchMode.Duo: a room of four
+            Run(http, new[] { phone }, () => (phone.Seats.Count > 0 || phone.Failures.Count > 0) && others.IsCompleted,
+                "the four seated within " + WaitS + " s (" + phone.Search.State + ", " + phone.Search.Asks + " asks)\n" + stackErr);
+            Assert.That(phone.Failures, Is.Empty, string.Join(", ", phone.Failures) + "\n" + stackErr);
+            var answer = GodotJson.ParseString(others.Result) as GDict;
+            Assert.That(answer?.Get("seats"), Is.InstanceOf<List<object>>(), others.Result + "\n" + stackErr);
+            var seats = (List<object>)answer.Get("seats");
+            Assert.That(seats, Has.Count.EqualTo(3));
+            var slots = new List<long> { phone.Search.Seat.Slot };
+            foreach (object o in seats)
+            {
+                var seat = (GDict)o;
+                Assert.That(GV.Str(seat.Get("room")), Is.EqualTo(phone.Search.Seat.Room), "one room");
+                slots.Add(GV.Int(seat.Get("slot")));
+            }
+            Assert.That(slots, Is.EquivalentTo(new long[] { 0, 1, 2, 3 }), "the four slots");
+        }
+
+        [Test]
         public void TwoPhonesAreSeatedInOneRoomOnTheLocalHostWithTicketsWaApiSigned()
         {
             string api = StartStack();

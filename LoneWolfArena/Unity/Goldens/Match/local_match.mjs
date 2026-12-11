@@ -66,7 +66,7 @@ const store = new NodeStore({
   file: ':memory:', key: serverKey,
   post: (path, headers, body) => worker.fetch(new Request(`http://wa.test${path}`, { method: 'POST', headers, body }), env),
 });
-const node = new NodeHost({ ticketKey, serverKey, store, log: () => {} });
+const node = new NodeHost({ ticketKey, serverKey, store, log: (line) => process.stderr.write(`${line}\n`) });
 const match = await node.listen(matchPort, LOCAL);
 env = makeEnv({ MATCH_TICKET_KEY: ticketKey, MATCH_SERVER_KEY: serverKey, MATCH_NODE_URL: `http://${LOCAL}:${match.port}` });
 
