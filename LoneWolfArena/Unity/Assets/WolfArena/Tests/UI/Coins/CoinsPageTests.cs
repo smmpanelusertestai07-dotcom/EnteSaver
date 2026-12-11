@@ -1,0 +1,326 @@
+// The coins lane's: the COINS page, BUY COINS and the PAY WITH UPI page (Screens/Coins) built in a bare host with a
+// ServerApi whose network never answers (nothing leaves the test): what each shows, with Godot's node names and texts,
+// and where each button goes (scripts/lobby_coins.gd, scripts/lobby_buy.gd on main).
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Server;
+
+namespace WolfArena.UI.Tests
+{
+    public class CoinsPageTests
+    {
+        const string OID = "WA0123456789ABCDEF01234567";
+        /// <summary>tests/server_unit.gd QR_B64: 29 x 29, white, three 7 x 7 finder squares.</summary>
+        const string QR_B64 = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOSIgaGVpZ2h0PSIyOSIgdmlld0JveD0iMCAwIDI5IDI5Ij48cmVjdCB3aWR0aD0iMjkiIGhlaWdodD0iMjkiIGZpbGw9IiNmZmYiLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNyIgaGVpZ2h0PSI3IiBmaWxsPSIjMDAwIi8+PHJlY3QgeD0iMjAiIHk9IjIiIHdpZHRoPSI3IiBoZWlnaHQ9IjciIGZpbGw9IiMwMDAiLz48cmVjdCB4PSIyIiB5PSIyMCIgd2lkdGg9IjciIGhlaWdodD0iNyIgZmlsbD0iIzAwMCIvPjwvc3ZnPg==";
+
+        /// <summary>The network: every request kept, none answered.</summary>
+        sealed class SilentHttp : IHttp
+        {
+            public readonly List<HttpReq> Sent = new List<HttpReq>();
+
+            public void Send(HttpReq req, Action<HttpResp> done) => Sent.Add(req);
+        }
+
+        /// <summary>A phone with its key made: its calls wait for the network (which never answers).</summary>
+        sealed class KeyedPhone : ICloudLink
+        {
+            public string MyId => "a0000000000000000000000000000001";
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "c2ln";
+            public string RoomTid => "";
+            public string JoinState => "";
+            public string JoiningCode() => "";
+            public string RoomStartedCode() => "";
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group => new GDict();
+        }
+
+        /// <summary>A local test server's address (calls to it are sent, here to SilentHttp: nothing leaves the test).</summary>
+        const string TEST_SERVER = "http://127.0.0.1:47841";
+
+        UiFonts fonts;
+        ServerApi api;
+        VisualElement host;
+        IPopupFrame frame;
+        string urlWas;
+
+        [SetUp]
+        public void SetUp()
+        {
+            urlWas = Environment.GetEnvironmentVariable("LW_SERVER_URL");
+            Environment.SetEnvironmentVariable("LW_SERVER_URL", TEST_SERVER);
+            Services.Reset();
+            fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(new FakeAudio());
+            api = new ServerApi(new SilentHttp(), new FakeClock(), new FakeFiles(), null, new FakeLog());
+            Services.Register(api);
+            host = new VisualElement();
+            frame = CoinsFrame.For(host);
+            CoinsPage.OpenPaidCustom = null;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
+            CoinsPage.OpenPaidCustom = null;
+            CoinsFrame.LobbyFrame = null;
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        T Find<T>(string name) where T : VisualElement => host.Q<T>(name);
+
+        string Text(string name) => Find<Label>(name)?.text;
+
+        static string Caption(UiButton b) => UiKit.Child(b, "Caption") is Label cap ? cap.text : b.text;
+
+        [Test]
+        public void TheCoinsPageShowsBothWalletsAndThePacks()
+        {
+            CoinsPage.Open(host);
+            Assert.That(frame.Modal, Is.Not.Null);
+            Assert.That(Text("PageTitle"), Is.EqualTo("COINS"));
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null);
+            Assert.That(Find<VisualElement>("CoinsWallet_coins"), Is.Not.Null);
+            Assert.That(Find<VisualElement>("CoinsWallet_diamonds"), Is.Not.Null);
+            Assert.That(Text("CoinsDepositCount"), Is.EqualTo("--"), "not known until the server said both");
+            Assert.That(Text("CoinsWinCount"), Is.EqualTo("--"));
+            Assert.That(Text("CoinsTotal"), Is.EqualTo("TOTAL  --"));
+            Assert.That(Text("CoinsDepositSub"), Is.EqualTo("FOR ENTRY FEES"));
+            Assert.That(Text("CoinsWinSub"), Is.EqualTo("YOU CAN WITHDRAW THESE"));
+            Assert.That(Text("CoinsOffline"), Is.EqualTo(CoinsTexts.OfflineNote(api)));
+            Assert.That(Caption(Find<UiButton>("CoinsAddGo")), Is.EqualTo("ADD COINS"));
+            Assert.That(Caption(Find<UiButton>("CoinsWithdraw")), Is.EqualTo("WITHDRAW"));
+            Assert.That(Find<UiButton>("CoinsTx"), Is.Not.Null);
+            Assert.That(Find<VisualElement>("CoinsWinHint"), Is.Null, "not opened on the DIAMONDS side");
+            Assert.That(Find<VisualElement>("CoinsClosed"), Is.Null);
+            var grid = Find<UiGrid>("CoinsPacks");
+            List<object> packs = api.Packs();
+            Assert.That(grid.childCount, Is.EqualTo(packs.Count));
+            Assert.That(grid.Columns, Is.EqualTo(Mathf.Clamp(packs.Count, 1, 4)));
+            for (int i = 0; i < packs.Count; i++)
+                Assert.That(grid[i].name, Is.EqualTo("CoinsBuy_" + GV.Str(((GDict)packs[i])["id"])));
+            Assert.That(Text("CoinsCheckNote"), Is.EqualTo(CoinsTexts.PAY_NOTE));
+        }
+
+        [Test]
+        public void TheDiamondsSideShowsHowToWinThem()
+        {
+            int paid = 0;
+            CoinsPage.OpenPaidCustom = () => paid++;
+            CoinsPage.Open(host, "win");
+            Assert.That(CoinsPage.PageFocus, Is.EqualTo("win"));
+            Assert.That(Text("CoinsWinHintText"), Is.EqualTo("WIN DIAMONDS IN PAID CUSTOM ROOMS"));
+            Find<UiButton>("CoinsPaidGo").EmitPressed();
+            Assert.That(paid, Is.EqualTo(1));
+            CoinsPage.Open(host);
+            Assert.That(Find<VisualElement>("CoinsWinHint"), Is.Null);
+        }
+
+        [Test]
+        public void WhatTheServerClosedSaysWhy()
+        {
+            ((GDict)api.Cfg["features"])["buy"] = false;
+            CoinsPage.Open(host);
+            var strip = Find<VisualElement>("CoinsClosed");
+            Assert.That(strip, Is.Not.Null);
+            Assert.That(strip.Q<Label>("ClosedWhy").text, Is.EqualTo(ServerApi.OFF_TEXT["buy"]));
+            Assert.That(Text("CoinsDepositSub"), Is.EqualTo(ServerApi.CLOSED_TEXT));
+            var first = (UiButton)Find<UiGrid>("CoinsPacks")[0];
+            Assert.That(UiLayout.GetMeta(first, "closed"), Is.EqualTo(true));
+            first.EmitPressed();
+            Assert.That(Find<VisualElement>("ClosedNotice"), Is.Not.Null, "a tap says why");
+            Assert.That(Text("NoticeText"), Is.EqualTo(ServerApi.OFF_TEXT["buy"]));
+            Find<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null, "OK goes back to the page");
+            // a maintenance: its own text, once
+            api.Cfg["maintenance"] = "BACK AT 6 PM";
+            CoinsPage.Open(host);
+            Assert.That(Find<VisualElement>("CoinsClosed").Q<Label>("ClosedWhy").text, Is.EqualTo("BACK AT 6 PM"));
+        }
+
+        [Test]
+        public void AnOldVersionGetsUpdateNeeded()
+        {
+            api.Cfg["min_version_code"] = 999999L;
+            CoinsPage.Open(host);
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Null);
+            Assert.That(Find<VisualElement>("UpdateNeeded"), Is.Not.Null);
+            Assert.That(Text("UpdateText"), Is.EqualTo(ServerApi.UPDATE_TEXT));
+            Assert.That(Caption(Find<UiButton>("UpdateLater")), Is.EqualTo("OK"), "no link: OK alone");
+            Assert.That(Find<UiButton>("UpdateGo"), Is.Null);
+            Find<UiButton>("UpdateLater").EmitPressed();
+            Assert.That(frame.Modal, Is.Null);
+        }
+
+        [Test]
+        public void APacksBuyMakesAnOrder()
+        {
+            api.Cloud = new KeyedPhone();
+            CoinsPage.Open(host);
+            var first = (UiButton)Find<UiGrid>("CoinsPacks")[0];
+            first.EmitPressed();
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Null);
+            Assert.That(Text("BuyWait"), Is.EqualTo("CREATING ORDER..."));
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("Spinner")), Is.True);
+            Assert.That(CoinsPage.Back(), Is.True, "back: the COINS page");
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null);
+        }
+
+        [Test]
+        public void AnOrderThatCannotBeMadeSaysWhy()
+        {
+            // no key on this phone yet: the call is answered at once, not sent (err "net")
+            CoinsPage.Open(host);
+            ((UiButton)Find<UiGrid>("CoinsPacks")[0]).EmitPressed();
+            Label wait = Find<Label>("BuyWait");
+            Assert.That(wait.text, Is.EqualTo(ServerApi.BuyErrText("net")));
+            Assert.That(wait.text, Is.EqualTo("SERVER NOT REACHABLE"));
+            Assert.That(wait.style.color.value, Is.EqualTo(UiKit.BAD));
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("Spinner")), Is.False);
+        }
+
+        GDict Order(string qr = QR_B64) => ServerApi.CleanOrder(new GDict
+        {
+            ["oid"] = OID, ["pack"] = GV.Str(((GDict)api.Packs()[0])["id"]), ["coins"] = 100L, ["inr"] = "100.00",
+            ["qr_svg"] = qr, ["pay_url"] = "", ["ttl"] = 180L,
+        }, UiTime.TicksMs);
+
+        [Test]
+        public void ThePayPageShowsTheOrder()
+        {
+            GDict order = Order();
+            Assert.That(order.IsEmpty(), Is.False);
+            PayWatch watch = CoinsBuy.OpenPay(frame, order);
+            Assert.That(Text("PageTitle"), Is.EqualTo("PAY WITH UPI"));
+            var qr = Find<UiTextureRect>("PayQr");
+            Assert.That(qr.Texture, Is.Not.Null);
+            Assert.That(qr.Texture.width, Is.EqualTo(300));
+            Assert.That(qr.Texture.filterMode, Is.EqualTo(FilterMode.Point));
+            Assert.That(Text("PayPrice"), Is.EqualTo("₹100.00 · 100 COINS"));
+            Assert.That(Text("PayHow"), Is.EqualTo("Scan with any UPI app (GPay, PhonePe, Paytm...)"));
+            Assert.That(Text("PayOrder"), Is.EqualTo("ORDER " + OID));
+            Assert.That(Text("PayClock"), Is.EqualTo("03:00"));
+            Assert.That(Text("PayNote"), Is.EqualTo("WAITING FOR YOUR PAYMENT..."));
+            Assert.That(Find<UiButton>("PayDownload").Disabled, Is.False);
+            Assert.That(watch.InTree, Is.True);
+            // DOWNLOAD QR with no screen to take: TAKE A SCREENSHOT INSTEAD
+            Find<UiButton>("PayDownload").EmitPressed();
+            Assert.That(Text("PayNote"), Is.EqualTo("TAKE A SCREENSHOT INSTEAD"));
+            // no QR: DOWNLOAD QR off
+            CoinsBuy.OpenPay(frame, Order(""));
+            Assert.That(Find<UiTextureRect>("PayQr").Texture, Is.Null);
+            Assert.That(Find<UiButton>("PayDownload").Disabled, Is.True);
+            Assert.That(watch.InTree, Is.False, "the first page went");
+        }
+
+        [Test]
+        public void TheQrsPictureIsTheRightWayUp()
+        {
+            Texture2D tex = CoinsBuy.QrTexture(QR_B64);
+            Assert.That(tex.height, Is.EqualTo(300));
+            // (Unity's rows: the bottom one first) the top left and top right finders, the bottom left one, white
+            // bottom right
+            Assert.That(tex.GetPixel(40, 299 - 40), Is.EqualTo(Color.black));
+            Assert.That(tex.GetPixel(250, 299 - 40), Is.EqualTo(Color.black));
+            Assert.That(tex.GetPixel(40, 299 - 250), Is.EqualTo(Color.black));
+            Assert.That(tex.GetPixel(250, 299 - 250), Is.EqualTo(Color.white));
+            Assert.That(CoinsBuy.QrTexture(""), Is.Null);
+            UnityEngine.Object.DestroyImmediate(tex);
+        }
+
+        [Test]
+        public void BackAndCancelOnlyCloseThePage()
+        {
+            GDict order = Order();
+            CoinsBuy.OpenPay(frame, order);
+            Assert.That(CoinsPage.Back(), Is.True);
+            Assert.That(Caption(Find<UiButton>("ConfirmCancel")), Is.EqualTo("STAY"));
+            Assert.That(Caption(Find<UiButton>("ConfirmOk")), Is.EqualTo("LEAVE"));
+            Find<UiButton>("ConfirmCancel").EmitPressed();
+            Assert.That(Find<VisualElement>("PayPage"), Is.Not.Null, "STAY: the same page again");
+            Find<UiButton>("PayCancel").EmitPressed();
+            Assert.That(Caption(Find<UiButton>("ConfirmOk")), Is.EqualTo("CANCEL PAYMENT"));
+            Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null, "the order goes on: the COINS page");
+        }
+
+        [Test]
+        public void TheOrdersEnd()
+        {
+            GDict order = Order();
+            CoinsBuy.OpenPay(frame, order);
+            var page = Find<VisualElement>("PayPage");
+            CoinsBuy.ShowEnd(frame, page, order, "expired");
+            Assert.That(Text("PayEndText"), Is.EqualTo("QR EXPIRED"));
+            Assert.That(page.style.opacity.value, Is.EqualTo(0.35f));
+            Assert.That(Find<UiButton>("PayAgain"), Is.Not.Null);
+            CoinsBuy.ShowEnd(frame, page, order, "paid");
+            Assert.That(host.Query<VisualElement>("PayEnd").ToList().Count, Is.EqualTo(1), "one end shown");
+            Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT RECEIVED  +100 COINS"));
+            Assert.That(Text("PayEndSub"), Is.EqualTo("YOU HAVE -- COINS"));
+            Assert.That(UiLayout.IsVisible(page), Is.False);
+            Assert.That(page.parent.IndexOf(Find<VisualElement>("PayEnd")), Is.EqualTo(0));
+            Find<UiButton>("PayDone").EmitPressed();
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null);
+            // TRY AGAIN: a new order of the same pack
+            api.Cloud = new KeyedPhone();
+            CoinsBuy.OpenPay(frame, order);
+            CoinsBuy.ShowEnd(frame, Find<VisualElement>("PayPage"), order, "failed");
+            Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT FAILED"));
+            Find<UiButton>("PayAgain").EmitPressed();
+            Assert.That(Text("BuyWait"), Is.EqualTo("CREATING ORDER..."));
+        }
+
+        // ------------------------------------------------------------------ one popup stack with the lobby
+
+        /// <summary>lobby_dialogs.gd: the lobby and the coins pages share one frame, lobby.dialogs (open_modal closes
+        /// the one open, back() goes to the open one). Here the lobby's frame (LobbyDialogs at integration) is a
+        /// frame of the same make over a lobby layer of its own, handed over by CoinsFrame.LobbyFrame.</summary>
+        [Test]
+        public void TheLobbysFrameIsTheOneStack()
+        {
+            var lobby = new VisualElement { name = "Lobby" };
+            var dialogs = new CoinsFrame(lobby);
+            CoinsFrame.LobbyFrame = h => h == lobby ? dialogs : null;
+            Assert.That(CoinsFrame.For(lobby), Is.SameAs(dialogs));
+            Assert.That(CoinsFrame.For(host), Is.Not.SameAs(dialogs), "another host: a frame of its own");
+            // a lobby popup open: the COINS page takes its place
+            dialogs.OpenModal("SELECT MODE");
+            VisualElement lobbyPopup = dialogs.Modal;
+            CoinsPage.Open(lobby);
+            Assert.That(lobbyPopup.parent, Is.Null, "the lobby's popup went");
+            Assert.That(dialogs.Modal.Q("CoinsPage"), Is.Not.Null, "the COINS page is the lobby's open one");
+            Assert.That(lobby.Query("Modal").ToList().Count, Is.EqualTo(1), "one at a time");
+            Assert.That(host.Q("Modal"), Is.Null, "nothing in a frame of the coins' own");
+            // the PAY page open, then a lobby popup: the page goes, and its order's watch with it
+            PayWatch watch = CoinsBuy.OpenPay(CoinsFrame.For(lobby), Order());
+            Assert.That(lobby.Q("PayPage"), Is.Not.Null);
+            dialogs.Notice("MATCH CALLED OFF", "The match could not start.");
+            Assert.That(lobby.Q("PayPage"), Is.Null);
+            Assert.That(watch.InTree, Is.False, "a late answer shows nothing");
+            // a coins popup over a lobby popup: it takes its place, and the lobby's back goes to its own way back
+            int backs = 0;
+            CoinsPopups.NotEnough(lobby, 50, () => backs++);
+            Assert.That(lobby.Q("NoCoins"), Is.Not.Null);
+            Assert.That(lobby.Q("NoticeText"), Is.Null, "the lobby's notice went");
+            dialogs.Back();
+            Assert.That(backs, Is.EqualTo(1));
+            // the PAY page's back: the lobby's back asks first (STAY)
+            CoinsBuy.OpenPay(CoinsFrame.For(lobby), Order());
+            dialogs.Back();
+            Assert.That(Caption(lobby.Q<UiButton>("ConfirmCancel")), Is.EqualTo("STAY"));
+            Assert.That(lobby.Query("Modal").ToList().Count, Is.EqualTo(1));
+        }
+    }
+}
