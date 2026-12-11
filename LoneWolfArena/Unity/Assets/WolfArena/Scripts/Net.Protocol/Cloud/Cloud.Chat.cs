@@ -153,6 +153,5 @@ namespace WolfArena.Net.Protocol
         // deletes its line here. A lane that needs one of them calls this one (no second stub: CS0111).
         // social STEP 3, Cloud.Seek.cs (cloud.gd 6052-6934, where the group room's own send is; Cloud.Groups.cs and
         // Cloud.GroupCode.cs call it too):
-        internal void GroupSend(GDict d) { }                                     // _group_send
     }
 }

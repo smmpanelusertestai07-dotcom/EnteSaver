@@ -320,6 +320,10 @@ namespace WolfArena.UI.Tests
                 Sizes.Add(fontSize);
                 return Width;
             }
+
+            // Heights: the real fonts' (UiKit), as Godot's get_ascent / get_descent give them.
+            public float Ascent(string fontKind, int fontSize) => UiKit.Ascent(fontKind, fontSize);
+            public float Descent(string fontKind, int fontSize) => UiKit.Descent(fontKind, fontSize);
         }
 
         /// <summary>
