@@ -35,7 +35,29 @@
 #    jar, in a jar in an aar) and no other (Gradle's build cache stays off), no log is copied into the worktree
 #    and no value of the keys is printed; any other use of the keys, keys from a file (a redirected file or an
 #    older build_apk.sh's UW_RELEASE_KEYS), keys of another form, and a worktree whose project holds a keys file
-#    in any folder are refused before a build starts.
+#    in any folder are refused before a build starts;
+#  - THE MACHINE'S MEMORY: no second Editor starts while the machine has less than UW_MIN_FREE_MB available (the
+#    run waits, exit 5 when it never comes), and UW_EDITOR_MB more for each other run whose Editor is still
+#    starting (two runs never count the same free memory: a stand-in Editor that takes its memory only after the
+#    start lock is gone); the first Editor starts with what there is; the memory as a run starts and ends and the
+#    least while it ran are printed and in the run log (rotated at 1 MB); at most UW_APK_MAX APK builds at once (one
+#    that waits holds no slot; a build's command keeps its turn, after uwrun is killed too); every Editor gets
+#    -job-worker-count UW_JOB_WORKERS and an APK build's Gradle heap UW_GRADLE_HEAP_MB (4096 for 0); a limit that is
+#    no plain number is a setup problem; these settings, the slots' and the queue's are env.sh's alone (a caller's
+#    are not taken);
+#  - a FAST TEST APK (uwrun apk ... fast, or WA_FAST=1): BuildTools gets WA_FAST=1 for that build only; it is
+#    delivered as one only when it holds ARM64 code alone (else with a note); never a release build (the keys'
+#    pipe, the release package), never the goldens APK; another WA_FAST than 1 or 0 is a usage error;
+#  - THE QUEUE: the runs waiting for a slot take it in turn, a priority lane's (UW_PRIORITY_LANES, by the
+#    worktree's branch ulane/<lane>) before one that came first, a run that has waited UW_PRIORITY_AGE_S before
+#    both; the APK builds waiting for their turn and the shots alike, and a run that holds its turn goes first for
+#    a slot; a dead uwrun's place (and a half-written one) is deleted, one not renewed is passed over; status shows
+#    the lines; settings that are not lane names or seconds are a setup problem; no place is left after the runs;
+#  - THE C# COMPILER SERVERS (stand-ins that listen on one pipe, the newest taking it over): a run's end stops those
+#    of ended runs that nobody can reach (an older one on the pipe, no compile on it), its own too, never the
+#    newest, one with a compile on it, one of a run that still runs or of another slot folder; a run that waits for
+#    memory stops them too, and says so;
+#  - the Unity CLI's access token, in the Editor's log, stays out of the log uwrun keeps in the worktree.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -46,13 +68,14 @@ T="$(mktemp -d)" || { echo "test_uwrun: no temporary folder (mktemp failed)"; ex
 [ -n "$T" ] && [ -d "$T" ] || { echo "test_uwrun: no temporary folder (mktemp failed)"; exit 3; }
 FAILS=0
 cleanup() {
-  # (whatever a failed check left running)
-  for f in $(grep -lzxF -- "UW_RUN_SLOT_DIR=$T/slots/1" /proc/[0-9]*/environ 2> /dev/null); do
+  # (whatever a failed check left running: the runs of the test's slots, the stand-in compiler servers, the holders)
+  for f in $(grep -lz -- "^UW_RUN_SLOT_DIR=$T/" /proc/[0-9]*/environ 2> /dev/null); do
     p="${f#/proc/}"
     kill -KILL "${p%/environ}" 2> /dev/null
   done
-  [ -n "${DECOY:-}" ] && kill -KILL "$DECOY" 2> /dev/null
-  [ -n "${HOLDER:-}" ] && kill -KILL "$HOLDER" 2> /dev/null
+  for p in $(cat "$T/vbcs.pids" 2> /dev/null) ${DECOY:-} ${HOLDER:-} ${S2:-} ${CLIENT:-}; do
+    kill -KILL "$p" 2> /dev/null
+  done
   rm -rf -- "${T:?}"
 }
 trap cleanup EXIT
@@ -60,11 +83,22 @@ ok() { printf 'test_uwrun: ok   %s\n' "$*"; }
 bad() { printf 'test_uwrun: FAIL %s\n' "$*"; FAILS=$((FAILS + 1)); }
 check() { local what="$1"; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
 
-# What still runs for the test slot (its run's processes carry UW_RUN_SLOT_DIR).
-left() { grep -lzxF -- "UW_RUN_SLOT_DIR=$T/slots/1" /proc/[0-9]*/environ 2> /dev/null | grep -c . ; }
-none_left() { local i; for i in $(seq 1 60); do [ "$(left)" = 0 ] && return 0; sleep 0.25; done; return 1; }
+# What still runs for a test slot (its run's processes carry UW_RUN_SLOT_DIR; a C# compiler server outlives its run
+# by design: 16).
+left() {
+  local f n=0
+  for f in $(grep -lzxF -- "UW_RUN_SLOT_DIR=$T/slots/${1:-1}" /proc/[0-9]*/environ 2> /dev/null); do
+    grep -qaF VBCSCompiler "${f%/environ}/cmdline" 2> /dev/null || n=$((n + 1))
+  done
+  echo "$n"
+}
+none_left() { local i; for i in $(seq 1 60); do [ "$(left "${1:-1}")" = 0 ] && return 0; sleep 0.25; done; return 1; }
+# A process's start time (clock ticks after boot, as uwrun's run tokens have it).
+start_of() { local s; s="$(cat "/proc/$1/stat")" && s="${s##*) }" && set -- $s && echo "${20}"; }
 lock_free() { local i; for i in $(seq 1 12); do flock -n "$T/slots/1.lock" true && return 0; sleep 0.25; done; return 1; }
 editor_runs() { pgrep -f "$T/fake/Unity" > /dev/null; }
+# Waits until a file says something: said_in <file> <text> <quarter seconds>.
+said_in() { local i; for i in $(seq 1 "$3"); do grep -qF -- "$2" "$1" && return 0; sleep 0.25; done; return 1; }
 
 mkdir -p "$T/fake" "$T/slots" "$T/wt/LoneWolfArena/Unity/Assets/WolfArena/Scripts" "$T/wt/LoneWolfArena/Unity/Packages" \
   "$T/wt/LoneWolfArena/Unity/ProjectSettings" "$T/wt/LoneWolfArena/Unity/Goldens/Core"
@@ -81,10 +115,34 @@ export UW_SLOTS=1
 export UW_EDITORS_MAX=99
 export UW_WAIT_S=60
 export UW_GRADLE_HOME="$T/gradle"
+export UW_MEMINFO="$T/meminfo"
 EOF
+# The memory available on the stand-in machine (the kernel's /proc/meminfo, in the stand-in's file): mem_is <MB>.
+mem_is() { printf 'MemTotal:       16000000 kB\nMemFree:          100000 kB\nMemAvailable: %12d kB\n' "$(($1 * 1024))" > "$T/meminfo"; }
+mem_is 16000   # (plenty: checks 1 to 12 do not depend on the memory; 13 sets its own)
+# (env.sh's settings outrank the caller's: an env.sh like the test's with the given settings changed, NAME VALUE ...;
+# its path on stdout, a file of its own for each set of settings)
+env_set() {
+  local f
+  f="$T/env.$(printf '%s\n' "$@" | md5sum | cut -c1-12).sh"
+  cp "$T/env.sh" "$f.new"
+  while [ $# -ge 2 ]; do
+    grep -v "^export $1=" "$f.new" > "$f.tmp"
+    printf 'export %s=%q\n' "$1" "$2" >> "$f.tmp"
+    mv "$f.tmp" "$f.new"
+    shift 2
+  done
+  mv "$f.new" "$f"
+  echo "$f"
+}
 # The Editor stand-in (/bin/bash, so its process name is "Unity" as the real one's): FAKE_MODE ok (writes a
-# log line naming a file in the slot, and test results with a failure), hang (never ends) or spawn (leaves
-# a process in a new session behind, as a Gradle daemon would).
+# log line naming a file in the slot, and test results with a failure), hang (never ends), spawn (leaves
+# a process in a new session behind, as a Gradle daemon would), dip (the machine's memory falls to 2929 MB
+# for 5 s while it runs), take (an Editor taking its memory late: makes FAKE_MARK, takes 3000 of the stand-in
+# machine's 7000 MB after 5 s, gives them back and ends once FAKE_HOLD is gone) or vbcs (starts a stand-in C#
+# compiler server on FAKE_PIPE, which adds its pid to FAKE_VBCS_PIDS, then ends; with FAKE_HOLD, once that is
+# gone). With FAKE_ARGS_SEEN it adds its arguments and Gradle's heap from uwrun to that file (and WA_FAST, on a
+# line of its own).
 cat > "$T/fake/Unity" << 'EOF'
 #!/bin/bash
 log="" proj="" results="" method="" all="$*"
@@ -97,6 +155,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" >> "$FAKE_ARGS_SEEN"
 {
   echo "stand-in editor for $proj"
   [ -f "$proj/Goldens/Core/probe.json" ] && echo "GOLDENS VISIBLE"
@@ -131,13 +190,64 @@ if [ "$method" = WolfArena.EditorTools.Shot.Take ]; then
   echo "WOLFARENA shot ok: the stand-in's" >> "$log"
   exit 0
 fi
+held() { local i; for i in $(seq 1 300); do [ -e "${FAKE_HOLD:-}" ] || return 0; sleep 0.2; done; }
 case "${FAKE_MODE:-ok}" in
   hang) while :; do sleep 1; done ;;
   spawn) setsid sleep 301 < /dev/null > /dev/null 2>&1 & ;;
+  dip)
+    printf 'MemAvailable:  3000000 kB\n' > "$UW_MEMINFO"
+    sleep 5
+    printf 'MemAvailable: 16384000 kB\n' > "$UW_MEMINFO" ;;
+  take)
+    : > "$FAKE_MARK"
+    sleep 5
+    printf 'MemAvailable:  4096000 kB\n' > "$UW_MEMINFO"
+    held
+    printf 'MemAvailable:  7168000 kB\n' > "$UW_MEMINFO" ;;
+  vbcs)
+    n="$(grep -sc . "$FAKE_VBCS_PIDS")"
+    # (as Unity's: the server gets none of the Editor's other file descriptors, so not the slot's lock or a turn)
+    setsid python3 "${0%/*}/VBCSCompiler.py" "$FAKE_PIPE" "$FAKE_VBCS_PIDS" < /dev/null > /dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+    for i in $(seq 1 40); do m="$(grep -sc . "$FAKE_VBCS_PIDS")"; [ "${m:-0}" -gt "${n:-0}" ] && break; sleep 0.1; done
+    held ;;
 esac
 exit 0
 EOF
-# The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`;
+# The C# compiler server stand-in, as Roslyn's (its command line names VBCSCompiler): takes its pipe over (the file
+# goes, a new socket at its path, as .NET's pipe server does), adds its pid to the list, and serves connections
+# (holds each until the client closes it) for at most 5 minutes.
+cat > "$T/fake/VBCSCompiler.py" << 'EOF'
+import os
+import select
+import socket
+import sys
+import time
+
+path, pids = sys.argv[1], sys.argv[2]
+try:
+    os.unlink(path)
+except OSError:
+    pass
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(path)
+server.listen(8)
+with open(pids, "a") as f:
+    f.write("%d\n" % os.getpid())
+conns = []
+end = time.time() + 300
+while time.time() < end:
+    ready, _, _ = select.select([server] + conns, [], [], 1)
+    for s in ready:
+        if s is server:
+            conns.append(server.accept()[0])
+        elif not s.recv(64):
+            conns.remove(s)
+            s.close()
+EOF
+# The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`
+# (with FAKE_CLI_ARGS_SEEN it records the Editor's arguments it was given, --args, and Gradle's heap from uwrun,
+# and WA_FAST on a line of its own; with WA_FAST=1 BuildApk writes an APK (a zip) with ARM64 code alone, as the
+# fast test APK's settings make it: FAKE_MODE oldfast, a BuildTools that knows no fast build, both ABIs);
 # FAKE_MODE leak also writes Bee's input data with a keystore password, as Unity does for a build signed with
 # a custom keystore. With FAKE_CLI_SEEN it records the method and the slot's test assemblies' platforms as
 # the build saw them ("<name> all" or "<name> Editor"). BuildGoldensApk writes a goldens APK (a zip): the
@@ -146,11 +256,18 @@ EOF
 # a byte short, armv7 adds ARMv7 code.
 cat > "$T/fake/unity-cli" << 'EOF'
 #!/bin/bash
-proj="$2" out="" log="" method=""
+proj="$2" out="" log="" method="" cliargs=""
 while [ $# -gt 0 ]; do
-  case "$1" in --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; --execute-method) method="$2"; shift ;; esac
+  case "$1" in
+    --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; --execute-method) method="$2"; shift ;; --args) cliargs="$2"; shift ;;
+  esac
   shift
 done
+[ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && printf 'args=%s heap=%s\nfast=%s\n' "$cliargs" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
+  > "$FAKE_CLI_ARGS_SEEN"
+# (as the real Editor logs the command line the CLI gave it: an argument a line, the access token among them)
+[ -n "${FAKE_TOKEN:-}" ] && printf -- '-hubSessionId\nsession\n-accessToken\n%s\nCOMMAND LINE: -accessToken %s -x\n' \
+  "$FAKE_TOKEN" "$FAKE_TOKEN" >> "$log"
 echo "WOLFARENA apk Succeeded: $out" >> "$log"
 mkdir -p "$proj/Library/Bee"
 if [ "${FAKE_MODE:-ok}" = leak ]; then
@@ -211,7 +328,19 @@ case "${FAKE_MODE:-ok}" in
 esac
 case "$method" in
   *.BuildGoldensApk) python3 "${0%/*}/goldens_apk.py" "$out" "${FAKE_MODE:-ok}" ;;
-  *) echo "apk" > "$out" ;;
+  *)
+    if [ "${WA_FAST:-}" = 1 ]; then
+      python3 -c '
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as apk:
+    apk.writestr("lib/arm64-v8a/libil2cpp.so", "code")
+    if sys.argv[2] == "oldfast":
+        apk.writestr("lib/armeabi-v7a/libil2cpp.so", "code")
+' "$out" "${FAKE_MODE:-ok}"
+    else
+      echo "apk" > "$out"
+    fi
+    ;;
 esac
 exit 0
 EOF
@@ -330,8 +459,13 @@ check "a build with signing settings in Unity's files fails" test "$rc" = 1
 check "the leak is reported" grep -q "signing settings reached Unity" <<< "$out"
 check "the leaking file is deleted" test ! -e "$SLOT/Library/Bee/Player1-inputdata.json"
 check "no APK is delivered" test ! -e "$T/out/leak.apk"
-out="$(bash "$UWRUN" apk "$T/wt" "$T/out/ok.apk" 2>&1)"
+TOKEN_VALUE="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+out="$(FAKE_TOKEN="$TOKEN_VALUE" bash "$UWRUN" apk "$T/wt" "$T/out/ok.apk" 2>&1)"
 check "a clean build delivers its APK" test -s "$T/out/ok.apk"
+check "the Unity CLI's access token stays out of the log kept in the worktree" \
+  bash -c '[ "$(grep -c "<access token: not kept>" "$1")" = 2 ] && ! grep -qF -- "$0" "$1" && ! grep -qF -- "$0" <<< "$2"' \
+  "$TOKEN_VALUE" "$P/Logs/uwrun-apk.log" "$out"
+check "  the rest of the log is there" grep -qxF "session" "$P/Logs/uwrun-apk.log"
 
 # 9. Free disk. A run never starts while a disk it writes to has less than UW_MIN_FREE_GB free (default
 #    5 GB; 0 turns the check off): exit 3 with one clear line, before it waits for a slot, so no Editor
@@ -628,7 +762,7 @@ mv "$T/runner.away" "$A/Tests/GoldenRunner"
 out="$(bash "$UWRUN" apk "$T/wt" "$T/out/x.apk" gold 2>&1)"
 rc=$?
 check "an unknown kind of APK is a usage error (exit 2)" test "$rc" = 2
-check "the usage names the goldens APK" grep -qF "uwrun apk <worktree> <out.apk> [goldens]" <<< "$out"
+check "the usage names the goldens APK (and the fast test APK)" grep -qF "uwrun apk <worktree> <out.apk> [goldens|fast]" <<< "$out"
 check "nothing of the goldens runs is left" none_left
 check "the slot is free after them" lock_free
 
@@ -792,6 +926,562 @@ done
 rmdir "$P/.build_apk.abc123"
 check "nothing of the release fence's runs is left" none_left
 check "the slot is free after them" lock_free
+
+# 13. THE MACHINE'S MEMORY. A run starts its Editor only while the machine has UW_MIN_FREE_MB MB available
+#     (default 5000; 0: no check), and UW_EDITOR_MB more (default 3000; 0: none) for each other run that took its slot
+#     less than UW_EDITOR_START_S ago (its Editor still takes its memory, after the start lock is gone), else it waits
+#     as for a slot (exit 5 when the memory never comes) and goes once it is back; the first Editor (no other run holds
+#     a slot) starts with what there is. It prints the memory as it starts and ends and the least while it ran
+#     (sampled every 2 s), and writes them to the run log (kept as .1 past 1 MB). At most UW_APK_MAX APK builds run at
+#     once (default 1): one waits for its turn holding no slot (exit 5 after UW_WAIT_S), and its command keeps the turn
+#     (after uwrun is killed too). Every Editor gets -job-worker-count UW_JOB_WORKERS (default 2; 0: none), an APK
+#     build's Editor Gradle's heap (UW_GRADLE_HEAP_MB, default 2048; 4096 for 0; never a caller's WA_GRADLE_HEAP_MB); a
+#     limit that is not a plain number is a setup problem (exit 3). These are env.sh's alone: a caller's are not taken.
+#     (The stand-in machine's memory: mem_is. Slot 2 busy: busy_slot2, a run that took it long ago, its uwrun alive.)
+package_is com.lonewolf.arena.unity
+RUNLOG="$T/slots/uwrun-runs.log"
+APKLOCK="$T/slots/apk.1.lock"
+apk_free() { local i; for i in $(seq 1 12); do flock -n "$APKLOCK" true && return 0; sleep 0.25; done; return 1; }
+E2="$(env_set UW_SLOTS 2)"   # (two slots: the memory is checked for a second Editor)
+busy_slot2() {
+  : > "$T/s2.hold"
+  bash -c 'exec 8> "$0" && flock 8 && for i in $(seq 1 1500); do [ -e "$1" ] || exit 0; sleep 0.2; done' \
+    "$T/slots/2.lock" "$T/s2.hold" < /dev/null > /dev/null 2>&1 &
+  S2=$!
+  for i in $(seq 1 40); do flock -n "$T/slots/2.lock" true || break; sleep 0.25; done
+  printf '%s %s.%s 2026-01-01T00:00:00Z compile %s\n' "$S2" "$S2" "$(start_of "$S2")" "$P" > "$T/slots/2.owner"
+}
+free_slot2() {
+  rm -f "$T/s2.hold" "$T/slots/2.owner"
+  [ -z "${S2:-}" ] || wait "$S2" 2> /dev/null
+  S2=""
+}
+both_none_left() { none_left 1 && none_left 2; }
+rm -f "$RUNLOG" "$T/args.seen"
+busy_slot2
+mem_is 4000
+start=$(date +%s)
+out="$(FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$(env_set UW_SLOTS 2 UW_WAIT_S 6)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+rc=$?
+check "with 4000 MB available (a run needs 5000 by default) a second Editor waits, then exits 5" test "$rc" = 5
+check "  it says it waits for memory, and how much there is" \
+  grep -qF "waiting for memory: 4000 MB available on the machine; a run starts its Editor with 5000 MB available (UW_MIN_FREE_MB) ..." <<< "$out"
+check "  and why it gave up" grep -qF "no free slot within 6s (too little memory: 4000 MB available, UW_MIN_FREE_MB 5000)" <<< "$out"
+check "  after UW_WAIT_S" bash -c '[ "$0" -ge 6 ] && [ "$0" -lt 30 ]' $(($(date +%s) - start))
+check "  its Editor never started" gone "$T/args.seen"
+check "  the slot is free, no owner left" bash -c 'flock -n "$0" true && [ ! -e "$1" ]' "$T/slots/1.lock" "$T/slots/1.owner"
+check "  and nothing in the run log (it never started)" gone "$RUNLOG"
+out="$(UW_MIN_FREE_MB=0 UW_EDITOR_MB=0 UW_ENV="$(env_set UW_SLOTS 2 UW_WAIT_S 3)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+rc=$?
+check "a caller's UW_MIN_FREE_MB=0 opens no gate: env.sh's settings alone count" \
+  bash -c '[ "$0" = 5 ] && grep -qF "waiting for memory: 4000 MB available" <<< "$1"' "$rc" "$out"
+grep -v '^export UW_MEMINFO=' "$T/env.sh" > "$T/env.kernel.sh"
+check "a caller's UW_MEMINFO is not taken either (env.sh without one: the kernel's)" \
+  grep -qE "^uwrun: memory: [0-9]+ MB available on the machine \(" <<< "$(UW_MEMINFO=/dev/null UW_ENV="$T/env.kernel.sh" bash "$UWRUN" status 2>&1)"
+FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$E2" bash "$UWRUN" compile "$T/wt" > "$T/memwait.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do grep -q "waiting for memory" "$T/memwait.out" && break; sleep 0.25; done
+check "a run waits while the memory is short" grep -qF "waiting for memory: 4000 MB available" "$T/memwait.out"
+check "  without starting its Editor" gone "$T/args.seen"
+mem_is 5000
+wait "$U"
+rc=$?
+check "  and runs once 5000 MB are available" test "$rc" = 0
+check "  its Editor has 2 job worker threads (-job-worker-count, UW_JOB_WORKERS' default)" \
+  grep -qF -- "-batchmode -nographics -silent-crashes -job-worker-count 2 -projectPath $SLOT " "$T/args.seen"
+check "  and no Gradle heap (an APK build's Editor alone gets one)" grep -q " heap=none$" "$T/args.seen"
+check "it printed the memory as the run started (the Editors running then)" \
+  grep -qE "^uwrun: memory: 5000 MB available on the machine as the run starts, [0-9]+ Unity Editors running \(a run starts with 5000 MB: UW_MIN_FREE_MB\)$" "$T/memwait.out"
+check "  and as it ended, with the least while it ran" \
+  grep -qxF "uwrun: memory: 5000 MB available on the machine as the run ends, 5000 MB the least while it ran" "$T/memwait.out"
+check "the run log has its start: the Editors and the other runs (none starting), the memory, the time it waited, the project" \
+  grep -qE "^20[0-9-]+T[0-9:]+Z start pid=[0-9]+ cmd=compile slot=1 editors=[0-9]+ others=1 starting=0 mem_mb=5000 waited_s=[0-9]+ project=" "$RUNLOG"
+check "  and its end: the exit code, the time it ran, the memory then and the least, the compiler servers stopped" \
+  grep -qE "^20[0-9-]+T[0-9:]+Z end pid=[0-9]+ cmd=compile slot=1 exit=0 run_s=[0-9]+ mem_mb=5000 mem_least_mb=5000 compilers_stopped=0 compilers_mb=0$" "$RUNLOG"
+check "  (one line each)" test "$(grep -c . "$RUNLOG")" = 2
+mem_is 9000
+out="$(FAKE_MODE=dip bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "the least memory while a run ran is measured (the stand-in's dip to 2929 MB)" \
+  grep -qF "as the run ends, 2929 MB the least while it ran" <<< "$out"
+check "  and logged" grep -qE " end pid=[0-9]+ cmd=compile slot=1 exit=0 run_s=[0-9]+ mem_mb=16000 mem_least_mb=2929 " "$RUNLOG"
+mem_is 4000
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_MIN_FREE_MB 3000)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "UW_MIN_FREE_MB=3000 (env.sh): a run goes with 4000 MB" grep -q "compile OK" <<< "$out"
+mem_is 100
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_MIN_FREE_MB 0)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "UW_MIN_FREE_MB=0 (env.sh) turns the check off" grep -q "compile OK" <<< "$out"
+printf 'MemTotal:       16000000 kB\n' > "$T/meminfo"
+out="$(UW_ENV="$E2" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "a kernel that does not say how much memory is available holds no run back" grep -q "compile OK" <<< "$out"
+check "  (its memory shows as ?)" grep -qF "memory: ? MB available on the machine as the run starts" <<< "$out"
+free_slot2
+mem_is 100
+out="$(UW_ENV="$E2" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "the first Editor (no other run holds a slot) starts with what memory there is" \
+  bash -c 'grep -q "compile OK" <<< "$0" && grep -qF "no other run holds a slot: the first Editor starts with what there is" <<< "$0"' "$out"
+mem_is 16000
+check "status shows the memory available and what a run needs" \
+  grep -qF "memory: 16000 MB available on the machine (a run starts its Editor with 5000 MB: UW_MIN_FREE_MB, and 3000 MB more for each other run that took its slot less than 120s ago: UW_EDITOR_MB; the first Editor with what there is)" <<< "$(bash "$UWRUN" status 2>&1)"
+# (two runs, two free slots and 7000 MB: the first run's Editor takes its 3000 MB only seconds after the start lock is
+# gone; the second must not count the same free memory: it waits until the first has ended)
+race() {  # <env.sh>: the first run (take) in the background, the second once the first's Editor runs
+  rm -f "$RUNLOG" "$T/take.mark"
+  : > "$T/take.hold"
+  mem_is 7000
+  FAKE_MODE=take FAKE_MARK="$T/take.mark" FAKE_HOLD="$T/take.hold" UW_ENV="$1" bash "$UWRUN" compile "$T/wt" \
+    > "$T/race1.out" 2>&1 &
+  R1=$!
+  for i in $(seq 1 80); do [ -e "$T/take.mark" ] && break; sleep 0.25; done
+  UW_ENV="$1" bash "$UWRUN" compile "$T/wt" > "$T/race2.out" 2>&1 &
+  R2=$!
+}
+race_end() { rm -f "$T/take.hold"; wait "$R1"; RC1=$?; wait "$R2"; RC2=$?; }
+logged() { grep -nE " $1 pid=$2 " "$RUNLOG" | cut -d: -f1; }   # (the line of a run's start or end in the run log)
+race "$E2"
+said_in "$T/race2.out" "waiting for memory" 40
+check "the second of two runs does not count the memory the first one's Editor is still taking: it waits" \
+  grep -qE "^uwrun: waiting for memory: (7000|4000) MB available on the machine; a run starts its Editor with 5000 MB available \(UW_MIN_FREE_MB\), and 3000 MB more for each other run whose Editor is still starting \(UW_EDITOR_MB; it took its slot less than 120s ago\): 1, so 8000 MB \.\.\.$" "$T/race2.out"
+for i in $(seq 1 40); do grep -q "^MemAvailable: *4096000 kB" "$T/meminfo" && break; sleep 0.25; done
+sleep 6   # (the second run looked at the memory again meanwhile: every 5 s)
+check "  the first one's Editor took its memory (4000 MB left), and the second has not started" \
+  bash -c 'grep -q "^MemAvailable: *4096000 kB" "$0" && [ -z "$1" ]' "$T/meminfo" "$(logged start "$R2")"
+race_end
+check "  once the first one has ended, the second runs" bash -c '[ "$0" = 0 ] && [ "$1" = 0 ]' "$RC1" "$RC2"
+check "  (the run log: the first one's end before the second one's start)" \
+  bash -c '[ -n "$0" ] && [ -n "$1" ] && [ "$0" -lt "$1" ]' "$(logged end "$R1")" "$(logged start "$R2")"
+race "$(env_set UW_SLOTS 2 UW_EDITOR_MB 0)"
+for i in $(seq 1 40); do [ -n "$(logged start "$R2")" ] && break; sleep 0.25; done
+check "UW_EDITOR_MB=0 (env.sh): no memory is set aside for an Editor that starts (the second runs beside the first)" \
+  bash -c '[ -n "$0" ] && ! grep -q "waiting for memory" "$1"' "$(logged start "$R2")" "$T/race2.out"
+race_end
+check "  both ran" bash -c '[ "$0" = 0 ] && [ "$1" = 0 ]' "$RC1" "$RC2"
+check "nothing of the two runs is left, in either slot" both_none_left
+mem_is 16000
+for bad in UW_MIN_FREE_MB=5e3 UW_MIN_FREE_MB=-1 UW_MIN_FREE_MB=05000 UW_EDITOR_MB=3e3 UW_EDITOR_MB=-1 UW_EDITOR_MB=100000 \
+  UW_EDITOR_START_S=two UW_EDITOR_START_S=10000 UW_APK_MAX=0 UW_APK_MAX=10 UW_JOB_WORKERS=65 UW_JOB_WORKERS=two \
+  UW_GRADLE_HEAP_MB=100 UW_GRADLE_HEAP_MB=02048 UW_GRADLE_HEAP_MB=20000; do
+  rm -f "$T/args.seen"
+  out="$(FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$(env_set "${bad%%=*}" "${bad#*=}")" bash "$UWRUN" compile "$T/wt" 2>&1)"
+  rc=$?
+  check "$bad (env.sh) is a setup problem (exit 3) that says what it must be, before any Editor" \
+    bash -c '[ "$0" = 3 ] && grep -qF "${1%%=*} must be" <<< "$2" && [ ! -e "$3" ]' "$rc" "$bad" "$out" "$T/args.seen"
+done
+rm -f "$T/args.seen"
+out="$(FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$(env_set UW_JOB_WORKERS 0)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "UW_JOB_WORKERS=0: no -job-worker-count (Unity's own count)" \
+  bash -c 'grep -q "args: " "$0" && ! grep -q -- "-job-worker-count" "$0"' "$T/args.seen"
+rm -f "$T/args.seen"
+out="$(WA_GRADLE_HEAP_MB=999 FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$(env_set UW_JOB_WORKERS 3)" bash "$UWRUN" test "$T/wt" 2>&1)"
+check "UW_JOB_WORKERS=3: uwrun test's Editor has 3" grep -qF -- " -silent-crashes -job-worker-count 3 -projectPath " "$T/args.seen"
+check "a caller's WA_GRADLE_HEAP_MB reaches no Editor" grep -q " heap=none$" "$T/args.seen"
+rm -f "$T/args.seen"
+out="$(FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$(env_set UW_JOB_WORKERS 1)" bash "$UWRUN" setup "$T/wt" 2>&1)"
+check "uwrun setup's Editor has them too" grep -qF -- " -silent-crashes -job-worker-count 1 -projectPath " "$T/args.seen"
+out="$(shot "$T/wt" Lobby "$T/shots/jobs.png" 2>&1)"
+check "a shot's Editor too (with graphics)" grep -qF -- "-batchmode -force-glcore -silent-crashes -job-worker-count 2 -projectPath " "$T/shot.seen"
+rm -f "$T/cli.args"
+out="$(WA_GRADLE_HEAP_MB=999 UW_JOB_WORKERS=7 UW_GRADLE_HEAP_MB=999 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/jobs.apk" 2>&1)"
+check "an APK build's Editor gets -job-worker-count 2 (the Unity CLI's --args) and Gradle's heap, 2048 MB (env.sh's: not the caller's)" \
+  grep -qxF "args=-silent-crashes -job-worker-count 2 heap=2048" "$T/cli.args"
+check "  its start and end are in the run log, its kind with them" \
+  bash -c 'grep -qE " start pid=[0-9]+ cmd=apk kind=game slot=1 " "$0" && grep -qE " end pid=[0-9]+ cmd=apk kind=game slot=1 exit=0 " "$0"' "$RUNLOG"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" UW_ENV="$(env_set UW_GRADLE_HEAP_MB 3072 UW_JOB_WORKERS 0)" bash "$UWRUN" apk "$T/wt" "$T/out/jobs.apk" 2>&1)"
+check "UW_GRADLE_HEAP_MB=3072, UW_JOB_WORKERS=0: Gradle's heap 3072 MB, no -job-worker-count" \
+  grep -qxF "args=-silent-crashes heap=3072" "$T/cli.args"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" UW_ENV="$(env_set UW_GRADLE_HEAP_MB 0)" bash "$UWRUN" apk "$T/wt" "$T/out/jobs.apk" 2>&1)"
+check "UW_GRADLE_HEAP_MB=0: Unity's default, 4096 MB, given (never what an earlier build left in the shared setting)" \
+  grep -qxF "args=-silent-crashes -job-worker-count 2 heap=4096" "$T/cli.args"
+# (the run log is kept as .1 once it passes 1 MB, and a new one begun)
+head -c 1100000 /dev/zero | tr '\0' '#' > "$RUNLOG"
+out="$(bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "a run log over 1 MB is kept as .1, a new one begun" \
+  bash -c '[ "$(stat -c %s "$0.1")" = 1100000 ] && [ "$(grep -c . "$0")" = 2 ] && grep -q " start pid=" "$0"' "$RUNLOG"
+rm -f "$RUNLOG.1"
+# (the APK turn: another APK build holds apk.1.lock)
+: > "$T/apk.hold"
+bash -c 'exec 6> "$0" && flock 6 && for i in $(seq 1 600); do [ -e "$1" ] || exit 0; sleep 0.2; done' "$APKLOCK" "$T/apk.hold" \
+  < /dev/null > /dev/null 2>&1 &
+HOLDER=$!
+for i in $(seq 1 40); do flock -n "$APKLOCK" true || break; sleep 0.25; done
+check "status counts the APK build that holds its turn" \
+  grep -qF "APK builds: 1 running or waiting for a slot (at most 1 at once: UW_APK_MAX)" <<< "$(bash "$UWRUN" status 2>&1)"
+out="$(UW_ENV="$(env_set UW_APK_MAX 2)" bash "$UWRUN" apk "$T/wt" "$T/out/two.apk" 2>&1)"
+check "UW_APK_MAX=2 (env.sh): another APK build runs beside it, at once" \
+  bash -c 'test -s "$0" && ! grep -q "waiting for an APK build" <<< "$1"' "$T/out/two.apk" "$out"
+rm -f "$T/out/late.apk"
+out="$(UW_APK_MAX=2 UW_ENV="$(env_set UW_WAIT_S 2)" bash "$UWRUN" apk "$T/wt" "$T/out/late.apk" 2>&1)"
+rc=$?
+check "a caller's UW_APK_MAX=2 takes no turn past env.sh's limit (it waits, exit 5)" \
+  bash -c '[ "$0" = 5 ] && grep -qF "waiting for an APK build to end (at most 1 at once" <<< "$1" && test ! -e "$2"' "$rc" "$out" "$T/out/late.apk"
+rm -f "$T/out/turn.apk"
+bash "$UWRUN" apk "$T/wt" "$T/out/turn.apk" > "$T/turn.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do grep -q "waiting for an APK build" "$T/turn.out" && break; sleep 0.25; done
+check "an APK build waits while another runs (UW_APK_MAX 1)" \
+  grep -qF "waiting for an APK build to end (at most 1 at once on the machine: UW_APK_MAX)" "$T/turn.out"
+check "  holding no slot meanwhile" lock_free
+out="$(bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "  so a compile runs meanwhile" grep -q "compile OK" <<< "$out"
+check "  (it has not built yet)" gone "$T/out/turn.apk"
+check "  status shows it waiting for its turn" \
+  grep -qE "^uwrun:   1\. uwrun $U: apk $P, lane -, waiting [0-9]+s$" <<< "$(bash "$UWRUN" status 2>&1)"
+rm -f "$T/cli.args"
+out="$(UW_ENV="$(env_set UW_WAIT_S 2)" FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/late.apk" 2>&1)"
+rc=$?
+check "an APK build that gets no turn within UW_WAIT_S exits 5" test "$rc" = 5
+check "  saying so" grep -qF "no turn for the APK build within 2s" <<< "$out"
+check "  (it waited behind the one that came first)" grep -qF "waiting for an APK build's turn: 1 waiting APK build(s) go first" <<< "$out"
+check "  having built nothing" gone "$T/cli.args" "$T/out/late.apk"
+rm -f "$T/apk.hold"   # (the other build ends)
+wait "$U"
+rc=$?
+check "the waiting APK build builds once the other ends" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/turn.apk"
+check "  the time it waited for its turn counts as waiting (the run log)" \
+  bash -c 'w="$(grep -E " start pid=$0 " "$1" | sed -n "s/.* waited_s=\([0-9]*\) .*/\1/p")"; [ -n "$w" ] && [ "$w" -ge 3 ]' "$U" "$RUNLOG"
+check "  no place is left in the APK builds' line" bash -c '[ -z "$(ls -A "$0" 2> /dev/null)" ]' "$T/slots/queue.apk"
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+FAKE_MODE=hang UW_TIMEOUT=600 bash "$UWRUN" apk "$T/wt" "$T/out/hang.apk" > "$T/hang.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do pgrep -f "$T/fake/unity-cli" > /dev/null && break; sleep 0.25; done
+check "a running APK build holds its turn" bash -c '! flock -n "$0" true' "$APKLOCK"
+{ kill -KILL "$U"; wait "$U"; } 2> /dev/null
+check "after SIGKILL of its uwrun nothing of the APK build is left" none_left
+check "  and its turn is free" apk_free
+# (an APK build that a dead uwrun left running, as in 7: it holds the turn and the slot; the next build stops it)
+sleep 300 &
+DEAD=$!
+kill -KILL "$DEAD"
+wait "$DEAD" 2> /dev/null
+UW_RUN_TOKEN="$DEAD.1" UW_RUN_SLOT_DIR="$SLOT" setsid bash -c 'exec 6> "$0" && flock 6 && exec flock "$1" sleep 300' \
+  "$APKLOCK" "$T/slots/1.lock" < /dev/null > /dev/null 2>&1 &
+for i in $(seq 1 40); do lock_free || break; sleep 0.25; done
+printf '%s %s 2026-01-01T00:00:00Z apk %s\n' "$DEAD" "$DEAD.1" "$P" > "$T/slots/1.owner"
+rm -f "$T/out/orphan.apk"
+out="$(bash "$UWRUN" apk "$T/wt" "$T/out/orphan.apk" 2>&1)"
+check "an APK build that a dead uwrun left running (holding the turn) is stopped by the next, which builds" \
+  bash -c 'grep -q "slot 1: uwrun $1 is gone" <<< "$0" && grep -q "apk OK" <<< "$0" && test -s "$2"' "$out" "$DEAD" "$T/out/orphan.apk"
+check "nothing of the memory and APK runs is left" none_left
+check "the slot is free after them" lock_free
+
+# 14. A FAST TEST APK (uwrun apk <worktree> <out.apk> fast, or WA_FAST=1). BuildTools gets WA_FAST=1 for that
+#     build only (it sets the fast settings in the slot); uwrun delivers it as a fast test APK only when it holds
+#     ARM64 code alone (an older BuildTools builds both ABIs: delivered with a note). Never a release build (the
+#     keys' pipe, a project that builds the release package), never the goldens APK; another WA_FAST than 1 or 0
+#     is a usage error, and every refusal comes before any build.
+package_is com.lonewolf.arena.unity
+rm -f "$T/cli.args" "$T/out/fast.apk" "$RUNLOG"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/fast.apk" fast 2>&1)"
+rc=$?
+check "uwrun apk ... fast builds a fast test APK" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/fast.apk"
+check "  BuildTools got WA_FAST=1 for it" grep -qxF "fast=1" "$T/cli.args"
+check "  and says it is one (ARM64 code alone)" grep -qF ", fast test APK: ARM64 only, IL2CPP C++ Debug); log: " <<< "$out"
+check "  its kind in the run log" grep -qE " start pid=[0-9]+ cmd=apk kind=fast slot=1 " "$RUNLOG"
+rm -f "$T/cli.args" "$T/out/fast.apk"
+out="$(WA_FAST=1 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/fast.apk" 2>&1)"
+check "WA_FAST=1 asks for one too" \
+  bash -c 'grep -qxF "fast=1" "$0" && grep -qF ", fast test APK: ARM64 only, IL2CPP C++ Debug); log: " <<< "$1"' "$T/cli.args" "$out"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "the next build without it is no fast build (no WA_FAST)" \
+  bash -c 'grep -qxF "fast=none" "$0" && grep -q "apk OK" <<< "$1" && ! grep -q "fast test APK" <<< "$1"' "$T/cli.args" "$out"
+out="$(WA_FAST=0 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "WA_FAST=0: no fast build" bash -c 'grep -qxF "fast=none" "$0" && grep -q "apk OK" <<< "$1"' "$T/cli.args" "$out"
+rm -f "$T/args.seen"
+out="$(WA_FAST=1 FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "a caller's WA_FAST reaches no Editor of another command" bash -c 'grep -q "compile OK" <<< "$0" && grep -qxF "fast=none" "$1"' "$out" "$T/args.seen"
+rm -f "$T/out/old.apk"
+out="$(FAKE_MODE=oldfast bash "$UWRUN" apk "$T/wt" "$T/out/old.apk" fast 2>&1)"
+rc=$?
+check "an APK with more than ARM64 code (an older BuildTools) is delivered" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/old.apk"
+check "  with a note that it is no fast test APK" \
+  bash -c 'grep -qF "note: no fast test APK: it holds native code for arm64-v8a, armeabi-v7a, not ARM64 alone" <<< "$0" && ! grep -q ", fast test APK" <<< "$0"' "$out"
+refused_fast() {  # <message> <env...> -- <uwrun arguments...>: exit 2 with the message, no build, nothing left
+  local msg="$1" rc
+  shift
+  local -a envs=()
+  while [ "$1" != -- ]; do envs+=("$1"); shift; done
+  shift
+  rm -f "$T/cli.args"
+  out="$(env "${envs[@]}" FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" "$@" 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$msg" <<< "$out" && [ ! -e "$T/cli.args" ] && lock_free
+}
+for v in yes 2 true " 1"; do
+  check "WA_FAST='$v' is a usage error, before any build" refused_fast "WA_FAST must be 1 (a fast test APK" "WA_FAST=$v" -- apk "$T/wt" "$T/out/x.apk"
+done
+check "WA_FAST=1 never makes the goldens APK" refused_fast "never the goldens APK" WA_FAST=1 -- apk "$T/wt" "$T/out/x.apk" goldens
+check "nor does 'goldens fast'" refused_fast "uwrun apk <worktree> <out.apk> [goldens|fast]" -- apk "$T/wt" "$T/out/x.apk" goldens fast
+for how in "fast" "WA_FAST=1"; do
+  rm -f "$T/cli.args"
+  if [ "$how" = fast ]; then
+    out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" release apk "$T/wt" "$T/out/x.apk" fast 2>&1)"
+  else
+    out="$(WA_FAST=1 FAKE_CLI_ARGS_SEEN="$T/cli.args" release apk "$T/wt" "$T/out/x.apk" 2>&1)"
+  fi
+  rc=$?
+  check "the release keys never go into a fast test APK ($how): refused before any build" \
+    bash -c '[ "$0" = 2 ] && grep -qF "never a fast test APK (a release build is never a fast build)" <<< "$1" && [ ! -e "$2" ]' \
+    "$rc" "$out" "$T/cli.args"
+done
+package_is com.lonewolf.arena
+check "a project that builds the release package makes no fast test APK" \
+  refused_fast "a fast test APK is never a release build, and $P builds com.lonewolf.arena" -- apk "$T/wt" "$T/out/x.apk" fast
+check "  WA_FAST=1 alike" refused_fast "a fast test APK is never a release build" WA_FAST=1 -- apk "$T/wt" "$T/out/x.apk"
+package_is com.lonewolf.arena.unity
+check "nothing of the fast builds is left" none_left
+check "the slot is free after them" lock_free
+
+# 15. THE QUEUE. The runs waiting for a slot take it in turn: a priority lane's (UW_PRIORITY_LANES; a run's lane
+#     is its worktree's branch, ulane/<lane>) before the others, and a run that has waited UW_PRIORITY_AGE_S
+#     before both; only the run first in line takes a slot. The APK builds waiting for their turn take it by the same
+#     rules, and a run that holds its turn goes first for a slot. A dead uwrun's place (and a half-written one) is
+#     deleted, one not renewed for a minute is passed over; status shows the lines; the settings are env.sh's alone
+#     (a caller's are not taken); no place is left once the runs are done.
+QUEUE="$T/slots/queue"
+# (worktrees on lane branches: a git repository each, with the test's project; the branch needs no commit)
+for w in combat other; do
+  git init -q -b "ulane/$w" "$T/q$w" && cp -a "$T/wt/LoneWolfArena" "$T/q$w/"
+done
+QC_P="$T/qcombat/LoneWolfArena/Unity"
+QO_P="$T/qother/LoneWolfArena/Unity"
+# (the slot busy: another run holds it until q.hold is gone)
+hold_slot() {
+  : > "$T/q.hold"
+  bash -c 'exec 8> "$0" && flock 8 && for i in $(seq 1 900); do [ -e "$1" ] || exit 0; sleep 0.2; done' \
+    "$T/slots/1.lock" "$T/q.hold" < /dev/null > /dev/null 2>&1 &
+  HOLDER=$!
+  for i in $(seq 1 40); do flock -n "$T/slots/1.lock" true || break; sleep 0.25; done
+}
+started_order() { sed -n 's/.* start pid=.* project=//p' "$RUNLOG" | tr '\n' ' '; }
+EQ="$(env_set UW_PRIORITY_LANES "chars, ulane/combat")"
+rm -f "$T/slots/1.owner" "$RUNLOG"
+hold_slot
+# (the other lane's run with a caller's queue settings that would put it first: not taken)
+UW_PRIORITY_LANES=other UW_PRIORITY_AGE_S=0 UW_ENV="$EQ" bash "$UWRUN" compile "$T/qother" > "$T/q.other" 2>&1 &
+QO=$!
+said_in "$T/q.other" "waiting for a Unity slot" 80
+UW_ENV="$EQ" bash "$UWRUN" compile "$T/qcombat" > "$T/q.combat" 2>&1 &
+QC=$!
+said_in "$T/q.combat" "waiting for a Unity slot" 80
+check "a priority lane's run goes before one that came first (whose caller's UW_PRIORITY_LANES, UW_PRIORITY_AGE_S=0 count for nothing)" \
+  said_in "$T/q.other" \
+  "waiting for a Unity slot: 1 waiting run(s) go first (the queue: first the lanes chars combat, UW_PRIORITY_LANES; before them a run that has waited 600s; this run's lane: other) ..." 60
+check "  (it waits for the slot itself)" grep -qF "waiting for a Unity slot (all 1 busy" "$T/q.combat"
+check "  each has its place in the queue" bash -c 'ls "$0" | grep -qx "$1\.[0-9]*" && ls "$0" | grep -qx "$2\.[0-9]*"' "$QUEUE" "$QO" "$QC"
+st="$(UW_ENV="$EQ" bash "$UWRUN" status 2>&1)"
+check "status shows the line, the priority lane's run first" bash -c '
+  grep -qF "$5" <<< "$0" \
+    && grep -qE "^uwrun:   1\. uwrun $1: compile $3, lane combat, waiting [0-9]+s, a priority lane$" <<< "$0" \
+    && grep -qE "^uwrun:   2\. uwrun $2: compile $4, lane other, waiting [0-9]+s$" <<< "$0"' "$st" "$QC" "$QO" "$QC_P" "$QO_P" \
+  "uwrun: queue: 2 run(s) waiting for a slot (first the lanes chars, ulane/combat: UW_PRIORITY_LANES; before them a run that has waited 600s: UW_PRIORITY_AGE_S, or holds an APK build's or a shot's turn)"
+rm -f "$T/q.hold"
+wait "$QC"
+rc_c=$?
+wait "$QO"
+rc_o=$?
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+check "  both run once the slot is free" bash -c '[ "$0" = 0 ] && [ "$1" = 0 ]' "$rc_c" "$rc_o"
+check "  the priority lane's first" test "$(started_order)" = "$QC_P $QO_P "
+check "  and their places are gone" bash -c '[ -z "$(ls -A "$0")" ]' "$QUEUE"
+# (no run waits for ever: one that has waited UW_PRIORITY_AGE_S goes before a priority lane's)
+EA="$(env_set UW_PRIORITY_LANES combat UW_PRIORITY_AGE_S 3)"
+rm -f "$RUNLOG"
+hold_slot
+UW_ENV="$EA" bash "$UWRUN" compile "$T/qother" > "$T/q.other" 2>&1 &
+QO=$!
+said_in "$T/q.other" "waiting for a Unity slot" 80
+sleep 4
+UW_ENV="$EA" bash "$UWRUN" compile "$T/qcombat" > "$T/q.combat" 2>&1 &
+QC=$!
+check "a run that has waited UW_PRIORITY_AGE_S goes before a priority lane's" said_in "$T/q.combat" \
+  "waiting for a Unity slot: 1 waiting run(s) go first (the queue: first the lanes combat, UW_PRIORITY_LANES; before them a run that has waited 3s; this run's lane: combat, a priority lane) ..." 80
+rm -f "$T/q.hold"
+wait "$QC"
+rc_c=$?
+wait "$QO"
+rc_o=$?
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+check "  both run, the one that waited longer first" \
+  bash -c '[ "$0" = 0 ] && [ "$1" = 0 ] && [ "$2" = "$3 $4 " ]' "$rc_c" "$rc_o" "$(started_order)" "$QO_P" "$QC_P"
+# (the APK builds that wait for their turn take it by the same rules: another APK build holds the turn)
+rm -f "$RUNLOG"
+: > "$T/apk.hold"
+bash -c 'exec 6> "$0" && flock 6 && for i in $(seq 1 900); do [ -e "$1" ] || exit 0; sleep 0.2; done' "$APKLOCK" "$T/apk.hold" \
+  < /dev/null > /dev/null 2>&1 &
+HOLDER=$!
+for i in $(seq 1 40); do flock -n "$APKLOCK" true || break; sleep 0.25; done
+UW_ENV="$EQ" bash "$UWRUN" apk "$T/qother" "$T/out/qother.apk" > "$T/q.other" 2>&1 &
+QO=$!
+said_in "$T/q.other" "waiting for an APK build to end" 80
+UW_ENV="$EQ" bash "$UWRUN" apk "$T/qcombat" "$T/out/qcombat.apk" > "$T/q.combat" 2>&1 &
+QC=$!
+said_in "$T/q.combat" "waiting for an APK build to end" 80
+check "a priority lane's APK build takes the next turn before one that came first" said_in "$T/q.other" \
+  "waiting for an APK build's turn: 1 waiting APK build(s) go first (the queue: first the lanes chars combat, UW_PRIORITY_LANES; before them a run that has waited 600s; this run's lane: other) ..." 60
+st="$(UW_ENV="$EQ" bash "$UWRUN" status 2>&1)"
+check "  status shows their line" bash -c '
+  grep -qF "uwrun: queue: 2 APK build(s) waiting for their turn (the same order)" <<< "$0" \
+    && grep -qE "^uwrun:   1\. uwrun $1: apk $2, lane combat, waiting [0-9]+s, a priority lane$" <<< "$0"' "$st" "$QC" "$QC_P"
+rm -f "$T/apk.hold"
+wait "$QC"
+rc_c=$?
+wait "$QO"
+rc_o=$?
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+check "  both build once the turn is free, the priority lane's first" \
+  bash -c '[ "$0" = 0 ] && [ "$1" = 0 ] && [ "$2" = "$3 $4 " ]' "$rc_c" "$rc_o" "$(started_order)" "$QC_P" "$QO_P"
+check "  no place is left in their line" bash -c '[ -z "$(ls -A "$0")" ]' "$T/slots/queue.apk"
+# (a run that holds its APK build's turn goes first for a slot: no other APK build can start while it waits)
+rm -f "$RUNLOG"
+hold_slot
+UW_ENV="$EQ" bash "$UWRUN" compile "$T/qcombat" > "$T/q.combat" 2>&1 &
+QC=$!
+said_in "$T/q.combat" "waiting for a Unity slot" 80
+UW_ENV="$EQ" bash "$UWRUN" apk "$T/qother" "$T/out/qother.apk" > "$T/q.other" 2>&1 &
+QO=$!
+said_in "$T/q.other" "waiting for a Unity slot" 80
+check "a run that holds its APK build's turn goes first for a slot, before a priority lane's" said_in "$T/q.combat" \
+  "waiting for a Unity slot: 1 waiting run(s) go first (the queue: first the lanes chars combat, UW_PRIORITY_LANES; before them a run that has waited 600s; this run's lane: combat, a priority lane) ..." 60
+check "  status shows it so" \
+  grep -qE "^uwrun:   1\. uwrun $QO: apk $QO_P, lane other, waiting [0-9]+s, holds its APK build's or shot's turn$" <<< "$(UW_ENV="$EQ" bash "$UWRUN" status 2>&1)"
+rm -f "$T/q.hold"
+wait "$QC"
+rc_c=$?
+wait "$QO"
+rc_o=$?
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+check "  both run, the APK build first" \
+  bash -c '[ "$0" = 0 ] && [ "$1" = 0 ] && [ "$2" = "$3 $4 " ]' "$rc_c" "$rc_o" "$(started_order)" "$QO_P" "$QC_P"
+# (a place whose uwrun is dead (killed while it waited) is deleted, and a half-written one; one not renewed for a
+# minute, a stopped uwrun's, is passed over)
+mkdir -p "$QUEUE"
+sleep 300 &
+DEAD=$!
+kill -KILL "$DEAD"
+wait "$DEAD" 2> /dev/null
+now=$(date +%s)
+printf '%s 1 %s combat compile %s\n' "$((now - 100))" "$((now + 500))" "$QC_P" > "$QUEUE/$DEAD.12345"
+printf '%s 1 %s com' "$((now - 100))" "$((now + 500))" > "$QUEUE/$DEAD.12345.new"
+sleep 300 &
+STOPPED=$!
+STOPPED_TOKEN="$STOPPED.$(start_of "$STOPPED")"
+printf '%s 1 %s combat compile %s\n' "$((now - 200))" "$((now + 400))" "$QC_P" > "$QUEUE/$STOPPED_TOKEN"
+touch -d "2 minutes ago" "$QUEUE/$STOPPED_TOKEN"
+out="$(UW_ENV="$(env_set UW_PRIORITY_LANES combat)" bash "$UWRUN" compile "$T/qother" 2>&1)"
+check "a dead uwrun's place and one not renewed for a minute hold no run back" \
+  bash -c 'grep -q "compile OK" <<< "$0" && ! grep -q "waiting" <<< "$0"' "$out"
+check "  the dead one's place is deleted, and its half-written one" gone "$QUEUE/$DEAD.12345" "$QUEUE/$DEAD.12345.new"
+check "  the other one's is kept (its uwrun lives)" test -e "$QUEUE/$STOPPED_TOKEN"
+kill "$STOPPED"
+wait "$STOPPED" 2> /dev/null
+out="$(bash "$UWRUN" status 2>&1)"
+check "  and goes with its uwrun" bash -c 'grep -qF "uwrun: queue: 0 run(s) waiting for a slot" <<< "$0" && [ -z "$(ls -A "$1")" ]' "$out" "$QUEUE"
+for bad in "UW_PRIORITY_LANES=comb@t" "UW_PRIORITY_LANES=ulane/" "UW_PRIORITY_LANES=a/b" "UW_PRIORITY_AGE_S=ten" "UW_PRIORITY_AGE_S=-5" \
+  "UW_PRIORITY_AGE_S=0600"; do
+  rm -f "$T/args.seen"
+  out="$(FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$(env_set "${bad%%=*}" "${bad#*=}")" bash "$UWRUN" compile "$T/wt" 2>&1)"
+  rc=$?
+  check "$bad (env.sh) is a setup problem (exit 3) that says what it must be, before any Editor" \
+    bash -c '[ "$0" = 3 ] && grep -qF "${1%%=*} must be" <<< "$2" && [ ! -e "$3" ]' "$rc" "$bad" "$out" "$T/args.seen"
+done
+check "nothing of the queue's runs is left" none_left
+check "the slot is free after them" lock_free
+check "no place is left in the queues" bash -c '[ -z "$(find "$0" "$1" "$2" -mindepth 1 2> /dev/null)" ]' \
+  "$QUEUE" "$T/slots/queue.apk" "$T/slots/queue.shot"
+
+# 16. THE C# COMPILER SERVERS. Each Editor starts one (Roslyn's VBCSCompiler; here a stand-in that the Editor
+#     stand-in starts with FAKE_MODE=vbcs, in a session of its own, as the real one is): every server listens on one
+#     pipe, the newest takes it over, and an older one idles on, reached by nobody. A run's end stops (SIGTERM) the
+#     servers of this machine's slots whose run has ended (its own among them) that nobody can reach: never the
+#     newest on its pipe, one with a compile on it (a client connected), one whose run still runs, or one of another
+#     slot folder; the run log counts them. A run that waits for memory stops them too, and says so.
+PIPE="$T/vbcs.pipe"
+PIDS="$T/vbcs.pids"
+rm -f "$PIDS" "$RUNLOG"
+mem_is 16000
+server() { sed -n "${1}p" "$PIDS"; }   # (the pid of the n-th server started)
+servers_up() { local i n; for i in $(seq 1 40); do n="$(grep -sc . "$PIDS")"; [ "${n:-0}" -ge "$1" ] && return 0; sleep 0.25; done; return 1; }
+runs() { local s; s="$(cat "/proc/$1/stat" 2> /dev/null)" || return 1; s="${s##*) }"; [ "${s%% *}" != Z ]; }
+stopped() { local i; for i in $(seq 1 40); do runs "$1" || return 0; sleep 0.25; done; return 1; }
+vbcs_run() { FAKE_MODE=vbcs FAKE_PIPE="$PIPE" FAKE_VBCS_PIDS="$PIDS" bash "$UWRUN" "$@"; }
+last_end() { grep " end pid=" "$RUNLOG" | tail -n 1; }
+sleep 300 &
+DEAD=$!
+kill -KILL "$DEAD"
+wait "$DEAD" 2> /dev/null
+mkdir -p "$T/otherslots/1"
+# (server 1: another slot folder's, its run gone)
+UW_RUN_SLOT_DIR="$T/otherslots/1" UW_RUN_TOKEN="$DEAD.1" setsid python3 "$T/fake/VBCSCompiler.py" "$PIPE" "$PIDS" \
+  < /dev/null > /dev/null 2>&1 &
+servers_up 1
+out="$(vbcs_run compile "$T/wt" 2>&1)"   # (server 2)
+check "a run's Editor started a compiler server that outlives it (the stand-in)" \
+  eval 'grep -q "compile OK" <<< "$out" && servers_up 2 && runs "$(server 2)"'
+check "  the newest is kept at the run's end (the next compile goes to it)" \
+  eval 'runs "$(server 2)" && last_end | grep -qE "compilers_stopped=0 compilers_mb=0$"'
+out="$(vbcs_run compile "$T/wt" 2>&1)"   # (server 3)
+servers_up 3
+check "the next run's end stops the server of the ended run before it, which nobody can reach any more" stopped "$(server 2)"
+check "  the run log counts it" grep -qE "compilers_stopped=1 compilers_mb=[0-9]+$" <<< "$(last_end)"
+check "  the newest (its own) is kept" runs "$(server 3)"
+check "  never one of another slot folder" runs "$(server 1)"
+# (a compile on server 3, the newest: a client connected to the pipe)
+python3 -c '
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+open(sys.argv[2], "w").close()
+time.sleep(120)
+' "$PIPE" "$T/client.ok" < /dev/null > /dev/null 2>&1 &
+CLIENT=$!
+for i in $(seq 1 40); do [ -e "$T/client.ok" ] && break; sleep 0.25; done
+sleep 1   # (the server has taken the connection)
+out="$(vbcs_run compile "$T/wt" 2>&1)"   # (server 4)
+servers_up 4
+check "a server with a compile on it is kept, though nobody else can reach it any more" \
+  eval 'runs "$(server 3)" && runs "$(server 4)" && last_end | grep -qE "compilers_stopped=0 "'
+kill "$CLIENT" 2> /dev/null
+wait "$CLIENT" 2> /dev/null
+CLIENT=""
+# (two slots: run A's Editor runs on, its server 5; run B in slot 2 starts server 6)
+: > "$T/vbcs.hold"
+FAKE_MODE=vbcs FAKE_PIPE="$PIPE" FAKE_VBCS_PIDS="$PIDS" FAKE_HOLD="$T/vbcs.hold" UW_ENV="$E2" bash "$UWRUN" compile "$T/wt" \
+  > "$T/vbcs.a" 2>&1 &
+RA=$!
+servers_up 5
+out="$(UW_ENV="$E2" vbcs_run compile "$T/wt" 2>&1)"   # (server 6)
+servers_up 6
+check "a run in another slot stops the servers of ended runs nobody can reach (3 without its compile, 4)" \
+  eval 'grep -q "compile OK" <<< "$out" && stopped "$(server 3)" && stopped "$(server 4)"'
+check "  never the server of a run that still runs" runs "$(server 5)"
+check "  (the run log: 2 stopped)" grep -qE " cmd=compile slot=2 exit=0 .* compilers_stopped=2 compilers_mb=[0-9]+$" <<< "$(last_end)"
+rm -f "$T/vbcs.hold"
+wait "$RA"
+rc=$?
+check "a run stops its own server at its end once another has taken the pipe over" \
+  eval '[ "$rc" = 0 ] && stopped "$(server 5)" && runs "$(server 6)"'
+check "  (the run log)" grep -qE " end pid=$RA .* compilers_stopped=1 compilers_mb=[0-9]+$" "$RUNLOG"
+# (a run that waits for memory: server 7, of a run gone, takes the pipe over from server 6)
+UW_RUN_SLOT_DIR="$T/slots/1" UW_RUN_TOKEN="$DEAD.1" setsid python3 "$T/fake/VBCSCompiler.py" "$PIPE" "$PIDS" \
+  < /dev/null > /dev/null 2>&1 &
+servers_up 7
+busy_slot2
+mem_is 4000
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_WAIT_S 4)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+rc=$?
+check "a run that waits for memory stops the servers nobody can reach, and says so" \
+  bash -c '[ "$0" = 5 ] && grep -qE "^uwrun: stopped 1 C# compiler server\(s\) that ended runs left and nobody could reach any more: about [0-9]+ MB back$" <<< "$1"' "$rc" "$out"
+check "  (server 6)" stopped "$(server 6)"
+check "  never the newest, nor another slot folder's" eval 'runs "$(server 7)" && runs "$(server 1)"'
+free_slot2
+mem_is 16000
+for p in $(cat "$PIDS"); do kill "$p" 2> /dev/null; done
+check "nothing of the compiler servers' runs is left" both_none_left
+check "the slots are free after them" bash -c 'flock -n "$0" true && flock -n "$1" true' "$T/slots/1.lock" "$T/slots/2.lock"
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

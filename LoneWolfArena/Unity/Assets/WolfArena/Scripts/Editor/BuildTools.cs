@@ -1,10 +1,13 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Player;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using WolfArena.Core;
 
 namespace WolfArena.EditorTools
 {
@@ -15,6 +18,10 @@ namespace WolfArena.EditorTools
     public static class BuildTools
     {
         const string Tag = "WOLFARENA ";
+
+        /// <summary>The release keys' file (uwrun's KEYS_FILE): in a slot only, for a release build (THE RELEASE
+        /// FENCE in Tools/uwrun.sh).</summary>
+        const string ReleaseKeysFile = "Assets/WolfArena/Scripts/App/BuildKeys.Release.cs";
 
         /// <summary>
         /// uwrun setup: ProjectSetup.Apply, then exit. The core lane's (and the integrator's) tool.
@@ -81,7 +88,8 @@ namespace WolfArena.EditorTools
         /// password included, in plain text into the slot (Bee's input data, the generated build.gradle)
         /// and Gradle compiles them into its shared caches. Tools/build_apk.sh --release signs the finished
         /// APK with apksigner instead, and Check refuses a build while PlayerSettings hold a keystore.
-        /// WA_DEVELOPMENT=1 makes a development build.
+        /// WA_DEVELOPMENT=1 makes a development build; WA_FAST=1 (uwrun apk &lt;worktree&gt; &lt;out.apk&gt; fast) a fast
+        /// test APK (PrepareFast). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build.
         /// </summary>
         public static void BuildApk()
         {
@@ -104,6 +112,8 @@ namespace WolfArena.EditorTools
         {
             int code = 1;
             var saved = goldens ? new GoldenBuild.Saved() : null;
+            // (never the goldens APK: uwrun refuses that, and it is ARM64 alone already)
+            var fast = !goldens && Environment.GetEnvironmentVariable("WA_FAST") == "1" ? new FastSaved() : null;
             try
             {
                 string output = Argument("-buildOutput") ?? Environment.GetEnvironmentVariable("WA_APK_OUT");
@@ -138,6 +148,16 @@ namespace WolfArena.EditorTools
                     options.options |= BuildOptions.IncludeTestAssemblies;
                     options.extraScriptingDefines = new[] { "UNITY_INCLUDE_TESTS" };
                 }
+                if (fast != null)
+                    what += ", " + PrepareFast(fast);
+                int heap = GradleHeapMb();
+                if (heap > 0)
+                {
+                    // (a preference every Editor of the user shares: set for every build, never put back, so no build
+                    // depends on what an earlier one, or a killed one, left there)
+                    UnityEditor.Android.AndroidExternalToolsSettings.maxJvmHeapSize = heap;
+                    what += ", Gradle heap " + heap.ToString(CultureInfo.InvariantCulture) + " MB";
+                }
                 var report = BuildPipeline.BuildPlayer(options);
                 var summary = report.summary;
                 code = summary.result == BuildResult.Succeeded && File.Exists(output) ? 0 : 1;
@@ -166,8 +186,80 @@ namespace WolfArena.EditorTools
                         Debug.LogException(e);
                     }
                 }
+                if (fast != null)
+                {
+                    try
+                    {
+                        RestoreFast(fast);
+                    }
+                    catch (Exception e)
+                    {
+                        // (as above)
+                        Debug.LogException(e);
+                    }
+                }
                 EditorApplication.Exit(code);
             }
+        }
+
+        /// <summary>What PrepareFast changed, for RestoreFast.</summary>
+        sealed class FastSaved
+        {
+            internal AndroidArchitecture Architectures;
+            internal Il2CppCompilerConfiguration Compiler;
+            internal Il2CppCodeGeneration CodeGeneration;
+            internal bool Changed;
+        }
+
+        /// <summary>
+        /// A fast test APK (WA_FAST=1: uwrun apk &lt;worktree&gt; &lt;out.apk&gt; fast), for the cloud phones (ARM64 Pixels):
+        /// for this build only ARM64 alone (IL2CPP compiles one ABI, not two) and IL2CPP's C++ compiler configuration
+        /// Debug (quicker to build, slower to run), with IL2CPP's code generation for faster (smaller) builds. Set
+        /// after ProjectSetup.Check (which checks the settings every APK has) and put back by RestoreFast, as
+        /// GoldenBuild does. Never a release build: refused for the release package (BuildInfo.ReleasePackage) and
+        /// while the release keys are in the project (Tools/build_apk.sh --release and uwrun refuse it before).
+        /// </summary>
+        static string PrepareFast(FastSaved saved)
+        {
+            string package = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            if (BuildInfo.IsReleasePackage(package))
+                throw new InvalidOperationException("a fast test APK is never a release build, and this project builds " + package + ": nothing built");
+            if (File.Exists(ReleaseKeysFile))
+                throw new InvalidOperationException("a fast test APK is never a release build, and the release keys are in the project: nothing built");
+            saved.Architectures = PlayerSettings.Android.targetArchitectures;
+            saved.Compiler = PlayerSettings.GetIl2CppCompilerConfiguration(NamedBuildTarget.Android);
+            saved.CodeGeneration = PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.Android);
+            saved.Changed = true;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Android, Il2CppCompilerConfiguration.Debug);
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
+            return "fast test APK: ARM64 only, IL2CPP C++ Debug, IL2CPP code for faster (smaller) builds";
+        }
+
+        /// <summary>Puts back what PrepareFast changed (the slot's settings are the worktree's again).</summary>
+        static void RestoreFast(FastSaved saved)
+        {
+            if (!saved.Changed)
+                return;
+            PlayerSettings.Android.targetArchitectures = saved.Architectures;
+            PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Android, saved.Compiler);
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, saved.CodeGeneration);
+        }
+
+        /// <summary>
+        /// Gradle's heap for this build in MB: WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB, 4096 for its 0: Unity's
+        /// default; 512 to 16384), which uwrun gives every build; 0 when it is not set (Unity's setting as it is). Unity
+        /// gives Gradle -Xmx from its Android external tools setting (maxJvmHeapSize, an Editor preference every Editor
+        /// of the user shares): Build sets it for every build and does not put it back (a killed build could not).
+        /// </summary>
+        static int GradleHeapMb()
+        {
+            string value = Environment.GetEnvironmentVariable("WA_GRADLE_HEAP_MB");
+            if (string.IsNullOrEmpty(value))
+                return 0;
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int mb) || mb < 512 || mb > 16384)
+                throw new ArgumentException("WA_GRADLE_HEAP_MB must be Gradle's heap in MB, 512 to 16384, not '" + value + "'");
+            return mb;
         }
 
         static string Argument(string name)
