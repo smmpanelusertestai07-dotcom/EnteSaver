@@ -100,12 +100,13 @@ The game takes 'paid', 'failed' and 'expired' as final and never asks about such
 (pay.js:89, pay.js:293), usually 3 minutes after it was made.
 
 After STEP 2 (src/pay.js, src/config.js THE ORDER CHECKS, migration 0012; SERVER.txt BUY COINS): an order
-is OPEN while it is pending or failed and not closed. The cron asks every open order on its own schedule,
-the one due first first, and only an answered check after its last time ends it; a check without an
-answer counts for nothing. SUCCESS credits the order once, whatever asks first, to the account the player
-uses now, for what was paid. Every call to TranzUPI has a time limit. Every order carries a reason in
-plain words (GET /v1/buy/<oid>, /v1/tx orders). The state words stay those of 1.12-1.14, so an old game
-reads them as before and finds its coins in its balance.
+is OPEN while it is pending or failed and not closed (and made from 11 Dec 2026, 00:00 IST on: E1's
+"Owner:"). The cron asks every open order on its own schedule, the one due first first, and only an
+answered check after its last time ends it; a check without an answer counts for nothing. SUCCESS
+credits the order once, whatever asks first, to the account the player uses now, for what was paid.
+Every call to TranzUPI has a time limit. Every order carries a reason in plain words (GET /v1/buy/<oid>,
+/v1/tx orders). The state words stay those of 1.12-1.14, so an old game reads them as before and finds
+its coins in its balance.
 
 D1  THE WEBHOOK COMES TWICE OR MORE                                                                    OK
     Today:  a paid or orphan order answers 200 at once (pay.js:190); a second confirm changes nothing (the
@@ -539,6 +540,19 @@ E1  THE CRON FAILS FOR A DAY                                  BUILT for orders (
             the others due"). Withdrawals (STEP 3, W2): the cron's withdrawals part has no time
             window either: a request whose time ran out while the cron was down is returned at its next
             runs, 5 a run, the oldest first; a return that fails is logged and tried again next run.
+    Owner:  (11 Dec 2026) "leave it, I will look at them myself": an order made before 11 Dec 2026, 00:00
+            IST that is still open (pending or failed, not closed: those the live database had then) is his
+            to settle by hand, and no automatic check asks TranzUPI about it. Built: src/config.js
+            ORDERS_WATCHED_FROM (that moment); the cron never selects an older order (src/pay.js DUE_SQL,
+            still read through pay_orders_due), so it takes no place in a run, and the backlog after the
+            deploy (Built above) is only the orders made from then on; the PAY page's poll does not ask
+            about one (isOpen); its reason promises no coins (byHand, orderReason: a failed one reads as a
+            closed failed one, a pending one "The payment service never confirmed a payment for this QR, so
+            no coins were added."); it holds no admin DELETE (admin/src/users.js OPEN_ORDERS; GET orders and
+            GET user: open false, by_hand true). Its webhook is as it was: a payment TranzUPI pushes is
+            credited (an orphan after a DELETE). Nothing in the database is changed for it.
+            Test: orders_by_hand.test.mjs; migration.test.mjs "0012"; admin/test/users.test.mjs "an open
+            order made before ORDERS_WATCHED_FROM holds nothing".
 
 E2  A GATEWAY CALL THAT NEVER ANSWERS                                                                  BUILT
     Today:  no gateway call has a time limit (pay.js:14-22), and the cron asks the orders first and settles
@@ -1169,7 +1183,7 @@ WANTED FROM THE ADMIN LANE
     LEDGER_COLS (the player's words for those rows).
   - Orders: each row's asked_inr and asked_coins (D7), open, next_check, closed_at and reason (src/pay.js
     orderReason), in GET orders and GET user (STEP 5: refunded_at, refunded_by, orphan_at, POST
-    orders/upi_refunded; review: return_credit).
+    orders/upi_refunded; review: return_credit; E1's "Owner:": by_hand).
   - DELETE waits while an order of the account is open (D6, D12: 409 "orders" {count, until}; GET user's
     account.open_orders) and while a withdrawal of it is claimed (409 "claimed"; account.claimed).
   - Rooms: GET rooms gives each room's outcome with its why, 'nostart' too (tested; no 'noshow' any
@@ -1190,10 +1204,11 @@ WANTED FROM THE ADMIN LANE
   - Orders: the REFUNDED BY UPI button on an orphan (TO REFUND; STEP 5), to press BEFORE sending the
     money; an order credited when its phone came back: when the payment came (orphan_at) and when it
     was credited (paid_at); the price asked next to the amount paid when they differ (asked_inr,
-    asked_coins); the order's reason; whether the cron still checks it (open, next_check) and an order
-    whose QR was never shown (closed_at = created). Once the REFUNDED BY UPI button ships, the
-    integrator sets CREDIT_ON_RETURN = "true" in wa-api's wrangler.toml [vars] (D13's fix): never
-    before. Further (review, 9 Dec 2026; the line numbers are main's admin/ui/panel.js at bfbfc96):
+    asked_coins); the order's reason; whether the cron still checks it (open, next_check) or the owner
+    settles it by hand (by_hand: never "checked automatically") and an order whose QR was never shown
+    (closed_at = created). Once the REFUNDED BY UPI button ships, the integrator sets CREDIT_ON_RETURN =
+    "true" in wa-api's wrangler.toml [vars] (D13's fix): never before. Further (review, 9 Dec 2026; the
+    line numbers are main's admin/ui/panel.js at bfbfc96):
     - the orphan words on HOME (l.1297 "refund by UPI"), the ORDERS lede (l.2432 "Refund each one by
       UPI, using its UTR.") and each orphan row (l.2446 "Refund Rs X by UPI.") become "press REFUNDED
       BY UPI, then send Rs X by UPI (UTR ...)": a refund without the mark can be paid twice once

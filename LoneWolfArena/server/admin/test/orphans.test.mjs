@@ -119,7 +119,7 @@ describe('REFUNDED BY UPI', () => {
       const row = {
         oid, pid: p.id, name: null, pack: 'p100', coins: 100, inr: '100.00', utr: utrOf(oid), created: T0, paid_at: paidAt,
         state: 'upi_refunded', refunded_at: at, refunded_by: 'owner', orphan_at: 0, return_credit: 1,
-        asked_inr: '', asked_coins: 0, open: false, next_check: 0, closed_at: closedAt, reason: TOLD,
+        asked_inr: '', asked_coins: 0, open: false, next_check: 0, by_hand: false, closed_at: closedAt, reason: TOLD,
       };
       assert.deepEqual((await b.get('orders', { state: 'upi_refunded' })).body.list, [row]);
       assert.deepEqual((await b.get('orders')).body.list, [row]);

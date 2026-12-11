@@ -28,7 +28,7 @@ const order = (env, oid, p, state, created, o = {}) =>
     VALUES (?, ?, 'c100', 100, ?, 'secret-verify-key', 'https://pay.example/x', ?, ?, ?, ?, ?)`,
   oid, p.id, o.inr ?? '10.00', state, created, created + 15 * MIN, o.paid_at ?? 0, o.utr ?? '');
 
-// T0 is 2026-12-03 11:30 IST: day 1 is 2026-12-03, day 2 the next day.
+// T0 is 2026-12-17 11:30 IST: day 1 is 2026-12-17, day 2 the next day.
 async function books() {
   const env = freshEnv();
   const a = await player(env, 'Asha');
@@ -69,9 +69,9 @@ describe('the ledger', () => {
     assert.deepEqual(await kinds({ q: 'zed' }), ['Zed:admin', 'Zed:gift'], 'a name');
     assert.deepEqual(await kinds({ q: a.id.slice(0, 6) }), ['Asha:buy', 'Asha:fee', 'Asha:withdraw', 'Asha:gift', 'Asha:admin'], 'the start of an id');
     assert.deepEqual(await kinds({ pid: z.id }), ['Zed:admin', 'Zed:gift']);
-    assert.deepEqual(await kinds({ from: '2026-12-04' }), ['Asha:buy', 'Asha:fee', 'Zed:admin'], 'from a date (IST)');
-    assert.deepEqual(await kinds({ to: '2026-12-03' }), ['Asha:withdraw', 'Zed:gift', 'Asha:gift', 'Asha:admin'], 'up to a date (IST), the whole day');
-    assert.deepEqual(await kinds({ from: '2026-12-03', to: '2026-12-03', kind: 'gift', q: 'asha' }), ['Asha:gift']);
+    assert.deepEqual(await kinds({ from: '2026-12-18' }), ['Asha:buy', 'Asha:fee', 'Zed:admin'], 'from a date (IST)');
+    assert.deepEqual(await kinds({ to: '2026-12-17' }), ['Asha:withdraw', 'Zed:gift', 'Asha:gift', 'Asha:admin'], 'up to a date (IST), the whole day');
+    assert.deepEqual(await kinds({ from: '2026-12-17', to: '2026-12-17', kind: 'gift', q: 'asha' }), ['Asha:gift']);
     assert.deepEqual(await kinds({ ref: w }), ['Asha:withdraw'], 'a withdrawal id');
     assert.deepEqual(await kinds({ ref: tid }), ['Asha:fee'], 'a room id');
     assert.deepEqual(await kinds({ ref }), ['Zed:admin'], "an admin action's L<n>");
@@ -134,7 +134,7 @@ describe('the orders', () => {
     assert.deepEqual(r.body.list[2], {
       oid: 'WA00000000000000000000000C', pid: z.id, name: 'Zed', pack: 'c100', coins: 100, inr: '50.00', utr: 'UTR123', created: now - 90 * MIN, paid_at: now - 89 * MIN,
       state: 'paid', refunded_at: 0, refunded_by: '', orphan_at: 0, return_credit: 0,
-      asked_inr: '', asked_coins: 0, open: false, next_check: 0, closed_at: 0, reason: 'Payment received: 100 coins added.',
+      asked_inr: '', asked_coins: 0, open: false, next_check: 0, by_hand: false, closed_at: 0, reason: 'Payment received: 100 coins added.',
     });
     assert.deepEqual([r.body.list[5].refunded_at, r.body.list[5].refunded_by], [now - 20 * MIN, 'owner'], 'REFUNDED BY UPI: when and by whom');
     assert.ok(!r.text.includes('secret-verify-key') && !r.text.includes('pay.example'), 'never the verify key or the payment page');
