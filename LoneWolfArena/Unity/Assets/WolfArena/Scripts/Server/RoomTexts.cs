@@ -80,7 +80,7 @@ namespace WolfArena.Server
     public static class RoomTexts
     {
         /// <summary>NetRooms.SIGNS: a host of an older version (sv below it) cannot be joined from here (the UI tests hold the two alike).</summary>
-        public const long SIGNS = 2;
+        public const long SIGNS = 3;
 
         public const string MAP_NAME = "CARGO CAGE";
         public const string MODE_NAME = "LONE WOLF";
@@ -260,14 +260,16 @@ namespace WolfArena.Server
             return new RoomTap(RoomTapKind.Join);
         }
 
-        /// <summary>lobby_friends.gd join_by_id before the card is looked up: a code that is not 6 characters says so;
-        /// otherwise `listed` says whether the code is on the list (a listed room is tapped as typed, an unlisted ID
-        /// asks the password: Maybe).</summary>
-        public static RoomTap JoinById(string code, bool listed)
+        /// <summary>lobby_friends.gd join_by_id: a code that is not 6 characters says so; a listed room (`listed`, the hub's
+        /// card of the ID, empty when none) is tapped as typed (room_tapped(e, true): full, playing, old version and
+        /// password are checked); an ID that is not listed asks the password (Maybe).</summary>
+        public static RoomTap JoinById(string code, GDict listed, long withCode = 1)
         {
             if ((code ?? "").Length != 6)
                 return new RoomTap(RoomTapKind.Note, ENTER_ID);
-            return listed ? new RoomTap(RoomTapKind.Join) : new RoomTap(RoomTapKind.AskPin, "", 0, true);
+            if (listed != null && !listed.IsEmpty())
+                return Tap(code, listed, true, withCode, 0, false);
+            return new RoomTap(RoomTapKind.AskPin, "", 0, true);
         }
 
         /// <summary>lobby_friends.gd join_paid: JOIN on a PAID CUSTOM card. closedWhy: ServerApi.ClosedWhy("paid");

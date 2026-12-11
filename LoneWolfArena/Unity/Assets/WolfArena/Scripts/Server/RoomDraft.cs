@@ -21,8 +21,10 @@ namespace WolfArena.Server
         NotEnough,
         /// <summary>The fee picked is not offered any more: the draft takes the one the server picks (FeeNow), the page says so.</summary>
         FeeGone,
-        /// <summary>Paid rooms are closed (NOT AVAILABLE RIGHT NOW and why).</summary>
-        Closed,
+        /// <summary>A phone in a group (not in a room) is asked LEAVE GROUP first (the CREATE ROOM tap is repeated when it said so).</summary>
+        LeaveGroup,
+        /// <summary>A paid room is being made (the _creating guard): the tap does nothing.</summary>
+        Busy,
     }
 
     public readonly struct RoomCreateStep
@@ -177,13 +179,21 @@ namespace WolfArena.Server
             return r;
         }
 
+        /// <summary>lobby_friends._creating: a paid room's challenge is being made (a second tap makes no second challenge).</summary>
+        public bool Creating;
+
         /// <summary>lobby_friends.create_room: what CREATE ROOM comes to. `fees`: the server's fees now (Server.fees());
-        /// `pick`: Server.pick_fee(fee); `closedWhy`: ClosedWhy("paid"); `short_`: LobbyCoins.short_of(fee).</summary>
-        public RoomCreateStep Check(IList<object> fees, long pick, string closedWhy, bool short_)
+        /// `pick`: Server.pick_fee(fee); `askLeaveGroup`: in a group but not in a room, and not yet said LEAVE GROUP;
+        /// `short_`: LobbyCoins.short_of(fee). The order is Godot's: the guard, the password, the group, the fee.</summary>
+        public RoomCreateStep Check(IList<object> fees, long pick, bool askLeaveGroup, bool short_)
         {
+            if (Creating)
+                return new RoomCreateStep(RoomCreateKind.Busy);
             string p = Pin;
             if (p.Length < 4 && !(Public && p == ""))
                 return new RoomCreateStep(RoomCreateKind.Note, !Public ? RoomTexts.PIN_NEEDS : RoomTexts.PIN_NEEDS_OR_NONE);
+            if (askLeaveGroup)
+                return new RoomCreateStep(RoomCreateKind.LeaveGroup);
             long fee = FeeShown;
             if (fee > 0)
             {

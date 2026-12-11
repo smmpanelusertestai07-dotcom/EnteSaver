@@ -10,14 +10,14 @@ namespace WolfArena.Server.Tests
 {
     public sealed class RoomTextsTests
     {
-        static GDict Card(string code, long filled = 1, long total = 2, bool pw = false, bool playing = false, long sv = 2, long size = 1) => new GDict
+        static GDict Card(string code, long filled = 1, long total = 2, bool pw = false, bool playing = false, long sv = 3, long size = 1) => new GDict
         {
             ["code"] = code, ["name"] = "ROOM " + code, ["host"] = "HOST", ["id"] = "id" + code, ["size"] = size,
             ["filled"] = filled, ["total"] = total, ["pw"] = pw, ["playing"] = playing, ["sv"] = sv, ["rules"] = "FIRST TO 5",
         };
 
         [Test]
-        public void Signs_Is_The_Rooms_Version() => Assert.That(RoomTexts.SIGNS, Is.EqualTo(2L));
+        public void Signs_Is_The_Rooms_Version() => Assert.That(RoomTexts.SIGNS, Is.EqualTo(3L));
 
         [Test]
         public void Size_Words_And_Tabs()
@@ -108,10 +108,13 @@ namespace WolfArena.Server.Tests
         [Test]
         public void Join_By_Id()
         {
-            Assert.That(RoomTexts.JoinById("12345", true).Note, Is.EqualTo("ENTER THE 6-DIGIT ROOM ID"));
-            Assert.That(RoomTexts.JoinById("", true).Note, Is.EqualTo("ENTER THE 6-DIGIT ROOM ID"));
-            Assert.That(RoomTexts.JoinById("123456", true).Kind, Is.EqualTo(RoomTapKind.Join));
-            RoomTap t = RoomTexts.JoinById("123456", false);
+            Assert.That(RoomTexts.JoinById("12345", Card("12345")).Note, Is.EqualTo("ENTER THE 6-DIGIT ROOM ID"));
+            Assert.That(RoomTexts.JoinById("", null).Note, Is.EqualTo("ENTER THE 6-DIGIT ROOM ID"));
+            Assert.That(RoomTexts.JoinById("123456", Card("123456")).Kind, Is.EqualTo(RoomTapKind.Join));
+            Assert.That(RoomTexts.JoinById("123456", Card("123456", 2, 2)).Note, Is.EqualTo("ROOM 123456 IS FULL"), "a typed ID of a full room is refused as a tap would");
+            Assert.That(RoomTexts.JoinById("123456", Card("123456", pw: true)).Kind, Is.EqualTo(RoomTapKind.AskPin));
+            Assert.That(RoomTexts.JoinById("123456", Card("123456", sv: 2)).Note, Does.Contain("MUST UPDATE"), "sv 2 is an older version");
+            RoomTap t = RoomTexts.JoinById("123456", new GDict());
             Assert.That(t.Kind, Is.EqualTo(RoomTapKind.AskPin));
             Assert.That(t.Maybe, Is.True, "an ID that is not listed may be a private room: JOIN goes with what was typed");
         }
@@ -240,14 +243,29 @@ namespace WolfArena.Server.Tests
             var d = new RoomDraft();
             d.Public = false;
             d.Pin = "12";
-            RoomCreateStep s = d.Check(Fees, 10, "", false);
+            RoomCreateStep s = d.Check(Fees, 10, false, false);
             Assert.That(s.Kind, Is.EqualTo(RoomCreateKind.Note));
             Assert.That(s.Note, Is.EqualTo("THE PASSWORD NEEDS 4 TO 6 DIGITS"));
             d.Public = true;
-            s = d.Check(Fees, 10, "", false);
+            s = d.Check(Fees, 10, false, false);
             Assert.That(s.Note, Is.EqualTo("THE PASSWORD NEEDS 4 TO 6 DIGITS (OR NONE)"));
             d.Pin = "";
-            Assert.That(d.Check(Fees, 10, "", false).Kind, Is.EqualTo(RoomCreateKind.OpenFree));
+            Assert.That(d.Check(Fees, 10, false, false).Kind, Is.EqualTo(RoomCreateKind.OpenFree));
+        }
+
+        [Test]
+        public void Create_Guard_And_Group_Order()
+        {
+            var d = new RoomDraft();
+            d.ForForm(true, 20);
+            Assert.That(d.Check(Fees, 10, true, true).Kind, Is.EqualTo(RoomCreateKind.LeaveGroup), "the group is asked before the fee checks");
+            d.Fee = 25;
+            Assert.That(d.Check(Fees, 10, true, false).Kind, Is.EqualTo(RoomCreateKind.LeaveGroup));
+            d.Pin = "1";
+            d.Public = false;
+            Assert.That(d.Check(Fees, 10, true, false).Kind, Is.EqualTo(RoomCreateKind.Note), "the password first");
+            d.Creating = true;
+            Assert.That(d.Check(Fees, 10, false, false).Kind, Is.EqualTo(RoomCreateKind.Busy), "a second tap makes no second challenge");
         }
 
         [Test]
@@ -255,13 +273,13 @@ namespace WolfArena.Server.Tests
         {
             var d = new RoomDraft();
             d.ForForm(true, 20);
-            Assert.That(d.Check(Fees, 10, "", false).Kind, Is.EqualTo(RoomCreateKind.CreatePaid));
-            Assert.That(d.Check(Fees, 10, "", false).Fee, Is.EqualTo(20L));
-            RoomCreateStep nc = d.Check(Fees, 10, "", true);
+            Assert.That(d.Check(Fees, 10, false, false).Kind, Is.EqualTo(RoomCreateKind.CreatePaid));
+            Assert.That(d.Check(Fees, 10, false, false).Fee, Is.EqualTo(20L));
+            RoomCreateStep nc = d.Check(Fees, 10, false, true);
             Assert.That(nc.Kind, Is.EqualTo(RoomCreateKind.NotEnough));
             Assert.That(nc.Fee, Is.EqualTo(20L));
             d.Fee = 25;
-            RoomCreateStep gone = d.Check(Fees, 10, "", false);
+            RoomCreateStep gone = d.Check(Fees, 10, false, false);
             Assert.That(gone.Kind, Is.EqualTo(RoomCreateKind.FeeGone));
             Assert.That(gone.Note, Is.EqualTo("THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN"));
             Assert.That(gone.Fee, Is.EqualTo(10L), "the draft takes the fee the server picks");

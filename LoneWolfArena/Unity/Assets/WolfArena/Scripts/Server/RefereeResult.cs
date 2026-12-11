@@ -30,6 +30,8 @@ namespace WolfArena.Server
             long fee = ServerApi.IntAt(paid, "fee", 0);                                                 // REFEREE
             string me = api.Cloud != null ? api.Cloud.MyId : "";                                        // REFEREE
             onLine?.Invoke(ServerApi.WAITING_LINE);                                                     // REFEREE
+            if (tid == "")                                                                              // REFEREE
+                return;                                                                                 // REFEREE
             api.Request("GET", "/v1/t/" + tid, null, r =>                                               // REFEREE
             {
                 string line = r.Ok ? ServerApi.PageLine(r.Data, me, fee) : ServerApi.WAITING_LINE;      // REFEREE

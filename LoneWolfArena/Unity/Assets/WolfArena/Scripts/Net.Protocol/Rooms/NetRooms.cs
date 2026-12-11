@@ -108,7 +108,7 @@ namespace WolfArena.Net.Protocol
         public const long FIELD_MAX = 48;              // host name, rules summary (the room name: RoomRules.NAME_MAX)
         public const long PK_MAX = 1024;
         public const long LIST_MAX = 60;               // rows the page draws (the rest: "+ n MORE", the filters narrow it)
-        public const long SIGNS = 2;                   // "sv": this version's host signs its room answers and messages
+        public const long SIGNS = 3;                   // "sv": this version's host signs its room answers and messages, with its gun numbers (2: 1.11-1.13)
         public const long CHECKS_PER_FRAME = 4;        // signature checks a frame (pump)
         public const long HOST_GAP_MS = 400;           // ... and one per host in this time (its newest card waits meanwhile)
         public const long DOUBT_MS = 2500;             // an empty message: the room goes this much later unless its host says it again
