@@ -11,6 +11,11 @@
 // Times follow Godot exactly: a blend space with sync runs every point (weight 0 too); an input of a Blend2 or a
 // OneShot's main input whose track weights are all zero is frozen (Godot processes it with delta 0); a TimeScale
 // scales the delta below it; a OneShot fades in and out as AnimationNodeOneShot does.
+// Ported from the Godot Engine (AnimationNodeAnimation::_process, AnimationNodeOneShot::_process,
+// NodeTimeInfo::get_remain and the blend and filter rules of AnimationNode::_blend_node: scene/animation/
+// animation_blend_tree.cpp, animation_tree.cpp and animation_tree.h), MIT: Copyright (c) 2014-present Godot Engine
+// contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game
+// (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 
 namespace WolfArena.Core.Rules.Character

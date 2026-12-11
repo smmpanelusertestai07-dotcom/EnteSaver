@@ -2,6 +2,11 @@
 // local velocity for update_locomotion, and the weights of the AnimationTree's blend spaces as Godot 4.7 computes them
 // (AnimationNodeBlendSpace2D / 1D, BLEND_MODE_INTERPOLATED). Engine-free: CharacterAnimTree uses them and the tests
 // check them under dotnet.
+// Ported from the Godot Engine (the weights of AnimationNodeBlendSpace2D::_process with
+// AnimationNodeBlendSpace2D::_blend_triangle, of AnimationNodeBlendSpace1D::_process, and Geometry2D::is_point_in_triangle,
+// Geometry2D::get_closest_point_to_segment: scene/animation/animation_blend_space_2d.cpp, animation_blend_space_1d.cpp,
+// core/math/geometry_2d.h), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c)
+// 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 using WolfArena.Core.Rules.Motion;
 
