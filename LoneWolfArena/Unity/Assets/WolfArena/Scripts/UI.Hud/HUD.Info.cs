@@ -1,0 +1,844 @@
+// HUD's info widgets, under and over the controls (hud.gd main's _draw: _draw_vignette, _draw_zone_splats,
+// _edge_glow, _draw_scope, _make_lens_texture, _draw_damage_dirs, _draw_item_aim, _draw_crosshair, _spread_px,
+// _draw_red_dot, _draw_hit_marker, _draw_heal, _draw_kill_x, _draw_damage_numbers, _bottom_limits, hp_subject,
+// _hp_full, hp_label, hp_geometry, _draw_hp_block, _armor_icon, _draw_kill_feed, _draw_feed_line, _draw_noise_cue,
+// _draw_score_bar, _draw_zone_strip, _draw_zone_banner and the FPS line). Texts drawn every frame are made once.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Game;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Hud
+{
+    public sealed partial class HUD
+    {
+        /// The crosshair over a target or after a hit.
+        static readonly Color CROSS_RED = new Color(1.0f, 0.16f, 0.13f);
+        /// Game.crosshair_color(): the crosshair's colour is not a setting.
+        static readonly Color CROSSHAIR_COLOR = Color.white;
+        public const double NOISE_CUE_S = 0.6;
+        /// Zone damage, like the reference: red splats round the four screen edges (x, y share of the screen, size in
+        /// u, turn), over a faint red edge glow; they fade in the 0.6 s after the last zone hit.
+        static readonly double[,] ZONE_SPLATS =
+        {
+            { 0.06, 0.1, 0.2, 0.3 }, { 0.32, 0.02, 0.14, 1.9 }, { 0.7, 0.03, 0.16, 4.0 }, { 0.95, 0.12, 0.19, 2.6 },
+            { 0.02, 0.5, 0.17, 5.1 }, { 0.98, 0.55, 0.16, 0.9 }, { 0.08, 0.93, 0.19, 3.3 }, { 0.4, 0.99, 0.13, 5.8 },
+            { 0.63, 0.98, 0.15, 1.2 }, { 0.93, 0.92, 0.2, 2.2 },
+        };
+        static readonly string[] BottomIds = { "medkit", "grenade", "crouch", "prone", "wall" };
+
+        static GradientTexture2D lens;
+        readonly Vector2[] quad = new Vector2[4];
+        readonly Color[] quadCols = new Color[4];
+        readonly Vector2[] ring33 = new Vector2[33];
+        readonly TextPart[] objective = new TextPart[2];
+        readonly List<TextPart> zoneParts = new List<TextPart>(3);
+        string hpText, hpWideText;
+        long hpTextA = -1, hpTextB = -1, hpWideB = -1;
+        static readonly string[] HealTexts = new string[1000];
+        static readonly string[] FpsTexts = new string[1000];
+        static readonly string[] ZoneClocks = new string[6000];
+
+        static Vector2 P(double x, double y) => new Vector2((float)x, (float)y);
+
+        static Rect Rc(double x, double y, double w, double h) => new Rect((float)x, (float)y, (float)w, (float)h);
+
+        void Quad(ICanvas2D ci, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color ca, Color cb, Color cc, Color cd)
+        {
+            quad[0] = a;
+            quad[1] = b;
+            quad[2] = c;
+            quad[3] = d;
+            quadCols[0] = ca;
+            quadCols[1] = cb;
+            quadCols[2] = cc;
+            quadCols[3] = cd;
+            ci.DrawPolygon(quad, quadCols);
+        }
+
+        // ------------------------------------------------------------------ feedback
+
+        void DrawVignette(ICanvas2D ci, Vector2 vs)
+        {
+            double low = 0.0;
+            if (player.Alive && !matchOver)
+                low = GMath.Clampf(1.0 - player.Hp / (player.HpMax * 0.35), 0.0, 1.0);
+            double pulse = low * (0.26 + 0.12 * Math.Sin(time * 6.5));
+            double vig = Math.Max(flash, pulse);
+            if (vig > 0.01)
+                EdgeGlow(ci, vs, new Color(0.85f, 0.04f, 0.04f, (float)vig), vs.y * 0.24);
+            if (zoneHurt > 0.0)
+                DrawZoneSplats(ci, vs, GMath.Clampf(zoneHurt / 0.6, 0.0, 1.0));
+        }
+
+        void DrawZoneSplats(ICanvas2D ci, Vector2 vs, double a)
+        {
+            EdgeGlow(ci, vs, new Color(0.8f, 0.05f, 0.04f, (float)(0.16 * a)), vs.y * 0.12);
+            Texture2D t = HudDraw.Tex("v_splat");
+            if (t == null)
+                return;
+            double u = HudLayout.Unit(Vs);
+            for (int i = 0; i < ZONE_SPLATS.GetLength(0); i++)
+            {
+                Vector2 c = P(ZONE_SPLATS[i, 0] * vs.x, ZONE_SPLATS[i, 1] * vs.y);
+                double sz = ZONE_SPLATS[i, 2] * u * (1.0 + 0.06 * Math.Sin(time * 3.0 + ZONE_SPLATS[i, 3]));
+                ci.DrawSetTransform(c, (float)ZONE_SPLATS[i, 3]);
+                HudDraw.Icon(ci, t, Vector2.zero, P(sz, sz), new Color(0.78f, 0.04f, 0.03f, (float)(0.62 * a)));
+            }
+            ci.DrawSetTransform(Vector2.zero);
+        }
+
+        internal void EdgeGlow(ICanvas2D ci, Vector2 vs, Color col, double t)
+        {
+            Color clear = A(col, 0.0);
+            float k = (float)t;
+            Quad(ci, new Vector2(0f, 0f), new Vector2(vs.x, 0f), new Vector2(vs.x, k), new Vector2(0f, k), col, col, clear, clear);
+            Quad(ci, new Vector2(0f, vs.y - k), new Vector2(vs.x, vs.y - k), new Vector2(vs.x, vs.y), new Vector2(0f, vs.y),
+                clear, clear, col, col);
+            Quad(ci, new Vector2(0f, 0f), new Vector2(k, 0f), new Vector2(k, vs.y), new Vector2(0f, vs.y), col, clear, clear, col);
+            Quad(ci, new Vector2(vs.x - k, 0f), new Vector2(vs.x, 0f), new Vector2(vs.x, vs.y), new Vector2(vs.x - k, vs.y),
+                clear, col, col, clear);
+        }
+
+        /// Sniper scope: black housing around a round lens, edge shading and a stadia reticle.
+        void DrawScope(ICanvas2D ci, Vector2 c, Vector2 vs)
+        {
+            double rad = vs.y * 0.47;
+            double far = vs.magnitude;
+            ci.DrawArc(c, (float)(rad + far * 0.5), 0f, (float)TAU, 96, new Color(0.015f, 0.015f, 0.018f), (float)far, false);
+            Texture2D t = LensTexture();
+            if (t != null)
+                ci.DrawTextureRect(t, Rc(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0), Color.white);
+            HudDraw.Ring(ci, c, rad + vs.y * 0.022, new Color(0.1f, 0.1f, 0.11f), vs.y * 0.045);
+            HudDraw.Ring(ci, c, rad + vs.y * 0.002, new Color(0.42f, 0.14f, 0.1f, 0.9f), 2.0);
+            HudDraw.Ring(ci, c, rad + vs.y * 0.044, new Color(1f, 1f, 1f, 0.08f), 1.5);
+            var ink = new Color(0.02f, 0.02f, 0.02f, 0.92f);
+            double gap = rad * 0.05;
+            ci.DrawLine(c + P(-rad, 0.0), c + P(-gap, 0.0), ink, 1.6f, true);
+            ci.DrawLine(c + P(gap, 0.0), c + P(rad, 0.0), ink, 1.6f, true);
+            ci.DrawLine(c + P(0.0, -rad), c + P(0.0, -gap), ink, 1.4f, true);
+            ci.DrawRect(Rc(c.x - rad, c.y - 3.0, rad * 0.42, 6.0), ink);
+            ci.DrawRect(Rc(c.x + rad * 0.58, c.y - 3.0, rad * 0.42, 6.0), ink);
+            ci.DrawRect(Rc(c.x - 3.5, c.y + rad * 0.14, 7.0, rad * 0.86), ink);
+            ci.DrawLine(c + P(0.0, gap), c + P(0.0, rad * 0.14), ink, 1.4f, true);
+            for (int i = 1; i < 6; i++)
+            {
+                double x = gap + (rad * 0.58 - gap) * i / 6.0;
+                double h = i % 2 == 0 ? 7.0 : 4.5;
+                ci.DrawLine(c + P(x, -h), c + P(x, h), ink, 1.3f, true);
+                ci.DrawLine(c + P(-x, -h), c + P(-x, h), ink, 1.3f, true);
+            }
+            bool hot = player.CrosshairOnTarget || hitT > 0.0;
+            HudDraw.Disk(ci, c, 2.2, hot ? new Color(1f, 0.15f, 0.1f) : new Color(0.05f, 0.05f, 0.05f));
+        }
+
+        /// hud.gd _make_lens_texture: a GradientTexture2D (the ui kit's port of Godot's), 256 px, radial from the centre
+        /// to the edge's middle, black at alphas 0, 0.04, 0.42, 0.85 at offsets 0, 0.72, 0.93, 1 (made once).
+        public static Texture2D LensTexture()
+        {
+            lens ??= new GradientTexture2D(new[] { 0f, 0.72f, 0.93f, 1f },
+                new[] { new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0.04f), new Color(0f, 0f, 0f, 0.42f), new Color(0f, 0f, 0f, 0.85f) },
+                256, 256, new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), true);
+            return lens.Texture;
+        }
+
+        void DrawDamageDirs(ICanvas2D ci, Vector2 c, double u)
+        {
+            Camera cam = player.Camera;
+            if (cam == null || (dmgDirs.Count == 0 && gunAlerts.Count == 0))
+                return;
+            Transform ct = cam.transform;
+            Vector3 fwd = ct.forward;
+            fwd.y = 0f;
+            fwd = fwd.normalized;
+            Vector3 right = ct.right;
+            right.y = 0f;
+            right = right.normalized;
+            Vector3 me = player.Position;
+            for (int i = 0; i < dmgDirs.Count; i++)
+            {
+                DmgDir d = dmgDirs[i];
+                double ang = HudHits.DirAngle(me, d.Pos, fwd, right);
+                double a = GMath.Clampf(d.T / 0.5, 0.0, 1.0);
+                HudHits.DrawDir(ci, c, u, ang, a, d.Dmg / 100.0);
+            }
+            // Gunshot alerts: a paler orange arc further out with a small muzzle-flash glyph on it.
+            for (int i = 0; i < gunAlerts.Count; i++)
+            {
+                GunAlertMark g = gunAlerts[i];
+                Vector3 to = g.Pos - me;
+                to.y = 0f;
+                if (to.magnitude < 0.1f)
+                    continue;
+                to = to.normalized;
+                double ang = Math.Atan2(Vector3.Dot(to, right), Vector3.Dot(to, fwd)) - PI * 0.5;
+                double a = GMath.Clampf(g.T / 0.3, 0.0, 1.0) * GunAlertAlpha(g.Dist);
+                double r = 0.26 * u;
+                var col = new Color(1.0f, 0.62f, 0.35f);
+                ci.DrawArc(c, (float)r, (float)(ang - 0.22), (float)(ang + 0.22), 16, A(col, 0.75 * a), (float)(0.008 * u), true);
+                var dir = P(Math.Cos(ang), Math.Sin(ang));
+                Vector2 m = c + dir * (float)(r + 0.03 * u);
+                var sd = new Vector2(dir.y, -dir.x);
+                float k = (float)(0.016 * u);
+                quad[0] = m + dir * k * 1.3f;
+                quad[1] = m + sd * k * 0.55f;
+                quad[2] = m - dir * k * 0.5f;
+                quad[3] = m - sd * k * 0.55f;
+                ci.DrawColoredPolygon(quad, A(col, 0.9 * a));
+                ci.DrawCircle(m - dir * k * 0.2f, k * 0.3f, new Color(1f, 0.95f, 0.8f, (float)a), true, -1f, true);
+            }
+        }
+
+        /// A wall or grenade in hand: a small centre dot instead of the crosshair; for the grenade a dotted arc to where
+        /// it would land and a ring there (the wall's preview stands in the world).
+        void DrawItemAim(ICanvas2D ci, Vector2 c, double u)
+        {
+            ci.DrawCircle(c, (float)Math.Max(0.0045 * u, 1.5), new Color(1f, 1f, 1f, 0.9f));
+            if (player.ReadyItem != "grenade")
+                return;
+            Camera cam = player.Camera;
+            Vector3[] arc = player.GrenadeArc();
+            if (cam == null || arc.Length == 0)
+                return;
+            double dot = Math.Max(0.0055 * u, 1.8);
+            for (int i = 2; i < arc.Length - 1; i += 2)
+            {
+                if (!Behind(cam, arc[i]))
+                    ci.DrawCircle(Unproject(cam, arc[i]), (float)dot, new Color(1f, 1f, 1f, (float)(0.45 + 0.5 * i / arc.Length)));
+            }
+            Vector3 land = arc[arc.Length - 1];
+            Vector3 nrm = player.ArcNormal;
+            Vector3 t1 = Vector3.Cross(nrm, Math.Abs(nrm.x) < 0.9f ? Vector3.right : Vector3.back).normalized;
+            Vector3 t2 = Vector3.Cross(nrm, t1);
+            for (int k = 0; k < 33; k++)
+            {
+                double an = TAU * k / 32.0;
+                Vector3 q = land + nrm * 0.04f + (t1 * (float)Math.Cos(an) + t2 * (float)Math.Sin(an)) * 0.9f;
+                if (Behind(cam, q))
+                    return;
+                ring33[k] = Unproject(cam, q);
+            }
+            ci.DrawPolyline(ring33, new Color(1.0f, 0.4f, 0.3f, 0.95f), (float)Math.Max(0.0045 * u, 1.5), true);
+            ci.DrawCircle(Unproject(cam, land), (float)(dot * 1.3), new Color(1.0f, 0.4f, 0.3f, 0.95f));
+        }
+
+        /// The spread's ring radius on screen, in canvas units (the camera's vertical field of view).
+        double SpreadPx()
+        {
+            Camera cam = player.Camera;
+            double fov = cam != null ? cam.fieldOfView : 68.0;
+            return Math.Tan(GMath.DegToRad(player.CurrentSpread())) / Math.Tan(GMath.DegToRad(fov) * 0.5) * size.y * 0.5;
+        }
+
+        void DrawCrosshair(ICanvas2D ci, Vector2 c, double u)
+        {
+            string id = player.CurrentId;
+            bool on = player.CrosshairOnTarget;
+            bool hit = hitT > 0.0 || killMarkT > 0.0;
+            Color col = on || hit ? CROSS_RED : CROSSHAIR_COLOR;
+            double sc = Game != null ? Game.CrosshairScale() : GameState.CROSSHAIR_SCALE;
+            bool dyn = SettingOn("dynamic_crosshair", true);
+            var outline = new Color(0f, 0f, 0f, 0.45f);
+            var shade = new Color(0f, 0f, 0f, 0.3f);      // soft shadow under the thin lines
+            Color ringCol = A(col, col.a * 0.92);
+            double r0 = 0.0;
+            bool reloadRing = player.Reloading && SettingOn("reload_on_crosshair", true);
+            if (player.Ads && player.ScopeType() == "reddot")
+            {
+                r0 = DrawRedDot(ci, c, u, sc, on || hit);
+            }
+            else
+            {
+                // The reference's crosshairs: a thin circle about 7 % of the screen high with a small dot (the
+                // shotgun's is fixed with four short ticks outside it, the rifles' widen with the spray), a small
+                // circle for the fists.
+                switch (HudKit.Crosshair(id))
+                {
+                    case "dot":
+                        HudDraw.Disk(ci, c, 2.8 * sc, outline);
+                        HudDraw.Disk(ci, c, 1.9 * sc, col);
+                        r0 = 0.0175 * u * sc;
+                        if (HudKit.IsMelee(id))
+                        {
+                            HudDraw.Ring(ci, c, r0, shade, 2.8);
+                            HudDraw.Ring(ci, c, r0, ringCol, 1.3);
+                        }
+                        break;
+                    case "wide":
+                        r0 = 0.035 * u * sc;
+                        if (!reloadRing)
+                        {
+                            HudDraw.Ring(ci, c, r0, shade, 3.0);
+                            HudDraw.Ring(ci, c, r0, ringCol, 1.4);
+                            for (int k = 0; k < 4; k++)
+                            {
+                                double an = k * PI * 0.5;
+                                var d = P(Math.Sin(an), -Math.Cos(an));      // Vector2.UP.rotated(an)
+                                Vector2 p0 = c + d * (float)(r0 + 2.0), p1 = c + d * (float)(r0 + 2.0 + 0.009 * u * sc);
+                                ci.DrawLine(p0, p1, shade, 3f, true);
+                                ci.DrawLine(p0, p1, ringCol, 1.4f, true);
+                            }
+                        }
+                        HudDraw.Disk(ci, c, 2.6 * sc, outline);
+                        HudDraw.Disk(ci, c, 1.7 * sc, col);
+                        break;
+                    default:
+                        // widens with the real spread (moving, jumping, a long spray)
+                        r0 = GMath.Clampf(Math.Max(0.028 * u, dyn ? SpreadPx() : 0.0), 0.026 * u, 0.06 * u) * sc;
+                        if (!reloadRing)
+                        {
+                            HudDraw.Ring(ci, c, r0, shade, 3.0);
+                            HudDraw.Ring(ci, c, r0, ringCol, 1.4);
+                        }
+                        HudDraw.Disk(ci, c, 2.6 * sc, outline);
+                        HudDraw.Disk(ci, c, 1.7 * sc, col);
+                        break;
+                }
+            }
+            // Reload progress on the crosshair (setting), with a small magazine mark at the upper right.
+            if (reloadRing)
+            {
+                double rr = Math.Max(r0, 0.03 * u);
+                HudDraw.Ring(ci, c, rr, new Color(0f, 0f, 0f, 0.4f), 4.4);
+                HudDraw.Ring(ci, c, rr, new Color(1f, 1f, 1f, 0.25f), 2.4);
+                HudDraw.Ring(ci, c, rr, new Color(1f, 1f, 1f, 0.95f), 2.4, player.ReloadProgress());
+                Vector2 mp = c + new Vector2(1f, -1f).normalized * (float)(rr + 0.022 * u);
+                HudDraw.Icon(ci, HudDraw.Tex("v_mag"), mp, P(0.026 * u, 0.026 * u), new Color(1f, 1f, 1f, 0.95f));
+            }
+            ringR = r0;
+            if (headIconT > 0.0)
+            {
+                double ia = GMath.Clampf(headIconT / 0.25, 0.0, 1.0);
+                double pop = 1.0 + 0.4 * GMath.Clampf((headIconT - 0.55) / 0.15, 0.0, 1.0);
+                Vector2 ip = c + P(0.075 * u, -0.06 * u);
+                HudDraw.Disk(ci, ip, 0.026 * u * pop, new Color(0.6f, 0.06f, 0.04f, (float)(0.75 * ia)));
+                HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), ip, P(0.04 * u * pop, 0.04 * u * pop),
+                    A(UiColor.Lightened(HudHits.MarkerColor("head"), 0.35f), ia));
+            }
+        }
+
+        /// The hit marker at the crosshair: HudHits.DrawMarker for the newest of a kill, a headshot or a hit (the fixed
+        /// look: no ring bloom).
+        void DrawHitMarker(ICanvas2D ci, Vector2 c, double u)
+        {
+            string kind = HitKind();
+            if (kind == "")
+                return;
+            double age = kind == "kill" ? HudHits.KILL_T - killMarkT : HIT_T - hitT;
+            HudHits.DrawMarker(ci, c, u, kind, age, Math.Max(ringR, 10.0));
+        }
+
+        /// Red-dot sight while aiming: a faint sight frame and a glowing red dot. Returns its radius.
+        double DrawRedDot(ICanvas2D ci, Vector2 c, double u, double sc, bool hot)
+        {
+            double fr = 0.11 * u;
+            HudDraw.Ring(ci, c, fr, new Color(0f, 0f, 0f, 0.32f), 6.0);
+            HudDraw.Ring(ci, c, fr, new Color(1f, 1f, 1f, 0.3f), 1.4);
+            HudDraw.Ring(ci, c, fr * 0.97, new Color(0.4f, 0.9f, 1.0f, 0.08f), 3.0);
+            double g = hot ? 1.4 : 1.0;
+            HudDraw.Disk(ci, c, 7.5 * sc * g, new Color(1f, 0.08f, 0.06f, 0.16f));
+            HudDraw.Disk(ci, c, 4.4 * sc * g, new Color(1f, 0.12f, 0.08f, 0.42f));
+            HudDraw.Disk(ci, c, 2.5 * sc, new Color(1f, 0.3f, 0.22f));
+            return 12.0 * sc;
+        }
+
+        /// Heal in progress: medkit icon with a gold progress ring and the seconds left, under the crosshair.
+        void DrawHeal(ICanvas2D ci, Vector2 c, double u)
+        {
+            if (!player.Healing)
+                return;
+            var p = new Vector2(c.x, size.y * 0.635f);
+            double r = 0.036 * u;
+            HudDraw.Disk(ci, p, r, new Color(0f, 0f, 0f, 0.5f));
+            HudDraw.Ring(ci, p, r, new Color(1f, 1f, 1f, 0.2f), 3.0);
+            HudDraw.Ring(ci, p, r, HudDraw.GOLD, 3.0, player.HealProgress());
+            HudDraw.Icon(ci, HudDraw.Tex("v_medkit"), p, P(r * 1.05, r * 1.05), new Color(1f, 1f, 1f, 0.95f));
+            HudDraw.Text(ci, HealText(player.HealLeft), p + P(0.0, r + 0.022 * u), (int)(0.025 * u), Color.white, 1, 3, "bold");
+        }
+
+        /// "%.1fs" % maxf(left, 0.0)
+        public static string HealText(double left)
+        {
+            double v = Math.Max(left, 0.0);
+            long tenths = (long)Math.Round(v * 10.0, MidpointRounding.AwayFromZero);
+            if (tenths < 0 || tenths >= HealTexts.Length)
+                return GStr.Format("%.1fs", v);
+            return HealTexts[tenths] ??= GStr.Format("%.1fs", tenths / 10.0);
+        }
+
+        /// The red X on an eliminated enemy (a kill marker, short and small).
+        void DrawKillX(ICanvas2D ci, double u)
+        {
+            Camera cam = player.Camera;
+            if (killXT <= 0.0 || cam == null || Behind(cam, killXPos))
+                return;
+            Vector2 p = Unproject(cam, killXPos);
+            if (killMarkT > 0.0 && Vector2.Distance(p, size * 0.5f) < 0.09 * u)
+                return;             // (the kill's marker at the crosshair already says it: one X, not two)
+            double age = KILL_X_TIME - killXT;
+            double a = GMath.Clampf(killXT / 0.25, 0.0, 1.0);
+            double k = 0.055 * u * (1.0 + 0.2 * GMath.Clampf(1.0 - age / 0.1, 0.0, 1.0));
+            double wd = 0.012 * u;
+            for (int i = 0; i < 2; i++)
+            {
+                Vector2 v = (i == 0 ? new Vector2(1f, 1f) : new Vector2(1f, -1f)).normalized * (float)k;
+                ci.DrawLine(p - v, p + v, new Color(0f, 0f, 0f, (float)(0.55 * a)), (float)(wd + 4.0), true);
+                ci.DrawLine(p - v, p + v, A(HudDraw.KILL_RED, a), (float)wd, true);
+            }
+        }
+
+        /// The damage numbers (FLOAT): each at the point it hit, in its lane, rising; it pops as it appears.
+        void DrawDamageNumbers(ICanvas2D ci, double u)
+        {
+            Camera cam = player.Camera;
+            if (cam == null)
+                return;
+            for (int i = 0; i < dmgNumbers.Count; i++)
+            {
+                DmgNumber n = dmgNumbers[i];
+                if (Behind(cam, n.Pos))
+                    continue;
+                double a = HudHits.FloatAlpha(n.T);
+                double pop = 1.0 + GMath.Clampf(0.08 - n.T, 0.0, 0.08) * 4.0;
+                Vector2 sp = Unproject(cam, n.Pos) + DmgOffset(n, u);
+                HudHits.DrawNumber(ci, sp, n.Amount, n.Head, HudHits.NumberSize(n.Amount, n.Head, u), a, pop);
+            }
+        }
+
+        // ------------------------------------------------------------------ HP, kill feed
+
+        /// The bottom row's limits for the HP block: right of the bottom buttons on the left half, left of those on
+        /// the right half (x lo, x hi).
+        Vector2 BottomLimits(Vector2 vs, double u)
+        {
+            double lo = 0.0, hi = vs.x;
+            GVec2 g = Vs;
+            for (int i = 0; i < BottomIds.Length; i++)
+            {
+                string id = BottomIds[i];
+                if (!(layout.Get(id) is GDict w) || !ButtonVisible(id))
+                    continue;
+                GVec2 c = HudLayout.Center(w, g);
+                double r = HudLayout.Radius(w, g);
+                if (c.y + r < vs.y * 0.94)
+                    continue;
+                if (c.x < vs.x * 0.5)
+                    lo = Math.Max(lo, c.x + r + 0.012 * u);
+                else
+                    hi = Math.Min(hi, c.x - r - 0.012 * u);
+            }
+            return P(lo, hi);
+        }
+
+        /// hud.gd hp_subject(): whose health the HP block shows: the player while alive (`other` null); out of the
+        /// 1 vs 1 round, the fighter the camera follows (`other`); else nobody (false: no HP 0/200 over the ELIMINATED
+        /// BY card, also not in the round break).
+        public bool HpSubject(out IFighterView other)
+        {
+            other = null;
+            if (player == null)
+                return false;
+            if (editorMode || player.Alive)
+                return true;
+            if (HasTeam)
+                return false;
+            other = player.SpectatingNow();
+            return other != null;
+        }
+
+        /// The full health of the HP block's subject: a room's HP rule (hp_max), else Fighter.MAX_HP.
+        double HpFull()
+        {
+            if (HpSubject(out IFighterView other))
+                return other != null ? HudFighters.HpMax(other) : player.HpMax;
+            return player != null ? player.HpMax : HudPlayer.MAX_HP;
+        }
+
+        /// The HP block's label, "HP 200/200" (a room's HP 100: "HP 100/100").
+        public string HpLabel()
+        {
+            double full = HpFull();
+            double hp = full;
+            if (HpSubject(out IFighterView other) && !editorMode)
+                hp = other != null ? HudFighters.Hp(other) : player.Hp;
+            long a = (long)Math.Ceiling(hp), b = (long)full;
+            if (hpText == null || a != hpTextA || b != hpTextB)
+            {
+                hpTextA = a;
+                hpTextB = b;
+                hpText = "HP " + GV.Str(a) + "/" + GV.Str(b);
+            }
+            return hpText;
+        }
+
+        // The widest label, "HP 200/200" at the full health: the bar does not shift while the number changes.
+        string HpWideLabel(double full)
+        {
+            long b = (long)full;
+            if (hpWideText == null || b != hpWideB)
+            {
+                hpWideB = b;
+                hpWideText = "HP " + GV.Str(b) + "/" + GV.Str(b);
+            }
+            return hpWideText;
+        }
+
+        /// hp_geometry's dictionary: font size, icon size, the first armour icon's left edge, icons + label width, the
+        /// bar's width, the label over the bar.
+        public struct HpGeom
+        {
+            public int Fs;
+            public double Isz, X0, Fixed, BarW;
+            public bool Stacked;
+        }
+
+        /// The HP block's geometry on `vs`. Inline like the reference: [helmet][vest] HP 200/200 [bar], measured on the
+        /// widest label. Short of room (16:9 between the medkit and grenade buttons) the block shifts between the bottom
+        /// buttons; only a very narrow gap puts the label above the bar.
+        public HpGeom HpGeometry(ICanvas2D ci, Vector2 vs, double u)
+        {
+            double mx = HpFull();
+            Vector2 lim = BottomLimits(vs, u);
+            double avail = lim.y - lim.x;
+            int fs = (int)(0.019 * u);
+            double isz = 0.04 * u;
+            double lw = HudDraw.TextWidth(ci, HpWideLabel(mx), fs, "semi");
+            double iconsW = isz * 2.0 + 0.008 * u;
+            double fixedW = iconsW + 0.014 * u + lw + 0.012 * u;
+            double barW = Math.Min(0.38 * u, avail - fixedW);
+            bool stacked = barW < 0.13 * u;
+            if (stacked)
+            {
+                fixedW = iconsW + 0.014 * u;
+                barW = GMath.Clampf(avail - fixedW, 0.14 * u, 0.38 * u);
+            }
+            // The bar sits on the screen centre when there is room, else the block shifts between limits.
+            double x0 = GMath.Clampf(vs.x * 0.5 - barW * 0.5 - fixedW, lim.x, Math.Max(lim.y - fixedW - barW, lim.x));
+            return new HpGeom { Fs = fs, Isz = isz, X0 = x0, Fixed = fixedW, BarW = barW, Stacked = stacked };
+        }
+
+        void DrawHpBlock(ICanvas2D ci, Vector2 vs, double u, IFighterView other)
+        {
+            double mx = HpFull();
+            double hp = mx;
+            double healingRem = 0.0;
+            double lagHp = hpLag;
+            if (!editorMode)
+            {
+                bool healing;
+                double healLeft;
+                if (other != null)
+                {
+                    hp = HudFighters.Hp(other);
+                    lagHp = hp;
+                    healing = HudFighters.Healing(other);
+                    healLeft = HudFighters.HealLeft(other);
+                }
+                else
+                {
+                    hp = player.Hp;
+                    healing = player.Healing;
+                    healLeft = player.HealLeft;
+                }
+                if (healing)
+                    healingRem = Math.Min(HudPlayer.HEAL_RATE * Math.Min(healLeft, HudPlayer.HEAL_AMOUNT / HudPlayer.HEAL_RATE), mx - hp);
+            }
+            HpGeom g = HpGeometry(ci, vs, u);
+            double by = vs.y * 0.948;            // (the reference's height, a little over the bottom edge)
+            double bh = Math.Max(4.0, 0.0105 * u);
+            string label = HpLabel();
+            double x0 = g.X0, barW = g.BarW;
+            Rect bar = Rc(x0 + g.Fixed, by - bh * 0.5, barW, bh);
+            ci.DrawRect(bar, new Color(0f, 0f, 0f, 0.4f));       // (a bare bar like the reference's: a dark track)
+            double frac = GMath.Clampf(hp / mx, 0.0, 1.0);
+            double lag = GMath.Clampf(lagHp / mx, 0.0, 1.0);
+            if (lag > frac)
+                ci.DrawRect(Rc(bar.x + barW * frac, bar.y, barW * (lag - frac), bh), new Color(0.95f, 0.25f, 0.2f, 0.85f));
+            Color fill = frac > 0.3 ? HudDraw.HP_WHITE : new Color(1.0f, 0.45f, 0.4f);
+            ci.DrawRect(Rc(bar.x, bar.y, barW * frac, bh), fill);
+            if (healingRem > 0.0)
+                ci.DrawRect(Rc(bar.x + barW * frac, bar.y, barW * healingRem / mx, bh),
+                    A(HudDraw.HEAL_GREEN, 0.85 + 0.15 * Math.Sin(time * 8.0)));
+            if (g.Stacked)
+                HudDraw.Text(ci, label, P(bar.x, by - bh - 0.02 * u), (int)(g.Fs * 0.9), new Color(1f, 1f, 1f, 0.95f), 0, 3, "semi");
+            else
+                HudDraw.Text(ci, label, P(bar.x - 0.012 * u, by), g.Fs, new Color(1f, 1f, 1f, 0.95f), 2, 3, "semi");
+            // Helmet + vest (level 2) at the left end of the block.
+            for (int k = 0; k < 2; k++)
+                ArmorIcon(ci, P(x0 + g.Isz * 0.5 + k * (g.Isz + 0.008 * u), by - g.Isz * 0.12), g.Isz, k == 0 ? "v_helmet" : "v_vest", 2);
+        }
+
+        void ArmorIcon(ICanvas2D ci, Vector2 c, double sz, string iconName, int level)
+        {
+            HudDraw.Disk(ci, c, sz * 0.5, new Color(0f, 0f, 0f, 0.45f));
+            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.06, 0.0), P(sz * 0.6, sz * 0.6), new Color(1.0f, 0.8f, 0.18f));
+            for (int i = 0; i < level; i++)
+            {
+                double y = c.y + sz * (0.12 + i * 0.12);
+                ci.DrawLine(P(c.x + sz * 0.16, y), P(c.x + sz * 0.36, y - sz * 0.05), new Color(1f, 1f, 1f, 0.95f),
+                    (float)Math.Max(1.5, sz * 0.06), true);
+            }
+        }
+
+        void DrawKillFeed(ICanvas2D ci, Vector2 vs, double u)
+        {
+            int fs = (int)(0.03 * u);
+            int n = Math.Min(killFeed.Count, FEED_Y.Length);
+            for (int i = 0; i < n; i++)
+            {
+                FeedLine k = killFeed[i];
+                double t = k.T;
+                double a = GMath.Clampf(t / 0.5, 0.0, 1.0) * GMath.Clampf((k.Life - t) / 0.15, 0.0, 1.0);
+                double tw = HudDraw.PartsWidth(ci, k.Parts, fs, FEED_FONT);
+                bool solo = feedLines <= 2;
+                double y = vs.y * (solo ? SoloFeedY(i, Math.Min(killFeed.Count, feedLines)) : FEED_Y[i]);
+                if (solo)
+                {
+                    DrawFeedLine(ci, k.Parts, tw, k.Icon, y, fs, a);
+                    continue;
+                }
+                // A dark plate keeps the line readable over the white shirt, the yellow pads and the floor.
+                ci.DrawRect(Rc(vs.x * 0.5 - tw * 0.5 - fs * 0.6, y - fs * 0.72, tw + fs * 1.2, fs * 1.44),
+                    new Color(0.03f, 0.03f, 0.04f, (float)(0.5 * a)));
+                HudDraw.TextParts(ci, k.Parts, P(vs.x * 0.5, y), fs, 1, 3, FEED_FONT, a);
+            }
+        }
+
+        /// The 1 vs 1's kill feed line, centred: the gun's (or the frag's) silhouette, then the text, on a soft
+        /// highlight that fades out to both sides (darkest under the line, none at its ends).
+        void DrawFeedLine(ICanvas2D ci, TextPart[] parts, double tw, string iconName, double y, int fs, double a)
+        {
+            Texture2D t = !string.IsNullOrEmpty(iconName) ? HudDraw.Tex(iconName) : null;
+            Vector2 isz = P(fs * 2.4, fs * 1.05);
+            double iw = t != null ? isz.x + fs * 0.55 : 0.0;
+            double cx = size.x * 0.5;
+            double x0 = cx - (tw + iw) * 0.5;
+            double half = (tw + iw) * 0.5 + fs * 3.0;
+            double top = y - fs * 0.85, bot = y + fs * 0.85;
+            var mid = new Color(0.02f, 0.02f, 0.03f, (float)(0.58 * a));
+            Color edge = A(mid, 0.0);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double outer = cx + side * half;
+                double inner = cx + side * (half - fs * 3.0);
+                Quad(ci, P(inner, top), P(outer, top), P(outer, bot), P(inner, bot), mid, edge, edge, mid);
+            }
+            ci.DrawRect(Rc(cx - (half - fs * 3.0), top, (half - fs * 3.0) * 2.0, bot - top), mid);
+            ci.DrawLine(P(cx - half * 0.8, top), P(cx + half * 0.8, top), new Color(1f, 1f, 1f, (float)(0.12 * a)), 1f);
+            if (t != null)      // (a dark shadow under the white silhouette: readable over the white shirt too)
+            {
+                HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5 + 1.5, y + 1.5), isz, new Color(0f, 0f, 0f, (float)(0.7 * a)));
+                HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5, y), isz, new Color(1f, 1f, 1f, (float)(0.92 * a)));
+            }
+            HudDraw.TextParts(ci, parts, P(x0 + iw + tw * 0.5, y), fs, 1, 3, FEED_FONT, a);
+        }
+
+        /// The firing noise cue: a small yellow warning triangle at the bottom centre for NOISE_CUE_S after each of
+        /// the player's shots (others can hear where you are).
+        void DrawNoiseCue(ICanvas2D ci, Vector2 vs, double u)
+        {
+            if (player == null || !player.Alive || editorMode)
+                return;
+            double since = UiTime.TicksMs / 1000.0 - player.LastShotTime;
+            if (since < 0.0 || since > NOISE_CUE_S || HudKit.IsMelee(player.CurrentId))
+                return;
+            double a = GMath.Clampf((NOISE_CUE_S - since) / 0.2, 0.0, 1.0);
+            Vector2 c = P(vs.x * 0.5, vs.y * 0.965);
+            double h = 0.022 * u;
+            tri[0] = c + P(0.0, -h * 0.6);
+            tri[1] = c + P(h * 0.6, h * 0.45);
+            tri[2] = c + P(-h * 0.6, h * 0.45);
+            ci.DrawColoredPolygon(tri, A(HudDraw.YELLOW, 0.9 * a));
+            ci.DrawLine(c + P(0.0, -h * 0.25), c + P(0.0, h * 0.12), new Color(0.1f, 0.08f, 0.02f, (float)a), (float)Math.Max(1.5, h * 0.12));
+            HudDraw.Disk(ci, c + P(0.0, h * 0.28), Math.Max(1.0, h * 0.06), new Color(0.1f, 0.08f, 0.02f, (float)a));
+        }
+
+        // ------------------------------------------------------------------ top: score bar, zone
+
+        void DrawScoreBar(ICanvas2D ci, Vector2 vs, double u)
+        {
+            double cx = vs.x * 0.5;
+            double ph = 0.078 * u;
+            double pw = 0.066 * u;
+            double sl = 0.017 * u;
+            double cw = 0.1 * u;
+            int mine = 0, theirs = 0, goal = 1;
+            double t = 90.0;
+            bool red = false;
+            double hpMe = 1.0, hpBot = 1.0;
+            if (arena != null && !editorMode)
+            {
+                mine = arena.ScorePlayer;
+                theirs = arena.ScoreBot;
+                goal = arena.RoundsToWin;
+                int phase = arena.Phase;
+                string step = BreakStep();
+                if (step != "")
+                {
+                    mine = BreakScore(true);           // (the plates' tick moves these too)
+                    theirs = BreakScore(false);
+                }
+                // The fight's clock counts each stage down on its own (RoundRules); red in the prep and the last 10 s
+                // of a stage.
+                if (phase == 0)
+                {
+                    t = arena.PrepLeft;
+                }
+                else if (step != "")
+                {
+                    t = Math.Max(RoundRules.BREAK_S - breakState.Age, 0.0);      // the break counts down, red
+                    phase = 0;
+                }
+                else if (arena.Practice)
+                {
+                    t = arena.TimeLeft;
+                }
+                else
+                {
+                    t = arena.StageLeft();
+                }
+                red = phase == 0 || (t <= 10.0 && !arena.Practice);
+                if (player != null)
+                    hpMe = GMath.Clampf(player.Hp / player.HpMax, 0.0, 1.0);
+                IFighterView b = arena.Bot;
+                if (b != null)
+                    hpBot = GMath.Clampf(HudFighters.Hp(b) / HudFighters.HpMax(b), 0.0, 1.0);
+                if (team != null)
+                {
+                    // DUO / SQUAD: each bar is the team's HP still standing (knocked and out count 0)
+                    hpMe = team.TeamHp(team.MyTeam());
+                    hpBot = team.TeamHp(1 - team.MyTeam());
+                }
+            }
+            HudDraw.Vband(ci, Rc(cx - cw, 0.0, cw * 2.0, ph), new Color(0f, 0f, 0f, 0.5f), new Color(0f, 0f, 0f, 0.32f));
+            // Blue plate (your rounds) and bar, orange plate (enemy rounds) and bar, slanted like a V.
+            double bx0 = cx - cw - pw - sl;
+            HudDraw.Slanted(ci, bx0, bx0 + pw, 0.0, ph, sl, HudDraw.BLUE);
+            HudDraw.Slanted(ci, bx0, bx0 + pw, 0.0, ph * 0.45, sl * 0.45, new Color(1f, 1f, 1f, 0.1f));
+            double ox0 = cx + cw + sl;
+            HudDraw.Slanted(ci, ox0, ox0 + pw, 0.0, ph, -sl, HudDraw.ORANGE);
+            HudDraw.Slanted(ci, ox0, ox0 + pw, 0.0, ph * 0.45, -sl * 0.45, new Color(1f, 1f, 1f, 0.1f));
+            int nfs = (int)(0.064 * u);
+            HudDraw.Text(ci, Num(mine), P(bx0 + pw * 0.5 + sl * 0.5, ph * 0.52), nfs, Color.white, 1, 0, "light");
+            HudDraw.Text(ci, Num(theirs), P(ox0 + pw * 0.5 - sl * 0.5, ph * 0.52), nfs, Color.white, 1, 0, "light");
+            double bh = 0.03 * u;
+            double by = 0.018 * u;
+            double bw = 0.13 * u;
+            double gap = 0.012 * u;
+            double bs = sl * bh / ph;
+            double bxr = bx0 + sl * by / ph - gap;
+            HudDraw.Slanted(ci, bxr - bw, bxr, by, bh, bs, new Color(0.08f, 0.1f, 0.12f, 0.55f));
+            HudDraw.Slanted(ci, bxr - bw * hpMe, bxr, by, bh, bs, HudDraw.BLUE);
+            double oxl = ox0 + pw - sl * by / ph + gap;
+            HudDraw.Slanted(ci, oxl, oxl + bw, by, bh, -bs, new Color(0.08f, 0.1f, 0.12f, 0.55f));
+            HudDraw.Slanted(ci, oxl, oxl + bw * hpBot, by, bh, -bs, HudDraw.ORANGE);
+            HudDraw.Text(ci, HudDraw.TimeText(t), P(cx, ph * 0.36), (int)(0.046 * u), red ? HudDraw.RED : Color.white, 1, 2, "light");
+            objective[0] = new TextPart("Objective: ", new Color(1f, 1f, 1f, 0.95f));
+            objective[1] = new TextPart(Num(goal), HudDraw.YELLOW);
+            HudDraw.TextParts(ci, objective, P(cx, ph * 0.8), (int)(0.027 * u), 1, 2, "semi");
+        }
+
+        /// The zone strip under the minimap (SAFE ZONE STATIONARY / SHRINKING m:ss / CLOSED): drawn in a DUO / SQUAD
+        /// and in the HUD editor's preview; the 1 vs 1 shows none (its space stays reserved, the FPS line sits under it).
+        void DrawZoneStrip(ICanvas2D ci, Vector2 vs)
+        {
+            GDict w = W("minimap");
+            double o = Opacity(w);
+            GRect2 mr = HudLayout.MinimapRect(w, Vs);
+            double h = mr.size.x * HudLayout.STRIP_H;
+            Rect r = Rc(mr.position.x, mr.position.y + mr.size.y + 2.0, mr.size.x, h);
+            ci.DrawRect(r, new Color(0f, 0f, 0f, (float)(0.55 * o)));
+            string state = "STATIONARY";
+            double left = 25.0;
+            bool closed = false;
+            if (arena != null && !editorMode)
+            {
+                string zs = arena.ZoneState;
+                left = arena.ZoneNext();
+                if (zs == "shrinking")
+                {
+                    state = "SHRINKING";
+                }
+                else if (zs == "closed")
+                {
+                    state = "CLOSED";
+                    closed = true;
+                }
+            }
+            HudDraw.Icon(ci, HudDraw.Tex("v_zone"), P(r.x + h * 0.55, r.center.y), P(h * 0.62, h * 0.62), new Color(1f, 1f, 1f, (float)(0.9 * o)));
+            zoneParts.Clear();
+            if (arena != null && !editorMode && arena.Practice)
+            {
+                zoneParts.Add(new TextPart("TRAINING", HudDraw.YELLOW));
+                zoneParts.Add(new TextPart("  NO ZONE", Color.white));
+                closed = true;
+            }
+            else
+            {
+                zoneParts.Add(new TextPart("SAFE ZONE  ", new Color(0.72f, 0.76f, 0.82f)));
+                zoneParts.Add(new TextPart(state, closed ? new Color(1f, 0.4f, 0.35f) : Color.white));
+            }
+            if (!closed)
+                zoneParts.Add(new TextPart(ZoneClock((long)Math.Ceiling(Math.Max(left, 0.0))), HudDraw.YELLOW));
+            int fs = (int)(h * 0.56);
+            double avail = r.width - h * 1.25;
+            double tw = HudDraw.PartsWidth(ci, zoneParts, fs);
+            if (tw > avail)
+                fs = Math.Max(8, (int)(fs * avail / tw));
+            HudDraw.TextParts(ci, zoneParts, P(r.x + h * 1.1, r.center.y), fs, 0, 0, "bold", o);
+        }
+
+        /// "  %d:%02d" % [s / 60, s % 60]
+        static string ZoneClock(long s)
+        {
+            if (s < 0 || s >= ZoneClocks.Length)
+                return GStr.Format("  %d:%02d", s / 60, s % 60);
+            return ZoneClocks[s] ??= GStr.Format("  %d:%02d", s / 60, s % 60);
+        }
+
+        /// Zone warnings under the score bar ("SAFE ZONE SHRINKS IN 7s" / "OUTSIDE THE SAFE ZONE").
+        void DrawZoneBanner(ICanvas2D ci, Vector2 vs, double u)
+        {
+            if (arena == null || editorMode || matchOver)
+                return;
+            string msg = arena.ZoneWarning ?? "";
+            bool danger = false;
+            if (player != null && player.Alive && arena.Phase == 1 && arena.ZoneRadius < 200f && !arena.InZone(player.Position))
+            {
+                msg = "OUTSIDE THE SAFE ZONE - MOVE IN!";
+                danger = true;
+            }
+            if (msg == "")
+                return;
+            int fs = (int)(0.028 * u);
+            double tw = HudDraw.TextWidth(ci, msg, fs, "bold");
+            double h = 0.05 * u;
+            Rect r = Rc(vs.x * 0.5 - tw * 0.5 - h * 1.1, 0.105 * vs.y, tw + h * 1.6, h);
+            HudDraw.Band(ci, r, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0.6f));
+            HudDraw.Band(ci, Rc(r.x + r.width * 0.5, r.y, r.width * 0.5, h), new Color(0f, 0f, 0f, 0.6f), new Color(0f, 0f, 0f, 0f));
+            Vector2 ic = P(r.x + h * 0.75, r.center.y);
+            tri[0] = ic + P(0.0, -h * 0.32);
+            tri[1] = ic + P(h * 0.32, h * 0.26);
+            tri[2] = ic + P(-h * 0.32, h * 0.26);
+            ci.DrawColoredPolygon(tri, danger ? HudDraw.RED : HudDraw.YELLOW);
+            HudDraw.Text(ci, "!", ic + P(0.0, h * 0.04), (int)(h * 0.42), new Color(0.1f, 0.07f, 0.02f), 1, 0, "bold");
+            Color col = danger ? new Color(1f, 0.45f, 0.4f) : Color.white;
+            if (danger)
+                col.a = (float)(0.75 + 0.25 * Math.Sin(time * 9.0));
+            HudDraw.Text(ci, msg, P(ic.x + h * 0.6, r.center.y), fs, col, 0, 2, "bold");
+        }
+
+        /// The FPS line under the minimap's zone strip (setting show_fps).
+        void DrawFps(ICanvas2D ci, Vector2 vs, double u)
+        {
+            GRect2 mr = HudLayout.MinimapRect(W("minimap"), Vs);
+            long n = (long)Math.Round(fpsSmooth, MidpointRounding.AwayFromZero);
+            string s = n >= 0 && n < FpsTexts.Length ? FpsTexts[n] ??= GV.Str(n) + " FPS" : GV.Str(n) + " FPS";
+            HudDraw.Text(ci, s, P(mr.position.x, mr.position.y + mr.size.y + mr.size.x * HudLayout.STRIP_H + 0.035 * u),
+                (int)(0.026 * u), new Color(0.6f, 1f, 0.6f), 0, 3, "bold");
+        }
+    }
+}

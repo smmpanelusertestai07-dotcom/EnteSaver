@@ -1,0 +1,494 @@
+// HudMinimap (hud lane): scripts/hud_minimap.gd (main), the HUD's square minimap: the arena's top-down render
+// (IArenaView.MinimapTexture over MapRect) shown whole (view_m), the walls outlined in white on a dark slate, the
+// player's arrow with its view cone, the enemy as a red arrowhead at its place, pointing where it faces, only while
+// in sight; out of sight its shots leave small red marks where they were fired that fade over HUD.SHOT_SHOW s (never
+// its live position), its running steps red footprints; and the white safe-zone circle. By default (the setting
+// minimap_turns) the map turns with the view: the player's arrow points up and everything on it turns with the map;
+// a small N on the edge shows where north is. NORTH UP keeps north up and the arrow turns. Both are one transform
+// (ViewXform: world X / Z, Godot's, to minimap units). It clips its drawing to its own rect (its element hides its
+// overflow); until the render exists (first frames) a dark floor plan from the arena's obstacles stands in, and in the
+// HUD editor a stand-in plan turned the way the setting says. The HUD places it from its layout. DUO / SQUAD: the
+// teammates always, as dots in their list colour with their number (a knocked one in a red ring, one out of the round
+// not at all: AllyMarks); every enemy as in the 1 vs 1, teammates never.
+// Ported from the Godot Engine 4.7.2 (AdjustBcs: Image's adjust_bcs and its RGBA8 store, core/io/image.cpp), MIT:
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky,
+// Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Game;
+
+namespace WolfArena.UI.Hud
+{
+    public sealed class HudMinimap : IDisposable
+    {
+        public const double VIEW_M = 28.0;                       // metres shown on a map too big to show whole (view_m)
+        public static readonly Color ARROW = new Color(0.16f, 0.8f, 0.88f);     // player arrow (cyan, like the reference)
+        public const double WHOLE_MAP_MAX = 80.0;
+        public const double PREVIEW_YAW = 0.6;
+        const double TAU = Math.PI * 2.0;
+
+        static readonly Rect[] Blocks =
+        {
+            new Rect(0.18f, 0.2f, 0.22f, 0.1f), new Rect(0.55f, 0.32f, 0.1f, 0.28f), new Rect(0.25f, 0.62f, 0.3f, 0.1f),
+            new Rect(0.7f, 0.7f, 0.16f, 0.1f),
+        };
+        static readonly Color[] BlockCols =
+        {
+            new Color(0.35f, 0.6f, 0.85f), new Color(0.8f, 0.42f, 0.25f), new Color(0.85f, 0.55f, 0.2f), new Color(0.35f, 0.6f, 0.85f),
+        };
+
+        readonly VisualElement box;
+        readonly Canvas2D canvas;
+        readonly Vector2[] outline = new Vector2[5];
+        readonly Vector2[] four = new Vector2[4];
+        readonly Vector2[] five = new Vector2[5];
+        readonly Color[] coneCols = new Color[4];
+        HUD hud;
+        IArenaView arena;
+        double opacity = 1.0;
+        Vector2 size;
+        Rect placed = new Rect(float.NaN, float.NaN, 0f, 0f);
+        Texture src;
+        Texture2D tex;
+
+        /// The minimap's element (an absolute box over the HUD that clips its canvas) drawn with `fonts`.
+        public HudMinimap(IUiFonts fonts = null)
+        {
+            box = new VisualElement { name = "Minimap", pickingMode = PickingMode.Ignore };
+            box.style.position = Position.Absolute;
+            box.style.overflow = Overflow.Hidden;          // clip_contents
+            canvas = new Canvas2D(fonts) { name = "MinimapCanvas" };
+            canvas.Draw += DrawOn;
+            box.Add(canvas);
+        }
+
+        public VisualElement Element => box;
+
+        /// The minimap's size in canvas units (Control.size).
+        public Vector2 Size => size;
+
+        /// The HUD whose player, marks and settings it shows, in `a`.
+        public void Bind(HUD h, IArenaView a)
+        {
+            hud = h;
+            arena = a;
+        }
+
+        /// _place_minimap: its rect on the HUD and its opacity (the layout's "o").
+        public void Place(Rect r, double o)
+        {
+            opacity = o;
+            size = r.size;
+            if (r == placed)
+                return;
+            placed = r;
+            box.style.left = r.x;
+            box.style.top = r.y;
+            box.style.width = r.width;
+            box.style.height = r.height;
+            canvas.Size = r.size;
+        }
+
+        public void QueueRedraw() => canvas.QueueRedraw();
+
+        public void Dispose()
+        {
+            Kill(tex);
+            tex = null;
+            src = null;
+        }
+
+        static void Kill(UnityEngine.Object o)
+        {
+            if (o == null)
+                return;
+            if (Application.isPlaying)
+                UnityEngine.Object.Destroy(o);
+            else
+                UnityEngine.Object.DestroyImmediate(o);
+        }
+
+        // ------------------------------------------------------------------ the map's render
+
+        /// A mipmapped copy of the arena's render (it is drawn ~2.5x smaller than rendered), darker and punchier
+        /// (the render is lit like the hall): Godot's adjust_bcs(0.6, 1.3, 1.25) on its RGBA8 pixels.
+        Texture2D MapTexture()
+        {
+            Texture s = arena.MinimapTexture;
+            if (!ReferenceEquals(s, src))
+            {
+                src = s;
+                Kill(tex);
+                tex = null;
+                if (s is Texture2D t && t != null && t.isReadable)
+                    tex = Processed(t);
+            }
+            return tex;
+        }
+
+        public static Texture2D Processed(Texture2D source)
+        {
+            Color32[] px = source.GetPixels32();
+            AdjustBcs(px, 0.6f, 1.3f, 1.25f);
+            var t = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true)
+            {
+                name = "HudMinimap", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear,
+                hideFlags = HideFlags.DontSave,
+            };
+            t.SetPixels32(px);
+            t.Apply(true, false);
+            return t;
+        }
+
+        /// Godot's Image.adjust_bcs on RGBA8 pixels: brightness scales, contrast from mid grey, saturation from the
+        /// pixel's grey; stored back as Godot stores a channel (clamped, truncated).
+        public static void AdjustBcs(Color32[] px, float brightness, float contrast, float saturation)
+        {
+            for (int i = 0; i < px.Length; i++)
+            {
+                Color32 c = px[i];
+                float r = c.r / 255f * brightness, g = c.g / 255f * brightness, b = c.b / 255f * brightness;
+                r = 0.5f + (r - 0.5f) * contrast;
+                g = 0.5f + (g - 0.5f) * contrast;
+                b = 0.5f + (b - 0.5f) * contrast;
+                float center = (r + g + b) / 3f;
+                r = center + (r - center) * saturation;
+                g = center + (g - center) * saturation;
+                b = center + (b - center) * saturation;
+                px[i] = new Color32(Byte(r), Byte(g), Byte(b), c.a);
+            }
+        }
+
+        static byte Byte(float v) => (byte)GMath.Clampf(v * 255.0, 0.0, 255.0);
+
+        // ------------------------------------------------------------------ the view (hud_minimap.gd's statics)
+
+        /// Whether the minimap turns with the view (the setting minimap_turns; true unless set to NORTH UP).
+        bool Turns() => hud == null || hud.MinimapTurns;
+
+        /// Metres the minimap shows edge to edge on a map: the whole map (its longer side + 5 %), like the reference's
+        /// whole-cage minimap; VIEW_M (a window round the player) only on maps too big for that.
+        public static double ViewM(Rect mr)
+        {
+            double whole = Math.Max(mr.width, mr.height) * 1.05;
+            return whole > 1.0 && whole <= WHOLE_MAP_MAX ? whole : VIEW_M;
+        }
+
+        /// The world point (X / Z) in the minimap's middle: the player, moved in so that at most ~10 % of the view lies
+        /// outside the map (a view wider than the map: the map's centre on that axis).
+        public static Vector2 ViewCenter(Vector2 pp, Rect mr, double vm)
+        {
+            Vector2 c = pp;
+            double slack = vm * 0.1;
+            for (int ax = 0; ax < 2; ax++)
+            {
+                if (vm >= mr.size[ax])
+                    c[ax] = mr.center[ax];
+                else
+                    c[ax] = (float)GMath.Clampf(pp[ax], mr.position[ax] + vm * 0.5 - slack, mr.max[ax] - vm * 0.5 + slack);
+            }
+            return c;
+        }
+
+        /// World X / Z (metres) to minimap units for a minimap `side` units square on the map `mr` for the player at
+        /// `pp` looking along `yaw` (Fighter.aim_yaw: forward is (-sin, -cos) in X / Z, north is -Z). `turn`: the map
+        /// turned by yaw so the player's forward is up; else north up.
+        public static Transform2D ViewXform(Vector2 pp, double yaw, double side, Rect mr, bool turn)
+        {
+            double vm = ViewM(mr);
+            float k = (float)(side / vm);
+            Vector2 c = ViewCenter(pp, mr, vm);
+            if (turn)
+                return new Transform2D((float)yaw, new Vector2(k, k), 0f, new Vector2((float)side, (float)side) * 0.5f)
+                    * new Transform2D(0f, Vector2.one, 0f, -c);
+            Vector2 origin = c - new Vector2((float)vm, (float)vm) * 0.5f;
+            return new Transform2D(0f, new Vector2(k, k), 0f, -origin * k);
+        }
+
+        /// A world direction (X / Z) as drawn on the minimap, unit length.
+        public static Vector2 ViewDir(Transform2D xf, Vector2 d) => Normalized(xf.BasisXform(d));
+
+        /// The part of the world the minimap shows (X / Z), as a rect that covers it: a turned map's corners reach out
+        /// to half the diagonal.
+        public static Rect ViewWorldRect(Transform2D xf, double side)
+        {
+            Transform2D inv = xf.AffineInverse();
+            Vector2 p = inv.Xform(Vector2.zero);
+            float x0 = p.x, x1 = p.x, y0 = p.y, y1 = p.y;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector2 q = inv.Xform(i == 0 ? new Vector2((float)side, 0f) : i == 1 ? new Vector2(0f, (float)side) : new Vector2((float)side, (float)side));
+                x0 = Math.Min(x0, q.x);
+                x1 = Math.Max(x1, q.x);
+                y0 = Math.Min(y0, q.y);
+                y1 = Math.Max(y1, q.y);
+            }
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        /// Godot's Rect2.intersection: the overlap, or an empty rect when they do not overlap.
+        public static Rect Intersection(Rect a, Rect b)
+        {
+            if (a.x >= b.xMax || a.xMax <= b.x || a.y >= b.yMax || a.yMax <= b.y)
+                return new Rect();
+            float x0 = Math.Max(a.x, b.x), y0 = Math.Max(a.y, b.y);
+            return new Rect(x0, y0, Math.Min(a.xMax, b.xMax) - x0, Math.Min(a.yMax, b.yMax) - y0);
+        }
+
+        /// Godot's Vector2.normalized(): (0, 0) stays (0, 0).
+        static Vector2 Normalized(Vector2 v)
+        {
+            double l = Math.Sqrt((double)v.x * v.x + (double)v.y * v.y);
+            return l == 0.0 ? Vector2.zero : new Vector2((float)(v.x / l), (float)(v.y / l));
+        }
+
+        /// Godot's Vector2.rotated(angle).
+        static Vector2 Rotated(Vector2 v, double a)
+        {
+            double c = Math.Cos(a), s = Math.Sin(a);
+            return new Vector2((float)(v.x * c - v.y * s), (float)(v.x * s + v.y * c));
+        }
+
+        static Vector2 XZ(Vector3 p) => new Vector2(p.x, -p.z);
+
+        /// A teammate's mark (ally_marks' dictionary): where on the minimap, its number (badge), knocked or not.
+        public struct AllyMark
+        {
+            public Vector2 Pos;
+            public int N;
+            public bool Knocked;
+        }
+
+        readonly List<AllyMark> allies = new List<AllyMark>(4);
+
+        /// hud_minimap.gd ally_marks(team, xf): the teammates' marks (the player's own arrow aside) for every teammate
+        /// still in the round, through the view's transform `xf` (ViewXform), into `into` (cleared first); none
+        /// without a team layer.
+        public static void AllyMarks(HudTeam team, Transform2D xf, List<AllyMark> into)
+        {
+            into.Clear();
+            if (team == null)
+                return;
+            IFighterView me = team.Player();
+            IReadOnlyList<IFighterView> list = team.Members(team.MyTeam());
+            for (int i = 0; i < list.Count; i++)
+            {
+                IFighterView f = list[i];
+                if (f == null)
+                    continue;
+                string st = team.Status(f);
+                if (f == me || st == "out" || st == "left")
+                    continue;
+                into.Add(new AllyMark { Pos = xf.Xform(XZ(f.Position)), N = i + 1, Knocked = st == "knocked" });
+            }
+        }
+
+        static Color A(Color c, double a) => new Color(c.r, c.g, c.b, (float)a);
+
+        // ------------------------------------------------------------------ drawing
+
+        /// hud_minimap.gd _draw on `ci` (the minimap's canvas; a test's RecordingCanvas).
+        public void DrawOn(ICanvas2D ci)
+        {
+            Vector2 s = size;
+            double o = opacity;
+            ci.DrawRect(new Rect(Vector2.zero, s), A(HudDraw.SLOT_BG, 0.76 * o));   // the weapon panel's dark ground
+            HudPlayer player = hud?.Player;
+            if (hud == null || hud.EditorMode || arena == null || player == null)
+            {
+                Placeholder(ci, s, o, Turns());
+                Frame(ci, s, o);
+                return;
+            }
+            Rect mr = arena.MapRect;
+            Vector2 pp = XZ(player.Position);
+            bool turn = Turns();
+            double yaw = player.AimYaw;
+            Transform2D xf = ViewXform(pp, yaw, s.x, mr, turn);
+            double k = s.x / ViewM(mr);
+            // The floor plan: drawn in world units through the view's transform, only the part on screen.
+            Rect shown = Intersection(ViewWorldRect(xf, s.x), mr);
+            Texture2D t = MapTexture();
+            if (t != null)
+            {
+                if (shown.width > 0f && shown.height > 0f)
+                {
+                    var ts = new Vector2(t.width, t.height);
+                    ci.DrawSetTransformMatrix(xf);
+                    Vector2 at = Vector2.Scale(new Vector2((shown.x - mr.x) / mr.width, (shown.y - mr.y) / mr.height), ts);
+                    Vector2 sz = Vector2.Scale(new Vector2(shown.width / mr.width, shown.height / mr.height), ts);
+                    ci.DrawTextureRectRegion(t, shown, new Rect(at, sz), new Color(1f, 1f, 1f, (float)o));
+                    ci.DrawSetTransformMatrix(Transform2D.Identity);
+                }
+            }
+            else
+            {
+                ci.DrawSetTransformMatrix(xf);
+                IReadOnlyList<Rect> obstacles = arena.Obstacles;
+                for (int i = 0; obstacles != null && i < obstacles.Count; i++)
+                    ci.DrawRect(obstacles[i], new Color(0.55f, 0.6f, 0.66f, (float)(0.55 * o)));
+                ci.DrawSetTransformMatrix(Transform2D.Identity);
+            }
+            // The arena's walls: a white outline, always (the reference's cage outline).
+            outline[0] = xf.Xform(mr.position);
+            outline[1] = xf.Xform(new Vector2(mr.xMax, mr.y));
+            outline[2] = xf.Xform(mr.max);
+            outline[3] = xf.Xform(new Vector2(mr.x, mr.yMax));
+            outline[4] = outline[0];
+            ci.DrawPolyline(outline, new Color(1f, 1f, 1f, (float)(0.85 * o)), 1.6f, true);
+            // Safe zone (once the fight started).
+            float zr = arena.ZoneRadius;
+            if (zr < 200f)
+            {
+                Vector2 zp = xf.Xform(XZ(arena.ZoneCenter));
+                ci.DrawArc(zp, (float)(zr * k), 0f, (float)TAU, 72, new Color(0.35f, 0.6f, 1.0f, (float)(0.35 * o)), 4f, true);
+                ci.DrawArc(zp, (float)(zr * k), 0f, (float)TAU, 72, new Color(1f, 1f, 1f, (float)(0.92 * o)), 1.6f, true);
+            }
+            // Enemy footsteps: red footprints that fade out.
+            IReadOnlyList<HUD.MapMark> steps = hud.Steps;
+            for (int i = 0; i < steps.Count; i++)
+            {
+                HUD.MapMark st = steps[i];
+                Vector2 d = ViewDir(xf, new Vector2(st.Dir.x, st.Dir.y));
+                Vector2 fp = xf.Xform(new Vector2(st.P.x, st.P.y)) + new Vector2(-d.y, d.x) * st.Side * 2.6f;
+                ci.DrawSetTransform(fp, (float)Math.Atan2(-d.x, d.y), new Vector2(0.6f, 1.0f));
+                ci.DrawCircle(Vector2.zero, 4.4f, new Color(1.0f, 0.3f, 0.22f, (float)(0.85 * o * GMath.Clampf(st.T / 0.8, 0.0, 1.0))), true, -1f, true);
+            }
+            ci.DrawSetTransform(Vector2.zero);
+            // Teammates (DUO / SQUAD): dots numbered and coloured as the team list's boxes, always.
+            HudTeam team = hud.Team;
+            AllyMarks(team, xf, allies);
+            for (int i = 0; i < allies.Count; i++)
+            {
+                AllyMark m = allies[i];
+                if (m.Knocked)
+                    ci.DrawCircle(m.Pos, 10f, new Color(0.95f, 0.24f, 0.2f, (float)(0.95 * o)), false, 2.5f, true);
+                ci.DrawCircle(m.Pos, 7.5f, new Color(0f, 0f, 0f, (float)(0.6 * o)), true, -1f, true);
+                ci.DrawCircle(m.Pos, 6.2f, A(HudTeam.SlotColor(m.N), o), true, -1f, true);
+                HudDraw.Text(ci, HUD.Num(m.N), m.Pos + new Vector2(0f, 0.5f), 10, new Color(1f, 1f, 1f, (float)o), 1, 0, "number");
+            }
+            // Enemy shots fired out of sight: small red marks where they were, fading.
+            IReadOnlyList<HUD.MapMark> shots = hud.ShotsHeard;
+            for (int i = 0; i < shots.Count; i++)
+            {
+                HUD.MapMark sh = shots[i];
+                Vector2 sp = xf.Xform(new Vector2(sh.P.x, sh.P.y));
+                double fade = GMath.Clampf(sh.T / HUD.SHOT_SHOW, 0.0, 1.0);
+                ci.DrawCircle(sp, 4.2f, new Color(0f, 0f, 0f, (float)(0.45 * o * fade)), true, -1f, true);
+                ci.DrawCircle(sp, 3.0f, new Color(1.0f, 0.24f, 0.2f, (float)(0.95 * o * fade)), true, -1f, true);
+            }
+            // Enemies in sight: a red arrowhead pointing where each one faces.
+            IReadOnlyList<IFighterView> fighters = arena.Fighters;
+            IFighterView me = player.Fighter;
+            for (int i = 0; fighters != null && i < fighters.Count; i++)
+            {
+                IFighterView f = fighters[i];
+                if (f == null || f == me || !f.Alive || !hud.Seen(f))
+                    continue;
+                if (team != null && f.Team == team.MyTeam())
+                    continue;
+                Vector2 ep = xf.Xform(XZ(f.Position));
+                double fy = HudFighters.AimYaw(f);
+                Vector2 ed = ViewDir(xf, new Vector2((float)-Math.Sin(fy), (float)-Math.Cos(fy)));
+                var es = new Vector2(ed.y, -ed.x);
+                const float e = 6.5f;
+                four[0] = ep + ed * e * 1.35f;
+                four[1] = ep - ed * e * 0.8f + es * e * 0.95f;
+                four[2] = ep - ed * e * 0.3f;
+                four[3] = ep - ed * e * 0.8f - es * e * 0.95f;
+                ci.DrawColoredPolygon(four, new Color(1.0f, 0.22f, 0.2f, (float)o));
+                Close(four);
+                ci.DrawPolyline(five, new Color(0f, 0f, 0f, (float)(0.7 * o)), 1.4f, true);
+            }
+            // Player: view cone + arrow (straight up on a turned map).
+            PlayerArrow(ci, xf.Xform(pp), ViewDir(xf, new Vector2((float)-Math.Sin(yaw), (float)-Math.Cos(yaw))), s, o);
+            if (turn)
+                NorthMark(ci, ViewDir(xf, new Vector2(0f, -1f)), s, o);
+            Frame(ci, s, o);
+        }
+
+        void Close(Vector2[] pts)
+        {
+            for (int i = 0; i < 4; i++)
+                five[i] = pts[i];
+            five[4] = pts[0];
+        }
+
+        /// The player's view cone and arrow at `p`, pointing along `dir` (minimap units).
+        void PlayerArrow(ICanvas2D ci, Vector2 p, Vector2 dir, Vector2 s, double o)
+        {
+            float cone = s.x * 0.42f;
+            double halfFov = GMath.DegToRad(34.0);
+            four[0] = p;
+            four[1] = p + Rotated(dir, -halfFov) * cone;
+            four[2] = p + dir * cone * 1.04f;
+            four[3] = p + Rotated(dir, halfFov) * cone;
+            coneCols[0] = new Color(1f, 1f, 1f, (float)(0.34 * o));
+            coneCols[1] = new Color(1f, 1f, 1f, 0f);
+            coneCols[2] = coneCols[1];
+            coneCols[3] = coneCols[1];
+            ci.DrawPolygon(four, coneCols);
+            var side = new Vector2(dir.y, -dir.x);
+            const float a = 7.5f;
+            four[0] = p + dir * a * 1.3f;
+            four[1] = p - dir * a * 0.8f + side * a;
+            four[2] = p - dir * a * 0.25f;
+            four[3] = p - dir * a * 0.8f - side * a;
+            ci.DrawColoredPolygon(four, A(ARROW, o));
+            Close(four);
+            ci.DrawPolyline(five, new Color(0f, 0f, 0f, (float)(0.6 * o)), 1.2f, true);
+        }
+
+        /// Where north is on a turned map: a small N on a dark disc at the frame's edge, in north's direction from the
+        /// middle (`n`, unit length, minimap units).
+        static void NorthMark(ICanvas2D ci, Vector2 n, Vector2 s, double o)
+        {
+            double r = Math.Max(7.0, s.x * 0.045);
+            Vector2 c = s * 0.5f + n / Math.Max(Math.Abs(n.x), Math.Abs(n.y)) * (float)(s.x * 0.5 - r - 3.0);
+            ci.DrawCircle(c, (float)r, new Color(0f, 0f, 0f, (float)(0.62 * o)), true, -1f, true);
+            ci.DrawCircle(c, (float)r, new Color(1f, 1f, 1f, (float)(0.35 * o)), false, 1f, true);
+            HudDraw.Text(ci, "N", c + new Vector2(0f, 0.5f), (int)(r * 1.25), new Color(1f, 1f, 1f, (float)(0.95 * o)), 1, 0, "bold");
+        }
+
+        /// A plain dark square like the reference's map: one dark hairline round it, no light inner line.
+        static void Frame(ICanvas2D ci, Vector2 s, double o)
+        {
+            ci.DrawRect(new Rect(Vector2.zero, s), new Color(0f, 0f, 0f, (float)(0.5 * o)), false, 1f);
+        }
+
+        /// Editor / loading stand-in: dark plan with a few blocks and the arrow. `turn` (the setting): the plan turned
+        /// by PREVIEW_YAW with the arrow up and the N mark; north up, the plan straight and the arrow turned instead.
+        void Placeholder(ICanvas2D ci, Vector2 s, double o, bool turn)
+        {
+            Vector2 c = s * 0.5f;
+            ci.DrawSetTransform(c, turn ? (float)PREVIEW_YAW : 0f);
+            var g = new Color(1f, 1f, 1f, (float)(0.05 * o));
+            for (int i = -3; i < 10; i++)
+            {
+                float f = (float)(s.x * i / 6.0 - c.x);
+                ci.DrawLine(new Vector2(f, -s.y), new Vector2(f, s.y), g, 1f);
+                ci.DrawLine(new Vector2(-s.x, f), new Vector2(s.x, f), g, 1f);
+            }
+            for (int i = 0; i < Blocks.Length; i++)
+            {
+                Rect b = Blocks[i];
+                ci.DrawRect(new Rect(Vector2.Scale(b.position, s) - c, Vector2.Scale(b.size, s)), A(BlockCols[i], 0.55 * o));
+            }
+            ci.DrawRect(new Rect(s * 0.06f - c, s * 0.88f), new Color(1f, 1f, 1f, (float)(0.45 * o)), false, 1.5f);
+            ci.DrawSetTransform(Vector2.zero);
+            Vector2 d = turn ? new Vector2(0f, -1f) : Rotated(new Vector2(0f, -1f), -PREVIEW_YAW);
+            Vector2 p = c;
+            var orth = new Vector2(d.y, -d.x);
+            four[0] = p + d * 10f;
+            four[1] = p + (orth - d) * 7f;
+            four[2] = p + d * -2f;
+            four[3] = p - (orth + d) * 7f;
+            ci.DrawColoredPolygon(four, A(ARROW, o));
+            if (turn)
+                NorthMark(ci, Rotated(new Vector2(0f, -1f), PREVIEW_YAW), s, o);
+        }
+    }
+}

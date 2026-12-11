@@ -201,6 +201,10 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
     control under the pointer to the first that takes the focus, ended by one that stops the mouse)
     (scene/main/viewport.cpp)
+  - Scripts/UI/Canvas/Transform2D.cs: Transform2D's constructor (rotation, scale, skew, position), xform,
+    basis_xform, the product of two transforms and affine_inverse (core/math/transform_2d.cpp, transform_2d.h)
+  - Scripts/UI.Hud/HudMinimap.cs: Image's adjust_bcs on RGBA8 pixels, each channel stored back clamped and cut
+    to a byte as the image's RGBA8 format stores it (core/io/image.cpp)
   - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
     BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,

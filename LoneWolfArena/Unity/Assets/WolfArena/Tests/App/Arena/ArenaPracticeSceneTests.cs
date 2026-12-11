@@ -32,10 +32,14 @@ namespace WolfArena.App.Tests
         bool audioSwapped;
         IAudio audioBefore;
 
+        // No HUD (the temporary touch driver) unless a test sets one.
+        [SetUp]
+        public void NoHud() => ArenaEntry.NewHud = null;
+
         [TearDown]
         public void Restore()
         {
-            ArenaEntry.NewHud = null;
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
             if (!audioSwapped)
                 return;
             audioSwapped = false;

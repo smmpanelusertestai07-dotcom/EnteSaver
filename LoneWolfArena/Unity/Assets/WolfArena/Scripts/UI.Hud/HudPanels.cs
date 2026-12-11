@@ -1,0 +1,1032 @@
+// HudPanels (hud lane): scripts/hud_panels.gd (main), the in-match HUD's overlay panels, drawn above everything else
+// (the minimap too):
+//  - the pre-round weapon pick: a near-black panel with corner brackets, a header that names the rounds the pick holds
+//    for (pick_header), "| WEAPON", a 6-column grid of gun cards (silhouette, name, class; the choice outlined in
+//    yellow with a tick), the choice's stat panel (weapons.gd's eight stats in two columns, bars 0-100, the magazine
+//    as its rounds), its attachments as chips, a countdown and a yellow SELECT. It calls on_pick exactly once: SELECT
+//    or the close X confirm the choice, so does the timer. A 1 vs 1 adds the ROUNDS strip (a disc per round: blue the
+//    rounds this player picks for, orange the other's, the pair being picked ringed in yellow) and greys the guns on
+//    cooldown (a clock glyph and "n Rounds"; a tap does nothing). The side that does not pick sees it read-only
+//    (`watch`: the picker's name): no choice, nothing to tap, SELECT dimmed, "WAITING FOR <NAME> TO PICK FOR ...";
+//    it never calls on_pick and the HUD closes it once the pick arrives (its X closes it sooner);
+//  - the scoreboard (the arena's ScoreboardRows), clear of the widgets in Avoid (the minimap and the weapon panel):
+//    narrower on 16:9, its header and columns shrinking to fit. DUO / SQUAD: grouped by team, BLUE (the player's)
+//    then ORANGE, under their bands with the rounds won; STATUS, KILLS, KNOCKS, REVIVES, DAMAGE, HP.
+// The HUD sends taps here first (Tap returns true when a panel used the tap). Per frame nothing is allocated: the
+// texts are made when a panel opens, when the choice changes (the stat panel) and when the rows come (every 0.25 s).
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Game;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Hud
+{
+    public sealed class HudPanels
+    {
+        public static readonly IReadOnlyDictionary<string, string> CLASS_NAMES = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["AR"] = "ASSAULT RIFLE", ["SMG"] = "SUBMACHINE GUN", ["SG"] = "SHOTGUN", ["PISTOL"] = "PISTOL",
+            ["DMR"] = "MARKSMAN RIFLE", ["SNIPER"] = "SNIPER RIFLE", ["MELEE"] = "MELEE",
+        };
+        public const int COLS = 6;
+        public const double CARD_H = 0.16;           // a gun card's height (HUD units)
+        public const double STAT_ROW = 0.03;         // one row of the stat panel: its eight stats in two columns of four
+        public const int STAT_ROWS = 4;
+
+        static readonly Color Grey = new Color(0.72f, 0.76f, 0.82f);
+        static readonly Color HeadGrey = new Color(0.7f, 0.74f, 0.8f);
+        static readonly Color OutRed = new Color(1f, 0.4f, 0.35f);
+        static readonly string[] Cols = { "ROUNDS", "KILLS", "DAMAGE", "HEADSHOTS", "ACCURACY", "HP" };
+        static readonly string[] TeamCols = { "STATUS", "KILLS", "KNOCKS", "REVIVES", "DAMAGE", "HP" };
+        static readonly TextPart[] BothUse =
+        {
+            new TextPart("BOTH FIGHTERS USE THE ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("SELECTED WEAPON", HudDraw.YELLOW),
+        };
+        static readonly TextPart[] OwnPick =
+        {
+            new TextPart("EVERY FIGHTER PICKS ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THEIR OWN WEAPON", HudDraw.YELLOW),
+        };
+        static readonly string[] RoundsWon = new string[32];
+
+        HUD hud;
+        IArenaView arena;
+        Canvas2D canvas;
+        bool drawn;
+
+        bool pickOpen;
+        readonly List<string> pickOptions = new List<string>(16);
+        string pickChoice = "";
+        double pickLeft, pickTotal = 1.0;
+        int pickRound = 1;
+        readonly Dictionary<string, int> pickCooldown = new Dictionary<string, int>(StringComparer.Ordinal);
+        readonly List<bool> pickStrip = new List<bool>(9);
+        string pickWatch = "";
+        int pickLast;
+        bool boardOpen;
+        readonly List<Rect> avoid = new List<Rect>(2);
+        Action<string> pickCb;
+        bool pickDone = true;
+        double anim;
+        double rowsT;
+        int flashCard = -1;
+        bool flashSelect;
+        double flashT;
+        bool loggedRows;
+
+        // the pick's texts, made when it opens
+        TextPart[] header = new TextPart[0];
+        string watchLine = "", stripNote = "";
+        readonly Dictionary<string, string> resting = new Dictionary<string, string>(StringComparer.Ordinal);
+        // the stat panel's, made when the choice changes (_stats_for)
+        string statsId = "-";
+        double[] stats = new double[8];
+        readonly string[] statVals = new string[8];
+        TextPart[] magParts = new TextPart[0];
+        readonly List<string> chipNames = new List<string>(4), chipEffects = new List<string>(4);
+        // the board's, made when it opens or what they show changes, and when the rows come
+        readonly List<BoardRow> rows = new List<BoardRow>(8);
+        TextPart[] titleFull = new TextPart[0], titleShort = new TextPart[0], rightParts = new TextPart[0];
+        string titleMode, titleMap;
+        int titleRound = -1, titleGoal = -1;
+
+        /// A scoreboard row's texts (scoreboard_rows' dictionary as drawn).
+        sealed class BoardRow
+        {
+            public string Name = "", NameUpper = "", Status = "up", StatusUpper = "UP";
+            public bool Me, Alive, Ally;
+            public double Hp, HpMax = 200.0;
+            public readonly string[] Vals = new string[6];
+            public readonly string[] TeamVals = new string[6];
+        }
+
+        /// The HUD whose size, layout and arena the panels use.
+        public void Bind(HUD h, IArenaView a)
+        {
+            hud = h;
+            arena = a;
+        }
+
+        /// The panels' element (an absolute full-screen canvas over the HUD and its minimap) drawn with `fonts`.
+        public VisualElement MakeElement(IUiFonts fonts)
+        {
+            canvas = new Canvas2D(fonts) { name = "Panels" };
+            canvas.Draw += DrawOn;
+            return canvas;
+        }
+
+        Vector2 ownSize = new Vector2(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT);
+
+        /// Control.size: the HUD's (a full-screen child of it); set by hand without a HUD (the tests).
+        public Vector2 Size
+        {
+            get => hud != null ? hud.Size : ownSize;
+            set => ownSize = value;
+        }
+
+        // ------------------------------------------------------------------ what the HUD reads
+
+        /// visible: a panel is open (the HUD sends it the taps first).
+        public bool Visible => pickOpen || boardOpen;
+
+        public bool PickOpen => pickOpen;
+        public string PickChoice => pickChoice;
+        public double PickLeft => pickLeft;
+        public bool BoardOpen => boardOpen;
+        public int PickRound => pickRound;
+        public int PickLast => pickLast;
+        public IReadOnlyList<string> PickOptions => pickOptions;
+        public IReadOnlyList<TextPart> Header => header;
+
+        /// watching(): the panel is open read-only (the other side picks).
+        public bool Watching => pickOpen && pickWatch != "";
+
+        /// avoid: screen rects the scoreboard keeps clear of (set by the HUD).
+        public void SetAvoid(Rect a, Rect b)
+        {
+            avoid.Clear();
+            avoid.Add(a);
+            avoid.Add(b);
+        }
+
+        // ------------------------------------------------------------------ the weapon pick
+
+        /// open_pick: `watch` the picker's name when this side only watches (no choice, no callback); `last` the match's
+        /// last round, for the header's pair of rounds (0: "PICK YOUR WEAPON").
+        public void OpenPick(IReadOnlyList<string> options, string preselect, double seconds, Action<string> onPick, int roundIndex = 1,
+            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null, string watch = "", int last = 0)
+        {
+            pickOptions.Clear();
+            if (options != null)
+                pickOptions.AddRange(options);
+            if (pickOptions.Count == 0)
+                pickOptions.Add(HudKit.DEFAULT_PICK);
+            pickCooldown.Clear();
+            resting.Clear();
+            if (cooldown != null)
+            {
+                foreach (KeyValuePair<string, int> e in cooldown)
+                {
+                    pickCooldown[e.Key] = e.Value;
+                    resting[e.Key] = GV.Str((long)e.Value) + " Round" + (e.Value == 1 ? "" : "s");
+                }
+            }
+            pickStrip.Clear();
+            if (strip != null)
+                pickStrip.AddRange(strip);
+            pickWatch = watch ?? "";
+            pickLast = last;
+            preselect ??= "";
+            pickChoice = pickOptions.Contains(preselect) && !pickCooldown.ContainsKey(preselect) ? preselect : pickOptions[0];
+            if (pickCooldown.ContainsKey(pickChoice))
+            {
+                foreach (string o in pickOptions)
+                {
+                    if (!pickCooldown.ContainsKey(o))
+                    {
+                        pickChoice = o;
+                        break;
+                    }
+                }
+            }
+            if (pickWatch != "")
+                pickChoice = "";               // (the other side chooses: nothing is marked here)
+            pickTotal = Math.Max(seconds, 0.1);
+            pickLeft = pickTotal;
+            pickRound = roundIndex;
+            pickCb = pickWatch != "" ? null : onPick;
+            pickDone = pickWatch != "";
+            pickOpen = true;
+            boardOpen = false;
+            anim = 0.0;
+            header = PickHeader(pickRound, pickLast, pickWatch, OwnPicks);
+            watchLine = GStr.ToUpper(pickWatch) + " PICKS THE GUN FOR BOTH FIGHTERS";
+            stripNote = "THE GUN " + (pickWatch != "" ? "PICKED" : "YOU PICK") + " RESTS FOR THE " + GV.Str(RoundRules.COOLDOWN_ROUNDS) +
+                " ROUNDS AFTER";
+            canvas?.QueueRedraw();
+        }
+
+        /// close_pick: the panel closes without a callback (the arena picked for the player, or the pick watched arrived).
+        public void ClosePick()
+        {
+            pickDone = true;
+            pickCb = null;
+            pickOpen = false;
+            pickWatch = "";
+        }
+
+        /// pick_header: the header as text parts. The picker "PICK FOR ROUNDS 1-2" (a pair cut short by the match's last
+        /// round "PICK FOR ROUND 9"), the side that waits "WAITING FOR <NAME> TO PICK FOR ROUNDS 3-4", DUO / SQUAD
+        /// (`own`: every fighter picks for its round) "PICK YOUR WEAPON FOR ROUND n", the target dummy (`last` 0) "PICK
+        /// YOUR WEAPON".
+        public static TextPart[] PickHeader(int r, int last, string watch = "", bool own = false)
+        {
+            Color white = Color.white;
+            if (own)
+                return new[] { new TextPart("PICK YOUR WEAPON FOR ", white), new TextPart("ROUND " + GV.Str((long)r), HudDraw.YELLOW) };
+            if (last <= 0)
+                return new[] { new TextPart("PICK YOUR WEAPON", white) };
+            string span = RoundRules.PickSpan(r, last);
+            if (!string.IsNullOrEmpty(watch))
+            {
+                return new[]
+                {
+                    new TextPart("WAITING FOR ", white), new TextPart(GStr.ToUpper(watch), new Color(1.0f, 0.72f, 0.52f)),
+                    new TextPart(" TO PICK FOR ", white), new TextPart(span, HudDraw.YELLOW),
+                };
+            }
+            return new[] { new TextPart("PICK FOR ", white), new TextPart(span, HudDraw.YELLOW) };
+        }
+
+        /// finish_pick: on_pick once, with the current choice, and the panel closes.
+        public void FinishPick()
+        {
+            if (pickDone)
+                return;
+            pickDone = true;
+            pickOpen = false;
+            Action<string> cb = pickCb;
+            pickCb = null;
+            HUD.Play("ui_click", -4.0);
+            cb?.Invoke(pickChoice);
+        }
+
+        /// select(id): a gun of the grid that is not resting becomes the choice.
+        public void Select(string id)
+        {
+            if (pickOptions.Contains(id) && !pickCooldown.ContainsKey(id))
+                pickChoice = id;
+        }
+
+        // ------------------------------------------------------------------ the scoreboard
+
+        public void OpenBoard()
+        {
+            if (pickOpen)
+                return;
+            boardOpen = true;
+            rowsT = 0.0;
+            anim = 0.0;
+            HUD.Play("ui_select", -8.0);
+        }
+
+        public void CloseBoard()
+        {
+            boardOpen = false;
+        }
+
+        /// ring_seconds: what the pick's ring shows: the prep clock (what the top clock reads) while the arena is in its
+        /// prep, else the panel's own time left.
+        public double RingSeconds()
+        {
+            if (arena != null && arena.Phase == 0)
+                return Math.Min(arena.PrepLeft, pickTotal);
+            return pickLeft;
+        }
+
+        /// tick: `delta` the game's time (the pick's timer follows the prep clock), `real` unscaled time (the animation).
+        public void Tick(double delta, double real)
+        {
+            anim += real;
+            flashT -= real;
+            if (pickOpen && !pickDone)
+            {
+                pickLeft -= delta;
+                if (pickLeft <= 0.0)
+                {
+                    pickLeft = 0.0;
+                    FinishPick();
+                }
+            }
+            else if (Watching)
+            {
+                pickLeft = Math.Max(pickLeft - delta, 0.0);     // (the ring runs; the picker's phone picks)
+            }
+            if (boardOpen && arena != null)
+            {
+                rowsT -= real;
+                if (rowsT <= 0.0)
+                {
+                    rowsT = 0.25;
+                    FetchRows();
+                }
+            }
+            if (canvas != null && (Visible || drawn))
+                canvas.QueueRedraw();          // (and once more after closing: the last drawing goes)
+        }
+
+        void FetchRows()
+        {
+            IReadOnlyList<GDict> got;
+            try
+            {
+                got = arena.ScoreboardRows();
+            }
+            catch (NotSupportedException e)
+            {
+                if (!loggedRows)
+                {
+                    loggedRows = true;
+                    Debug.Log("WolfArena: the scoreboard shows its stand-in rows: " + e.Message);
+                }
+                got = null;
+            }
+            rows.Clear();
+            if (got == null)
+                return;
+            for (int i = 0; i < got.Count; i++)
+                rows.Add(MakeRow(got[i]));
+        }
+
+        static BoardRow MakeRow(GDict row)
+        {
+            var b = new BoardRow
+            {
+                Name = GV.Str(row.Get("name", "?")), Me = GV.Truthy(row.Get("me", false)), Alive = GV.Truthy(row.Get("alive", true)),
+                Hp = GV.Float(row.Get("hp", 0L)), HpMax = GV.Float(row.Get("hp_max", 200.0)),
+            };
+            b.NameUpper = GStr.ToUpper(b.Name);
+            b.Ally = GV.Truthy(row.Get("ally", b.Me));
+            b.Status = GV.Str(row.Get("status", b.Alive ? "up" : "out"));
+            b.StatusUpper = GStr.ToUpper(b.Status);
+            b.Vals[0] = GV.Str(row.Get("rounds", 0L));
+            b.Vals[1] = GV.Str(row.Get("kills", 0L));
+            b.Vals[2] = GV.Str(row.Get("damage", 0L));
+            b.Vals[3] = GV.Str(row.Get("headshots", 0L));
+            b.Vals[4] = GV.Str(GV.Int(row.Get("accuracy", 0L))) + "%";
+            b.Vals[5] = GV.Str(row.Get("hp", 0L));
+            b.TeamVals[0] = b.StatusUpper;
+            b.TeamVals[1] = b.Vals[1];
+            b.TeamVals[2] = GV.Str(row.Get("knocks", 0L));
+            b.TeamVals[3] = GV.Str(row.Get("revives", 0L));
+            b.TeamVals[4] = b.Vals[2];
+            b.TeamVals[5] = b.Status == "up" ? b.Vals[5] : "-";
+            return b;
+        }
+
+        /// The rows drawn when the arena has none (yet): YOU and BOT at full health.
+        static readonly BoardRow[] StandIn = MakeStandIn();
+
+        static BoardRow[] MakeStandIn()
+        {
+            GDict Row(string name, bool me) => new GDict
+            {
+                ["name"] = name, ["me"] = me, ["alive"] = true, ["hp"] = 200L, ["kills"] = 0L, ["damage"] = 0L, ["headshots"] = 0L,
+                ["accuracy"] = 0L, ["rounds"] = 0L,
+            };
+            return new[] { MakeRow(Row("YOU", true)), MakeRow(Row("BOT", false)) };
+        }
+
+        /// The board's rows now (scoreboard_rows, at most 0.25 s old), as drawn.
+        public int RowCount => rows.Count;
+
+        // ------------------------------------------------------------------ geometry
+
+        double U() => HudLayout.Unit(new GVec2(Size.x, Size.y));
+
+        public Rect PickRect()
+        {
+            double u = U();
+            Vector2 size = Size;
+            double x0 = 0.025 * u;
+            double w = Math.Min(1.42 * u, size.x - x0 - 0.56 * u);
+            int rowsN = CardRows();
+            double sh = StatsH();
+            double h = u * (0.08 + 0.06 + rowsN * CARD_H + (rowsN - 1) * 0.018 + 0.1) + StripH() + sh + u * (sh > 0.0 ? 0.016 : 0.03);
+            double y0 = GMath.Clampf((size.y - h) * 0.5 - 0.03 * size.y, 0.105 * size.y, Math.Max(size.y - h - 4.0, 0.105 * size.y));
+            return new Rect((float)x0, (float)y0, (float)w, (float)h);
+        }
+
+        int CardRows() => Math.Max(1, (int)Math.Ceiling(pickOptions.Count / (double)COLS));
+
+        /// strip_h: the ROUNDS strip's height (0 without one: DUO / SQUAD, the target dummy).
+        public double StripH() => pickStrip.Count > 0 ? 0.07 * U() : 0.0;
+
+        /// stats_h: the stat panel's height with the gap over it (0 while only watching: no gun is chosen here).
+        public double StatsH() => !Watching ? (0.022 + STAT_ROWS * STAT_ROW) * U() : 0.0;
+
+        /// stats_rect: the chosen gun's stat panel under the cards: two columns of STAT_ROWS rows.
+        public Rect StatsRect()
+        {
+            double u = U();
+            Rect r = PickRect();
+            int rowsN = CardRows();
+            double top = r.y + 0.14 * u + StripH() + (rowsN * CARD_H + (rowsN - 1) * 0.018 + 0.022) * u;
+            return new Rect((float)(r.x + 0.03 * u), (float)top, (float)(r.width - 0.06 * u), (float)(STAT_ROWS * STAT_ROW * u));
+        }
+
+        /// stat_rect(i): stat `i` of STATS: its row (label, bar and number) in the stat panel.
+        public Rect StatRect(int i)
+        {
+            Rect sr = StatsRect();
+            double gap = 0.04 * U();
+            double cw = (sr.width - gap) * 0.5;
+            double rh = sr.height / (double)STAT_ROWS;
+            return new Rect((float)(sr.x + (i / STAT_ROWS) * (cw + gap)), (float)(sr.y + (i % STAT_ROWS) * rh), (float)cw, (float)rh);
+        }
+
+        /// strip_disc(r): the centre of the ROUNDS strip's disc for round `r` (1-based).
+        public Vector2 StripDisc(int r)
+        {
+            double u = U();
+            Rect pr = PickRect();
+            return new Vector2((float)(pr.x + 0.2 * u + (r - 1) * 0.06 * u), (float)(pr.y + 0.08 * u + StripH() * 0.5));
+        }
+
+        Vector2 CardSize()
+        {
+            double u = U();
+            Rect r = PickRect();
+            double gap = 0.018 * u;
+            return new Vector2((float)((r.width - 0.05 * u - gap * (COLS - 1)) / COLS), (float)(CARD_H * u));
+        }
+
+        public Rect CardRect(int i)
+        {
+            double u = U();
+            Rect r = PickRect();
+            Vector2 cs = CardSize();
+            double gap = 0.018 * u;
+            double top = r.y + 0.14 * u + StripH();
+            return new Rect((float)(r.x + 0.025 * u + (i % COLS) * (cs.x + gap)), (float)(top + (i / COLS) * (cs.y + gap)), cs.x, cs.y);
+        }
+
+        public Rect SelectRect()
+        {
+            double u = U();
+            Rect r = PickRect();
+            var bs = new Vector2((float)(0.26 * u), (float)(0.072 * u));
+            return new Rect((float)(r.xMax - 0.025 * u - bs.x), (float)(r.yMax - 0.024 * u - bs.y), bs.x, bs.y);
+        }
+
+        public Rect PickCloseRect()
+        {
+            double u = U();
+            Rect r = PickRect();
+            var c = new Vector2((float)(r.xMax - 0.045 * u), (float)(r.y + 0.042 * u));
+            float h = (float)(0.032 * u);
+            return new Rect(c.x - h, c.y - h, (float)(0.064 * u), (float)(0.064 * u));
+        }
+
+        /// team_board: a team arena's board (grouped by team).
+        public bool TeamBoard() => HUD.TeamWanted(arena);
+
+        /// The 1 vs 1's pick or a team arena's (arena is TeamArena: every fighter picks its own gun).
+        bool OwnPicks => arena is ITeamArenaView;
+
+        /// board_row_h: the board's row height in HUD units.
+        public double BoardRowH()
+        {
+            if (!TeamBoard())
+                return 0.085;
+            return rows.Count > 4 ? 0.056 : 0.07;
+        }
+
+        public Rect BoardRect()
+        {
+            double u = U();
+            Vector2 size = Size;
+            double h = (0.155 + Math.Max(rows.Count, 2) * BoardRowH() + (TeamBoard() ? 0.09 : 0.0) + 0.085) * u;
+            double y0 = 0.17 * size.y;
+            double lo = 0.05 * u;
+            double hi = size.x - 0.05 * u;
+            for (int i = 0; i < avoid.Count; i++)
+            {
+                Rect r = avoid[i];
+                if (r.yMax <= y0 || r.y >= y0 + h)
+                    continue;
+                if (r.center.x < size.x * 0.5)
+                    lo = Math.Max(lo, r.xMax + 0.02 * u);
+                else
+                    hi = Math.Min(hi, r.x - 0.02 * u);
+            }
+            double w = GMath.Clampf(hi - lo, 0.8 * u, 1.34 * u);
+            double x = GMath.Clampf((size.x - w) * 0.5, lo, Math.Max(hi - w, lo));
+            return new Rect((float)x, (float)y0, (float)w, (float)h);
+        }
+
+        public Rect BoardCloseRect()
+        {
+            double u = U();
+            Rect r = BoardRect();
+            var c = new Vector2((float)(r.xMax - 0.045 * u), (float)(r.y + 0.045 * u));
+            float h = (float)(0.034 * u);
+            return new Rect(c.x - h, c.y - h, (float)(0.068 * u), (float)(0.068 * u));
+        }
+
+        static Rect Grow(Rect r, float by) => new Rect(r.x - by, r.y - by, r.width + by * 2f, r.height + by * 2f);
+
+        // ------------------------------------------------------------------ input
+
+        /// tap(pos): true when a panel used the tap.
+        public bool Tap(Vector2 pos)
+        {
+            if (Watching)
+            {
+                if (Grow(PickCloseRect(), 6f).Contains(pos))
+                {
+                    ClosePick();                   // (the prep line under PREPARE still says who picks)
+                    HUD.Play("ui_back", -6.0);
+                    return true;
+                }
+                return PickRect().Contains(pos);   // read-only: no card, no SELECT
+            }
+            if (pickOpen)
+            {
+                if (PickRect().Contains(pos))
+                {
+                    if (Grow(SelectRect(), 4f).Contains(pos) || Grow(PickCloseRect(), 6f).Contains(pos))
+                    {
+                        flashSelect = true;
+                        flashCard = -1;
+                        flashT = 0.15;
+                        FinishPick();
+                        return true;
+                    }
+                    for (int i = 0; i < pickOptions.Count; i++)
+                    {
+                        if (CardRect(i).Contains(pos))
+                        {
+                            if (pickCooldown.ContainsKey(pickOptions[i]))
+                                return true;       // resting: not pickable this time
+                            if (pickChoice != pickOptions[i])
+                                HUD.Play("ui_select", -6.0);
+                            pickChoice = pickOptions[i];
+                            flashCard = i;
+                            flashSelect = false;
+                            flashT = 0.15;
+                            return true;
+                        }
+                    }
+                    return true;
+                }
+            }
+            if (boardOpen)
+            {
+                if (Grow(BoardCloseRect(), 8f).Contains(pos))
+                {
+                    CloseBoard();
+                    HUD.Play("ui_back", -6.0);
+                    return true;
+                }
+                if (BoardRect().Contains(pos))
+                    return true;
+            }
+            return false;
+        }
+
+        // ------------------------------------------------------------------ drawing
+
+        /// _draw on `ci` (the panels' canvas; a test's RecordingCanvas).
+        public void DrawOn(ICanvas2D ci)
+        {
+            drawn = Visible;
+            if (pickOpen)
+                DrawPick(ci);
+            else if (boardOpen)
+                DrawBoard(ci);
+        }
+
+        static Color A(Color c, double a) => new Color(c.r, c.g, c.b, (float)a);
+
+        static Color W(double a) => new Color(1f, 1f, 1f, (float)a);
+
+        void DrawPick(ICanvas2D ci)
+        {
+            double u = U();
+            double a = GMath.Clampf(anim / 0.18, 0.0, 1.0);
+            double slide = (1.0 - a) * -0.06 * u;
+            ci.DrawSetTransform(new Vector2((float)slide, 0f));
+            Rect r = PickRect();
+            ci.DrawRect(r, A(HudDraw.PANEL_BG, HudDraw.PANEL_BG.a * a));
+            HudDraw.Vband(ci, new Rect(r.position, new Vector2(r.width, (float)(0.08 * u))), W(0.07 * a), W(0.02 * a));
+            float hy = (float)(r.y + 0.08 * u);
+            ci.DrawLine(new Vector2(r.x, hy), new Vector2(r.xMax, hy), W(0.1 * a), 1f);
+            HudDraw.CornerBrackets(ci, Grow(r, -4f), 0.035 * u, W(0.4 * a), 2.0);
+            // The header ("PICK FOR ROUNDS 1-2"; waiting: "WAITING FOR <NAME> TO PICK FOR ...") with the rounds in yellow,
+            // smaller when a long name would reach the X.
+            Rect xr = PickCloseRect();
+            int hfs = (int)(0.038 * u);
+            double room = (xr.x - r.center.x) * 2.0 - 0.04 * u;
+            double hw = HudDraw.PartsWidth(ci, header, hfs);
+            if (hw > room)
+                hfs = Math.Max(10, (int)(hfs * room / hw));
+            HudDraw.TextParts(ci, header, new Vector2(r.center.x, (float)(r.y + 0.042 * u)), hfs, 1, 0, "bold", a);
+            HudDraw.CloseButton(ci, xr.center, xr.width * 0.5, a);
+            if (pickStrip.Count > 0)
+                DrawStrip(ci, a, u);
+            // "| WEAPON", and who uses the gun
+            double ly = r.y + 0.11 * u + StripH();
+            ci.DrawRect(new Rect((float)(r.x + 0.025 * u), (float)(ly - 0.014 * u), (float)(0.007 * u), (float)(0.028 * u)), A(HudDraw.YELLOW, a));
+            double lw = HudDraw.Text(ci, "WEAPON", new Vector2((float)(r.x + 0.045 * u), (float)ly), (int)(0.03 * u), W(a), 0, 0, "bold");
+            HudDraw.TextParts(ci, OwnPicks ? OwnPick : BothUse, new Vector2((float)(r.x + 0.07 * u + lw), (float)ly), (int)(0.021 * u), 0, 0,
+                "semi", a);
+            for (int i = 0; i < pickOptions.Count; i++)
+                DrawCard(ci, i, a, u);
+            // The footer: the choice's numbers, the countdown, SELECT.
+            Rect sr = SelectRect();
+            float fy = sr.center.y;
+            double fx = r.x + 0.03 * u;
+            bool watch = pickWatch != "";
+            if (watch)
+                HudDraw.Text(ci, watchLine, new Vector2((float)fx, fy), Fit(ci, watchLine, 0.024 * u, sr.x - 0.11 * u - fx, "semi"), A(Grey, a), 0,
+                    0, "semi");
+            else
+                DrawDetails(ci, new Vector2((float)fx, fy), sr.x - 0.11 * u - fx, a, u);
+            var cc = new Vector2((float)(sr.x - 0.06 * u), fy);
+            double cr = 0.03 * u;
+            HudDraw.Disk(ci, cc, cr, new Color(0f, 0f, 0f, (float)(0.5 * a)));
+            HudDraw.Ring(ci, cc, cr, W(0.18 * a), 3.0);
+            double shown = RingSeconds();
+            bool urgent = shown <= 3.0;
+            HudDraw.Ring(ci, cc, cr, A(urgent ? HudDraw.RED : HudDraw.YELLOW, a), 3.0, GMath.Clampf(shown / pickTotal, 0.0, 1.0));
+            HudDraw.Text(ci, HUD.Num((int)Math.Max(GMath.Ceili(shown - 0.001), 0L)), cc, (int)(0.034 * u), urgent ? A(HudDraw.RED, a) : W(a), 1,
+                0, "number");
+            bool pressed = flashSelect && flashT > 0.0;
+            Color bc = pressed ? UiColor.Darkened(HudDraw.YELLOW, 0.15f) : HudDraw.YELLOW;
+            if (watch)
+                bc = new Color(0.36f, 0.37f, 0.4f);        // dimmed: the other side selects
+            ci.DrawRect(sr, A(bc, a));                     // (flat, like the reference's SELECT: no gloss)
+            HudDraw.Text(ci, "SELECT", sr.center, (int)(0.036 * u),
+                watch ? new Color(0.62f, 0.63f, 0.66f, (float)a) : new Color(0.1f, 0.07f, 0.02f, (float)a), 1, 0, "bold");
+            ci.DrawSetTransform(Vector2.zero);
+        }
+
+        void DrawCard(ICanvas2D ci, int i, double a, double u)
+        {
+            string id = pickOptions[i];
+            GDict def = HudKit.Def(id);
+            Rect r = CardRect(i);
+            bool sel = id == pickChoice;
+            bool flash = flashCard == i && flashT > 0.0;
+            ci.DrawRect(r, A(HudDraw.CARD_BG, HudDraw.CARD_BG.a * a));
+            if (sel || flash)
+                HudDraw.Vband(ci, r, new Color(1f, 0.85f, 0.3f, (float)(0.1 * a)), new Color(1f, 0.85f, 0.3f, (float)(0.02 * a)));
+            HudDraw.Vband(ci, new Rect(r.position, new Vector2(r.width, (float)(0.075 * u))), W(0.06 * a), W(0.0));
+            HudDraw.CornerBrackets(ci, Grow(r, -3f), 0.02 * u, W((sel ? 0.5 : 0.28) * a), 1.5);
+            Color tc = W((sel ? 1.0 : 0.82) * a);
+            double room = r.width - 0.032 * u - (sel ? 0.04 * u : 0.0);     // the tick sits top right
+            string name = GV.Str(def["name"]);
+            HudDraw.Text(ci, name, r.position + new Vector2((float)(0.016 * u), (float)(0.03 * u)), Fit(ci, name, 0.03 * u, room, "bold"), tc, 0, 0,
+                "bold");
+            string c = GV.Str(def["class"]);
+            string cls = CLASS_NAMES.TryGetValue(c, out string cn) ? cn : c;
+            HudDraw.Text(ci, cls, r.position + new Vector2((float)(0.016 * u), (float)(0.062 * u)), Fit(ci, cls, 0.021 * u, r.width - 0.032 * u, "semi"),
+                A(Grey, a), 0, 0, "semi");
+            var gunBox = new Vector2(r.width * 0.8f, r.height * 0.42f);
+            HudDraw.Icon(ci, HudDraw.WeaponTex(def), new Vector2(r.center.x, r.y + r.height * 0.69f), gunBox, W((sel ? 0.97 : 0.62) * a));
+            if (resting.TryGetValue(id, out string rest))
+                DrawResting(ci, r, rest, a, u);
+            if (sel)
+            {
+                ci.DrawRect(r, A(HudDraw.YELLOW, a), false, (float)Math.Max(2.0, 0.004 * u));
+                var tcen = new Vector2((float)(r.xMax - 0.024 * u), (float)(r.y + 0.024 * u));
+                HudDraw.Disk(ci, tcen, 0.017 * u, A(HudDraw.YELLOW, a));
+                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tcen, new Vector2((float)(0.022 * u), (float)(0.022 * u)), new Color(0.1f, 0.07f, 0.02f, (float)a));
+            }
+        }
+
+        /// _draw_resting: a gun on cooldown: the card dimmed, a clock glyph (a ring with two hands) and "n Rounds".
+        static void DrawResting(ICanvas2D ci, Rect r, string text, double a, double u)
+        {
+            ci.DrawRect(r, new Color(0.02f, 0.03f, 0.04f, (float)(0.62 * a)));
+            Vector2 c = r.center + new Vector2(0f, (float)(-0.01 * u));
+            double cr = 0.026 * u;
+            var ink = new Color(0.86f, 0.88f, 0.92f, (float)a);
+            HudDraw.Disk(ci, c, cr, new Color(0f, 0f, 0f, (float)(0.55 * a)));
+            HudDraw.Ring(ci, c, cr, ink, Math.Max(2.0, 0.005 * u));
+            float w = (float)Math.Max(2.0, 0.004 * u);
+            ci.DrawLine(c, c + new Vector2(0f, (float)(-cr * 0.62)), ink, w);
+            ci.DrawLine(c, c + new Vector2((float)(cr * 0.5), (float)(cr * 0.18)), ink, w);
+            HudDraw.Text(ci, text, new Vector2(c.x, (float)(c.y + cr + 0.026 * u)), (int)(0.026 * u), ink, 1, 2, "semi");
+        }
+
+        /// _draw_strip: the ROUNDS strip: "Rounds", a numbered disc per round of the match (blue: this player picks its
+        /// gun, orange: the other one does; the pair being picked ringed in yellow), and what a pick means.
+        void DrawStrip(ICanvas2D ci, double a, double u)
+        {
+            Rect pr = PickRect();
+            double sh = StripH();
+            double cy = pr.y + 0.08 * u + sh * 0.5;
+            // (a darker bar holds the strip; a yellow mark and "Rounds" at its left end, like the reference's)
+            var bar = new Rect((float)(pr.x + 0.012 * u), (float)(cy - sh * 0.42), (float)(pr.width - 0.024 * u), (float)(sh * 0.84));
+            ci.DrawRect(bar, new Color(0f, 0f, 0f, (float)(0.42 * a)));
+            ci.DrawRect(new Rect((float)(bar.x + 0.008 * u), (float)(cy - 0.013 * u), (float)(0.004 * u), (float)(0.026 * u)), A(HudDraw.YELLOW, a));
+            HudDraw.Text(ci, "Rounds", new Vector2((float)(pr.x + 0.034 * u), (float)cy), (int)(0.027 * u), W(0.92 * a), 0, 0, "semi");
+            double dr = 0.022 * u;
+            long first = RoundRules.PickRoundOf(pickRound);
+            for (int i = 0; i < pickStrip.Count; i++)
+            {
+                int rr = i + 1;
+                Vector2 c = StripDisc(rr);
+                Color col = pickStrip[i] ? HudDraw.BLUE : HudDraw.ORANGE;
+                if (rr < first)
+                    col = UiColor.Darkened(col, 0.45f);
+                HudDraw.Disk(ci, c, dr, A(col, a));
+                if (rr == first || rr == first + 1)
+                    HudDraw.Ring(ci, c, dr + 0.006 * u, A(HudDraw.YELLOW, a), Math.Max(2.0, 0.004 * u));
+                HudDraw.Text(ci, HUD.Num(rr), c, (int)(0.024 * u), W(a), 1, 0, "number");
+            }
+            double nx = StripDisc(pickStrip.Count).x + 0.05 * u;
+            HudDraw.Text(ci, stripNote, new Vector2((float)nx, (float)cy), Fit(ci, stripNote, 0.02 * u, pr.xMax - nx - 0.03 * u, "semi"), A(Grey, a),
+                0, 0, "semi");
+        }
+
+        /// _fit: the font size for `t`: `px`, smaller when the text would be wider than `room`.
+        static int Fit(ICanvas2D ci, string t, double px, double room, string kind)
+        {
+            double w = HudDraw.TextWidth(ci, t, (int)px, kind);
+            return Math.Max(9, (int)(px * Math.Min(1.0, room / Math.Max(w, 1.0))));
+        }
+
+        /// _draw_details: the chosen gun's stat panel (stats_rect) and, on the footer's line left of the countdown (`at`,
+        /// `width`), its attachments: each stat its label, a bar on the one scale every gun shares and its number, the
+        /// MAGAZINE its rounds; then a chip per attachment with what it does, all at one size that fits.
+        void DrawDetails(ICanvas2D ci, Vector2 at, double width, double a, double u)
+        {
+            StatsFor(pickChoice);
+            Rect sr = StatsRect();
+            float lineY = (float)(sr.y - 0.011 * u);
+            ci.DrawLine(new Vector2(sr.x, lineY), new Vector2(sr.xMax, lineY), W(0.08 * a), 1f);
+            double labelW = 0.2 * u;
+            double numW = 0.05 * u;
+            double bh = Math.Max(0.009 * u, 3.0);
+            Color grey = A(Grey, a);
+            for (int i = 0; i < HudKit.STATS.Length; i++)
+            {
+                string key = HudKit.STATS[i];
+                Rect row = StatRect(i);
+                float cy = row.center.y;
+                HudDraw.Text(ci, key, new Vector2(row.x, cy), Fit(ci, key, 0.019 * u, labelW - 0.012 * u, "semi"), grey, 0, 0, "semi");
+                double bx = row.x + labelW;
+                if (key == "MAGAZINE")
+                {
+                    HudDraw.TextParts(ci, magParts, new Vector2((float)bx, cy), (int)(0.022 * u), 0, 0, "bold", a);
+                    continue;
+                }
+                double bw = Math.Max(row.width - labelW - numW, 0.04 * u);
+                ci.DrawRect(new Rect((float)bx, (float)(cy - bh * 0.5), (float)bw, (float)bh), W(0.14 * a));
+                ci.DrawRect(new Rect((float)bx, (float)(cy - bh * 0.5), (float)(bw * GMath.Clampf(stats[i] / 100.0, 0.0, 1.0)), (float)bh),
+                    A(HudDraw.YELLOW, 0.95 * a));
+                HudDraw.Text(ci, statVals[i], new Vector2(row.xMax, cy), (int)(0.021 * u), W(0.92 * a), 2, 0, "number");
+            }
+            if (chipNames.Count == 0)
+            {
+                HudDraw.Text(ci, "NO ATTACHMENTS", at, (int)(0.019 * u), grey, 0, 0, "semi");
+                return;
+            }
+            int cfs = ChipSize(ci, width, u);
+            double k = cfs / (0.019 * u);
+            double pad = 0.014 * u;
+            double gap = 0.01 * u;
+            double sep = 0.012 * u;
+            double ch = 0.044 * u;
+            double x = at.x;
+            for (int i = 0; i < chipNames.Count; i++)
+            {
+                double nw = HudDraw.TextWidth(ci, chipNames[i], cfs, "bold");
+                double ew = HudDraw.TextWidth(ci, chipEffects[i], cfs, "semi");
+                var box = new Rect((float)x, (float)(at.y - ch * 0.5), (float)(nw + ew + (pad * 2.0 + sep) * k), (float)ch);
+                ci.DrawRect(box, W(0.07 * a));
+                ci.DrawRect(new Rect(box.position, new Vector2((float)Math.Max(2.0, 0.004 * u), (float)ch)), A(HudDraw.YELLOW, 0.9 * a));
+                HudDraw.Text(ci, chipNames[i], new Vector2((float)(x + pad * k), at.y), cfs, W(a), 0, 0, "bold");
+                HudDraw.Text(ci, chipEffects[i], new Vector2((float)(x + pad * k + nw + sep * k), at.y), cfs, grey, 0, 0, "semi");
+                x = box.xMax + gap;
+            }
+        }
+
+        /// chip_size: the chips' font size (px): 0.019 u, smaller when the choice's chips would be wider than `width`.
+        public int ChipSize(ICanvas2D ci, double width, double u)
+        {
+            double fs = 0.019 * u;
+            double total = 0.01 * u * Math.Max(chipNames.Count - 1, 0);
+            for (int i = 0; i < chipNames.Count; i++)
+                total += HudDraw.TextWidth(ci, chipNames[i], (int)fs, "bold") + HudDraw.TextWidth(ci, chipEffects[i], (int)fs, "semi") + 0.04 * u;
+            return Math.Max(9, (int)(fs * Math.Min(1.0, width / Math.Max(total, 1.0))));
+        }
+
+        /// _stats_for: the stat panel's numbers and texts for gun `id`, made when the choice changes.
+        void StatsFor(string id)
+        {
+            if (id == statsId)
+                return;
+            statsId = id;
+            stats = HudKit.StatBars(id);
+            for (int i = 0; i < HudKit.STATS.Length; i++)
+                statVals[i] = HudKit.STATS[i] == "MAGAZINE" ? "" : GV.Str(GMath.Roundi(stats[i]));
+            string mag = HudKit.MagazineText(id);
+            int arrow = mag.IndexOf(" -> ", StringComparison.Ordinal);
+            magParts = arrow < 0
+                ? new[] { new TextPart(mag, Color.white) }
+                : new[] { new TextPart(mag.Substring(0, arrow), Grey), new TextPart("  ->  ", Grey), new TextPart(mag.Substring(arrow + 4), HudDraw.YELLOW) };
+            chipNames.Clear();
+            chipEffects.Clear();
+            foreach (object att in HudKit.Attach(id))
+            {
+                string s = GV.Str(att);
+                chipNames.Add(s);
+                chipEffects.Add(HudKit.AttachEffect(s, id));
+            }
+        }
+
+        /// The stat panel's numbers as drawn (STATS' order; "" for MAGAZINE) and the chips, for gun `id`.
+        public IReadOnlyList<string> StatTexts(string id)
+        {
+            StatsFor(id);
+            return statVals;
+        }
+
+        public IReadOnlyList<string> Chips(string id)
+        {
+            StatsFor(id);
+            return chipEffects;
+        }
+
+        // ------------------------------------------------------------------ the scoreboard's drawing
+
+        /// The board's header texts: made again only when the mode, the map, the round or the goal changes.
+        void BoardTexts()
+        {
+            string mode = arena?.ModeName ?? "";
+            string map = arena?.MapName ?? "CARGO CAGE";
+            int round = arena?.RoundIndex ?? 1;
+            int goal = arena?.RoundsToWin ?? 1;
+            if (mode == titleMode && map == titleMap && round == titleRound && goal == titleGoal)
+                return;
+            titleMode = mode;
+            titleMap = map;
+            titleRound = round;
+            titleGoal = goal;
+            var grey = new Color(0.72f, 0.76f, 0.82f);
+            titleFull = new[] { new TextPart("SCOREBOARD   ", Color.white), new TextPart(mode + "  ·  " + map, grey) };
+            titleShort = new[] { new TextPart("SCOREBOARD   ", Color.white), new TextPart(map, grey) };
+            rightParts = new[]
+            {
+                new TextPart("ROUND " + GV.Str((long)round) + "   ·   OBJECTIVE ", new Color(1f, 1f, 1f, 0.85f)),
+                new TextPart(GV.Str((long)goal), HudDraw.YELLOW),
+            };
+        }
+
+        void DrawBoard(ICanvas2D ci)
+        {
+            double u = U();
+            double a = GMath.Clampf(anim / 0.15, 0.0, 1.0);
+            Rect r = BoardRect();
+            ci.DrawRect(r, A(HudDraw.PANEL_BG, HudDraw.PANEL_BG.a * a));
+            HudDraw.Vband(ci, new Rect(r.position, new Vector2(r.width, (float)(0.09 * u))), W(0.08 * a), W(0.02 * a));
+            HudDraw.CornerBrackets(ci, Grow(r, -4f), 0.035 * u, W(0.4 * a), 2.0);
+            BoardTexts();
+            // The header: the title on the left, the round and the objective on the right; on a narrow board the mode
+            // name goes first, then the title shrinks, so the two never run into each other.
+            double hy = r.y + 0.045 * u;
+            ci.DrawRect(new Rect((float)(r.x + 0.03 * u), (float)(hy - 0.016 * u), (float)(0.007 * u), (float)(0.032 * u)), A(HudDraw.YELLOW, a));
+            int rfs = (int)(0.026 * u);
+            double rightW = HudDraw.PartsWidth(ci, rightParts, rfs, "semi");
+            double rightX = r.xMax - 0.1 * u;
+            double titleX = r.x + 0.05 * u;
+            double room = rightX - rightW - 0.03 * u - titleX;
+            int tfs = (int)(0.032 * u);
+            TextPart[] title = titleFull;
+            if (HudDraw.PartsWidth(ci, title, tfs, "bold") > room)
+                title = titleShort;
+            double tw = HudDraw.PartsWidth(ci, title, tfs, "bold");
+            if (tw > room)
+                tfs = Math.Max(10, (int)(tfs * room / tw));
+            HudDraw.TextParts(ci, title, new Vector2((float)titleX, (float)hy), tfs, 0, 0, "bold", a);
+            HudDraw.TextParts(ci, rightParts, new Vector2((float)rightX, (float)hy), rfs, 2, 0, "semi", a);
+            Rect xr = BoardCloseRect();
+            HudDraw.CloseButton(ci, xr.center, xr.width * 0.5, a);
+            if (TeamBoard())
+            {
+                DrawTeamRows(ci, r, u, a);
+                return;
+            }
+            // The columns (the header's and the values' fonts fit the column width).
+            double nameW = r.width * 0.33;
+            double colW = (r.width - nameW - 0.06 * u) / Cols.Length;
+            int hfs = (int)(0.022 * u);
+            double widest = 0.0;
+            for (int c = 0; c < Cols.Length; c++)
+                widest = Math.Max(widest, HudDraw.TextWidth(ci, Cols[c], hfs, "semi"));
+            if (widest > colW * 0.92)
+                hfs = Math.Max(8, (int)(hfs * colW * 0.92 / widest));
+            int vfs = Math.Min((int)(0.032 * u), (int)(colW * 0.92 / Math.Max(HudDraw.TextWidth(ci, "100%", 100, "number") / 100.0, 0.01)));
+            double x0 = r.x + 0.03 * u;
+            float hy2 = (float)(r.y + 0.125 * u);
+            HudDraw.Text(ci, "PLAYER", new Vector2((float)(x0 + 0.03 * u), hy2), hfs, A(HeadGrey, a), 0, 0, "semi");
+            for (int c = 0; c < Cols.Length; c++)
+                HudDraw.Text(ci, Cols[c], new Vector2((float)(x0 + nameW + colW * (c + 0.5)), hy2), hfs, A(HeadGrey, a), 1, 0, "semi");
+            double rowH = 0.085 * u;
+            double y = r.y + 0.155 * u;
+            IReadOnlyList<BoardRow> list = rows.Count > 0 ? (IReadOnlyList<BoardRow>)rows : StandIn;
+            for (int i = 0; i < list.Count; i++)
+            {
+                BoardRow row = list[i];
+                Color team = row.Me ? HudDraw.BLUE : HudDraw.ORANGE;
+                var rr = new Rect((float)x0, (float)y, (float)(r.width - 0.06 * u), (float)(rowH - 0.012 * u));
+                HudDraw.Band(ci, rr, A(team, 0.3 * a), A(team, 0.06 * a));
+                ci.DrawRect(new Rect(rr.position, new Vector2((float)(0.008 * u), rr.height)), A(team, a));
+                float cy = rr.center.y;
+                int nfs = (int)(0.032 * u);
+                double nw0 = HudDraw.TextWidth(ci, row.Name, nfs, "bold");
+                if (nw0 > nameW - 0.07 * u)
+                    nfs = Math.Max(10, (int)(nfs * (nameW - 0.07 * u) / nw0));
+                double nw = HudDraw.Text(ci, row.Name, new Vector2((float)(x0 + 0.03 * u), cy), nfs, W(a), 0, 0, "bold");
+                if (!row.Alive)
+                {
+                    double tagX = x0 + 0.045 * u + nw;
+                    if (tagX + HudDraw.TextWidth(ci, "ELIMINATED", (int)(0.02 * u), "bold") < x0 + nameW - 0.01 * u)
+                        HudDraw.Text(ci, "ELIMINATED", new Vector2((float)tagX, cy), (int)(0.02 * u), A(OutRed, a), 0, 0, "bold");
+                    else
+                        HudDraw.Icon(ci, HudDraw.Tex("v_skull"), new Vector2((float)(tagX + 0.012 * u), cy), new Vector2((float)(0.026 * u), (float)(0.026 * u)),
+                            A(OutRed, a));
+                }
+                for (int c = 0; c < row.Vals.Length; c++)
+                {
+                    Color vc = c == 0 ? A(UiColor.Lightened(team, 0.35f), a) : W(a);
+                    HudDraw.Text(ci, row.Vals[c], new Vector2((float)(x0 + nameW + colW * (c + 0.5)), (float)(cy - (c == 5 ? 0.008 * u : 0.0))), vfs, vc,
+                        1, 0, "number");
+                }
+                // The HP mini bar under the number.
+                double hpf = GMath.Clampf(row.Hp / row.HpMax, 0.0, 1.0);
+                double bw = colW * 0.6;
+                double bx = x0 + nameW + colW * 5.5 - bw * 0.5;
+                ci.DrawRect(new Rect((float)bx, (float)(cy + 0.016 * u), (float)bw, (float)(0.006 * u)), new Color(0f, 0f, 0f, (float)(0.5 * a)));
+                ci.DrawRect(new Rect((float)bx, (float)(cy + 0.016 * u), (float)(bw * hpf), (float)(0.006 * u)), A(HudDraw.HP_WHITE, a));
+                y += rowH;
+            }
+            HudDraw.Text(ci, "TAP THE SCORE BAR TO OPEN / CLOSE", new Vector2(r.center.x, (float)(r.yMax - 0.03 * u)), (int)(0.019 * u), W(0.45 * a),
+                1, 0, "semi");
+        }
+
+        static string Won(int n) => n >= 0 && n < RoundsWon.Length ? RoundsWon[n] ??= "ROUNDS " + GV.Str((long)n) : "ROUNDS " + GV.Str((long)n);
+
+        /// _draw_team_rows: the team rows (scoreboard_rows with "ally", "status", "knocks", "revives"): the player's team
+        /// first under a blue band, then the other under an orange one.
+        void DrawTeamRows(ICanvas2D ci, Rect r, double u, double a)
+        {
+            double nameW = r.width * 0.3;
+            double x0 = r.x + 0.03 * u;
+            double colW = (r.width - nameW - 0.06 * u) / TeamCols.Length;
+            int hfs = (int)(0.02 * u);
+            double widest = 0.0;
+            for (int c = 0; c < TeamCols.Length; c++)
+                widest = Math.Max(widest, HudDraw.TextWidth(ci, TeamCols[c], hfs, "semi"));
+            if (widest > colW * 0.92)
+                hfs = Math.Max(8, (int)(hfs * colW * 0.92 / widest));
+            float hy2 = (float)(r.y + 0.115 * u);
+            HudDraw.Text(ci, "PLAYER", new Vector2((float)(x0 + 0.03 * u), hy2), hfs, A(HeadGrey, a), 0, 0, "semi");
+            for (int c = 0; c < TeamCols.Length; c++)
+                HudDraw.Text(ci, TeamCols[c], new Vector2((float)(x0 + nameW + colW * (c + 0.5)), hy2), hfs, A(HeadGrey, a), 1, 0, "semi");
+            double rh = BoardRowH() * u;
+            double y = r.y + 0.145 * u;
+            int vfs = Math.Min((int)(0.028 * u), (int)(colW * 0.9 / Math.Max(HudDraw.TextWidth(ci, "100", 100, "number") / 100.0, 0.01)));
+            for (int side = 0; side < 2; side++)
+            {
+                bool mine = side == 0;
+                Color col = mine ? HudDraw.BLUE : HudDraw.ORANGE;
+                var band = new Rect((float)x0, (float)y, (float)(r.width - 0.06 * u), (float)(0.04 * u));
+                HudDraw.Band(ci, band, A(col, 0.75 * a), A(col, 0.1 * a));
+                HudDraw.Text(ci, mine ? "BLUE TEAM" : "ORANGE TEAM", new Vector2((float)(x0 + 0.02 * u), band.center.y), (int)(0.024 * u), W(a), 0, 0,
+                    "bold");
+                int won = arena == null ? 0 : mine ? arena.ScorePlayer : arena.ScoreBot;
+                HudDraw.Text(ci, Won(won), new Vector2((float)(band.xMax - 0.02 * u), band.center.y), (int)(0.022 * u), W(0.9 * a), 2, 0, "bold");
+                y += 0.045 * u;
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    BoardRow row = rows[i];
+                    if (row.Ally != mine)
+                        continue;
+                    var rr = new Rect((float)x0, (float)y, (float)(r.width - 0.06 * u), (float)(rh - 0.008 * u));
+                    bool gone = row.Status == "out" || row.Status == "left";
+                    HudDraw.Band(ci, rr, A(col, (gone ? 0.12 : 0.26) * a), A(col, 0.04 * a));
+                    ci.DrawRect(new Rect(rr.position, new Vector2((float)(0.006 * u), rr.height)), A(col, a));
+                    float cy = rr.center.y;
+                    int nfs = (int)(0.028 * u);
+                    double nw = HudDraw.TextWidth(ci, row.NameUpper, nfs, "bold");
+                    if (nw > nameW - 0.05 * u)
+                        nfs = Math.Max(9, (int)(nfs * (nameW - 0.05 * u) / nw));
+                    Color nameCol = row.Me ? HudDraw.YELLOW : Color.white;
+                    HudDraw.Text(ci, row.NameUpper, new Vector2((float)(x0 + 0.025 * u), cy), nfs, A(nameCol, (gone ? 0.55 : 1.0) * a), 0, 0, "bold");
+                    Color stCol = row.Status == "up" ? HudDraw.HEAL_GREEN
+                        : row.Status == "knocked" ? HUD.KNOCK_RED
+                        : row.Status == "left" ? HUD.OUT_GREY
+                        : OutRed;
+                    for (int c = 0; c < row.TeamVals.Length; c++)
+                    {
+                        Color vc = c == 0 ? A(stCol, a) : W((gone ? 0.6 : 1.0) * a);
+                        HudDraw.Text(ci, row.TeamVals[c], new Vector2((float)(x0 + nameW + colW * (c + 0.5)), cy), c == 0 ? (int)(0.02 * u) : vfs, vc, 1,
+                            0, c == 0 ? "bold" : "number");
+                    }
+                    y += rh;
+                }
+                y += 0.005 * u;
+            }
+            HudDraw.Text(ci, "TAP THE SCORE BAR TO OPEN / CLOSE", new Vector2(r.center.x, (float)(r.yMax - 0.025 * u)), (int)(0.019 * u), W(0.45 * a),
+                1, 0, "semi");
+        }
+    }
+}

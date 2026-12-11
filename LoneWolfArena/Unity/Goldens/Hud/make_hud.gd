@@ -605,11 +605,12 @@ func _draw_helpers() -> void:
 		times.append([s, HD.time_text(s)])
 	_check(HD.time_text(0.0) == "00:00" and HD.time_text(61.0) == "01:01" and HD.time_text(1.0011) == "00:02", "time_text")
 	var icon_names := []
-	for d: Dictionary in [{}, {"icon": "weapon_smg"}, {"icon": ""}, {"icon": "weapon_sg_lever"}, {"name": "AR", "icon": "weapon_sniper"}]:
+	for d: Dictionary in [{}, {"icon": "weapon_smg"}, {"icon": ""}, {"icon": "weapon_lever"}, {"name": "AR", "icon": "weapon_sniper"}]:
 		icon_names.append([d, HD.weapon_icon_name(d)])
 	var weapon_tex := []
-	for n: String in ["weapon_ar", "weapon_smg", "weapon_sg", "weapon_sg_lever", "weapon_sniper", "weapon_pistol",
-			"weapon_sidearm", "weapon_none", ""]:
+	# (every gun's own icon, Weapons.icons(): main has no weapon_sg_lever and no pump gun fallback for it any more)
+	for n: String in ["weapon_ar", "weapon_smg", "weapon_lever", "weapon_sg", "weapon_pistol", "weapon_sniper", "weapon_ak",
+			"weapon_groza", "weapon_bizon", "weapon_m1917", "weapon_sks", "weapon_kar98k", "weapon_sidearm", "weapon_none", ""]:
 		weapon_tex.append([n, HD.weapon_tex({"icon": n})])
 	# tex(): in this order (a name that failed once is remembered as failed; its fallback is asked each time).
 	var tex := []

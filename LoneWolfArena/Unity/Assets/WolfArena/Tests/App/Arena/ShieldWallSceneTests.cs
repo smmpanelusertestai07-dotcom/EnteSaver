@@ -28,9 +28,14 @@ namespace WolfArena.App.Tests
 
         ArenaEntry entry;
 
+        // No HUD (ArenaEntry.NewHud null): these tests drive the player themselves (the touch driver, or with it off).
+        [TearDown]
+        public void TheHudBack() => ArenaEntry.NewHud = ArenaEntry.MatchHud;
+
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
         {
+            ArenaEntry.NewHud = null;
             yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
             float until = Time.realtimeSinceStartup + 10f;
             while (true)

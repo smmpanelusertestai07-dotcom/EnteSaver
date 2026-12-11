@@ -158,12 +158,9 @@ namespace WolfArena.UI
         /// Icon name of a weapon definition.
         public static string WeaponIconName(GDict def) => GV.Str(def.Get("icon", "weapon_ar"));
 
-        /// Weapon silhouette for a weapon definition (missing icons fall back to the pump gun / the AR).
-        public static Texture2D WeaponTex(GDict def)
-        {
-            string iconName = WeaponIconName(def);
-            return Tex(iconName, string.Equals(iconName, "weapon_sg_lever", StringComparison.Ordinal) ? "weapon_sg" : "weapon_ar");
-        }
+        /// Weapon silhouette for a weapon definition (every gun has its own; a missing one shows the AR). (main's
+        /// hud_draw.gd: the pin's pump gun fallback for weapon_sg_lever is gone.)
+        public static Texture2D WeaponTex(GDict def) => Tex(WeaponIconName(def), "weapon_ar");
 
         // ------------------------------------------------------------------------------------------- text
 
@@ -203,6 +200,20 @@ namespace WolfArena.UI
             }
             ci.DrawString(f, b, t, HAlign.Left, -1f, size, col);
             return w;
+        }
+
+        /// text() grown `pop` times about `pos` (a pop-in or a pulse): the glyphs stay at `size` and the drawing scales
+        /// (main's hud_draw.gd text_popped: a size that followed the pop would make a new set of glyphs at almost every
+        /// frame). Ends with the canvas transform back at identity. Returns the width as drawn (x pop).
+        public static double TextPopped(ICanvas2D ci, string t, Vector2 pos, int size, double pop, Color col, int align = 1,
+            int outline = 0, string kind = "bold", Color? outlineCol = null)
+        {
+            if (GMath.IsEqualApprox(pop, 1.0))
+                return Text(ci, t, pos, size, col, align, outline, kind, outlineCol);
+            ci.DrawSetTransform(pos, 0f, new Vector2((float)pop, (float)pop));
+            double w = Text(ci, t, Vector2.zero, size, col, align, outline, kind, outlineCol);
+            ci.DrawSetTransform(Vector2.zero);
+            return w * pop;
         }
 
         /// The width of `t` (the canvas measures it, as it will draw it).
