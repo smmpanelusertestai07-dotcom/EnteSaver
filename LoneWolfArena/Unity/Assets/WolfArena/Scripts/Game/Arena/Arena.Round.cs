@@ -52,6 +52,9 @@ namespace WolfArena.Game
         /// <summary>The results and the pause menu the UI draws over the match (null: none).</summary>
         public IMatchScreens Screens { get; set; }
 
+        /// <summary>The online match's rematch calls (null offline: the match's session counts as gone). Set by the online arena.</summary>
+        public IMatchRematch Rematch { get; set; }
+
         /// <summary>result: the decided match as the results screen and Game.record_match read it ({} until it is decided).</summary>
         public GDict Result { get; private set; } = new GDict();
 
@@ -499,7 +502,7 @@ namespace WolfArena.Game
         /// <summary>NOTIFICATION_WM_GO_BACK_REQUEST: Android back opens the pause menu (an open one takes it itself).</summary>
         public void GoBack()
         {
-            if (Screens != null && Screens.PauseOpen)
+            if (Screens != null && (Screens.PauseOpen || resultsOpen))
                 Screens.Back();
             else if (Phase != ArenaPhase.End)
                 OpenPause();

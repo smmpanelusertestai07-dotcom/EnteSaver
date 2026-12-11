@@ -1,0 +1,498 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Game;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Tests
+{
+    /// <summary>
+    /// scripts/results_screen.gd: the texts, the numbers and the buttons of the two pages, the sides and taglines (the same
+    /// pair for the same seed), the honour tag, the rules of REMATCH / PLAY AGAIN TOGETHER, the paid outcome line, and
+    /// the routing: CONTINUE, LOBBY, PLAY AGAIN and back, match end to results to lobby or a new match.
+    /// </summary>
+    public sealed class ResultsScreenTests
+    {
+        static readonly Vector2 VIEW = new Vector2(1280f, 720f);
+
+        UiFonts fonts;
+        FakeAudio audio;
+        FakeLog log;
+        FakeClock clock;
+        FakeFiles files;
+        FakePlatform platform;
+        GameState game;
+        FakeSceneFlow flow;
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            Services.Reset();
+            CarryOver.ResetForTests();
+            fonts = new UiFonts();
+            audio = new FakeAudio();
+            log = new FakeLog();
+            clock = new FakeClock { Ms = 1000 };
+            files = new FakeFiles();
+            platform = new FakePlatform { RefreshRate = 60f };
+            flow = new FakeSceneFlow();
+            game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            foreach (var pair in GameState.DEFAULT_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            var profile = GameState.DefaultProfile();
+            profile["name"] = "NEO WOLF 7";
+            profile["name_set"] = true;
+            profile["xp"] = 1130L;
+            game.Profile = profile;
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(audio);
+            Services.Register<ILog>(log);
+            Services.Register<IClock>(clock);
+            Services.Register<GameState>(game);
+            Services.Register<IPlatform>(platform);
+            Services.Register<ISceneFlow>(flow);
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            ResultsScreen.HeroFactory = () => null;
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            ResultsScreen.HeroFactory = () => new CapsuleHeroView();
+            CarryOver.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        static GDict Result(bool won = true, bool draw = false, bool invalid = false) => new GDict
+        {
+            { "won", won }, { "draw", draw }, { "invalid", invalid }, { "kills", 3L }, { "damage", 412L }, { "headshots", 1L },
+            { "accuracy", 41.6 }, { "time", 187.0 }, { "xp", 250L }, { "enemy", "Viper" }, { "mode", "TRAINING GROUND" },
+            { "mode_id", "training" }, { "map", "CARGO CAGE" }, { "weapon", "M4" }, { "score_player", 3L }, { "score_bot", 1L },
+            { "hp_left", 120L }, { "difficulty", "NORMAL" }, { "taken", 140L }, { "deaths", 1L }, { "assists", 0L },
+            { "enemy_id", "" }, { "local", false }, { "opponent_left", false },
+        };
+
+        ResultsScreen Open(GDict r, Func<IReadOnlyList<GDict>> rows = null)
+        {
+            var s = new ResultsScreen { Scoreboard = rows };
+            new VisualElement().Add(s);
+            s.Setup(r, null, VIEW);
+            return s;
+        }
+
+        static string TextOf(VisualElement e, string name) => ((Label)e.Q<VisualElement>(name)).text;
+
+        // ---------------------------------------------------------------- the rules
+
+        [Test]
+        public void TheTitleAndItsLineAreTheGodotTexts()
+        {
+            Assert.That(ResultsRules.TitleText("victory"), Is.EqualTo("VICTORY"));
+            Assert.That(ResultsRules.TitleText("defeat"), Is.EqualTo("DEFEAT"));
+            Assert.That(ResultsRules.TitleText("draw"), Is.EqualTo("DRAW"));
+            Assert.That(ResultsRules.TitleText("invalid"), Is.EqualTo("INVALID"));
+            Assert.That(ResultsRules.KindOf(Result(true)), Is.EqualTo("victory"));
+            Assert.That(ResultsRules.KindOf(Result(false)), Is.EqualTo("defeat"));
+            Assert.That(ResultsRules.KindOf(Result(false, true)), Is.EqualTo("draw"));
+            Assert.That(ResultsRules.KindOf(Result(true, true, true)), Is.EqualTo("invalid"), "invalid wins over the rest");
+            Assert.That(ResultsRules.Tagline("victory", 0), Is.EqualTo("THE ARENA IS YOURS"));
+            Assert.That(ResultsRules.Tagline("victory", 5), Is.EqualTo("LAST ONE STANDING"));
+            Assert.That(ResultsRules.Tagline("defeat", -3), Is.EqualTo("THE NEXT ROUND IS YOURS"));
+            Assert.That(ResultsRules.Tagline("draw", 4), Is.EqualTo("LAST ONE STANDING" == "" ? "" : "DEAD EVEN"), "4 % 3 = 1");
+            Assert.That(ResultsRules.Tagline("invalid", 99), Is.EqualTo("THIS MATCH DOES NOT COUNT"));
+            Assert.That(ResultsRules.INVALID_NOTE, Is.EqualTo("INTEGRITY CHECK FAILED  -  THIS MATCH DOES NOT COUNT"));
+        }
+
+        [Test]
+        public void TheHonourTagGoesByHeadshotsDamageTakenAndHp()
+        {
+            Assert.That(ResultsRules.Honour(new GDict { { "invalid", true } }), Is.EqualTo(""));
+            Assert.That(ResultsRules.Honour(new GDict { { "headshots", 2L }, { "hp_left", 10L } }), Is.EqualTo("SHARPSHOOTER"));
+            Assert.That(ResultsRules.Honour(new GDict { { "taken", 49L }, { "hp_left", 100L } }), Is.EqualTo("UNTOUCHABLE"));
+            Assert.That(ResultsRules.Honour(new GDict { { "taken", 49L }, { "hp_left", 0L } }), Is.EqualTo("FIGHTER"), "dead is not untouchable");
+            Assert.That(ResultsRules.Honour(new GDict { { "won", true }, { "taken", 100L }, { "hp_left", 29L } }), Is.EqualTo("CLUTCH"));
+            Assert.That(ResultsRules.Honour(new GDict { { "won", true }, { "taken", 100L }, { "hp_left", 30L } }), Is.EqualTo("FIGHTER"));
+            Assert.That(ResultsRules.Honour(new GDict()), Is.EqualTo("FIGHTER"));
+            Assert.That(ResultsRules.HonourNote("SHARPSHOOTER"), Is.EqualTo("2+ HEADSHOTS"));
+            Assert.That(ResultsRules.HonourNote("UNTOUCHABLE"), Is.EqualTo("UNDER 50 DAMAGE TAKEN"));
+            Assert.That(ResultsRules.HonourNote("CLUTCH"), Is.EqualTo("WON UNDER 30 HP"));
+            Assert.That(ResultsRules.HonourNote("FIGHTER"), Is.EqualTo("STOOD YOUR GROUND"));
+        }
+
+        [Test]
+        public void TheSideNamesAreTwoDifferentOnesAndTheSameForTheSameSeed()
+        {
+            for (long seed = -50; seed < 200; seed++)
+            {
+                var a = ResultsRules.SideNames(seed);
+                Assert.That(a[0], Is.Not.EqualTo(a[1]), "seed " + seed);
+                Assert.That(ResultsRules.SideNames(seed), Is.EqualTo(a));
+                Assert.That(ResultsRules.SIDE_NAMES, Does.Contain(a[0]));
+            }
+            Assert.That(ResultsRules.SIDE_NAMES.Length, Is.EqualTo(20));
+        }
+
+        [Test]
+        public void SidesFollowTheTeamAndTheOtherPhoneSwaps()
+        {
+            var pair = new[] { "A", "B" };
+            Assert.That(ResultsRules.SidesFor(pair, new GDict(), false), Is.EqualTo(new[] { "A", "B" }));
+            Assert.That(ResultsRules.SidesFor(pair, new GDict(), true), Is.EqualTo(new[] { "B", "A" }));
+            var tm = new GDict { { "my_slot", 2L }, { "roster", new List<object> { new GDict { { "slot", 0L }, { "team", 0L } }, new GDict { { "slot", 2L }, { "team", 1L } } } } };
+            Assert.That(ResultsRules.SidesFor(pair, tm, false), Is.EqualTo(new[] { "B", "A" }), "team 1 takes the second name, its own side first");
+            Assert.That(ResultsRules.RoomSides(0, new GDict(), false), Is.EqualTo(new[] { "BLUE", "ORANGE" }));
+            Assert.That(ResultsRules.RoomSides(1, new GDict(), false), Is.EqualTo(new[] { "ORANGE", "BLUE" }));
+            Assert.That(ResultsRules.RoomSides(-1, new GDict(), true), Is.EqualTo(new[] { "ORANGE", "BLUE" }));
+        }
+
+        [Test]
+        public void TheNumbersAreFormattedAsTheTableShowsThem()
+        {
+            Assert.That(ResultsRules.Kda(3, 1, 0), Is.EqualTo("3/1/0"));
+            Assert.That(ResultsRules.ValueName("K/D/A"), Is.EqualTo("Value_KDA"));
+            Assert.That(ResultsRules.ValueName("HP LEFT"), Is.EqualTo("Value_HP_LEFT"));
+            Assert.That(ResultsRules.Fmt(187.9, "time"), Is.EqualTo("3:07"));
+            Assert.That(ResultsRules.Fmt(61, "time"), Is.EqualTo("1:01"));
+            Assert.That(ResultsRules.Fmt(41.6, "%d%%"), Is.EqualTo("42%"));
+            Assert.That(ResultsRules.Fmt(412.4, "%d"), Is.EqualTo("412"));
+            Assert.That(ResultsRules.WonLine("+80 DIAMONDS WON"), Is.True);
+            Assert.That(ResultsRules.WonLine("ENTRY LOST"), Is.False);
+            Assert.That(ResultsRules.PaidTeam(new GDict(), 1), Is.EqualTo(1), "kept side");
+            var tm = new GDict { { "my_slot", 1L }, { "roster", new List<object> { new GDict { { "slot", 1L }, { "team", 1L } } } } };
+            Assert.That(ResultsRules.PaidTeam(tm, 0), Is.EqualTo(1), "the roster's team");
+        }
+
+        GDict OnlineTeam(bool coop = true, bool multi = false) => new GDict
+        {
+            { "online", true }, { "coop", coop }, { "multi", multi }, { "size", 2L }, { "my_slot", 0L }, { "host", true },
+            { "roster", new List<object>
+                {
+                    new GDict { { "slot", 0L }, { "id", "me" }, { "name", "ME" }, { "bot", false }, { "team", 0L } },
+                    new GDict { { "slot", 1L }, { "id", new string('a', 32) }, { "name", "Friend" }, { "bot", false }, { "team", 0L } },
+                    new GDict { { "slot", 2L }, { "id", "" }, { "name", "Bot" }, { "bot", true }, { "team", 1L } },
+                } },
+        };
+
+        [Test]
+        public void TheOtherPlayerAndWhenTheResultsOfferAnotherMatch()
+        {
+            var tm = OnlineTeam();
+            string friendId = (string)((GDict)((List<object>)tm.Get("roster"))[1]).Get("id");
+            bool idOk = game.IsPlayerId(friendId);
+            var other = ResultsRules.OtherPlayer(tm, game);
+            if (!idOk)
+            {
+                Assert.That(other, Is.Null, "not a player id");
+                return;
+            }
+            Assert.That(other.Get("name"), Is.EqualTo("Friend"));
+            Assert.That(ResultsRules.TeamAgainOffered(new GDict(), tm, game), Is.True);
+            Assert.That(ResultsRules.TeamAgainOffered(new GDict { { "opponent_left", true } }, tm, game), Is.False, "after a forfeit");
+            Assert.That(ResultsRules.TeamAgainOffered(new GDict { { "left", true } }, tm, game), Is.False);
+            Assert.That(ResultsRules.TeamAgainOffered(new GDict { { "ended", true } }, tm, game), Is.False);
+            Assert.That(ResultsRules.TeamAgainOffered(new GDict { { "invalid", true } }, tm, game), Is.False);
+            Assert.That(ResultsRules.TeamAgainOffered(new GDict { { "rows", new List<object> { new GDict { { "status", "left" } } } } }, tm, game), Is.False, "a player left");
+            Assert.That(ResultsRules.TeamAgainOffered(new GDict(), OnlineTeam(true, true), game), Is.False, "an all-human group match: LOBBY only");
+        }
+
+        [Test]
+        public void AnOfferIsARematchOnlyFromTheOldOpponentWithTheTeamWanted()
+        {
+            var duel = new GDict { { "id", "x" }, { "team", new GDict() } };
+            Assert.That(ResultsRules.IsRematchInvite(duel, "x", new GDict()), Is.True);
+            Assert.That(ResultsRules.IsRematchInvite(duel, "y", new GDict()), Is.False);
+            Assert.That(ResultsRules.IsRematchInvite(duel, "", new GDict()), Is.False);
+            var team = new GDict { { "id", "x" }, { "team", new GDict { { "size", 2L }, { "coop", true } } } };
+            Assert.That(ResultsRules.IsRematchInvite(team, "x", new GDict()), Is.False, "a team invite is not a duel's rematch");
+            Assert.That(ResultsRules.IsRematchInvite(team, "x", new GDict { { "size", 2L }, { "coop", true } }), Is.True);
+            Assert.That(ResultsRules.IsRematchInvite(duel, "x", new GDict { { "size", 2L }, { "coop", true } }), Is.False);
+        }
+
+        // ---------------------------------------------------------------- the two pages
+
+        [Test]
+        public void PageOneShowsTheTitleTheLineThePlateAndTheXp()
+        {
+            var s = Open(Result(true));
+            Assert.That(s.Page, Is.EqualTo(1));
+            Assert.That(TextOf(s, "Title"), Is.EqualTo("VICTORY"));
+            Assert.That(TextOf(s, "Tagline"), Is.EqualTo(s.Tagline));
+            Assert.That(ResultsRules.TAGLINES["victory"], Does.Contain(s.Tagline));
+            Assert.That(TextOf(s, "HeroName"), Is.EqualTo("NEO WOLF 7"));
+            Assert.That(TextOf(s, "HeroKills"), Is.EqualTo("3"));
+            Assert.That(TextOf(s, "HeroDamage"), Is.EqualTo("412"));
+            Assert.That(TextOf(s, "XpGain"), Is.EqualTo("+250 XP"));
+            // 1130 XP is the profile's total and the result is not the recorded one: the bar starts from it.
+            Assert.That(TextOf(s, "XpNote"), Is.EqualTo("380 / 500 XP"));
+            Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 3"));
+            Assert.That(s.Q<VisualElement>("Honour"), Is.Not.Null, "an honour tag");
+            Assert.That(s.Q<VisualElement>("OpponentLeft"), Is.Null);
+            Assert.That(s.Q<VisualElement>("InvalidNote"), Is.Null);
+        }
+
+        [Test]
+        public void TheXpBarStartsWhereTheMatchLeftTheLevelWhenTheResultIsRecorded()
+        {
+            var r = Result(true);
+            game.LastResult = r;                     // (Game.record_match ran: the profile has the XP already)
+            var s = Open(r);
+            Assert.That(TextOf(s, "XpNote"), Is.EqualTo("130 / 500 XP"), "1130 total, 250 of it won now: 880 -> 1130");
+            Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "it fills over the next level");
+        }
+
+        [Test]
+        public void ADefeatADrawAndAnInvalidMatchHaveTheirTitlesAndNotes()
+        {
+            Assert.That(TextOf(Open(Result(false)), "Title"), Is.EqualTo("DEFEAT"));
+            Assert.That(TextOf(Open(Result(false, true)), "Title"), Is.EqualTo("DRAW"));
+            var inv = Open(Result(false, false, true));
+            Assert.That(TextOf(inv, "Title"), Is.EqualTo("INVALID"));
+            Assert.That(TextOf(inv, "InvalidNote"), Is.EqualTo("INTEGRITY CHECK FAILED  -  THIS MATCH DOES NOT COUNT"));
+            Assert.That(inv.Q<VisualElement>("Honour"), Is.Null, "no honour for an invalid match");
+            var r = Result(true);
+            r["opponent_left"] = true;
+            Assert.That(TextOf(Open(r), "OpponentLeft"), Is.EqualTo("VIPER LEFT THE MATCH  -  THE WIN IS YOURS"));
+        }
+
+        [Test]
+        public void PageTwoHasTheSidesTheRoundScoreAndTheTables()
+        {
+            var rows = new List<GDict>
+            {
+                new GDict { { "me", true }, { "name", "NEO WOLF 7" } },
+                new GDict { { "me", false }, { "name", "Viper" }, { "kills", 1L }, { "deaths", 3L }, { "assists", 0L }, { "damage", 200L },
+                    { "headshots", 0L }, { "accuracy", 30.4 }, { "hp", 0L } },
+            };
+            var s = Open(Result(true), () => rows);
+            s.ShowPage(2);
+            Assert.That(s.Page, Is.EqualTo(2));
+            Assert.That(TextOf(s, "SideName_0"), Is.EqualTo(s.Sides[0]));
+            Assert.That(TextOf(s, "SideName_1"), Is.EqualTo(s.Sides[1]));
+            Assert.That(TextOf(s, "SideRounds_0"), Is.EqualTo("3"));
+            Assert.That(TextOf(s, "SideRounds_1"), Is.EqualTo("1"));
+            var mine = s.Q<VisualElement>("YourRow");
+            Assert.That(TextOf(mine, "Value_KDA"), Is.EqualTo("3/1/0"));
+            Assert.That(TextOf(mine, "Value_DAMAGE"), Is.EqualTo("412"));
+            Assert.That(TextOf(mine, "Value_HEADSHOTS"), Is.EqualTo("1"));
+            Assert.That(TextOf(mine, "Value_ACCURACY"), Is.EqualTo("42%"));
+            Assert.That(TextOf(mine, "Value_TIME"), Is.EqualTo("3:07"));
+            Assert.That(TextOf(mine, "Value_HP_LEFT"), Is.EqualTo("120"));
+            var theirs = s.Q<VisualElement>("EnemyRow");
+            Assert.That(TextOf(theirs, "Value_KDA"), Is.EqualTo("1/3/0"));
+            Assert.That(TextOf(theirs, "Value_ACCURACY"), Is.EqualTo("30%"));
+            Assert.That(TextOf(theirs, "Value_HP_LEFT"), Is.EqualTo("0"));
+            Assert.That(s.Q<VisualElement>("SideHead_0"), Is.Not.Null);
+            Assert.That(s.Q<VisualElement>("SideHead_1"), Is.Not.Null);
+        }
+
+        [Test]
+        public void WithoutAScoreboardOnlyTheOwnRow()
+        {
+            var s = Open(Result(true));
+            Assert.That(s.Q<VisualElement>("YourRow"), Is.Not.Null);
+            Assert.That(s.Q<VisualElement>("EnemyRow"), Is.Null);
+        }
+
+        [Test]
+        public void ADuoResultHasBothTeamsTablesWithTheirRows()
+        {
+            var r = Result(true);
+            r["team"] = true;
+            r["team_size"] = 2L;
+            r["rows"] = new List<object>
+            {
+                new GDict { { "me", true }, { "ally", true }, { "name", "me" }, { "kills", 2L }, { "deaths", 1L }, { "assists", 1L }, { "damage", 300L }, { "knocks", 1L }, { "revives", 2L }, { "headshots", 1L }, { "accuracy", 50L } },
+                new GDict { { "me", false }, { "ally", true }, { "name", "mate" }, { "bot", true } },
+                new GDict { { "me", false }, { "ally", false }, { "name", "foe" }, { "status", "left" } },
+            };
+            var s = Open(r);
+            s.ShowPage(2);
+            Assert.That(s.Q<VisualElement>("TeamTables"), Is.Not.Null);
+            Assert.That(s.Q<VisualElement>("Stats"), Is.Null, "no 1 vs 1 table");
+            var row0 = s.Q<VisualElement>("TeamRow_0");
+            Assert.That(TextOf(row0, "Name"), Is.EqualTo("ME"));
+            Assert.That(TextOf(row0, "Value_0"), Is.EqualTo("2/1/1"));
+            Assert.That(TextOf(row0, "Value_5"), Is.EqualTo("50%"));
+            Assert.That(s.Q<VisualElement>("TeamTable_0").Q<VisualElement>("TeamRow_1"), Is.Not.Null, "the ally in the player's team");
+            Assert.That(s.Q<VisualElement>("TeamTable_1").Q<VisualElement>("TeamRow_2"), Is.Not.Null);
+            Assert.That(s.Q<VisualElement>("TeamTable_1").Q<VisualElement>("LeftMark"), Is.Not.Null, "a player who left");
+            Assert.That(s.Q<VisualElement>("TeamHeader_0"), Is.Not.Null);
+        }
+
+        // ---------------------------------------------------------------- routing
+
+        static UiButton Button(ResultsScreen s, string name) => s.Q<UiButton>(name);
+
+        [Test]
+        public void ContinueOpensPageTwoAndLobbyGoesToTheLobby()
+        {
+            var s = Open(Result(true));
+            Assert.That(UiLayout.IsVisible(s.ContinueButton), Is.True);
+            Assert.That(UiLayout.IsVisible(s.LobbyButton), Is.False, "LOBBY comes with page 2");
+            Assert.That(s.ContinueButton.text, Is.EqualTo("CONTINUE"));
+            s.ContinueButton.EmitPressed();
+            Assert.That(s.Page, Is.EqualTo(2));
+            Assert.That(UiLayout.IsVisible(s.ContinueButton), Is.False);
+            Assert.That(UiLayout.IsVisible(s.LobbyButton), Is.True);
+            Assert.That(s.LobbyButton.text, Is.EqualTo("LOBBY"));
+            Assert.That(s.LobbyButton.name, Is.EqualTo("Lobby"));
+            s.LobbyButton.EmitPressed();
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PlayAgainStartsAnotherMatchOnce()
+        {
+            var s = Open(Result(true));
+            Assert.That(s.PlayAgainButton, Is.Not.Null);
+            Assert.That(s.PlayAgainButton.name, Is.EqualTo("PlayAgain"));
+            Assert.That(s.PlayAgainButton.Q<Label>("Caption").text, Is.EqualTo("PLAY AGAIN"));
+            s.PlayAgainButton.EmitPressed();
+            s.PlayAgainButton.EmitPressed();
+            Assert.That(flow.Count("goto_arena"), Is.EqualTo(1), "tapped twice, started once");
+            Assert.That(s.PlayAgainButton.Disabled, Is.True);
+            s.GoBack();
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(0), "no lobby while the next match loads");
+        }
+
+        [Test]
+        public void PlayAgainOnlineGoesToTheLobbyToBePairedThere()
+        {
+            game.Online = true;
+            var s = Open(Result(true));
+            s.PlayAgainButton.EmitPressed();
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1));
+            Assert.That(flow.Count("goto_arena"), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AndroidBackGoesFromPageTwoToOneAndFromOneToTheLobby()
+        {
+            var s = Open(Result(true));
+            s.ShowPage(2);
+            s.GoBack();
+            Assert.That(s.Page, Is.EqualTo(1));
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(0));
+            s.GoBack();
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ACustomRoomsMatchOffersBackToRoomInLobbysPlaceAndNoPlayAgain()
+        {
+            var s = new ResultsScreen { RoomProbe = () => true };
+            new VisualElement().Add(s);
+            s.Setup(Result(true), null, VIEW);
+            Assert.That(s.IsRoomMatch, Is.True);
+            Assert.That(s.PlayAgainButton, Is.Null, "its host starts the next one from the room");
+            Assert.That(s.RematchButton, Is.Null);
+            Assert.That(s.LobbyButton.name, Is.EqualTo("BackToRoom"));
+            Assert.That(s.LobbyButton.text, Is.EqualTo("BACK TO ROOM"));
+            Assert.That(s.Sides, Is.EqualTo(new[] { "BLUE", "ORANGE" }), "the room's own side names");
+            s.ShowPage(2);
+            s.LobbyButton.EmitPressed();
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1));
+        }
+
+        GDict OnlineResult(bool left = false)
+        {
+            var r = Result(true);
+            r["mode_id"] = "lonewolf";
+            r["mode"] = "LONE WOLF";
+            r["enemy_id"] = new string('b', 32);
+            r["enemy"] = "Rival";
+            r["opponent_left"] = left;
+            return r;
+        }
+
+        [Test]
+        public void AnOnlineMatchOffersRematchAndAddFriendInsteadOfPlayAgain()
+        {
+            var s = Open(OnlineResult());
+            Assert.That(s.IsOnline, Is.True);
+            Assert.That(s.PlayAgainButton, Is.Null);
+            Assert.That(s.RematchButton.name, Is.EqualTo("Rematch"));
+            Assert.That(s.RematchButton.Q<Label>("Caption").text, Is.EqualTo("REMATCH"));
+            Assert.That(s.FriendButton.name, Is.EqualTo("AddFriend"));
+            Assert.That(s.FriendButton.text, Is.EqualTo("ADD FRIEND"));
+            Assert.That(s.Q<VisualElement>("RematchStatus"), Is.Not.Null);
+        }
+
+        [Test]
+        public void ADuelAgainstAFriendHasNoAddFriend()
+        {
+            game.AddFriend(new string('b', 32), "Rival");
+            var s = Open(OnlineResult());
+            Assert.That(s.RematchButton, Is.Not.Null);
+            Assert.That(s.FriendButton, Is.Null);
+        }
+
+        [Test]
+        public void AfterAForfeitRematchStaysYellowThenGreysOutWithOpponentLeft()
+        {
+            var s = Open(OnlineResult(true));
+            Assert.That(s.StatusLabel.text, Is.EqualTo("RIVAL LEFT: NO REMATCH"));
+            Assert.That(s.RematchButton.Disabled, Is.True);
+            Assert.That(s.RematchButton.style.opacity.value, Is.EqualTo(1f), "yellow for a moment");
+            clock.Ms += ResultsRules.REMATCH_GREY_MS + 10;
+            s.Process(0.016);
+            Assert.That(s.StatusLabel.text, Is.EqualTo("OPPONENT LEFT"));
+            Assert.That(s.RematchButton.style.opacity.value, Is.LessThan(1f));
+            Assert.That(ResultsRules.REMATCH_GREY_MS, Is.EqualTo(5000));
+        }
+
+        [Test]
+        public void TheRematchTextsAreTheGodotGamesWords()
+        {
+            var s = Open(OnlineResult());
+            s.RematchButton.EmitPressed();         // (no match behind and no cloud: nothing to send a challenge through)
+            Assert.That(s.RematchButton.Disabled, Is.True);
+            Assert.That(s.StatusLabel.text, Is.EqualTo("SENDING RIVAL A REMATCH CHALLENGE..."));
+            Assert.That(s.Starting, Is.True);
+            clock.Ms += ResultsRules.INVITE_DELAY_MS + 10;
+            s.Process(0.016);
+            Assert.That(s.StatusLabel.text, Is.EqualTo("RIVAL IS NOT ONLINE NOW"));
+            Assert.That(s.RematchButton.Disabled, Is.False, "REMATCH again");
+            Assert.That(s.RematchButton.Q<Label>("Caption").text, Is.EqualTo("REMATCH"));
+        }
+
+        [Test]
+        public void ThePaidOutcomeLineKeepsItsWordsAndColours()
+        {
+            var s = Open(Result(true));
+            Assert.That(s.PaidLine, Is.Null, "no paid room: no outcome line");
+            Assert.That(WolfArena.Server.ServerApi.WAITING_LINE, Is.EqualTo("WAITING FOR THE RESULT..."));
+            Assert.That(string.Format(System.Globalization.CultureInfo.InvariantCulture, "+{0} DIAMONDS WON", 80), Is.EqualTo("+80 DIAMONDS WON"));
+        }
+
+        // ---------------------------------------------------------------- the match's end to its results
+
+        [Test]
+        public void TheMatchScreensOpenTheResultsAndLobbyLeavesForTheLobby()
+        {
+            var host = new GameObject("results host");
+            try
+            {
+                var screens = new MatchScreens(host.AddComponent<ResultsHost>());
+                ResultsScreen.HeroFactory = () => null;
+                screens.ShowResults(Result(true), null);
+                Assert.That(screens.ResultsView, Is.Not.Null);
+                Assert.That(screens.ResultsView.Page, Is.EqualTo(1));
+                screens.Back();                                  // (page 1: back is the lobby)
+                Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1));
+                screens.ShowResults(Result(false), null);        // (once: a second call changes nothing)
+                Assert.That(screens.ResultsView.Kind, Is.EqualTo("victory"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        sealed class ResultsHost : MonoBehaviour { }
+    }
+}

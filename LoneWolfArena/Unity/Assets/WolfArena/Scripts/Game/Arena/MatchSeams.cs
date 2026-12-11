@@ -58,6 +58,25 @@ namespace WolfArena.Game
         void Back();
     }
 
+    /// <summary>
+    /// What the results screen asks of an online match behind it (arena.gd: hosted, ask_rematch, leave_session, the
+    /// rematch_asked signal, rematch_wanted, rematch_they_take). The online lanes' arena sets Arena.Rematch; offline there
+    /// is none (the results treat the match's session as gone).
+    /// </summary>
+    public interface IMatchRematch
+    {
+        /// <summary>hosted(): this phone is the match's host.</summary>
+        bool Hosted();
+        /// <summary>ask_rematch(takes): tells the other phone ("rm") whether this phone takes their challenges; false when the session is gone.</summary>
+        bool AskRematch(bool takes);
+        /// <summary>leave_session(): out of the old session (a new match's room is not this one's).</summary>
+        void LeaveSession();
+        /// <summary>signal rematch_asked: the other player tapped REMATCH.</summary>
+        event Action RematchAsked;
+        bool RematchWanted { get; }
+        bool RematchTheyTake { get; }
+    }
+
     /// <summary>The arena's own IMatchCombat until the combat lane's: HP through IFighterView, stats kept here.</summary>
     sealed class DefaultCombat : IMatchCombat
     {

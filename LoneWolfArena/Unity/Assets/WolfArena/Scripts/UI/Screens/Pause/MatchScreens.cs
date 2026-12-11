@@ -18,9 +18,14 @@ namespace WolfArena.UI
         PauseMenu menu;
         Action menuClosed;
 
+        ResultsScreen results;
+
+        /// <summary>The results screen over the match (null before it opens).</summary>
+        public ResultsScreen ResultsView => results;
+
         /// <summary>
-        /// _show_results: draws the results over the match; set by the results screen (unity/flow STEP 2). Without one the
-        /// match goes on to the lobby.
+        /// A stand-in for the results screen (tests, other screens): draws the results over the match. Without one the
+        /// ResultsScreen opens.
         /// </summary>
         public Action<GDict, Arena, VisualElement, Vector2> Results;
 
@@ -64,7 +69,11 @@ namespace WolfArena.UI
 
         public void ClosePause() => menu?.Close();
 
-        public void Back() => menu?.GoBack();
+        public void Back()
+        {
+            if (results != null) results.GoBack();
+            else menu?.GoBack();
+        }
 
         public void ShowResults(GDict result, Arena arena)
         {
@@ -73,11 +82,17 @@ namespace WolfArena.UI
                 Results(result, arena, Root(), Canvas());
                 return;
             }
-            Debug.Log("WolfArena: the match is decided; the results screen comes with unity/flow STEP 2: on to the lobby");
-            if (Services.TryGet<ISceneFlow>(out var flow)) flow.GotoLobby();
+            if (results != null) return;
+            results = new ResultsScreen();
+            Root().Add(results);
+            results.Setup(result, arena, Canvas());
         }
 
         /// <summary>Each frame, the screens' timers.</summary>
-        public void Process(double delta) => menu?.Process(delta);
+        public void Process(double delta)
+        {
+            menu?.Process(delta);
+            results?.Process(delta);
+        }
     }
 }
