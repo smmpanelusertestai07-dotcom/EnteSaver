@@ -20,7 +20,10 @@ namespace WolfArena.UI.Tests
     /// Goldens/UI/settings_panel.json (make_ui.gd's _settings and _settings_pages: Godot 4.7.2 built them in an
     /// automated run, over the default settings with the fixed ones, the player "NEO WOLF 7", on a 1280 x 720 screen
     /// whose refresh rate it does not know) and the cases of run_tests.gd's _test_settings_panel these pages have
-    /// (ONLINE's and ACCOUNT's come with their pages; menus_unit.gd has no settings case at the pin). The golden is the
+    /// (ACCOUNT's come with its page; menus_unit.gd has no settings case at the pin). Part 3 of 3 so far: ONLINE
+    /// (settings_online.gd, which main has as the pin), against Godot's own nodes of the golden's SOUND page with ONLINE's
+    /// rows typed from the .gd in their place (the pin's golden has no ONLINE tree), and net_feature_check.gd _settings'
+    /// case of the panel. The golden is the
     /// pin's, which has HIT FEEDBACK: the owner's decision of 4 Dec removes that page (Godot 1.14, settings v12) and
     /// gives INFORMATION a Damage numbers row. Where the golden has that page, the tests take it out of what they
     /// expect, each change named ("the owner's decision of 4 Dec" below), and test the new row on its own.
@@ -1517,6 +1520,340 @@ namespace WolfArena.UI.Tests
             AssertNote(refused, "ALLOW THE MICROPHONE FIRST", "the note while the test is off");
         }
 
+        // ------------------------------------------------------------------ ONLINE
+
+        /// <summary>settings_online.gd's page top to bottom (build, then _build_direct; typed from the .gd: the pin's
+        /// golden has no ONLINE tree): a section's title (key null), or a row's title, setting, choices left to right,
+        /// the one the default picks, the choices' font size and width, and its note.</summary>
+        static readonly (string title, string key, string[] choices, int picked, int font, float width, string note)[] ONLINE_ROWS =
+        {
+            ("CHAT", null, null, 0, 0, 0f, null),
+            ("Chat in matches", "chat", new[] { "OFF", "ON" }, 1, 17, 104f, "Quick messages and text with your opponent, end-to-end encrypted"),
+            ("Friends chat", "friend_chat", new[] { "OFF", "FRIENDS ONLY" }, 1, 16, 150f, "Messages from your friends only; blocked players never reach you"),
+            ("PROFILE", null, null, 0, 0, 0f, null),
+            ("Show my career", "show_career", new[] { "OFF", "ON" }, 1, 17, 104f,
+                "Other players see your matches, wins, kills, K/D and headshot rate on your player card"),
+            ("WHO CAN REACH YOU", null, null, 0, 0, 0f, null),
+            ("Duel challenges from", "challenges_from", new[] { "EVERYONE", "FRIENDS ONLY", "NOBODY" }, 0, 16, 128f,
+                "Anyone else is declined at once; nothing pops up for you"),
+            ("Friend requests", "friend_requests", new[] { "OFF", "ON" }, 1, 17, 104f, "Off: new friend requests are ignored and never shown"),
+            ("Paid challenge invites", "paid_invites", new[] { "OFF", "ON" }, 1, 17, 104f,
+                "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"),
+            ("Vibration out of a match", "vibration", new[] { "OFF", "ON" }, 1, 17, 104f,
+                "A buzz when a duel challenge or a friend request comes in while you are in the lobby"),
+            ("CONNECTION", null, null, 0, 0, 0f, null),
+            ("Direct connection", "direct_connect", new[] { "OFF", "ON" }, 1, 17, 104f,
+                "Faster matches: the two phones talk directly, so your opponent's game learns your IP address. OFF: relay only"),
+        };
+
+        const string ONLINE_HINT = "No account: chat and voice are encrypted on your phone; the relay only passes them on.";
+
+        /// <summary>game.gd's DEFAULT_SETTINGS for ONLINE's eight (main's, as the pin's).</summary>
+        static readonly Dictionary<string, object> ONLINE_DEFAULTS = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            { "chat", true }, { "friend_chat", true }, { "show_career", true }, { "challenges_from", 0L }, { "friend_requests", true },
+            { "paid_invites", true }, { "vibration", true }, { "direct_connect", true },
+        };
+
+        /// <summary>The one node of a golden tree named `name`.</summary>
+        static Dictionary<string, object> NodeNamed(Dictionary<string, object> tree, string name)
+        {
+            Dictionary<string, object> found = null;
+            foreach (var n in Nodes(tree))
+            {
+                if (NameOf(n) != name)
+                    continue;
+                Assert.That(found, Is.Null, "the golden has one " + name);
+                found = n;
+            }
+            Assert.That(found, Is.Not.Null, "the golden has one " + name);
+            return found;
+        }
+
+        /// <summary>The ONLINE page as Godot builds it, from Godot's own nodes: make_ui.gd's "sound 1280x720" (the page opened
+        /// after the same pages; its section GAME AUDIO, its OFF / ON row with a note, Push to talk, its hint and RESET) with
+        /// ONLINE's sections and rows in their place (ONLINE_ROWS: each row Push to talk's, its titles, setting and choices
+        /// changed, a middle choice as CONTROLS' Run mode has it, DRAG) and ONLINE's hint.</summary>
+        static Dictionary<string, object> OnlineTree()
+        {
+            var page = Golden.Obj(Copy(PageTree("sound 1280x720")));
+            var rows = Golden.List(Golden.Obj(Golden.List(Golden.Obj(page["scroll"])["children"])[0])["children"]);
+            Assert.That(rows.Count, Is.EqualTo(8), "the pin's SOUND: GAME AUDIO, Music, Sound effects, a spacer, VOICE CHAT, Push to talk, Voice, Mic test");
+            var section = Golden.Obj(rows[0]);
+            var toggleRow = Golden.Obj(rows[5]);
+            Assert.That(Golden.Obj(Golden.Obj(Golden.List(section["children"])[1])["props"])["text"], Is.EqualTo("GAME AUDIO"));
+            var runMode = NodeNamed(Golden.Obj(PageTree("controls 1280x720")["scroll"]), "RunMode");
+            var middle = Golden.Obj(Golden.List(runMode["children"])[1]);
+            Assert.That(Golden.Obj(middle["props"])["text"], Is.EqualTo("DRAG"), "a choice between two others: Run mode's DRAG");
+            rows.Clear();
+            foreach (var r in ONLINE_ROWS)
+            {
+                if (r.key == null)
+                {
+                    var sec = Golden.Obj(Copy(section));
+                    SetText(sec, "GAME AUDIO", r.title);
+                    rows.Add(sec);
+                    continue;
+                }
+                var row = Golden.Obj(Copy(toggleRow));
+                SetText(row, "Push to talk", r.title);
+                SetText(row, "On: your mic sends only while you hold TALK. Off: it sends while you speak (MIC under your character, or in a match)", r.note);
+                Rename(row, "Toggle_push_to_talk", "Toggle_" + r.key);
+                var seg = NodeNamed(row, "Toggle_" + r.key);
+                var two = Golden.List(seg["children"]);
+                var first = two[0];
+                var last = two[1];
+                var buttons = new List<object>();
+                for (int i = 0; i < r.choices.Length; i++)
+                {
+                    var b = Golden.Obj(Copy(i == 0 ? first : i == r.choices.Length - 1 ? last : middle));
+                    var props = Golden.Obj(b["props"]);
+                    props["text"] = r.choices[i];
+                    props["custom_minimum_size"] = new List<object> { (double)r.width, (double)UiKit.TOUCH_MIN };
+                    props["theme_override_font_sizes/font_size"] = (double)r.font;
+                    if (i == r.picked)
+                        props["button_pressed"] = true;
+                    else
+                        props.Remove("button_pressed");
+                    buttons.Add(b);
+                }
+                seg["children"] = buttons;
+                rows.Add(row);
+            }
+            SetText(Golden.Obj(page["hint"]), SettingsPanel.SOUND_HINT, ONLINE_HINT);
+            return page;
+        }
+
+        /// <summary>settings_online.gd's page: CHAT, PROFILE, WHO CAN REACH YOU and CONNECTION with their rows in Godot's order,
+        /// texts and widths, over the default settings; its hint; RESET; no picture, no sub-tabs (make_ui.gd's order before
+        /// it: the panel opened, SENSITIVITY, CONTROLS, SOUND).</summary>
+        [Test]
+        public void TheOnlinePageIsGodots()
+        {
+            var p = Open();
+            p.ShowTab(1);
+            p.ShowTab(2);
+            p.ShowTab(3);
+            p.ShowTab(4);
+            AssertPage(p, OnlineTree(), "settings ONLINE");
+        }
+
+        /// <summary>net_feature_check.gd _settings (the panel's half): ONLINE shows its eight settings, in TAB_KEYS' order,
+        /// each row's control named Toggle_&lt;setting&gt;, and no VOICE CHAT (the voice is under the character, in a match and
+        /// in SOUND); the sections and the titles top to bottom; the column's ONLINE opens it, without sub-tabs or picture,
+        /// with RESET and the hint.</summary>
+        [Test]
+        public void TheOnlineRowsAreInGodotsOrder()
+        {
+            var p = Open();
+            Button(p, "Menu_ONLINE").EmitPressed();
+            Assert.That(p.Current, Is.EqualTo(4), "the column's ONLINE opens page 4");
+            Assert.That(SettingsPanel.TABS[4], Is.EqualTo("ONLINE"));
+            Assert.That(UiLayout.GetMeta(p.MenuButtons[3], "on"), Is.EqualTo(true), "the column's ONLINE open");
+            Assert.That(UiLayout.IsVisible(p.SubTabs) || UiLayout.IsVisible(p.Pane), Is.False, "ONLINE: no sub-tabs, no picture");
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.True, "RESET: the page has settings");
+            Assert.That(UiLayout.IsVisible(p.Hint) && p.Hint.text == ONLINE_HINT, Is.True, "the hint: " + p.Hint.text);
+            Assert.That(SettingsOnline.HINT, Is.EqualTo(ONLINE_HINT));
+            var seen = new List<string>();
+            var controls = new List<string>();
+            for (int i = 0; i < p.Body.childCount; i++)
+            {
+                var c = p.Body[i];
+                var labels = c.Query<Label>().ToList();
+                Assert.That(labels.Count, Is.GreaterThan(0), "row " + i + " has a title");
+                seen.Add(labels[0].text);
+                var named = c.Query<UiBox>().Where(b => b.name != null && b.name.StartsWith("Toggle_", StringComparison.Ordinal)).ToList();
+                if (named.Count > 0)
+                    controls.Add(named[0].name);
+            }
+            var titles = new List<string>();
+            foreach (var r in ONLINE_ROWS)
+                titles.Add(r.title);
+            Assert.That(seen, Is.EqualTo(titles), "the sections and rows top to bottom");
+            var keys = new List<string>();
+            foreach (var k in SettingsPanel.TAB_KEYS[4])
+                keys.Add("Toggle_" + k);
+            Assert.That(controls, Is.EqualTo(keys), "a row a setting, in TAB_KEYS' order");
+            Assert.That(SettingsPanel.TAB_KEYS[4], Is.EqualTo(new[]
+            {
+                "chat", "friend_chat", "show_career", "challenges_from", "friend_requests", "paid_invites", "vibration", "direct_connect",
+            }), "the ONLINE tab: chat, friends chat, SHOW MY CAREER, challenges, requests, paid invites, vibration out of a match, direct connection");
+            Assert.That(p.Q("Toggle_voice_chat"), Is.Null, "no VOICE CHAT on ONLINE");
+            foreach (var r in ONLINE_ROWS)
+            {
+                if (r.key == null)
+                    continue;
+                var seg = p.Q("Toggle_" + r.key);
+                Assert.That(seg.childCount, Is.EqualTo(r.choices.Length), r.key + ": its choices");
+                for (int i = 0; i < r.choices.Length; i++)
+                    Assert.That(Seg(seg, i).text, Is.EqualTo(r.choices[i]), r.key + " choice " + i);
+            }
+        }
+
+        /// <summary>game.gd: ONLINE's settings by default (net_feature_check.gd _settings and _reach: chat, friends chat and
+        /// the public career on, challenges from everyone, friend requests on; the paid invites, the lobby's vibration and
+        /// the direct connection on), the golden's DEFAULT_SETTINGS as Godot read them, and the page over them;
+        /// SettingsOnline.CHALLENGE_CHOICES by Game.CHALLENGES_* value.</summary>
+        [Test]
+        public void TheOnlineDefaultsAreGodots()
+        {
+            var gold = Golden.Obj(Context()["DEFAULT_SETTINGS"]);
+            Assert.That(ONLINE_DEFAULTS.Keys, Is.EquivalentTo(SettingsPanel.TAB_KEYS[4]));
+            foreach (var pair in ONLINE_DEFAULTS)
+            {
+                Assert.That(GameState.DEFAULT_SETTINGS[pair.Key], Is.EqualTo(pair.Value), "game.gd's default: " + pair.Key);
+                Assert.That(GameState.DEFAULT_SETTINGS[pair.Key], Is.EqualTo(SettingValue(gold[pair.Key])), "as Godot read it: " + pair.Key);
+            }
+            Assert.That(SettingsOnline.CHALLENGE_CHOICES, Is.EqualTo(new[] { "EVERYONE", "FRIENDS ONLY", "NOBODY" }));
+            Assert.That(SettingsOnline.CHALLENGE_CHOICES[(int)GameState.CHALLENGES_EVERYONE], Is.EqualTo("EVERYONE"));
+            Assert.That(SettingsOnline.CHALLENGE_CHOICES[(int)GameState.CHALLENGES_FRIENDS], Is.EqualTo("FRIENDS ONLY"));
+            Assert.That(SettingsOnline.CHALLENGE_CHOICES[(int)GameState.CHALLENGES_NOBODY], Is.EqualTo("NOBODY"));
+            var p = Open();
+            p.ShowTab(4);
+            foreach (var r in ONLINE_ROWS)
+            {
+                if (r.key == null)
+                    continue;
+                var seg = p.Q("Toggle_" + r.key);
+                for (int i = 0; i < r.choices.Length; i++)
+                    Assert.That(Seg(seg, i).ButtonPressed, Is.EqualTo(i == r.picked), r.key + ": " + r.choices[r.picked] + " by default");
+            }
+            // the page shows the settings as they are: the other choices picked
+            foreach (var k in SettingsPanel.TAB_KEYS[4])
+                game.Settings[k] = k == "challenges_from" ? (object)GameState.CHALLENGES_FRIENDS : false;
+            p.ShowTab(4);
+            foreach (var r in ONLINE_ROWS)
+            {
+                if (r.key == null)
+                    continue;
+                int at = r.key == "challenges_from" ? 1 : 0;
+                for (int i = 0; i < r.choices.Length; i++)
+                    Assert.That(Seg(p.Q("Toggle_" + r.key), i).ButtonPressed, Is.EqualTo(i == at), r.key + ": " + r.choices[at] + " shown");
+            }
+        }
+
+        /// <summary>Each ONLINE row applies its setting at once (read live: the scene re-applies nothing), as a bool, and
+        /// challenges_from as Game.CHALLENGES_*'s int (net_feature_check.gd: "DUEL CHALLENGES FROM's third choice is
+        /// NOBODY"); the lobby's vibration turned on buzzes once on a phone (VIBRATE_KEYS' "lobby"); the page's changes are
+        /// written to settings.json a moment later.</summary>
+        [Test]
+        public void OnlineChangesApplyAtOnceAndAreSavedAMomentLater()
+        {
+            var p = Open();
+            p.ShowTab(4);
+            int applied = 0;
+            game.ApplySettingsHook = () => applied++;
+            platform.Mobile = true;
+            var toggles = new[] { "chat", "show_career", "friend_requests", "paid_invites", "vibration", "direct_connect" };
+            foreach (var k in toggles)
+            {
+                Seg(p.Q("Toggle_" + k), 0).EmitPressed();
+                Assert.That(game.Settings[k], Is.EqualTo(false), k + " OFF");
+            }
+            Seg(p.Q("Toggle_friend_chat"), 0).EmitPressed();
+            Assert.That(game.Settings["friend_chat"], Is.EqualTo(false), "FRIENDS CHAT OFF");
+            var duel = p.Q("Toggle_challenges_from");
+            Seg(duel, 2).EmitPressed();
+            Assert.That(game.Settings["challenges_from"], Is.EqualTo(GameState.CHALLENGES_NOBODY), "DUEL CHALLENGES FROM's third choice is NOBODY");
+            Assert.That(Seg(duel, 2).ButtonPressed && !Seg(duel, 0).ButtonPressed, Is.True, "NOBODY picked");
+            Assert.That(applied, Is.EqualTo(8), "each change applied at once");
+            Assert.That(changes, Is.EqualTo(0), "ONLINE's settings are read live");
+            Assert.That(platform.Buzzes, Is.Empty, "turned off: no buzz");
+            Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "a choice clicks");
+            Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S), "written a moment later");
+            p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+            var saved = SavedSettings();
+            foreach (var k in toggles)
+                Assert.That(saved[k], Is.EqualTo(false), "saved: " + k);
+            Assert.That(saved["friend_chat"], Is.EqualTo(false), "saved: friend_chat");
+            Assert.That(saved["challenges_from"], Is.EqualTo(GameState.CHALLENGES_NOBODY), "saved: challenges_from");
+            Seg(p.Q("Toggle_vibration"), 1).EmitPressed();
+            Assert.That(game.Settings["vibration"], Is.EqualTo(true));
+            Assert.That(platform.Buzzes, Is.EqualTo(new[] { SettingsPanel.BUZZ_MS }), "the lobby's vibration turned on: one short buzz");
+            Seg(p.Q("Toggle_friend_chat"), 1).EmitPressed();
+            Assert.That(game.Settings["friend_chat"], Is.EqualTo(true), "FRIENDS ONLY");
+            Seg(duel, 1).EmitPressed();
+            Assert.That(game.Settings["challenges_from"], Is.EqualTo(GameState.CHALLENGES_FRIENDS), "FRIENDS ONLY");
+            Seg(p.Q("Toggle_direct_connect"), 1).EmitPressed();
+            Assert.That(game.Settings["direct_connect"], Is.EqualTo(true), "DIRECT CONNECTION ON");
+            Assert.That(platform.Buzzes.Count, Is.EqualTo(1), "only the lobby's vibration buzzes");
+            p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+            saved = SavedSettings();
+            Assert.That(saved["vibration"], Is.EqualTo(true));
+            Assert.That(saved["friend_chat"], Is.EqualTo(true));
+            Assert.That(saved["challenges_from"], Is.EqualTo(GameState.CHALLENGES_FRIENDS));
+            Assert.That(saved["direct_connect"], Is.EqualTo(true));
+            Assert.That(saved["chat"], Is.EqualTo(false), "the rest as they were");
+        }
+
+        /// <summary>ONLINE's RESET (settings_panel.gd TAB_KEYS[4]): asks first, then puts its eight settings back to their
+        /// defaults and no other setting; the page shows them again; the settings are written a moment later.</summary>
+        [Test]
+        public void OnlineResetPutsItsEightSettingsBack()
+        {
+            var p = Open();
+            foreach (var k in SettingsPanel.TAB_KEYS[4])
+                game.Settings[k] = k == "challenges_from" ? (object)GameState.CHALLENGES_NOBODY : false;
+            game.Settings["push_to_talk"] = true;          // SOUND's
+            game.Settings["vol_voice"] = 10L;
+            p.ShowTab(4);
+            Assert.That(Seg(p.Q("Toggle_challenges_from"), 2).ButtonPressed, Is.True, "NOBODY shown");
+            p.AskReset();
+            Assert.That(p.Question, Is.Not.Null, "RESET asks first");
+            var words = new List<string>();
+            foreach (var l in p.Question.Query<Label>().ToList())
+                words.Add(l.text);
+            Assert.That(words, Does.Contain("RESET ONLINE"), "its title");
+            Assert.That(words, Does.Contain("Put every ONLINE setting back to its default?"), "its question");
+            Assert.That(game.Settings["chat"], Is.EqualTo(false), "nothing changed yet");
+            Button(p.Question, "ConfirmOk").EmitPressed();
+            Assert.That(p.Question, Is.Null);
+            foreach (var k in SettingsPanel.TAB_KEYS[4])
+                Assert.That(game.Settings[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "RESET on ONLINE: " + k);
+            Assert.That(game.Settings["push_to_talk"], Is.EqualTo(true), "another page's settings stay");
+            Assert.That(game.Settings["vol_voice"], Is.EqualTo(10L));
+            Assert.That(changes, Is.EqualTo(0), "ONLINE's settings are read live");
+            Assert.That(p.Current, Is.EqualTo(4), "the page built again");
+            Assert.That(Seg(p.Q("Toggle_challenges_from"), 0).ButtonPressed && !Seg(p.Q("Toggle_challenges_from"), 2).ButtonPressed, Is.True,
+                "EVERYONE shown again");
+            Assert.That(Seg(p.Q("Toggle_chat"), 1).ButtonPressed && Seg(p.Q("Toggle_friend_chat"), 1).ButtonPressed, Is.True, "ON, FRIENDS ONLY");
+            Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S));
+            p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+            var saved = SavedSettings();
+            foreach (var k in SettingsPanel.TAB_KEYS[4])
+                Assert.That(saved[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "saved: " + k);
+            Assert.That(saved["push_to_talk"], Is.EqualTo(true));
+        }
+
+        /// <summary>LOBBY_ONLY: in a match the column has no ONLINE (nor ACCOUNT), so no tab or sub-tab opens the ONLINE page
+        /// (its switches act from the next match on).</summary>
+        [Test]
+        public void InAMatchNoTabOpensTheOnlinePage()
+        {
+            var p = Open(inMatch: true);
+            Assert.That(p.Q("Menu_ONLINE"), Is.Null, "no ONLINE in the column");
+            void NoOnline(string what)
+            {
+                Assert.That(p.Current, Is.Not.EqualTo(4), what + ": not ONLINE");
+                foreach (var k in SettingsPanel.TAB_KEYS[4])
+                    Assert.That(p.Q("Toggle_" + k), Is.Null, what + ": no " + k);
+                Assert.That(p.Hint.text, Is.Not.EqualTo(ONLINE_HINT), what + ": not its hint");
+            }
+            NoOnline("as it opens");
+            foreach (int m in new List<int>(p.MenuButtons.Keys))
+            {
+                p.MenuButtons[m].EmitPressed();
+                NoOnline(SettingsPanel.MENU[m].caption);
+                for (int i = 0; i < p.SubTabs.childCount; i++)
+                {
+                    var sub = (UiButton)p.SubTabs[i];
+                    string name = sub.name;
+                    sub.EmitPressed();
+                    NoOnline(name);
+                }
+            }
+        }
+
         // ------------------------------------------------------------------ HUD
 
         [Test]
@@ -2037,28 +2374,25 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "HUD: no RESET");
         }
 
-        /// <summary>The port's own while ONLINE is not built (settings_online.gd comes with the third commit): its page
-        /// opens empty, so it shows no RESET, which would put back its eight settings (chat, privacy, the lobby's
-        /// vibration) where no page shows them. Every page with rows keeps Godot's rule (RESET where the page has
-        /// settings: not on HUD or ACCOUNT). The third commit builds ONLINE: it gets its RESET back as in Godot, and its
-        /// test replaces the ONLINE lines here.</summary>
+        /// <summary>Godot's rule (_show_tab): RESET where the page has settings (TAB_KEYS): on every page but HUD and ACCOUNT,
+        /// so on ONLINE with its rows.</summary>
         [Test]
-        public void APageNotBuiltYetHasNoReset()
+        public void ResetIsOnEveryPageWithSettings()
         {
             var p = Open();
             for (int i = 0; i < SettingsPanel.TABS.Count; i++)
             {
                 p.ShowTab(i);
-                bool rows = p.Body.childCount > 0;
-                Assert.That(UiLayout.IsVisible(p.ResetButton), Is.EqualTo(rows && SettingsPanel.TAB_KEYS[i].Count > 0),
-                    SettingsPanel.TABS[i] + ": RESET where the page has settings and rows");
+                Assert.That(UiLayout.IsVisible(p.ResetButton), Is.EqualTo(SettingsPanel.TAB_KEYS[i].Count > 0),
+                    SettingsPanel.TABS[i] + ": RESET where the page has settings");
             }
             p.ShowTab(4);
-            Assert.That(SettingsPanel.TAB_KEYS[4].Count, Is.EqualTo(8), "ONLINE has settings");
-            Assert.That(p.Body.childCount, Is.EqualTo(0), "ONLINE opens empty until the third commit");
-            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "so it shows no RESET");
-            p.ShowTab(3);
-            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.True, "SOUND, built, keeps its RESET");
+            Assert.That(p.Body.childCount, Is.GreaterThan(0), "ONLINE has its rows");
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.True, "and its RESET");
+            p.ShowTab(5);
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "ACCOUNT: no setting, no RESET");
+            p.ShowTab(6);
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "HUD: no RESET");
         }
 
         // ------------------------------------------------------------------ the column, the sub-tabs, back, closing

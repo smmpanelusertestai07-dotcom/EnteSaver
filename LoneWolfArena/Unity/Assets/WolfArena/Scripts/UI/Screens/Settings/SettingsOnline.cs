@@ -1,0 +1,80 @@
+using System;
+using System.Collections.ObjectModel;
+using WolfArena.Core;
+using WolfArena.Save;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// scripts/settings_online.gd (pin 19eeff1; main has it as the pin), class SettingsOnline: "SettingsPanel's ONLINE tab
+    /// (its TAB_KEYS row: chat, friend_chat, show_career, challenges_from, friend_requests, paid_invites, vibration,
+    /// direct_connect)":
+    ///  - CHAT IN MATCHES ON / OFF (NetChat: quick messages and text with the opponent);
+    ///  - FRIENDS CHAT FRIENDS ONLY / OFF (NetChat: messages from friends; blocked players never);
+    ///  - SHOW MY CAREER ON / OFF (the player card's career summary, Cloud card v3);
+    ///  - DUEL CHALLENGES FROM EVERYONE / FRIENDS ONLY / NOBODY (Cloud.challenge_allowed: the others are declined at once
+    ///    and never shown) and FRIEND REQUESTS ON / OFF (Cloud.requests_allowed: off, they are ignored and never shown),
+    ///    PAID CHALLENGE INVITES ON / OFF (other hosts' INVITE ALL ONLINE of a paid custom room: off, none pops up;
+    ///    LobbyCoins, the invite's MUTE) and OUT OF A MATCH vibration ON / OFF (a buzz when a challenge or a friend
+    ///    request reaches the lobby);
+    ///  - DIRECT CONNECTION ON / OFF (NetDirect, last on the tab): the match state goes straight to the other phone
+    ///    (faster), which shows each phone's IP address to the other; OFF never sends an address and plays through the
+    ///    relay only.
+    /// Every row is a change on the panel (SettingsPanel.Apply: at once, saved a moment later); the panel's RESET puts
+    /// the eight back (TAB_KEYS[4]). The column leaves the tab out while a match runs (LOBBY_ONLY): its switches act
+    /// from the next match on.
+    /// </summary>
+    public static class SettingsOnline
+    {
+        /// <summary>DUEL CHALLENGES FROM's choices, "by Game.CHALLENGES_* value" (GameState.CHALLENGES_EVERYONE,
+        /// _FRIENDS, _NOBODY).</summary>
+        public static readonly ReadOnlyCollection<string> CHALLENGE_CHOICES = Array.AsReadOnly(new[] { "EVERYONE", "FRIENDS ONLY", "NOBODY" });
+
+        /// <summary>The tab's hint along the bottom.</summary>
+        public const string HINT = "No account: chat and voice are encrypted on your phone; the relay only passes them on.";
+
+        static GameState Game => Services.Get<GameState>();
+
+        /// <summary>build(panel): the tab's rows into the panel's body, top to bottom: CHAT (Chat in matches, Friends chat:
+        /// OFF / FRIENDS ONLY, "Toggle_friend_chat"), PROFILE (Show my career), WHO CAN REACH YOU (Duel challenges from:
+        /// EVERYONE / FRIENDS ONLY / NOBODY, "Toggle_challenges_from"; Friend requests; Paid challenge invites;
+        /// Vibration out of a match), the hint, then CONNECTION (_build_direct).</summary>
+        public static void Build(SettingsPanel panel)
+        {
+            var body = panel.Body;
+            var settings = Game.Settings;
+            body.AddChild(UiKit.Section("CHAT"));
+            body.AddChild(panel.Plate("Chat in matches", panel.Toggle("chat"),
+                "Quick messages and text with your opponent, end-to-end encrypted"));
+            var fc = UiKit.Segmented(new[] { "OFF", "FRIENDS ONLY" }, GV.Truthy(settings.Get("friend_chat")) ? 1 : 0,
+                v => panel.Apply("friend_chat", v == 1), 16, 150f);
+            fc.name = "Toggle_friend_chat";
+            body.AddChild(panel.Plate("Friends chat", fc, "Messages from your friends only; blocked players never reach you"));
+            body.AddChild(UiKit.Section("PROFILE"));
+            body.AddChild(panel.Plate("Show my career", panel.Toggle("show_career"),
+                "Other players see your matches, wins, kills, K/D and headshot rate on your player card"));
+            body.AddChild(UiKit.Section("WHO CAN REACH YOU"));
+            var duel = UiKit.Segmented(CHALLENGE_CHOICES, (int)GV.Int(settings.Get("challenges_from")),
+                v => panel.Apply("challenges_from", (long)v), 16, 128f);
+            duel.name = "Toggle_challenges_from";
+            body.AddChild(panel.Plate("Duel challenges from", duel, "Anyone else is declined at once; nothing pops up for you"));
+            body.AddChild(panel.Plate("Friend requests", panel.Toggle("friend_requests"),
+                "Off: new friend requests are ignored and never shown"));
+            body.AddChild(panel.Plate("Paid challenge invites", panel.Toggle("paid_invites"),
+                "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"));
+            body.AddChild(panel.Plate("Vibration out of a match", panel.Toggle("vibration"),
+                "A buzz when a duel challenge or a friend request comes in while you are in the lobby"));
+            panel.Hint.text = HINT;
+            BuildDirect(panel);
+        }
+
+        /// <summary>_build_direct: "DIRECT CONNECTION (NetDirect): the last row of the tab."</summary>
+        static void BuildDirect(SettingsPanel panel)
+        {
+            var body = panel.Body;
+            body.AddChild(UiKit.Section("CONNECTION"));
+            body.AddChild(panel.Plate("Direct connection", panel.Toggle("direct_connect"),
+                "Faster matches: the two phones talk directly, so your opponent's game learns your IP address. OFF: relay only"));
+        }
+    }
+}

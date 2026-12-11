@@ -28,8 +28,8 @@ namespace WolfArena.UI
     /// INFORMATION (the preview pages: SettingsPanel.Preview.cs draws the picture and its text for the selected row),
     /// HUD and SOUND. HIT FEEDBACK (1.13) is not ported: the owner's decision of 4 Dec removes that page (the Godot
     /// lane's 1.14, settings v12: the hit look is fixed, a hit marker, the default colours, a red enemy outline), and
-    /// INFORMATION gets its one row, Damage numbers (on / off). ONLINE and ACCOUNT
-    /// (settings_online.gd, settings_account.gd) come with the third: until then they open empty. HOW TO PLAY's page is
+    /// INFORMATION gets its one row, Damage numbers (on / off). The third ports ONLINE (settings_online.gd:
+    /// SettingsOnline), then ACCOUNT (settings_account.gd): until then ACCOUNT opens empty. HOW TO PLAY's page is
     /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
     /// (HudQuestion, not ported yet): the port asks with the panel's own question there too. The owner builds it
     /// (Ready), steps it once a frame (Process: the save timer) and hands it Android back (GoBack) and the app going
@@ -678,9 +678,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>_show_tab: page `i` (an index into TABS, clamped): its column tab open, IN-MATCH's sub-tabs when it
-        /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings (and rows:
-        /// the port's own, see below), the preview pane on the preview pages; a finger drag on the rows scrolls them (a
-        /// tap still presses).</summary>
+        /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings (TAB_KEYS),
+        /// the preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
         public void ShowTab(int i)
         {
             current = Mathf.Clamp(i, 0, TABS.Count - 1);
@@ -719,15 +718,12 @@ namespace WolfArena.UI
                 case 1: BuildSensitivity(); break;
                 case 2: BuildControls(); break;
                 case 3: BuildSound(); break;
-                // ONLINE (settings_online.gd), ACCOUNT (settings_account.gd): the third commit
+                case 4: SettingsOnline.Build(this); break;
+                // ACCOUNT (settings_account.gd): the third's last part
                 case 6: BuildHud(); break;
                 case 7: BuildVibration(); break;
                 case 8: BuildInformation(); break;
             }
-            // The port's own while a page is not built yet (ONLINE until the third commit): a page with nothing on it
-            // shows no RESET, which would put back settings no page shows (Godot's ONLINE has its RESET with its rows)
-            if (body.childCount == 0)
-                UiLayout.SetVisible(resetBtn, false);
             if (prowOrder.Count > 0)
                 Select(prowOrder[0]);
             // A finger drag that starts on a row scrolls the tab (a tap still presses); a slider keeps its own drag,
@@ -786,7 +782,7 @@ namespace WolfArena.UI
         /// <summary>"A setting row on its own dark plate (the reference's): the title, an optional dim help line under
         /// it, the control at the right end." With a note the title's column takes the row's free width (the note
         /// wraps in it) and the control keeps its own width at the right end (a slider shares the room).</summary>
-        UiPanel Plate(string title, VisualElement control, string note = "")
+        internal UiPanel Plate(string title, VisualElement control, string note = "")
         {
             var row = UiKit.PlateRow(title, control, note);
             row.AddThemeStyleboxOverride("panel", RowStyle(false));
@@ -1648,7 +1644,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>_toggle: OFF / ON for a true-or-false setting ("Toggle_&lt;key&gt;"), dark segments.</summary>
-        UiBox Toggle(string key)
+        internal UiBox Toggle(string key)
         {
             var t = UiKit.Segmented(new[] { "OFF", "ON" }, GV.Truthy(Game.Settings.Get(key)) ? 1 : 0, v => Apply(key, v == 1), 17, 104f);
             t.name = "Toggle_" + key;
