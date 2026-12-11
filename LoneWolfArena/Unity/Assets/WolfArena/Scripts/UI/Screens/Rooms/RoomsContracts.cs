@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using WolfArena.Core;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// What the CUSTOM ROOM screens (RoomsScreen) need of the relay side, as Godot's Game.cloud_service() and
+    /// NetRooms.hub() give it (scripts/cloud.gd's custom rooms, scripts/net_rooms.gd). A narrow interface so the
+    /// screens run under test with a fake and the online lane's Cloud fills it in later (RoomsHooks.Link): Cloud's room
+    /// section (cloud.gd 3314-4072: open_room, join_room, room_start ...) is the social / online lanes' to port, and
+    /// room_start is THE ONE HOOK the online lane's ticket client starts a match from (RoomStart): this lane builds no
+    /// second ticket client.
+    /// </summary>
+    public interface IRoomsLink
+    {
+        /// <summary>cloud.status == "online".</summary>
+        bool Online { get; }
+        string MyId { get; }
+
+        /// <summary>The ticks (ms) the live room list started listening (Cloud._rooms_sub_ms): an empty list says LOOKING FOR ROOMS for LOOK_MS after it.</summary>
+        long RoomsListenMs { get; }
+        /// <summary>Cloud.start_lobby: the relay's lobby (the live list of rooms) is wanted while the page is open.</summary>
+        void StartLobby();
+        /// <summary>Cloud.refresh_rooms: the live list again (REFRESH).</summary>
+        void RefreshRooms();
+
+        // ---- NetRooms.hub()
+        /// <summary>hub.list(ticks, size, open_only): the listed rooms (cards), sorted as the page shows them.</summary>
+        List<GDict> Rooms(long ticks, long size, bool openOnly);
+        /// <summary>hub.hidden_for_time(ticks): the rooms hidden because this phone's clock is wrong.</summary>
+        long HiddenForTime(long ticks);
+        /// <summary>hub.card_of(host id): the host's newest card, empty when none.</summary>
+        GDict CardOf(string hostId);
+        /// <summary>hub.by_code(code).</summary>
+        GDict ByCode(string code);
+        /// <summary>hub.with_code(code): how many listed cards carry the ID.</summary>
+        long WithCode(string code);
+        /// <summary>hub.moved_ms (get and set): when the rows last changed places.</summary>
+        long MovedMs { get; set; }
+        /// <summary>hub.quick_pick(ticks, size): a room with a free place and no password, or empty.</summary>
+        GDict QuickPick(long ticks, long size);
+        /// <summary>hub.skew != 0: other rooms' cards say this phone's clock is off.</summary>
+        bool ClockSkewed { get; }
+
+        // ---- this phone's own room and join
+        /// <summary>Cloud.room_code: the room this phone hosts ("" none).</summary>
+        string RoomCode { get; }
+        string RoomPin { get; }
+        bool RoomPublic { get; }
+        /// <summary>Cloud.room_tid: the host's paid challenge (set after the server made it).</summary>
+        string RoomTid { get; set; }
+        /// <summary>Cloud.room_rules (the hosted room) and Cloud.joined_rules (the joined room's, its host's roster).</summary>
+        GDict RoomRules { get; }
+        GDict JoinedRules { get; }
+        /// <summary>Cloud.join_state: "", "asking", "in", "wrong", "full", "none", "closed", "version".</summary>
+        string JoinState { get; }
+        /// <summary>Cloud.joining_code(): the ID of the room being joined.</summary>
+        string JoiningCode();
+        /// <summary>Cloud.join_card(): the card the join was made at.</summary>
+        GDict JoinCard();
+        bool RoomWaitingHost();
+        bool RoomHeld();
+        /// <summary>Cloud.room_notice (set to "" once said): why this phone is out of a room (KICK, closed, its host gone).</summary>
+        string RoomNotice { get; set; }
+
+        // ---- the room's group
+        bool InGroup();
+        bool InRoom();
+        bool IsGroupLeader();
+        /// <summary>group.size: 1 SOLO, 2 DUO, 4 SQUAD.</summary>
+        long GroupSize();
+        /// <summary>group.leader, group.room.</summary>
+        string GroupLeader();
+        string GroupRoom();
+        /// <summary>Cloud.group_members(): entries {id, name, team, slot, host, me, ...}.</summary>
+        List<GDict> Members();
+        /// <summary>A match is starting (a session, a multi session, an outgoing ask, the group "in_match").</summary>
+        bool Starting();
+        /// <summary>Cloud.room_guest is not empty: the SOLO player who joined with the password is there.</summary>
+        bool GuestThere();
+        /// <summary>NetGroup.plan(members, size): "match", "search", or what it says.</summary>
+        string Plan();
+        /// <summary>Cloud.room_listed(): 1 public, 0 private, -1 not known.</summary>
+        long RoomListed();
+        /// <summary>Cloud.room_locked(): the room has a password.</summary>
+        bool RoomLocked();
+
+        // ---- actions
+        /// <summary>Cloud.reserve_room_code: the ID of a paid room, drawn before its challenge is made.</summary>
+        string ReserveRoomCode();
+        /// <summary>Cloud.open_room(pin, rules, code, size, public).</summary>
+        void OpenRoom(string pin, GDict rules, string code, long size, bool isPublic);
+        /// <summary>Cloud.join_room(code, pin, card).</summary>
+        void JoinRoom(string code, string pin, GDict card);
+        /// <summary>Cloud.leave_join: ends a join (and leaves the room).</summary>
+        void LeaveJoin();
+        /// <summary>Cloud.close_room.</summary>
+        void CloseRoom();
+        /// <summary>Cloud.room_take(team, slot): false when the place is taken.</summary>
+        bool RoomTake(long team, long slot);
+        /// <summary>Cloud.kick_from_group(id).</summary>
+        void KickFromGroup(string id);
+        /// <summary>
+        /// Cloud.room_start: the host's START. "" when the match starts, else why it cannot (CANNOT START). THE HOOK:
+        /// the online lane's ticket client begins an online room match from here (a paid room's t-&lt;tid&gt; ticket); this
+        /// lane calls it and shows the answer, nothing else.
+        /// </summary>
+        string RoomStart();
+
+        /// <summary>Cloud's room_changed and rooms_changed signals (a player came, a card came or went).</summary>
+        event Action RoomChanged;
+        event Action RoomsChanged;
+    }
+
+    /// <summary>The game's server as the room screens use it (Godot's autoload "Server": ServerApi; ServerApiRooms is the real one).</summary>
+    public interface IRoomsServer
+    {
+        List<object> Fees();
+        List<object> CreateFees(bool paidTab);
+        long PickFee(long fee);
+        string ClosedWhy(string what);
+        bool UpdateNeeded();
+        bool Reachable();
+        bool Full { get; }
+        string FullText();
+        List<object> OpenList { get; }
+        long OpenMs { get; }
+        long ServerOffset { get; }
+        void FetchOpen(bool force);
+        void FetchCode(string code, Action<bool, List<object>> done);
+        void FetchChallenge(string tid, Action<bool, GDict> done);
+        /// <summary>Server.card_for(code, host id): the PAID CUSTOM card of that room, empty when it has none.</summary>
+        GDict CardFor(string code, string hostId);
+        void CreateChallenge(GDict info, Action<ServerReply> done);
+        void JoinChallenge(GDict card, Action<ServerReply> done);
+        void StartChallenge(List<object> roster, Action<ServerReply> done);
+        void InviteAll(Action<ServerReply> done);
+        /// <summary>Server.paid: the paid challenge this phone is in ({} none).</summary>
+        GDict Paid { get; }
+        /// <summary>Server.room_paid(cloud): the challenge of the room this phone sits in ({} for a free room).</summary>
+        GDict RoomPaid();
+        /// <summary>Server.coins (-1: not known) and its total (coins plus diamonds).</summary>
+        long Coins { get; }
+        long TotalCoins();
+        long DepositCoins { get; }
+        string DepositText();
+        string WinText();
+        string RefusedWhy(string err, string what);
+        string ErrWhy(string err, string what);
+        /// <summary>Server.config_changed, open_changed and coins_changed.</summary>
+        event Action ConfigChanged;
+        event Action OpenChanged;
+        event Action CoinsChanged;
+    }
+
+    /// <summary>The page's surroundings: what the lobby does for it (the lobby lane's side).</summary>
+    public sealed class RoomsEnv
+    {
+        /// <summary>Time.get_ticks_msec.</summary>
+        public Func<long> Ticks = () => UiTime.TicksMs;
+        /// <summary>Cloud.unix_ms().</summary>
+        public Func<long> UnixMs = () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        /// <summary>Game.profile.name.</summary>
+        public Func<string> PlayerName = () => "PLAYER";
+        /// <summary>Game.is_friend et al. are not here: friends, chat, voice and profile cards are the social lane's.</summary>
+        /// <summary>The coins lane's COINS page (ADD COINS).</summary>
+        public Action OpenCoins = () => { };
+        /// <summary>The page's X: back to the lobby.</summary>
+        public Action Close = () => { };
+        /// <summary>LobbyCoins.update_panel: UPDATE NEEDED over the online parts.</summary>
+        public Action ShowUpdateNeeded = () => { };
+        /// <summary>A secure random number (the made-up password of a PRIVATE room).</summary>
+        public Func<long> Random = () => (long)(uint)System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue);
+        /// <summary>The clipboard (DisplayServer.clipboard_get / _set).</summary>
+        public Func<string> ClipboardGet = () => "";
+        public Action<string> ClipboardSet = _ => { };
+    }
+
+    /// <summary>The hooks the online and social lanes give the room screens (null: this build has none: the screens say so).</summary>
+    public static class RoomsHooks
+    {
+        public static IRoomsLink Link;
+        public static IRoomsServer Server;
+
+        public static void ResetForTests()
+        {
+            Link = null;
+            Server = null;
+        }
+    }
+}
