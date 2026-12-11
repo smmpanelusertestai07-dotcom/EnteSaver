@@ -1,0 +1,141 @@
+// netarena lane: Assets/WolfArena/Scripts/Game/Online/OnlineGuns.cs, assembly WolfArena.Game (namespace WolfArena.Game.Online).
+// The rows of weapons.gd's DEFS (Godot main, NUMBERS_V 2) that an online match's phone shows and aims with, by the
+// match protocol's weapon index (MatchProtocol.WeaponIds: PICKABLE's order, then the sidearm 12 and the fists 13): the
+// name and icon (the kill feed, the weapon panel), the shot's sound and pitch, the magazine, the reserve and the reload
+// (the ammo text, the reload ring), the pellets, the spread (fighter.gd current_spread: the crosshair), the recoil's
+// kick (player.gd _apply_recoil), the scope and the aim's field of view, and whether it is the fists. The room decides
+// every shot with its own copy of these numbers (design/MATCH_SERVER.txt COMBAT); nothing here decides a hit.
+// TODO(combat): the combat lane's port of weapons.gd (Core.Rules Combat Weapons) replaces this table when it merges;
+// Of(index) then reads Weapons.Def(id). The values are weapons.gd's as they stand on main; OnlineGunsTests checks them.
+using System;
+using WolfArena.Net.Protocol.Match;
+
+namespace WolfArena.Game.Online
+{
+    /// One weapon of weapons.gd's DEFS as the online phone uses it (see the file's head).
+    public sealed class OnlineGun
+    {
+        public readonly string Id, Name, Icon, Sound, Scope, Class;
+        public readonly double Pitch;           // the shot sound's pitch ("pitch", 1.0 when not given)
+        public readonly int Mag, Reserve;       // -1: the fists (no magazine, never reloads)
+        public readonly double Reload;          // seconds
+        public readonly int Pellets;
+        public readonly double SpreadHip, SpreadAds, SpreadMove, SpreadAir;     // degrees
+        public readonly double RecoilV, RecoilRamp;                             // degrees a shot, the burst's ramp
+        public readonly double AdsFov;          // degrees: the view's field of view through the sight
+        public readonly bool Melee;
+        public readonly bool Scope2x;           // "SCOPE 2X" among its attachments (Player.sight_of: "2x")
+
+        public OnlineGun(string id, string name, string cls, string icon, string sound, double pitch, int mag, int reserve,
+            double reload, int pellets, double hip, double ads, double move, double air, double recoilV, double ramp,
+            string scope, double adsFov, bool melee = false, bool scope2x = false)
+        {
+            Id = id;
+            Name = name;
+            Class = cls;
+            Icon = icon;
+            Sound = sound;
+            Pitch = pitch;
+            Mag = mag;
+            Reserve = reserve;
+            Reload = reload;
+            Pellets = pellets;
+            SpreadHip = hip;
+            SpreadAds = ads;
+            SpreadMove = move;
+            SpreadAir = air;
+            RecoilV = recoilV;
+            RecoilRamp = ramp;
+            Scope = scope;
+            AdsFov = adsFov;
+            Melee = melee;
+            Scope2x = scope2x;
+        }
+
+        /// WeaponState.infinite(): no magazine (the fists).
+        public bool Infinite => Mag < 0;
+
+        /// Player.sight_of(def): "sniper", "2x" (a red dot with SCOPE 2X), "reddot" or "none".
+        public string Sight => Scope == "reddot" && Scope2x ? "2x" : Scope;
+    }
+
+    /// weapons.gd's DEFS by the protocol's weapon index (see the file's head). TODO(combat).
+    public static class OnlineGuns
+    {
+        /// Weapons.GUN, FISTS, SIDE: the kit's indexes (MatchKit).
+        public const int GUN = 0, FISTS = 1, SIDE = 2;
+        /// The protocol's index of the kit's sidearm and of the fists (MatchProtocol.WeaponIds).
+        public const int SidearmIndex = 12, FistsIndex = 13;
+        /// fighter.gd HEAL_TIME: the med kit's wind-up and heal (1 + 75 / 25 s).
+        public const double HEAL_TIME = 4.0;
+        /// fighter.gd RUN_SPEED: the speed at which the move's spread is whole (current_spread).
+        public const double RUN_SPEED = 4.6;
+        /// The share of each recoil kick the phone keeps in its own aim (design/MATCH_SERVER.txt RECOIL, the room's
+        /// PLAYER.RECOIL_KEEP: the room adds the rest to the shot itself). player.gd on main keeps 0.1 offline.
+        public const double RECOIL_KEEP = 0.2;
+        /// weapons.gd DEFAULT_PICK.
+        public const string DEFAULT_PICK = "ar";
+
+        static readonly OnlineGun[] Defs =
+        {
+            new OnlineGun("ar", "M4A1", "AR", "weapon_ar", "ar_shot", 1.0, 30, 120, 2.5, 1, 1.1, 0.25, 1.1, 4.0, 0.55, 0.03, "reddot", 50.0),
+            new OnlineGun("smg", "MP40", "SMG", "weapon_smg", "smg_shot", 1.0, 20, 100, 2.5, 1, 2.0, 0.504, 0.8, 3.0, 0.38, 0.015, "reddot", 56.0),
+            new OnlineGun("lever", "M1887", "SG", "weapon_lever", "sg_shot", 1.0, 2, 24, 2.6, 8, 2.8, 2.2, 1.0, 2.5, 2.2, 0.0, "none", 58.0),
+            new OnlineGun("sg", "M1014", "SG", "weapon_sg", "sg_shot", 1.0, 6, 30, 3.1, 8, 2.8, 2.2, 0.9, 2.5, 1.8, 0.0, "none", 58.0),
+            new OnlineGun("pistol", "BRUTE .50", "PISTOL", "weapon_pistol", "pistol_shot", 1.0, 7, 21, 2.3, 1, 1.4, 0.368, 1.0, 3.0, 1.8, 0.0, "reddot", 58.0),
+            new OnlineGun("sniper", "FALCON SR", "SNIPER", "weapon_sniper", "sniper_shot", 1.0, 7, 21, 3.2, 1, 6.0, 0.0, 3.0, 8.0, 3.0, 0.0, "sniper", 14.0),
+            new OnlineGun("ak", "AK47", "AR", "weapon_ak", "ar_shot", 0.88, 30, 120, 2.7, 1, 1.4, 0.299, 1.3, 4.5, 0.8, 0.04, "reddot", 50.0),
+            new OnlineGun("groza", "GROZA", "AR", "weapon_groza", "ar_shot", 0.94, 30, 120, 2.5, 1, 1.3, 0.08, 1.3, 4.5, 0.6, 0.035, "reddot", 37.27, scope2x: true),
+            new OnlineGun("bizon", "BIZON", "SMG", "weapon_bizon", "smg_shot", 0.93, 25, 100, 2.7, 1, 1.8, 0.302, 0.8, 3.0, 0.33, 0.012, "reddot", 56.0),
+            new OnlineGun("m1917", "M1917", "PISTOL", "weapon_m1917", "pistol_shot", 0.9, 12, 36, 3.05, 1, 1.3, 0.431, 1.0, 3.0, 1.5, 0.0, "reddot", 58.0),
+            new OnlineGun("sks", "SKS", "DMR", "weapon_sks", "sniper_shot", 1.15, 10, 40, 2.95, 1, 2.0, 0.014, 1.5, 5.0, 1.2, 0.0, "reddot", 37.27, scope2x: true),
+            new OnlineGun("kar98k", "KAR98K", "SNIPER", "weapon_kar98k", "sniper_shot", 1.05, 5, 20, 3.35, 1, 5.5, 0.0, 3.0, 8.0, 2.6, 0.0, "sniper", 14.0),
+            new OnlineGun("sidearm", "WREN 9", "PISTOL", "weapon_sidearm", "pistol_shot", 1.18, 17, 34, 1.8, 1, 1.2, 0.385, 0.9, 3.0, 0.8, 0.0, "reddot", 58.0),
+            new OnlineGun("fists", "FISTS", "MELEE", "v_fist", "hit_body", 1.0, -1, -1, 0.0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "none", 68.0, melee: true),
+        };
+
+        /// The weapons the table knows (the protocol's 14).
+        public static int Count => Defs.Length;
+
+        /// The weapon of protocol index `index`; null for none (MatchProtocol.None, a DOWN's cause, an unknown index).
+        public static OnlineGun Of(int index) => (uint)index < (uint)Defs.Length ? Defs[index] : null;
+
+        /// The weapon whose weapons.gd id is `id` (null: none).
+        public static OnlineGun Of(string id)
+        {
+            int i = IndexOf(id);
+            return i >= 0 ? Defs[i] : null;
+        }
+
+        /// The protocol's index of weapons.gd id `id` (-1: none).
+        public static int IndexOf(string id)
+        {
+            if (id == null) return -1;
+            for (int i = 0; i < Defs.Length; i++)
+                if (string.Equals(Defs[i].Id, id, StringComparison.Ordinal))
+                    return i;
+            return -1;
+        }
+
+        /// The protocol's weapon index of kit index `hand` (MatchKit) when the kit's gun is `gun`: the gun, the fists,
+        /// the sidearm (MatchProtocol.None: the kit has no gun yet).
+        public static int IndexOfHand(int hand, int gun)
+        {
+            switch (hand)
+            {
+                case FISTS: return FistsIndex;
+                case SIDE: return SidearmIndex;
+                default: return gun;
+            }
+        }
+
+        /// weapons.gd PICKABLE: the pick panel's guns, in the grid's order (the protocol's first 12).
+        public static string[] Pickable()
+        {
+            var ids = new string[MatchProtocol.PickableCount];
+            for (int i = 0; i < ids.Length; i++)
+                ids[i] = Defs[i].Id;
+            return ids;
+        }
+    }
+}
