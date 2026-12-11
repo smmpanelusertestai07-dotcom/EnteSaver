@@ -565,8 +565,8 @@ TICKETS
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
   0 for good>, level}, 403 player (not in that paid challenge), 403 owner (a start by a member),
   404 none (no such challenge), 404 code, 409 version (another protocol or numbers: update), 409
-  state (the challenge is not started, past its deadline, decided, or a phone voted on it before
-  any ticket), 409 sides, 503 full, 503 match_off (no host for it, or it cannot be reached).
+  state (the challenge is not started, past its deadline, or decided), 409 sides, 503 full, 503
+  match_off (no host for it, or it cannot be reached).
 - On every ask wa-api reads the account's ban (match_actions) and the trust of it and of its group
   (match_trust: one read), the host's matchmaker gives the seat, and wa-api signs its ticket with
   the account's own name (accounts.name) and the outfit asked with. For a paid room it then keeps
@@ -667,14 +667,20 @@ RESULTS
 - PAID ROOMS (a PAID CUSTOM challenge played on the referee):
   - The challenge is bound to its room at the first ticket one of its players asks for with its
     tid (match_paid: tid, room t-<tid>-<16 random hex>, the host every player then goes to): only
-    a started challenge, before its deadline, that no phone has voted on yet; otherwise the phones' votes
-    decide it, as they do today. The room's seats are the roster (MATCHMAKING: paid rooms), its
+    a started challenge, before its deadline, whatever the phones voted before: binding takes
+    nobody's vote (a vote a phone sent stays), and a player who comes to the room after another
+    one's phone report gets his seat all the same. (Until the check of the review's fixes, 11 Dec
+    2026, such a room was refused: one early phone report kept the others out of the match, and
+    from NOSTART decided alone.) The room's seats are the roster (MATCHMAKING: paid rooms), its
     rules the challenge's own (challenges.rules, room_rules.gd text()).
   - Each ticket wa-api gives a roster player for the room is his seat (match_seats, migration
     0013) and counts as his entering the match, as a beat does (it sets his beat: SERVER.txt
     DECIDING A CHALLENGE, MONEY_AUTO R8, R9). A seated player votes through the room: his phone's
     own vote (POST /v1/t/<tid>/result) gets 409 "referee". Every other roster player keeps his
-    phone's vote: one player's ticket never takes another player's vote.
+    phone's vote: one player's ticket never takes another player's vote. Until the room reports,
+    a seated player with no vote is present (SERVER.txt DECIDING A CHALLENGE): a side wins only
+    with more than half of the present players, his place included, so the other players' votes
+    wait for the room's report (his vote), up to the deadline.
   - The room's report is the vote of each seated player who has not voted yet (a player's first
     vote counts: one his phone sent before he took his seat stays): the winning team (0 or 1), or
     -1 ("a draw / no result") for a draw or a VOID. wa-api writes those votes, and the first
@@ -691,10 +697,12 @@ RESULTS
     'draw'), where the owner's rule for a player who never came (MONEY_AUTO R9, Option A) has the
     side that came win: a question for the owner before the referee goes live (MONEY_AUTO R9
     "Owner:" of 11 Dec 2026). A side that left during the match: the other side wins (reason 1).
-  - No report (a host gone for good): nothing is written, and the deadline refunds everybody, as
-    for a challenge nobody reported on (MATCH_MAX after its start). A report after the challenge
-    was settled changes nothing (only the roster's entries of a started challenge take votes). A
-    room bound with nobody seated (no ticket was given) writes no vote: the phones decide.
+  - No report (a host gone for good): nothing is written, and the deadline (MATCH_MAX after its
+    start) decides as for players who never reported: everybody is refunded ('noreport' when
+    nobody voted, 'unconfirmed' when a phone did; a side whose phone votes are more than half of
+    the present players, the seated ones included, is paid without waiting). A report after the
+    challenge was settled changes nothing (only the roster's entries of a started challenge take
+    votes). A room bound with nobody seated (no ticket was given) writes no vote: the phones decide.
   - The Godot game keeps its own way for every challenge it plays (peer to peer, the phones'
     votes): it never asks for a ticket, so none of its players is ever seated, and its votes count
     even when another player's ticket bound the challenge.
@@ -903,7 +911,8 @@ e. Tables (migrations/0011_match_results.sql, new tables only; written by wa-api
    breaker)), match_trust (account, t, k, low, matches, updated), match_breaker (reason, until),
    match_paid (tid, room, host, verdict). migrations/0013_match_seats.sql, a new table only, written
    by wa-api alone: match_seats (tid, account, at: the roster players wa-api gave a seat in a paid
-   room, RESULTS: PAID ROOMS).
+   room, RESULTS: PAID ROOMS). wa-api reads both in every decision of a paid match (a seated
+   player's vote is waited for), so they are applied before it.
 
 WHAT AN ATTACKER CAN STILL DO
 - Aim with a program that stays inside human numbers (slow turns, a human delay): the measures only

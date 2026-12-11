@@ -24,8 +24,10 @@ only when nobody entered it; otherwise the votes of those who entered decide (R9
 The review of 11 Dec 2026 (of Option A as built) changed E3 (the cron's batch takes the rooms it can
 decide before the ones a player holds open), the refund words of R8, R10 and R13 (each says what the rule
 saw; R10's deadline refund with a present player who never reported is 'unconfirmed') and R9's online
-referee (a seat in its room is one player's vote, and his ticket counts as his entering): see their
-"Built:" and "Fix:" lines. Questions for the owner from it: R9 ("Owner:" of 11 Dec) and R10 ("Owner:").
+referee (a seat in its room is one player's vote, and his ticket counts as his entering; then, from the
+check of those fixes the same day: a seated player's vote is waited for until his room reports, and a
+phone's early report no longer keeps the others out of the room): see their "Built:" and "Fix:" lines.
+Questions for the owner from it: R9 ("Owner:" of 11 Dec) and R10 ("Owner:").
 
 MARKS
   BUG    the code does the wrong thing today: coins never come, land in the wrong place, or stay held
@@ -759,7 +761,14 @@ R9  SOME ROSTER PLAYERS NEVER ENTER THE MATCH (no beat at all after START)      
             match_seats, migration 0013) and counts as his entering, as a beat does (it sets his
             beat). Only a seated player votes through the room (his phone's /result gets 409
             "referee"); the room's report is the vote of each seated player who has not voted yet (a
-            player's first vote counts), and every other roster player keeps his phone's vote.
+            player's first vote counts), and every other roster player keeps his phone's vote. Until
+            the room reports, a seated player with no vote is present (src/settle.js seatSql,
+            byVotes): a side wins only with more than half of the present players, his place
+            included, so the other votes wait for his up to the deadline (a room that never reports
+            is decided there as any match with a player who never reported: 'unconfirmed', or
+            'noreport' when nobody voted), and the cron counts such a room as held open. The room is
+            bound at the first ticket of a started challenge, whatever the phones voted before (a
+            vote a phone sent stays: a player's first vote counts).
     Fix:    (review, 9 Dec 2026) STEP 4 made every match with a missing player void at NOSTART; the
             review made each missing player count against the other team instead, with a void when
             that left no winner. (Owner, 10 Dec 2026) both still let an absence the server cannot check
@@ -772,6 +781,15 @@ R9  SOME ROSTER PLAYERS NEVER ENTER THE MATCH (no beat at all after START)      
             who played in the room without beats were refunded 'nostart' at NOSTART. Now a seat is one
             player's vote and his ticket his entering ("Built:" above): one ticket and a VOID are that
             player's own "no result", the same outcome as his phone saying it.
+            (Check of the review's fixes, 11 Dec 2026) two ways for a phone report to decide against a
+            player in the room, who could not answer it: (R-1) the room was bound only while no phone
+            had voted, so a report a few seconds after START, before any ticket, kept the others out
+            of the room (409 "state"): an online client with no match never entered it, and from
+            NOSTART that report decided alone; (R-5) a seated player was present only by his beats, so
+            when the room's report was late (the host's outbox tries again) and his client did not
+            beat, an unseated player's report decided REPORT_WAIT after it. Now the room is bound
+            whatever the phones voted, and a seated player's vote is waited for until the room
+            reports ("Built:" above). Neither was live (no match host is configured).
     TODO:   (the owner, 10 Dec 2026; later, not built) the server confirms from its own record that
             each roster player arrived in the match (a ticket or join record: the relay's or the match
             server's list of who joined) before a result counts. Until then "entered" is the app's own
@@ -807,7 +825,12 @@ R9  SOME ROSTER PLAYERS NEVER ENTER THE MATCH (no beat at all after START)      
             seat in 1v1 gives the same outcome as that player's phone report; in 2v2 one ticket and a
             VOID are one vote of four; a vote sent before the seat stays; seated players are not
             refunded at NOSTART and the room's report decides; a bound room with nobody seated leaves
-            the phones to decide; without 0013 every vote is a phone's).
+            the phones to decide; one early phone report keeps nobody out of the room and decides
+            nothing alone; a seated player's vote is waited for past REPORT_WAIT, NOSTART and the
+            cron, in 1v1 and in 2v2 however many reported, until the room's VOID or verdict, or the
+            deadline; a seat taken after the room reported holds nothing; the cron takes a room it
+            can decide before one that waits for a seat; without 0013 a call that would decide fails
+            and writes nothing).
     Apps:   no game reads why. A match a player never entered ends as any match: the results screen
             shows the win or the loss, TRANSACTIONS "Prize won: <room>" or the lost "Entry fee:
             <room>". A match nobody entered is a refund, which the results screen of every version
@@ -1130,8 +1153,9 @@ NEW TABLE COLUMNS (one migration, server/migrations/0012_money_auto.sql; the int
 
 NEW TABLE (server/migrations/0013_match_seats.sql; the integrator applies it before the wa-api that reads it)
   match_seats (tid, account, at): the online referee's seats (R9, review of 11 Dec 2026): a new table
-    only, nothing else changes. Without it that wa-api takes every vote from the phones, but its
-    ticket for a paid room and that room's report fail with 500. The wa-api before it ignores it.
+    only, nothing else changes. That wa-api reads it (with 0011's match_paid) in every decision of a
+    paid match, a seated player's vote being waited for: without it its votes, beats and cron fail
+    with 500, so it is applied first, as 0011 and 0012 are. The wa-api before it ignores it.
 
 WANTED FROM THE ADMIN LANE
   Built in STEP 6, the server side (admin/src; admin/ui is the panel lane's, which redesigns it):
@@ -1159,10 +1183,10 @@ WANTED FROM THE ADMIN LANE
     "claim" and "state" answers of CLAIM, PAID and REJECT shown (their msg); the audit action
     withdrawal_claimed in the log's words. Once this ships, the integrator sets WITHDRAW_AUTO_RETURN =
     "true" in wa-api's wrangler.toml [vars] (W2's fix): never before.
-  - Rooms: the WHY words gain 'nostart' ("no player was seen playing", R8) and 'unconfirmed' ("the
-    result was not confirmed", R10; R9 adds none since Option A), and 'split' and 'draw' now read
-    "players did not agree" and "draw or no result" (src/pay.js WHY, the players' own words); today
-    the panel shows an unknown why as its bare word.
+  - Rooms: BUILT (11 Dec 2026, admin/ui/panel.js WHY): the WHY words have 'nostart' ("no player was
+    seen playing", R8) and 'unconfirmed' ("the result was not confirmed", R10; R9 adds none since
+    Option A), and 'split' and 'draw' read "players did not agree" and "draw or no result" (src/pay.js
+    WHY, the players' own words); admin/test/panel.test.mjs keeps the two lists the same.
   - Orders: the REFUNDED BY UPI button on an orphan (TO REFUND; STEP 5), to press BEFORE sending the
     money; an order credited when its phone came back: when the payment came (orphan_at) and when it
     was credited (paid_at); the price asked next to the amount paid when they differ (asked_inr,

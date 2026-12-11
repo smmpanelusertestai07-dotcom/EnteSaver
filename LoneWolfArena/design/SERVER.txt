@@ -309,7 +309,8 @@ POST /v1/t/<tid>/result {win_team, cheat?}
        entered decide, the missing player having no vote (DECIDING A CHALLENGE; MONEY_AUTO R9).
      - A player who took a seat in the online referee's room of this challenge (a ticket wa-api
        gave him for it: MATCH_SERVER.txt RESULTS, PAID ROOMS) votes through that room: 409
-       "referee". Every other roster player's report counts as above.
+       "referee". Every other roster player's report counts as above, and while a seated player
+       has no vote it waits for the room's report (DECIDING A CHALLENGE: he is present).
 POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  (moves the coins,
                                                            both wallets (and old paid_coins), of
                                                            the account that code belongs to onto
@@ -666,9 +667,12 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
 - present = roster players who reported (a report with cheat = true is dropped: that player is not
   counted at all), plus those who did not report whose last beat is within BEAT_GAP (75 s) of the
   first report, while that report is less than REPORT_WAIT (120 s) old; after that, while at most
-  half of the roster reported, also those still beating (last beat within BEAT_GAP of now). (A
-  player who left the match stops beating: it has no vote; a player who never reports loses its
-  vote 2 min after the first report, unless the match visibly goes on.)
+  half of the roster reported, also those still beating (last beat within BEAT_GAP of now); and,
+  while the online referee's room of the challenge has not reported, every roster player seated in
+  it who has no vote (his vote is the room's report, and his phone's own gets 409 "referee":
+  MATCH_SERVER.txt PAID ROOMS). (A player who left the match stops beating: it has no vote; a
+  player who never reports loses its vote 2 min after the first report, unless the match visibly
+  goes on or his vote is the room's to give.)
 - A win_team with more votes than half of `present` wins; when every present player reported (or
   the deadline passed and the first report is REPORT_WAIT old) and no side has that majority, or
   the majority says -1: REFUND everybody. The why: 'split' (every present player reported, no
@@ -703,7 +707,8 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   or a roster player not in the match, from NOSTART after START for 10 min; the batch takes first
   the ones past their deadline, then those no roster player holds open, then the rest, each by
   deadline: a player holds a match open while he is in it without a report and still beating, or,
-  before any report, while he is in it at all) and deletes old per-IP rows,
+  before any report, while he is in it at all, or while he is seated in the referee's room and it
+  has not reported) and deletes old per-IP rows,
   then returns the withdrawal requests whose time ran out (POST /v1/withdraw, NO REQUEST WAITS FOR
   GOOD: at most 5 a run, the oldest first), then asks TranzUPI about the open coin orders whose
   check has come (BUY COINS, THE ORDER CHECKS: at most 5 a run). Each part runs whatever the others
@@ -789,7 +794,8 @@ TABLES (migrations/0001..0013, applied in order; D1 runs each file as one batch)
   itself at the deploy).
   0011 and 0013 add the online match server's tables, new tables only (MATCH_SERVER.txt ANTI-CHEAT
   e; 0013: match_seats, the referee's seats, RESULTS: PAID ROOMS); 0013 is applied before the
-  wa-api that reads it.
+  wa-api that reads it (every decision of a paid match reads match_seats and match_paid: without
+  them that wa-api's votes, beats and cron fail).
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
