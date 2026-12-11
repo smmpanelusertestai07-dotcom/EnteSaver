@@ -212,7 +212,7 @@ namespace WolfArena.Game
             for (int i = 0; i < fighters.Count; i++)
             {
                 FighterBase f = fighters[i];
-                if (f == this || f == null || !f.IsAlive)
+                if (f == this || f == null || !f.IsAlive || AllyOf(f))
                     continue;                   // (teammates: no assist, no red crosshair, no magnet: the team modes)
                 Vector3 chest = f.ChestPosition();
                 float dist = Vector3.Distance(camera, chest);

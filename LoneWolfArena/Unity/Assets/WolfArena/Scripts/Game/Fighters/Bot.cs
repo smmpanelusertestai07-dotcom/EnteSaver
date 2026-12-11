@@ -135,7 +135,6 @@ namespace WolfArena.Game
 
         public bool IsPlayer => false;
         public bool Alive => motion.Alive;
-        public int Team => -1;                       // team: -1, the 1 vs 1 (DUO / SQUAD: team_arena.gd, STEP 3)
         public string PlayerId => "";                // a bot has none
         public Vector3 Position => transform.position;
 

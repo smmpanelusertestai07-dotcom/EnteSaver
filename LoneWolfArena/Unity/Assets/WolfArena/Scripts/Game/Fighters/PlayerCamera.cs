@@ -25,7 +25,7 @@ namespace WolfArena.Game
     /// spectator's view (with the rounds, STEP 2b / 3), and the see-through own model (FADE_DIST, COVER_GAP: it fades the
     /// character model's meshes and tests the hit zones against the crosshair's ray: with the fighter, STEP 2c).
     /// </summary>
-    public sealed class PlayerCamera
+    public sealed partial class PlayerCamera
     {
         public const float CAM_HEIGHT = 1.62f;
         public const float CAM_SHOULDER = 0.55f;
@@ -177,6 +177,8 @@ namespace WolfArena.Game
         /// </summary>
         public void Follow(Vector3 drawnFeet, double camYTarget, double yaw, double pitch, bool prone, bool ads, float delta)
         {
+            if (FollowOut(drawnFeet, camYTarget, prone, ads, delta))
+                return;                            // eliminated or won: PlayerCamera.Out.cs
             // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
             camY += (camYTarget - camY) * (1.0 - Math.Exp(-10.0 * delta));
             rigPosition = drawnFeet + Vector3.up * (float)camY;

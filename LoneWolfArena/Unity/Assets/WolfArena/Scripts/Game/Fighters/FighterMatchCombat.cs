@@ -8,8 +8,8 @@ namespace WolfArena.Game
 {
     /// <summary>
     /// IMatchCombat over the combat lane's fighters: hp, hp_max, stats, last_hit_cause, gun() and weapon() (the id, the
-    /// def's name and icon), round_over and round_taken as fighter.gd keeps them (FighterBase). The model's victory
-    /// (player.model.play_victory(), the victory camera) is the character model's: nothing until then.
+    /// def's name and icon), round_over and round_taken as fighter.gd keeps them (FighterBase). The victory: the camera
+    /// holds (Player.VictoryCam); the pose (player.model.play_victory()) is the character model's (TODO(chars)).
     /// </summary>
     public sealed class FighterMatchCombat : IMatchCombat
     {
@@ -63,9 +63,15 @@ namespace WolfArena.Game
         public double RoundTaken(IFighterView victim, IFighterView by) =>
             by is FighterBase attacker && F(victim).RoundTaken.TryGetValue(attacker, out double taken) ? taken : 0.0;
 
-        /// <summary>player.model.play_victory() and the victory camera: the character model's (nothing until then).</summary>
+        /// <summary>
+        /// arena.gd _conclude: player.model.play_victory(); player.victory_cam = true: the camera holds where the last
+        /// kill left it (Player.Spectate.cs, PlayerCamera.Out.cs). The victory pose is the character model's.
+        /// </summary>
         public void PlayVictory(IFighterView f)
         {
+            // TODO(chars): player.model.play_victory() (the character model's victory clip)
+            if (f is Player p)
+                p.VictoryCam = true;
         }
     }
 }
