@@ -18,6 +18,8 @@ namespace WolfArena.Game.Tests
         static readonly string[] LaneCode =
         {
             "Scripts/Core.Rules/Character", "Scripts/Game/Fighters/CharacterModel.cs", "Scripts/Game/Fighters/CharacterModel.Hands.cs",
+            "Scripts/Game/Fighters/CharacterModel.Look.cs", "Scripts/Game/Fighters/CharacterModel.BodyFit.cs",
+            "Scripts/Editor/Import/CharacterImport.cs",
         };
 
         /// The lane's files that hold a port (the scan must find them).

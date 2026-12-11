@@ -688,9 +688,9 @@ namespace WolfArena.Game
         {
             if (src == null)
                 return null;
-            if (!glbMaterials.TryGetValue(src, out Material m))
+            if (!glbMaterials.TryGetValue(src, out Material m) || m == null)
             {
-                m = CharacterMaterial(src, src.name, false);
+                m = CharacterMaterial(src, src.name);
                 glbMaterials[src] = m;
             }
             return m;

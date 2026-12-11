@@ -1,23 +1,23 @@
 // Chars lane: scripts/character_model.gd's character: the hero of
-// Art/character/character.glb (glTFast's import, its clips Mecanim clips) with the outfit of a bundle (manifest.json:
-// the bundle's meshes on, the body parts it encloses off), its materials made as _fix_materials makes Godot's (the map's
-// shader, MapMaterials.Standard), and the AnimationTree of _build_tree evaluated as Godot does (CharacterAnimTree,
-// engine-free) and played through a Playables graph on the GLB's Animator: one AnimationClipPlayable per clip of the
-// tree, held at the tree's time (speed 0), mixed with the tree's weights, the base and the filtered layers (carry, fists,
-// heal, the upper-body one-shots) an AnimationLayerMixerPlayable whose layers are masked to their filters' bones. The
-// physics tick drives it as fighter.gd drives the model (Tick: update_locomotion), the frame advances the tree
-// (Update: the AnimationTree's idle process), and after the Animator has posed the bones LateUpdate fixes the base
-// clips' toes (_fix_base_toes), leans the body into turns (_update_lean) and runs the skeleton's modifiers as Godot's
-// skeleton update does (CharacterModel.Hands.cs: the aim and look bend, both hands on the gun, the gun placed, the
-// holster and the medkit). The clips outside the tree (death, the victory, the lobby's idle: CharacterClips, Godot's
-// AnimationPlayer) play on a full-body layer over the tree's. Per frame nothing is allocated.
-// Not yet: outlines, glow and skins, the bundle bodies (assets/character/meshy), the rim light and the tee's grow.
+// Art/character/character.glb (glTFast's import, its clips Mecanim clips) wearing a bundle, drawn by one renderer of
+// its own (CharacterModel.Look.cs: the outfit's meshes (manifest.json: the bundle's meshes on, the body parts it encloses
+// off) in one mesh with _fix_materials' materials, the enemy outline and the glow, or a bundle's own body,
+// assets/character/meshy, and its fit to the clips, CharacterModel.BodyFit.cs), and the AnimationTree of _build_tree
+// evaluated as Godot does (CharacterAnimTree, engine-free) and played through a Playables graph on the GLB's Animator: one
+// AnimationClipPlayable per clip of the tree, held at the tree's time (speed 0), mixed with the tree's weights, the base
+// and the filtered layers (carry, fists, heal, the upper-body one-shots) an AnimationLayerMixerPlayable whose layers are
+// masked to their filters' bones. The physics tick drives it as fighter.gd drives the model (Tick: update_locomotion),
+// the frame advances the tree (Update: the AnimationTree's idle process), and after the Animator has posed the bones
+// LateUpdate fixes the base clips' toes (_fix_base_toes), leans the body into turns (_update_lean) and runs the
+// skeleton's modifiers as Godot's skeleton update does (CharacterModel.Hands.cs: the aim and look bend, both hands on the
+// gun, a body's fit, the gun placed, the holster and the medkit). The clips outside the tree (death, the victory, the
+// lobby's idle: CharacterClips, Godot's AnimationPlayer) play on a full-body layer over the tree's. Per frame nothing is
+// allocated.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
-using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game.World;
@@ -31,7 +31,7 @@ namespace WolfArena.Game
     /// keeps its capsule then).
     /// </summary>
     [DefaultExecutionOrder(100)]       // (LateUpdate after the fighters': the model is where they drew it this frame)
-    public sealed partial class CharacterModel : MonoBehaviour
+    public sealed partial class CharacterModel : MonoBehaviour, ICharacterModel
     {
         public const string GlbPath = "Art/character/character";
         public const string ManifestPath = "Art/character/manifest";
@@ -93,9 +93,6 @@ namespace WolfArena.Game
         Transform rootScene;
         Animator animator;
         readonly List<Renderer> renderers = new List<Renderer>();
-        readonly List<string> rendererMesh = new List<string>();
-        readonly List<bool> rendererShown = new List<bool>();
-        readonly List<Material> madeMaterials = new List<Material>();
         readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>(StringComparer.Ordinal);
         Transform footL, footR, ballL, ballR;
         Quaternion ballLRest, ballRRest;
@@ -124,8 +121,28 @@ namespace WolfArena.Game
             go.transform.SetParent(parent, false);
             var model = go.AddComponent<CharacterModel>();
             model.Locomotion.ShowWeapon = withWeapon;       // setup(bundle_id, with_weapon): show_weapon
-            model.Setup(src, bundleId);
+            model.Build(src, bundleId);
             return model;
+        }
+
+        /// <summary>The model's node (ICharacterModel).</summary>
+        public GameObject Root => gameObject;
+
+        /// <summary>
+        /// setup(bundle_id, with_weapon): the gun shown or not, and the bundle worn (a model Create made is set up
+        /// already: this wears the bundle again; one added by hand loads the GLB first).
+        /// </summary>
+        public void Setup(string bundleId, bool withWeapon = true)
+        {
+            Locomotion.ShowWeapon = withWeapon;
+            if (rootScene != null)
+            {
+                ApplyBundle(bundleId);
+                return;
+            }
+            GameObject src = Glb();
+            if (src != null)
+                Build(src, bundleId);
         }
 
         static GameObject Glb()
@@ -138,8 +155,8 @@ namespace WolfArena.Game
             return glb;
         }
 
-        // setup() and _load_glb(): the instance, its layers, meshes, materials and bones; the outfit
-        void Setup(GameObject src, string bundleId)
+        // setup() and _load_glb(): the instance, its layers and bones, the one renderer; the outfit
+        void Build(GameObject src, string bundleId)
         {
             GameObject inst = Instantiate(src, transform, false);
             inst.name = "Character";
@@ -147,6 +164,14 @@ namespace WolfArena.Game
             rootScene.localPosition = Vector3.zero;
             rootScene.localRotation = Quaternion.identity;      // (root_scene.rotation.y = PI: glTFast's import faces +Z already)
             rootScene.localScale = Vector3.one;
+            // the GLB's own mesh nodes go: the model draws what it wears with one renderer (MakeBody, Wear)
+            foreach (Renderer r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.transform != rootScene && r.transform.childCount == 0)
+                    DestroyImmediate(r.gameObject);
+                else
+                    DestroyImmediate(r);
+            }
             foreach (Transform t in rootScene.GetComponentsInChildren<Transform>(true))
             {
                 t.gameObject.layer = Layers.Actors;              // _set_layers: LAYER_ACTORS
@@ -166,23 +191,7 @@ namespace WolfArena.Game
                 ballLRest = ballL.localRotation;
             if (ballR != null)
                 ballRRest = ballR.localRotation;
-            foreach (Renderer r in inst.GetComponentsInChildren<Renderer>(true))
-            {
-                string mesh = MeshName(r.transform);
-                renderers.Add(r);
-                rendererMesh.Add(mesh);
-                rendererShown.Add(true);
-                FixMaterials(r, mesh);
-                r.shadowCastingMode = ShadowCastingMode.On;
-                if (r is SkinnedMeshRenderer smr)
-                {
-                    // a box round every pose (prone, a jump's tuck) instead of per-frame bounds from the bones: a cheap
-                    // cull (the renderer's bounds are in its root bone's space, or its own without one)
-                    smr.updateWhenOffscreen = false;
-                    smr.skinnedMotionVectors = false;
-                    smr.localBounds = PoseBox(smr.rootBone != null ? smr.rootBone : smr.transform);
-                }
-            }
+            MakeBody();
             MapRoles();
             SetupHands();
             ClipLengths();
@@ -230,34 +239,12 @@ namespace WolfArena.Game
         /// <summary>A bone of the rig by its name (character_model.gd's skeleton.find_bone), or null.</summary>
         public Transform Bone(string boneName) => bones.TryGetValue(boneName, out Transform t) ? t : null;
 
-        // The glTF mesh node a renderer draws (a child of the Armature): the name Godot's meshes{} and the manifest use.
-        string MeshName(Transform t)
-        {
-            while (t.parent != null && t.parent != rootScene && t.parent.name != "Armature")
-                t = t.parent;
-            return t.name;
-        }
+        // ------------------------------------------------------------------ a GLB's material (the guns, the kit)
 
-        // ------------------------------------------------------------------ materials (_fix_materials)
-
-        // Each surface its own material (Godot duplicates each per mesh instance): the map's shader with the GLB material's
-        // values as Godot imports them (albedo colour sRGB, its texture, roughness, metallic; MASK and BLEND become alpha
-        // scissor 0.45 and double-sided), a roughness under 0.35 made 0.55, the hair HAIR_SPECULAR and at least 0.75 rough.
-        void FixMaterials(Renderer r, string mesh)
-        {
-            Material[] own = r.sharedMaterials;
-            var made = new Material[own.Length];
-            for (int i = 0; i < own.Length; i++)
-            {
-                made[i] = CharacterMaterial(own[i], mesh, true);
-                madeMaterials.Add(made[i]);
-            }
-            r.sharedMaterials = made;
-        }
-
-        // `fixes`: _fix_materials' own rules (the character's meshes); without them the GLB's material as Godot imports
-        // it (a gun's, the holster's, the medkit's)
-        static Material CharacterMaterial(Material src, string mesh, bool fixes)
+        // A GLB's material as Godot imports it (a gun's, the holster's, the medkit's: the map's shader,
+        // MapMaterials.Standard): albedo colour sRGB, its texture, normal map, roughness, metallic, two-sided as the glTF
+        // says; MASK and BLEND become alpha scissor 0.45 and two-sided.
+        static Material CharacterMaterial(Material src, string mesh)
         {
             var d = new MapMaterialDef { Key = src != null ? src.name : mesh };
             Texture2D albedo = null, normal = null;
@@ -280,23 +267,13 @@ namespace WolfArena.Game
                     d.Metallic = src.GetFloat("metallicFactor");
                 if (src.HasProperty("roughnessFactor"))
                     roughness = src.GetFloat("roughnessFactor");
-                bool cut = src.IsKeywordEnabled("_ALPHATEST_ON") || src.renderQueue == (int)RenderQueue.AlphaTest;
-                bool blend = src.renderQueue >= (int)RenderQueue.Transparent;
-                d.CullMode = src.doubleSidedGI ? 2 : 0;      // doubleSided: cull_mode disabled
-                if (cut || blend)
+                d.CullMode = TwoSided(src) ? 2 : 0;      // doubleSided: cull_mode disabled
+                if (Scissored(src))
                 {
                     d.Transparency = 2;
                     d.AlphaScissor = 0.45f;
                     d.CullMode = 2;
                 }
-            }
-            // (GDScript compares the float roughness as a double: 0.35 stored as a float is below 0.35)
-            if (fixes && (double)roughness < 0.35)
-                roughness = 0.55f;
-            if (fixes && mesh.StartsWith("Hair", StringComparison.Ordinal))
-            {
-                d.Specular = HAIR_SPECULAR;
-                roughness = Math.Max(roughness, 0.75f);
             }
             d.Roughness = roughness;
             return MapMaterials.Standard(d, albedo, normal, true);
@@ -308,41 +285,28 @@ namespace WolfArena.Game
         public static string BundleId(string id) => Array.IndexOf(BundleIds, id) >= 0 ? id : BundleIds[0];
 
         /// <summary>
-        /// apply_bundle(): wears an outfit: every body mesh on and every outfit mesh off, then the bundle's meshes on and
-        /// the body parts it encloses off. (Not yet: the bundle bodies (BundleBody) and the skins: until they come, a bundle
-        /// without an entry in the manifest wears ROOKIE's, and NIGHT ALPHA ("wolf") its outfit's meshes without their skins.)
+        /// apply_bundle(): wears a bundle: its own body (bundle_body.gd, BundleBody.key_of: NIGHT ALPHA and the three
+        /// bodies after it) when it has one that loads, else its outfit of character.glb (every body mesh on and every
+        /// outfit mesh off, then the bundle's meshes on and the body parts it encloses off; a bundle without an entry in
+        /// the manifest wears ROOKIE's).
         /// </summary>
         public void ApplyBundle(string bundleId)
         {
             bundleId = BundleId(bundleId);
             Bundle = bundleId;
-            BundleDef def = Def(bundleId) ?? Def(BundleIds[0]);
-            for (int i = 0; i < renderers.Count; i++)
-            {
-                string mesh = rendererMesh[i];
-                bool on = !mesh.StartsWith("Outfit_", StringComparison.Ordinal);
-                if (def != null)
-                {
-                    if (def.Meshes.Contains(mesh))
-                        on = true;
-                    if (def.Hide.Contains(mesh))
-                        on = false;
-                }
-                rendererShown[i] = on;
-            }
-            ShowRenderers();
+            if (body == null)
+                return;
+            string key = CharacterBundles.Body(bundleId);
+            if ((key.Length > 0 || bodyLook != null) && WearBody(key))
+                return;
+            glow = GlowWanted();                        // (_apply_skins: _glow)
+            Wear(OutfitLook(bundleId));
         }
 
-        /// <summary>Whether the bundle worn shows a mesh (by its glTF node name).</summary>
-        public bool Shows(string mesh)
-        {
-            for (int i = 0; i < renderers.Count; i++)
-                if (rendererMesh[i] == mesh)
-                    return rendererShown[i];
-            return false;
-        }
+        /// <summary>Whether the bundle worn shows a mesh (by its glTF node name; a body's is Char_ and its key).</summary>
+        public bool Shows(string mesh) => look != null && look.Pieces.Contains(mesh);
 
-        /// <summary>The model's renderers (one per glTF mesh node).</summary>
+        /// <summary>The model's renderers: the one that draws what it wears.</summary>
         public IReadOnlyList<Renderer> Renderers => renderers;
 
         /// <summary>visible = on (player.gd _update_fade: hidden in the scope and with the camera at the head).</summary>
@@ -351,18 +315,9 @@ namespace WolfArena.Game
             if (Visible == on)
                 return;
             Visible = on;
-            ShowRenderers();
+            if (body != null)
+                body.enabled = on;
             ShowAttachments();
-        }
-
-        void ShowRenderers()
-        {
-            for (int i = 0; i < renderers.Count; i++)
-            {
-                bool on = Visible && rendererShown[i];
-                if (renderers[i].enabled != on)
-                    renderers[i].enabled = on;
-            }
         }
 
         // the manifest's entry of a bundle (bundle_def), null when it has none
@@ -512,8 +467,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the lean (the
-        /// root scene's roll), then the modifiers in their order (the aim and look bend, both hands on the gun), the
-        /// gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
+        /// root scene's roll), then the modifiers in their order (the aim and look bend, both hands on the gun, a body's
+        /// fit), the gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
         /// (Godot puts it back after its update). Then the holster on the back, as update_locomotion places it.
         /// LateUpdate runs it; a test in the editor calls it after it evaluated the graph.
         /// </summary>
@@ -525,6 +480,8 @@ namespace WolfArena.Game
             inPass = true;
             AimSpine();
             HoldGun();
+            if (bodyLook != null)
+                FitBody(Time.deltaTime);
             OnSkeletonUpdated();
             inPass = false;
             if (Locomotion.TreeActive)
@@ -643,23 +600,15 @@ namespace WolfArena.Game
         {
             if (graph.IsValid())
                 graph.Destroy();
-            foreach (Material m in madeMaterials)
-            {
-                if (m == null)
-                    continue;
-                if (Application.isPlaying)
-                    Destroy(m);
-                else
-                    DestroyImmediate(m);
-            }
-            madeMaterials.Clear();
+            TakeOffBody();
         }
 
-        /// <summary>Stops the graph (a test in the editor, where OnDestroy does not run).</summary>
+        /// <summary>Stops the graph and takes a body off (a test in the editor, where OnDestroy does not run).</summary>
         public void ReleaseGraph()
         {
             if (graph.IsValid())
                 graph.Destroy();
+            TakeOffBody();
         }
 
         // Every clip of the character's GLBs by name; the extra GLBs add the names character.glb lacks

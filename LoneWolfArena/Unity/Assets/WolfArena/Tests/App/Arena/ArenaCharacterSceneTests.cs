@@ -19,9 +19,9 @@ namespace WolfArena.App.Tests
 {
     /// <summary>
     /// PlayMode (chars lane STEP 1): the Arena scene's player is the character model, character.glb wearing the
-    /// profile's outfit on the map's shader, its Animator playing the tree's clips through the Playables graph in the
-    /// engine's frame loop, one physics tick a frame (Time.captureDeltaTime), the inputs through IPlayerControls with
-    /// the touch driver off. Standing, the pose is the idle's (the legs, the spine, the head) and, the hands emptied,
+    /// profile's outfit (one renderer, the character's shader), its Animator playing the tree's clips through the
+    /// Playables graph in the engine's frame loop, one physics tick a frame (Time.captureDeltaTime), the inputs through
+    /// IPlayerControls with the touch driver off. Standing, the pose is the idle's (the legs, the spine, the head) and, the hands emptied,
     /// fists_idle's (the arms: the fists are out as with Godot's empty_hands) at the tree's times, bone by bone as
     /// AnimationClip.SampleAnimation poses a second copy of the GLB; a full run plays runx_fwd the same way, its legs
     /// striding; a light push walks on a blend of the idle and the run.
@@ -86,33 +86,32 @@ namespace WolfArena.App.Tests
             Assert.That(model.transform.parent, Is.SameAs(player.transform));
             Assert.That(model.Bundle, Is.EqualTo(CharacterModel.BundleId(Player.ProfileBundle())), "the profile's bundle");
             Assert.That(model.Animator, Is.Not.Null, "the GLB's Animator");
-            Shader map = MapMaterials.LoadShader(MapMaterials.MapShader);
-            var meshes = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            var shownMeshes = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            foreach (Renderer r in model.Renderers)
-            {
-                Assert.That(r, Is.InstanceOf<SkinnedMeshRenderer>(), r.name + ": skinned to the rig");
-                Assert.That(r.gameObject.layer, Is.EqualTo(Layers.Actors), r.name + ": LAYER_ACTORS");
-                foreach (Material m in r.sharedMaterials)
-                    Assert.That(m.shader, Is.SameAs(map), r.name + ": the map's shader (_fix_materials)");
-                string mesh = MeshOf(r.transform);
-                meshes.Add(mesh);
-                Assert.That(r.enabled, Is.EqualTo(model.Shows(mesh)), r.name + ": as the bundle wears it");
-                if (r.enabled)
-                    shownMeshes.Add(mesh);
-            }
-            int shown = shownMeshes.Count;
-            Assert.That(meshes.Count, Is.EqualTo(36), "the meshes of character.glb");
-            Assert.That(model.Shows("Body_Head") && model.Shows("Eyes") && model.Shows("Eyelashes"), Is.True,
-                "the head and the face (base_meshes always_on)");
+            // one renderer draws what the model wears, skinned to the rig
+            Assert.That(model.GetComponentsInChildren<SkinnedMeshRenderer>(true), Has.Length.EqualTo(1), "one skinned mesh");
+            SkinnedMeshRenderer body = model.BodyRenderer;
+            Assert.That(model.Renderers, Has.Count.EqualTo(1));
+            Assert.That(model.Renderers[0], Is.SameAs(body));
+            Assert.That(body.gameObject.layer, Is.EqualTo(Layers.Actors), "LAYER_ACTORS");
+            Assert.That(body.enabled, Is.True);
+            Assert.That(body.bones, Has.Length.GreaterThan(40), "the rig's bones");
+            Shader surface = MapMaterials.LoadShader(CharacterModel.SurfaceShader);
+            foreach (Material m in body.sharedMaterials)
+                Assert.That(m.shader, Is.SameAs(surface), m.name + ": the character's shader (_fix_materials)");
             Assert.That(model.Shows("Body_Feet"), Is.False, "every outfit's footwear encloses the feet");
-            Assert.That(shown, Is.InRange(8, 22), "the body, the face, the hair and the outfit's pieces");
+            if (model.BodyKey.Length == 0)
+            {
+                Assert.That(model.Shows("Body_Head") && model.Shows("Eyes") && model.Shows("Eyelashes"), Is.True,
+                    "the head and the face (base_meshes always_on)");
+                Assert.That(model.Worn, Has.Count.InRange(8, 22), "the body, the face, the hair and the outfit's pieces");
+            }
+            else
+                Assert.That(model.Worn, Is.EqualTo(new[] { CharacterModel.BodyPrefix + model.BodyKey }), "a body of its own");
             if (model.Bundle == "default")
             {
                 Assert.That(model.Shows("Outfit_default_Top") && model.Shows("Outfit_default_Shorts"), Is.True, "ROOKIE");
                 Assert.That(model.Shows("Hair_Default") && model.Shows("Body_LegsLower"), Is.True, "ROOKIE");
                 Assert.That(model.Shows("Outfit_desert_Cap"), Is.False, "another bundle's piece");
-                Assert.That(shown, Is.EqualTo(14), "ROOKIE: 7 body parts, 3 of the face, the hair, 3 pieces");
+                Assert.That(model.Worn, Has.Count.EqualTo(14), "ROOKIE: 7 body parts, 3 of the face, the hair, 3 pieces");
             }
             Assert.That(Camera.main.cullingMask & (1 << Layers.Actors), Is.Not.Zero, "the camera draws the actors");
             for (int i = 0; i < 5 && !model.Animating; i++)
@@ -235,14 +234,6 @@ namespace WolfArena.App.Tests
                 Assert.That(Vector3.Distance(got.localPosition, want.localPosition), Is.LessThan(0.002f),
                     clip + " at " + GStr.Num(time, 3) + " s: " + bone + "'s position (m off)");
             }
-        }
-
-        // the glTF mesh node a renderer draws: the child of the GLB's Armature it is on or under
-        static string MeshOf(Transform t)
-        {
-            while (t.parent != null && t.parent.name != "Armature")
-                t = t.parent;
-            return t.name;
         }
 
         static Transform Find(Transform t, string name)

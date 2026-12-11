@@ -61,6 +61,7 @@ namespace WolfArena.Game
         public const double BODY_TURN_MAX = 14.0;      // ... at most this fast (rad/s: half a turn in about a quarter second)
         public const double FACE_RUN_DELAY = 0.45;     // s the moving body keeps facing the crosshair after a shot, the sight or an item
         public const double HEAD_FOLLOW = 0.9;         // rad the held body's head turns at most toward the camera's look
+        public const float HEAD_LIFT = 0.025f;         // fighter.gd: the head hit zone's centre this far along head_up() over the head bone
 
         // LOOK.curve: "the rate as a share of the full one at each distance (screen heights) of the finger from where it
         // went down, straight lines between: a slow first stretch (fine aim, and a thumb settling on FIRE does not shake
@@ -299,9 +300,12 @@ namespace WolfArena.Game
             Body.position = model != null ? drawn : drawn + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x, AimPitch + free.y, motion.Stance == MotionStance.Prone,
                 motion.Ads, delta);
-            // _update_fade: head_position() is the head's hit zone (fighter.gd, with the fighter's hit zones: STEP 2c);
-            // until then the rig's origin (the eyes + 0.02) stands in for it.
-            bool gone = Rig.UpdateFade(Rig.RigPosition, motion.Alive);
+            // _update_fade: head_position() is the head's hit zone (fighter.gd _update_hitboxes: the head bone HEAD_LIFT
+            // along head_up(); without the character model the rig's origin, the eyes + 0.02, stands in for it). The
+            // see-through of the own body near the camera (GeometryInstance3D.transparency 0.75) is not ported: the
+            // game's Compatibility renderer ignores it (a Forward+ feature), so the Godot game draws the body opaque.
+            Vector3 head = model != null ? model.BonePosition("head") + model.HeadUp() * HEAD_LIFT : Rig.RigPosition;
+            bool gone = Rig.UpdateFade(head, motion.Alive);
             if (model != null)
                 model.SetVisible(!gone);
             else if (bodyRenderer.enabled == gone)

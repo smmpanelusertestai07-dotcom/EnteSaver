@@ -1,0 +1,182 @@
+{
+ "about": "Characters made in Meshy, fitted onto our skeleton by tools/character/meshy_fit.py: the bones of character.glb as they are (names, hierarchy, rest pose), each body re-posed and re-proportioned onto them. The clips of character.glb, anims_extra.glb and anims_extra2.glb play on them unchanged, on an unchanged skeleton.",
+ "characters": [
+  {
+   "key": "hero_75",
+   "file": "hero_75.glb",
+   "triangles": 20000,
+   "vertices": 15631,
+   "material": "M_Char_hero_75",
+   "open_edges": 0,
+   "double_sided": false,
+   "textures": {
+    "albedo": "hero_75_albedo.jpg",
+    "normal": "hero_75_normal.png",
+    "orm": "hero_75_orm.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048,
+    "normal": 1024,
+    "orm": 1024
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.798,
+   "head_center_m": [
+    -0.0027,
+    1.6484,
+    0.0534
+   ],
+   "source": {
+    "hip_height_m": 0.9035,
+    "arm_length_m": 0.4664,
+    "shoulder_width_m": 0.3653,
+    "torso_m": 0.6329
+   },
+   "stretch": {
+    "thigh": 1.203,
+    "shin": 0.962,
+    "neck": 0.951,
+    "clavicle": 1.196,
+    "upperarm": 1.144,
+    "forearm": 1.148,
+    "hand": 0.93,
+    "torso": 0.891
+   },
+   "palm_twist_deg": {
+    "hand_l": 3.2,
+    "hand_r": -2.8
+   },
+   "glow": {
+    "file": "hero_75_glow.png",
+    "px": 1024,
+    "energy": 1.6
+   }
+  },
+  {
+   "key": "orange",
+   "file": "orange.glb",
+   "triangles": 17694,
+   "vertices": 14918,
+   "material": "M_Char_orange",
+   "open_edges": 800,
+   "double_sided": true,
+   "textures": {
+    "albedo": "orange_albedo.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.81,
+   "head_center_m": [
+    0.0034,
+    1.661,
+    0.0262
+   ],
+   "source": {
+    "hip_height_m": 0.8972,
+    "arm_length_m": 0.4578,
+    "shoulder_width_m": 0.3378,
+    "torso_m": 0.6171
+   },
+   "stretch": {
+    "thigh": 1.159,
+    "shin": 1.019,
+    "neck": 0.927,
+    "clavicle": 1.332,
+    "upperarm": 1.162,
+    "forearm": 1.173,
+    "hand": 0.894,
+    "torso": 0.914
+   },
+   "palm_twist_deg": {
+    "hand_l": -10.3,
+    "hand_r": 10.3
+   }
+  },
+  {
+   "key": "purple",
+   "file": "purple.glb",
+   "triangles": 18025,
+   "vertices": 14325,
+   "material": "M_Char_purple",
+   "open_edges": 508,
+   "double_sided": true,
+   "textures": {
+    "albedo": "purple_albedo.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.8,
+   "head_center_m": [
+    -0.0035,
+    1.6569,
+    0.043
+   ],
+   "source": {
+    "hip_height_m": 0.893,
+    "arm_length_m": 0.4578,
+    "shoulder_width_m": 0.3512,
+    "torso_m": 0.6363
+   },
+   "stretch": {
+    "thigh": 1.255,
+    "shin": 0.945,
+    "neck": 0.946,
+    "clavicle": 1.241,
+    "upperarm": 1.129,
+    "forearm": 1.207,
+    "hand": 0.884,
+    "torso": 0.886
+   },
+   "palm_twist_deg": {
+    "hand_l": -1.0,
+    "hand_r": 0.6
+   }
+  },
+  {
+   "key": "yellow",
+   "file": "yellow.glb",
+   "triangles": 18703,
+   "vertices": 15362,
+   "material": "M_Char_yellow",
+   "open_edges": 711,
+   "double_sided": true,
+   "textures": {
+    "albedo": "yellow_albedo.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.788,
+   "head_center_m": [
+    -0.0031,
+    1.6608,
+    0.0357
+   ],
+   "source": {
+    "hip_height_m": 0.9097,
+    "arm_length_m": 0.4489,
+    "shoulder_width_m": 0.3543,
+    "torso_m": 0.6405
+   },
+   "stretch": {
+    "thigh": 1.185,
+    "shin": 0.969,
+    "neck": 0.856,
+    "clavicle": 1.283,
+    "upperarm": 1.179,
+    "forearm": 1.202,
+    "hand": 0.99,
+    "torso": 0.881
+   },
+   "palm_twist_deg": {
+    "hand_l": 3.4,
+    "hand_r": -3.1
+   }
+  }
+ ]
+}

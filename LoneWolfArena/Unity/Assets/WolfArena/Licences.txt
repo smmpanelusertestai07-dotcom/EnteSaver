@@ -166,6 +166,12 @@ Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
   Made for this game with the scripts in the Godot game's source (tools/props): ours. Copied unchanged from
   the Godot game (assets/props/weapon_*.glb).
 
+Resources/Art/character/meshy/ - the bodies of the outfits that wear one of their own (wolf, blaze, phantom,
+strike): the GLBs, their maps and manifest.json
+  Made for this game in Meshy and fitted onto the character's skeleton with the scripts in the Godot game's source
+  (tools/character/meshy_fit.py): ours, as the Godot game's notice counts them. Copied from the Godot game
+  (assets/character/meshy) unchanged but for each GLB's asset.generator, which names the tool alone.
+
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
 so that the Unity game computes what the Godot game computes; compiled into the game's code (libil2cpp.so)
   MIT licence. Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
@@ -244,6 +250,9 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Scripts/Core.Rules/Character/CharacterClips.cs: the AnimationPlayer's playback of the clips outside the tree,
     AnimationPlayer::play_section with its blend list (_blend_playback_data, _process_playback_data,
     get_current_blend_amount, _stop_internal) (scene/animation/animation_player.cpp)
+  - Shaders/Resources/Character.shader and Shaders/Resources/CharacterOutline.shader: light_compute's rim, the
+    albedo's and the emission's conversion, an unshaded colour's, the normal map's depth
+    (drivers/gles3/shaders/scene.glsl) and BaseMaterial3D's grow (scene/resources/material.cpp)
 
 Scripts/Core.Rules/Motion/ (GodotBody.cs, GodotCollision.cs, GodotVector.cs, MotionWorld.cs's box tests) - parts of
 the Godot Engine 4.7.2 ported to C# so the player moves exactly as in the Godot game: CharacterBody3D's
