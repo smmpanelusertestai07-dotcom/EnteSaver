@@ -50,7 +50,7 @@ namespace WolfArena.UI
 
         /// <summary>The open popup's own way back (Godot's meta "on_back"): its X and Android back call it instead of
         /// closing (null: close). Cleared with the popup.</summary>
-        public Action OnBack;
+        public Action OnBack { get; set; }
 
         /// <summary>The TEAM box (node SizeBox, open while not null).</summary>
         public VisualElement SizeBox { get; private set; }

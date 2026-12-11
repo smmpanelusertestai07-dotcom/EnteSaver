@@ -82,6 +82,17 @@ namespace WolfArena.UI
         /// <summary>The online lane's lobby (null: offline, a solo with no group).</summary>
         public static ILobbyOnline Online;
 
+        /// <summary>lobby_coins.gd process (LobbyFriends.process, every frame): called every frame while the lobby is
+        /// bare (Lobby.Bare: nothing open over it) with whether this phone is busy for an invite (Lobby.BusyForInvites).
+        /// The coins lane says COINS RESTORED and the WELCOME BONUS from it: CoinsPopups.BareLobby(lobby, busy).</summary>
+        public static Action<Lobby, bool> BareLobby;
+
+        /// <summary>PillFx._on_full (deferred at the lobby's start, then on Server.full_changed): called on the lobby's
+        /// first frame and when the server turned full (ServerApi.Full, followed with START's gate), only if the lobby
+        /// is bare then (not later). The coins lane says SERVER IS FULL from it, once a run:
+        /// CoinsPopups.FullNotice(lobby).</summary>
+        public static Action<Lobby> ServerFull;
+
         /// <summary>Tests: every hook back to none.</summary>
         public static void ResetForTests()
         {
@@ -91,6 +102,8 @@ namespace WolfArena.UI
             OpenProfile = null;
             HelpContent = null;
             Online = null;
+            BareLobby = null;
+            ServerFull = null;
         }
 
         /// <summary>The words of a stand-in page: what is not in this build yet.</summary>

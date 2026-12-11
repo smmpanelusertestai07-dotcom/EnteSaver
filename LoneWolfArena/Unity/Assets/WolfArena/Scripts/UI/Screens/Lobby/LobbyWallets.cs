@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Server;
 
 namespace WolfArena.UI
@@ -110,6 +111,8 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(sq.position + new Vector2(0f, 19f), new Vector2(22f, 3f)), gem ? GEM_EDGE : UiKit.ACCENT_EDGE);
                 ci.DrawRect(new Rect(sq.center + new Vector2(-6f, -2f), new Vector2(12f, 4f)), UiKit.INK);
                 ci.DrawRect(new Rect(sq.center + new Vector2(-2f, -6f), new Vector2(4f, 12f)), UiKit.INK);
+                if (!gem && WaitingCode())
+                    HudDraw.Disk(ci, new Vector2(s.x - 7f, 12f), 5f, UiKit.ACCENT);
             });
             b.tooltip = gem ? "DIAMONDS" : "COINS";
             b.CustomMinimumSize = new Vector2(LobbyRules.PILL_W, UiKit.TOUCH_MIN);
@@ -119,6 +122,15 @@ namespace WolfArena.UI
                 lobby.OpenCoins(gem ? "win" : "");
             };
             return b;
+        }
+
+        /// <summary>waiting_code: "Whether a recovery code waits on this phone to be written down (the pill's dot, the
+        /// page's box)."</summary>
+        public static bool WaitingCode()
+        {
+            var server = Server;
+            return server != null && Services.TryGet<Cloud>(out var cloud) && cloud != null && cloud.MyId.Length != 0
+                && server.KeptRecovery(cloud.MyId).Length != 0;
         }
 
         /// <summary>What a pill shows: "FULL" while the server is full, else its wallet (deposit_text / win_text:
@@ -199,12 +211,34 @@ namespace WolfArena.UI
             lobby.RedrawOf(lobby.NoticeLine);
         }
 
+        static ServerApi followed;      // the server whose AccountChanged the pills follow
+        static int accountTurns;        // how many times it said so
+
+        static void OnAccount() => accountTurns++;
+
+        /// <summary>How many times `server` said its account changed (ServerApi.AccountChanged: the ledger, the
+        /// recovery code), followed from the first call on.</summary>
+        static int AccountTurns(ServerApi server)
+        {
+            if (server != followed)
+            {
+                if (followed != null)
+                    followed.AccountChanged -= OnAccount;
+                followed = server;
+                if (server != null)
+                    server.AccountChanged += OnAccount;
+            }
+            return accountTurns;
+        }
+
         /// <summary>The pills follow the server (Server.coins_changed, account_changed, full_changed): drawn again when
-        /// what they show changed (`seen`: what they showed last).</summary>
-        public static void FollowWallets(Lobby lobby, ref (long deposit, long win, bool known, bool full) seen)
+        /// what they show changed (`seen`: what they showed last; `account` the account's changes, which bring or take
+        /// the recovery code's dot).</summary>
+        public static void FollowWallets(Lobby lobby, ref (long deposit, long win, bool known, bool full, int account) seen)
         {
             var server = Server;
-            var now = server == null ? (-1L, -1L, false, false) : (server.DepositCoins, server.WinCoins, server.WalletsKnown(), server.Full);
+            var now = server == null ? (-1L, -1L, false, false, AccountTurns(null))
+                : (server.DepositCoins, server.WinCoins, server.WalletsKnown(), server.Full, AccountTurns(server));
             if (now == seen)
                 return;
             seen = now;
@@ -231,6 +265,11 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- NOT AVAILABLE, UPDATE NEEDED
 
+        // WrapsInItsShare: an EXPAND child that holds wrapping text starts from no width (flex-basis 0) and takes the
+        // room left, as Godot gives an EXPAND child its minimum size plus a share of the room (an autowrapped label's
+        // minimum is its custom_minimum_size, not its text's one-line width); from its text's one-line width (flex
+        // basis auto) the words would run out of the panel instead of wrapping in it.
+
         /// <summary>closed_strip: "A part the server closed (Server.closed_why: a maintenance, or the part switched off):
         /// a plate that says NOT AVAILABLE RIGHT NOW and why (`why`, the server's own text when it sent one)."</summary>
         public static UiPanel ClosedStrip(string why, string nodeName = "ClosedNote")
@@ -245,6 +284,7 @@ namespace WolfArena.UI
             var v = new UiBox(true) { pickingMode = PickingMode.Ignore };
             v.Separation = 0;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
+            v.style.flexBasis = 0f;     // WrapsInItsShare
             h.AddChild(v);
             v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.ACCENT, "heavy"));
             var t = UiKit.Label(why, 16, UiKit.TEXT, "semi");
@@ -272,6 +312,7 @@ namespace WolfArena.UI
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(540f, 0f));
             UiLayout.SetSizeFlagsHorizontal(t, UiLayout.SIZE_EXPAND_FILL);
+            t.style.flexBasis = 0f;     // WrapsInItsShare
             h.AddChild(t);
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             v.AddChild(row);
@@ -298,6 +339,7 @@ namespace WolfArena.UI
             var tv = new UiBox(true);
             tv.Separation = 8;
             UiLayout.SetSizeFlagsHorizontal(tv, UiLayout.SIZE_EXPAND_FILL);
+            tv.style.flexBasis = 0f;    // WrapsInItsShare
             h.AddChild(tv);
             var t = UiKit.Label(ServerApi.UPDATE_TEXT, 20, UiKit.TEXT, "semi");
             t.name = "UpdateText";

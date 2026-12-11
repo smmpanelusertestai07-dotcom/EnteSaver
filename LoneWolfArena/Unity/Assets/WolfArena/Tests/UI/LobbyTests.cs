@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -650,6 +651,99 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<UiLineEdit>("NameEdit").Text, Is.Not.EqualTo("NEO WOLF 7").And.Not.Empty);
             Button(view.Dialogs.Modal, "NameCancel").EmitPressed();
             Assert.That(game.Profile["name"], Is.EqualTo("NEO WOLF 7"), "CANCEL keeps it");
+        }
+
+        // ------------------------------------------------------------------ the bare lobby (the coins lane's frame)
+
+        [Test]
+        public void TheCoinsLanesFrameRunsOnlyOverTheBareLobby()
+        {
+            var view = Make();
+            var busy = new List<bool>();
+            int full = 0;
+            LobbyHooks.BareLobby = (lobby, b) =>
+            {
+                Assert.That(lobby, Is.SameAs(view));
+                busy.Add(b);
+            };
+            LobbyHooks.ServerFull = lobby => full++;
+            view.Process(1.0 / 60.0);
+            Assert.That(busy, Is.EqualTo(new[] { true }), "every frame over the bare lobby; busy without the Cloud");
+            Assert.That(full, Is.EqualTo(1), "SERVER IS FULL's moment: the first frame (PillFx._on_full, deferred)");
+            view.Process(1.0 / 60.0);
+            Assert.That((busy.Count, full), Is.EqualTo((2, 1)), "then only when the server turns full");
+            view.Dialogs.Notice("NOTICE", "WORDS");
+            Assert.That(view.Bare(), Is.False);
+            view.Process(1.0 / 60.0);
+            Assert.That(busy.Count, Is.EqualTo(2), "a popup over it: not bare");
+            view.Dialogs.CloseModal();
+            view.SizeBoxButton.EmitPressed();
+            Assert.That(view.Bare(), Is.False, "the TEAM box");
+            view.Dialogs.CloseSizeBox();
+            view.SettingsButton.EmitPressed();
+            Assert.That(view.Bare(), Is.False, "SETTINGS");
+            view.FindSettings().RemoveFromHierarchy();
+            Assert.That(view.Bare(), Is.True);
+            view.Process(1.0 / 60.0);
+            Assert.That(busy.Count, Is.EqualTo(3), "bare again");
+        }
+
+        [Test]
+        public void APhoneInARoomAGroupASearchOrAMatchIsBusyForAnInvite()
+        {
+            var view = Make();
+            Assert.That(view.BusyForInvites(), Is.True, "no Cloud: busy");
+            var cloud = new Cloud(null, clock, files, game, null, log);
+            Services.Register<Cloud>(cloud);
+            Assert.That(view.BusyForInvites(), Is.False, "a free phone");
+            cloud.RoomCode = "123456";
+            Assert.That(view.BusyForInvites(), Is.True, "hosting a CUSTOM ROOM");
+            cloud.RoomCode = "";
+            cloud.JoinState = "asking";
+            Assert.That(view.BusyForInvites(), Is.True, "joining one");
+            cloud.JoinState = "";
+            cloud.InSession = true;
+            Assert.That(view.BusyForInvites(), Is.True, "in a match");
+            cloud.InSession = false;
+            cloud.SessionMulti = true;
+            Assert.That(view.BusyForInvites(), Is.True, "in an online match");
+            cloud.SessionMulti = false;
+            var online = new FakeOnline { Searching = "quick" };
+            LobbyHooks.Online = online;
+            Assert.That(view.BusyForInvites(), Is.True, "searching");
+            online.Searching = "";
+            Assert.That(view.BusyForInvites(), Is.False);
+            view.StartButton.Disabled = true;
+            Assert.That(view.BusyForInvites(), Is.True, "START's match loading");
+        }
+
+        [Test]
+        public void TheCoinsPillsDotSaysARecoveryCodeWaitsToBeWrittenDown()
+        {
+            Assert.That(LobbyWallets.WaitingCode(), Is.False, "no server, no cloud");
+            var server = new ServerApi(null, clock, files, game, log);
+            Services.Register<ServerApi>(server);
+            var cloud = new Cloud(null, clock, files, game, null, log) { MyId = "a1b2c3" };
+            Services.Register<Cloud>(cloud);
+            Assert.That(LobbyWallets.WaitingCode(), Is.False, "no code kept");
+            Assert.That(server.KeepRecovery("WOLF-1234-5678", "a1b2c3"), Is.True);
+            Assert.That(LobbyWallets.WaitingCode(), Is.True);
+            cloud.MyId = "d4e5f6";
+            Assert.That(LobbyWallets.WaitingCode(), Is.False, "another account's code");
+        }
+
+        [Test]
+        public void TheNoticesWordsWrapInTheirPanel()
+        {
+            var view = Make();
+            LobbyWallets.UpdatePanel(view);
+            var t = view.Dialogs.Modal.Q<Label>("UpdateText");
+            Assert.That(t.style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal));
+            Assert.That(t.parent.style.flexBasis.value.value, Is.EqualTo(0f), "its column takes the room left, not its words' one line");
+            LobbyWallets.ClosedNotice(view, "");
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").style.flexBasis.value.value, Is.EqualTo(0f));
+            var strip = LobbyWallets.ClosedStrip("A LONG REASON THAT WRAPS");
+            Assert.That(strip.Q<Label>("ClosedWhy").parent.style.flexBasis.value.value, Is.EqualTo(0f));
         }
 
         // ------------------------------------------------------------------ back and quit

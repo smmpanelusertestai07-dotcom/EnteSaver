@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -90,7 +91,9 @@ namespace WolfArena.UI
         string gateShown;
         float modeCardOpacity = 1f;
         string noticeKind = "", noticeText = "";
-        (long deposit, long win, bool known, bool full) walletsSeen = (-2L, -2L, false, false);
+        (long deposit, long win, bool known, bool full, int account) walletsSeen = (-2L, -2L, false, false, -1);
+        bool fullDue = true;        // PillFx._on_full is due: the first frame, or the server just turned full
+        bool fullSeen;              // ServerApi.Full at the last gate
 
         public Lobby()
         {
@@ -689,6 +692,22 @@ namespace WolfArena.UI
         /// <summary>_modal_open: a popup, the TEAM box or SETTINGS over the lobby (the hero is not turned under them).</summary>
         public bool ModalOpen() => Dialogs.Modal != null || Dialogs.SizeBox != null || FindSettings() != null || Match != null;
 
+        /// <summary>lobby_bare: "Whether the lobby is bare: nothing open over it (no popup or page, panel, window or
+        /// TEAM box)." PROFILE and WARDROBE (LobbyHooks' pages) open as the lobby's page here: Dialogs.Modal.</summary>
+        public bool Bare() => Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null;
+
+        /// <summary>busy_for_invites: "Whether this phone is busy for an invite: in a room (hosting, joining or in one),
+        /// a group, a search or a match (ServerApi.invite_shows' `busy`)", or START's match loading; busy without the
+        /// Cloud.</summary>
+        public bool BusyForInvites()
+        {
+            if (!Services.TryGet<Cloud>(out var cloud) || cloud == null)
+                return true;
+            var server = Server;
+            return cloud.RoomCode.Length != 0 || cloud.JoinState.Length != 0 || cloud.InRoom() || cloud.InGroup() || cloud.InSession
+                || cloud.SessionMulti || SearchKind().Length != 0 || (server != null && !server.Paid.IsEmpty()) || StartButton.Disabled;
+        }
+
         /// <summary>_in_drag_zone: "Where a drag turns the character: around it, clear of the bars and the mode card",
         /// `p` in canvas pixels of a `vs` canvas.</summary>
         public static bool InDragZone(Vector2 p, Vector2 vs)
@@ -700,8 +719,9 @@ namespace WolfArena.UI
 
         /// <summary>
         /// _process: one frame of `delta` seconds: START's pulse (and its hero slab drawn again: the light sweep), the
-        /// drawn buttons that changed state redrawn, START's gate 4 times a second, then what is open over the lobby
-        /// (SETTINGS, the match card) runs its own frame. Allocates nothing.
+        /// drawn buttons that changed state redrawn, START's gate 4 times a second, the coins lane's frame over the bare
+        /// lobby (LobbyHooks.ServerFull, BareLobby), then what is open over the lobby (SETTINGS, the match card) runs
+        /// its own frame. Allocates nothing.
         /// </summary>
         public void Process(double delta)
         {
@@ -723,7 +743,18 @@ namespace WolfArena.UI
                 UpdateStartGate();
                 LobbyWallets.Follow(this, ref noticeKind, ref noticeText);
                 LobbyWallets.FollowWallets(this, ref walletsSeen);
+                bool full = Server != null && Server.Full;
+                if (full && !fullSeen)
+                    fullDue = true;         // (full_changed)
+                fullSeen = full;
             }
+            if ((LobbyHooks.BareLobby != null || (fullDue && LobbyHooks.ServerFull != null)) && Bare())
+            {
+                if (fullDue)
+                    LobbyHooks.ServerFull?.Invoke(this);
+                LobbyHooks.BareLobby?.Invoke(this, BusyForInvites());
+            }
+            fullDue = false;
             FindSettings()?.Process(delta);
             Match?.Process(delta);
             firstFrame = false;
