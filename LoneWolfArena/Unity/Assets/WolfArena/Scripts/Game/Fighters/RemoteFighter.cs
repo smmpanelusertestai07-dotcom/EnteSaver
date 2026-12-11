@@ -1,0 +1,404 @@
+// duelnet lane (STEP 1): scripts/remote_fighter.gd on main (b2353d6; the file's last commit 0058b05): the other phone's
+// player in a 1 vs 1 over the phone-to-phone session, which in Unity is PLAY WITHOUT INTERNET (the LAN; the online 1 vs
+// 1 plays on the match server, where MatchOthers draws the others). Its state is Core.Rules/Net/RemotePack.cs, its
+// smoothing Core.Rules/Net/NetSmoother.cs; fighter.gd's held_recently and net_arms are FighterBase.Net.cs. The arena's
+// session code (arena.gd: _on_net_state, _on_net_event, _on_peer_away, net_hit ...) is STEP 2's Arena.Net.cs. The
+// DUO / SQUAD parts (knocked, the knock HP, the bleed while away, hits from the host's bots) serve the team matches
+// over a session (TeamArenaNet), which the match server plays in Unity: they are marked TODO(squad) where the team
+// modes' knock is needed, and never happen in the 1 vs 1 (team -1 never knocks).
+using System;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
+using WolfArena.Core.Rules.Net;
+using MotionStance = WolfArena.Core.Rules.Motion.Stance;
+
+namespace WolfArena.Game
+{
+    /// <summary>
+    /// remote_fighter.gd: the other phone's player in an online match (it stands in for the bot, so the arena, HUD and
+    /// results treat it the same: a Bot). It has no AI: it follows the state that phone sends (20 times a second, drawn a
+    /// little in the past between the states: NetSmoother), shows its shots (RemoteShot), and never loses HP by itself:
+    /// hits on it are sent to its phone (HitSent: the arena's net_hit), which applies them and reports its HP and its
+    /// death back. Places are the arena's own space (Unity's; the movement state's in Godot space, as the bot's); the
+    /// states and shots come in Godot space. Its tick is remote_fighter.gd's _physics_process, never the bot's movement
+    /// or brain.
+    /// </summary>
+    [DefaultExecutionOrder(1)]
+    public sealed class RemoteFighter : Bot, IFighterView
+    {
+        public const int STATE_SIZE = RemotePack.STATE_SIZE;
+        public const int FACING_SENT = RemotePack.FACING_SENT;
+        public const int FACING_STEPS = RemotePack.FACING_STEPS;
+        public const double SHOT_FACE_S = RemotePack.SHOT_FACE_S;
+        public const double RESYNC_S = RemotePack.RESYNC_S;
+        public const int HELD_GRACE_MS = RemotePack.HELD_GRACE_MS;
+
+        const long NotHeld = -1000000;          // _held_ms.get(index, -1000000)
+
+        GVec3 netPos = GVec3.INF;               // _net_pos (Godot space)
+        double netYaw;
+        double netPitch;
+        double netTurn;
+        double shotAt = -99.0;                  // when its last shot showed (_now)
+        bool netFloor = true;
+        double netY = double.PositiveInfinity;  // the height in the last state (a rise off the floor is a jump)
+        bool netHeal;
+        double hpReported = FighterRules.MAX_HP;
+        double hitSentAt = -99.0;
+        readonly NetSmoother smooth = new NetSmoother();
+        double bodyTurn;                        // fighter.gd body_turn: the drawn body's yaw off the aim
+        // _held_ms: the kit index each of its states reported, with when (this phone's clock, ms)
+        readonly long[] heldMs = { NotHeld, NotHeld, NotHeld };
+        // knock_hp as its states report it while knocked (DUO / SQUAD only). TODO(squad): FighterBase's knock HP once the
+        // team modes keep it; the 1 vs 1 never knocks.
+        double knockHp;
+
+        /// <summary>
+        /// hp_left: its HP as this phone's own hits leave it: its reports come back a round trip late, so a hit shows (and
+        /// counts) what it will really take there, never more than is left (hit_points: the same armour and whole points
+        /// its phone applies). Back in step with its reports once no hit has been sent for RESYNC_S, or at once when they
+        /// show less (the zone, a fall).
+        /// </summary>
+        public double HpLeft { get; private set; } = FighterRules.MAX_HP;
+
+        /// <summary>
+        /// away: its player is AWAY (no link, the app in the background): it stands where its last state left it, moves
+        /// and shoots no more.
+        /// </summary>
+        public bool Away { get; private set; }
+
+        /// <summary>
+        /// decided_here: this phone decides its HP while it is away (1 vs 1: the phone still there): hits and the zone take
+        /// it here as a fighter's own (FighterBase.TakeDamage), so it can go down.
+        /// </summary>
+        public bool DecidedHere { get; private set; }
+
+        /// <summary>hp_cap: back, its reports may not heal what it lost meanwhile until its phone took the word (-1: none).</summary>
+        public double HpCap { get; private set; } = -1.0;
+
+        /// <summary>body_turn: the drawn body's yaw off the aim (radians): where its phone draws it.</summary>
+        public double BodyTurn => bodyTurn;
+
+        /// <summary>
+        /// The walk the character model plays (model.update_locomotion's first argument: the velocity in the drawn body's
+        /// frame, x right, y forward). TODO(chars): the character model reads it, with sprint, aiming and the aim.
+        /// </summary>
+        public Vector2 Locomotion { get; private set; }
+
+        /// <summary>
+        /// arena.net_hit(amount, zone, from_pos) (net_hit_by in the team matches): a hit this phone's player landed on it
+        /// (the target, the attacker, the damage before the armour, the zone, where it came from in Unity space), for the
+        /// session to send to its phone.
+        /// </summary>
+        public event Action<RemoteFighter, FighterBase, double, string, Vector3> HitSent;
+
+        /// <summary>model.on_jump(): off the floor going up (the take-off, not the fall). TODO(chars): the character model plays it.</summary>
+        public event Action ModelJumped;
+
+        /// <summary>model.play_heal(on): it heals (or revives) on its phone. TODO(chars): the character model plays it.</summary>
+        public event Action<bool> ModelHealing;
+
+        /// <summary>model.on_fire(): its shot or punch. TODO(chars): the character model plays it.</summary>
+        public event Action ModelFired;
+
+        /// <summary>RemoteFighter.new() under `parent` (arena.gd _spawn_fighters, online), moving through `world`, named "Bot".</summary>
+        public static new RemoteFighter Create(Transform parent, MotionWorld world) => CreateAs<RemoteFighter>(parent, world);
+
+        /// <summary>pack(f, round_index): `f`'s state into `state` (STATE_SIZE floats): FighterBase.PackState.</summary>
+        public static void Pack(FighterBase f, float[] state, long roundIndex = 1)
+        {
+            if (f == null)
+                throw new ArgumentNullException(nameof(f));
+            f.PackState(state, roundIndex);
+        }
+
+        /// <summary>facing_bits(turn).</summary>
+        public static long FacingBits(double turn) => RemotePack.FacingBits(turn);
+
+        /// <summary>facing_from(flags).</summary>
+        public static double FacingFrom(long flags) => RemotePack.FacingFrom(flags);
+
+        /// <summary>drawn_yaw(): aim_yaw + body_turn (where its body faces).</summary>
+        public double DrawnYaw() => motion.AimYaw + bodyTurn;
+
+        /// <summary>fighter.gd drawn_yaw() for the HUD and the minimap (Godot radians).</summary>
+        public new float DrawnYawGodot => (float)DrawnYaw();
+
+        /// <summary>set_away(on, here): its player went away (frozen; `here`: decided by this phone) or came back.</summary>
+        public void SetAway(bool on, bool here)
+        {
+            if (on == Away)
+            {
+                DecidedHere = on && here;
+                return;
+            }
+            Away = on;
+            DecidedHere = on && here;
+            smooth.Clear();
+            netPos = motion.Position;
+            if (!on && motion.Alive)
+                HpCap = HpValue;
+        }
+
+        /// <summary>
+        /// held_recently(index): whether its states had weapon `index` in hand now or within HELD_GRACE_MS (a hit and the
+        /// state that says the hand changed may arrive in either order, and late).
+        /// </summary>
+        public override bool HeldRecently(int index) => index == Current || TicksMsec() - HeldAt(index) <= HELD_GRACE_MS;
+
+        /// <summary>reset_for_round(pos, yaw): the bot's, then its net state anew (the HP as its round starts).</summary>
+        public override void ResetForRound(Vector3 pos, double yaw)
+        {
+            base.ResetForRound(pos, yaw);
+            bodyTurn = 0.0;                     // (fighter.gd reset_for_round's)
+            if (Body != null)
+                Body.localRotation = Quaternion.identity;
+            netPos = GodotSpace.ToGodot(pos);
+            netYaw = yaw;
+            netPitch = 0.0;
+            netTurn = 0.0;
+            shotAt = -99.0;
+            netHeal = false;
+            HpLeft = HpValue;
+            hpReported = HpValue;
+            HpCap = -1.0;
+            for (int i = 0; i < heldMs.Length; i++)
+                heldMs[i] = NotHeld;
+            smooth.Clear();
+        }
+
+        /// <summary>
+        /// apply_state(s, sent_ms): a state from the other phone (RemotePack's layout); `sentMs` is its clock when it sent
+        /// it (-1: an older build). A state with a place or an aim that is not finite, or a place past 500 m, is dropped.
+        /// </summary>
+        public void ApplyState(float[] s, long sentMs = -1)
+        {
+            if (!motion.Alive || s == null || s.Length < STATE_SIZE)
+                return;                         // (the arena takes only states of STATE_SIZE)
+            var pos = new GVec3(s[RemotePack.X], s[RemotePack.Y], s[RemotePack.Z]);
+            if (!(float.IsFinite(pos.x) && float.IsFinite(pos.y) && float.IsFinite(pos.z)) || pos.Length() > 500.0
+                || !float.IsFinite(s[RemotePack.YAW]) || !float.IsFinite(s[RemotePack.PITCH]))
+                return;
+            long flags = RemotePack.Int(s[RemotePack.FLAGS]);
+            long now = TicksMsec();
+            smooth.Push(pos, s[RemotePack.YAW], GMath.Clampf(s[RemotePack.PITCH], -1.5, 1.5), sentMs, now,
+                RemotePack.FacingFrom(flags));
+            int st = (int)GMath.Clampi(RemotePack.Int(s[RemotePack.STANCE]), 0, 2);
+            if (st != (int)motion.Stance)
+                FighterMotion.SetStance(ref motion, (MotionStance)st, world, true);
+            motion.Sprinting = (flags & RemotePack.SPRINT) != 0;
+            motion.Ads = (flags & RemotePack.ADS) != 0;
+            bool onFloor = (flags & RemotePack.ON_FLOOR) != 0;
+            if (onFloor && !netFloor)
+                PlayAt("land", ArenaPoint(pos), -9.0);          // back on its feet after a jump or a drop
+            else if (netFloor && !onFloor && pos.y > netY + 0.02)
+                ModelJumped?.Invoke();                          // off the floor going up: the take-off, not the fall
+            netFloor = onFloor;
+            netY = pos.y;
+            bool heal = (flags & RemotePack.HEALING) != 0 || (flags & RemotePack.REVIVING) != 0;     // (a revive plays the healing motion)
+            if (heal != netHeal)
+            {
+                netHeal = heal;
+                ModelHealing?.Invoke(heal);
+            }
+            int wi = (int)GMath.Clampi(RemotePack.Int(s[RemotePack.WEAPON]), 0, WeaponCount - 1);
+            heldMs[wi] = now;
+            if (wi != Current)
+                SwitchWeapon(wi);
+            if ((flags & RemotePack.KNOCKED) != 0)
+            {
+                // Knocked on its phone: the number is its knock HP (shown once the referee's word knocked it here too);
+                // its HP is 0 meanwhile.
+                if (motion.Knocked)
+                    knockHp = GMath.Clampf(s[RemotePack.HP], 0.0, FighterRules.KNOCK_HP);
+                return;
+            }
+            double reported = GMath.Clampf(s[RemotePack.HP], 0.0, HpMax);
+            if (HpCap >= 0.0)
+            {
+                if (reported <= HpCap + 0.5)
+                    HpCap = -1.0;               // its phone took the word on its HP
+                else
+                    reported = HpCap;           // (no healing back what it lost while away)
+            }
+            SetHpFromNet(reported);
+            double hp = HpValue;
+            if (hp > hpReported)
+                HpLeft = GMath.Minf(HpLeft + hp - hpReported, HpMax);      // it healed
+            hpReported = hp;
+            if (hp < HpLeft || Now() - hitSentAt > RESYNC_S)
+                HpLeft = hp;
+        }
+
+        void FixedUpdate()
+        {
+            NetTick(FighterMotion.Dt);
+        }
+
+        /// <summary>
+        /// One physics tick (remote_fighter.gd _physics_process): away, it stands still; else it is drawn where the smoother
+        /// puts it (a quick blend takes the edge off a correction; more than 4 m behind, a jump), turned to its aim, its
+        /// body where its phone draws it (the aim for SHOT_FACE_S after a shot of its own), its weapon's timers run.
+        /// </summary>
+        public void NetTick(double delta)
+        {
+            if (!motion.Alive)
+                return;
+            if (Away)
+            {
+                motion.Velocity = GVec3.ZERO;   // frozen where it was (its phone sends nothing)
+                Locomotion = Vector2.zero;      // model.update_locomotion(Vector2.ZERO, stance, _net_floor, delta)
+                // TODO(squad): knocked and away, decided here, it bleeds out here as a fighter run here does (knock_hp down
+                // by KNOCK_HP / BLEED_S a second, then knock_finished, "bleed"): the team matches only.
+                return;
+            }
+            if (netPos == GVec3.INF)
+            {
+                netPos = motion.Position;
+                netYaw = motion.AimYaw;
+            }
+            if (smooth.Sample(TicksMsec(), out NetPose at))
+            {
+                netPos = at.Pos;
+                netYaw = at.Yaw;
+                netPitch = at.Pitch;
+                netTurn = at.Turn;
+            }
+            GVec3 prev = motion.Position;
+            if (motion.Position.DistanceTo(netPos) > 4.0)
+            {
+                motion.Position = netPos;       // too far behind (a hitch): jump (no run, no step sound)
+                prev = motion.Position;
+            }
+            else
+            {
+                // Already smooth (NetSmoother): a quick blend only takes the edge off a correction.
+                motion.Position = motion.Position.Lerp(netPos, (float)(1.0 - Math.Exp(-30.0 * delta)));
+            }
+            motion.Velocity = (motion.Position - prev) / (float)GMath.Maxf(delta, 0.0001);
+            motion.AimYaw = GMath.LerpAngle(motion.AimYaw, netYaw, 1.0 - Math.Exp(-30.0 * delta));
+            AimPitch = GMath.Lerp(AimPitch, netPitch, 1.0 - Math.Exp(-30.0 * delta));
+            // Its body faces where its phone draws it: where it runs, or still while its camera goes round (a shot of its
+            // own: the aim, for a moment).
+            double turn = Now() - shotAt < SHOT_FACE_S ? 0.0 : netTurn;
+            bodyTurn = GMath.Wrapf(GMath.LerpAngle(bodyTurn, turn, 1.0 - Math.Exp(-30.0 * delta)), -Math.PI, Math.PI);
+            transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            ShowBodyNow();                      // rotation.y = aim_yaw; the stance's shape
+            Body.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);     // model.rotation.y = body_turn
+            PlaceHitZones(bodyTurn);
+            Weapon().Tick(delta);               // (its phone plays the reload's sounds: no pump here)
+            // local_v = Basis(UP, drawn_yaw()).inverse() * velocity: the walk in the drawn body's frame
+            double yaw = DrawnYaw();
+            double c = Math.Cos(yaw), sn = Math.Sin(yaw);
+            GVec3 v = motion.Velocity;
+            Locomotion = new Vector2((float)(v.x * c - v.z * sn), (float)-(v.x * sn + v.z * c));
+            // TODO(chars): model.sprint, model.aiming, model.update_locomotion(Locomotion, stance, net floor, delta) and
+            // _set_model_aim() once the character model is in.
+            // TODO(brain): _footsteps(delta, net floor): its steps as loud as a bot's and its footprints on the minimap
+            // (FighterBase.Steps.cs, the brain lane's); the other phone sends no steps, they follow its movement here.
+        }
+
+        /// <summary>
+        /// take_damage: hits from this phone's player (DUO / SQUAD: from any fighter running here, never a teammate) are
+        /// sent to the other phone (HitSent); its HP comes back in its state. What it shows (and returns) is what it will
+        /// really take there, never more than HpLeft. Away and decided here, it is a fighter's own damage.
+        /// </summary>
+        public override double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
+        {
+            if (Away && DecidedHere)
+            {
+                double dmg0 = base.TakeDamage(amount, zone, attacker, fromPos, cause);
+                HpLeft = HpValue;
+                hpReported = HpValue;
+                return dmg0;
+            }
+            if (!motion.Alive || RoundOver || attacker == null || attacker == this
+                || !((attacker is IFighterView view && view.IsPlayer) || attacker.NetLocal) || AllyOf(attacker, this))
+                return 0.0;
+            LastHitCause = cause ?? "";
+            double dmg = GMath.Clampf(HitPoints(amount, zone), 0.0, motion.Knocked ? knockHp : HpLeft);
+            if (!motion.Knocked)
+                HpLeft -= dmg;
+            hitSentAt = Now();
+            HitSent?.Invoke(this, attacker, amount, zone, fromPos);
+            damaged?.Invoke((float)dmg, fromPos, zone == "head", attacker as IFighterView);
+            if (dmg > 0.0)
+                PlayHit();                      // model.play_hit()
+            return dmg;
+        }
+
+        /// <summary>
+        /// remote_shot(origin, dir): its shot as the other phone fired it (Godot space, the arena's): muzzle flash, sound,
+        /// one tracer, the bullet's impact and its whiz past this phone's player (no damage here). A shot of its own turns
+        /// its body to the aim at once (SHOT_FACE_S).
+        /// </summary>
+        public void RemoteShot(GVec3 origin, GVec3 dir)
+        {
+            if (!motion.Alive || dir.Length() < 0.5)
+                return;
+            dir = dir.Normalized();
+            WeaponDef d = Weapon().Def;
+            shotAt = Now();
+            if (Math.Abs(bodyTurn) > 0.01)
+            {
+                bodyTurn = 0.0;                 // (its phone turned it to the crosshair for the shot)
+                Body.localRotation = Quaternion.identity;
+                PlaceHitZones(0.0);             // (TODO(chars): model.set_aim and model.place_gun)
+            }
+            Vector3 muzzle = MuzzlePosition();
+            ModelFired?.Invoke();
+            if (Weapons.IsMelee(d))
+                return;
+            Vector3 from = ArenaPoint(origin);
+            Vector3 along = ArenaDir(dir);
+            float reach = (float)(d.Range * 1.6);
+            Physics.SyncTransforms();           // (as PerformShot: the fighters moved since the last physics step)
+            bool met = Trace(from, along, reach, Layers.HitscanMask, out RaycastHit res);
+            Vector3 endPos = met ? res.point : from + along * reach;
+            Effects.Tracer(this, muzzle, endPos);
+            FighterBase hitFighter = null;
+            if (met)
+            {
+                if (res.collider.isTrigger)
+                {
+                    hitFighter = HitZone.OwnerOf(res.collider);       // (an Area3D: a hit zone's fighter, else nothing)
+                }
+                else
+                {
+                    Effects.Impact(this, endPos, res.normal);
+                    Effects.ImpactSound(this, endPos, res.collider);
+                }
+            }
+            // (as a bot's shots: the ones that pass this phone's player close by whiz)
+            NetNearMiss(from, along, hitFighter);
+            Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
+            PlayAt(d.Sound, muzzle, 2.0, d.Pitch * rng.RandfRange(0.95, 1.05), 120.0);
+            NetGunshot();
+        }
+
+        // Time.get_ticks_msec(): the fighters' clock (FighterBase.Clock, which tests hold) in whole ms.
+        static long TicksMsec() => (long)(Clock() * 1000.0);
+
+        long HeldAt(int index) => index >= 0 && index < heldMs.Length ? heldMs[index] : NotHeld;
+
+        // fighter.gd ally_of(other): on the same team (team modes only; never itself). TODO(squad): FighterBase's own once
+        // the team modes keep the teams there.
+        static bool AllyOf(FighterBase f, FighterBase other) =>
+            f is IFighterView a && other is IFighterView b && other != f && a.Team >= 0 && b.Team == a.Team;
+
+        // A place in the arena's own Godot space (a state's, a shot's) in Unity's world space.
+        Vector3 ArenaPoint(GVec3 p)
+        {
+            Vector3 local = GodotSpace.ToUnity(p);
+            return transform.parent != null ? transform.parent.TransformPoint(local) : local;
+        }
+
+        Vector3 ArenaDir(GVec3 d)
+        {
+            Vector3 local = GodotSpace.ToUnity(d);
+            return transform.parent != null ? transform.parent.TransformDirection(local) : local;
+        }
+    }
+}
