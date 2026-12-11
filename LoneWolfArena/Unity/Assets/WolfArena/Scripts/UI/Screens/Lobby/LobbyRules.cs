@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using WolfArena.Core;
+using WolfArena.Net.Protocol;
+using WolfArena.Save;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// The lobby's rules without a screen (scripts/lobby.gd, lobby_dialogs.gd, lobby_coins.gd, lobby_search.gd and
+    /// team_arena.gd offline_match on main): what START plays (start_route), why a dimmed START cannot (start_gate), the
+    /// mode card's second line (mode_line), the TEAM box's types and tiles, the wallet bar's notice line (notice_now,
+    /// tab_shift, notice_w), the search tab's words and the offline team match START sets up. Static and engine-free, so
+    /// EditMode tests check them word for word.
+    /// </summary>
+    public static class LobbyRules
+    {
+        // ---------------------------------------------------------------- START (lobby.gd)
+
+        /// <summary>lobby.gd GATE_REASONS: "The routes START cannot play now, with the reason the dimmed START shows
+        /// (start_gate)."</summary>
+        public static readonly ReadOnlyDictionary<string, string> GATE_REASONS = new ReadOnlyDictionary<string, string>(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "duel_invite", "INVITE A FRIEND TO DUEL" },
+                { "duel_group", "A DUEL IS FOR A GROUP OF TWO" },
+                { "solo_group", "SOLO PLAYS WITHOUT A GROUP" },
+            });
+
+        /// <summary>lobby_coins.gd ONLINE_ROUTES: "The lobby's START routes that play online (an old version: UPDATE
+        /// NEEDED instead; Lobby._start)."</summary>
+        public static readonly ReadOnlyCollection<string> ONLINE_ROUTES = Array.AsReadOnly(new[] { "quick", "duel", "duel_invite", "team_search" });
+
+        /// <summary>lobby.gd MODE_CARD_DIM: the mode card's opacity while this phone is in a CUSTOM ROOM.</summary>
+        public const float MODE_CARD_DIM = 0.45f;
+
+        /// <summary>
+        /// lobby.gd start_route: "What START does for a mode, a team size and LONE WOLF's DUEL (`group_n`: the group's
+        /// players, 0 or 1 for a solo): TRAINING GROUND "training" (the 1 vs 1 against the bot) or "training_team" (DUO /
+        /// SQUAD against bots on this phone); LONE WOLF SOLO "quick" (QUICK MATCH) alone, in a group "solo_group"
+        /// (dimmed: SOLO is played without a group, the QUICK MATCH search is one player's); DUEL "duel" in a group of
+        /// exactly two (start_duel), "duel_invite" with no friend in the group (dimmed: INVITE A FRIEND TO DUEL),
+        /// "duel_group" in a group of 3 or 4 (dimmed); DUO / SQUAD "team_search" (the group's DUO / SQUAD:
+        /// Cloud.group_start) or "team_later" (online teams off)."
+        /// </summary>
+        public static string StartRoute(string m, int size, bool teamsOnline = GameState.TEAMS_ONLINE, int groupN = 0, bool duel = false)
+        {
+            if (string.Equals(m, "lonewolf", StringComparison.Ordinal))
+            {
+                if (size <= 1 && duel)
+                {
+                    if (groupN == 2)
+                        return "duel";
+                    return groupN < 2 ? "duel_invite" : "duel_group";
+                }
+                if (size <= 1)
+                    return groupN < 2 ? "quick" : "solo_group";
+                return teamsOnline ? "team_search" : "team_later";
+            }
+            return size > 1 ? "training_team" : "training";
+        }
+
+        /// <summary>lobby.gd start_gate: "Why START cannot play the mode card's choice now ("" when it can):
+        /// GATE_REASONS of its route."</summary>
+        public static string StartGate(string m, int size, int groupN, bool duel)
+        {
+            return GATE_REASONS.TryGetValue(StartRoute(m, size, GameState.TEAMS_ONLINE, groupN, duel), out string why) ? why : "";
+        }
+
+        /// <summary>lobby_team.gd start_gate_text: what a member's phone shows in START's place (GroupWaitLeader):
+        /// "WAITING FOR &lt;LEADER&gt; TO START" ("THE LEADER" without a name); "" for a solo or the leader.</summary>
+        public static string StartGateText(bool grouped, bool leader, string leaderName)
+        {
+            if (!grouped || leader)
+                return "";
+            return GStr.Format("WAITING FOR %s TO START", string.IsNullOrEmpty(leaderName) ? "THE LEADER" : leaderName);
+        }
+
+        /// <summary>Whether a START route plays online (ONLINE_ROUTES: UPDATE NEEDED first on an old version).</summary>
+        public static bool IsOnlineRoute(string route) => route != null && ONLINE_ROUTES.Contains(route);
+
+        /// <summary>
+        /// lobby.gd fill_needed: "Whether START in DUO / SQUAD (`size` a team) with a group of `group_n` players needs
+        /// players from outside the group IN ITS OWN TEAM: when the group is smaller than one team (a solo, a SQUAD group
+        /// of 2 or 3). A whole team (a DUO pair, a SQUAD of 4) only searches for opponents, a DUO group of 4 plays 2 VS 2
+        /// among itself [...]"
+        /// </summary>
+        public static bool FillNeeded(int size, int groupN)
+        {
+            return !(size == 2 && groupN == 4) && groupN < NetGroup.PerTeam(size);
+        }
+
+        /// <summary>start_group's notice when FILL EMPTY PLACES is off and START needs places filled: [title, text].</summary>
+        public static (string title, string text) FillOffNotice(int size)
+        {
+            string word = TypeName(GameState.SIZE_TYPES.TryGetValue(size, out string t) ? t : "duo");
+            return (GStr.Format("LONE WOLF %s", word),
+                GStr.Format("FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card).",
+                    NetGroup.PerTeam(size), word));
+        }
+
+        /// <summary>_start's notice for the "duel_group" route (`groupN`: the group's players).</summary>
+        public static string DuelGroupText(int groupN) => GStr.Format(
+            "A DUEL is 1 VS 1 between you and one friend, and your group has %d players. Pick DUO or SQUAD on the mode card's team icon to play together, or keep one friend in the group.",
+            (long)groupN);
+
+        /// <summary>_start's notice for the "solo_group" route.</summary>
+        public const string SOLO_GROUP_TEXT = "SOLO is 1 VS 1 against a random player online and is played without a group. Pick DUEL to play your friend, or DUO or SQUAD to play together (the team icon on the mode card), or EXIT GROUP to search alone.";
+
+        /// <summary>_start's notice for the "team_later" route (online teams off).</summary>
+        public const string TEAM_LATER_TITLE = "ONLINE DUO / SQUAD";
+        public const string TEAM_LATER_TEXT = "Online DUO and SQUAD come in the next update. Play them now in TRAINING GROUND, you and bot teammates against bots.";
+
+        /// <summary>start_practice's notices (the mode page's TRAINING): a search running, a duel's answer awaited, a
+        /// group member.</summary>
+        public const string PRACTICE_TITLE = "TRAINING";
+        public const string CANCEL_SEARCH_FIRST = "CANCEL THE SEARCH FIRST";
+        public const string WAIT_DUEL_FIRST = "WAIT FOR THE DUEL'S ANSWER FIRST";
+        public const string PRACTICE_MEMBER_TEXT = "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.";
+
+        /// <summary>confirm_quit's text.</summary>
+        public const string QUIT_TEXT = "Your name, outfits, settings and progress stay saved on this phone.";
+
+        // ---------------------------------------------------------------- the mode card (lobby.gd, lobby_dialogs.gd)
+
+        /// <summary>lobby_dialogs.gd ARENA: "The one arena (both modes), as the mode page's arena box and the lobby's mode
+        /// card show it (in light words, not caps, as the reference's map line)."</summary>
+        public const string ARENA = "Cargo Cage";
+
+        /// <summary>lobby_dialogs.gd MODE_ORDER: the mode page's cards, LONE WOLF first.</summary>
+        public static readonly ReadOnlyCollection<string> MODE_ORDER = Array.AsReadOnly(new[] { "lonewolf", "training" });
+
+        /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's bottom row [kind, caption, icon].</summary>
+        public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = Array.AsReadOnly(new[]
+        {
+            ("rooms", "CUSTOM ROOM", "v_friends"), ("local", "PLAY WITHOUT INTERNET", "v_online"),
+            ("training", "TRAINING", "v_crosshair"), ("help", "HOW TO PLAY", "v_info"),
+        });
+
+        /// <summary>
+        /// lobby.gd mode_line: "The mode card's second line, the arena's name in light grey as the reference's map line:
+        /// "Cargo Cage"; TRAINING GROUND with the bot's level, "Cargo Cage  ·  Bot: Normal"." `difficulty`: the setting
+        /// difficulty (clamped to DIFFICULTY_NAMES).
+        /// </summary>
+        public static string ModeLine(string m, long difficulty)
+        {
+            if (string.Equals(m, "training", StringComparison.Ordinal))
+            {
+                string level = GameState.DIFFICULTY_NAMES[(int)Math.Clamp(difficulty, 0L, GameState.DIFFICULTY_NAMES.Count - 1L)];
+                return GStr.Format("%s  ·  Bot: %s", ARENA, Capitalize(level));
+            }
+            return ARENA;
+        }
+
+        /// <summary>Godot's String.capitalize for the one-word names it is used on here ("NORMAL" -> "Normal"): the
+        /// first letter upper case, the rest lower case (GStr's Godot case tables).</summary>
+        public static string Capitalize(string word)
+        {
+            if (string.IsNullOrEmpty(word))
+                return "";
+            return GStr.ToUpper(word.Substring(0, 1)) + GStr.ToLower(word.Substring(1));
+        }
+
+        /// <summary>The setting difficulty as the lobby reads it (int(Game.settings.difficulty), clamped to the bot's
+        /// levels).</summary>
+        public static int Difficulty(GameState game)
+        {
+            long d = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            return (int)Math.Clamp(d, 0L, GameState.DIFFICULTY_NAMES.Count - 1L);
+        }
+
+        // ---------------------------------------------------------------- the TEAM box (lobby_dialogs.gd)
+
+        /// <summary>lobby_dialogs.gd TILE_H, LEVEL_TILE_H: the TEAM box's tiles' heights.</summary>
+        public const float TILE_H = 88f;
+        public const float LEVEL_TILE_H = 58f;
+
+        /// <summary>size_box_allowed: "Whether the TEAM box may open now: not while searching (a member sees it
+        /// read-only)."</summary>
+        public static bool SizeBoxAllowed(bool member, bool searching) => !searching;
+
+        /// <summary>box_types: "The team types a mode's TEAM box offers, in its order (DUEL is LONE WOLF's only)."</summary>
+        public static IReadOnlyList<string> BoxTypes(string m)
+        {
+            return string.Equals(m, "lonewolf", StringComparison.Ordinal) ? LoneWolfTypes : TrainingTypes;
+        }
+
+        static readonly ReadOnlyCollection<string> LoneWolfTypes = Array.AsReadOnly(new[] { "solo", "duo", "squad", "duel" });
+        static readonly ReadOnlyCollection<string> TrainingTypes = Array.AsReadOnly(new[] { "solo", "duo", "squad" });
+
+        /// <summary>type_name: "A team type's word on its tile and in notices: SOLO, DUO, SQUAD, DUEL."</summary>
+        public static string TypeName(string t)
+        {
+            return t != null && GameState.TEAM_TYPE_NAMES.TryGetValue(t, out string word) ? word : "SOLO";
+        }
+
+        /// <summary>tile_node: "A tile's node name: SizeTile_&lt;1|2|4&gt; for the sizes, SizeTile_duel."</summary>
+        public static string TileNode(string t)
+        {
+            foreach (KeyValuePair<long, string> e in GameState.SIZE_TYPES)
+            {
+                if (string.Equals(e.Value, t, StringComparison.Ordinal))
+                    return GStr.Format("SizeTile_%d", e.Key);
+            }
+            return "SizeTile_" + t;
+        }
+
+        /// <summary>team_rows_shown: "Whether the TEAM box shows the group's rows (code, JOIN BY CODE, FILL EMPTY
+        /// PLACES): where the group lives (LONE WOLF with online teams, or already in a group), never in a custom room"
+        /// (LobbyTeam.bar_shown and not in a room).</summary>
+        public static bool TeamRowsShown(string m, bool grouped, bool inRoom, bool teamsOnline = GameState.TEAMS_ONLINE)
+        {
+            return teamsOnline && (string.Equals(m, "lonewolf", StringComparison.Ordinal) || grouped) && !inRoom;
+        }
+
+        /// <summary>select_mode's notice for a group member: "&lt;leader&gt; picks the mode while you are in their group:
+        /// &lt;MODE&gt; &lt;TYPE&gt;. EXIT GROUP to pick your own."</summary>
+        public static string MemberModeText(string leader, string modeName, string teamType)
+        {
+            return GStr.Format("%s picks the mode while you are in their group: %s %s. EXIT GROUP to pick your own.",
+                string.IsNullOrEmpty(leader) ? "The leader" : leader, modeName, TypeName(teamType));
+        }
+
+        // ---------------------------------------------------------------- the wallet bar's notice line (lobby_coins.gd)
+
+        public const float PILL_W = 140f;
+        public const float PILL_GAP = 6f;
+        public const float BAR_X = 312f;                      // where the lobby puts the wallet bar (right of the player card)
+        public const float BAR_W = PILL_W * 2f + PILL_GAP;
+        public const float NOTICE_W = 560f;                   // the notice line's width at most (narrower while a top tab is shown)
+        public const float NOTICE_STRIP_Y = 2f;               // the notice line's dark strip in its 56 px button
+        public const float NOTICE_STRIP_H = 30f;
+
+        /// <summary>
+        /// lobby_coins.gd notice_now: "What the lobby's line says now: [kind ("update", "maintenance", "notice"; ""
+        /// none), text]": UPDATE NEEDED first, then the maintenance's text, then the owner's notice.
+        /// </summary>
+        public static (string kind, string text) NoticeNow(bool updateNeeded, string maintenance, string notice)
+        {
+            if (updateNeeded)
+                return ("update", GStr.Format("%s: TAP TO SEE", ServerApi.UPDATE_TITLE));
+            if (!string.IsNullOrEmpty(maintenance))
+                return ("maintenance", maintenance);
+            if (!string.IsNullOrEmpty(notice))
+                return ("notice", notice);
+            return ("", "");
+        }
+
+        /// <summary>tab_shift: "How far right a top-centre tab `w` wide moves on a screen `screen_w` wide to clear the
+        /// wallet bar."</summary>
+        public static float TabShift(float screenW, float w) => Math.Max(0f, BAR_X + BAR_W + 8f - (screenW - w) * 0.5f);
+
+        /// <summary>notice_w: "The notice line's width: NOTICE_W, or up to 8 px short of the left edge of a top tab
+        /// shown (`tab_lefts`), never narrower than the wallets."</summary>
+        public static float NoticeW(IReadOnlyList<float> tabLefts)
+        {
+            float right = BAR_X + NOTICE_W;
+            if (tabLefts != null)
+                for (int i = 0; i < tabLefts.Count; i++)
+                    right = Math.Min(right, tabLefts[i] - 8f);
+            return Math.Max(BAR_W, right - BAR_X);
+        }
+
+        // ---------------------------------------------------------------- the search tab (lobby_search.gd)
+
+        public const double ESTIMATE_S = 10.0;
+
+        /// <summary>SearchTab line_text: "ESTIMATED 0:10" until ESTIMATE_S + 1 seconds, then
+        /// "STILL SEARCHING...".</summary>
+        public static string SearchLine(double elapsed)
+        {
+            return elapsed < ESTIMATE_S + 1.0 ? "ESTIMATED " + TimerText(ESTIMATE_S) : "STILL SEARCHING...";
+        }
+
+        /// <summary>SearchTab timer_text: "m:ss".</summary>
+        public static string TimerText(double s)
+        {
+            long t = (long)Math.Max(s, 0.0);
+            return GStr.Format("%d:%02d", t / 60, t % 60);
+        }
+
+        /// <summary>SearchTab players_text: "PLAYERS n/N" (n clamped to N) while a group search counts, else "".</summary>
+        public static string PlayersText(int found, int needed)
+        {
+            if (needed <= 0)
+                return "";
+            return GStr.Format("PLAYERS %d/%d", (long)Math.Clamp(found, 0, needed), (long)needed);
+        }
+
+        // ---------------------------------------------------------------- the offline team match (team_arena.gd)
+
+        /// <summary>lobby.gd _input's drag: "a full turn in about one screen width of drag, any way round (360
+        /// degrees)": the hero's yaw (Godot radians) after a drag of `dx` pixels on a screen `screenW` wide, wrapped to
+        /// -PI .. PI (wrapf).</summary>
+        public static float TurnYaw(float yaw, float dx, float screenW)
+        {
+            return (float)GMath.Wrapf(yaw + dx / Math.Max(screenW, 1.0) * 6.0, -Math.PI, Math.PI);
+        }
+
+        /// <summary>
+        /// team_arena.gd offline_match: a DUO / SQUAD match on this phone as Game.team_match: `playersATeam` a team, the
+        /// player in slot 0 on team 0 (their name and outfit), every other slot a bot of level `diff` (0..2); {"size",
+        /// "online": false, "coop": false, "mode_id", "my_slot": 0, "host": true, "roster"}. (Ported here until the
+        /// team arena is: its START is the lobby's.)
+        /// </summary>
+        public static GDict OfflineMatch(int playersATeam, string modeId, int diff, string myName, string myBundle)
+        {
+            var roster = new List<object>();
+            for (int i = 0; i < playersATeam * 2; i++)
+            {
+                bool me = i == 0;
+                var e = new GDict
+                {
+                    ["slot"] = (long)i,
+                    ["id"] = "",
+                    ["name"] = me ? myName ?? "" : "",
+                    ["bundle"] = me ? myBundle ?? "" : "",
+                    ["team"] = i < playersATeam ? 0L : 1L,
+                    ["bot"] = !me,
+                    ["diff"] = (long)Math.Clamp(diff, 0, 2),
+                };
+                roster.Add(e);
+            }
+            return new GDict
+            {
+                ["size"] = (long)playersATeam,
+                ["online"] = false,
+                ["coop"] = false,
+                ["mode_id"] = modeId,
+                ["my_slot"] = 0L,
+                ["host"] = true,
+                ["roster"] = roster,
+            };
+        }
+    }
+}

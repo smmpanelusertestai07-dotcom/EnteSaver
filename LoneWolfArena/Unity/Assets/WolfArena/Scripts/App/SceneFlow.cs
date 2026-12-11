@@ -38,7 +38,16 @@ namespace WolfArena.App
 
         public void GotoLobby() => Load(SceneNames.Lobby);
 
-        public void GotoArena() => Load(GameScenes.ArenaScene(GameScenes.TeamMatch(Game())));
+        /// <summary>goto_arena: the 1 vs 1 arena or a team arena by Game.team_match (GameScenes); while the team arenas
+        /// have no entry, the 1 vs 1 Arena with a log line saying so (GameScenes.ArenaWayOn).</summary>
+        public void GotoArena()
+        {
+            var teamMatch = GameScenes.TeamMatch(Game());
+            string note = GameScenes.ArenaNote(teamMatch, HasEntry);
+            if (note != null)
+                Debug.Log(note);
+            Load(GameScenes.ArenaWayOn(teamMatch, HasEntry));
+        }
 
         public void GotoHudEditor() => Load(SceneNames.HudEditor);
 

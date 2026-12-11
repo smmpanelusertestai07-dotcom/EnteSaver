@@ -98,6 +98,25 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ATeamArenaWithNoEntryYetPlaysInTheArena()
+        {
+            var local = new GDict { ["size"] = 2L, ["online"] = false };
+            Assert.That(GameScenes.ArenaWayOn(local, null), Is.EqualTo(SceneNames.TeamArena), "null: every scene is in");
+            Assert.That(GameScenes.ArenaWayOn(local, s => s == SceneNames.TeamArena), Is.EqualTo(SceneNames.TeamArena));
+            Assert.That(GameScenes.ArenaNote(local, s => s == SceneNames.TeamArena), Is.Null);
+            // the lobby's TRAINING GROUND DUO / SQUAD before the team arena is in: the 1 vs 1 Arena, said in the log
+            Assert.That(GameScenes.ArenaWayOn(local, s => s == SceneNames.Arena), Is.EqualTo(SceneNames.Arena));
+            Assert.That(GameScenes.ArenaNote(local, s => s == SceneNames.Arena),
+                Is.EqualTo("WolfArena: scene flow: the match goes on in the Arena (the TeamArena scene has no entry yet)"));
+            var online = new GDict { ["size"] = 4L, ["online"] = true };
+            Assert.That(GameScenes.ArenaWayOn(online, s => s == SceneNames.Arena), Is.EqualTo(SceneNames.Arena));
+            Assert.That(GameScenes.ArenaNote(online, s => s == SceneNames.Arena),
+                Is.EqualTo("WolfArena: scene flow: the match goes on in the Arena (the TeamArenaNet scene has no entry yet)"));
+            Assert.That(GameScenes.ArenaWayOn(new GDict(), _ => false), Is.EqualTo(SceneNames.Arena), "the 1 vs 1");
+            Assert.That(GameScenes.ArenaNote(new GDict(), _ => false), Is.Null, "the 1 vs 1's own Arena: nothing to say");
+        }
+
+        [Test]
         public void WithoutAProfileTheGuestHasNotPassedTheLogin()
         {
             Assert.That(GameScenes.GuestOk(null), Is.False, "no game state: a first run");

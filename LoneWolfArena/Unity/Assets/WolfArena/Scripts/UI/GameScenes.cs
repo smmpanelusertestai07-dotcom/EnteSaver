@@ -83,6 +83,26 @@ namespace WolfArena.UI
             return GV.Truthy(teamMatch.Get("online", false)) ? SceneNames.TeamArenaNet : SceneNames.TeamArena;
         }
 
+        /// <summary>Where goto_arena goes in a build that may not have every arena yet: ArenaScene's scene once it can
+        /// be played (its entry: `hasEntry`; null: every scene has one), else the 1 vs 1 Arena (a scene with no entry
+        /// stays empty, a dead end: a TRAINING GROUND DUO / SQUAD plays there until the team arena is in).</summary>
+        public static string ArenaWayOn(GDict teamMatch, Predicate<string> hasEntry)
+        {
+            string scene = ArenaScene(teamMatch);
+            return hasEntry == null || hasEntry(scene) ? scene : SceneNames.Arena;
+        }
+
+        /// <summary>The log line when goto_arena does not go to the arena game.gd would open (ArenaWayOn's Arena),
+        /// saying why; null when it does.</summary>
+        public static string ArenaNote(GDict teamMatch, Predicate<string> hasEntry)
+        {
+            string scene = ArenaScene(teamMatch);
+            if (hasEntry == null || hasEntry(scene) || scene == SceneNames.Arena)
+                return null;
+            return "WolfArena: scene flow: the match goes on in the " + SceneNames.Arena + " (the " + scene
+                + " scene has no entry yet)";
+        }
+
         /// <summary>bool(profile.get("guest_ok", false)) of the app's GameState (the data lane's): false without one
         /// (no profile yet: a first run), and false while GameState's profile half is not in (the data lane's next
         /// step; its Profile throws NotImplementedException until then).</summary>
