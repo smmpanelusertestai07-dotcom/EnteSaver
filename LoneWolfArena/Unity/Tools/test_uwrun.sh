@@ -43,7 +43,11 @@
 #    APK build's Gradle heap UW_GRADLE_HEAP_MB; a limit that is no plain number is a setup problem;
 #  - a FAST TEST APK (uwrun apk ... fast, or WA_FAST=1): BuildTools gets WA_FAST=1 for that build only; it is
 #    delivered as one only when it holds ARM64 code alone (else with a note); never a release build (the keys'
-#    pipe, the release package), never the goldens APK; another WA_FAST than 1 or 0 is a usage error.
+#    pipe, the release package), never the goldens APK; another WA_FAST than 1 or 0 is a usage error;
+#  - THE QUEUE: the runs waiting for a slot take it in turn, a priority lane's (UW_PRIORITY_LANES, by the
+#    worktree's branch ulane/<lane>) before one that came first, a run that has waited UW_PRIORITY_AGE_S before
+#    both; a dead uwrun's place is deleted, one not renewed is passed over; status shows the line; settings that
+#    are not lane names or seconds are a setup problem; no place is left after the runs.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -1051,6 +1055,112 @@ check "  WA_FAST=1 alike" refused_fast "a fast test APK is never a release build
 package_is com.lonewolf.arena.unity
 check "nothing of the fast builds is left" none_left
 check "the slot is free after them" lock_free
+
+# 15. THE QUEUE. The runs waiting for a slot take it in turn: a priority lane's (UW_PRIORITY_LANES; a run's lane
+#     is its worktree's branch, ulane/<lane>) before the others, and a run that has waited UW_PRIORITY_AGE_S
+#     before both; only the run first in line takes a slot. A dead uwrun's place is deleted, one not renewed for a
+#     minute is passed over; status shows the line; no place is left once the runs are done.
+QUEUE="$T/slots/queue"
+# (worktrees on lane branches: a git repository each, with the test's project; the branch needs no commit)
+for w in combat other; do
+  git init -q -b "ulane/$w" "$T/q$w" && cp -a "$T/wt/LoneWolfArena" "$T/q$w/"
+done
+QC_P="$T/qcombat/LoneWolfArena/Unity"
+QO_P="$T/qother/LoneWolfArena/Unity"
+# (the slot busy: another run holds it until q.hold is gone)
+hold_slot() {
+  : > "$T/q.hold"
+  bash -c 'exec 8> "$0" && flock 8 && for i in $(seq 1 900); do [ -e "$1" ] || exit 0; sleep 0.2; done' \
+    "$T/slots/1.lock" "$T/q.hold" < /dev/null > /dev/null 2>&1 &
+  HOLDER=$!
+  for i in $(seq 1 40); do flock -n "$T/slots/1.lock" true || break; sleep 0.25; done
+}
+said_in() { local i; for i in $(seq 1 "$3"); do grep -qF -- "$2" "$1" && return 0; sleep 0.25; done; return 1; }
+started_order() { sed -n 's/.* start pid=.* project=//p' "$RUNLOG" | tr '\n' ' '; }
+rm -f "$T/slots/1.owner" "$RUNLOG"
+hold_slot
+UW_PRIORITY_LANES="chars, ulane/combat" bash "$UWRUN" compile "$T/qother" > "$T/q.other" 2>&1 &
+QO=$!
+said_in "$T/q.other" "waiting for a Unity slot" 80
+UW_PRIORITY_LANES="chars, ulane/combat" bash "$UWRUN" compile "$T/qcombat" > "$T/q.combat" 2>&1 &
+QC=$!
+said_in "$T/q.combat" "waiting for a Unity slot" 80
+check "a priority lane's run goes before one that came first" said_in "$T/q.other" \
+  "waiting for a Unity slot: 1 waiting run(s) go first (the queue: first the lanes chars combat, UW_PRIORITY_LANES; before them a run that has waited 600s; this run's lane: other) ..." 60
+check "  (it waits for the slot itself)" grep -qF "waiting for a Unity slot (all 1 busy" "$T/q.combat"
+check "  each has its place in the queue" bash -c 'ls "$0" | grep -qx "$1\.[0-9]*" && ls "$0" | grep -qx "$2\.[0-9]*"' "$QUEUE" "$QO" "$QC"
+st="$(UW_PRIORITY_LANES="chars, ulane/combat" bash "$UWRUN" status 2>&1)"
+check "status shows the line, the priority lane's run first" bash -c '
+  grep -qF "uwrun: queue: 2 run(s) waiting for a slot (first the lanes chars, ulane/combat: UW_PRIORITY_LANES; before them a run that has waited 600s: UW_PRIORITY_AGE_S)" <<< "$0" \
+    && grep -qE "^uwrun:   1\. uwrun $1: compile $3, lane combat, waiting [0-9]+s, a priority lane$" <<< "$0" \
+    && grep -qE "^uwrun:   2\. uwrun $2: compile $4, lane other, waiting [0-9]+s$" <<< "$0"' "$st" "$QC" "$QO" "$QC_P" "$QO_P"
+rm -f "$T/q.hold"
+wait "$QC"
+rc_c=$?
+wait "$QO"
+rc_o=$?
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+check "  both run once the slot is free" bash -c '[ "$0" = 0 ] && [ "$1" = 0 ]' "$rc_c" "$rc_o"
+check "  the priority lane's first" test "$(started_order)" = "$QC_P $QO_P "
+check "  and their places are gone" bash -c '[ -z "$(ls -A "$0")" ]' "$QUEUE"
+# (no run waits for ever: one that has waited UW_PRIORITY_AGE_S goes before a priority lane's)
+rm -f "$RUNLOG"
+hold_slot
+UW_PRIORITY_LANES=combat UW_PRIORITY_AGE_S=3 bash "$UWRUN" compile "$T/qother" > "$T/q.other" 2>&1 &
+QO=$!
+said_in "$T/q.other" "waiting for a Unity slot" 80
+sleep 4
+UW_PRIORITY_LANES=combat UW_PRIORITY_AGE_S=3 bash "$UWRUN" compile "$T/qcombat" > "$T/q.combat" 2>&1 &
+QC=$!
+check "a run that has waited UW_PRIORITY_AGE_S goes before a priority lane's" said_in "$T/q.combat" \
+  "waiting for a Unity slot: 1 waiting run(s) go first (the queue: first the lanes combat, UW_PRIORITY_LANES; before them a run that has waited 3s; this run's lane: combat, a priority lane) ..." 80
+rm -f "$T/q.hold"
+wait "$QC"
+rc_c=$?
+wait "$QO"
+rc_o=$?
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+check "  both run, the one that waited longer first" \
+  bash -c '[ "$0" = 0 ] && [ "$1" = 0 ] && [ "$2" = "$3 $4 " ]' "$rc_c" "$rc_o" "$(started_order)" "$QO_P" "$QC_P"
+# (a place whose uwrun is dead (killed while it waited) is deleted; one not renewed for a minute, a stopped
+# uwrun's, is passed over)
+mkdir -p "$QUEUE"
+sleep 300 &
+DEAD=$!
+kill -KILL "$DEAD"
+wait "$DEAD" 2> /dev/null
+now=$(date +%s)
+printf '%s 1 %s combat compile %s\n' "$((now - 100))" "$((now + 500))" "$QC_P" > "$QUEUE/$DEAD.12345"
+sleep 300 &
+STOPPED=$!
+stat_of_stopped="$(cat "/proc/$STOPPED/stat")"
+stat_of_stopped="${stat_of_stopped##*) }"
+# shellcheck disable=SC2086
+STOPPED_TOKEN="$STOPPED.$(set -- $stat_of_stopped && echo "${20}")"
+printf '%s 1 %s combat compile %s\n' "$((now - 200))" "$((now + 400))" "$QC_P" > "$QUEUE/$STOPPED_TOKEN"
+touch -d "2 minutes ago" "$QUEUE/$STOPPED_TOKEN"
+out="$(UW_PRIORITY_LANES=combat bash "$UWRUN" compile "$T/qother" 2>&1)"
+check "a dead uwrun's place and one not renewed for a minute hold no run back" \
+  bash -c 'grep -q "compile OK" <<< "$0" && ! grep -q "waiting" <<< "$0"' "$out"
+check "  the dead one's place is deleted" gone "$QUEUE/$DEAD.12345"
+check "  the other one's is kept (its uwrun lives)" test -e "$QUEUE/$STOPPED_TOKEN"
+kill "$STOPPED"
+wait "$STOPPED" 2> /dev/null
+out="$(bash "$UWRUN" status 2>&1)"
+check "  and goes with its uwrun" bash -c 'grep -qF "uwrun: queue: 0 run(s) waiting for a slot" <<< "$0" && [ -z "$(ls -A "$1")" ]' "$out" "$QUEUE"
+for bad in "UW_PRIORITY_LANES=comb@t" "UW_PRIORITY_LANES=ulane/" "UW_PRIORITY_LANES=a/b" "UW_PRIORITY_AGE_S=ten" "UW_PRIORITY_AGE_S=-5" \
+  "UW_PRIORITY_AGE_S=0600"; do
+  rm -f "$T/args.seen"
+  out="$(env "$bad" FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" compile "$T/wt" 2>&1)"
+  rc=$?
+  check "$bad is a setup problem (exit 3) that says what it must be, before any Editor" \
+    bash -c '[ "$0" = 3 ] && grep -qF "${1%%=*} must be" <<< "$2" && [ ! -e "$3" ]' "$rc" "$bad" "$out" "$T/args.seen"
+done
+check "nothing of the queue's runs is left" none_left
+check "the slot is free after them" lock_free
+check "no place is left in the queue" bash -c '[ -z "$(ls -A "$0")" ]' "$QUEUE"
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

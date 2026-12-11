@@ -9,8 +9,8 @@
 #                                                     fast: a fast test APK (ARM64 only, IL2CPP C++ Debug)
 #   uwrun shot <worktree> <scene> <out.png> [w h]     one scene as the player sees it, in a PNG (default 1280 720,
 #                                                     the Godot game's viewport); out.png outside the repository
-#   uwrun status                                      the slots, who holds them, the Unity Editors running, the
-#                                                     APK builds, the free memory and the slots' free disk
+#   uwrun status                                      the slots and who holds them, the Unity Editors running, the
+#                                                     APK builds, the free memory and disk, the runs waiting in turn
 #   uwrun setup <worktree>                            core lane / integrator only: apply the project settings
 #                                                     (WolfArena.EditorTools.ProjectSetup) and copy them back
 #
@@ -100,6 +100,13 @@
 # setting (maxJvmHeapSize, which every Editor of the user shares) for that build only. uwrun prints the memory
 # available when the run starts and ends and the least seen while it ran (every 2 s), and writes them to the
 # machine's run log (UW_RUN_LOG, default $UW_SLOT_DIR/uwrun-runs.log: a line as each run starts and ends).
+# THE QUEUE. The runs that wait for a slot take it in turn: the runs of the lanes in UW_PRIORITY_LANES (lane
+# names, as "combat chars online", or their branches, ulane/combat; a run's lane is its worktree's branch,
+# ulane/<lane>) before the others, and a run that has waited UW_PRIORITY_AGE_S seconds (default 600) before
+# both, the longest waiting first, so no run waits for ever; within each, first come first served. A waiting
+# run has its place in $UW_SLOT_DIR/queue (a file named by its run token, renewed while it waits; gone when it
+# takes a slot or ends; a dead uwrun's, or one not renewed for a minute, does not count), and only the run first
+# in line takes a free slot. uwrun status shows the line. (An older uwrun takes no place: it takes a free slot.)
 #
 # EXIT CODES (a script can trust them): 0 ok | 1 failed (compile errors, failing tests, the build failed)
 #   2 usage | 3 setup problem (env.sh, the project or a tool missing; too little free disk) | 4 timed out
@@ -133,6 +140,10 @@ JOB_WORKERS="${UW_JOB_WORKERS:-2}"
 GRADLE_HEAP_MB="${UW_GRADLE_HEAP_MB:-2048}"
 MEMINFO="${UW_MEMINFO:-/proc/meminfo}"   # (the kernel's; the self-test's stand-in in the self-test)
 RUN_LOG="${UW_RUN_LOG:-$UW_SLOT_DIR/uwrun-runs.log}"
+# THE QUEUE (above); check_limits checks them too.
+PRIORITY_LANES="${UW_PRIORITY_LANES:-}"
+PRIORITY_AGE_S="${UW_PRIORITY_AGE_S:-600}"
+QUEUE_DIR="$UW_SLOT_DIR/queue"
 export DO_NOT_TRACK=1 UNITY_NO_BANNER=1 UNITY_NON_INTERACTIVE=1
 # No signing key, password or key path of a caller reaches Unity or Gradle; UW_RUN_* belong to one run. A
 # release build's keys come on a pipe (THE RELEASE FENCE): its file descriptor is taken here and never passed
@@ -284,8 +295,21 @@ check_limits() {
     || fail_setup "UW_GRADLE_HEAP_MB must be the MB of heap an APK build's Gradle gets, 512 to 16384 (default 2048; 0: Unity's own, 4096), not '$GRADLE_HEAP_MB'"
   JOB_ARGS=()
   [ "$JOB_WORKERS" = 0 ] || JOB_ARGS=(-job-worker-count "$JOB_WORKERS")
+  [[ "$PRIORITY_AGE_S" =~ ^(0|[1-9][0-9]{0,5})$ ]] \
+    || fail_setup "UW_PRIORITY_AGE_S must be the seconds after which a waiting run goes first, whatever its lane (default 600; 0: first come, first served), not '$PRIORITY_AGE_S'"
+  local lane
+  local -a lanes=()
+  IFS=$' \t\n,' read -r -a lanes <<< "$PRIORITY_LANES"
+  PRIORITY=()
+  for lane in ${lanes[@]+"${lanes[@]}"}; do
+    lane="${lane#ulane/}"
+    [[ "$lane" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] \
+      || fail_setup "UW_PRIORITY_LANES must be lane names (combat, or its branch ulane/combat) separated by spaces, not '$PRIORITY_LANES'"
+    PRIORITY+=("$lane")
+  done
 }
 JOB_ARGS=()   # (the Editor's job worker threads: -job-worker-count UW_JOB_WORKERS, none for 0)
+PRIORITY=()   # (UW_PRIORITY_LANES' lanes: THE QUEUE)
 
 # The memory available on the machine (the kernel's MemAvailable: what can be used without swapping, caches
 # included) in MB, into MEM_MB; empty when the kernel does not say.
@@ -392,6 +416,7 @@ END_MEM=""
 RUN_STARTED=""
 cleanup() {
   local rc=$?
+  queue_leave
   if [ -n "$RUN_PID" ] && kill -0 "$RUN_PID" 2> /dev/null; then
     kill -TERM -- "-$RUN_PID" 2> /dev/null || kill -TERM "$RUN_PID" 2> /dev/null || true
     sleep 3
@@ -456,16 +481,102 @@ clear_orphan() {
   return 0
 }
 
+# THE QUEUE. This run's place (QUEUED=1 while it has one) is $QUEUE_DIR/<run token>: "<since> <priority 0|1>
+# <first-at> <lane or -> <command> <project>", since and first-at in seconds (date +%s): from first-at on (since +
+# UW_PRIORITY_AGE_S, fixed as the run joins) it goes before every run that has waited less. Written whole (a new
+# file, then mv).
+QUEUED=0
+QUEUE_SINCE=""
+QUEUE_PRIO=0
+QUEUE_FIRST_AT=""
+QUEUE_LANE=""
+queue_write() {
+  mkdir -p "$QUEUE_DIR" 2> /dev/null
+  printf '%s %s %s %s %s %s\n' "$QUEUE_SINCE" "$QUEUE_PRIO" "$QUEUE_FIRST_AT" "${QUEUE_LANE:--}" "$CMD" "$PROJECT" \
+    > "$QUEUE_DIR/$TOKEN.new" 2> /dev/null && mv -f "$QUEUE_DIR/$TOKEN.new" "$QUEUE_DIR/$TOKEN" 2> /dev/null
+  return 0
+}
+queue_join() {
+  local branch lane
+  branch="$(git -C "$PROJECT" symbolic-ref --short -q HEAD 2> /dev/null)" || branch=""
+  QUEUE_LANE=""
+  case "$branch" in ulane/?*) QUEUE_LANE="${branch#ulane/}" ;; esac
+  QUEUE_PRIO=0
+  for lane in ${PRIORITY[@]+"${PRIORITY[@]}"}; do
+    [ "$lane" = "$QUEUE_LANE" ] && QUEUE_PRIO=1
+  done
+  QUEUE_SINCE=$(date +%s)
+  QUEUE_FIRST_AT=$((QUEUE_SINCE + PRIORITY_AGE_S))
+  QUEUED=1
+  queue_write
+}
+# (while it waits: a place not renewed for a minute does not count)
+queue_renew() {
+  [ "$QUEUED" = 1 ] || return 0
+  touch -c -- "$QUEUE_DIR/$TOKEN" 2> /dev/null
+  [ -f "$QUEUE_DIR/$TOKEN" ] || queue_write
+  return 0
+}
+queue_leave() {
+  [ "${QUEUED:-0}" = 1 ] || return 0   # (the exit trap may come before QUEUED is set)
+  rm -f -- "${QUEUE_DIR:?}/${TOKEN:?}" "${QUEUE_DIR:?}/${TOKEN:?}.new"
+  QUEUED=0
+}
+# The places in the line, first first, every one that counts but this run's: "<class> <since> <pid> <priority>
+# <first-at> <lane> <command> <project>" (class 0: has waited UW_PRIORITY_AGE_S, 1: a priority lane's, 2: any
+# other). A dead uwrun's place (its token names no living process) is deleted.
+queue_line() {
+  local now f name pid since prio first lane cmd project class mtime
+  now=$(date +%s)
+  for f in "$QUEUE_DIR"/*; do
+    name="${f##*/}"
+    [[ "$name" =~ ^([0-9]+)\.([0-9]+)$ ]] || continue
+    [ "$name" != "$TOKEN" ] || continue
+    pid="${BASH_REMATCH[1]}"
+    if [ "$(start_time "$pid" 2> /dev/null)" != "${BASH_REMATCH[2]}" ]; then
+      rm -f -- "${QUEUE_DIR:?}/$name"
+      continue
+    fi
+    mtime="$(stat -c %Y -- "$f" 2> /dev/null)" || continue
+    [ $((now - mtime)) -le 60 ] || continue
+    read -r since prio first lane cmd project 2> /dev/null < "$f" || continue
+    [[ "$since" =~ ^[0-9]+$ && "$prio" =~ ^[01]$ && "$first" =~ ^[0-9]+$ ]] || continue
+    if [ "$now" -ge "$first" ]; then class=0; elif [ "$prio" = 1 ]; then class=1; else class=2; fi
+    printf '%s %s %s %s %s %s %s %s\n' "$class" "$since" "$pid" "$prio" "$first" "$lane" "$cmd" "$project"
+  done | sort -n -k1,1 -k2,2 -k3,3
+}
+# AHEAD: how many waiting runs go before this one: a lower class, or the same class and an earlier place
+# (since, then the smaller pid).
+AHEAD=0
+queue_ahead() {
+  local now mine class since pid rest
+  now=$(date +%s)
+  if [ "$now" -ge "$QUEUE_FIRST_AT" ]; then mine=0; elif [ "$QUEUE_PRIO" = 1 ]; then mine=1; else mine=2; fi
+  AHEAD=0
+  while read -r class since pid rest; do
+    if [ "$class" -lt "$mine" ] || { [ "$class" = "$mine" ] && { [ "$since" -lt "$QUEUE_SINCE" ] \
+      || { [ "$since" = "$QUEUE_SINCE" ] && [ "$pid" -lt "$$" ]; }; }; }; then
+      AHEAD=$((AHEAD + 1))
+    fi
+  done < <(queue_line)
+}
+
 # Takes a free slot (SLOT, SLOT_DIR; its lock on fd 8) once the licence allows another Editor and the machine
-# has the memory for it (UW_MIN_FREE_MB); holds the start lock (fd 9) until the Editor runs, so two runs never
-# both take the last licence place, nor the same free memory.
+# has the memory for it (UW_MIN_FREE_MB), in its turn (THE QUEUE: only the run first in line takes one); holds
+# the start lock (fd 9) until the Editor runs, so two runs never both take the last licence place, nor the same
+# free memory.
 acquire_slot() {
   mkdir -p "$UW_SLOT_DIR"
   local started said="" why i editors
   started=$(date +%s)
+  queue_join
   while :; do
     why=slot
+    queue_renew
+    queue_ahead
+    [ "$AHEAD" = 0 ] || why="queue $AHEAD"
     for i in $(seq 1 "$SLOTS"); do
+      [ "$AHEAD" = 0 ] || break   # (another run's turn first)
       exec 8> "$UW_SLOT_DIR/$i.lock"
       if ! flock -n 8 && ! { clear_orphan "$i" && flock -w 15 8; }; then
         exec 8>&-
@@ -474,6 +585,7 @@ acquire_slot() {
       exec 9> "$UW_SLOT_DIR/start.lock"
       until flock -w 5 9; do   # (in steps, so a signal to uwrun is handled while it waits)
         [ $(($(date +%s) - started)) -lt "$WAIT_S" ] || { say "no free slot within ${WAIT_S}s"; exit 5; }
+        queue_renew
       done
       editors="$(count_editors)"
       read_mem
@@ -482,6 +594,7 @@ acquire_slot() {
         SLOT_DIR="$UW_SLOT_DIR/$i"
         START_HELD=1
         write_owner "$i"
+        queue_leave
         START_EDITORS="$editors"
         START_MEM="$MEM_MB"
         WAITED=$(($(date +%s) - started))
@@ -493,15 +606,22 @@ acquire_slot() {
       break
     done
     if [ "$why" != "$said" ]; then
-      if [ "$why" = memory ]; then
-        say "waiting for memory: ${MEM_MB:-?} MB available on the machine; a run starts its Editor with ${MIN_FREE_MB} MB available (UW_MIN_FREE_MB) ..."
-      else
-        say "waiting for a Unity slot (all $SLOTS busy, or $EDITORS_MAX Editors running: Unity Personal's limit) ..."
-      fi
+      case "$why" in
+        memory)
+          say "waiting for memory: ${MEM_MB:-?} MB available on the machine; a run starts its Editor with ${MIN_FREE_MB} MB available (UW_MIN_FREE_MB) ..." ;;
+        queue*)
+          say "waiting for a Unity slot: $AHEAD waiting run(s) go first (the queue: first the lanes ${PRIORITY[*]:-(none)}, UW_PRIORITY_LANES; before them a run that has waited ${PRIORITY_AGE_S}s; this run's lane: ${QUEUE_LANE:-none}$([ "$QUEUE_PRIO" = 1 ] && echo ', a priority lane')) ..." ;;
+        *)
+          say "waiting for a Unity slot (all $SLOTS busy, or $EDITORS_MAX Editors running: Unity Personal's limit) ..." ;;
+      esac
       said="$why"
     fi
     if [ $(($(date +%s) - started)) -ge "$WAIT_S" ]; then
-      say "no free slot within ${WAIT_S}s$([ "$why" = memory ] && echo " (too little memory: ${MEM_MB:-?} MB available, UW_MIN_FREE_MB $MIN_FREE_MB)")"
+      case "$why" in
+        memory) say "no free slot within ${WAIT_S}s (too little memory: ${MEM_MB:-?} MB available, UW_MIN_FREE_MB $MIN_FREE_MB)" ;;
+        queue*) say "no free slot within ${WAIT_S}s ($AHEAD waiting run(s) still go first)" ;;
+        *) say "no free slot within ${WAIT_S}s" ;;
+      esac
       exit 5
     fi
     sleep 5
@@ -1491,6 +1611,18 @@ PY
     done
     if [ -f "$UW_SLOT_DIR/shot.lock" ] && ! flock -n "$UW_SLOT_DIR/shot.lock" true 2> /dev/null; then
       say "shot: one has its turn (it runs, or waits for a slot); another shot waits until it ends"
+    fi
+    if [[ "$PRIORITY_AGE_S" =~ ^(0|[1-9][0-9]{0,5})$ ]]; then
+      mapfile -t line < <(queue_line)
+      say "queue: ${#line[@]} run(s) waiting for a slot (first the lanes ${PRIORITY_LANES:-(none)}: UW_PRIORITY_LANES; before them a run that has waited ${PRIORITY_AGE_S}s: UW_PRIORITY_AGE_S)"
+      now=$(date +%s)
+      n=0
+      for entry in ${line[@]+"${line[@]}"}; do
+        read -r class since pid prio first lane rest <<< "$entry"
+        n=$((n + 1))
+        case "$class" in 0) why=", has waited ${PRIORITY_AGE_S}s" ;; 1) why=", a priority lane" ;; *) why="" ;; esac
+        say "  $n. uwrun $pid: $rest, lane $lane, waiting $((now - since))s$why"
+      done
     fi
     exit 0
     ;;
