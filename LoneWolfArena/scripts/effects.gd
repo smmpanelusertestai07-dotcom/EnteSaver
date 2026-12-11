@@ -325,10 +325,12 @@ static func hit_splash(ctx: Node, pos: Vector3, headshot := false) -> void:
 		sp = _splash[_splash_next % _splash.size()]
 		_splash_next += 1
 	# A reused splash's last tween may still run: killed, or the two fight over its scale and
-	# alpha and the old one's end hides the new splash early.
-	var old_tw: Tween = sp.get_meta(&"splash_tween", null)
-	if old_tw:
-		old_tw.kill()
+	# alpha and the old one's end hides the new splash early. (has_meta first: a new sprite has
+	# none yet, and get_meta() reports a missing key as an engine error even with a null default.)
+	if sp.has_meta(&"splash_tween"):
+		var old_tw: Tween = sp.get_meta(&"splash_tween")
+		if old_tw:
+			old_tw.kill()
 	sp.global_position = pos
 	sp.rotation.z = randf() * TAU
 	sp.visible = true

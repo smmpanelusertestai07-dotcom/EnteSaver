@@ -4,6 +4,8 @@ extends RefCounted
 ## quick wall, the settings migration v8 and the hit effects (bursts, the hit splash, the
 ## explosion's fade). Run from tests/run_tests.gd (which counts the checks).
 
+const LogCount := preload("res://tests/ui3_unit.gd").LogCount
+
 var t: Node
 
 
@@ -301,8 +303,14 @@ func _test_splash_reuse() -> void:
 	Effects._splash = fresh
 	Effects._splash_next = 0
 	var before := t.get_tree().get_processed_tweens()
+	# A new splash has no last tween to drop, and looking for one reports nothing: get_meta() with
+	# a null default still made the engine report a missing key once for every new sprite.
+	var errs := LogCount.new("'meta' values", Logger.ERROR_TYPE_ERROR)
+	OS.add_logger(errs)
 	for i in Effects.SPLASH_POOL:
 		Effects.hit_splash(t, Vector3(i, 60.0, 0.0))
+	OS.remove_logger(errs)
+	_check(errs.n == 0, "a new hit splash looks for a last tween without an engine error (%d reported)" % errs.n)
 	var first: Sprite3D = Effects._splash[0]
 	var tweens := _new_tweens(before)
 	for tw in tweens:
