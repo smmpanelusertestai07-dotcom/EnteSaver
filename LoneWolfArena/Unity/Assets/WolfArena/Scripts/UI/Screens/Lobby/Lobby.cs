@@ -169,7 +169,8 @@ namespace WolfArena.UI
                 {
                     gateCanvas.Clear();
                     var r = new Rect(Vector2.zero, StartButton.Size);
-                    gateCanvas.DrawColoredPolygon(UiKit.HeroPoints(r, Mathf.Min(r.height * 0.24f, 22f)), new Color(0f, 0f, 0f, 1f - GATE_DIM.r));
+                    UiKit.HeroPoints(r, Mathf.Min(r.height * 0.24f, 22f), gatePts);     // (drawn every frame: no new array)
+                    gateCanvas.DrawColoredPolygon(gatePts, new Color(0f, 0f, 0f, 1f - GATE_DIM.r));
                     gateCanvas.Paint(mgc);
                 }
             };
@@ -206,6 +207,7 @@ namespace WolfArena.UI
         }
 
         static readonly PolyCanvas gateCanvas = new PolyCanvas();
+        static readonly Vector2[] gatePts = new Vector2[5];
 
         /// <summary>The mode card above START: the mode's name (ModeName) over the arena's (ModeFormat), the team-type
         /// icon at its right end (SizeBoxButton); a tap opens SELECT MODE (a CUSTOM ROOM's page in a room; a notice

@@ -233,6 +233,10 @@ namespace WolfArena.UI
         public const float NOTICE_STRIP_Y = 2f;               // the notice line's dark strip in its 56 px button
         public const float NOTICE_STRIP_H = 30f;
 
+        /// <summary>notice_now's line while an update is needed ("%s: TAP TO SEE" % Server.UPDATE_TITLE), made once: the
+        /// lobby asks 4 times a second.</summary>
+        public const string UPDATE_LINE = ServerApi.UPDATE_TITLE + ": TAP TO SEE";
+
         /// <summary>
         /// lobby_coins.gd notice_now: "What the lobby's line says now: [kind ("update", "maintenance", "notice"; ""
         /// none), text]": UPDATE NEEDED first, then the maintenance's text, then the owner's notice.
@@ -240,7 +244,7 @@ namespace WolfArena.UI
         public static (string kind, string text) NoticeNow(bool updateNeeded, string maintenance, string notice)
         {
             if (updateNeeded)
-                return ("update", GStr.Format("%s: TAP TO SEE", ServerApi.UPDATE_TITLE));
+                return ("update", UPDATE_LINE);
             if (!string.IsNullOrEmpty(maintenance))
                 return ("maintenance", maintenance);
             if (!string.IsNullOrEmpty(notice))
