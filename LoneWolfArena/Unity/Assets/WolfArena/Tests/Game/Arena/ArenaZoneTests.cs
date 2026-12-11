@@ -186,7 +186,8 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Counted, Is.True, "counted as round 1's fight starts");
             Assert.That(arena.ZoneWall.Visible, Is.True, "_zone_mesh.visible = not practice");
             Same(arena.ZoneFinal, Golden.G(fight["final"]), "zone_final = zone_final_for(round_index)");
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "ShowRoundBanner 1|CARGO CAGE|" }), "round 1's band (no FINAL ROUND, no MATCH POINT!)");
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "OpenWeaponPick", "CloseWeaponPick", "ShowRoundBanner 1|CARGO CAGE|" }),
+                "the prep's pick panel, closed by the fight with no pick; round 1's band (no FINAL ROUND, no MATCH POINT!)");
             Assert.That(audio.Calls.Last(), Is.EqualTo("Play countdown_go 0"));
             CheckRow(arena, Golden.Obj(fight["start"]));
 
@@ -306,6 +307,7 @@ namespace WolfArena.Game.Tests
         {
             var log = new MatchLog();
             var game = new GameState(new EmptyFiles(), null, null, log);
+            game.LoadAll();         // (a running game's settings: the prep's pick saves last_pick)
             Services.Register(game);
             var hud = new MatchHud();
             var arena = NewArena(new GreyboxMap(), hud);
@@ -319,8 +321,8 @@ namespace WolfArena.Game.Tests
             Assert.That(GV.Int(game.Profile["matches"]), Is.EqualTo(1L), "Game.count_match(mode): the profile's matches");
             var modes = (GDict)game.Profile["modes"];
             Assert.That(GV.Int(((GDict)modes["training"])["matches"]), Is.EqualTo(1L), "and the TRAINING GROUND's");
-            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started", "[LoneWolf] match started" }));
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "ShowRoundBanner 1|" + arena.MapName + "|" }));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started", "[LoneWolf] weapon picked: ar", "[LoneWolf] match started" }));
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "OpenWeaponPick", "CloseWeaponPick", "ShowRoundBanner 1|" + arena.MapName + "|" }));
             Assert.That(arena.Stage(), Is.EqualTo(1), "the fight starts in stage 1 (00:20)");
             Assert.That(arena.StageLeft(), Is.EqualTo(RoundRules.STAGE1_S));
             Assert.That(arena.TimeLeft, Is.EqualTo(arena.RoundTime()));

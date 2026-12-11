@@ -38,6 +38,7 @@ namespace WolfArena.Game.Tests
             camera = new GameObject(GetType().Name + " camera", typeof(Camera)).GetComponent<Camera>();
             map = new GreyboxMap();
             arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera, null, false);
+            arena.OnWeaponPicked(Core.Rules.Combat.Weapons.DEFAULT_PICK);   // round 1's pick landed (ArenaPickTests)
             audio.Calls.Clear();
         }
 

@@ -258,21 +258,23 @@ namespace WolfArena.Game.Tests
         {
             // arena.gd's progress marks go through Game.mark: "[LoneWolf] <what>" once a run (the emulator test reads them)
             var log = new RecordingLog();
-            Services.Register(new GameState(new NoFiles(), null, null, log));
+            var game = new GameState(new NoFiles(), null, null, log);
+            game.LoadAll();             // (a running game's settings: the prep's pick saves last_pick)
+            Services.Register(game);
             var arena = NewArena();
             Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started" }), "_start_prep: Game.mark(\"prep started\")");
             arena.PrepLeft = FighterMotion.Dt * 0.5;        // (a test may shorten the prep)
             TickAll(arena);
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
-            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started", "[LoneWolf] match started" }),
-                "_start_fight: Game.mark(\"match started\")");
+            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started", "[LoneWolf] weapon picked: ar", "[LoneWolf] match started" }),
+                "_start_fight: no pick in time, the preselected gun (_apply_pick's mark), then Game.mark(\"match started\")");
 
             // the next match of the run (the scene again): its marks were said already
             arena = NewArena();
             arena.PrepLeft = FighterMotion.Dt * 0.5;
             TickAll(arena);
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
-            Assert.That(log.Lines.Count, Is.EqualTo(2), "once a run");
+            Assert.That(log.Lines.Count, Is.EqualTo(3), "once a run");
         }
 
         [Test]
@@ -349,9 +351,10 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheDummysPickTakesAnyGunAndRepickOpensThePanelInTheFight()
+        public void TheDummysPrepOpensThePickAndRepickOpensItAgainInTheFight()
         {
-            // (the guns: the combat lane's STEP 2) arena.gd legal_pick / preselected_pick / pick_cooldowns / repick
+            // (the guns: the combat lane) arena.gd _start_prep's pick round against the dummy, legal_pick /
+            // preselected_pick / pick_cooldowns, _start_fight's fallback to the preselected gun, repick
             var hud = new RecordingHud();
             var arena = NewArena(hud);
             Assert.That(arena.LegalPick("sniper"), Is.EqualTo("sniper"), "against the dummy: any gun");
@@ -359,23 +362,62 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.PreselectedPick(), Is.EqualTo(Weapons.DEFAULT_PICK), "no GameState: last_pick's default");
             Assert.That(arena.PickCooldowns(), Is.Empty, "none against the dummy");
             Assert.That(arena.Picks, Is.Empty);
+
+            // the prep: this player's pick panel until a second before its end, no cooldowns, no rounds strip; nobody
+            // holds a gun until the pick lands
+            Assert.That(hud.PickOpened, Is.EqualTo(1), "hud.open_weapon_pick(PICKABLE, preselected_pick(), prep_left - 1.0, ...)");
+            Assert.That(hud.PickPreselect, Is.EqualTo(Weapons.DEFAULT_PICK));
+            Assert.That(hud.PickSeconds, Is.EqualTo((float)(Arena.PREP_TIME - 1.0)));
+            Assert.That(hud.PickCooldown, Is.Empty);
+            Assert.That(hud.PickStrip, Is.Empty, "no rounds strip against the dummy");
+            Assert.That(arena.PickedWeapon, Is.EqualTo(""));
+            Assert.That(arena.PickNote, Is.EqualTo(""));
+            foreach (FighterBase f in new FighterBase[] { arena.Player, arena.Bot })
+            {
+                Assert.That(f.AwaitingPick, Is.True, f.name);
+                Assert.That(f.Current, Is.EqualTo(Weapons.FISTS), f.name + ": await_pick, the fists only");
+            }
             arena.Repick();
-            Assert.That(hud.PickOpened, Is.Zero, "not in the prep");
+            Assert.That(hud.PickOpened, Is.EqualTo(1), "no CHANGE GUN in the prep");
+
+            // the prep ran out with no pick: the arena closes the panel and takes the preselected gun
             arena.PrepLeft = FighterMotion.Dt * 0.5;
             TickAll(arena);
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(hud.PickClosed, Is.EqualTo(1), "hud.close_weapon_pick()");
+            Assert.That(arena.PickedWeapon, Is.EqualTo(Weapons.DEFAULT_PICK));
+            foreach (FighterBase f in new FighterBase[] { arena.Player, arena.Bot })
+            {
+                Assert.That(f.AwaitingPick, Is.False, f.name);
+                Assert.That(f.Current, Is.EqualTo(Weapons.GUN), f.name);
+                Assert.That(f.WeaponId(Weapons.GUN), Is.EqualTo(Weapons.DEFAULT_PICK), f.name);
+            }
+
             arena.Repick();
             arena.Repick();
-            Assert.That(hud.PickOpened, Is.EqualTo(1), "once while it is up");
+            Assert.That(hud.PickOpened, Is.EqualTo(2), "once while it is up");
             Assert.That(hud.PickPreselect, Is.EqualTo(Weapons.DEFAULT_PICK), "on the round's gun");
+            Assert.That(hud.PickSeconds, Is.EqualTo((float)Arena.PREP_TIME));
             hud.PickDone("sg");
             Assert.That(arena.PickedWeapon, Is.EqualTo("sg"));
             Assert.That(arena.Player.WeaponId(Weapons.GUN), Is.EqualTo("sg"), "both fighters get the new gun at once");
             Assert.That(arena.Bot.WeaponId(Weapons.GUN), Is.EqualTo("sg"));
             Assert.That(arena.Picks, Is.Empty, "the dummy's picks rest nothing");
             arena.Repick();
-            Assert.That(hud.PickOpened, Is.EqualTo(2), "again once it closed");
+            Assert.That(hud.PickOpened, Is.EqualTo(3), "again once it closed");
             Assert.That(hud.PickPreselect, Is.EqualTo("sg"));
+
+            // a new prep (the round flow's next round) forgets the CHANGE GUN panel still up (Godot asks the HUD's
+            // panels.pick_open): its own pick panel opens, and the fight's repick again
+            typeof(Arena).GetMethod("StartPrep", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(arena, null);
+            Assert.That(hud.PickOpened, Is.EqualTo(4), "the prep's pick panel");
+            arena.PrepLeft = FighterMotion.Dt * 0.5;
+            TickAll(arena);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(hud.PickClosed, Is.EqualTo(2));
+            arena.Repick();
+            Assert.That(hud.PickOpened, Is.EqualTo(5), "not stuck on the panel the prep replaced");
         }
 
         [Test]
@@ -517,17 +559,23 @@ namespace WolfArena.Game.Tests
             public string ResultTitle() => throw Unexpected(nameof(ResultTitle));
             public bool ResultWon() => throw Unexpected(nameof(ResultWon));
 
-            public int PickOpened;          // OpenWeaponPick: the dummy's CHANGE GUN (Repick)
+            public int PickOpened;          // OpenWeaponPick: the prep's pick panel, the dummy's CHANGE GUN (Repick)
+            public int PickClosed;          // CloseWeaponPick: the arena closed it (the prep ran out before a pick)
             public string PickPreselect;
+            public float PickSeconds;
+            public IReadOnlyDictionary<string, int> PickCooldown;
+            public IReadOnlyList<bool> PickStrip;
             Action<string> onPicked;
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
                 IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
             {
                 Assert.That(options, Is.EqualTo(Weapons.PICKABLE), "the pick grid");
-                Assert.That(seconds, Is.EqualTo((float)Arena.PREP_TIME));
                 PickOpened++;
                 PickPreselect = preselect;
+                PickSeconds = seconds;
+                PickCooldown = cooldown;
+                PickStrip = strip;
                 onPicked = onPick;
             }
 
@@ -537,7 +585,7 @@ namespace WolfArena.Game.Tests
             public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
                 IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => throw Unexpected(nameof(WatchWeaponPick));
 
-            public void CloseWeaponPick() => throw Unexpected(nameof(CloseWeaponPick));
+            public void CloseWeaponPick() => PickClosed++;
             public string WeaponPicking() => throw Unexpected(nameof(WeaponPicking));
 
             public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "") =>

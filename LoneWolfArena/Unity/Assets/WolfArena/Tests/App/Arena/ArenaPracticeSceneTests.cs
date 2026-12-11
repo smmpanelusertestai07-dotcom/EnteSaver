@@ -146,10 +146,16 @@ namespace WolfArena.App.Tests
             Assert.That(hud.BoundArena, Is.SameAs(entry.Arena));
             Assert.That(entry.Driver, Is.Null, "the HUD drives the player: no temporary touch driver");
             Assert.That(entry.GetComponent<TempTouchDriver>(), Is.Null);
+            string open = "OpenWeaponPick " + entry.Arena.PreselectedPick() + " 14";      // (last_pick, "ar" on a new install)
+            Assert.That(hud.Picks, Is.EqualTo(new[] { open }), "the prep's pick panel (combat lane)");
+            string preselected = entry.Arena.PreselectedPick();
 
             entry.Arena.PrepLeft = 0.5 * FighterMotion.Dt;
             yield return new WaitForFixedUpdate();
             Assert.That(entry.Arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(hud.Picks, Is.EqualTo(new[] { open, "CloseWeaponPick" }),
+                "no pick by the fight's start: closed, the preselected gun taken");
+            Assert.That(entry.Arena.PickedWeapon, Is.EqualTo(preselected));
             Assert.That(hud.Centers, Is.EqualTo(new[] { "TRAINING GROUND|2|80|TARGET DUMMY: IT NEVER GOES DOWN" }),
                 "the centre line as the fight starts");
         }
@@ -210,6 +216,7 @@ namespace WolfArena.App.Tests
             public IPlayerControls BoundPlayer;
             public IArenaView BoundArena;
             public readonly List<string> Centers = new List<string>();
+            public readonly List<string> Picks = new List<string>();      // the pick panel's opens and closes
 
             static Exception Unexpected(string member) => new AssertionException("the practice does not call IHud." + member + " yet");
 
@@ -241,12 +248,13 @@ namespace WolfArena.App.Tests
             public bool ResultWon() => throw Unexpected(nameof(ResultWon));
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => throw Unexpected(nameof(OpenWeaponPick));
+                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) =>
+                Picks.Add("OpenWeaponPick " + preselect + " " + seconds.ToString(CultureInfo.InvariantCulture));
 
             public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
                 IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => throw Unexpected(nameof(WatchWeaponPick));
 
-            public void CloseWeaponPick() => throw Unexpected(nameof(CloseWeaponPick));
+            public void CloseWeaponPick() => Picks.Add("CloseWeaponPick");
             public string WeaponPicking() => throw Unexpected(nameof(WeaponPicking));
 
             public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "") =>

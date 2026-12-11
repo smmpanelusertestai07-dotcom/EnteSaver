@@ -38,6 +38,7 @@ namespace WolfArena.Game.Tests
             camera = new GameObject("PlayerMotionTests camera", typeof(Camera)).GetComponent<Camera>();
             map = new GreyboxMap();
             arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
+            arena.OnWeaponPicked(Core.Rules.Combat.Weapons.DEFAULT_PICK);   // the prep's pick landed: the M4A1's run speed
         }
 
         [TearDown]
