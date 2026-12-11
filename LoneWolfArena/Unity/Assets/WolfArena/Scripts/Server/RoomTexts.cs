@@ -1,0 +1,721 @@
+// Assembly WolfArena.Server (engine-free). The CUSTOM ROOM screens' words, numbers and decisions, ported from the Godot
+// game's scripts/room_list.gd, room_create.gd, room_details.gd, room_page.gd and the room parts of lobby_friends.gd
+// (join_public, join_paid, room_tapped, join_by_id, create_room, _create_paid): everything a test can hold without
+// an engine, so the UI lane's pages (UI/Screens/Rooms) only draw it. Money texts are Godot's, letter for letter.
+// Rooms here are the Godot game's dictionaries (GDict): a NetRooms card ({code, name, host, id, size, filled, total,
+// rules, pw, sv, playing, ...}) or a PAID CUSTOM card (ServerApi.CleanCard: {tid, code, name, host, host_name, size,
+// fee, paid, total, pw, rules, created}).
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+
+namespace WolfArena.Server
+{
+    /// <summary>What a tap on a room (or a typed ID, or JOIN) comes to: said as a note, or a password asked, or the join.</summary>
+    public enum RoomTapKind
+    {
+        /// <summary>A note says why nothing is joined (RoomTap.Note).</summary>
+        Note,
+        /// <summary>The room's password is asked first.</summary>
+        AskPin,
+        /// <summary>The room is joined now (no password).</summary>
+        Join,
+        /// <summary>A paid room's NOT ENOUGH COINS (RoomTap.Need coins).</summary>
+        NotEnough,
+        /// <summary>Paid rooms are closed (NOT AVAILABLE RIGHT NOW and why).</summary>
+        Closed,
+    }
+
+    /// <summary>One decision of RoomTexts.Tap / JoinById / JoinPaid.</summary>
+    public readonly struct RoomTap
+    {
+        public readonly RoomTapKind Kind;
+        public readonly string Note;
+        public readonly long Need;
+        /// <summary>JoinById: the ID is not listed (a private room has a password; JOIN goes with what was typed).</summary>
+        public readonly bool Maybe;
+
+        public RoomTap(RoomTapKind kind, string note = "", long need = 0, bool maybe = false)
+        {
+            Kind = kind;
+            Note = note;
+            Need = need;
+            Maybe = maybe;
+        }
+    }
+
+    /// <summary>The room's place on the room page: what the page's status line says (RoomPage.status).</summary>
+    public readonly struct RoomStatus
+    {
+        public readonly bool Ok;
+        public readonly string Text;
+
+        public RoomStatus(bool ok, string text)
+        {
+            Ok = ok;
+            Text = text;
+        }
+    }
+
+    /// <summary>What RoomTexts.Status reads of the room this phone is in (the UI lane fills it from Cloud's group).</summary>
+    public sealed class RoomFacts
+    {
+        public bool InRoom;
+        public bool Host;
+        public long Size = 1;
+        public long Members;
+        /// <summary>Members on side 0 and side 1 (a member's "team", clamped to 0 .. 1).</summary>
+        public long Blue, Orange;
+        /// <summary>A match is starting (a session, a multi session, an outgoing ask, the group "in_match").</summary>
+        public bool Starting;
+        public bool Online = true;
+        /// <summary>SOLO: the player who joined with the password (Cloud.room_guest) is there.</summary>
+        public bool GuestThere;
+        /// <summary>NetGroup.plan(members, size) for a DUO / SQUAD room ("match", "search", or the words it says).</summary>
+        public string Plan = "match";
+    }
+
+    public static class RoomTexts
+    {
+        /// <summary>NetRooms.SIGNS: a host of an older version (sv below it) cannot be joined from here (the UI tests hold the two alike).</summary>
+        public const long SIGNS = 3;
+
+        public const string MAP_NAME = "CARGO CAGE";
+        public const string MODE_NAME = "LONE WOLF";
+        public const long LIST_MAX = 60;                 // NetRooms.LIST_MAX
+        public const string RULES_ELLIPSIS = "…";
+        public const long RULES_LINE_MAX = 96;           // a card's typed rules on its RULES line (room_list.gd RULES_LINE_MAX)
+        public const long RULES_TEXT_MAX = 300;          // room_details.gd RULES_TEXT_MAX
+        public const long TAP_GUARD_MS = 350;            // lobby_friends.gd TAP_GUARD_MS
+        public const long LOOK_MS = 2000;                // room_list.gd LOOK_MS
+        public const long REFRESH_S = 10;                // room_list.gd REFRESH_S
+        public const long PAID_POLL_MS = 20000;          // room_list.gd PAID_POLL_MS
+        public const long POLL_S = 8;                    // room_details.gd POLL_S
+
+        /// <summary>room_list.gd SIZE_TABS: the team-size filter.</summary>
+        public static readonly IReadOnlyList<KeyValuePair<long, string>> SIZE_TABS = new[]
+        {
+            new KeyValuePair<long, string>(0, "ALL TEAM SIZES"), new KeyValuePair<long, string>(1, "SOLO"),
+            new KeyValuePair<long, string>(2, "DUO"), new KeyValuePair<long, string>(4, "SQUAD"),
+        };
+
+        /// <summary>room_list.gd SIZE_WORD.get(size, "") .</summary>
+        public static string SizeWord(long size) => size == 1 ? "SOLO" : size == 2 ? "DUO" : size == 4 ? "SQUAD" : "";
+
+        // ---------------------------------------------------------------- the list page
+
+        /// <summary>lobby_friends.gd PAGE_HELP["rooms"].</summary>
+        public const string FREE_HELP = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab.";
+
+        /// <summary>room_list.gd PAID_HELP.</summary>
+        public const string PAID_HELP = "PAID CUSTOM rooms ask an ENTRY FEE in coins from every player, the host too: the winners share the PRIZE POOL as diamonds, which can be withdrawn. Every fee comes back if the match does not start or no result is agreed. VIEW DETAILS shows everything about a room before you join. Free rooms are on the CUSTOM ROOM tab.";
+
+        /// <summary>lobby_friends.gd PAGE_HELP["room"]: the create page's guide.</summary>
+        public const string CREATE_HELP = "A new room is PUBLIC: listed for every player online, with a padlock when it has a password. Pick the ROOM TYPE PRIVATE for a room that is not listed, joined with its ID and password only. The host picks SOLO, DUO or SQUAD; players take the places they tap. Only the host starts, empty places stay empty.";
+
+        static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>A side tab's caption: "DUO  3" with the number of rooms it would list, the word alone for none.</summary>
+        public static string TabText(string word, long n) => n > 0 ? word + "  " + N(n) : word;
+
+        /// <summary>net_rooms.gd is_full for a card.</summary>
+        public static bool IsFull(GDict e) => GV.Int(e.Get("filled", 0L)) >= GV.Int(e.Get("total", 2L));
+
+        static bool Playing(GDict e) => GV.Truthy(e.Get("playing", false));
+
+        /// <summary>net_rooms.gd joinable.</summary>
+        public static bool Joinable(GDict e) => !IsFull(e) && !Playing(e) && GV.Int(e.Get("sv", 1L)) >= SIGNS;
+
+        /// <summary>RoomList.count_text: "3 OPEN  ·  1 FULL  ·  1 PLAYING" ("" when the list is empty).</summary>
+        public static string CountText(IList<GDict> all)
+        {
+            if (all == null || all.Count == 0)
+                return "";
+            long open = 0, full = 0, play = 0;
+            foreach (GDict e in all)
+            {
+                if (Joinable(e)) open++;
+                if (IsFull(e)) full++;
+                if (Playing(e) && !IsFull(e)) play++;
+            }
+            var parts = new List<string> { N(open) + " OPEN" };
+            if (full > 0)
+                parts.Add(N(full) + " FULL");
+            if (play > 0)
+                parts.Add(N(play) + " PLAYING");
+            return string.Join("  ·  ", parts);
+        }
+
+        /// <summary>RoomList.fill_paid's head count: "%d OPEN" of the open challenges with a free place ("" for none).</summary>
+        public static string PaidCountText(IList<object> all)
+        {
+            if (all == null || all.Count == 0)
+                return "";
+            return N(PaidOpen(all)) + " OPEN";
+        }
+
+        /// <summary>The challenges of `list` with a free place.</summary>
+        public static long PaidOpen(IList<object> list)
+        {
+            long n = 0;
+            foreach (object o in list)
+                if (o is GDict c && !PaidFull(c))
+                    n++;
+            return n;
+        }
+
+        /// <summary>A paid card with every place paid for.</summary>
+        public static bool PaidFull(GDict c) => GV.Int(c.Get("paid", 0L)) >= GV.Int(c.Get("total", 2L));
+
+        /// <summary>RoomList.empty: the free list's empty state. `sub` is the line under it ("" for none: CONNECTING, LOOKING).</summary>
+        public static string EmptyText(bool online, bool look, bool filtered, long size, bool openOnly, out string sub)
+        {
+            string word = size == 0 ? "ROOMS" : SizeWord(size) + " ROOMS";
+            string text = !online ? "CONNECTING..." : "NO " + (openOnly || !filtered ? "OPEN " : "") + word + " RIGHT NOW";
+            if (online && look)
+                text = "LOOKING FOR ROOMS...";
+            sub = "";
+            if (!online || look)
+                return text;
+            sub = filtered ? "SEE ALL ROOMS, OR CREATE YOURS" : "CREATE ONE: IT IS LISTED HERE FOR EVERY PLAYER ONLINE";
+            return text;
+        }
+
+        /// <summary>RoomList.paid_empty: SERVER NOT REACHABLE, or none; `sub` the line under it.</summary>
+        public static string PaidEmptyText(bool reach, bool listNotEmpty, bool serverFull, string serverFullText, bool filtered, out string sub, out bool canCreate)
+        {
+            string text = reach || listNotEmpty ? "NO PAID ROOMS RIGHT NOW" : ServerApi.NO_ANSWER;
+            if (serverFull)
+                text = ServerApi.ErrText("server_full");
+            if (serverFull)
+                sub = serverFullText;
+            else if (text == ServerApi.NO_ANSWER)
+                sub = "PAID CUSTOM NEEDS THE GAME'S SERVER: FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB";
+            else
+                sub = filtered ? "SEE ALL TEAM SIZES, OR CREATE YOURS" : "CREATE ONE: EVERY PLAYER ONLINE SEES IT HERE";
+            canCreate = text != ServerApi.NO_ANSWER && !serverFull;
+            return text;
+        }
+
+        /// <summary>RoomList.paid_closed's line under the closed strip.</summary>
+        public static string PaidClosedSub(string why) =>
+            (GStr.ToUpper(why ?? "").Contains("FREE ROOMS") ? "" : "FREE ROOMS STILL WORK ON THE CUSTOM ROOM TAB. ") + "YOUR COINS AND DIAMONDS ARE SAFE.";
+
+        /// <summary>"+ n MORE ROOMS: ..." under a list cut at LIST_MAX.</summary>
+        public static string MoreText(long more) =>
+            "+ " + N(more) + " MORE ROOM" + (more == 1 ? "" : "S") + ": PICK A TEAM SIZE OR OPEN ONLY TO NARROW THE LIST";
+
+        /// <summary>The line under the rows when rooms are hidden because this phone's clock is wrong (RoomsClock).</summary>
+        public static string ClockText(long hidden) =>
+            N(hidden) + " ROOM" + (hidden == 1 ? "" : "S") + " NOT SHOWN: " + (hidden == 1 ? "ITS" : "THEIR")
+            + " TIME AND THIS PHONE'S DO NOT AGREE. CHECK THAT THIS PHONE'S DATE AND TIME ARE SET TO AUTOMATIC";
+
+        /// <summary>RoomList.digits: only the digits of a text (a pasted "ROOM 123 456" is 123456).</summary>
+        public static string Digits(string t)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char ch in t ?? "")
+                if (ch >= '0' && ch <= '9')
+                    sb.Append(ch);
+            return sb.ToString();
+        }
+
+        public const string NOTHING_TO_PASTE = "NOTHING TO PASTE: COPY A 6-DIGIT ROOM ID FIRST";
+        public const string ENTER_ID = "ENTER THE 6-DIGIT ROOM ID";
+        public const string NO_QUICK_ROOM = "NO OPEN ROOM WITHOUT A PASSWORD RIGHT NOW: CREATE ONE";
+
+        /// <summary>RoomList.rules_line: a paid card's rules in one line: the create page's settings read back
+        /// (RoomRules.summary), else the text as it came (cut at a word, "…" past RULES_LINE_MAX), "" for none.</summary>
+        public static string RulesLine(GDict card)
+        {
+            GDict r = ServerApi.CardRules(card);
+            if (!r.IsEmpty())
+                return string.Join("  ·  ", RoomRules.Summary(r, GV.Int(card.Get("size", 1L)) > 1));
+            return GStr.ToUpper(ServerApi.CutWords(ServerApi.CleanText(card.Get("rules", ""), RULES_LINE_MAX * 2), RULES_LINE_MAX));
+        }
+
+        // ---------------------------------------------------------------- tapping a room (lobby_friends.gd)
+
+        /// <summary>lobby_friends.gd room_tapped: what a tap on a listed room comes to. `live`: the newest card of the
+        /// row's host (null / empty: gone); `withCode`: how many listed cards carry the ID (typed IDs); `movedAgoMs`: how
+        /// long ago the rows moved; `typed`: the ID was typed; `sheet`: JOIN of the room's VIEW DETAILS.</summary>
+        public static RoomTap Tap(string code, GDict live, bool typed, long withCode, long movedAgoMs, bool sheet)
+        {
+            if (live == null || live.IsEmpty() || GV.Str(live.Get("code", "")) != code)
+                return new RoomTap(RoomTapKind.Note, "ROOM " + code + " JUST CLOSED");
+            if (typed && withCode > 1)
+                return new RoomTap(RoomTapKind.Note, "MORE THAN ONE ROOM SAYS ID " + code + ": TAP THE ONE YOU MEAN IN THE LIST");
+            if (!typed && !sheet && movedAgoMs < TAP_GUARD_MS)
+                return new RoomTap(RoomTapKind.Note, "THE LIST JUST MOVED: TAP THE ROOM AGAIN");
+            if (IsFull(live))
+                return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS FULL");
+            if (Playing(live))
+                return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS PLAYING A MATCH: JOIN IT WHEN THE MATCH ENDS");
+            if (GV.Int(live.Get("sv", 1L)) < SIGNS)
+                return new RoomTap(RoomTapKind.Note, "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)");
+            if (GV.Truthy(live.Get("pw", false)))
+                return new RoomTap(RoomTapKind.AskPin);
+            return new RoomTap(RoomTapKind.Join);
+        }
+
+        /// <summary>lobby_friends.gd join_by_id: a code that is not 6 characters says so; a listed room (`listed`, the hub's
+        /// card of the ID, empty when none) is tapped as typed (room_tapped(e, true): full, playing, old version and
+        /// password are checked); an ID that is not listed asks the password (Maybe).</summary>
+        public static RoomTap JoinById(string code, GDict listed, long withCode = 1)
+        {
+            if ((code ?? "").Length != 6)
+                return new RoomTap(RoomTapKind.Note, ENTER_ID);
+            if (listed != null && !listed.IsEmpty())
+                return Tap(code, listed, true, withCode, 0, false);
+            return new RoomTap(RoomTapKind.AskPin, "", 0, true);
+        }
+
+        /// <summary>lobby_friends.gd join_paid: JOIN on a PAID CUSTOM card. closedWhy: ServerApi.ClosedWhy("paid");
+        /// short: LobbyCoins.short_of(fee) (the coins and diamonds known not to cover it); alreadyPaid: this phone's
+        /// paid challenge is this card's; hostCard: the host's listed room card (null when this phone has none).</summary>
+        public static RoomTap JoinPaid(GDict pc, string closedWhy, bool short_, bool alreadyPaid, GDict hostCard)
+        {
+            string code = GV.Str(pc.Get("code", ""));
+            if (!string.IsNullOrEmpty(closedWhy))
+                return new RoomTap(RoomTapKind.Closed);
+            if (PaidFull(pc))
+                return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS FULL");
+            if (short_ && !alreadyPaid)
+                return new RoomTap(RoomTapKind.NotEnough, "", GV.Int(pc.Get("fee", 0L)));
+            GDict card = hostCard != null && GV.Str(hostCard.Get("code", "")) == code ? hostCard : null;
+            if (card != null && GV.Int(card.Get("sv", 1L)) < SIGNS)
+                return new RoomTap(RoomTapKind.Note, "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)");
+            if (GV.Truthy(pc.Get("pw", false)) || (card != null && GV.Truthy(card.Get("pw", false))))
+                return new RoomTap(RoomTapKind.AskPin, "", 0, card == null);
+            return new RoomTap(RoomTapKind.Join);
+        }
+
+        /// <summary>The room password question's JOIN: a password of 4 or more digits goes, or an empty one when `maybe`.</summary>
+        public static bool PinOk(string pin, bool maybe) => (pin ?? "").Length >= 4 || (maybe && (pin ?? "") == "");
+
+        /// <summary>The password popup's first line.</summary>
+        public static string PinHead(string roomName, string code) => roomName != "" ? roomName + "  ·  ID " + code : "ROOM ID " + code;
+
+        public const string PIN_MAYBE = "This room is not on the list: a private room needs its password.";
+
+        public static string LookingAt(string code) => "LOOKING AT ROOM " + code + "...";
+
+        public const string PAYING = "PAYING THE ENTRY FEE...";
+        public const string CREATING_PAID = "CREATING THE PAID ROOM...";
+
+        // ---------------------------------------------------------------- the join's page (lobby_friends._build_room_tab)
+
+        /// <summary>The join page's line for Cloud.join_state ("asking", "in", "wrong", "full", "none", "closed", "version");
+        /// waitingHost: Cloud.room_waiting_host; held: Cloud.room_held.</summary>
+        public static string JoinStateText(string joinState, string code, bool waitingHost, bool held)
+        {
+            string fmt;
+            switch (joinState)
+            {
+                case "asking":
+                case "in":
+                    fmt = "JOINING ROOM %s...";
+                    if (waitingHost)
+                        fmt = "BACK TO ROOM %s: WAITING FOR ITS HOST...";
+                    if (held)
+                        fmt = waitingHost ? "BACK TO ROOM %s: ITS HOST IS FINISHING THE MATCH..." : "ROOM %s IS PLAYING A MATCH: WAITING FOR IT TO END...";
+                    break;
+                case "wrong": fmt = "WRONG PASSWORD FOR ROOM %s"; break;
+                case "full": fmt = "ROOM %s IS FULL"; break;
+                case "none": fmt = "NO ROOM %s FOUND (OR ITS HOST LEFT)"; break;
+                case "closed": fmt = "ROOM %s WAS CLOSED BY ITS HOST"; break;
+                case "version": fmt = "ROOM %s: ITS HOST PLAYS ANOTHER VERSION"; break;
+                default: fmt = "%s"; break;
+            }
+            return GStr.Format(fmt, code);
+        }
+
+        // ---------------------------------------------------------------- the create page (room_create.gd)
+
+        public const string PUBLIC_LINE = "LISTED FOR EVERY PLAYER ONLINE: THEY SEE THE ROOM'S NAME AND YOUR NAME";
+        public const string PRIVATE_LINE = "NOT LISTED: ONLY PLAYERS WHO HAVE ITS ID AND PASSWORD JOIN";
+        public const string FREE_LINE = "FREE ROOM: NO COINS";
+        /// <summary>When the host's own fee is taken (the server takes it at START, not at CREATE).</summary>
+        public const string HOST_FEE_LINE = "Entry fee is taken from you only when the match starts. Cancel any time before that for free.";
+        public const string PAID_ALWAYS_PUBLIC = "A PAID ROOM IS ALWAYS PUBLIC: FREE ROOMS ARE ON THE CUSTOM ROOM TAB";
+        public const string PIN_NEEDS = "THE PASSWORD NEEDS 4 TO 6 DIGITS";
+        public const string PIN_NEEDS_OR_NONE = "THE PASSWORD NEEDS 4 TO 6 DIGITS (OR NONE)";
+
+        /// <summary>room_create.gd YES_NO: key, label, help.</summary>
+        public static readonly IReadOnlyList<string[]> YES_NO = new[]
+        {
+            new[] { "ammo", "UNLIMITED AMMO", "Reserve ammo never runs out." },
+            new[] { "throw", "WALLS AND FRAGS", "NO: nobody has shield walls or frags in this room." },
+            new[] { "walls", "UNLIMITED WALLS", "Shield walls come back as they are used (up to 30 a round)." },
+            new[] { "frags", "UNLIMITED FRAGS", "Frags come back as they are thrown (up to 30 a round)." },
+            new[] { "zone", "SAFE ZONE", "NO: the safe zone never closes; a round that runs out of time goes to the higher health." },
+            new[] { "aim", "AIM ASSIST", "NO: manual aim for everyone, whatever their own setting says." },
+        };
+
+        public const string HELP_PUBLIC = "PUBLIC: every player online sees the room's name, your name and its ID in CUSTOM ROOM while it is open (a password stays yours; with one, they need it to join). PRIVATE: it is not listed; only players you give the ID and password join.";
+        public const string HELP_FEE = "Coins every player pays to play, you too: the winners share the pool as diamonds, which can be withdrawn; every fee comes back if the match does not start or no result is agreed. Add coins on the COINS page.";
+        public const string HELP_MODE = "Custom rooms play LONE WOLF on CARGO CAGE: rounds of one life each, the gun picked as the room's rules say.";
+        public const string HELP_GUN = "PICK: the pick panel as in every match (each side picks for two rounds). ONE GUN: everyone holds the chosen gun all match. RANDOM: a gun drawn for every two rounds, the same for everyone.";
+
+        /// <summary>RoomCreate.create_caption.</summary>
+        public static string CreateCaption(long fee) => fee <= 0 ? "CREATE ROOM" : "CREATE PAID ROOM";
+
+        /// <summary>RoomCreate.fee_line: FREE_LINE, or the fee everybody pays, the pool of a full room and when the host's
+        /// own fee is taken.</summary>
+        public static string FeeLine(long fee, long size)
+        {
+            if (fee <= 0)
+                return FREE_LINE;
+            return GStr.Format("EVERY PLAYER PAYS %d COINS: THE WINNERS SHARE UP TO %d DIAMONDS. ALWAYS PUBLIC. %s",
+                fee, ServerApi.Pool(fee, size), GStr.ToUpper(HOST_FEE_LINE));
+        }
+
+        /// <summary>The preset line under CLASSIC / CUSTOM.</summary>
+        public static string PresetLine(bool classic) =>
+            classic ? "Today's rules: the gun pick, 200 HP, the closing zone." : "Your own rules: every player in the room plays by them.";
+
+        /// <summary>room_create.gd's four stepped rules: key, label, format ("FIRST TO %d", "%d", "%d%%").</summary>
+        public static string StepText(string key, long value)
+        {
+            switch (key)
+            {
+                case "rounds": return "FIRST TO " + N(value);
+                case "speed":
+                case "jump": return N(value) + "%";
+                default: return N(value);
+            }
+        }
+
+        /// <summary>The page heading of the create form (lobby_friends.open): CREATE ROOM / CREATE PAID ROOM.</summary>
+        public static string CreateTitle(bool paid) => paid ? "CREATE PAID ROOM" : "CREATE ROOM";
+
+        /// <summary>The create form's section title: ROOM SETTINGS / GAME SETTINGS.</summary>
+        public static string CreateHead(string page) => page == "game" ? "GAME SETTINGS" : "ROOM SETTINGS";
+
+        // ---------------------------------------------------------------- the room details sheet (room_details.gd)
+
+        public static readonly IReadOnlyDictionary<string, string> STATE_WORDS = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["full"] = "ROOM FULL", ["started"] = "MATCH STARTED", ["playing"] = "PLAYING A MATCH", ["closed"] = "ROOM CLOSED",
+            ["update"] = "HOST MUST UPDATE", ["mine"] = "YOUR ROOM", ["shut"] = "NOT AVAILABLE RIGHT NOW",
+        };
+
+        public static readonly IReadOnlyDictionary<string, string> STATE_NOTES = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["full"] = "Every place is taken. If one frees up, JOIN opens again.",
+            ["started"] = "Its match has started: it cannot be joined any more.",
+            ["playing"] = "Its match is being played. Join when it is over.",
+            ["closed"] = "This room has closed.",
+            ["update"] = "Its host plays an older version of the game: it cannot be joined from here.",
+            ["mine"] = "This is your own room.",
+        };
+
+        /// <summary>RoomDetails.paid_state: a paid room's state: "shut", "mine", "started", "closed", "full" or "open".</summary>
+        public static string PaidState(GDict c, GDict pg, bool listed, long nowMs, string shut, string me)
+        {
+            if (!string.IsNullOrEmpty(shut))
+                return "shut";
+            if (!string.IsNullOrEmpty(me) && GV.Str(c.Get("host", "")) == me)
+                return "mine";
+            string st = GV.Str(pg.Get("state", ""));
+            if (st == "started")
+                return "started";
+            if (st == "done" || st == "refunded" || st == "gone" || (!listed && st != "open") || LeftMs(c, pg, nowMs) == 0)
+                return "closed";
+            if (PaidFull(c))
+                return "full";
+            return "open";
+        }
+
+        /// <summary>RoomDetails.free_state: a free room's state from its live card (null / empty: its card left the list).</summary>
+        public static string FreeState(GDict live)
+        {
+            if (live == null || live.IsEmpty())
+                return "closed";
+            if (Playing(live))
+                return "playing";
+            if (IsFull(live))
+                return "full";
+            if (GV.Int(live.Get("sv", 1L)) < SIGNS)
+                return "update";
+            return "open";
+        }
+
+        /// <summary>RoomDetails.left_ms: a paid room's time left before it closes (ms; -1 not known).</summary>
+        public static long LeftMs(GDict c, GDict pg, long nowMs)
+        {
+            long dl = GV.Int(pg.Get("deadline", 0L));
+            if (dl > 0)
+                return Math.Max(dl - nowMs, 0L);
+            return ServerApi.TimeLeft(c, nowMs);
+        }
+
+        /// <summary>RoomDetails.share_text: how the winners share a paid room's prize pool.</summary>
+        public static string ShareText(long fee, long perTeam)
+        {
+            if (perTeam <= 1)
+                return GStr.Format("The winner gets all %d diamonds.", ServerApi.Pool(fee, 1));
+            return GStr.Format("The winning team shares it: %d diamonds each when every place is taken.", fee * 2);
+        }
+
+        /// <summary>RoomDetails.pool_words: [head, diamonds, how they are shared]. pot: the server's pot once fixed (> 0),
+        /// else -1.</summary>
+        public static string[] PoolWords(long fee, long perTeam, long pot)
+        {
+            if (pot <= 0)
+                return new[] { "PRIZE POOL UP TO", GStr.Format("%d DIAMONDS", ServerApi.Pool(fee, perTeam)), ShareText(fee, perTeam) };
+            return new[]
+            {
+                "PRIZE POOL", GStr.Format("%d DIAMONDS", pot),
+                GStr.Format(perTeam <= 1 ? "The winner gets all %d diamonds." : "The winning team shares all %d diamonds.", pot),
+            };
+        }
+
+        /// <summary>One place of a room's sheet.</summary>
+        public readonly struct Place
+        {
+            public readonly string Name;      // "" an open place
+            public readonly bool Host;
+
+            public Place(string name, bool host)
+            {
+                Name = name;
+                Host = host;
+            }
+        }
+
+        /// <summary>RoomDetails.places: the places of a room as the sheet lists them.</summary>
+        public static List<Place> Places(long total, long takenN, string host, IList<object> names, bool hostIn)
+        {
+            var output = new List<Place>();
+            long n = Math.Max(0, Math.Min(takenN, total));
+            names = names ?? new List<object>();
+            for (long i = 0; i < total; i++)
+            {
+                if (i < Math.Min(names.Count, n))
+                    output.Add(new Place(GV.Str(names[(int)i]), hostIn && i == 0));
+                else if (i < n)
+                {
+                    bool first = i == 0 && names.Count == 0;
+                    output.Add(new Place(first && host != "" ? host : "PLAYER", first));
+                }
+                else
+                    output.Add(new Place("", false));
+            }
+            return output;
+        }
+
+        /// <summary>RoomDetails.room_title.</summary>
+        public static string RoomTitle(GDict r, bool paid)
+        {
+            string t = GStr.ToUpper(GStr.StripEdges(GV.Str(r.Get("name", ""))));
+            return t != "" ? t : (paid ? "PAID ROOM" : "CUSTOM ROOM");
+        }
+
+        /// <summary>RoomDetails.host_of.</summary>
+        public static string HostOf(GDict r, bool paid)
+        {
+            string who = GStr.StripEdges(GV.Str(r.Get(paid ? "host_name" : "host", "")));
+            return who != "" ? who : "PLAYER";
+        }
+
+        /// <summary>RoomDetails.rules_of: a room's rule table's settings ({} when it has none).</summary>
+        public static GDict RulesOf(GDict r, bool paid)
+        {
+            if (paid)
+                return ServerApi.CardRules(r);
+            return r.Get("full_rules", null) is GDict g ? g : new GDict();
+        }
+
+        /// <summary>RoomDetails.rules_text: the rules as text when there is no table.</summary>
+        public static string RulesText(GDict r)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char ch in GStr.StripEdges(GV.Str(r.Get("rules", ""))))
+                sb.Append(ch < 32 || ch == 127 ? ' ' : ch);
+            string o = GStr.Left(GStr.StripEdges(sb.ToString()), (int)RULES_TEXT_MAX);
+            return o != "" ? o : "CLASSIC RULES";
+        }
+
+        /// <summary>The sheet's rules hint (right of RULES).</summary>
+        public static string RulesHint(bool hasTable, bool classic) =>
+            !hasTable ? "AS THE ROOM LISTS THEM" : (classic ? "CLASSIC RULES" : "YELLOW: CHANGED FROM CLASSIC");
+
+        /// <summary>The sheet's team size row: "DUO  ·  2 VS 2".</summary>
+        public static string SizeLine(long per)
+        {
+            string w = SizeWord(per);
+            return (w != "" ? w : "SOLO") + "  ·  " + N(per) + " VS " + N(per);
+        }
+
+        public const string FREE_NOTE = "No entry fee and no prize: just the match.";
+        public const string REFUND_NOTE = "No start, or no agreed result: every fee comes back.";
+        public const string PW_ASKED = "The host's password is asked when you join.";
+
+        /// <summary>The note at the foot of the sheet (room_details._show): `state` is PaidState / FreeState.</summary>
+        public static string SheetNote(string state, bool paid, string shutWhy, long fee, bool paidIn, bool short_, long haveTotal, string split, bool pw)
+        {
+            string note = "";
+            if (state == "shut")
+                return shutWhy;
+            if (state != "open")
+                return STATE_NOTES.TryGetValue(state, out string s) ? s : "";
+            if (paid)
+            {
+                if (paidIn)
+                    note = "Your fee for this room is paid: JOIN takes you in.";
+                else if (short_)
+                    note = GStr.Format("You need %d more coins to join: add coins on the COINS page.", fee - haveTotal);
+                else
+                {
+                    note = split;
+                    if (note == "")
+                        note = "The fee is taken from your coins first, then your diamonds.";
+                }
+                if (pw)
+                    note += " " + PW_ASKED;
+            }
+            else if (pw)
+                note = PW_ASKED;
+            return note;
+        }
+
+        // ---------------------------------------------------------------- the entry fee popups (lobby_coins.gd)
+
+        /// <summary>LobbyCoins.FEE_RULES.</summary>
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed.";
+
+        /// <summary>LobbyCoins.fee_text: a paid room's fee and what happens to it (the room page's PAID chip).</summary>
+        public static string FeeText(long fee) => GStr.Format("ENTRY FEE %d COINS. %s", fee, FEE_RULES);
+
+        /// <summary>LobbyCoins.fee_split_text: what the diamonds pay of a fee the coins do not cover ("" when the coins cover it,
+        /// or the wallets are not known: coins below 0).</summary>
+        public static string FeeSplitText(long fee, long coinsKnown, long deposit)
+        {
+            if (coinsKnown < 0 || fee <= 0 || deposit >= fee)
+                return "";
+            if (deposit == 0)
+                return "You have no coins: the fee comes from your diamonds.";
+            return GStr.Format("The fee takes your %d coins and %d diamonds.", deposit, fee - deposit);
+        }
+
+        /// <summary>LobbyCoins.short_of: this player is known to have fewer coins than `fee` (both wallets).</summary>
+        public static bool ShortOf(long fee, long coinsKnown, long total) => coinsKnown >= 0 && total < fee;
+
+        /// <summary>NOT ENOUGH COINS's text.</summary>
+        public static string NotEnoughText(long need) => need > 0
+            ? GStr.Format("This room's entry fee is %d coins. Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then join.", need)
+            : "Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then try again.";
+
+        /// <summary>The ENTRY FEE question's line under the rules: the room and this player's wallets.</summary>
+        public static string FeeLine2(GDict card, string deposit, string win) =>
+            GStr.Format("%s  ·  YOU HAVE %s COINS AND %s DIAMONDS", GStr.ToUpper(GV.Str(card.Get("name", "PAID ROOM"))), deposit, win);
+
+        /// <summary>The ENTRY FEE question's text.</summary>
+        public static string FeeQuestionText(string split) => FEE_RULES + (split != "" ? " " + split : "");
+
+        // ---------------------------------------------------------------- the room page (room_page.gd)
+
+        public const string LEAVE_HOST_TITLE = "CLOSE THIS ROOM?";
+        public const string LEAVE_PLAYER_TITLE = "LEAVE THIS ROOM?";
+        public const string LEAVE_HOST_TEXT = "The room closes for everyone in it: they go back to the lobby.";
+        public const string LEAVE_PLAYER_TEXT = "You leave the room. You can join it again while it is open.";
+        public const string LEAVE_GROUP_TITLE = "LEAVE YOUR GROUP?";
+
+        /// <summary>_ask_leave_group's text.</summary>
+        public static string LeaveGroupText(bool leads) =>
+            "A custom room is a group of its own. " + (leads
+                ? "Your group ends when you go into a room: its players are back in their own lobbies."
+                : "You leave your group when you go into a room.");
+
+        public static readonly string[] TEAM_NAMES = { "BLUE", "ORANGE" };
+
+        /// <summary>RoomPage.title: the room's name, or CUSTOM ROOM.</summary>
+        public static string PageTitle(GDict rules)
+        {
+            string n = GV.Str(rules.Get("name", ""));
+            return n != "" ? n : "CUSTOM ROOM";
+        }
+
+        /// <summary>RoomPage.mode_line.</summary>
+        public static string ModeLine(GDict rules, long size) =>
+            "LONE WOLF  ·  " + (SizeWord(size) != "" ? SizeWord(size) : "SOLO") + "  ·  " + (RoomRules.IsClassic(rules, size > 1) ? "CLASSIC" : "CUSTOM");
+
+        /// <summary>RoomPage.status: whether the room can START now and the one line its players panel says about it.</summary>
+        public static RoomStatus Status(RoomFacts f)
+        {
+            if (!f.InRoom)
+                return new RoomStatus(false, "OPENING THE ROOM...");
+            if (f.Starting)
+                return new RoomStatus(false, "STARTING...");
+            if (!f.Online)
+                return new RoomStatus(false, "OFFLINE: RECONNECTING...");
+            string why = "";
+            if (f.Size <= 1 && f.Host)
+            {
+                if (!f.GuestThere)
+                    why = f.Members < 2 ? GStr.Format("NOT ENOUGH PLAYERS (%d/2)", f.Members) : "A PLAYER IS JOINING...";
+            }
+            else if (f.Members < 2)
+                why = GStr.Format("NOT ENOUGH PLAYERS (%d/2)", f.Members);
+            else if (f.Size > 1)
+            {
+                if (f.Plan != "match")
+                    why = f.Plan == "search" ? "EACH SIDE NEEDS A PLAYER" : f.Plan;
+            }
+            if (why != "")
+                return new RoomStatus(false, why);
+            if (!f.Host)
+                return new RoomStatus(false, "WAITING FOR THE HOST TO START");
+            if (f.Size > 1 && f.Blue != f.Orange)
+                return new RoomStatus(true, GStr.Format("THE SIDES ARE UNEVEN (%d VS %d): START WHEN READY", f.Blue, f.Orange));
+            return new RoomStatus(true, "READY: TAP START");
+        }
+
+        /// <summary>The room's idle line (lobby_friends._refresh_friends, "room"): a hosted room waiting for players.</summary>
+        public static string HostedLine(bool roomPublic) =>
+            roomPublic ? "LISTED IN CUSTOM ROOM: WAITING FOR PLAYERS" : "PRIVATE ROOM: SEND ITS ID AND PASSWORD TO YOUR FRIENDS";
+
+        public const string CLOCK_WRONG = "THIS PHONE'S DATE AND TIME LOOK WRONG: OTHER PLAYERS MAY NOT SEE THIS ROOM. SET THEM TO AUTOMATIC";
+
+        /// <summary>RoomPage's class line: PUBLIC / PRIVATE, with the host's password.</summary>
+        public static string ClassLine(long listed, bool host, string pin)
+        {
+            string cls = listed == 1 ? "PUBLIC" : (listed == 0 ? "PRIVATE" : "");
+            if (host && pin != "")
+                cls += "  ·  PASSWORD " + pin;
+            return cls;
+        }
+
+        /// <summary>lobby_friends.room_share_text: what COPY and INVITE give of the room.</summary>
+        public static string ShareRoom(string code, bool host, string pin)
+        {
+            string t = "JOIN MY CUSTOM ROOM! ROOM ID: " + code;
+            if (host && pin != "")
+                t += " PASSWORD: " + pin;
+            return t;
+        }
+
+        /// <summary>RoomPage.start_coins_text: what START says when the host no longer has its own fee (402 "coins").</summary>
+        public static string StartCoinsText(long fee) =>
+            GStr.Format("YOU NEED %d COINS TO START THIS MATCH: ADD COINS ON THE COINS PAGE, THEN START. THE ROOM STAYS OPEN.", fee);
+
+        /// <summary>RoomPage's "unpaid" START answer: who must pay or leave.</summary>
+        public static string UnpaidText(string why, string names) =>
+            why + ": " + names + ". THEY PAY THE ENTRY FEE (THE ENTRY CHIP AT THE TOP OF THEIR ROOM) OR LEAVE THE ROOM.";
+
+        /// <summary>The ENTRY chip's two lines: "PRIZE UP TO n" and "ENTRY n".</summary>
+        public static string ChipPrize(long fee, long size) => GStr.Format("PRIZE UP TO %d", ServerApi.Pool(fee, size));
+
+        public static string ChipEntry(long fee) => GStr.Format("ENTRY %d", fee);
+
+        /// <summary>CHANGE PLACE?'s question.</summary>
+        public static string PlaceText(long team, long slot, long perTeam) =>
+            GStr.Format("Move to place %d (%s)?", team * perTeam + slot + 1, TEAM_NAMES[Math.Max(0, Math.Min(team, 1))]);
+
+        public const string PLACE_TAKEN = "THAT PLACE IS TAKEN";
+        public const string COPIED = "COPIED: SEND IT TO YOUR FRIENDS";
+    }
+}

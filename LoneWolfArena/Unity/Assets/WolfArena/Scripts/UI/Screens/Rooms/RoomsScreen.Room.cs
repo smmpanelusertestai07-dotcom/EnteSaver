@@ -1,0 +1,387 @@
+// The room's own page (the "room" page while this phone hosts a room or sits in one), ported from scripts/room_page.gd: the room's
+// name as the title and X (asked first: CLOSE THIS ROOM? / LEAVE THIS ROOM?); the INFO column (ID with COPY, the arena, the MODE
+// line with its padlock, PUBLIC / PRIVATE, the rule table); the PLAYERS panel (n / max, ONE status line from RoomTexts.Status:
+// the rule that also enables START, the join state, the seats of the SlotPanel); a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
+// PAID or TAP TO PAY) and the host's INVITE ALL ONLINE; START of the host (dimmed with the status line when it cannot go; a tap
+// on it says why) or the status in START's place for a player. Chat, voice and the friends' cards are the social lane's: not here.
+// Node names: RoomHead, RoomId, RoomCopyId, RoomArena, RoomMode, RoomClass, RoomRuleTable, RoomPlayers, RoomCount, RoomStatus, RoomNote,
+// SlotPanel (its own names), RoomPaid, RoomInviteAll, RoomFeeWhen, RoomStart (RoomStartWhy), RoomWait.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Net.Protocol;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    public sealed partial class RoomsScreen
+    {
+        Label rCount, rStatus, rNote, rWait, rFeeWhen;
+        UiButton rStart, rInviteAll, rPaid;
+        VisualElement rSeatsHolder;
+        SlotPanel rSeats;
+        Label rPaidPrize, rPaidEntry, rPaidState;
+        bool rStarting;
+        string rSig = "";
+
+        /// <summary>The room is on this phone: hosted, or joined (or being joined).</summary>
+        bool InThisRoom => link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
+
+        /// <summary>RoomRules of the room this phone is in (the hosted room's, else the joined room's).</summary>
+        GDict RoomRulesNow => link.RoomCode != "" ? link.RoomRules : link.JoinedRules;
+
+        /// <summary>RoomPage.paid_state: {} for a free room, else fee, size, whether this phone hosts it, whether its fee is paid and the card.</summary>
+        public GDict PaidStateNow()
+        {
+            GDict p = server.RoomPaid();
+            if (p != null && !p.IsEmpty())
+                return new GDict { ["fee"] = GV.Int(p.Get("fee", 0L)), ["size"] = GV.Int(p.Get("size", 1L)), ["host"] = GV.Str(p.Get("role", "")) == "host", ["paid"] = true, ["card"] = new GDict() };
+            if (link.RoomCode != "" || !link.InRoom())
+                return new GDict();
+            string code = link.GroupRoom() != "" ? link.GroupRoom() : link.JoiningCode();
+            GDict c = server.CardFor(code, link.GroupLeader());
+            if (c.IsEmpty())
+                return new GDict();
+            return new GDict { ["fee"] = GV.Int(c.Get("fee", 0L)), ["size"] = GV.Int(c.Get("size", 1L)), ["host"] = false, ["paid"] = false, ["card"] = c };
+        }
+
+        /// <summary>RoomPage.status from what the group says now.</summary>
+        public RoomStatus StatusNow()
+        {
+            List<GDict> members = link.Members();
+            long size = link.GroupSize();
+            var f = new RoomFacts
+            {
+                InRoom = link.InRoom(),
+                Host = link.RoomCode != "",
+                Size = size,
+                Members = members.Count,
+                Starting = link.Starting() || rStarting,
+                Online = link.Online,
+                GuestThere = link.GuestThere(),
+                Plan = link.Plan(),
+            };
+            foreach (GDict m in members)
+            {
+                long t = Math.Max(0, Math.Min(GV.Int(m.Get("team", 0L)), 1));
+                if (t == 0) f.Blue++;
+                else f.Orange++;
+            }
+            return RoomTexts.Status(f);
+        }
+
+        void BuildRoomPage()
+        {
+            bool host = link.RoomCode != "";
+            GDict rules = RoomRulesNow;
+            long size = link.GroupSize();
+            if (size < 1)
+                size = GV.Int(host ? link.RoomRules.Get("size", 1L) : 1L);
+            var root = new VisualElement { name = "RoomPageRoot" };
+            UiKit.FullRect(root);
+            body.Add(root);
+            // INFO column (left)
+            var info = VBox(8);
+            info.name = "RoomInfo";
+            UiKit.Anchor(info, 0f, 0f, 0.35f, 0f, 0f, 0f, -10f, 0f);
+            info.style.bottom = 70f;
+            string code = host ? link.RoomCode : link.JoiningCode();
+            var idRow = HBox(10);
+            Label idl = UiKit.Label("ID " + code, 24, UiKit.TEXT, "heavy");
+            idl.name = "RoomId";
+            idRow.AddChild(idl);
+            var copy = UiKit.Button("COPY", 16, "dark", new Vector2(100f, 44f));
+            copy.name = "RoomCopyId";
+            copy.Pressed += () =>
+            {
+                env.ClipboardSet(RoomTexts.ShareRoom(code, host, link.RoomPin));
+                Note(RoomTexts.COPIED);
+            };
+            idRow.AddChild(copy);
+            info.AddChild(idRow);
+            Label arena = UiKit.Label(RoomTexts.MAP_NAME, 20, UiKit.TEXT, "heavy");
+            arena.name = "RoomArena";
+            info.AddChild(arena);
+            Label mode = UiKit.Label(RoomTexts.ModeLine(rules, size) + (link.RoomLocked() || (host && link.RoomPin != "") ? "  ·  PASSWORD" : ""), 17, UiKit.ACCENT, "heavy");
+            mode.name = "RoomMode";
+            info.AddChild(mode);
+            Label cls = UiKit.Label(RoomTexts.ClassLine(link.RoomListed(), host, link.RoomPin), 16, UiKit.TEXT, "bold");
+            cls.name = "RoomClass";
+            info.AddChild(cls);
+            var table = new UiGrid { name = "RoomRuleTable", Columns = 2 };
+            foreach (RoomRules.TableRow row in RoomRules.Table(rules, size > 1))
+            {
+                Label k = UiKit.Label(row.Label, 14, UiKit.TEXT_DIM, "heavy");
+                k.name = "RuleKey_" + row.Key;
+                UiLayout.SetCustomMinimumSize(k, new Vector2(190f, 28f));
+                Label val = UiKit.Label(row.Value, 15, row.Differs ? UiKit.ACCENT : UiKit.TEXT, "heavy");
+                val.name = "RuleValue_" + row.Key;
+                table.Add(k);
+                table.Add(val);
+            }
+            info.AddChild(table);
+            root.Add(info);
+            // PLAYERS panel (right)
+            var players = VBox(8);
+            players.name = "RoomPlayers";
+            UiKit.Anchor(players, 0.35f, 0f, 1f, 0f, 0f, 0f, 0f, 0f);
+            players.style.bottom = 70f;
+            var head = HBox(14);
+            rCount = UiKit.Label("", 22, UiKit.TEXT, "number");
+            rCount.name = "RoomCount";
+            head.AddChild(rCount);
+            rStatus = UiKit.Label("", 17, UiKit.TEXT_DIM, "bold");
+            rStatus.name = "RoomStatus";
+            head.AddChild(rStatus);
+            players.AddChild(head);
+            rNote = UiKit.Label("", 15, UiKit.ACCENT, "semi");
+            rNote.name = "RoomNote";
+            players.AddChild(rNote);
+            rSeats = new SlotPanel { Seats = true };
+            rSeats.TakeEmpty = true;
+            rSeats.SlotTapped += AskPlace;
+            rSeats.PlayerTapped += id =>
+            {
+                if (host && id != link.MyId)
+                    AskKick(id);
+            };
+            players.AddChild(rSeats);
+            root.Add(players);
+            // the action row
+            var actions = HBox(12);
+            UiKit.Anchor(actions, 0f, 1f, 1f, 1f, 0f, -70f, 0f, 0f);
+            actions.Alignment = UiBox.AlignmentMode.End;
+            actions.name = "RoomActions";
+            GDict ps = PaidStateNow();
+            rFeeWhen = null;
+            rInviteAll = null;
+            rPaid = null;
+            // a PAID room: the ENTRY chip (PRIZE UP TO, ENTRY, PAID / TAP TO PAY)
+            rPaid = new UiButton { name = "RoomPaid" };
+            rPaid.focusable = false;
+            rPaid.CustomMinimumSize = new Vector2(300f, 60f);
+            StyleBox chip = UiKit.Chamfer(new Color(0.06f, 0.045f, 0.02f, 0.9f), 10, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 0f, new[] { "br" });
+            foreach (string s in UiButton.STYLE_NAMES)
+                if (s != "focus")
+                    rPaid.AddThemeStyleboxOverride(s, chip);
+            var chipBox = VBox(0);
+            chipBox.pickingMode = PickingMode.Ignore;
+            UiKit.FullRect(chipBox);
+            chipBox.style.paddingLeft = 14f;
+            rPaidPrize = UiKit.Label("", 19, PaidArt.GEM_BLUE, "heavy");
+            rPaidEntry = UiKit.Label("", 16, UiKit.TEXT, "bold");
+            rPaidState = UiKit.Label("", 15, UiKit.TEXT, "heavy");
+            chipBox.AddChild(rPaidPrize);
+            var line2 = HBox(10);
+            line2.AddChild(rPaidEntry);
+            line2.AddChild(rPaidState);
+            chipBox.AddChild(line2);
+            rPaid.Add(chipBox);
+            rPaid.Pressed += OnPaidChip;
+            actions.AddChild(rPaid);
+            rInviteAll = UiKit.Button("INVITE ALL ONLINE", 16, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
+            rInviteAll.name = "RoomInviteAll";
+            rInviteAll.Pressed += OnInviteAll;
+            if (host)
+                actions.AddChild(rInviteAll);
+            if (host)
+            {
+                rFeeWhen = Wrapped(RoomTexts.HOST_FEE_LINE, 14, UiKit.ACCENT, "bold", 340f, "RoomFeeWhen");
+                actions.AddChild(rFeeWhen);
+                rStart = UiKit.Button("START", 34, "primary", new Vector2(300f, 78f));
+                rStart.name = "RoomStart";
+                rStart.Pressed += OnStart;
+                actions.AddChild(rStart);
+            }
+            else
+            {
+                rWait = Wrapped("", 18, UiKit.ACCENT, "heavy", 300f, "RoomWait");
+                actions.AddChild(rWait);
+            }
+            root.Add(actions);
+            RefreshRoomPage();
+        }
+
+        /// <summary>follow_status: everything the page shows that follows the room (it is called when the room, the group, the wallets or the open list change).</summary>
+        void RefreshRoomPage()
+        {
+            if (page != "room" || rCount == null)
+                return;
+            if (!InThisRoom)
+            {
+                // (the room went: its host closed it, this phone was kicked, or it was left)
+                string why = link.RoomNotice;
+                if (why != "")
+                {
+                    link.RoomNotice = "";
+                    Show("rooms");
+                    Notice("CUSTOM ROOM", why);
+                    return;
+                }
+                if (link.JoinState != "" && link.JoinState != "asking" && link.JoinState != "in")
+                {
+                    Note(RoomTexts.JoinStateText(link.JoinState, link.JoiningCode(), false, false));
+                    Show("rooms");
+                    return;
+                }
+            }
+            bool host = link.RoomCode != "";
+            RoomStatus st = StatusNow();
+            List<GDict> members = link.Members();
+            long size = link.GroupSize();
+            long per = NetGroup.Places(size, true);
+            rCount.text = GStr.Format("%d/%d", members.Count, 2 * per);
+            string line = st.Text;
+            if (link.JoinState == "asking" || link.JoinState == "in")
+            {
+                if (!link.InRoom())
+                    line = RoomTexts.JoinStateText(link.JoinState, link.JoiningCode(), link.RoomWaitingHost(), link.RoomHeld());
+            }
+            rStatus.text = line;
+            string note = host && members.Count < 2 ? RoomTexts.HostedLine(link.RoomPublic) : "";
+            if (link.ClockSkewed && host && link.RoomPublic)
+                note = RoomTexts.CLOCK_WRONG;
+            rNote.text = note;
+            // the seats: each player in their team's place (the roster slot, team * per_team + place)
+            long baseSlots = NetGroup.PerTeam(size);
+            var entries = new List<GDict>();
+            foreach (GDict m in members)
+            {
+                long t = Math.Max(0, Math.Min(GV.Int(m.Get("team", 0L)), 1));
+                entries.Add(new GDict
+                {
+                    ["id"] = GV.Str(m.Get("id", "")),
+                    ["name"] = GV.Str(m.Get("name", "PLAYER")),
+                    ["team"] = t,
+                    ["slot"] = GV.Int(m.Get("slot", 0L)) - t * baseSlots,
+                    ["host"] = GV.Truthy(m.Get("leader", false)),
+                    ["me"] = GV.Truthy(m.Get("me", false)),
+                    ["lk"] = m.Get("lk", new List<object>()),
+                });
+            }
+            string sig = size + "|" + string.Join(";", entries.ConvertAll(e => GV.Str(e["id"]) + ":" + GV.Int(e["team"]) + ":" + GV.Int(e["slot"])));
+            if (sig != rSig)
+            {
+                rSig = sig;
+                rSeats.HostWord = "HOST";
+                rSeats.ShowSlots((int)per, entries);
+            }
+            GDict ps = PaidStateNow();
+            bool paid = !ps.IsEmpty();
+            rPaid.style.display = paid ? DisplayStyle.Flex : DisplayStyle.None;
+            if (paid)
+            {
+                long fee = GV.Int(ps["fee"]);
+                Put(rPaidPrize, RoomTexts.ChipPrize(fee, GV.Int(ps["size"])));
+                Put(rPaidEntry, RoomTexts.ChipEntry(fee));
+                bool isPaid = GV.Truthy(ps["paid"]);
+                Put(rPaidState, isPaid ? "PAID" : "TAP TO PAY");
+                rPaidState.style.color = isPaid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f);
+            }
+            if (host)
+            {
+                GDict p = server.RoomPaid();
+                bool done = p != null && GV.Truthy(p.Get("invited", false));
+                rInviteAll.style.display = paid && link.RoomPublic ? DisplayStyle.Flex : DisplayStyle.None;
+                rInviteAll.Disabled = done;
+                UiKit.SetCaption(rInviteAll, done ? "INVITED" : "INVITE ALL ONLINE");
+                rFeeWhen.style.display = paid && GV.Truthy(ps["host"]) ? DisplayStyle.Flex : DisplayStyle.None;
+                rStart.Disabled = !st.Ok || rStarting;
+                if (!rStarting)
+                    UiKit.SetCaption(rStart, "START");
+            }
+            else
+                rWait.text = st.Text;
+        }
+
+        // ---------------------------------------------------------------- the actions
+
+        void OnPaidChip()
+        {
+            GDict ps = PaidStateNow();
+            if (ps.IsEmpty())
+                return;
+            UiKit.Play("ui_click", -4.0);
+            if (!GV.Truthy(ps["paid"]))
+                Flow.PayInRoom((GDict)ps["card"]);
+            else
+                Notice("PAID CHALLENGE", RoomTexts.FeeText(GV.Int(ps["fee"])));
+        }
+
+        void OnInviteAll()
+        {
+            rInviteAll.Disabled = true;
+            UiKit.SetCaption(rInviteAll, "INVITING...");
+            server.InviteAll(r =>
+            {
+                if (rInviteAll == null || page != "room")
+                    return;
+                if (r.Ok || r.Err == "invited")
+                {
+                    UiKit.SetCaption(rInviteAll, "INVITED");
+                    Note(r.Ok ? "EVERY PLAYER ONLINE GETS YOUR INVITE" : ServerApi.ErrText(r.Err));
+                    return;
+                }
+                rInviteAll.Disabled = false;
+                UiKit.SetCaption(rInviteAll, "INVITE ALL ONLINE");
+                if (r.Err == "maintenance" || r.Err == "off")
+                    Notice(ServerApi.CLOSED_TEXT, server.RefusedWhy(r.Err, "paid"));      // (and why: the server's text)
+                else
+                    Note(ServerApi.ErrText(r.Err));
+            });
+        }
+
+        /// <summary>START: dimmed it says why (the status line) on a tap; a PAID room sends its seated players and sides to the server first.</summary>
+        void OnStart()
+        {
+            if (rStart.Disabled)
+            {
+                UiKit.Play("ui_click", -6.0);
+                Notice("NOT YET", StatusNow().Text);
+                return;
+            }
+            Flow.Start(starting =>
+            {
+                rStarting = starting;
+                if (starting)
+                {
+                    rStart.Disabled = true;
+                    UiKit.SetCaption(rStart, "STARTING");
+                    rStatus.text = "STARTING...";
+                }
+                else
+                {
+                    rStart.Disabled = false;
+                    UiKit.SetCaption(rStart, "START");
+                }
+            });
+        }
+
+        /// <summary>A tap on an empty place: CHANGE PLACE?; a place taken meanwhile says so.</summary>
+        void AskPlace(int team, int slot)
+        {
+            long per = NetGroup.Places(link.GroupSize(), true);
+            UiBox v = OpenPopup("CHANGE PLACE?", 620f, null);
+            v.AddChild(Wrapped(RoomTexts.PlaceText(team, slot, per), 20, UiKit.TEXT, "semi", 560f, "ConfirmText"));
+            v.AddChild(ButtonRow("CANCEL", Back, "CHANGE", "ConfirmOk", () =>
+            {
+                if (!link.RoomTake(team, slot))
+                    Note(RoomTexts.PLACE_TAKEN);
+            }));
+        }
+
+        void AskKick(string id)
+        {
+            string who = "PLAYER";
+            foreach (GDict m in link.Members())
+                if (GV.Str(m.Get("id", "")) == id)
+                    who = GV.Str(m.Get("name", "PLAYER"));
+            UiBox v = OpenPopup("KICK " + GStr.ToUpper(who) + "?", 620f, null);
+            v.AddChild(Wrapped("They leave the room and can join it again.", 20, UiKit.TEXT, "semi", 560f, "ConfirmText"));
+            v.AddChild(ButtonRow("CANCEL", Back, "KICK", "ConfirmOk", () => link.KickFromGroup(id)));
+        }
+    }
+}
