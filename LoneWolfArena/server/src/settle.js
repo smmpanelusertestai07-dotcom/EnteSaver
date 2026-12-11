@@ -91,11 +91,14 @@ export function decide(c, entries, now) {
 // last beat is within BEAT_GAP of the first report, while that report is less than REPORT_WAIT old -
 // or, past that, while they are still beating and at most half of the roster has reported (a match
 // can still be on: one early report must not take the votes of players who are still playing).
-// A side with more votes than half of present wins (-1: a draw, refund). With no such side: refund
-// once every present player reported, or once the deadline passed (and the first report, if any, is
-// REPORT_WAIT old); else wait. Past the deadline with no report at all: refund. (This is the rule
-// as it was before MONEY_AUTO R8 and R9: a player who never entered, his last beat START's, was
-// never present from NOSTART on there either.)
+// A side with more votes than half of present wins (-1: "a draw / no result", refund, 'draw'). With
+// no such side: refund once every present player reported ('split'; 'novotes' when no vote counts),
+// or once the deadline passed (and the first report, if any, is REPORT_WAIT old) while a present
+// player never reported ('unconfirmed': no result got the votes of most of the players in the
+// match, and one of them never said his); else wait. Past the deadline with no report at all:
+// refund, 'noreport'. (This is the rule as it was before MONEY_AUTO R8 and R9, whose deadline
+// refund with a present player who never reported was called 'split' too: the same decision. A
+// player who never entered, his last beat START's, was never present from NOSTART on there either.)
 function byVotes(c, roster, entered, now) {
   const reports = entered.filter(hasVote);
   if (reports.length === 0) return now >= c.deadline ? { win: -1, why: 'noreport' } : null;
@@ -115,9 +118,8 @@ function byVotes(c, roster, entered, now) {
   for (const [side, n] of votes) {
     if (2 * n > present.length) return side === -1 ? { win: -1, why: 'draw' } : { win: side, why: 'votes' };
   }
-  if (present.every(hasVote) || (now >= c.deadline && !fresh)) {
-    return { win: -1, why: present.length > 0 ? 'split' : 'novotes' };
-  }
+  if (present.every(hasVote)) return { win: -1, why: present.length > 0 ? 'split' : 'novotes' };
+  if (now >= c.deadline && !fresh) return { win: -1, why: 'unconfirmed' };
   return null;
 }
 

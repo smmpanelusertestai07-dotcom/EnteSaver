@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { BEAT_GAP, CRON_BATCH, MATCH_MAX, NOSTART, NOSTART_DUE, OPEN_MAX, REPORT_WAIT } from '../src/config.js';
+import { reasonOf } from '../src/pay.js';
 import { DUE_ROOMS_SQL, dueParams, isDue, loadSnap, settleSnap } from '../src/settle.js';
 import {
   MIN,
@@ -84,7 +85,7 @@ describe('every way a room ends without a winner', () => {
       way: 'nobody enters the match',
       started: true,
       why: 'nostart',
-      text: 'nobody joined the match',
+      text: 'no player was seen playing',
       run: async (env) => {
         clock.add(NOSTART);
         await sweep(env);
@@ -122,14 +123,34 @@ describe('every way a room ends without a winner', () => {
       way: 'the players disagree',
       started: true,
       why: 'split',
-      text: 'players did not agree on the result',
+      text: 'players did not agree',
       run: (env, r) => play(env, r, 0, 1),
+    },
+    {
+      way: "a player in the match never reports (it beats on to the deadline: its vote is waited for, R11), so the other's report is never confirmed",
+      started: true,
+      why: 'unconfirmed',
+      text: 'the result was not confirmed',
+      run: async (env, r) => {
+        clock.add(30 * SEC);
+        await beat(env, r.h, r.tid);
+        await beat(env, r.p1, r.tid);
+        clock.add(30 * SEC);
+        assert.equal((await report(env, r.h, r.tid, 0)).body.settled, false, 'p1 is in the match: its vote is waited for');
+        for (let t = 90 * SEC; t < MATCH_MAX; t += 30 * SEC) {
+          clock.set(T0 + t);
+          assert.equal((await beat(env, r.p1, r.tid)).body.state, 'started');
+          if (t % (5 * MIN) === 0) await sweep(env);
+        }
+        clock.set(T0 + MATCH_MAX);
+        await sweep(env);
+      },
     },
     {
       way: 'a draw',
       started: true,
       why: 'draw',
-      text: 'draw',
+      text: 'draw or no result',
       run: (env, r) => play(env, r, -1, -1),
     },
     {
@@ -140,6 +161,18 @@ describe('every way a room ends without a winner', () => {
       run: (env, r) => play(env, r, 0, 1, true),
     },
   ];
+
+  test("every why a room can end with has its own reason, and with the longest room name (24 characters) it fits the 64 characters 1.13 keeps", () => {
+    const whys = ['cancel', 'timeout', 'nostart', 'noreport', 'novotes', 'split', 'unconfirmed', 'draw', 'nowinner', 'admin'];
+    const seen = new Set();
+    for (const why of whys) {
+      const line = reasonOf({ kind: 'refund', ctid: 't', cname: 'X'.repeat(24), cstart: 1, cend: 5, at: 5, cout: JSON.stringify({ why }) });
+      assert.match(line, /^Refund: X{24} \([a-z ]+\)$/, why);
+      assert.ok(line.length <= 64, `${why}: ${line.length} characters`);
+      seen.add(line);
+    }
+    assert.equal(seen.size, whys.length, 'no two whys read the same');
+  });
 
   for (const w of WAYS) {
     test(`${w.way}: every fee back (the host's ${w.started ? 'too' : 'was never taken'}), each part to its wallet, with the reason`, async () => {
@@ -191,7 +224,7 @@ describe('R8: a match nobody entered', () => {
     await sweep(env);
     assert.deepEqual(room(env, tid), { state: 'refunded', why: 'nostart' });
     assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [200, 200]);
-    assert.equal((await lastLine(env, p, tid)).reason, 'Refund: TEST ROOM (nobody joined the match)');
+    assert.equal((await lastLine(env, p, tid)).reason, 'Refund: TEST ROOM (no player was seen playing)');
     // the cron again: nothing more
     clock.add(5 * MIN);
     await sweep(env);
@@ -551,7 +584,7 @@ describe('R9 as the owner decided it (Option A, 10 Dec 2026): a roster player wh
     assert.deepEqual([h, p].map((x) => wallet(env, x)), before, 'every wallet as before the room, DEPOSIT and WINNING');
     assert.deepEqual(moves(env, h, tid), [{ kind: 'fee', d: -20, w: -15 }, { kind: 'refund', d: 20, w: 15 }]);
     assert.deepEqual(moves(env, p, tid), [{ kind: 'fee', d: -20, w: -17 }, { kind: 'refund', d: 20, w: 17 }]);
-    for (const x of [h, p]) assert.equal((await lastLine(env, x, tid)).reason, 'Refund: TEST ROOM (nobody joined the match)');
+    for (const x of [h, p]) assert.equal((await lastLine(env, x, tid)).reason, 'Refund: TEST ROOM (no player was seen playing)');
     assert.deepEqual((await get(env, p, `/v1/t/${tid}`)).body.t.outcome, { win_team: -1, prize_each: 0, winners: [], why: 'nostart' });
     assert.equal(prizeRows(env, tid), 0);
     audit(env);
@@ -1200,7 +1233,7 @@ describe('R9 as the owner decided it (Option A, 10 Dec 2026): a roster player wh
       await sweep(env);
       for (const x of [a, b]) {
         const line = await lastLine(env, x, t2);
-        assert.deepEqual([line.kind, line.reason], ['refund', `Refund: ${n} (nobody joined the match)`]);
+        assert.deepEqual([line.kind, line.reason], ['refund', `Refund: ${n} (no player was seen playing)`]);
         assert.ok(line.reason.length <= 64, `${line.reason.length} characters`);
       }
       const pg = (await get(env, b, `/v1/t/${t2}`)).body;

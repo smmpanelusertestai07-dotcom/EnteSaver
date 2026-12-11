@@ -88,7 +88,7 @@ describe('the list', () => {
     assert.deepEqual([h1, j1].map((p) => wallet(env, p)), before.slice(0, 2), 'every fee back');
     assert.deepEqual([h2, j2].map((p) => wallet(env, p).coins), [before[2].coins + 10, before[3].coins - 10], 'the pot to H2, J2 lost its fee');
     const reasons = async (tid, kind) => (await b.get('ledger', { ref: tid, kind })).body.list.map((x) => x.reason);
-    assert.deepEqual(await reasons(nobody, 'refund'), ['Refund: NOBODY CAME (nobody joined the match)', 'Refund: NOBODY CAME (nobody joined the match)']);
+    assert.deepEqual(await reasons(nobody, 'refund'), ['Refund: NOBODY CAME (no player was seen playing)', 'Refund: NOBODY CAME (no player was seen playing)']);
     assert.deepEqual(await reasons(one, 'refund'), []);
     assert.deepEqual(await reasons(one, 'prize'), ['Prize won: ONE CAME']);
     audit(env);

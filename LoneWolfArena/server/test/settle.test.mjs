@@ -67,8 +67,12 @@ describe('decide()', () => {
     const c = ch({ first_report: early });
     const beating = (now) => [e('a', 0, v(0, early)), e('b', 1, { beat: now - 20 * SEC })];
     for (const now of [early + REPORT_WAIT, early + 10 * MIN, S + MATCH_MAX - 1]) assert.equal(decide(c, beating(now), now), null);
-    // still beating at the deadline and never agreeing: refund, not the early reporter's win
-    assert.deepEqual(decide(c, beating(S + MATCH_MAX), S + MATCH_MAX), { win: -1, why: 'split' });
+    // still beating at the deadline and never reporting: refund, not the early reporter's win; the
+    // why says the result was never confirmed ('unconfirmed'), not that the players disagreed
+    assert.deepEqual(decide(c, beating(S + MATCH_MAX), S + MATCH_MAX), { win: -1, why: 'unconfirmed' });
+    // (both reported and disagree: 'split', at the deadline too)
+    const both = [e('a', 0, v(0, early)), e('b', 1, v(1, early + MIN))];
+    assert.deepEqual(decide(c, both, S + MATCH_MAX), { win: -1, why: 'split' });
     // once it stops beating, the usual rule applies
     const gone = [e('a', 0, v(0, early)), e('b', 1, { beat: early + 3 * MIN })];
     assert.equal(decide(c, gone, early + 3 * MIN + BEAT_GAP), null);
@@ -261,8 +265,11 @@ describe('decide()', () => {
 // The rule as it is live: src/settle.js decide as it was before MONEY_AUTO R8 and R9 (at the start of
 // the money2 lane), kept to show what the owner's Option A is. A match every roster player entered
 // is decided exactly as by it at any moment, and from NOSTART after START so is every match some
-// roster player entered (one who never entered has no vote there either).
-function liveRule(c, entries, now) {
+// roster player entered (one who never entered has no vote there either). One why has a new name,
+// the decision is the same (review, 11 Dec 2026): the refund at the deadline while a present player
+// never reported, 'split' in the live rule ("players did not agree on the result", which is not what
+// happened), is 'unconfirmed' ("the result was not confirmed"). `named` false: the live names.
+function liveRule(c, entries, now, named = true) {
   if (c.state === 'open') return now >= c.deadline ? { win: -1, why: 'timeout' } : null;
   if (c.state !== 'started') return null;
   const has = (x) => x.vote !== null && x.vote !== undefined;
@@ -286,6 +293,7 @@ function liveRule(c, entries, now) {
     if (2 * n > present.length) return side === -1 ? { win: -1, why: 'draw' } : { win: side, why: 'votes' };
   }
   if (present.every(has) || (now >= c.deadline && !fresh)) {
+    if (named && !present.every(has)) return { win: -1, why: 'unconfirmed' };
     return { win: -1, why: present.length > 0 ? 'split' : 'novotes' };
   }
   return null;
@@ -329,14 +337,27 @@ describe('decide(): R9 by property (random rooms, seeded)', () => {
   const pay = (d, team) => (d.win === team ? 1 : d.win === -1 ? 0 : -1);
   const swap = (es, x, o) => es.map((y) => (y === x ? { ...y, ...o } : y));
 
-  test('a match every roster player entered is decided exactly as by the live rule, at any moment', () => {
+  test('a match every roster player entered is decided exactly as by the live rule, at any moment; only the why of its deadline refund with a present player who never reported is renamed', () => {
     const r = rnd(9);
+    let renamed = 0;
     for (let i = 0; i < 4000; i++) {
       const until = S + 1 + r.int(MATCH_MAX + 10 * MIN);
       const es = roomAt(r, until, 0);
       const now = until + r.int(3 * MIN);
-      assert.deepEqual(decide(roomOf(es), es, now), liveRule(roomOf(es), es, now), JSON.stringify({ es, now }));
+      const got = decide(roomOf(es), es, now);
+      const info = JSON.stringify({ es, now });
+      assert.deepEqual(got, liveRule(roomOf(es), es, now), info);
+      // against the live names: the same decision, and 'unconfirmed' only where the live rule said 'split'
+      const live = liveRule(roomOf(es), es, now, false);
+      if (got && got.why === 'unconfirmed') {
+        assert.deepEqual(live, { win: -1, why: 'split' }, info);
+        assert.ok(now >= S + MATCH_MAX, info);
+        renamed++;
+      } else {
+        assert.deepEqual(got, live, info);
+      }
     }
+    assert.ok(renamed > 5, `${renamed} deadline refunds with a present player who never reported`);
   });
 
   test("Option A: a match some roster player never entered waits until NOSTART after START; from then on it is decided exactly as by the live rule when anybody entered (the absent have no vote and never void it), and it is void, 'nostart', when nobody did", () => {
