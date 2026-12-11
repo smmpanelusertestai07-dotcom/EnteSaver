@@ -5,7 +5,10 @@
 // _after_shot), the punch (_melee) and the medkit's heal (start_heal, cancel_heal, _update_heal, heal_progress). The
 // numbers are Core.Rules/Combat's (Weapons, WeaponState, FighterRules); the hit zones stand where StandInSkeleton puts
 // them until the hero lane's character model gives its bones. The team modes' parts (knock, revive, allies) come with
-// the teams; the near-miss whiz and the bots' own shots with the bot's brain.
+// the teams; the near-miss whiz and the bots' own shots with the bot's brain. Combat STEP 2: the items (shield_spot,
+// deploy_shield, throw_grenade, grenade_launch, _release_grenade: Grenade.cs), the "fighters" group, can_see(), the
+// bones the aim assist reads (model.bone_position, head_up) and the model's cues (play_hit, play_throw: events until
+// the hero lane's character model plays them).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -110,6 +113,18 @@ namespace WolfArena.Game
         /// <summary>arena.on_gunshot(self): a gun went off (the minimap's and the bots' ears).</summary>
         public event Action<FighterBase> Gunshot;
 
+        /// <summary>
+        /// model.play_hit(): a hit landed on the fighter and it is still up (the character model's flinch, hit_react; its
+        /// own FLINCH_GAP between two). The hero lane's model plays it; until then the stand-in capsule shows nothing.
+        /// </summary>
+        public event Action HitReacted;
+
+        /// <summary>model.play_throw(): the toss of a grenade or a wall (the character model's throw clip).</summary>
+        public event Action ThrowPlayed;
+
+        /// <summary>How many times play_hit() was called (tests).</summary>
+        public int HitReacts { get; private set; }
+
         /// <summary>hit_landed(target, amount, headshot, pos, killed) (the player's event, IPlayerControls).</summary>
         protected Action<IFighterView, float, bool, Vector3, bool> hitLanded;
 
@@ -122,8 +137,14 @@ namespace WolfArena.Game
         /// <summary>stance_lock while _think runs in a tick (the tick's decrement comes first in Godot); -1 outside.</summary>
         protected double thinkLock = -1.0;
 
+        static readonly List<FighterBase> group = new List<FighterBase>();
+
         readonly List<WeaponState> weapons = new List<WeaponState>(3);
         int current;
+        bool throwing;                  // _throwing: a grenade on its way out of the hand (THROW_RELEASE)
+        double throwLeft;               // s to the release (fighter.gd's timer)
+        bool throwAimed;                // _throw_target != INF: the throw lands at throwTarget (the bots')
+        Vector3 throwTarget;
         readonly SecureNum hp = new SecureNum(CombatGuard.Current, FighterRules.MAX_HP);
         readonly SecureNum medkits = new SecureNum(CombatGuard.Current, FighterRules.START_MEDKITS);
         readonly SecureNum shields = new SecureNum(CombatGuard.Current, FighterRules.START_SHIELDS);
@@ -143,6 +164,8 @@ namespace WolfArena.Game
         {
             BuildHitZones();
             SetLoadout(Weapons.DEFAULT_PICK);
+            if (!group.Contains(this))
+                group.Add(this);            // (the Editor outside play mode sends no OnEnable)
         }
 
         /// <summary>weapon(): the weapon in hand.</summary>
@@ -155,6 +178,36 @@ namespace WolfArena.Game
         public WeaponState WeaponAt(int index) => weapons[index];
 
         public int WeaponCount => weapons.Count;
+
+        /// <summary>
+        /// get_tree().get_nodes_in_group("fighters"): the fighters in play (player.gd and bot.gd _ready add themselves),
+        /// in the order they came in (arena.gd's fighters: the player, then the bot); one destroyed or disabled leaves it.
+        /// The grenade's blast and the aim assist go through them.
+        /// </summary>
+        public static IReadOnlyList<FighterBase> InPlay
+        {
+            get
+            {
+                for (int i = group.Count - 1; i >= 0; i--)
+                    if (group[i] == null)
+                        group.RemoveAt(i);
+                return group;
+            }
+        }
+
+        /// <summary>alive.</summary>
+        public bool IsAlive => motion.Alive;
+
+        protected virtual void OnEnable()
+        {
+            if (!group.Contains(this))
+                group.Add(this);
+        }
+
+        protected virtual void OnDisable()
+        {
+            group.Remove(this);
+        }
 
         /// <summary>current: the kit's index in hand.</summary>
         public int Current => current;
@@ -286,6 +339,8 @@ namespace WolfArena.Game
                 Stats.Taken += dmg;
                 LastDamageTime = Now();
                 damaged?.Invoke((float)dmg, fromPos, head, attacker as IFighterView);
+                if (attacker != null && dmg > 0.0)
+                    PlayHit();
                 return dmg;
             }
             hp.SetValue(HpValue - dmg);
@@ -309,8 +364,26 @@ namespace WolfArena.Game
                 hp.SetValue(0.0);
                 Die(attacker, head);
             }
+            else if (attacker != null && dmg > 0.0)
+            {
+                PlayHit();
+            }
             return dmg;
         }
+
+        /// <summary>model.play_hit(): the flinch of a hit taken (HitReacted).</summary>
+        protected virtual void PlayHit()
+        {
+            HitReacts++;
+            HitReacted?.Invoke();
+        }
+
+        /// <summary>model.play_throw(): the toss (ThrowPlayed).</summary>
+        protected virtual void PlayThrow() => ThrowPlayed?.Invoke();
+
+        /// <summary>hit_landed.emit(target, amount, headshot, pos, killed): a report of this fighter's hit (a frag's too).</summary>
+        public void ReportHit(FighterBase target, double amount, bool headshot, Vector3 pos, bool killed) =>
+            hitLanded?.Invoke(target as IFighterView, (float)amount, headshot, pos, killed);
 
         /// <summary>
         /// die(killer, headshot): down for the round: no heal, no sight, no sprint, the fall's velocity only, the hit
@@ -341,6 +414,8 @@ namespace WolfArena.Game
             RoundOver = false;
             LastAttacker = null;
             RoundTaken.Clear();
+            throwing = false;
+            throwAimed = false;
             CancelHeal();
             motion.Healing = false;
             hp.SetValue(HpMax);
@@ -407,6 +482,141 @@ namespace WolfArena.Game
         /// <summary>heal_progress(): 0..1 through the heal (0 when none).</summary>
         public float HealProgress() => motion.Healing ? (float)GMath.Clampf(healT / FighterRules.HEAL_TIME, 0.0, 1.0) : 0f;
 
+        // ------------------------------------------------------------------ the wall and the grenade
+
+        /// <summary>Fighter.MASK_SIGHT: what blocks a line of sight (the map and the walls).</summary>
+        public const int SightMask = (1 << Layers.World) | (1 << Layers.Shield);
+
+        /// <summary>_throwing: a grenade is on its way out of the hand (THROW_RELEASE s after the throw).</summary>
+        public bool Throwing => throwing;
+
+        /// <summary>The shields the fighter has (the round starts with START_SHIELDS); tests and the online copy set it.</summary>
+        public void SetShields(int n) => shields.SetValue(n);
+
+        /// <summary>The grenades the fighter has (the round starts with START_GRENADES).</summary>
+        public void SetGrenades(int n) => grenades.SetValue(n);
+
+        /// <summary>
+        /// shield_spot(toward, dist): where a wall put down toward `toward` (flattened; zero: ahead, the body's facing)
+        /// stands, `dist` m ahead or nearer when the map or a wall is in the way (0.7 m short of it, at least 0.9 m), and
+        /// its facing; false without a direction. Unity space.
+        /// </summary>
+        public bool ShieldSpot(Vector3 toward, float dist, out Vector3 position, out Vector3 forward)
+        {
+            Vector3 fwd = toward == Vector3.zero ? transform.forward : toward;
+            fwd.y = 0f;
+            position = forward = Vector3.zero;
+            if (fwd.magnitude < 0.1f)
+                return false;
+            fwd = fwd.normalized;
+            Vector3 at = transform.position;
+            if (Trace(at + Vector3.up * 1.0f, fwd, dist + 0.6f, SightMask, out RaycastHit res))
+            {
+                Vector3 hit = res.point - at;
+                hit.y = 0f;
+                dist = (float)GMath.Clampf(hit.magnitude - 0.7, 0.9, dist);
+            }
+            position = at + fwd * dist;
+            forward = fwd;
+            return true;
+        }
+
+        /// <summary>
+        /// deploy_shield(toward, dist): a shield wall at shield_spot (ShieldWall.Place under the fighter's parent, the
+        /// arena), one charge spent; not without one, eliminated, in the prep, knocked or reviving.
+        /// </summary>
+        public bool DeployShield(Vector3 toward, float dist)
+        {
+            if (Shields <= 0 || !motion.Alive || HoldFire || motion.Knocked || motion.Reviving)
+                return false;
+            if (!ShieldSpot(toward, dist, out Vector3 pos, out Vector3 fwd))
+                return false;
+            Transform parent = transform.parent;
+            Vector3 localPos = parent != null ? parent.InverseTransformPoint(pos) : pos;
+            Vector3 localFwd = parent != null ? parent.InverseTransformDirection(fwd) : fwd;
+            ShieldWall.Place(parent != null ? parent : transform, world, localPos, localFwd);
+            shields.SetValue(shields.Value() - 1.0);
+            return true;
+        }
+
+        /// <summary>
+        /// throw_grenade(target): the throw starts (the toss plays; the grenade leaves the hand THROW_RELEASE s later,
+        /// aimed where the fighter aims then, or at `target` (Unity space) when one is given: the bots'); one grenade
+        /// spent. Not without one, eliminated, healing, in the prep, throwing already, knocked or reviving.
+        /// </summary>
+        public bool ThrowGrenade(Vector3? target = null)
+        {
+            if (Grenades <= 0 || !motion.Alive || motion.Healing || HoldFire || throwing || motion.Knocked || motion.Reviving)
+                return false;
+            grenades.SetValue(grenades.Value() - 1.0);
+            motion.Sprinting = false;
+            throwing = true;
+            throwLeft = FighterRules.THROW_RELEASE;
+            throwAimed = target.HasValue;
+            throwTarget = target ?? Vector3.zero;
+            PlayThrow();
+            return true;
+        }
+
+        /// <summary>
+        /// grenade_launch(): where a grenade thrown along the aim now leaves the hand and how fast (GrenadeRules.Launch
+        /// from the eyes, the aim, the body's right and its velocity). Unity space.
+        /// </summary>
+        public void GrenadeLaunch(out Vector3 position, out Vector3 velocity)
+        {
+            GVec3 eye = GodotSpace.ToGodot(EyePosition());
+            double yaw = motion.AimYaw;
+            var right = new GVec3((float)Math.Cos(yaw), 0f, (float)-Math.Sin(yaw));        // global_basis.x (rotation.y = aim_yaw)
+            GrenadeRules.Launch(eye, AimForwardGodot(), right, motion.Velocity, out GVec3 p, out GVec3 v);
+            position = GodotSpace.ToUnity(p);
+            velocity = GodotSpace.ToUnity(v);
+        }
+
+        /// <summary>
+        /// _release_grenade(): the grenade leaves the hand (Grenade.Spawn under the arena at grenade_launch, or thrown to
+        /// land at the throw's target) with its sound; a fighter eliminated or knocked during the wind-up drops nothing.
+        /// </summary>
+        public Grenade ReleaseGrenade()
+        {
+            throwing = false;
+            if (!motion.Alive || motion.Knocked || !gameObject.activeInHierarchy)
+                return null;
+            GrenadeLaunch(out Vector3 pos, out Vector3 vel);
+            if (throwAimed)
+            {
+                GVec3 v = GrenadeRules.AimedVelocity(GodotSpace.ToGodot(pos), GodotSpace.ToGodot(throwTarget), GrenadeRules.GRAVITY);
+                vel = GodotSpace.ToUnity(v);
+            }
+            throwAimed = false;
+            Grenade g = Grenade.Spawn(transform.parent, this, pos, vel);
+            PlayAt("grenade_throw", -4.0);
+            return g;
+        }
+
+        /// <summary>
+        /// aim_forward() in Godot space: Basis(UP, aim_yaw) x Basis(RIGHT, aim_pitch), its -Z.
+        /// </summary>
+        public GVec3 AimForwardGodot()
+        {
+            double yaw = motion.AimYaw, pitch = AimPitch;
+            double cp = Math.Cos(pitch);
+            return new GVec3((float)(-Math.Sin(yaw) * cp), (float)Math.Sin(pitch), (float)(-Math.Cos(yaw) * cp));
+        }
+
+        /// <summary>
+        /// can_see(point, from): nothing of the map or the walls between `from` (default: the eyes) and `point`, short of
+        /// 0.05 m. Unity space.
+        /// </summary>
+        public bool CanSee(Vector3 point, Vector3? from = null)
+        {
+            Vector3 origin = from ?? EyePosition();
+            Vector3 dir = point - origin;
+            float dist = dir.magnitude;
+            if (dist < 0.01f)
+                return true;
+            return !Trace(origin, dir / dist, dist - 0.05f, SightMask, out _);
+        }
+
         // ------------------------------------------------------------------ the tick
 
         /// <summary>
@@ -415,6 +625,13 @@ namespace WolfArena.Game
         /// </summary>
         protected void CombatTick(double delta)
         {
+            if (throwing)
+            {
+                // fighter.gd's create_timer(THROW_RELEASE): counted in the physics ticks (the same time at 60 FPS)
+                throwLeft -= delta;
+                if (throwLeft <= 0.0)
+                    ReleaseGrenade();
+            }
             if (!motion.Alive)
                 return;
             if (Weapon().Tick(delta))
@@ -522,6 +739,33 @@ namespace WolfArena.Game
         /// <summary>model.muzzle_position() (Unity space): the stance's muzzle, turned with the body.</summary>
         public Vector3 MuzzlePosition() =>
             zoneRoot.TransformPoint(GodotSpace.ToUnity(StandInSkeleton.Muzzle(motion.Stance)));
+
+        /// <summary>model.head_up(): the head's up (Unity space), turned with the body.</summary>
+        public Vector3 HeadUp() => zoneRoot.rotation * GodotSpace.ToUnity(StandInSkeleton.HeadUp(motion.Stance));
+
+        /// <summary>
+        /// model.bone_position(bone) (Unity space) for a bone a hit zone runs from or to (HITBOX_DEFS: "head", "pelvis",
+        /// "upperarm_l", "foot_r" ...): the zone's end, as _update_hitboxes put the zone on it.
+        /// </summary>
+        public Vector3 BonePosition(string bone)
+        {
+            for (int i = 0; i < zones.Length; i++)
+            {
+                HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                if (h.BoneA != bone && h.BoneB != bone)
+                    continue;
+                Transform t = zones[i].transform;
+                if (h.Sphere)
+                    return t.position - (bone == "head" ? HeadUp() * (float)FighterRules.HEAD_LIFT : Vector3.zero);
+                var cap = (CapsuleCollider)zoneColliders[i];
+                float half = (cap.height - 2f * cap.radius) * 0.5f;    // (bone length + the extension) / 2
+                Vector3 axis = t.up;
+                if (h.BoneA == bone)
+                    return t.position - axis * half;
+                return t.position + axis * (half - (float)h.Extend);
+            }
+            throw new ArgumentException("WolfArena: no hit zone runs along the bone " + bone, nameof(bone));
+        }
 
         /// <summary>eye_position(): the feet + the stance's eye height (Unity space).</summary>
         public Vector3 EyePosition() => transform.position + Vector3.up * (float)FighterMotion.EyeHeight(motion.Stance);

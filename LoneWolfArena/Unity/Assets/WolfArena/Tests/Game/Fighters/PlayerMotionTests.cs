@@ -239,8 +239,12 @@ namespace WolfArena.Game.Tests
             Assert.That(player.LookHeld, Is.False);
             Assert.That(controls.Camera, Is.SameAs(camera));
             Assert.That(controls.Alive, Is.True);
-            Assert.Throws<NotSupportedException>(() => _ = controls.Hp, "health comes with STEP 2c");
-            Assert.Throws<NotSupportedException>(() => controls.SetFiring(true), "FIRE comes with STEP 2c");
+            Assert.That(controls.Hp, Is.EqualTo(200f), "fighter.gd MAX_HP");
+            controls.SetFiring(true);
+            Assert.That(controls.Firing, Is.True, "FIRE held");
+            Assert.That(controls.Sprinting, Is.False, "firing stops the sprint");
+            controls.CancelInput();
+            Assert.That(controls.Firing, Is.False, "cancel_input() lets go of it");
         }
 
         // make_motion.gd's SETTLE: 10 idle ticks before a run's inputs

@@ -329,6 +329,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ammo, Is.EqualTo(30), "the tap's shot is held too");
 
             p.HoldFire = false;
+            p.AssistOn = false;                         // (manual aim: tests compare the aim with and without the assist)
             p.SetFiring(true);
             Assert.That(p.Firing, Is.True);
             p.Tick();
@@ -357,10 +358,32 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void WithTheAssistTheFirstShotWaitsForThePresssDragToSettle()
+        {
+            // _think: the assist on (Aim precision 0), the first shot leaves once DRAG_SHOT_START is over with the thumb
+            // still for 0.03 s: the third tick (a quick tap still fires one at once)
+            Player p = arena.Player;
+            p.HoldFire = false;
+            Assert.That(p.AssistActive(), Is.True);
+            p.SetFiring(true);
+            p.Tick();
+            p.Tick();
+            Assert.That(p.Ammo, Is.EqualTo(30), "0.033 s: it waits");
+            p.Tick();
+            Assert.That(p.Ammo, Is.EqualTo(29), "0.05 s: it leaves");
+            p.SetFiring(false);
+            p.Weapon().Cooldown = 0.0;
+            p.SetFiring(true);
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(28), "a tap fires at once");
+        }
+
+        [Test]
         public void AnEmptyMagazineClicksThenReloads()
         {
             Player p = arena.Player;
             p.HoldFire = false;
+            p.AssistOn = false;
             p.Weapon().Ammo = 0;
             p.SetFiring(true);
             Assert.That(audio.Calls, Is.EqualTo(new[] { "Play dry_click -6" }));

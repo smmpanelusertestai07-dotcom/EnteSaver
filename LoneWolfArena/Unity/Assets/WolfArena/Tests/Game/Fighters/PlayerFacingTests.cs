@@ -218,8 +218,10 @@ namespace WolfArena.Game.Tests
             Assert.That(view.Position, Is.EqualTo(player.transform.position));
             Near(view.Position, new Vector3(2f, 0f, -3f), "global_position: the feet");
             Assert.That(view.DrawnYawGodot, Is.EqualTo(0.7f));
-            Assert.That(() => _ = view.Hp, Throws.InstanceOf<NotSupportedException>().With.Message.EndsWith("STEP 2c"));
-            // cancel_input() lets go of FIRE (nothing is held yet: FIRE comes with the guns) and nothing is in hand
+            Assert.That(view.Hp, Is.EqualTo(200f), "fighter.gd MAX_HP");
+            // cancel_input() lets go of FIRE and nothing is in hand
+            controls.SetFiring(true);
+            Assert.That(controls.Firing, Is.True);
             Assert.DoesNotThrow(controls.CancelInput);
             Assert.That(controls.Firing, Is.False);
             Assert.That(controls.ReadyItem, Is.EqualTo(""));
