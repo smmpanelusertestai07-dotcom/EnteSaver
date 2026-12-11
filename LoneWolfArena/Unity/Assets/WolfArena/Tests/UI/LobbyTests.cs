@@ -1,0 +1,624 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Game.World;
+using WolfArena.Save;
+using WolfArena.Server;
+
+namespace WolfArena.UI.Tests
+{
+    /// <summary>
+    /// The lobby's screen (scripts/lobby.gd and lobby_dialogs.gd on main, 041233d) as a player uses it: what it builds
+    /// (the player card, the wallets, FRIENDS and the gear, WARDROBE and PROFILE, the mode card, START), START for each
+    /// route (TRAINING GROUND's match card and its way on to the arena, an online START with and without the online
+    /// lane's hook, a dimmed START's reason), SELECT MODE and its cards and ways, the TEAM box's tiles, the pages
+    /// other lanes build (their hooks, or a stand-in page each), the name editor (asked once of a new player), and
+    /// Android back (the layers, a search, the quit question and QUIT).
+    /// </summary>
+    public class LobbyTests
+    {
+        static readonly Vector2 VIEW = new Vector2(1280f, 720f);
+
+        UiFonts fonts;
+        FakeAudio audio;
+        FakeLog log;
+        FakeClock clock;
+        FakeFiles files;
+        FakeSceneFlow flow;
+        GameState game;
+
+        /// <summary>The online lane's side of the lobby as a test sets it (LobbyHooks.Online).</summary>
+        sealed class FakeOnline : ILobbyOnline
+        {
+            public readonly List<string> Starts = new List<string>();
+            public string Why = "";
+            public string Searching = "";
+            public int Players;
+            public bool Member, Room, Waiting, Code;
+            public string Leader = "";
+            public int Cancels;
+
+            public string Start(Lobby lobby, string route, int size)
+            {
+                Starts.Add(route + " " + size);
+                return Why;
+            }
+
+            public string SearchKind() => Searching;
+
+            public void CancelSearch()
+            {
+                Cancels++;
+                Searching = "";
+            }
+
+            public int GroupPlayers() => Players;
+            public bool IsMember() => Member;
+            public string LeaderName() => Leader;
+            public bool InRoom() => Room;
+            public bool DuelWaiting() => Waiting;
+            public bool CodeOpen() => Code;
+            public void SetCodeJoin(bool on) => Code = on;
+            public VisualElement CodeRow(Lobby lobby, bool member) => null;
+        }
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            Services.Reset();
+            LobbyHooks.ResetForTests();
+            CarryOver.ResetForTests();
+            fonts = new UiFonts();
+            audio = new FakeAudio();
+            log = new FakeLog();
+            clock = new FakeClock { Ms = 1000 };
+            files = new FakeFiles();
+            flow = new FakeSceneFlow();
+            // a new install's settings and a player who has a name (make_ui.gd's lobby profile)
+            game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            foreach (var pair in GameState.DEFAULT_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            foreach (var pair in GameState.FIXED_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            var profile = GameState.DefaultProfile();
+            profile["name"] = "NEO WOLF 7";
+            profile["name_set"] = true;
+            game.Profile = profile;
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(audio);
+            Services.Register<ILog>(log);
+            Services.Register<IClock>(clock);
+            Services.Register<GameState>(game);
+            Services.Register<ISceneFlow>(flow);
+            Services.Register<AutoGraphics>(new AutoGraphics(game, null, () => 1) { Autotest = "unit" });     // SETTINGS'
+            GameMarks.ResetForTests();
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            Loading.TopicForTest = "rounds";
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            Loading.TopicForTest = "";
+            LobbyHooks.ResetForTests();
+            GameMarks.ResetForTests();
+            CarryOver.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        static Lobby Make()
+        {
+            var view = new Lobby();
+            view.Ready(VIEW);
+            return view;
+        }
+
+        static string Caption(UiButton b) => ((Label)UiKit.Child(b, "Caption")).text;
+
+        static UiButton Button(VisualElement under, string name)
+        {
+            var b = under.Q<UiButton>(name);
+            Assert.That(b, Is.Not.Null, "a button " + name);
+            return b;
+        }
+
+        /// <summary>The page or popup open over the lobby, with its title (a page's PageTitle, a popup's Title).</summary>
+        static string OpenTitle(Lobby view)
+        {
+            var m = view.Dialogs.Modal;
+            Assert.That(m, Is.Not.Null, "something is open over the lobby");
+            var t = m.Q<Label>("PageTitle") ?? m.Q<Label>("Title");
+            return t?.text;
+        }
+
+        static void AssertStubPage(Lobby view, string title)
+        {
+            Assert.That(OpenTitle(view), Is.EqualTo(title), "the stand-in page");
+            Assert.That(view.Dialogs.Modal.Q<Label>("StubNote").text, Is.EqualTo(LobbyHooks.STUB_TEXT));
+            Button(view.Dialogs.Modal, "Close").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "its X closes it");
+        }
+
+        List<string> Marks()
+        {
+            var marks = new List<string>();
+            foreach (var line in log.Lines)
+                if (line.StartsWith("[LoneWolf] ", StringComparison.Ordinal))
+                    marks.Add(line);
+            return marks;
+        }
+
+        // ------------------------------------------------------------------ the screen
+
+        [Test]
+        public void TheLobbyIsBuiltWithItsBarsTheModeCardAndStart()
+        {
+            game.TeamMatch = new GDict { ["size"] = 2L };
+            game.Practice = true;
+            var view = Make();
+            Assert.That(view.name, Is.EqualTo("Lobby"));
+            Assert.That(game.TeamMatch.IsEmpty(), Is.True, "no team match left over");
+            Assert.That(game.Practice, Is.False, "the dummy is the TRAINING button's match only");
+            Assert.That(Caption(view.StartButton), Is.EqualTo("START"));
+            Assert.That(view.StartButton.Disabled, Is.False);
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "a bright START");
+            Assert.That(view.ModeName.text, Is.EqualTo("TRAINING GROUND"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Normal"));
+            Assert.That(view.PlayerName.text, Is.EqualTo("NEO WOLF 7"));
+            Assert.That(view.PlayerLevel.text, Is.EqualTo("LV 1"));
+            Assert.That(view.WalletBar.Q<UiButton>("CoinPill"), Is.Not.Null);
+            Assert.That(view.WalletBar.Q<UiButton>("GemPill"), Is.Not.Null);
+            Assert.That(LobbyWallets.WalletText(false), Is.EqualTo("--"), "no server: not said yet");
+            Assert.That(UiLayout.IsVisible(view.NoticeLine), Is.False, "nothing to say");
+            Assert.That(view.FriendsButton, Is.Not.Null);
+            Assert.That(view.SettingsButton, Is.Not.Null);
+            Assert.That(view.BottomBar.Q<UiButton>("BundlesButton").text, Is.EqualTo("WARDROBE"));
+            Assert.That(view.BottomBar.Q<UiButton>("ProfileButton").text, Is.EqualTo("PROFILE"));
+            Assert.That(UiLayout.IsVisible(view.WaitLeader), Is.False);
+            Assert.That(UiLayout.IsVisible(view.MatchingPlate), Is.False);
+            Assert.That(UiLayout.IsVisible(view.SizeBoxButton), Is.True);
+            Assert.That(view.Dialogs.Modal, Is.Null, "a player with a name: nothing asked");
+            Assert.That(audio.Music, Is.EqualTo(new[] { (Lobby.MUSIC, Lobby.MUSIC_DB) }));
+            Assert.That(Lobby.MUSIC, Is.EqualTo("lobby_music"));
+            Assert.That(Marks(), Is.EqualTo(new[] { "[LoneWolf] lobby ready" }));
+            Assert.That(view.ModalOpen(), Is.False);
+            for (int i = 0; i < 30; i++)
+                view.Process(1.0 / 60.0);
+            Assert.That(view.BeforeFirstFrame, Is.False);
+            Assert.That(flow.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void TheHeroTurnsOnlyInTheZoneRoundHim()
+        {
+            Assert.That(Lobby.InDragZone(new Vector2(640f, 360f), VIEW), Is.True);
+            Assert.That(Lobby.InDragZone(new Vector2(400f, 360f), VIEW), Is.True, "0.31 of the width");
+            Assert.That(Lobby.InDragZone(new Vector2(300f, 360f), VIEW), Is.False, "the left: the menus");
+            Assert.That(Lobby.InDragZone(new Vector2(900f, 360f), VIEW), Is.False, "the right: the mode card and START");
+            Assert.That(Lobby.InDragZone(new Vector2(640f, 40f), VIEW), Is.False, "the top bar");
+            Assert.That(Lobby.InDragZone(new Vector2(640f, 650f), VIEW), Is.False, "the bottom");
+        }
+
+        // ------------------------------------------------------------------ START
+
+        [Test]
+        public void StartInTrainingGroundLoadsTheMatchCardThenTheArena()
+        {
+            var view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(game.TeamMatch.IsEmpty(), Is.True, "the 1 vs 1: team_match {}");
+            Assert.That(game.Online, Is.False);
+            Assert.That(view.StartButton.Disabled, Is.True, "START greyed");
+            Assert.That(Caption(view.StartButton), Is.EqualTo("LOADING"));
+            Assert.That(view.Match, Is.Not.Null, "the match card over the lobby");
+            Assert.That(view.Match.parent, Is.SameAs(view));
+            Assert.That(view.Match.name, Is.EqualTo("MatchLoading"));
+            Assert.That(view.Match.Q<Label>("MatchMode").text, Is.EqualTo("TRAINING GROUND"));
+            Assert.That(view.ModalOpen(), Is.True, "the hero is not turned under the card");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "back does nothing while the match loads");
+            view.StartButton.EmitPressed();
+            Assert.That(view.Q<VisualElement>("MatchLoading"), Is.SameAs(view.Match), "one card");
+            for (int f = 1; f < 72; f++)
+                view.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.Empty, "the card is up MATCH_MIN_S");
+            view.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }));
+        }
+
+        [Test]
+        public void StartInTrainingGroundsDuoPlaysWithBotsOnThisPhone()
+        {
+            game.SetTeamType("duo");
+            var view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(GV.Int(game.TeamMatch["size"]), Is.EqualTo(2));
+            Assert.That(game.TeamMatch["mode_id"], Is.EqualTo("training"));
+            var roster = (List<object>)game.TeamMatch["roster"];
+            Assert.That(roster.Count, Is.EqualTo(4));
+            Assert.That(((GDict)roster[0])["name"], Is.EqualTo("NEO WOLF 7"));
+            Assert.That(view.Match.Q<Label>("MatchBadge").text, Is.EqualTo(" DUO "));
+            Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena), "game.gd's team arena");
+        }
+
+        [Test]
+        public void AnOnlineStartWithoutTheOnlineLaneSaysItIsNotAvailable()
+        {
+            game.Mode = "lonewolf";
+            var view = Make();
+            Assert.That(view.ModeName.text, Is.EqualTo("LONE WOLF"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage"));
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF SOLO"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.CLOSED_TEXT));
+            Assert.That(view.Match, Is.Null);
+            Assert.That(view.StartButton.Disabled, Is.False);
+            Button(view.Dialogs.Modal, "NoticeOk").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            // DUO: FILL EMPTY PLACES on (a new install's) asks the online lane; off, a solo's DUO says why first
+            game.SetTeamType("duo");
+            view.RefreshMode();
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF DUO"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.CLOSED_TEXT));
+            game.Settings["team_fill"] = false;
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF DUO"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(LobbyRules.FillOffNotice(2).text));
+            Assert.That(flow.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void AnOnlineStartGoesToTheOnlineLanesHook()
+        {
+            var online = new FakeOnline();
+            LobbyHooks.Online = online;
+            game.Mode = "lonewolf";
+            var view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(online.Starts, Is.EqualTo(new[] { "quick 1" }), "QUICK MATCH: the one hook");
+            Assert.That(view.Dialogs.Modal, Is.Null, "the search goes on");
+            online.Why = "SERVER IS FULL";
+            game.SetTeamType("squad");
+            view.RefreshMode();
+            view.StartButton.EmitPressed();
+            Assert.That(online.Starts, Is.EqualTo(new[] { "quick 1", "team_search 4" }));
+            Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF SQUAD"), "the hook's refusal in a notice");
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("SERVER IS FULL"));
+            view.Dialogs.CloseModal();
+            // DUEL in a group of two
+            online.Why = "";
+            online.Players = 2;
+            game.SetTeamType("duel");
+            view.RefreshMode();
+            view.StartButton.EmitPressed();
+            Assert.That(online.Starts[online.Starts.Count - 1], Is.EqualTo("duel 1"));
+            Assert.That(game.TeamMatch.IsEmpty(), Is.True);
+        }
+
+        [Test]
+        public void ADuelWithNoFriendDimsStartAndOpensTheFriends()
+        {
+            game.Mode = "lonewolf";
+            game.SetTeamType("duel");
+            var view = Make();
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.True, "START dimmed");
+            Assert.That(view.StartReason.text, Is.EqualTo("INVITE A FRIEND TO DUEL"));
+            var got = new List<string>();
+            LobbyHooks.OpenFriends = (lobby, kind) => got.Add(kind);
+            view.StartButton.EmitPressed();
+            Assert.That(got, Is.EqualTo(new[] { "friends" }), "invite_for_duel: the friends to invite");
+            LobbyHooks.OpenFriends = null;
+            view.StartButton.EmitPressed();
+            AssertStubPage(view, "FRIENDS");
+            game.SetTeamType("solo");
+            view.RefreshMode();
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "the bright START back");
+            Assert.That(view.StartReason.text, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AGroupMemberWaitsForTheLeaderAndASearchShowsMatching()
+        {
+            var online = new FakeOnline { Member = true, Players = 2, Leader = "ALPHA" };
+            LobbyHooks.Online = online;
+            game.Mode = "lonewolf";
+            var view = Make();
+            Assert.That(UiLayout.IsVisible(view.WaitLeader), Is.True);
+            Assert.That(view.WaitLabel.text, Is.EqualTo("WAITING FOR ALPHA TO START"));
+            Assert.That(UiLayout.IsVisible(view.StartButton), Is.False);
+            view.StartButton.EmitPressed();
+            Assert.That(online.Starts, Is.Empty, "a member's START is the leader's");
+            view.ModeCard.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("SELECT MODE"), "the leader picks");
+            StringAssert.StartsWith("ALPHA picks the mode while you are in their group", view.Dialogs.Modal.Q<Label>("NoticeText").text);
+            view.Dialogs.CloseModal();
+            // the leader's search: MATCHING... in START's place; back cancels it
+            online.Member = false;
+            online.Searching = "group";
+            view.UpdateStartGate();
+            Assert.That(UiLayout.IsVisible(view.MatchingPlate), Is.True);
+            Assert.That(UiLayout.IsVisible(view.StartButton), Is.False);
+            Assert.That(UiLayout.IsVisible(view.SizeBoxButton), Is.False, "no TEAM box while searching");
+            view.ModeCard.EmitPressed();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("CANCEL THE SEARCH FIRST"));
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "back closes the notice first");
+            view.GoBack();
+            Assert.That(online.Cancels, Is.EqualTo(1), "then cancels the search");
+            Assert.That(view.Dialogs.Modal, Is.Null);
+        }
+
+        [Test]
+        public void InACustomRoomStartAndTheModeCardOpenTheRoom()
+        {
+            var online = new FakeOnline { Room = true };
+            LobbyHooks.Online = online;
+            var got = new List<string>();
+            LobbyHooks.OpenFriends = (lobby, kind) => got.Add(kind);
+            var view = Make();
+            Assert.That(Caption(view.StartButton), Is.EqualTo("IN ROOM"));
+            Assert.That(view.ModeCard.style.opacity.value, Is.EqualTo(LobbyRules.MODE_CARD_DIM));
+            view.StartButton.EmitPressed();
+            view.ModeCard.EmitPressed();
+            Assert.That(got, Is.EqualTo(new[] { "room", "room" }));
+            Assert.That(online.Starts, Is.Empty);
+        }
+
+        // ------------------------------------------------------------------ SELECT MODE and the TEAM box
+
+        [Test]
+        public void TheModeCardOpensSelectModeWhereACardPicksTheMode()
+        {
+            var view = Make();
+            view.ModeCard.EmitPressed();
+            var page = view.Dialogs.Modal;
+            Assert.That(page, Is.Not.Null);
+            Assert.That(UiLayout.GetMeta(page, "mode_page", false), Is.EqualTo(true));
+            Assert.That(page.Q<Label>("ModeTab").text, Is.EqualTo("MODES"));
+            var cards = page.Q("ModeCards");
+            Assert.That(cards.childCount, Is.EqualTo(2));
+            Assert.That(cards[0].name, Is.EqualTo("Mode_lonewolf"), "LONE WOLF first");
+            Assert.That(cards[1].name, Is.EqualTo("Mode_training"));
+            Assert.That(cards[0].Q<Label>("ModeTitle").text, Is.EqualTo("LONE WOLF"));
+            Assert.That(cards[1].Q<Label>("ModeTitle").text, Is.EqualTo("TRAINING GROUND"));
+            Assert.That(cards[0].Q<Label>("ModeArena").text, Is.EqualTo("Cargo Cage"));
+            Assert.That(cards[0].Q<UiButton>("DuelTick"), Is.Not.Null, "LONE WOLF's DUEL tick");
+            Assert.That(cards[1].Q<UiButton>("DuelTick"), Is.Null);
+            var ways = page.Q("ModeWays");
+            var names = new List<string>();
+            var texts = new List<string>();
+            for (int i = 0; i < ways.childCount; i++)
+            {
+                names.Add(ways[i].name);
+                texts.Add(((UiButton)ways[i]).text);
+            }
+            Assert.That(names, Is.EqualTo(new[] { "ModeWay_rooms", "ModeWay_local", "ModeWay_training", "ModeWay_help" }));
+            Assert.That(texts, Is.EqualTo(new[] { "CUSTOM ROOM", "PLAY WITHOUT INTERNET", "TRAINING", "HOW TO PLAY" }));
+            var rooms = page.Q<UiPanel>("RoomsOpen");
+            Assert.That(rooms, Is.Not.Null, "set_rooms_count(page, 0): the tag made");
+            Assert.That(UiLayout.IsVisible(rooms), Is.False, "none counted: hidden");
+            LobbyDialogs.SetRoomsCount(page, 120);
+            Assert.That(UiLayout.IsVisible(rooms), Is.True);
+            Assert.That(rooms.Q<Label>("RoomsOpenText").text, Is.EqualTo("99 OPEN"));
+            ((UiButton)cards[0]).EmitPressed();
+            Assert.That(game.Mode, Is.EqualTo("lonewolf"));
+            Assert.That(view.Dialogs.Modal, Is.Null, "the page closes");
+            Assert.That(view.ModeName.text, Is.EqualTo("LONE WOLF"), "the mode card follows");
+            Assert.That(audio.Played, Does.Contain(("ui_click", -4.0)));
+            Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)));
+            Assert.That(files.Exists(GameState.SETTINGS_PATH), Is.True, "kept: the setting mode, saved");
+        }
+
+        [Test]
+        public void TheDuelTickPicksLoneWolfsDuelAndKeepsThePageOpen()
+        {
+            var view = Make();
+            view.Dialogs.SelectMode();
+            Button(view.Dialogs.Modal, "DuelTick").EmitPressed();
+            Assert.That(game.Mode, Is.EqualTo("lonewolf"));
+            Assert.That(game.TeamType(), Is.EqualTo("duel"));
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "the page stays");
+            Assert.That(view.StartReason.text, Is.EqualTo("INVITE A FRIEND TO DUEL"));
+            Button(view.Dialogs.Modal, "DuelTick").EmitPressed();
+            Assert.That(game.TeamType(), Is.EqualTo("solo"));
+        }
+
+        [Test]
+        public void TheModePagesWaysLeadOn()
+        {
+            var view = Make();
+            view.Dialogs.SelectMode();
+            Button(view.Dialogs.Modal, "ModeWay_rooms").EmitPressed();
+            AssertStubPage(view, "CUSTOM ROOM");
+            view.Dialogs.SelectMode();
+            Button(view.Dialogs.Modal, "ModeWay_local").EmitPressed();
+            AssertStubPage(view, "PLAY WITHOUT INTERNET");
+            var got = new List<string>();
+            LobbyHooks.OpenFriends = (lobby, kind) => got.Add(kind);
+            view.Dialogs.SelectMode();
+            Button(view.Dialogs.Modal, "ModeWay_rooms").EmitPressed();
+            Assert.That(got, Is.EqualTo(new[] { "rooms" }));
+            // HOW TO PLAY: the help page; its X and back come back to SELECT MODE
+            view.Dialogs.CloseModal();
+            view.Dialogs.SelectMode();
+            Button(view.Dialogs.Modal, "ModeWay_help").EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("HOW TO PLAY"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("StubNote"), Is.Not.Null, "the help's content is its lane's");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal.Q("ModeCards"), Is.Not.Null, "back on SELECT MODE");
+            // a mode's "?": its help in a popup, back to the page too
+            LobbyHooks.HelpContent = m => new Label("help " + m) { name = "HelpProbe" };
+            Button(view.Dialogs.Modal, "Help_lonewolf").EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF · HOW IT PLAYS"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("HelpProbe").text, Is.EqualTo("help lonewolf"));
+            Button(view.Dialogs.Modal, "Close").EmitPressed();
+            Assert.That(view.Dialogs.Modal.Q("ModeCards"), Is.Not.Null);
+            // TRAINING: the target dummy at once
+            Button(view.Dialogs.Modal, "ModeWay_training").EmitPressed();
+            Assert.That(game.Practice, Is.True);
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(view.Match, Is.Not.Null);
+            Assert.That(view.Match.Q<Label>("MatchBadge").text, Is.EqualTo(" TRAINING "), "the dummy's card");
+        }
+
+        [Test]
+        public void TheTeamBoxPicksTheTypeAndTheBotsLevel()
+        {
+            var view = Make();
+            view.SizeBoxButton.EmitPressed();
+            var box = view.Dialogs.SizeBox;
+            Assert.That(box, Is.Not.Null);
+            Assert.That(view.ModalOpen(), Is.True);
+            Assert.That(box.Q("GroupCodeSwitch"), Is.Null, "TRAINING GROUND: no group rows");
+            var tiles = box.Q("TypeTiles");
+            Assert.That(tiles.childCount, Is.EqualTo(3));
+            Assert.That(new[] { tiles[0].name, tiles[1].name, tiles[2].name }, Is.EqualTo(new[] { "SizeTile_1", "SizeTile_2", "SizeTile_4" }));
+            Assert.That(UiLayout.GetMeta(tiles[0], "on", false), Is.EqualTo(true), "SOLO chosen");
+            Assert.That(box.Q("LevelTiles").childCount, Is.EqualTo(3));
+            Button(box, "SizeTile_2").EmitPressed();
+            Assert.That(game.TeamType(), Is.EqualTo("duo"));
+            Assert.That(view.Dialogs.SizeBox, Is.Not.Null, "it stays open on the new choice");
+            Assert.That(UiLayout.GetMeta(view.Dialogs.SizeBox.Q("SizeTile_2"), "on", false), Is.EqualTo(true));
+            Button(view.Dialogs.SizeBox, "LevelTile_HARD").EmitPressed();
+            Assert.That(GV.Int(game.Settings["difficulty"]), Is.EqualTo(2));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Hard"));
+            view.GoBack();
+            Assert.That(view.Dialogs.SizeBox, Is.Null, "back closes it");
+            // LONE WOLF: its four types and the group's rows
+            game.Mode = "lonewolf";
+            view.RefreshMode();
+            view.SizeBoxButton.EmitPressed();
+            box = view.Dialogs.SizeBox;
+            Assert.That(box.Q("TypeTiles").childCount, Is.EqualTo(4));
+            Assert.That(box.Q("SizeTile_duel"), Is.Not.Null);
+            Assert.That(box.Q("LevelTiles"), Is.Null);
+            Assert.That(box.Q<UiButton>("GroupCodeSwitch").Disabled, Is.True, "JOIN BY CODE: the online lane's");
+            var fill = box.Q<UiButton>("TeamFillTick");
+            Assert.That(UiLayout.GetMeta(fill, "on", false), Is.EqualTo(true), "FILL EMPTY PLACES on by default");
+            fill.EmitPressed();
+            Assert.That(game.Settings["team_fill"], Is.EqualTo(false));
+            view.SizeBoxButton.EmitPressed();
+            Assert.That(view.Dialogs.SizeBox, Is.Null, "the icon again closes it");
+        }
+
+        // ------------------------------------------------------------------ the pages
+
+        [Test]
+        public void TheBarsButtonsOpenTheirPagesOrTheirHooks()
+        {
+            var view = Make();
+            view.SettingsButton.EmitPressed();
+            var sp = view.FindSettings();
+            Assert.That(sp, Is.Not.Null, "SETTINGS over the lobby");
+            view.SettingsButton.EmitPressed();
+            int panels = 0;
+            for (int i = 0; i < view.childCount; i++)
+                if (view[i] is SettingsPanel)
+                    panels++;
+            Assert.That(panels, Is.EqualTo(1), "one at a time");
+            Assert.That(view.ModalOpen(), Is.True);
+            sp.RemoveFromHierarchy();
+            Button(view.WalletBar, "CoinPill").EmitPressed();
+            AssertStubPage(view, "COINS");
+            view.FriendsButton.EmitPressed();
+            AssertStubPage(view, "FRIENDS");
+            Button(view.BottomBar, "BundlesButton").EmitPressed();
+            AssertStubPage(view, "WARDROBE");
+            Button(view.BottomBar, "ProfileButton").EmitPressed();
+            AssertStubPage(view, "PROFILE");
+            view.PlayerCard.EmitPressed();
+            AssertStubPage(view, "PROFILE");
+            var coins = new List<string>();
+            int wardrobe = 0, profile = 0;
+            LobbyHooks.OpenCoins = (lobby, focus) => coins.Add(focus);
+            LobbyHooks.OpenWardrobe = lobby => wardrobe++;
+            LobbyHooks.OpenProfile = lobby => profile++;
+            Button(view.WalletBar, "CoinPill").EmitPressed();
+            Button(view.WalletBar, "GemPill").EmitPressed();
+            Assert.That(coins, Is.EqualTo(new[] { "", "win" }), "the DIAMONDS pill: the page's DIAMONDS side");
+            Button(view.BottomBar, "BundlesButton").EmitPressed();
+            Button(view.BottomBar, "ProfileButton").EmitPressed();
+            Assert.That((wardrobe, profile), Is.EqualTo((1, 1)));
+            Assert.That(view.Dialogs.Modal, Is.Null, "the hooks' own pages");
+        }
+
+        // ------------------------------------------------------------------ the name
+
+        [Test]
+        public void ANewPlayerIsAskedForANameOnce()
+        {
+            game.Profile["name_set"] = false;
+            var view = Make();
+            Assert.That(OpenTitle(view), Is.EqualTo("CHOOSE YOUR NAME"));
+            var m = view.Dialogs.Modal;
+            var edit = m.Q<UiLineEdit>("NameEdit");
+            Assert.That(edit.Text, Is.EqualTo("NEO WOLF 7"));
+            Assert.That(edit.MaxLength, Is.EqualTo(GameState.NAME_MAX));
+            Assert.That(Button(m, "NameCancel").text, Is.EqualTo("KEEP"));
+            Assert.That(m.Q<Label>("NamePreview").text, Is.EqualTo("SHOWN AS:  " + game.CleanName("NEO WOLF 7")));
+            Assert.That(Marks(), Does.Contain("[LoneWolf] name prompt"));
+            // nothing that can be shown: the editor stays and says so
+            edit.Text = "!!!";
+            Button(m, "NameOk").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.SameAs(m));
+            Assert.That(m.Q<Label>("NamePreview").text, Is.EqualTo(LobbyDialogs.NAME_NOTHING));
+            edit.Text = "Grey Fang";
+            Button(m, "NameOk").EmitPressed();
+            string kept = game.CleanName("Grey Fang");
+            Assert.That(kept, Is.Not.Empty);
+            Assert.That(game.Profile["name"], Is.EqualTo(kept));
+            Assert.That(game.Profile["name_set"], Is.EqualTo(true));
+            Assert.That(view.PlayerName.text, Is.EqualTo(kept), "the player card follows");
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(files.Exists(GameState.PROFILE_PATH), Is.True, "saved");
+            // KEEP keeps the name and asks no more
+            game.Profile["name_set"] = false;
+            var again = Make();
+            Button(again.Dialogs.Modal, "NameCancel").EmitPressed();
+            Assert.That(game.Profile["name_set"], Is.EqualTo(true));
+            Assert.That(game.Profile["name"], Is.EqualTo(kept));
+            Assert.That(Make().Dialogs.Modal, Is.Null);
+        }
+
+        [Test]
+        public void ThePencilEditsTheName()
+        {
+            var view = Make();
+            view.EditName.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("PLAYER NAME"));
+            Assert.That(Button(view.Dialogs.Modal, "NameCancel").text, Is.EqualTo("CANCEL"));
+            Button(view.Dialogs.Modal, "NameRandom").EmitPressed();
+            Assert.That(view.Dialogs.Modal.Q<UiLineEdit>("NameEdit").Text, Is.Not.EqualTo("NEO WOLF 7").And.Not.Empty);
+            Button(view.Dialogs.Modal, "NameCancel").EmitPressed();
+            Assert.That(game.Profile["name"], Is.EqualTo("NEO WOLF 7"), "CANCEL keeps it");
+        }
+
+        // ------------------------------------------------------------------ back and quit
+
+        [Test]
+        public void BackAsksBeforeQuittingAndQuitQuits()
+        {
+            var view = Make();
+            int quits = 0;
+            view.QuitGame = () => quits++;
+            view.GoBack();
+            var q = view.Dialogs.Modal;
+            Assert.That(q, Is.Not.Null);
+            Assert.That(q.name, Is.EqualTo("QuitDialog"));
+            Assert.That(q.Q<Label>("Title").text, Is.EqualTo("QUIT THE GAME?"));
+            Button(q, "QuitCancel").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            view.GoBack();
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "back closes the question");
+            Assert.That(quits, Is.EqualTo(0));
+            view.GoBack();
+            Button(view.Dialogs.Modal, "QuitConfirm").EmitPressed();
+            Assert.That(quits, Is.EqualTo(1), "no server, no cloud: QUIT quits at once");
+        }
+    }
+}
