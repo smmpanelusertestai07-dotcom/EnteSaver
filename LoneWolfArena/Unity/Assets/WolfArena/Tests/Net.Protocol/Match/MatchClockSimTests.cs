@@ -6,9 +6,10 @@
 // royale at 10 and 8, a phone that slows in the match or starts slow, a room that stalls under a slow phone are on
 // time with the queue near where the clock steers it; 5 FPS, the limit, comes late, never early. A paused app, a frozen
 // line and a reconnect send no catch-up and are on time again within a second; a reconnect keeps D; the round trip
-// stepping up and down; a room that stalls and skips ticks; a way up that slows down and drains; the phone's clock
-// passing 2^32 ms; the line's jitter, the contract's limit. An honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report
-// quotes them).
+// stepping up and down; a room that stalls and skips ticks; a way up that slows down and drains (and one slow for longer
+// than the line at its best is remembered: one burst early, once); the phone's clock passing 2^32 ms; the line's
+// jitter, the contract's limit. An honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's
+// report quotes them).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -713,6 +714,48 @@ namespace WolfArena.Net.Protocol.Tests.Match
                         Honest(m);
                         if (fps >= 60) Assert.That(after.OnTimeShare, Is.AtLeast(0.999), name + ": on time from 5 s after the line is back");
                         else if (fps >= 30) Assert.That(after.OnTimeShare, Is.AtLeast(0.98), name + ": on time from 5 s after the line is back");
+                    }
+                }
+            }
+        }
+
+        /// The way up slows down for longer than the line at its best is remembered (40 s at 600 or 1000 ms, THE LINE AT
+        /// ITS BEST: 16 round trips, about 30 s) and then drains within 0 or 1 s. By then the slow line is the line's own
+        /// and the clock goes by it, so the ticks on it as it drains come early, once: one early rebase, after which no
+        /// rebase and no tick goes past the room again (before: a burst after every rebase, which went by the slow round
+        /// trip, up to 420 ticks early and KICK IMPOSSIBLE). Far from the kick, and at 60 FPS on time again from 5 s after
+        /// the line is back.
+        [TestCase(60.0)]
+        [TestCase(10.0)]
+        public void AnUplinkSlowLongerThanItsBestIsRememberedDrainsInOneBurst(double fps)
+        {
+            foreach (double upMs in new[] { 600.0, 1000.0 })
+            {
+                foreach (double drainS in new[] { 0.0, 1.0 })
+                {
+                    for (ulong seed = 1; seed <= 3; seed++)
+                    {
+                        var m = new SimMatch(seed, 2, 40, 40, 10);
+                        m.Phone.FrameMs = 1000 / fps;
+                        m.Phone.FrameJitterMs = fps >= 60 ? 2 : 20;
+                        double back = SlowUplink(m, upMs, 3000, 40000, drainS * 1000);
+                        m.RunUntil(back + 15000);
+                        string name = "1v1 at " + F(fps, "0") + " FPS, the way up " + F(upMs, "0") + " ms for 40 s, back within "
+                            + F(drainS, "0") + " s, seed " + S((long)seed);
+                        Window after = Look(m, back + 5000, back + 15000);
+                        Print(name, m, after);
+                        MatchClock c = m.Phone.Clock;
+                        TestContext.WriteLine(name + ": early " + S(m.Room.Early) + ", twice " + S(m.Room.Duplicate) + ", early rebases "
+                            + S(c.EarlyRebases) + ", early bits of the run before " + S(c.EarlyBitsOfTheRunBefore) + ", the line at its best "
+                            + F(c.RttBestMs, "0.0") + " ms");
+                        Assert.That(c.EarlyRebases, Is.AtMost(2), name + ": one burst, one rebase");
+                        Assert.That(m.Room.Early, Is.AtMost(30), name + ": the ticks on the line as it drained");
+                        Assert.That(m.Room.Duplicate, Is.AtMost(2), name);
+                        Assert.That(m.Room.MostBadIn10s, Is.AtMost(40), name + ": far from KICK IMPOSSIBLE");
+                        Assert.That(m.Room.Kicks, Is.EqualTo(0));
+                        Assert.That(c.DMismatches, Is.EqualTo(0));
+                        Assert.That(c.PongsRefused, Is.EqualTo(0));
+                        if (fps >= 60) Assert.That(after.OnTimeShare, Is.AtLeast(0.999), name + ": on time from 5 s after the line is back");
                     }
                 }
             }

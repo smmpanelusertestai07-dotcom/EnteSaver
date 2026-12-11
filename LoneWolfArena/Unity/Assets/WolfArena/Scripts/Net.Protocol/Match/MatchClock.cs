@@ -140,9 +140,19 @@
 // measures about 115), under the 12 the room keeps. Frames held back so count in BestLineHolds. An early rebase goes
 // by that round trip too, from ack_seq. In the simulated room (the way up from 40 ms to 450, 600 or 1000 for 5 or
 // 10 s, back within 0, 1 or 2 s, 3 matches each at 60, 30 and 10 FPS: MatchClockSimTests; to 300 ms and at 8 FPS
-// too) no tick came early and none twice (288 to 365 early before at 60 FPS, and kicks). The price: a way up that stays more than about 100 ms
-// slower than its best sends its ticks late until the 16 round trips are all slow ones (about 30 s), then the band
-// brings the queue back. At 5 FPS a frame's ticks span the room's whole queue, and a few may still come early.
+// too) no tick came early and none twice (288 to 365 early before at 60 FPS, and kicks). The price: a way up that stays
+// more than about 100 ms slower than its best sends its ticks late until the 16 round trips are all slow ones (about
+// 30 s), then the band brings the queue back. At 5 FPS a frame's ticks span the room's whole queue, and a few may still
+// come early.
+// A way up slow for longer than the 16 remember is the line's own by then, and the clock goes by it: when it drains,
+// the ticks on the line then come early, once (no clock can know a queue will drain). The early bit says the line is
+// faster than its round trips of late: the lowest this socket ever measured is its best again (it goes into the 16), so
+// no rebase and no tick after it goes past the room. And an early bit before the room has stepped past the newest tick
+// of the run an early rebase replaced may be that run's ticks, still on the line and dropped as they arrive: it
+// rebases nothing (EarlyBitsOfTheRunBefore), for the new run's ticks went where the line at its best keeps them in
+// time, and going back over them would send them twice. In the simulated room (the way up 300 to 1000 ms for 40 or
+// 60 s, back within 0 or 1 s, at 60, 30 and 10 FPS) one early rebase, 7 to 43 ticks early and up to 6 twice, far from
+// KICK IMPOSSIBLE; before, a rebase after each burst went by the slow round trip again: up to 420 early and the kick.
 //
 // WHAT THE CLOCK DECIDES NOTHING ABOUT. It never says what an input holds or what the room did with it: the room
 // steps and decides everything (the design's WHY AND WHAT). It only paces the phone's sampling.
@@ -280,9 +290,11 @@ namespace WolfArena.Net.Protocol.Match
         readonly double[] bestRtt = new double[BestRing]; // its last round trips (HELLO and WELCOME's, PONGs'), ms
         int bestCount, bestNext;
         double rttBest = double.NaN;                    // the lowest of them (NaN: none yet)
+        double rttLowest = double.NaN;                  // the lowest of all this socket's (NaN: none yet)
         bool roomShown;                                 // a snapshot showed the room's clock ...
         double roomShownSeq;                            // ... the seq it had stepped: the most any showed, run on ...
         double roomShownAt;                             // ... from when it was read (the phone's ms)
+        long replacedNewest = long.MinValue;            // the newest seq of the runs early rebases replaced
 
         // the PINGs
         readonly uint[] pingTime = new uint[PingRing];
@@ -488,6 +500,11 @@ namespace WolfArena.Net.Protocol.Match
         double RoomShown(double nowMs) => roomShownSeq + (nowMs - roomShownAt) * perMs * (1 - ShownSlack);
         /// Early rebases moved on by a later snapshot read in the same frame (THE EARLY REBASE).
         public int RebasesMoved { get; private set; }
+        /// Early bits that rebased nothing: the room had not stepped past the newest tick of the run an early rebase
+        /// replaced, whose ticks may still have been on the line (THE LINE AT ITS BEST).
+        public int EarlyBitsOfTheRunBefore { get; private set; }
+        /// The lowest round trip this socket measured (its HELLO and WELCOME's, its PONGs'), ms; NaN before the first.
+        public double RttLowestMs => rttLowest;
         /// SNAPSHOTs made before the run's first INPUT reached the room: their byte 9 is about the run before.
         public int StaleSnapshots { get; private set; }
         public int Runs { get; private set; }
@@ -528,9 +545,11 @@ namespace WolfArena.Net.Protocol.Match
             rttHello = double.NaN;
             bestCount = bestNext = 0;
             rttBest = double.NaN;
+            rttLowest = double.NaN;
             roomShown = false;
             roomShownSeq = roomShownAt = 0;
-            BestLineHolds = 0;
+            replacedNewest = long.MinValue;
+            BestLineHolds = EarlyBitsOfTheRunBefore = 0;
             pongHere = false;
             pongAt = pongPingAt = 0;
             heldRtt = double.NaN;
@@ -615,9 +634,10 @@ namespace WolfArena.Net.Protocol.Match
             rttHello = hello >= 0 && hello <= MaxRttMs ? hello : double.NaN;
             // The line at its best is this socket's (a reconnect may come over another network).
             bestCount = bestNext = 0;
-            rttBest = double.NaN;
+            rttBest = rttLowest = double.NaN;
             if (!double.IsNaN(rttHello)) TakeBest(rttHello);
             roomShown = false;
+            replacedNewest = long.MinValue;
             pongHere = false;
             heldRtt = double.NaN;
             holding = false;
@@ -744,9 +764,11 @@ namespace WolfArena.Net.Protocol.Match
             return true;
         }
 
-        // One round trip of the line, for the line at its best: the lowest of the last 16 (THE LINE AT ITS BEST).
+        // One round trip of the line, for the line at its best: the lowest of the last 16, and of all (THE LINE AT ITS
+        // BEST).
         void TakeBest(double rtt)
         {
+            if (double.IsNaN(rttLowest) || rtt < rttLowest) rttLowest = rtt;
             bestRtt[bestNext] = rtt;
             bestNext = (bestNext + 1) % BestRing;
             if (bestCount < BestRing) bestCount++;
@@ -923,10 +945,22 @@ namespace WolfArena.Net.Protocol.Match
                 // and an INPUT sent then reaches the room as the queue it holds runs down to what the lead keeps. A
                 // later snapshot read in the same frame moves it on (rebaseAt). The room's clock is no further on than
                 // this snapshot shows it (THE LINE AT ITS BEST: a room that stood still).
-                EarlyRebases++;
                 roomShownSeq = ack;
                 roomShownAt = nowMs;
                 roomShown = true;
+                if (ack < replacedNewest)
+                {
+                    // The room has not stepped past the newest tick of the run an early rebase replaced: its ticks may
+                    // still be on the line, dropped as they arrive. This run's went where the line at its best keeps
+                    // them in time, and going back over them would send them twice (THE LINE AT ITS BEST).
+                    EarlyBitsOfTheRunBefore++;
+                    return;
+                }
+                EarlyRebases++;
+                if (newestSent > replacedNewest) replacedNewest = newestSent;
+                // The line is faster than its round trips of late say (a way up slow for longer than the 16 remember,
+                // drained): its best is the lowest this socket measured again (THE LINE AT ITS BEST).
+                if (!double.IsNaN(rttLowest)) TakeBest(rttLowest);
                 Run(nowMs, RebaseTarget(ack), true, ack + q + 1);
                 rebaseAt = nowMs;
                 return;
