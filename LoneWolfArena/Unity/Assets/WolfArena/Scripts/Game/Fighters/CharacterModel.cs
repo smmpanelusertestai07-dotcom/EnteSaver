@@ -1,0 +1,615 @@
+// Chars lane STEP 1: scripts/character_model.gd's character, as far as the locomotion goes: the hero of
+// Art/character/character.glb (glTFast's import, its clips Mecanim clips) with the outfit of a bundle (manifest.json:
+// the bundle's meshes on, the body parts it encloses off), its materials made as _fix_materials makes Godot's (the map's
+// shader, MapMaterials.Standard), and the AnimationTree of _build_tree evaluated as Godot does (CharacterAnimTree,
+// engine-free) and played through a Playables graph on the GLB's Animator: one AnimationClipPlayable per clip of the
+// tree, held at the tree's time (speed 0), mixed with the tree's weights, the base and the filtered layers (carry, fists,
+// heal, the upper-body one-shots) an AnimationLayerMixerPlayable whose layers are masked to their filters' bones. The
+// physics tick drives it as fighter.gd drives the model (Tick: update_locomotion), the frame advances the tree
+// (Update: the AnimationTree's idle process), and after the Animator has posed the bones LateUpdate fixes the base
+// clips' toes (_fix_base_toes) and leans the body into turns (_update_lean). Per frame nothing is allocated.
+// Not yet (STEP 2): the aim and look modifiers, the gun hold IK, weapons and the holster, the medkit, death, victory and
+// the lobby, outlines, glow and skins, the bundle bodies, the rim light and the tee's grow.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using UnityEngine.Rendering;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Game.World;
+using MotionStance = WolfArena.Core.Rules.Motion.Stance;
+
+namespace WolfArena.Game
+{
+    /// <summary>
+    /// scripts/character_model.gd: a fighter's drawn body. Create() puts one under a fighter (named "Model", on the
+    /// Actors layer, as Godot's LAYER_ACTORS), wearing a bundle; null when the character's GLB is missing (the fighter
+    /// keeps its capsule then).
+    /// </summary>
+    public sealed class CharacterModel : MonoBehaviour
+    {
+        public const string GlbPath = "Art/character/character";
+        public const string ManifestPath = "Art/character/manifest";
+        static readonly string[] ExtraGlbPaths = { "Art/character/anims_extra", "Art/character/anims_extra2" };
+
+        /// <summary>BUNDLE_INFO's ids, in its order (an unknown id wears the first: ROOKIE).</summary>
+        public static readonly string[] BundleIds = { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" };
+
+        public const float HAIR_SPECULAR = 0.2f;    // the sculpted hair's own little sheen
+
+        // _fix_base_toes: the base clips (character.glb) and anims_extra's runx_* bend the toes the wrong way; the tree's
+        // clips among them
+        static readonly int[] FlippedToes =
+        {
+            CharacterAnimTree.Idle, CharacterAnimTree.RunFwd, CharacterAnimTree.RunBack, CharacterAnimTree.RunLeft,
+            CharacterAnimTree.RunRight, CharacterAnimTree.CrouchIdle, CharacterAnimTree.CrouchMove,
+        };
+
+        // A clip that plays once holds its last frame: Mecanim's clips loop (glTFast imports them with loop time), so the
+        // time stops this short of the end.
+        const double EndGap = 1e-4;
+
+        // ------------------------------------------------------------------ shared by every model
+
+        static GameObject glb;
+        static bool glbLoaded;
+        static Dictionary<string, AnimationClip> clips;
+        static Dictionary<string, BundleDef> bundleDefs;
+        static AvatarMask[] masks;
+
+        sealed class BundleDef
+        {
+            public readonly List<string> Meshes = new List<string>();
+            public readonly List<string> Hide = new List<string>();
+        }
+
+        // ------------------------------------------------------------------ this model
+
+        /// <summary>The locomotion's state and the tree (character_model.gd's per-tick part, engine-free).</summary>
+        public readonly CharacterLocomotion Locomotion = new CharacterLocomotion();
+
+        /// <summary>The bundle worn (bundle_info(id).id).</summary>
+        public string Bundle { get; private set; } = "default";
+
+        /// <summary>visible: false hides every mesh (the own model in the scope or with the camera at the head).</summary>
+        public bool Visible { get; private set; } = true;
+
+        /// <summary>root_scene: the GLB's instance (its Animator, under this transform without a turn of its own).</summary>
+        public Transform RootScene => rootScene;
+
+        public Animator Animator => animator;
+
+        /// <summary>Whether the Playables graph runs (it is made on the first frame the model animates).</summary>
+        public bool Animating => graph.IsValid();
+
+        Transform rootScene;
+        Animator animator;
+        readonly List<Renderer> renderers = new List<Renderer>();
+        readonly List<string> rendererMesh = new List<string>();
+        readonly List<bool> rendererShown = new List<bool>();
+        readonly List<Material> madeMaterials = new List<Material>();
+        readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>(StringComparer.Ordinal);
+        Transform footL, footR, ballL, ballR;
+        Quaternion ballLRest, ballRRest;
+
+        PlayableGraph graph;
+        AnimationLayerMixerPlayable layerMixer;
+        AnimationMixerPlayable[] mixers;
+        AnimationClipPlayable[] clipPlayables;
+        readonly int[] clipInput = new int[CharacterAnimTree.ClipCount];
+
+        /// <summary>
+        /// A model under `parent` wearing `bundleId` (fighter.gd setup_fighter: CharacterModel.new() named "Model",
+        /// setup(bundle)); null without the character's GLB.
+        /// </summary>
+        public static CharacterModel Create(Transform parent, string bundleId)
+        {
+            GameObject src = Glb();
+            if (src == null)
+                return null;
+            var go = new GameObject("Model") { layer = Layers.Actors };
+            go.transform.SetParent(parent, false);
+            var model = go.AddComponent<CharacterModel>();
+            model.Setup(src, bundleId);
+            return model;
+        }
+
+        static GameObject Glb()
+        {
+            if (!glbLoaded)
+            {
+                glbLoaded = true;
+                glb = Resources.Load<GameObject>(GlbPath);
+            }
+            return glb;
+        }
+
+        // setup() and _load_glb(): the instance, its layers, meshes, materials and bones; the outfit
+        void Setup(GameObject src, string bundleId)
+        {
+            GameObject inst = Instantiate(src, transform, false);
+            inst.name = "Character";
+            rootScene = inst.transform;
+            rootScene.localPosition = Vector3.zero;
+            rootScene.localRotation = Quaternion.identity;      // (root_scene.rotation.y = PI: glTFast's import faces +Z already)
+            rootScene.localScale = Vector3.one;
+            foreach (Transform t in rootScene.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = Layers.Actors;              // _set_layers: LAYER_ACTORS
+                if (!bones.ContainsKey(t.name))
+                    bones.Add(t.name, t);
+            }
+            animator = inst.GetComponent<Animator>();
+            if (animator == null)
+                animator = inst.AddComponent<Animator>();
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;     // (the bones place the hit zones and the gun)
+            footL = Bone("foot_l");
+            footR = Bone("foot_r");
+            ballL = Bone("ball_l");
+            ballR = Bone("ball_r");
+            if (ballL != null)
+                ballLRest = ballL.localRotation;
+            if (ballR != null)
+                ballRRest = ballR.localRotation;
+            foreach (Renderer r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                string mesh = MeshName(r.transform);
+                renderers.Add(r);
+                rendererMesh.Add(mesh);
+                rendererShown.Add(true);
+                FixMaterials(r, mesh);
+                r.shadowCastingMode = ShadowCastingMode.On;
+                if (r is SkinnedMeshRenderer smr)
+                {
+                    // a box round every pose (prone, a jump's tuck) instead of per-frame bounds from the bones: a cheap
+                    // cull (the renderer's bounds are in its root bone's space, or its own without one)
+                    smr.updateWhenOffscreen = false;
+                    smr.skinnedMotionVectors = false;
+                    smr.localBounds = PoseBox(smr.rootBone != null ? smr.rootBone : smr.transform);
+                }
+            }
+            Locomotion.Setup(Now());
+            ApplyBundle(bundleId);
+        }
+
+        // Every pose of the model in its own space: 3.2 m wide and deep, from 0.7 m under its feet to 2.5 m over them.
+        static readonly Bounds ModelBox = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(3.2f, 3.2f, 3.2f));
+
+        // ModelBox in `space` (a bone, at the bind pose: the root bone never moves; character.glb's is turned a
+        // quarter about X, Blender's bones' Z up)
+        Bounds PoseBox(Transform space)
+        {
+            Vector3 c = ModelBox.center, e = ModelBox.extents;
+            var box = new Bounds(space.InverseTransformPoint(transform.TransformPoint(c)), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3((i & 1) != 0 ? e.x : -e.x, (i & 2) != 0 ? e.y : -e.y, (i & 4) != 0 ? e.z : -e.z);
+                box.Encapsulate(space.InverseTransformPoint(transform.TransformPoint(c + corner)));
+            }
+            return box;
+        }
+
+        /// <summary>A bone of the rig by its name (character_model.gd's skeleton.find_bone), or null.</summary>
+        public Transform Bone(string boneName) => bones.TryGetValue(boneName, out Transform t) ? t : null;
+
+        // The glTF mesh node a renderer draws (a child of the Armature): the name Godot's meshes{} and the manifest use.
+        string MeshName(Transform t)
+        {
+            while (t.parent != null && t.parent != rootScene && t.parent.name != "Armature")
+                t = t.parent;
+            return t.name;
+        }
+
+        // ------------------------------------------------------------------ materials (_fix_materials)
+
+        // Each surface its own material (Godot duplicates each per mesh instance): the map's shader with the GLB material's
+        // values as Godot imports them (albedo colour sRGB, its texture, roughness, metallic; MASK and BLEND become alpha
+        // scissor 0.45 and double-sided), a roughness under 0.35 made 0.55, the hair HAIR_SPECULAR and at least 0.75 rough.
+        void FixMaterials(Renderer r, string mesh)
+        {
+            Material[] own = r.sharedMaterials;
+            var made = new Material[own.Length];
+            for (int i = 0; i < own.Length; i++)
+            {
+                made[i] = CharacterMaterial(own[i], mesh);
+                madeMaterials.Add(made[i]);
+            }
+            r.sharedMaterials = made;
+        }
+
+        static Material CharacterMaterial(Material src, string mesh)
+        {
+            var d = new MapMaterialDef { Key = src != null ? src.name : mesh };
+            Texture2D albedo = null, normal = null;
+            float roughness = 1f;
+            if (src != null)
+            {
+                if (src.HasProperty("baseColorFactor"))
+                {
+                    // glTFast stores the glTF factor's sRGB (baseColorLinear.gamma): Godot's albedo_color (linear_to_srgb)
+                    Vector4 c = src.GetVector("baseColorFactor");
+                    d.Albedo = new Color(c.x, c.y, c.z, c.w);
+                }
+                if (src.HasProperty("baseColorTexture"))
+                    albedo = src.GetTexture("baseColorTexture") as Texture2D;
+                if (src.HasProperty("normalTexture"))
+                    normal = src.GetTexture("normalTexture") as Texture2D;
+                if (normal != null && src.HasProperty("normalTexture_scale"))
+                    d.NormalScale = src.GetFloat("normalTexture_scale");
+                if (src.HasProperty("metallicFactor"))
+                    d.Metallic = src.GetFloat("metallicFactor");
+                if (src.HasProperty("roughnessFactor"))
+                    roughness = src.GetFloat("roughnessFactor");
+                bool cut = src.IsKeywordEnabled("_ALPHATEST_ON") || src.renderQueue == (int)RenderQueue.AlphaTest;
+                bool blend = src.renderQueue >= (int)RenderQueue.Transparent;
+                d.CullMode = src.doubleSidedGI ? 2 : 0;      // doubleSided: cull_mode disabled
+                if (cut || blend)
+                {
+                    d.Transparency = 2;
+                    d.AlphaScissor = 0.45f;
+                    d.CullMode = 2;
+                }
+            }
+            // (GDScript compares the float roughness as a double: 0.35 stored as a float is below 0.35)
+            if ((double)roughness < 0.35)
+                roughness = 0.55f;
+            if (mesh.StartsWith("Hair", StringComparison.Ordinal))
+            {
+                d.Specular = HAIR_SPECULAR;
+                roughness = Math.Max(roughness, 0.75f);
+            }
+            d.Roughness = roughness;
+            return MapMaterials.Standard(d, albedo, normal, true);
+        }
+
+        // ------------------------------------------------------------------ bundles
+
+        /// <summary>bundle_info(id).id: a known bundle's id, else ROOKIE's ("default").</summary>
+        public static string BundleId(string id) => Array.IndexOf(BundleIds, id) >= 0 ? id : BundleIds[0];
+
+        /// <summary>
+        /// apply_bundle(): wears an outfit: every body mesh on and every outfit mesh off, then the bundle's meshes on and
+        /// the body parts it encloses off. (A bundle with a body of its own, or skins, wears them from STEP 2: until then
+        /// the outfits without an entry in the manifest wear ROOKIE's.)
+        /// </summary>
+        public void ApplyBundle(string bundleId)
+        {
+            bundleId = BundleId(bundleId);
+            Bundle = bundleId;
+            BundleDef def = Def(bundleId) ?? Def(BundleIds[0]);
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                string mesh = rendererMesh[i];
+                bool on = !mesh.StartsWith("Outfit_", StringComparison.Ordinal);
+                if (def != null)
+                {
+                    if (def.Meshes.Contains(mesh))
+                        on = true;
+                    if (def.Hide.Contains(mesh))
+                        on = false;
+                }
+                rendererShown[i] = on;
+            }
+            ShowRenderers();
+        }
+
+        /// <summary>Whether the bundle worn shows a mesh (by its glTF node name).</summary>
+        public bool Shows(string mesh)
+        {
+            for (int i = 0; i < renderers.Count; i++)
+                if (rendererMesh[i] == mesh)
+                    return rendererShown[i];
+            return false;
+        }
+
+        /// <summary>The model's renderers (one per glTF mesh node).</summary>
+        public IReadOnlyList<Renderer> Renderers => renderers;
+
+        /// <summary>visible = on (player.gd _update_fade: hidden in the scope and with the camera at the head).</summary>
+        public void SetVisible(bool on)
+        {
+            if (Visible == on)
+                return;
+            Visible = on;
+            ShowRenderers();
+        }
+
+        void ShowRenderers()
+        {
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                bool on = Visible && rendererShown[i];
+                if (renderers[i].enabled != on)
+                    renderers[i].enabled = on;
+            }
+        }
+
+        // the manifest's entry of a bundle (bundle_def), null when it has none
+        static BundleDef Def(string bundleId)
+        {
+            if (bundleDefs == null)
+                bundleDefs = LoadManifest();
+            return bundleDefs.TryGetValue(bundleId, out BundleDef d) ? d : null;
+        }
+
+        static Dictionary<string, BundleDef> LoadManifest()
+        {
+            var defs = new Dictionary<string, BundleDef>(StringComparer.Ordinal);
+            var text = Resources.Load<TextAsset>(ManifestPath);
+            if (text == null)
+                return defs;
+            if (!(GodotJson.ParseString(text.text) is GDict man) || !(man.Get("bundles") is List<object> list))
+                return defs;
+            foreach (object o in list)
+            {
+                if (!(o is GDict b))
+                    continue;
+                var d = new BundleDef();
+                if (b.Get("meshes") is List<object> meshes)
+                    foreach (object m in meshes)
+                        d.Meshes.Add(GV.Str(m));
+                if (b.Get("hide") is List<object> hide)
+                    foreach (object m in hide)
+                        d.Hide.Add(GV.Str(m));
+                defs[GV.Str(b.Get("id", ""))] = d;
+            }
+            return defs;
+        }
+
+        // ------------------------------------------------------------------ the per-tick API (fighter.gd's calls)
+
+        /// <summary>
+        /// fighter.gd at the end of _physics_process: model.sprint, model.aiming, then update_locomotion(v, stance,
+        /// on_floor, delta) with v the local velocity (m/s, x right, y forward: CharacterGait.LocalVelocity).
+        /// </summary>
+        public void Tick(GVec2 v, MotionStance stance, bool onFloor, bool sprint, bool aiming, double delta)
+        {
+            Locomotion.Sprint = sprint;
+            Locomotion.Aiming = aiming;
+            Locomotion.StridePhase = StridePhase();
+            Locomotion.UpdateLocomotion(v, stance, onFloor, delta, Now(), GodotYaw());
+        }
+
+        /// <summary>update_locomotion() (ICharacterModel's form).</summary>
+        public void UpdateLocomotion(Vector2 v, int stance, bool onFloor, float delta) =>
+            Tick(new GVec2(v.x, v.y), (MotionStance)stance, onFloor, Locomotion.Sprint, Locomotion.Aiming, delta);
+
+        /// <summary>on_jump(): the take-off.</summary>
+        public void OnJump() => Locomotion.OnJump();
+
+        /// <summary>on_fire(): the gun up along the aim and a kick.</summary>
+        public void OnFire() => Locomotion.OnFire(Now());
+
+        /// <summary>raise_gun().</summary>
+        public void RaiseGun() => Locomotion.RaiseGun(Now());
+
+        /// <summary>gun_up().</summary>
+        public bool GunUp() => Locomotion.GunUp(Now());
+
+        /// <summary>standing_up(): prone_up playing.</summary>
+        public bool StandingUp() => Locomotion.StandingUp(Now());
+
+        /// <summary>land_dip().</summary>
+        public float LandDip() => (float)Locomotion.LandDip();
+
+        /// <summary>bone_position(role): where a bone of the rig is (world); the model's own place without it.</summary>
+        public Vector3 BonePosition(string role)
+        {
+            Transform t = Bone(role);
+            return t != null ? t.position : transform.position;
+        }
+
+        // _stride_phase(): 0..1, which fist leads (0 = the left one), read from the feet along the model's forward
+        double StridePhase()
+        {
+            if (footL == null || footR == null)
+                return 0.5;
+            float d = Vector3.Dot(footL.position - footR.position, transform.forward);
+            return Math.Min(Math.Max(0.5 + d / 1.1, 0.0), 1.0);     // the long run stride spreads the feet up to ~0.55 m
+        }
+
+        // global_rotation.y (Godot radians) of the model
+        double GodotYaw() => -transform.eulerAngles.y * Mathf.Deg2Rad;
+
+        // Time.get_ticks_msec() / 1000.0
+        static double Now() => Time.realtimeSinceStartupAsDouble;
+
+        // ------------------------------------------------------------------ the frame
+
+        // The AnimationTree's process (idle, each frame, after the frame's physics ticks).
+        void Update()
+        {
+            Animate(Time.deltaTime);
+        }
+
+        /// <summary>One frame of the tree (`delta` s), its times and weights handed to the graph.</summary>
+        public void Animate(float delta)
+        {
+            if (Locomotion.Dead || animator == null)
+                return;
+            if (!graph.IsValid())
+                BuildGraph();
+            CharacterAnimTree tree = Locomotion.Tree;
+            tree.Process(delta);
+            for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
+            {
+                int layer = CharacterAnimTree.ClipLayer[c];
+                mixers[layer].SetInputWeight(clipInput[c], tree.ClipWeight(c));
+                double t = tree.ClipTime(c);
+                if (!tree.Loops(c))
+                    t = Math.Min(t, Math.Max(0.0, tree.ClipLength(c) - EndGap));
+                clipPlayables[c].SetTime(t);
+            }
+            for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
+                layerMixer.SetInputWeight(l, tree.LayerWeight(l));
+        }
+
+        // After the Animator posed the bones: the toes of the base clips, the lean.
+        void LateUpdate()
+        {
+            if (!graph.IsValid())
+                return;
+            FixToes();
+            rootScene.localRotation = Quaternion.Euler(0f, 0f, (float)(-Locomotion.Lean * Mathf.Rad2Deg));
+        }
+
+        /// <summary>
+        /// _fix_base_toes, on the pose: the base clips bend the toes the wrong way (each ball bone's rotation off its rest
+        /// about the bone's own X, mirrored). Godot flips those clips' keys once; here the posed ball bones are flipped by
+        /// the share those clips have in the base (all of it in the stand's and the crouch's spaces).
+        /// </summary>
+        public void FixToes()
+        {
+            CharacterAnimTree tree = Locomotion.Tree;
+            float share = 0f;
+            foreach (int c in FlippedToes)
+                share += tree.ClipWeight(c);
+            if (share <= 0f)
+                return;
+            share = Math.Min(share, 1f);
+            FlipToe(ballL, ballLRest, share);
+            FlipToe(ballR, ballRRest, share);
+        }
+
+        static void FlipToe(Transform ball, Quaternion rest, float share)
+        {
+            if (ball == null)
+                return;
+            Quaternion q = ball.localRotation;
+            Quaternion d = Quaternion.Inverse(rest) * q;
+            Quaternion flipped = rest * new Quaternion(-d.x, d.y, d.z, d.w);
+            ball.localRotation = share >= 1f ? flipped : Quaternion.Slerp(q, flipped, share);
+        }
+
+        // ------------------------------------------------------------------ the graph
+
+        void BuildGraph()
+        {
+            Dictionary<string, AnimationClip> all = Clips();
+            AvatarMask[] layerMasks = Masks(rootScene);
+            CharacterAnimTree tree = Locomotion.Tree;
+            graph = PlayableGraph.Create("CharacterModel");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+            var output = AnimationPlayableOutput.Create(graph, "Character", animator);
+            layerMixer = AnimationLayerMixerPlayable.Create(graph, CharacterAnimTree.LayerCount);
+            output.SetSourcePlayable(layerMixer);
+            mixers = new AnimationMixerPlayable[CharacterAnimTree.LayerCount];
+            var inputs = new int[CharacterAnimTree.LayerCount];
+            for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
+                inputs[CharacterAnimTree.ClipLayer[c]]++;
+            for (int l = 0; l < CharacterAnimTree.LayerCount; l++)
+            {
+                mixers[l] = AnimationMixerPlayable.Create(graph, inputs[l]);
+                graph.Connect(mixers[l], 0, layerMixer, l);
+                layerMixer.SetInputWeight(l, l == CharacterAnimTree.LayerBase ? 1f : 0f);
+                if (l != CharacterAnimTree.LayerBase)
+                    layerMixer.SetLayerMaskFromAvatarMask((uint)l, layerMasks[l]);
+                inputs[l] = 0;
+            }
+            clipPlayables = new AnimationClipPlayable[CharacterAnimTree.ClipCount];
+            all.TryGetValue("idle", out AnimationClip idle);
+            for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
+            {
+                // _anim_node: a clip the GLBs lack plays the idle
+                if (!all.TryGetValue(CharacterAnimTree.ClipNames[c], out AnimationClip clip))
+                    clip = idle;
+                AnimationClipPlayable p = AnimationClipPlayable.Create(graph, clip);
+                p.SetApplyFootIK(false);
+                p.SetApplyPlayableIK(false);
+                p.SetSpeed(0.0);
+                int layer = CharacterAnimTree.ClipLayer[c];
+                clipInput[c] = inputs[layer]++;
+                graph.Connect(p, 0, mixers[layer], clipInput[c]);
+                clipPlayables[c] = p;
+                if (clip != null)
+                    tree.SetClipLength(c, clip.length);
+            }
+            graph.Play();
+        }
+
+        void OnDestroy()
+        {
+            if (graph.IsValid())
+                graph.Destroy();
+            foreach (Material m in madeMaterials)
+            {
+                if (m == null)
+                    continue;
+                if (Application.isPlaying)
+                    Destroy(m);
+                else
+                    DestroyImmediate(m);
+            }
+            madeMaterials.Clear();
+        }
+
+        /// <summary>Stops the graph (a test in the editor, where OnDestroy does not run).</summary>
+        public void ReleaseGraph()
+        {
+            if (graph.IsValid())
+                graph.Destroy();
+        }
+
+        // Every clip of the character's GLBs by name; the extra GLBs add the names character.glb lacks
+        // (_merge_extra_animations).
+        static Dictionary<string, AnimationClip> Clips()
+        {
+            if (clips != null)
+                return clips;
+            clips = new Dictionary<string, AnimationClip>(StringComparer.Ordinal);
+            Add(GlbPath);
+            foreach (string path in ExtraGlbPaths)
+                Add(path);
+            return clips;
+
+            static void Add(string path)
+            {
+                foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(path))
+                    if (clip != null && !clips.ContainsKey(clip.name))
+                        clips.Add(clip.name, clip);
+            }
+        }
+
+        /// <summary>The clip of the character's GLBs with this name, or null.</summary>
+        public static AnimationClip Clip(string clipName) => Clips().TryGetValue(clipName, out AnimationClip c) ? c : null;
+
+        // Each layer's mask: every transform under the Animator listed, the filter's bones (CharacterAnimTree.LayerBones)
+        // active, the rest not (the same rig for every model: made once).
+        static AvatarMask[] Masks(Transform root)
+        {
+            if (masks != null)
+                return masks;
+            var paths = new List<string>();
+            var names = new List<string>();
+            Collect(root, "");
+            masks = new AvatarMask[CharacterAnimTree.LayerCount];
+            for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
+            {
+                var on = new HashSet<string>(CharacterAnimTree.LayerBones(l), StringComparer.Ordinal);
+                var m = new AvatarMask { name = "CharacterLayer" + l.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+                m.transformCount = paths.Count;
+                for (int i = 0; i < paths.Count; i++)
+                {
+                    m.SetTransformPath(i, paths[i]);
+                    m.SetTransformActive(i, on.Contains(names[i]));
+                }
+                masks[l] = m;
+            }
+            return masks;
+
+            void Collect(Transform t, string path)
+            {
+                paths.Add(path);
+                names.Add(t.name);
+                for (int i = 0; i < t.childCount; i++)
+                {
+                    Transform c = t.GetChild(i);
+                    Collect(c, path.Length == 0 ? c.name : path + "/" + c.name);
+                }
+            }
+        }
+    }
+}

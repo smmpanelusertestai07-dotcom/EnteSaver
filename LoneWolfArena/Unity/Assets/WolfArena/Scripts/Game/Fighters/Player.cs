@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Save;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
@@ -88,7 +89,8 @@ namespace WolfArena.Game
         double bodyTurn;               // fighter.gd body_turn: the drawn body's yaw off the aim (radians)
         double turnAim = double.PositiveInfinity;      // _turn_aim: aim_yaw when body_turn was last updated
         double sinceAim = 99.0;        // _since_aim: s since the body last had to face the crosshair (facing_mode)
-        MeshRenderer bodyRenderer;
+        MeshRenderer bodyRenderer;     // the capsule's, without the character model
+        CharacterModel model;          // model (character_model.gd): the drawn body (chars lane STEP 1)
         MotionStance shownStance = (MotionStance)(-1);
 
         Action<IFighterView, float, bool, Vector3, bool> hitLanded;
@@ -116,11 +118,17 @@ namespace WolfArena.Game
         /// <summary>The camera rig (player.gd's rig, spring arm and camera).</summary>
         public PlayerCamera Rig { get; private set; }
 
-        /// <summary>The drawn body (the capsule of the stance).</summary>
+        /// <summary>
+        /// The drawn body: the character model (fighter.gd's model, "Model": its origin at the drawn feet, turned by
+        /// body_turn), or without the character's GLB the capsule of the stance (its centre half the height up).
+        /// </summary>
         public Transform Body { get; private set; }
 
+        /// <summary>The character model (character_model.gd), or null when the capsule stands in for it.</summary>
+        public CharacterModel Model => model;
+
         /// <summary>Whether the own model shows (model.visible: hidden in the scope and with the camera at the head).</summary>
-        public bool ModelVisible => bodyRenderer.enabled;
+        public bool ModelVisible => model != null ? model.Visible : bodyRenderer.enabled;
 
         /// <summary>The boxes the body moves through.</summary>
         public MotionWorld World => world;
@@ -149,8 +157,17 @@ namespace WolfArena.Game
             var player = go.AddComponent<Player>();
             player.world = world;
             player.motion = FighterMotion.Spawn(GodotSpace.ToGodot(go.transform.localPosition), 0.0, world);
-            player.Body = FighterCapsule.Add(go.transform, "Greybox player", BodyColor);
-            player.bodyRenderer = player.Body.GetComponent<MeshRenderer>();
+            // setup_fighter(String(Game.profile.bundle), ...): the model wearing the profile's outfit
+            player.model = CharacterModel.Create(go.transform, ProfileBundle());
+            if (player.model != null)
+            {
+                player.Body = player.model.transform;
+            }
+            else
+            {
+                player.Body = FighterCapsule.Add(go.transform, "Greybox player", BodyColor);
+                player.bodyRenderer = player.Body.GetComponent<MeshRenderer>();
+            }
             player.Rig = new PlayerCamera(camera);
             player.ShowStance();
             return player;
@@ -207,12 +224,23 @@ namespace WolfArena.Game
         public void Tick()
         {
             tickFrom = transform.localPosition;
+            // the take-off (fighter.gd: a jump from the floor standing calls model.on_jump())
+            bool takeOff = motion.WantJump && motion.OnFloor && !motion.Healing && !motion.Knocked
+                && motion.Stance == MotionStance.Stand;
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             tickTo = transform.localPosition;
             ticked = true;
             if (motion.Alive)
                 TurnToAim();
+            if (model != null)
+            {
+                if (takeOff)
+                    model.OnJump();
+                // the end of _physics_process: local_v = Basis(UP, drawn_yaw()).inverse() * velocity
+                GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, DrawnYaw());
+                model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
+            }
         }
 
         // After the frame's ticks and Updates, as Godot's _process comes after its input events and its physics tick.
@@ -246,13 +274,16 @@ namespace WolfArena.Game
                 EaseFreeLook(delta);
             ShowStance();
             Vector3 drawn = DrawnPosition(fraction);
-            Body.position = drawn + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
+            // model.position: at the drawn feet (the capsule: its centre half the stance's height up)
+            Body.position = model != null ? drawn : drawn + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x, AimPitch + free.y, motion.Stance == MotionStance.Prone,
                 motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone (fighter.gd, with the fighter's hit zones: STEP 2c);
             // until then the rig's origin (the eyes + 0.02) stands in for it.
             bool gone = Rig.UpdateFade(Rig.RigPosition, motion.Alive);
-            if (bodyRenderer.enabled == gone)
+            if (model != null)
+                model.SetVisible(!gone);
+            else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
         }
 
@@ -403,16 +434,24 @@ namespace WolfArena.Game
             }
         }
 
-        // set_stance's capsule (FighterCapsule); Draw puts its centre at half the height above the drawn feet.
+        // set_stance's capsule (FighterCapsule); Draw puts its centre at half the height above the drawn feet. (The
+        // character model shows the stance by its animation.)
         void ShowStance()
         {
-            if (shownStance == motion.Stance)
+            if (model != null || shownStance == motion.Stance)
                 return;
             shownStance = motion.Stance;
             FighterCapsule.Shape(Body, shownStance);
         }
 
         // ------------------------------------------------------------------ the look (player.gd)
+
+        /// <summary>
+        /// String(Game.profile.bundle): the outfit the profile wears, from the data lane's GameState once AppRoot registers
+        /// it (Services); a new install's ("default") until then.
+        /// </summary>
+        public static string ProfileBundle() =>
+            Services.TryGet<GameState>(out var game) ? GV.Str(game.Profile.Get("bundle", "default")) : "default";
 
         /// <summary>
         /// game.gd's setting `key` as a number: from the data lane's GameState once AppRoot registers it (Services), until
