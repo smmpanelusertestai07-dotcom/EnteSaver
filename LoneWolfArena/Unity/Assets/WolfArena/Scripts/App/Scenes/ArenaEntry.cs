@@ -3,6 +3,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.World;
+using WolfArena.UI;
 
 namespace WolfArena.App
 {
@@ -37,6 +38,9 @@ namespace WolfArena.App
         /// <summary>The player's controls while there is no HUD (null when the HUD binds them).</summary>
         public TempTouchDriver Driver { get; private set; }
 
+        /// <summary>The screens over the match: the pause menu and the results (arena.gd's pause_layer).</summary>
+        public MatchScreens Screens { get; private set; }
+
         // In Start, not Awake: SceneEntry adds this component in its own Awake, when the scene's camera may not be
         // enabled yet (Camera.main would miss it); Start still runs before the scene's first frame is drawn.
         void Start()
@@ -48,10 +52,18 @@ namespace WolfArena.App
             camera.clearFlags = CameraClearFlags.Skybox;
             Hud = NewHud?.Invoke(transform);
             Arena = Arena.Create(transform, new MapBuilder(), camera, Hud);
+            Screens = new MatchScreens(this);
+            Arena.Screens = Screens;
             if (Hud == null)
                 Driver = TempTouchDriver.Attach(gameObject, Arena.Player);
             Debug.Log("WolfArena: TRAINING GROUND on " + Arena.Map.MapName + " against the target dummy, the player at spawn A, "
                 + (Hud == null ? "the temporary touch driver on" : "the HUD bound"));
+        }
+
+        // The pause menu's timers run on unscaled time: the match stands still while it is open.
+        void Update()
+        {
+            Screens?.Process(Time.unscaledDeltaTime);
         }
     }
 }
