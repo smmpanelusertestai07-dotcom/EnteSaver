@@ -10,6 +10,9 @@ signal hit_landed(target: Fighter, amount: float, headshot: bool, pos: Vector3, 
 signal fired(w: WeaponState)
 signal weapon_switched
 signal stance_changed(stance: int)
+## A jump from a crouch or prone found no room to stand up (set_stance refused it; the stance
+## buttons' own refusals come back from them): the HUD says so.
+signal stance_refused(stance: int)
 ## DUO / SQUAD (TeamArena, PLAN_TEAMS): a fighter whose HP runs out while a teammate still stands is
 ## knocked down (on the floor, crawling at KNOCK_SPEED, no gun or items) with KNOCK_HP that runs out
 ## over BLEED_S, until a teammate revives it (REVIVE_S next to it, within REVIVE_RANGE: back up with
@@ -1672,7 +1675,8 @@ func _physics_process(delta: float) -> void:
 	if on_floor:
 		if want_jump and not healing and not knocked:
 			if stance != Stance.STAND:
-				set_stance(Stance.STAND)
+				if not set_stance(Stance.STAND):
+					stance_refused.emit(Stance.STAND)
 			else:
 				velocity.y = JUMP_V * rule_jump
 				_peak_y = global_position.y

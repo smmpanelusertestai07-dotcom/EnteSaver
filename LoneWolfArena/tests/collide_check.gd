@@ -9,7 +9,8 @@ extends Node
 ##   movement capsule (and lying, its pads) overlaps nothing by PEN_MAX or more, its feet stay on
 ##   the near side of what it pressed against (no pass-through), the drawn body never jumps more
 ##   than POP_MAX in a tick without the stick, and a stance with no room is refused with nothing
-##   moved (lying down in a tight corner: then it lies down a step out of it); also on top of
+##   moved (lying down in a tight corner: then it lies down a step out of it; lying under the low
+##   shelf, standing up, crouching and JUMP are refused, NO ROOM, until it crawls out); also on top of
 ##   another fighter, and a fighter knocked down against a wall and in a tight corner, a thick one
 ##   and a thin one, lying every way (no room there: it falls out to where it fits, never through
 ##   a wall, then lies still);
@@ -536,6 +537,17 @@ func _shelf() -> void:
 		await _run(20, [p], Callable(), true)
 		_end(not given and int(p.stance) == PRONE and before.distance_to(p.global_position) < 0.02,
 			", refused: %s, still prone: %s, moved %.3f m" % [str(not given), str(int(p.stance) == PRONE), before.distance_to(p.global_position)])
+	# JUMP lying under it stands up first (Fighter._physics_process): refused the same, and told once
+	_begin("shelf: JUMP under it")
+	var told := [0]
+	var tell := func(_s: int) -> void: told[0] += 1
+	p.stance_refused.connect(tell)
+	var at_jump := p.global_position
+	p.do_jump()
+	await _run(20, [p], Callable(), true)
+	p.stance_refused.disconnect(tell)
+	_end(int(p.stance) == PRONE and at_jump.distance_to(p.global_position) < 0.02 and int(told[0]) == 1 and _pop <= POP_MAX,
+		", still prone: %s, moved %.3f m, NO ROOM told %d time(s)" % [str(int(p.stance) == PRONE), at_jump.distance_to(p.global_position), int(told[0])])
 	_begin("shelf: crawling out and standing up")
 	await _run(80, [p], _stick(Vector2(0, -1)))
 	p.move_dir = Vector2.ZERO

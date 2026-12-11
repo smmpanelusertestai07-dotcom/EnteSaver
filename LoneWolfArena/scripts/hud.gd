@@ -180,6 +180,7 @@ func bind(p: Player, a: Node) -> void:
 	panels.arena = a
 	player.hit_landed.connect(_on_hit_landed)
 	player.damaged.connect(_on_damaged)
+	player.stance_refused.connect(func(_s: int) -> void: _no_room())   # (JUMP from prone or a crouch)
 	_hp_lag = player.hp
 	_hp_last = player.hp
 	# The ping chip, chat and voice in an online (or LOCAL) match; nothing offline (scripts/hud_net.gd).
@@ -924,8 +925,8 @@ func _toggle_auto_sprint() -> void:
 	_auto_sprint = true
 
 
-## A stance button the body has no room for (Fighter.set_stance: a ceiling, a wall, a fighter in
-## the way): a short word in the middle of the screen.
+## A stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance: a
+## ceiling, a wall, a fighter in the way): a short word in the middle of the screen.
 func _no_room() -> void:
 	show_center("NO ROOM", 0.9, Color(1.0, 0.82, 0.22), 48)
 
