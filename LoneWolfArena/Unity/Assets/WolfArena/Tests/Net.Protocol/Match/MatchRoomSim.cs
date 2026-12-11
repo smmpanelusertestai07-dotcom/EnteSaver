@@ -216,10 +216,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public double QueueAvg;                     // the queue after each take, smoothed by 1/30 (room.js p.queueAvg)
         public int RoomPongs;
         readonly Dictionary<long, double> views = new Dictionary<long, double>();      // seq -> its view, while queued
+        readonly HashSet<long> viewLed = new HashSet<long>();          // the queued seqs that led their INPUT
         public readonly List<long> ViewSeq = new List<long>();          // per on-time stepped tick: its seq ...
         public readonly List<long> ViewStepTick = new List<long>();     // ... the tick ...
         public readonly List<double> ViewStepAt = new List<double>();   // ... when (sim ms) ...
         public readonly List<double> ViewOf = new List<double>();       // ... the view its INPUT gave ...
+        public readonly List<bool> ViewLed = new List<bool>();          // ... whether it led that INPUT (its own view) ...
         public readonly List<double> ViewMeasure = new List<double>();  // ... and how far back the room measured a view then
 
         /// room.js rewindOf without its cap: the phone's round trip, the interpolation (2 x snap_every), its queue and 2
@@ -352,12 +354,14 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     if (views.TryGetValue(seq, out double view))
                     {
                         views.Remove(seq);
+                        bool led = viewLed.Remove(seq);
                         if (Conn != null)
                         {
                             ViewSeq.Add(seq);
                             ViewStepTick.Add(n);
                             ViewStepAt.Add(loop.Now);
                             ViewOf.Add(view);
+                            ViewLed.Add(led);
                             ViewMeasure.Add(MeasureOf());
                         }
                     }
@@ -551,6 +555,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
             queue.Clear();
             views.Clear();
+            viewLed.Clear();
             Conn = null;
         }
 
@@ -598,6 +603,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 if (MatchInputLimits.Read(cm.Ticks[i]).Impossible) Impossible++;
                 queue[s] = cm.Ticks[i];
                 views[s] = view0 + i;
+                if (i == 0) viewLed.Add(s);
+                else viewLed.Remove(s);
             }
         }
 
