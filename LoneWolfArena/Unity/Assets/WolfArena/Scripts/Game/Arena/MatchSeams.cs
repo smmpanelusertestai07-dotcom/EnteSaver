@@ -23,7 +23,7 @@ namespace WolfArena.Game
     /// <summary>
     /// What the round's end reads of the fighters that the combat lane owns (fighter.gd: hp, hp_max, stats, last_hit_cause,
     /// gun(), round_taken, the model's victory). The arena works with the default (Arena.Combat: HP through IFighterView,
-    /// stats it keeps itself); the combat lane's merge sets its own in its place.
+    /// stats it keeps itself); Arena.Create sets the combat lane's fighters' own (FighterMatchCombat) in its place.
     /// </summary>
     public interface IMatchCombat
     {

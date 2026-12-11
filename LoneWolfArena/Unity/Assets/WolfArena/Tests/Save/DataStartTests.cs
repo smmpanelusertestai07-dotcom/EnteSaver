@@ -72,6 +72,7 @@ namespace WolfArena.Save.Tests
             RegisterPlatform();
             DataStart.Start("dev", null, null, out Guard guard);
             Assert.That(Services.Get<Guard>(), Is.SameAs(guard), "guard.gd: the Guard autoload");
+            Assert.That(Services.Get<IGuardLink>(), Is.SameAs(guard), "secure_num.gd's Guard: HP, ammo, the items");
             Assert.That(guard.VerifyDict(played)["ok"], Is.True);
             Assert.That(guard.HasSaveSecret, Is.False);
 

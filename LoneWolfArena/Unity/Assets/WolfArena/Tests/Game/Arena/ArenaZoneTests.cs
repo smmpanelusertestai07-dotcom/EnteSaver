@@ -174,6 +174,10 @@ namespace WolfArena.Game.Tests
             CheckZoneWall(arena, Golden.Obj(fight["start"]), "the prep's zone");
             Assert.That(arena.ZoneState, Is.EqualTo("stationary"));
 
+            // make_zone.gd's arena has no fighters: endless HP keeps both up through the zone's damage (counted taken)
+            arena.Player.EndlessHp = true;
+            arena.Bot.EndlessHp = true;
+
             // the fight starts (make_zone.gd seeds the arena's _rng with FIGHT_SEED before zone_final_for(1))
             arena.PrepLeft = 0.5 * FighterMotion.Dt;
             arena.Rng.Seed = (ulong)Golden.D(fight["seed"]);
@@ -182,7 +186,8 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Counted, Is.True, "counted as round 1's fight starts");
             Assert.That(arena.ZoneWall.Visible, Is.True, "_zone_mesh.visible = not practice");
             Same(arena.ZoneFinal, Golden.G(fight["final"]), "zone_final = zone_final_for(round_index)");
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "ShowRoundBanner 1|CARGO CAGE|" }), "round 1's band (no FINAL ROUND, no MATCH POINT!)");
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "OpenWeaponPick", "CloseWeaponPick", "ShowRoundBanner 1|CARGO CAGE|" }),
+                "the prep's pick panel, closed by the fight with no pick; round 1's band (no FINAL ROUND, no MATCH POINT!)");
             Assert.That(audio.Calls.Last(), Is.EqualTo("Play countdown_go 0"));
             CheckRow(arena, Golden.Obj(fight["start"]));
 
@@ -191,16 +196,22 @@ namespace WolfArena.Game.Tests
             int next = 0;
             var spawnA = GodotSpace.ToGodot(arena.Map.SpawnA);
             var spawnB = GodotSpace.ToGodot(arena.Map.SpawnB);
-            double outA = 0.0, outB = 0.0;
+            double outA = 0.0, outB = 0.0, takenA = 0.0, takenB = 0.0;
             int lastTick = (int)Golden.D(Golden.Obj(rows[rows.Count - 1])["tick"]);
             Assert.That(lastTick, Is.EqualTo(6601), "Godot's time-out: 110 s of 1/60 s ticks, and one");
             for (int tick = 1; tick < lastTick; tick++)
             {
                 arena.Tick(FighterMotion.Dt);
                 if (!InZoneGodot(arena, spawnA))
+                {
                     outA += FighterMotion.Dt;
+                    takenA += Arena.ZoneDps(outA) * FighterMotion.Dt;
+                }
                 if (!InZoneGodot(arena, spawnB))
+                {
                     outB += FighterMotion.Dt;
+                    takenB += Arena.ZoneDps(outB) * FighterMotion.Dt;
+                }
                 var row = Golden.Obj(rows[next]);
                 if ((int)Golden.D(row["tick"]) == tick)
                 {
@@ -226,6 +237,16 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Outside(arena.Bot), Is.EqualTo(outB + (InZoneGodot(arena, spawnB) ? 0.0 : FighterMotion.Dt)).Within(1e-9),
                 "_outside[bot]");
             Assert.That(arena.Outside(arena.Bot), Is.LessThan(arena.Elapsed - RoundRules.STAGE1_S), "never in stage 1");
+            // and the zone's damage for it: ZoneDps(time outside) a second, "zone" (no armour, the fractions kept)
+            if (!InZoneGodot(arena, spawnA))
+                takenA += Arena.ZoneDps(outA + FighterMotion.Dt) * FighterMotion.Dt;
+            if (!InZoneGodot(arena, spawnB))
+                takenB += Arena.ZoneDps(outB + FighterMotion.Dt) * FighterMotion.Dt;
+            Assert.That(takenA, Is.GreaterThan(0.0));
+            Assert.That(arena.Player.Stats.Taken, Is.EqualTo(takenA).Within(1e-9), "the player's zone damage");
+            Assert.That(arena.Bot.Stats.Taken, Is.EqualTo(takenB).Within(1e-9), "the bot's zone damage");
+            Assert.That(arena.Player.HpValue, Is.EqualTo(200.0), "endless HP");
+            Assert.That(arena.Player.LastHitCause, Is.EqualTo("zone"));
         }
 
         // arena.gd in_zone(p): Vector2(p.x - zone_center.x, p.z - zone_center.z).length() <= zone_radius (GDScript's double
@@ -286,6 +307,7 @@ namespace WolfArena.Game.Tests
         {
             var log = new MatchLog();
             var game = new GameState(new EmptyFiles(), null, null, log);
+            game.LoadAll();         // (a running game's settings: the prep's pick saves last_pick)
             Services.Register(game);
             var hud = new MatchHud();
             var arena = NewArena(new GreyboxMap(), hud);
@@ -299,8 +321,8 @@ namespace WolfArena.Game.Tests
             Assert.That(GV.Int(game.Profile["matches"]), Is.EqualTo(1L), "Game.count_match(mode): the profile's matches");
             var modes = (GDict)game.Profile["modes"];
             Assert.That(GV.Int(((GDict)modes["training"])["matches"]), Is.EqualTo(1L), "and the TRAINING GROUND's");
-            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started", "[LoneWolf] match started" }));
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "ShowRoundBanner 1|" + arena.MapName + "|" }));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] prep started", "[LoneWolf] weapon picked: ar", "[LoneWolf] match started" }));
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "OpenWeaponPick", "CloseWeaponPick", "ShowRoundBanner 1|" + arena.MapName + "|" }));
             Assert.That(arena.Stage(), Is.EqualTo(1), "the fight starts in stage 1 (00:20)");
             Assert.That(arena.StageLeft(), Is.EqualTo(RoundRules.STAGE1_S));
             Assert.That(arena.TimeLeft, Is.EqualTo(arena.RoundTime()));

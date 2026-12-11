@@ -1,0 +1,1152 @@
+{
+ "file": "character.glb",
+ "height_m": 1.783,
+ "units": "meters; glTF Y-up; character faces +Z in glTF/Godot (Blender -Y); right hand on -X; feet at y=0",
+ "bones": {
+  "all": [
+   "root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "count": 53,
+  "root": "root",
+  "pelvis": "pelvis",
+  "spine_chain": [
+   "spine_01",
+   "spine_02",
+   "spine_03"
+  ],
+  "neck": "neck_01",
+  "head": "head",
+  "clavicle_l": "clavicle_l",
+  "clavicle_r": "clavicle_r",
+  "upperarm_l": "upperarm_l",
+  "upperarm_r": "upperarm_r",
+  "lowerarm_l": "lowerarm_l",
+  "lowerarm_r": "lowerarm_r",
+  "hand_l": "hand_l",
+  "hand_r": "hand_r",
+  "thigh_l": "thigh_l",
+  "thigh_r": "thigh_r",
+  "calf_l": "calf_l",
+  "calf_r": "calf_r",
+  "foot_l": "foot_l",
+  "foot_r": "foot_r",
+  "ball_l": "ball_l",
+  "ball_r": "ball_r",
+  "fingers": [
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r"
+  ]
+ },
+ "meshes": [
+  {
+   "name": "Body_ArmsLower",
+   "triangles": 984,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Body_ArmsUpper",
+   "triangles": 1144,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Body_Feet",
+   "triangles": 1046,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Body_Hands",
+   "triangles": 3968,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Body_Head",
+   "triangles": 7102,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Body_LegsLower",
+   "triangles": 932,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Body_LegsUpper",
+   "triangles": 1314,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Body_Torso",
+   "triangles": 2982,
+   "category": "body",
+   "bundle": null
+  },
+  {
+   "name": "Eyebrows",
+   "triangles": 192,
+   "category": "face",
+   "bundle": null
+  },
+  {
+   "name": "Eyelashes",
+   "triangles": 368,
+   "category": "face",
+   "bundle": null
+  },
+  {
+   "name": "Eyes",
+   "triangles": 1060,
+   "category": "face",
+   "bundle": null
+  },
+  {
+   "name": "Hair_Default",
+   "triangles": 2308,
+   "category": "hair",
+   "bundle": null
+  },
+  {
+   "name": "Outfit_default_Shoes",
+   "triangles": 2200,
+   "category": "outfit",
+   "bundle": "default"
+  },
+  {
+   "name": "Outfit_default_Shorts",
+   "triangles": 1176,
+   "category": "outfit",
+   "bundle": "default"
+  },
+  {
+   "name": "Outfit_default_Top",
+   "triangles": 2068,
+   "category": "outfit",
+   "bundle": "default"
+  },
+  {
+   "name": "Outfit_desert_Boots",
+   "triangles": 2400,
+   "category": "outfit",
+   "bundle": "desert"
+  },
+  {
+   "name": "Outfit_desert_Cap",
+   "triangles": 1800,
+   "category": "outfit",
+   "bundle": "desert"
+  },
+  {
+   "name": "Outfit_desert_Pants",
+   "triangles": 1416,
+   "category": "outfit",
+   "bundle": "desert"
+  },
+  {
+   "name": "Outfit_desert_Shirt",
+   "triangles": 3000,
+   "category": "outfit",
+   "bundle": "desert"
+  },
+  {
+   "name": "Outfit_neon_Jacket",
+   "triangles": 5198,
+   "category": "outfit",
+   "bundle": "neon"
+  },
+  {
+   "name": "Outfit_neon_Mask",
+   "triangles": 204,
+   "category": "outfit",
+   "bundle": "neon"
+  },
+  {
+   "name": "Outfit_neon_Shoes",
+   "triangles": 2200,
+   "category": "outfit",
+   "bundle": "neon"
+  },
+  {
+   "name": "Outfit_royal_Shoes",
+   "triangles": 2200,
+   "category": "outfit",
+   "bundle": "royal"
+  },
+  {
+   "name": "Outfit_royal_Suit",
+   "triangles": 7599,
+   "category": "outfit",
+   "bundle": "royal"
+  },
+  {
+   "name": "Outfit_shadow_Boots",
+   "triangles": 2400,
+   "category": "outfit",
+   "bundle": "shadow"
+  },
+  {
+   "name": "Outfit_shadow_Gloves",
+   "triangles": 1798,
+   "category": "outfit",
+   "bundle": "shadow"
+  },
+  {
+   "name": "Outfit_shadow_Helmet",
+   "triangles": 2600,
+   "category": "outfit",
+   "bundle": "shadow"
+  },
+  {
+   "name": "Outfit_shadow_Pants",
+   "triangles": 1476,
+   "category": "outfit",
+   "bundle": "shadow"
+  },
+  {
+   "name": "Outfit_shadow_Top",
+   "triangles": 3599,
+   "category": "outfit",
+   "bundle": "shadow"
+  },
+  {
+   "name": "Outfit_wolf_Gear",
+   "triangles": 1332,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Hood",
+   "triangles": 1100,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Jacket",
+   "triangles": 2784,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Joggers",
+   "triangles": 1512,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Mask",
+   "triangles": 300,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Shoes",
+   "triangles": 2200,
+   "category": "outfit",
+   "bundle": "wolf"
+  },
+  {
+   "name": "Outfit_wolf_Tee",
+   "triangles": 1305,
+   "category": "outfit",
+   "bundle": "wolf"
+  }
+ ],
+ "base_meshes": {
+  "body_parts": [
+   "Body_Head",
+   "Body_Torso",
+   "Body_ArmsUpper",
+   "Body_ArmsLower",
+   "Body_Hands",
+   "Body_LegsUpper",
+   "Body_LegsLower",
+   "Body_Feet"
+  ],
+  "always_on": [
+   "Eyes",
+   "Eyebrows",
+   "Eyelashes"
+  ],
+  "default_hair": "Hair_Default"
+ },
+ "bundles": [
+  {
+   "id": "default",
+   "display_name": "ROOKIE",
+   "meshes": [
+    "Outfit_default_Top",
+    "Outfit_default_Shorts",
+    "Outfit_default_Shoes"
+   ],
+   "hide": [
+    "Body_Feet"
+   ],
+   "outfit_triangles": 5444,
+   "total_triangles_with_full_body_hair": 28844,
+   "visible_triangles_when_hide_applied": 27798
+  },
+  {
+   "id": "desert",
+   "display_name": "DESERT FOX",
+   "meshes": [
+    "Outfit_desert_Shirt",
+    "Outfit_desert_Pants",
+    "Outfit_desert_Boots",
+    "Outfit_desert_Cap"
+   ],
+   "hide": [
+    "Body_LegsUpper",
+    "Body_LegsLower",
+    "Body_Feet",
+    "Hair_Default"
+   ],
+   "outfit_triangles": 8616,
+   "total_triangles_with_full_body_hair": 32016,
+   "visible_triangles_when_hide_applied": 26416
+  },
+  {
+   "id": "neon",
+   "display_name": "NEON STRIKER",
+   "meshes": [
+    "Outfit_neon_Jacket",
+    "Outfit_neon_Shoes",
+    "Outfit_neon_Mask"
+   ],
+   "hide": [
+    "Body_ArmsUpper",
+    "Body_ArmsLower",
+    "Body_LegsUpper",
+    "Body_LegsLower",
+    "Body_Feet"
+   ],
+   "outfit_triangles": 7602,
+   "total_triangles_with_full_body_hair": 31002,
+   "visible_triangles_when_hide_applied": 25582
+  },
+  {
+   "id": "shadow",
+   "display_name": "SHADOW OPS",
+   "meshes": [
+    "Outfit_shadow_Top",
+    "Outfit_shadow_Pants",
+    "Outfit_shadow_Boots",
+    "Outfit_shadow_Helmet",
+    "Outfit_shadow_Gloves"
+   ],
+   "hide": [
+    "Body_Torso",
+    "Body_ArmsUpper",
+    "Body_Hands",
+    "Body_LegsUpper",
+    "Body_LegsLower",
+    "Body_Feet",
+    "Hair_Default"
+   ],
+   "outfit_triangles": 11873,
+   "total_triangles_with_full_body_hair": 35273,
+   "visible_triangles_when_hide_applied": 21579
+  },
+  {
+   "id": "royal",
+   "display_name": "ROYAL GOLD",
+   "meshes": [
+    "Outfit_royal_Suit",
+    "Outfit_royal_Shoes"
+   ],
+   "hide": [
+    "Body_Torso",
+    "Body_ArmsUpper",
+    "Body_ArmsLower",
+    "Body_LegsUpper",
+    "Body_LegsLower",
+    "Body_Feet"
+   ],
+   "outfit_triangles": 9799,
+   "total_triangles_with_full_body_hair": 33199,
+   "visible_triangles_when_hide_applied": 24797
+  },
+  {
+   "id": "wolf",
+   "display_name": "NIGHT ALPHA",
+   "meshes": [
+    "Outfit_wolf_Jacket",
+    "Outfit_wolf_Tee",
+    "Outfit_wolf_Hood",
+    "Outfit_wolf_Joggers",
+    "Outfit_wolf_Shoes",
+    "Outfit_wolf_Gear",
+    "Outfit_wolf_Mask",
+    "Outfit_shadow_Gloves"
+   ],
+   "hide": [
+    "Body_ArmsUpper",
+    "Body_LegsUpper",
+    "Body_LegsLower",
+    "Body_Feet"
+   ],
+   "skins": {
+    "Outfit_wolf_Jacket": {
+     "albedo": "character_wolf_Jacket.jpg",
+     "glow": "character_wolf_Jacket_glow.png",
+     "roughness": 0.55
+    },
+    "Outfit_wolf_Hood": {
+     "albedo": "character_wolf_Jacket.jpg",
+     "glow": "character_wolf_Jacket_glow.png",
+     "roughness": 0.7
+    },
+    "Outfit_wolf_Tee": {
+     "albedo": "character_wolf_Tee.jpg",
+     "glow": "character_wolf_Tee_glow.png",
+     "roughness": 0.8
+    },
+    "Outfit_wolf_Gear": {
+     "albedo": "character_wolf_Gear.jpg",
+     "glow": "character_wolf_Gear_glow.png",
+     "roughness": 0.45
+    },
+    "Outfit_wolf_Joggers": {
+     "albedo": "character_wolf_Joggers.jpg",
+     "glow": "character_wolf_Joggers_glow.png",
+     "roughness": 0.85
+    },
+    "Outfit_wolf_Mask": {
+     "albedo": "character_wolf_Mask.jpg",
+     "glow": "character_wolf_Mask_glow.png",
+     "roughness": 0.8
+    },
+    "Outfit_shadow_Gloves": {
+     "albedo": "character_wolf_Gloves.png",
+     "glow": "character_wolf_Gloves_glow.png",
+     "roughness": 0.65,
+     "alpha_cut": true
+    },
+    "Outfit_wolf_Shoes": {
+     "albedo": "character_wolf_Shoes.jpg",
+     "glow": "character_wolf_Shoes_glow.png",
+     "roughness": 0.55
+    }
+   },
+   "outfit_triangles": 12331,
+   "total_triangles_with_full_body_hair": 35731,
+   "visible_triangles_when_hide_applied": 31295,
+   "made_by": "its meshes: the character pipeline (tools/character/char_config.py, build_stage_b.py); its textures: tools/character/make_wolf_bundle.py (UV-space painting)"
+  }
+ ],
+ "default_bundle": "default",
+ "animations": [
+  {
+   "name": "idle",
+   "frames": 61,
+   "frame_range": [
+    0,
+    60
+   ],
+   "seconds": 2.0,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "run_fwd",
+   "frames": 22,
+   "frame_range": [
+    0,
+    21
+   ],
+   "seconds": 0.7,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "run_back",
+   "frames": 22,
+   "frame_range": [
+    0,
+    21
+   ],
+   "seconds": 0.7,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "run_left",
+   "frames": 22,
+   "frame_range": [
+    0,
+    21
+   ],
+   "seconds": 0.7,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "run_right",
+   "frames": 22,
+   "frame_range": [
+    0,
+    21
+   ],
+   "seconds": 0.7,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "crouch_idle",
+   "frames": 61,
+   "frame_range": [
+    0,
+    60
+   ],
+   "seconds": 2.0,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "crouch_fwd",
+   "frames": 31,
+   "frame_range": [
+    0,
+    30
+   ],
+   "seconds": 1.0,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "jump",
+   "frames": 19,
+   "frame_range": [
+    0,
+    18
+   ],
+   "seconds": 0.6,
+   "fps": 30,
+   "loop": false
+  },
+  {
+   "name": "death",
+   "frames": 37,
+   "frame_range": [
+    0,
+    36
+   ],
+   "seconds": 1.2,
+   "fps": 30,
+   "loop": false
+  },
+  {
+   "name": "victory",
+   "frames": 61,
+   "frame_range": [
+    0,
+    60
+   ],
+   "seconds": 2.0,
+   "fps": 30,
+   "loop": true
+  },
+  {
+   "name": "lobby_idle",
+   "frames": 121,
+   "frame_range": [
+    0,
+    120
+   ],
+   "seconds": 4.0,
+   "fps": 30,
+   "loop": true
+  }
+ ],
+ "locomotion": {
+  "run_speed_mps_at_1x": 2.0,
+  "run_cycle_s": 0.7,
+  "run_stride_m": 1.4,
+  "crouch_fwd_speed_mps_at_1x": 1.0,
+  "crouch_pelvis_drop_m": 0.45,
+  "note": "in place; scale playback rate by (actual speed / speed_at_1x) to avoid foot sliding"
+ },
+ "rifle_pose": {
+  "description": "idle frame 0 world-space wrist (hand bone head) positions; gameplay anims keep the same grip relative to spine_03",
+  "hand_r_blender": [
+   -0.125,
+   -0.2749,
+   1.2962
+  ],
+  "hand_l_blender": [
+   -0.035,
+   -0.5551,
+   1.3288
+  ],
+  "hand_r_godot": [
+   -0.125,
+   1.2962,
+   0.2749
+  ],
+  "hand_l_godot": [
+   -0.035,
+   1.3288,
+   0.5551
+  ],
+  "design_targets_blender": {
+   "hand_r": [
+    -0.125,
+    -0.2750000059604645,
+    1.2949999570846558
+   ],
+   "hand_l": [
+    -0.03500000014901161,
+    -0.5550000071525574,
+    1.3300000429153442
+   ]
+  },
+  "gun_attach_hint": "attach gun to hand_r (trigger grip), aim its forward axis at hand_l; right palm centre is ~7 cm along hand_r's +Y (bone axis)",
+  "hand_r_axes_blender": {
+   "x_axis": [
+    -0.7166,
+    -0.4206,
+    0.5564
+   ],
+   "y_axis": [
+    0.3278,
+    -0.9072,
+    -0.2637
+   ],
+   "z_axis": [
+    0.6156,
+    -0.0066,
+    0.788
+   ]
+  },
+  "hand_l_axes_blender": {
+   "x_axis": [
+    -0.7773,
+    0.4947,
+    0.3888
+   ],
+   "y_axis": [
+    -0.461,
+    -0.8683,
+    0.183
+   ],
+   "z_axis": [
+    0.4281,
+    -0.037,
+    0.903
+   ]
+  }
+ },
+ "notes": [
+  "Built with MPFB 2.0.18 (MakeHuman) inside Blender 5.0.1 from two bodies of the same height (1.78 m, height macro solved numerically). The GAMEPLAY skeleton is fitted to the 1.12 / 1.13 build (char_config.RIG_MACRO: male, age 25, muscle 0.78, weight 0.54, proportions 0.9, race mix caucasian 0.5 / asian 0.3 / african 0.2, face and torso targets). The body players see (1.14, char_config.MACRO) is slim-athletic: muscle 0.70, weight 0.32, proportions 1.0, a narrower waist, a slimmer neck, a less square jaw. It and every outfit are fitted with its own MPFB rig, then moved onto the gameplay skeleton by linear-blend skinning (build_stage_b.remap_to_rig: the joints differ by 1.2 cm at most, at the hands), so the bones, the hit zones, the camera, the aim and every clip are bit-identical to 1.13's (tests/hero_body_unit.gd checks the bones and the gameplay clips). Skin = MakeHuman young_caucasian_male texture graded to a warm light brown (textures.SKIN_TARGET).",
+  "Licences: the base mesh and its targets (MPFB 2.0.18), the skin young_caucasian_male and the eyes (high-poly, with brown_eye.png) are MakeHuman system assets, CC0 1.0, as are the clothes, eyebrows and eyelashes from the MakeHuman system assets and asset packs (the game's credits: scripts/licences.gd).",
+  "Face (1.14): eyebrow004 (MakeHuman system assets, CC0), thickened and darkened in stage B; the irises darkened to a near-black brown. The lobby lights the face with a narrow, shadowless spot (Lobby.face_light).",
+  "Hair (1.14): our own sculpted mass, made by tools/character/make_hair.py (procedural and seeded, no external input): a quiff swept up and to his right, chunky clumps with a strand texture and a warm highlight, opaque and single-sided, every vertex on the head bone, its top under make_hair.MAX_Z: at most 2.5 cm over the head hit zone (tests/hero_body_unit.gd). LW_HAIR=proxy builds the MakeHuman hair culturalibre_hair_05 (CC-0, author culturalibre) instead; 1.12 / 1.13 wore culturalibre_hair_02.",
+  "Rig = MPFB 'game_engine' (53 deform bones incl. fingers). MPFB names its root bone 'Root'; it was renamed to 'root'.",
+  "Body was decimated from 26.8k to ~19.5k triangles with per-region budgets (head 6.9k, hands 3.9k, feet 1k), then split by dominant bone weight into 8 parts. Seam vertices are duplicated with identical skin weights and the unsplit body's normals are stored as custom normals, so the parts are watertight and seamless when all are shown.",
+  "Body_Head uses its own 453x1024 crop of the 2048 source skin atlas (material M_Skin_Head) for a sharper face; the rest of the body uses M_Skin_Body (1024). The scalp is painted with the hair's near-black brown, under the hair and as a short fade down the sides and the nape (make_hair.scalp_mask, worked out per texel), so the head reads as short faded hair where Hair_Default is hidden.",
+  "Hair_Default is hidden in DESERT FOX (cap) and SHADOW OPS (helmet): the quiff would come through the cap / helmet crown; the painted fade shows under them.",
+  "Body_Feet is hidden in every bundle (all have footwear; footwear soles were lifted 3-26 mm so they sit on Z=0). Bundle 'hide' lists only contain parts fully enclosed by that outfit (ray-cast coverage + MakeHuman delete groups + visual checks), so applying them never opens a hole; parts not listed may be partially covered and stay visible.",
+  "Clothes: ROOKIE = elvs crude t-shirt (flat white), toigo wool pants cut 7.5 cm above the knee into charcoal shorts (no male shorts in the packs; MakeHuman jeans shorts are hot-pants), shoes05 white sneakers. DESERT FOX = namuhekam polo (khaki), cortu cargo pants (olive, subdivided once), toigo ankle boots (brown), toigo baseball cap re-coloured plain tan (original print removed). NEON STRIKER = male_casualsuit05 jacket+shirt+jeans re-coloured black jacket / cyan striped shirt / dark jeans, shoes05 with cyan accents, medical mouth mask re-coloured black with cyan edges and tightened to the face. SHADOW OPS = fisherman sweater (black), cargo pants (black), shoes03 boots (black), M1 helmet (dense camouflage-net shell removed, shell deepened, matte black), toigo short gloves (black). ROYAL GOLD = galactic warrior uniform re-coloured white with gold panels, shoes01 re-coloured gold (metallic 0.6).",
+  "Layered garments were de-intersected in the rest pose (outer layers pushed outside inner layers / skin). Trousers under a top are cut 2.5 cm above the top's hem (their waistband and belt loops never come through it); the DESERT FOX polo's separate hem band is dropped and its hem levelled, like the ROOKIE tee's; the SHADOW OPS sweater's folded hem and cuff linings are dropped (they slipped out under the hem). The tops and the trousers' waists take the skin's weights (the trousers blend back to their own weights 20 to 5 cm above the knee), so hems and waists move together. Minor clipping can still appear at extreme joint angles (e.g. death pose hips, deep crouch).",
+  "All animations are 30 fps, baked FK (rotation keys on all bones, location on pelvis; root never moves). Locomotion is in place: run cycles 0.7 s / stride 1.4 m (2.0 m/s at 1x), crouch_fwd 1.0 s / 1.0 m. death translates the pelvis ~0.5 m backwards while falling (root stays at origin). Looping clips have last frame == first frame.",
+  "Gameplay clips (idle, run_*, crouch_*, jump) keep both wrists at a fixed grip relative to spine_03 (rifle follows the chest). The gun is not in the file; previews show a placeholder rifle parented to hand_r.",
+  "glTF/Godot axes: Blender (x, y, z) -> glTF (x, z, -y). The character faces +Z in Godot; *_godot rifle positions are already converted.",
+  "All outfit materials are double-sided (glTF doubleSided) because garments contain legitimate inner faces (collars, hems, liners, cap brim); body, eyes and hair are single-sided.",
+  "The skin-tight ROOKIE tee is grown 6 mm along its normals in the game (CharacterModel.TEE_GROW_M) so the skin and the shorts stay under it in every pose.",
+  "No twist bones in the game_engine rig: forearm roll is carried by the hand bone, so extreme wrist twists can pinch slightly at the wrist.",
+  "NIGHT ALPHA (wolf) = its own pieces from the pipeline (stage B), as the owner's concept: the fisherman sweater made into a cropped zip jacket worn open (sleeves cut at mid-forearm and bunched, the body cut at the belt line, the front cut open, the cut edges turned in as facings), the tucked t-shirt under it (drawn down under the belt, what the jacket hides culled), the monk's hood lying off the head shortened and laid on the back, the cortu cargo pants tapered into joggers (their waistband cut under the belt, their cuffs gathered on the high-tops in fold rings), shoes05 with its sock widened into high-top shafts, a fitted mask made by stage B (a panel from the nose bridge to under the chin with a centre seam, on the NEON STRIKER mask's ear loops), and the gear made by stage B (belt and buckle, five straps down the thighs with their buckles, two round the left thigh, a cargo pocket with its flap, a chain, wrist bands, a watch); plus the SHADOW OPS gloves. Textures painted by tools/character/make_wolf_bundle.py: black jacket with neon piping, ribbed hem and cuffs, sleeve stripes, welt pockets, a wolf and a claw badge, the game's wolf mark on the back; the hood in the jacket's atlas, its rim piped; a black tee with the big wolf head, a claw mark, a white undershirt below and a chain with a fang; joggers with cargo pockets and lit cuffs; the gear's straps with lit edges, a lit line or studs, lit wrist bands; a mask with a zigzag grin of fangs; fingerless gloves (alpha) with lit hexagons; black high-tops with a padded white rim, white side panels and laces, a white midsole over lit soles; glow (emission) masks for the neon parts. Sources: toigo_fisherman_sweater and toigo_basic_tucked_t-shirt (by MRT, pack shirts01), shoes05 (MakeHuman system assets), donitz_monk_robe_hood_off (by Donitz, pack suits02), cortu_cargo_pants (by Cortu, pack pants01), joepal_medical_mouth_protection (by Joel Palmius, pack masks01: the mask's ear loops), toigo_gloves_short (by MargaretToigo, pack gloves01): all CC0 1.0, static.makehumancommunity.org/assets/assetpacks; the gear and the mask's front panel are made by stage B itself."
+ ],
+ "triangles_body_head_hair_face": 23400,
+ "glb_size_mb": 4.713,
+ "textures": [
+  {
+   "name": "skin_body",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 102.1
+  },
+  {
+   "name": "skin_head",
+   "mime": "image/jpeg",
+   "size": [
+    453,
+    1024
+   ],
+   "kb": 54.5
+  },
+  {
+   "name": "eyebrows",
+   "mime": "image/png",
+   "size": [
+    256,
+    256
+   ],
+   "kb": 30.9
+  },
+  {
+   "name": "eyelashes",
+   "mime": "image/png",
+   "size": [
+    256,
+    256
+   ],
+   "kb": 50.6
+  },
+  {
+   "name": "eyes",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 21.4
+  },
+  {
+   "name": "hair",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 23.2
+  },
+  {
+   "name": "default_Shoes",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 52.5
+  },
+  {
+   "name": "default_Shorts",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 65.0
+  },
+  {
+   "name": "desert_Boots",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 15.4
+  },
+  {
+   "name": "desert_Pants",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 72.6
+  },
+  {
+   "name": "desert_Shirt",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 95.0
+  },
+  {
+   "name": "neon_Jacket",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 109.7
+  },
+  {
+   "name": "neon_Mask",
+   "mime": "image/jpeg",
+   "size": [
+    256,
+    256
+   ],
+   "kb": 13.1
+  },
+  {
+   "name": "neon_Shoes",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 55.6
+  },
+  {
+   "name": "royal_Shoes",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 51.7
+  },
+  {
+   "name": "royal_Suit",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 211.2
+  },
+  {
+   "name": "shadow_Boots",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 9.0
+  },
+  {
+   "name": "shadow_Gloves",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 6.4
+  },
+  {
+   "name": "shadow_Helmet",
+   "mime": "image/jpeg",
+   "size": [
+    512,
+    512
+   ],
+   "kb": 5.5
+  },
+  {
+   "name": "shadow_Pants",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 37.1
+  },
+  {
+   "name": "shadow_Top",
+   "mime": "image/jpeg",
+   "size": [
+    1024,
+    1024
+   ],
+   "kb": 116.0
+  }
+ ],
+ "validation": {
+  "bone_count": 53,
+  "skins": 1,
+  "skin_joints": 53,
+  "animations_reimported_frame_ranges_at_30fps": {
+   "crouch_fwd": [
+    0.0,
+    30.0
+   ],
+   "crouch_idle": [
+    0.0,
+    60.0
+   ],
+   "death": [
+    0.0,
+    36.0
+   ],
+   "idle": [
+    0.0,
+    60.0
+   ],
+   "jump": [
+    0.0,
+    18.0
+   ],
+   "lobby_idle": [
+    0.0,
+    120.0
+   ],
+   "run_back": [
+    0.0,
+    21.0
+   ],
+   "run_fwd": [
+    0.0,
+    21.0
+   ],
+   "run_left": [
+    0.0,
+    21.0
+   ],
+   "run_right": [
+    0.0,
+    21.0
+   ],
+   "victory": [
+    0.0,
+    60.0
+   ]
+  },
+  "gltf_animation_durations_s": {
+   "crouch_fwd": 1,
+   "crouch_idle": 2,
+   "death": 1.2,
+   "idle": 2,
+   "jump": 0.6,
+   "lobby_idle": 4,
+   "run_back": 0.7,
+   "run_fwd": 0.7,
+   "run_left": 0.7,
+   "run_right": 0.7,
+   "victory": 2
+  },
+  "meshes_with_morph_targets": [],
+  "materials": [
+   {
+    "name": "M_Skin_Body",
+    "alphaMode": "OPAQUE",
+    "doubleSided": false
+   },
+   {
+    "name": "M_Skin_Head",
+    "alphaMode": "OPAQUE",
+    "doubleSided": false
+   },
+   {
+    "name": "M_Eyebrows",
+    "alphaMode": "MASK",
+    "doubleSided": true
+   },
+   {
+    "name": "M_Eyelashes",
+    "alphaMode": "MASK",
+    "doubleSided": true
+   },
+   {
+    "name": "M_Eyes",
+    "alphaMode": "OPAQUE",
+    "doubleSided": false
+   },
+   {
+    "name": "M_Hair",
+    "alphaMode": "OPAQUE",
+    "doubleSided": false
+   },
+   {
+    "name": "M_default_Shoes",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_default_Shorts",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_default_Top",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_desert_Boots",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_desert_Cap",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_desert_Pants",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_desert_Shirt",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_neon_Jacket",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_neon_Mask",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_neon_Shoes",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_royal_Shoes",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_royal_Suit",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_shadow_Boots",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_shadow_Gloves",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_shadow_Helmet",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_shadow_Pants",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_shadow_Top",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Gear",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Hood",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Jacket",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Joggers",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Mask",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Shoes",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   },
+   {
+    "name": "M_wolf_Tee",
+    "alphaMode": "OPAQUE",
+    "doubleSided": true
+   }
+  ]
+ }
+}

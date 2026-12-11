@@ -187,6 +187,17 @@ func run(at: Node) -> int:
 	var gd: Dictionary = p.gun().def
 	var one_shot := b.hit_points(float(gd.damage) * Weapons.zone_mult(gd, "head") * Weapons.pen_mult(gd, "head"), "head") * int(gd.pellets)
 	var most := 0
+	# Every number the burst makes, each counted once (numbers already up are not the burst's). Shots
+	# land in the physics ticks; the tree's process_frame comes after them and before the HUD ages
+	# and drops numbers in that frame, so none is missed however long a frame of the slow capture
+	# box is.
+	var up0 := hud._dmg_numbers.duplicate()
+	var made: Array[Dictionary] = []
+	var note := func() -> void:
+		for n: Dictionary in hud._dmg_numbers:
+			if not up0.any(func(o: Dictionary) -> bool: return is_same(o, n)) and not made.any(func(o: Dictionary) -> bool: return is_same(o, n)):
+				made.append(n)
+	at.get_tree().process_frame.connect(note)
 	_touch(at, 5, fire_c, true)
 	for i in 9:
 		b.hp = maxf(b.hp, 150.0)      # keep the bot standing for the rest of the tour
@@ -194,30 +205,40 @@ func run(at: Node) -> int:
 		_drag(at, 5, fire_c + Vector2(1, 0), Vector2(1, 0))
 		await at.wait(0.06)
 		most = maxi(most, hud._dmg_numbers.size())
+	at.get_tree().process_frame.disconnect(note)
+	note.call()
+	var burst_hits := int(p.stats.hits) - hits0     # (the hits of the same frames: none of the picture's frame below)
 	await at.shot("hud_06_firing")
-	var burst_hits := int(p.stats.hits) - hits0
-	# A spray adds its hits up into one number per burst (round 8, like the reference: what each
-	# hit really takes is the unit tests' check, Fighter.land_hits), hung up-left of the head.
-	_check(burst_hits <= 1 or most <= 3, "a burst of %d hits shows at most 3 numbers (got %d; one shot %d)" % [burst_hits, most, roundi(one_shot)], at)
-	_check(_numbers_near_head(hud, p, vs), "damage numbers hang by the target's head", at)
+	# A spray shows each hit its own number where it hit (FLOAT, the one style since 1.14): every hit
+	# of the burst made one (a shot on the head and the body two), a quick run side by side in lanes
+	# (what each hit really takes is the unit tests' check, Fighter.land_hits). Counted as made, not
+	# as alive at once: how many are up together hangs on the gun's rate, the frame pacing and
+	# FLOAT_MAX, not on whether every hit made one.
+	_check(made.size() >= burst_hits, "a burst of %d hits shows each hit's own number (%d made, most at once %d; one shot %d)"
+		% [burst_hits, made.size(), most, roundi(one_shot)], at)
+	_check(_numbers_near_hit(hud, p, vs), "damage numbers hang by the point they hit", at)
 	_touch(at, 5, fire_c, false)
 	await at.wait(0.3)
 	b.hp = maxf(b.hp, 150.0)
 	_check(int(p.stats.hits) > 0, "shots hit the bot", at)
-	# Three hits that cannot merge (body, head, another source) at one point: a row, not a pile.
-	# The HUD is held still for the picture (at 1-3 FPS a frame can outlast a number's life).
+	# Hits that cannot merge (body, head, another source): each its own number, the target's side by
+	# side in lanes, not a pile. The HUD is held still for the picture (at 1-3 FPS a frame can
+	# outlast a number's life).
 	hud.process_mode = Node.PROCESS_MODE_DISABLED
 	hud._dmg_numbers.clear()
-	# Quick hits on one target add up into one number (a headshot among them turns it warm).
+	# One shot's parts on one target (the same physics frame): the body parts add up, the head part
+	# keeps its own number beside them.
 	for hit: Array in [[b, 22.0, false], [b, 22.0, false], [b, 41.0, true]]:
 		hud._add_damage_number(hit[0], hit[1], hit[2], b.chest_position())
 	var nums: Array = hud._dmg_numbers
-	_check(nums.size() == 1 and is_equal_approx(float(nums[0].amount), 85.0) and bool(nums[0].head),
-		"three quick hits on one target read as one number 85, marked head", at)
+	_check(nums.size() == 2 and is_equal_approx(float(nums[0].amount), 44.0) and not bool(nums[0].head)
+		and is_equal_approx(float(nums[1].amount), 41.0) and bool(nums[1].head) and int(nums[1].lane) != int(nums[0].lane),
+		"one shot's parts on one target: the body's add up to 44, the head's 41 its own number beside it", at)
 	hud._dmg_numbers.clear()
-	for hit: Array in [[b, 22.0, false], [b, 41.0, true], [null, 22.0, false]]:
-		hud._add_damage_number(hit[0], hit[1], hit[2], b.chest_position())
-	_check(hud._dmg_numbers.size() == 2 and _numbers_near_head(hud, p, vs), "a hit with no target keeps its own number", at)
+	var side := p.camera.global_basis.x * 0.5
+	for hit: Array in [[b, 22.0, false, Vector3.ZERO], [b, 41.0, true, Vector3.ZERO], [null, 22.0, false, side]]:
+		hud._add_damage_number(hit[0], hit[1], hit[2], b.chest_position() + hit[3])
+	_check(hud._dmg_numbers.size() == 3 and _numbers_near_hit(hud, p, vs), "a hit with no target keeps its own number", at)
 	hud.queue_redraw()
 	await at.get_tree().process_frame
 	hud.queue_redraw()
@@ -551,13 +572,14 @@ func run(at: Node) -> int:
 	return 1 if _fails > 0 else 0
 
 
-## True when every damage number on screen sits within 0.1u of its target's head point.
-func _numbers_near_head(hud: HUD, p: Player, vs: Vector2) -> bool:
+## True when every damage number on screen sits within 0.15u of the point it hit (FLOAT: its lane
+## beside a run's others and its rise).
+func _numbers_near_hit(hud: HUD, p: Player, vs: Vector2) -> bool:
 	var u := HudLayout.unit(vs)
 	for n: Dictionary in hud._dmg_numbers:
-		if n.target is Fighter and not p.camera.is_position_behind(hud._dmg_anchor3(n)):
-			var head := p.camera.unproject_position(hud._dmg_anchor3(n))
-			if hud._dmg_point(n, u).distance_to(head) > 0.1 * u:
+		if not p.camera.is_position_behind(hud._dmg_anchor3(n)):
+			var hit := p.camera.unproject_position(hud._dmg_anchor3(n))
+			if hud._dmg_point(n, u).distance_to(hit) > 0.15 * u:
 				return false
 	return true
 

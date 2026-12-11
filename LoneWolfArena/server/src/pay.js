@@ -6,13 +6,15 @@
 // NOTHING WAITS ON A PERSON (design/MONEY_AUTO.txt D1-D17, E1-E3; SERVER.txt BUY COINS):
 // - Three things ask TranzUPI about an order: its webhook (through wa-pay), the PAY page's poll
 //   (GET /v1/buy/<oid>) and the cron (sweepOrders), which asks every OPEN order (pending or failed,
-//   not closed) on its own schedule, the one due first first: config ORDER_CHECKS after it was made,
-//   FAILED_CHECKS after TranzUPI said FAILURE. A check without a usable answer counts for nothing:
-//   the order is asked again after MISS_WAIT, doubling up to MISS_WAIT_MAX (no reply: TranzUPI is
-//   down) or ODD_WAIT_MAX (a reply that says nothing usable about it). An open order ends by an
-//   answered check past its last time (closed: "No payment came"), or, when TranzUPI still gives
-//   no usable answer ORDER_GIVE_UP after that, by the next check (closed: "never confirmed"), so
-//   nothing waits for TranzUPI for good; its webhook still credits a payment confirmed later.
+//   not closed, made from config ORDERS_WATCHED_FROM on) on its own schedule, the one due first
+//   first: config ORDER_CHECKS after it was made, FAILED_CHECKS after TranzUPI said FAILURE. A check
+//   without a usable answer counts for nothing: the order is asked again after MISS_WAIT, doubling
+//   up to MISS_WAIT_MAX (no reply: TranzUPI is down) or ODD_WAIT_MAX (a reply that says nothing
+//   usable about it). An open order ends by an answered check past its last time (closed: "No
+//   payment came"), or, when TranzUPI still gives no usable answer ORDER_GIVE_UP after that, by the
+//   next check (closed: "never confirmed"), so nothing waits for TranzUPI for good; its webhook
+//   still credits a payment confirmed later.
+// - The owner settles by hand an unfinished order made before ORDERS_WATCHED_FROM: only its webhook asks.
 // - SUCCESS credits the order whatever it was (pending, failed, closed), once: the coins go to the
 //   account the player uses now (HOME: through RESTORE COINS), or nowhere when that account was
 //   deleted ('orphan': while the Worker variable CREDIT_ON_RETURN is on, credited when the same
@@ -40,6 +42,7 @@ import {
   ODD_WAIT_MAX,
   ORDER_GIVE_UP,
   ORDERS_PER_DAY,
+  ORDERS_WATCHED_FROM,
   ORDER_CHECKS,
   ORDER_SWEEP_MS,
   ORDER_SWEEP_N,
@@ -82,8 +85,13 @@ const clip = (v, n = 40) => (typeof v === 'string' || typeof v === 'number' ? St
 const paise = (v) => Math.round(Number(v) * 100);
 const inrOf = (p) => `${Math.floor(p / 100)}.${String(p % 100).padStart(2, '0')}`;
 
-// An order the cron (and an order's poll) still asks TranzUPI about.
-export const isOpen = (o) => (o.state === 'pending' || o.state === 'failed') && !o.closed_at;
+// An order the cron (and an order's poll) still asks TranzUPI about: pending or failed, not closed,
+// and made from config ORDERS_WATCHED_FROM on.
+export const isOpen = (o) => (o.state === 'pending' || o.state === 'failed') && !o.closed_at && o.created >= ORDERS_WATCHED_FROM;
+// An order the owner settles by hand: pending or failed and not closed, but made before
+// ORDERS_WATCHED_FROM, so no automatic check asks TranzUPI about it (only its webhook decides it,
+// as it decides a closed order: config.js).
+export const byHand = (o) => (o.state === 'pending' || o.state === 'failed') && !o.closed_at && o.created < ORDERS_WATCHED_FROM;
 
 // POST /v1/buy {pack} -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}. pack: the
 // id of one of the runtime setting `packs` (400 "bad" else); its coins and price are taken from
@@ -156,8 +164,8 @@ const shownState = (o, now) =>
 // the call that made the account again credited it, creditOnReturn; one the owner refunded by UPI
 // reads failed too: shownState; coins: the pack's, or once paid what was credited; bought: the
 // account's BOUGHT total in whole rupees, src/withdraw.js; reason: where the order stands, in plain
-// words: orderReason). An open order is asked about first; when TranzUPI does not answer within
-// POLL_WAIT the stored state answers.
+// words: orderReason). An open order is asked about first (isOpen: never one the owner settles by
+// hand, byHand); when TranzUPI does not answer within POLL_WAIT the stored state answers.
 export async function buyState(cx, oid) {
   const acct = await authenticate(cx);
   const db = cx.env.DB;
@@ -221,7 +229,8 @@ async function confirm(env, o, now, wait) {
 
 // FAILURE: a pending order becomes failed and is watched from now on (FAILED_CHECKS): a bank debit
 // that completes after all is still credited. A closed one (only its webhook asks about it then: a
-// late try to pay it) is watched again the same way. Returns its state now.
+// late try to pay it) is watched again the same way; one the owner settles by hand stays his
+// (byHand: no check asks about it). Returns its state now.
 async function failed(env, o, now) {
   if (o.state !== 'pending' || o.paid_at > 0) return o.state;
   const db = env.DB;
@@ -371,7 +380,10 @@ export function creditOnReturn(db, id, op, now, on) {
 // sends them), JSON (its top level, and a `data` or `result` object under it) or multipart, with
 // order_id (or orderId) and verify_key (or verifyKey). Its word alone adds nothing: the order must
 // be ours, the verify_key must match, and check-order-status decides. A refused call is logged (a
-// wrong guess about TranzUPI's format shows there); the cron credits the payment all the same.
+// wrong guess about TranzUPI's format shows there); the cron credits the payment all the same. It
+// decides an order the owner settles by hand too (byHand: no automatic check asks about one, so a
+// refused call leaves it to him), as it decides a closed one: a payment TranzUPI pushes to us is
+// authoritative and is credited (ORDERS_WATCHED_FROM stops only the checks wa-api makes by itself).
 export async function webhook(req, env, now) {
   if (req.method !== 'POST') return text(405, 'POST only');
   const type = req.headers.get('content-type') || '';
@@ -444,10 +456,12 @@ async function fieldsOf(raw, type) {
 // (misses kept: orderReason says the payment service never confirmed it). An error with one order
 // (D1) is logged and that order is asked again after MISS_WAIT_MAX, so it never holds the others
 // back. The orders an older wa-api made (next_check 0, migration 0012) come after the others due,
-// so a backlog of them never holds back the checks of new orders. Returns what it did: {asked,
-// paid, closed, missed}.
+// so a backlog of them never holds back the checks of new orders. An order made before config
+// ORDERS_WATCHED_FROM (?3) is never selected (the owner settles it by hand: byHand), so it never
+// takes a place in a run either; the index pay_orders_due still answers the question (created only
+// filters the open orders it reads). Returns what it did: {asked, paid, closed, missed}.
 export const DUE_SQL = `SELECT * FROM pay_orders WHERE state IN ('pending', 'failed') AND closed_at = 0 AND next_check <= ?1
-  ORDER BY next_check = 0, next_check, created LIMIT ?2`;
+  AND created >= ?3 ORDER BY next_check = 0, next_check, created LIMIT ?2`;
 const LATER = 'UPDATE pay_orders SET misses = misses + 1, next_check = ?2 WHERE oid = ?1 AND state = ?3 AND closed_at = 0';
 const GIVE_UP = 'UPDATE pay_orders SET misses = misses + 1, next_check = 0, closed_at = ?2 WHERE oid = ?1 AND state = ?3 AND closed_at = 0';
 
@@ -455,7 +469,7 @@ export async function sweepOrders(env, now) {
   const out = { asked: 0, paid: 0, closed: 0, missed: 0 };
   if (!env.TRANZUPI_KEY) return out;
   const db = env.DB;
-  const due = await db.prepare(DUE_SQL).bind(now, ORDER_SWEEP_N).all();
+  const due = await db.prepare(DUE_SQL).bind(now, ORDER_SWEEP_N, ORDERS_WATCHED_FROM).all();
   const end = Date.now() + ORDER_SWEEP_MS;
   let silent = 0; // calls in a row without a reply
   for (const o of due.results) {
@@ -542,8 +556,12 @@ export function watchEnd(o) {
 }
 
 // Where an order stands, in plain words (GET /v1/buy/<oid>, /v1/tx orders). o: a pay_orders row.
+// An order the owner settles by hand (byHand) promises nothing, as no automatic check asks about
+// it: a failed one reads as a closed failed order, a pending one says only that no payment was
+// confirmed.
 const coinWord = (n) => `${n} coin${n === 1 ? '' : 's'}`;
 const FAILED_WORDS = 'Payment failed. If money left your bank, your bank returns it.';
+const UNCONFIRMED_WORDS = 'The payment service never confirmed a payment for this QR, so no coins were added.';
 
 export function orderReason(o, now) {
   if (o.state === 'paid') {
@@ -556,13 +574,12 @@ export function orderReason(o, now) {
   if (o.paid_at > 0) return `You paid ₹${o.inr} for a ₹${o.asked_inr} QR: less than one coin, so no coins were added.`;
   if (o.closed_at > 0 && o.closed_at === o.created) return 'No QR could be shown, so nothing was charged.';
   if (o.state === 'failed') {
-    return o.closed_at > 0 ? FAILED_WORDS : `${FAILED_WORDS} If the payment goes through after all, your coins are added by themselves.`;
+    return o.closed_at > 0 || byHand(o) ? FAILED_WORDS : `${FAILED_WORDS} If the payment goes through after all, your coins are added by themselves.`;
   }
+  if (byHand(o)) return UNCONFIRMED_WORDS;
   if (o.closed_at > 0) {
     // (closed without an answer, ORDER_GIVE_UP after its last check: misses kept)
-    return o.misses > 0
-      ? 'The payment service never confirmed a payment for this QR, so no coins were added. If it confirms one later, your coins are added by themselves.'
-      : 'No payment came for this QR.';
+    return o.misses > 0 ? `${UNCONFIRMED_WORDS} If it confirms one later, your coins are added by themselves.` : 'No payment came for this QR.';
   }
   if (now <= o.expires) return 'Waiting for your payment.';
   // (open past its last check time: only because TranzUPI has not answered about it since)

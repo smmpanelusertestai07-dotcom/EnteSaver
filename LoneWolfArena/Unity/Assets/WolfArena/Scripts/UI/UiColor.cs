@@ -11,19 +11,19 @@ namespace WolfArena.UI
     /// (MIT): its notice ships as Licences.txt's Godot Engine entry.</summary>
     public static class UiColor
     {
-        /// <summary>Color.lightened: each channel moved `amount` of the way to 1; alpha kept.</summary>
+        /// <summary>Color::lightened: each channel moved `amount` of the way to 1; alpha kept.</summary>
         public static Color Lightened(Color c, float amount)
         {
             return new Color(c.r + (1f - c.r) * amount, c.g + (1f - c.g) * amount, c.b + (1f - c.b) * amount, c.a);
         }
 
-        /// <summary>Color.darkened: each channel scaled by 1 - amount; alpha kept.</summary>
+        /// <summary>Color::darkened: each channel scaled by 1 - amount; alpha kept.</summary>
         public static Color Darkened(Color c, float amount)
         {
             return new Color(c.r * (1f - amount), c.g * (1f - amount), c.b * (1f - amount), c.a);
         }
 
-        /// <summary>Color.lerp (every channel, alpha too; the weight is not clamped).</summary>
+        /// <summary>Color::lerp (every channel, alpha too; the weight is not clamped).</summary>
         public static Color Lerp(Color from, Color to, float weight)
         {
             return new Color(from.r + (to.r - from.r) * weight, from.g + (to.g - from.g) * weight,

@@ -171,8 +171,9 @@ export const q1 = (env, sql, ...a) => {
 
 // ---- clock --------------------------------------------------------------------------------------
 const realNow = Date.now;
-// 2026-12-03 06:00 UTC = 11:30 IST
-export const T0 = Date.UTC(2026, 11, 3, 6, 0, 0);
+// 2026-12-17 06:00 UTC = 11:30 IST: after config ORDERS_WATCHED_FROM, so the orders the tests make
+// (some a few days before T0) are the ones the automatic checks ask about
+export const T0 = Date.UTC(2026, 11, 17, 6, 0, 0);
 export const clock = {
   t: T0,
   set(ms = T0) {
@@ -306,9 +307,10 @@ export const QR_PAGE = '<img id="qr-image" src="data:image/svg+xml;base64,PHN2Zz
 
 // A stand-in for TranzUPI in place of fetch until restore(): create-order, the payment page and
 // check-order-status, which says gw.status[oid] ('PENDING' until a test sets 'SUCCESS' or
-// 'FAILURE') for the amount the order was made with.
+// 'FAILURE') for the amount the order was made with. gw.asked: every order check-order-status was
+// asked about, in order (whoever asked: the cron, a read, a webhook).
 export function fakePay() {
-  const gw = { status: {}, amounts: {}, vkey: {}, real: globalThis.fetch };
+  const gw = { status: {}, amounts: {}, vkey: {}, asked: [], real: globalThis.fetch };
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
     const f = new URLSearchParams(String(init.body ?? ''));
@@ -320,6 +322,7 @@ export function fakePay() {
     if (u === 'https://tranzupi.com/pay/TOKEN7') return new Response(QR_PAGE);
     if (u.endsWith('/api/check-order-status')) {
       const oid = f.get('order_id');
+      gw.asked.push(oid);
       return Response.json({ status: 'COMPLETED', result: { orderId: oid, status: gw.status[oid] ?? 'PENDING', amount: gw.amounts[oid], utr: `UTR${oid.slice(-6)}` } });
     }
     throw new Error(`unexpected fetch ${u}`);

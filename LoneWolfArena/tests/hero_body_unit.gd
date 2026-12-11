@@ -11,8 +11,8 @@ extends RefCounted
 ## - the ROOKIE tee is grown TEE_GROW_M over the shorts' waistband (CharacterModel._fix_materials);
 ## - the hair (tools/character/make_hair.py): one opaque, single-sided mass on the head bone alone,
 ##   its crown past the head zone by at most HeadShare.FIT_END_M (head_share_check.gd's own rule,
-##   measured its way), little sheen (CharacterModel.HAIR_SPECULAR), hidden under the cap and the
-##   helmet;
+##   HeadShare.fits_crown, measured its way), little sheen (CharacterModel.HAIR_SPECULAR), hidden
+##   under the cap and the helmet;
 ## - the lobby's light on his face (Lobby.face_light): soft, shadowless, on the hero's face on the
 ##   podium and on the line-up's platform, the members' faces outside it;
 ## - the neck under the collars of the outfits that hide the torso (SHADOW OPS, ROYAL GOLD): each
@@ -28,7 +28,8 @@ extends RefCounted
 
 const GLB := "res://assets/character/character.glb"
 const EPS_M := 0.0005
-## The head's hit zone and the mesh's head: FIT_END_M, the most the hair's crown may reach past it.
+## The head's hit zone and the mesh's head: fits_crown, FIT_END_M the most the hair's crown may reach
+## past it (tests/head_share_check.gd's one fit rule).
 const HeadShare := preload("res://tests/head_share_check.gd")
 
 ## Rest positions in the skeleton's space (m, the model facing +Z): the centre bones and the left
@@ -208,7 +209,7 @@ func _hair() -> void:
 			var p := sk.get_bone_global_rest(bone) * hair.skin.get_bind_pose(bind) * verts[v]
 			crown = maxf(crown, (p - centre).dot(up))
 	_check(on_head, "every vertex of the hair is on the head bone alone")
-	_check(crown > Fighter.HEAD_RADIUS and crown - Fighter.HEAD_RADIUS <= HeadShare.FIT_END_M,
+	_check(crown > Fighter.HEAD_RADIUS and HeadShare.fits_crown(Fighter.HEAD_RADIUS, crown),
 		"the hair's crown is past the head zone by at most %.3f m (%.4f m from the zone's centre along the head's up, radius %.3f m)"
 		% [HeadShare.FIT_END_M, crown, Fighter.HEAD_RADIUS])
 	_check(tris > 500 and tris <= 3500, "the hair keeps to its budget (%d triangles, at most 3500)" % tris)

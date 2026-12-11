@@ -15,8 +15,9 @@ scripts/hud.gd 19eeff1 6c947f8
 project.godot 19eeff1 fc3a8b7
   window/size 1280 x 720 with window/stretch mode canvas_items and aspect expand: the canvas touches arrive in,
   CanvasSpace.OfScreen (Scripts/UI/Canvas/TouchSource.cs; Canvas2D's panel scales the same way).
-  input_devices/pointing/emulate_touch_from_mouse=true (a mouse in the Godot editor acts as a finger): not ported,
-  the Unity port is tried on phones and with scripted fingers.
+  input_devices/pointing/emulate_touch_from_mouse=true (a mouse in the Godot editor acts as a finger): the HUD's
+  touch source, Scripts/UI.Hud/PointerTouchSource.cs (hud2): the mouse's left button is one more finger where the
+  screen has no touches.
 scripts/hud_draw.gd 19eeff1 57124ae
   All of it (STEP 1e): Scripts/UI/Canvas/HudDraw.cs, function by function on ICanvas2D (tex, preload_icons,
   weapon_icon_name, weapon_tex, face, text, text_width, parts_width, text_parts, icon, ring, disk, two_tone,
@@ -73,10 +74,133 @@ assets/ui/icons/v_tick.png 19eeff1 3154cff
 assets/ui/icons/v_vest.png 19eeff1 3154cff
 assets/ui/icons/v_wall.png 19eeff1 3154cff
 assets/ui/icons/v_zone.png 19eeff1 3154cff
-assets/ui/icons/weapon_ar.png 19eeff1 3154cff
-assets/ui/icons/weapon_pistol.png 19eeff1 3154cff
-assets/ui/icons/weapon_sg.png 19eeff1 3154cff
-assets/ui/icons/weapon_sg_lever.png 19eeff1 3154cff
-assets/ui/icons/weapon_sidearm.png 19eeff1 ed20d82
-assets/ui/icons/weapon_smg.png 19eeff1 3154cff
-assets/ui/icons/weapon_sniper.png 19eeff1 3154cff
+# (hud2: every gun's own icon as on main 041233d, Weapons.icons(): the pin's six changed, seven are new, and
+# weapon_sg_lever is gone; hud_draw_helpers.json made again with make_hud.gd at 041233d.)
+assets/ui/icons/weapon_ak.png 041233d 65f9cbc
+assets/ui/icons/weapon_ar.png 041233d 65f9cbc
+assets/ui/icons/weapon_bizon.png 041233d 65f9cbc
+assets/ui/icons/weapon_groza.png 041233d 65f9cbc
+assets/ui/icons/weapon_kar98k.png 041233d 65f9cbc
+assets/ui/icons/weapon_lever.png 041233d 65f9cbc
+assets/ui/icons/weapon_m1917.png 041233d 65f9cbc
+assets/ui/icons/weapon_pistol.png 041233d 65f9cbc
+assets/ui/icons/weapon_sg.png 041233d 65f9cbc
+assets/ui/icons/weapon_sidearm.png 041233d 65f9cbc
+assets/ui/icons/weapon_sks.png 041233d 65f9cbc
+assets/ui/icons/weapon_smg.png 041233d 65f9cbc
+assets/ui/icons/weapon_sniper.png 041233d 65f9cbc
+# hud2 (the HUD itself, from main 041233d: "<path> 041233d <the file's last commit there>"). Step 1: the layout, its
+# file, the controls and the weapon panel; step 2: the rest of hud.gd's drawing and its layers (hud_panels.gd,
+# hud_team.gd, hud_net.gd, hud_hits.gd), the HUD editor.
+scripts/hud_layout.gd 041233d 035546b
+  All of it: Scripts/Save/HudLayout/HudLayout.cs (VERSION, ORDER, NET, DEFAULTS, MOVED, resolve, current, to_save,
+  unit, size_px, radius, touch_radius, half_extent, raw_center, center, place, weapon_main, weapon_slots,
+  weapon_slot, ping_spot, ping_box, ping_width, minimap_rect, hit_rect; the camera cutout's inset). Its tests:
+  Tests/Save/HudLayoutTests.cs (Goldens/Hud hud_layout_v5, hud_layout_geometry, hud_layout_migrations, made by
+  make_hud.gd running hud_layout.gd; tests/run_tests.gd _test_hud_layout and the layout's halves of _test_hud_look
+  and _test_hud_touch_areas).
+autoload/game.gd 041233d 85611a0
+  hud_layout, save_hud_layout and _ready's read of hud_layout.json: Scripts/Save/GameState.cs (HudLayout,
+  SaveHudLayout, LoadHudLayout; PLAN 2.5 b, c's guards in place of starting fresh: a file that does not read is
+  quarantined and read-only, a newer "_v" read-only, DELETE MY DATA lifts it). Tests/Save/HudLayoutFileTests.cs
+  (Goldens/Save/hud by make_save.gd, Goldens/Hud/from_godot).
+scripts/hud.gd 041233d 65f9cbc
+  Scripts/UI.Hud/HUD.cs: the constants, the state the arena sets and its calls (IHud: bind, show_center,
+  show_round_banner, show_result, result_title, skip_round_banner, show_break, controls_shown, break_step,
+  break_score, open/watch/close_weapon_pick, add_kill_feed, add_team_feed, knock/kill/out_banner, banner_kind,
+  streak_word, confirm_kill, on_screen, score_rect, result_won, weapon_picking), _ready, reload_layout,
+  _update_safe_area and _process. HUD.Touch.cs: _on_down, _widget_at, _nearest_button, button_distance,
+  _button_visible, button_enabled, _press, _on_drag, _fire_center, _on_up, _in_joy_zone, _joy_radius,
+  _start_joystick, _toggle_auto_sprint, _cancel_auto_sprint, _toggle_scoreboard, release_all, _update_movement,
+  _apply_sprint (_input is the TouchRouter's; a mouse acts as a finger, project.godot's emulate_touch_from_mouse:
+  PointerTouchSource.cs). HUD.Draw.cs: _draw's controls half (_glyph, _draw_controls, zoom_label, _draw_button,
+  fire_scale, _draw_cycle_arrows, _draw_joystick, _draw_weapon_panel, ammo_bar, _panel_bar, _fist_tile,
+  _slot_cell, _draw_picking_slots, _can_repick, _infinity) and _draw's order. Step 2: HUD.Info.cs (_spread_px,
+  _draw_item_aim, _draw_crosshair, _draw_hit_marker, _draw_red_dot, _draw_scope with _make_lens_texture (the ui
+  kit's GradientTexture2D), _draw_heal, _draw_vignette, _draw_zone_splats, _edge_glow, _draw_damage_dirs,
+  _draw_damage_numbers, _draw_kill_x, _bottom_limits, hp_subject, _hp_full, hp_label, hp_geometry, _draw_hp_block
+  with the bar's lag, _armor_icon, _draw_kill_feed, _draw_feed_line, _draw_score_bar, _draw_zone_strip,
+  _draw_zone_banner, _draw_noise_cue, the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating, _draw_eliminated_by,
+  death_card_rect, _fit_fs, _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result,
+  _draw_victory_word, _draw_victory_top, _draw_result_band, _draw_break_score, split_band_rect, _draw_split_score,
+  _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips, _draw_team_matchup,
+  team_matchup_lines); the score bar's team HP (team.team_hp); HUD.Hits.cs
+  (_on_hit_landed, confirm_kill, _add_float_number, dmg_alive, dmg_offset, _on_damaged, add_damage_dir, reveal,
+  shot_heard, gun_alert, gun_alert_alpha, footstep, _update_seen and _process's hit timers; of the hit settings
+  only "damage_numbers" is read: the HIT FEEDBACK page leaves Godot, its look is fixed); feed_verb, solo_feed_y,
+  side_color, hit_kind and _place_minimap in HUD.cs. Step 3: bind's HudNet.attach (always, offline too),
+  set_process_input, spectate_friend_state and spectate_add_friend (HUD.cs, through IHudNetLink), _on_down's ADD
+  FRIEND and _draw_spectating's button (HUD.Touch.cs, HUD.Bands.cs), _draw_away and _draw_editor with its label
+  placement (HUD.Draw.cs), _process's mark_ui of FIRE and the joystick (once). CHANGE GUN on an arena whose Repick
+  throws NotSupportedException (has_method("repick") false) hides itself after one warning. Its tests:
+  Tests/UI.Hud/HudTouchTests.cs, with tests/run_tests.gd _test_hud_close_up's FIRE growth and magazine bar,
+  _test_hud_look's CHANGE GUN, and shots_hud.gd's tap on PRONE; Tests/UI.Hud/HudInfoTests.cs, with
+  tests/hud_feedback_unit.gd _test_death_card, _test_solo_feed's solo_feed_y and _test_gun_alert, run_tests.gd
+  _test_hud_look's feed_verb, hit_feedback_unit.gd's hit_kind (body, head, kill and its X).
+scripts/hud_hits.gd 041233d 30c2a81
+  Scripts/UI.Hud/HudHits.cs: the defaults' look only (marker colours, draw_marker without the ring, the FLOAT
+  numbers: number_color, number_size, float rise, alpha and lanes, the kill marker's time; dir_angle and the damage
+  direction's arc). The style settings and the page that set them are left out.
+scripts/hud_minimap.gd 041233d 23554b2
+  Scripts/UI.Hud/HudMinimap.cs: all of it: the view (VIEW_M, view_m, view_center,
+  view_xform, view_dir, view_world_rect), the map's render through Image.adjust_bcs(0.6, 1.3, 1.25) as Godot 4.7.2
+  stores it (AdjustBcs), the obstacles' stand-in, the cage, the zone, footprints, shots heard, enemies in sight,
+  the player's arrow and cone, the north mark, DUO / SQUAD's teammates (ally_marks; enemy_marks leaves them out).
+  Tests/UI.Hud/HudInfoTests.cs, with tests/hud_feedback_unit.gd _test_minimap_whole's view; HudTeamTests.cs, with
+  team_hud_unit.gd's ally_marks.
+scripts/hud_draw.gd 041233d 65f9cbc
+  weapon_tex's fallback (weapon_ar) and text_popped (one font size, grown by the drawing): Scripts/UI/Canvas/HudDraw.cs.
+  Goldens/Hud/hud_draw_helpers.json made again at 041233d (make_hud.gd; the gun icons' SHA-256 and sizes; its
+  weapon_icon_name / weapon_tex cases are main's guns now: weapon_sg_lever and its pump gun fallback are gone);
+  the other files make_hud.gd writes come out the same at 041233d but for their "pin".
+scripts/hud_panels.gd 041233d 65f9cbc
+  All of it: Scripts/UI.Hud/HudPanels.cs. The weapon pick (open_pick, close_pick, pick_header, the cards, the
+  resting strip, the stat panel and its chips, the countdown ring, SELECT and the close X, the watched pick) and
+  the scoreboard (open_board, close_board, set_avoid, the 1 vs 1 columns, the team rows), drawn on its own Canvas2D
+  over the minimap's. HUD.cs opens and ticks it (open/watch/close_weapon_pick, _process), HUD.Touch.cs gives it
+  the taps first (_on_down) and sets its avoid rects (_board_avoid). The team rows read ITeamArenaView
+  (Scripts/Game/Contracts/HudTeamContracts.cs, hud2's contract for the team arena); ScoreboardRows that still
+  throws NotSupportedException shows stand-in rows. Tests/UI.Hud/HudPanelsTests.cs, with
+  tests/round_rules_unit.gd _pick_panel and weapons_unit.gd _panel_fits.
+scripts/hud_team.gd 041233d 5015257
+  All of it: Scripts/UI.Hud/HudTeam.cs (wanted, the read API: player, my_team, members,
+  status, badge, slot_color, leader, revive_progress, team_rows, revive_target, reviving, revive_shown, reviver_of,
+  spectated, team_hp; tag_point, edge_point, free_spot; blocked_rects, panel_size, panel_rect, revive_center,
+  revive_radius, spectate_rects, next_shown, bar_rect; _input's REVIVE and NEXT: button_at, press; _process; _draw:
+  the team list, ally tags, knocked markers, REVIVE / STOP, the REVIVING, BLEEDING OUT and BEING REVIVED bars,
+  SPECTATING and NEXT). It reads ITeamArenaView and ITeamFighterView (Scripts/Game/Contracts/HudTeamContracts.cs,
+  hud2's contract for the team arena and its fighters). HUD.Bind makes it (attach) and gives it the fingers first
+  (TouchRouter.AddFirst); its canvas sits over the minimap's and under the panels'. Tests/UI.Hud/HudTeamTests.cs,
+  with tests/team_hud_unit.gd _test_rows_and_revive and _test_geometry (edge_point, tag_point, free_spot,
+  ally_marks). blocked_rects and panel_rect keep clear of HudNet (its ping chip, its buttons, the strip right of the
+  weapon panel, offline too: the layer is always attached): HudNetTests.
+scripts/hud_net.gd 041233d 5015257
+  All of it: Scripts/UI.Hud/HudNet.cs and HudNet.Panels.cs (attach, button_centers, _input with button_distance's
+  arbitration as a TouchRouter layer before HudTeam and the HUD, _press, set_talk, the chat feed (add_line,
+  _on_chat, _on_sticker, wrap_words), open_panel / set_channel / _restyle / close_panel, open_bubble / _fill_bubble /
+  close_bubble, open_voice_popup, place_marker with _aim_point (a physics ray), member_number, _process and _draw:
+  the ping chip, the buttons, the speaking list, the markers, the feed, the note; draw_sticker). It reads Game.session
+  and NetVoice.hub() through IHudNetLink / IHudVoice (Scripts/Game/Contracts/HudNetContracts.cs, hud2's contract for
+  the online lane to implement and register; HudNetRules forwards net_chat.gd 4065538, net_ping.gd and
+  net_voice.gd faf0b6b's statics from Net.Protocol). With no IHudNetLink registered an online match shows the grey
+  ping and CHAT (its panel says CHAT IS OFF), no voice and no ADD FRIEND. Tests/UI.Hud/HudNetTests.cs, with
+  tests/run_tests.gd _test_hud_net_buttons, anim_check.gd _check_net_layer_taps (scripted fingers; the panels'
+  own taps are UI Toolkit's) and net_feature_check.gd's wrap_words.
+scripts/voice_buttons.gd 041233d c9d17ea
+  open_popup's in-match half (MIC MODE: _item, PUSH TO TALK as a toggle button with a drawn tick box in place of
+  Godot's CheckBox, _mute_row, SpeakingMark), channel_players, draw_mic, draw_speaker, _people, _slash:
+  Scripts/UI.Hud/HudNet.Panels.cs. The lobby's VoiceButtons row is the ui lane's.
+scripts/net_ping.gd 041233d 9c801cd
+  draw and wifi (the match HUD's ping mark): Scripts/UI.Hud/HudNet.Panels.cs (DrawPingMark, Wifi); color, bars,
+  label from Net.Protocol's NetPing.
+scripts/weapons.gd 041233d 65f9cbc
+  What the HUD reads (Scripts/UI.Hud/HudKit.cs): each gun's icon, mag, reserve, scope and attachments; GUN, FISTS,
+  SIDE, CYCLE, DEFAULT_PICK, SIDEARM; player.gd sight_of. Step 2: the whole DEFS table and what the pick shows
+  (weapon_name, class_of, attachments_of, stat_bars, move_mult, magazine_text, attach_effect, PICKABLE, STATS,
+  ATTACH_EFFECT, CLASS_MOVE), with the combat lane's names so its Weapons port can replace them. Tests: the stat
+  bars, magazine_text and attach_effect Godot gives (weapons_unit.gd) in HudPanelsTests.
+scripts/fighter.gd 041233d 65f9cbc, scripts/weapon_state.gd 041233d 7ecf593
+  next_weapon, can_draw and can_reload as the HUD asks them (Scripts/UI.Hud/HudPlayer.cs), from the player's kit
+  (IKitView: Scripts/Game/Contracts/HudKitContracts.cs, the hud lane's contract for the player to implement) or,
+  until the player gives it, from the weapon in hand. HudPlayer leaves out a Player member that still throws
+  NotSupportedException (logged once) and the HUD goes on without it.

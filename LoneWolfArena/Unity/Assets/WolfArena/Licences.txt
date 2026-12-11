@@ -162,6 +162,16 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
   in the notice as the Godot game does.
 
+Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
+  Made for this game with the scripts in the Godot game's source (tools/props): ours. Copied unchanged from
+  the Godot game (assets/props/weapon_*.glb).
+
+Resources/Art/character/meshy/ - the bodies of the outfits that wear one of their own (wolf, blaze, phantom,
+strike): the GLBs, their maps and manifest.json
+  Made for this game in Meshy and fitted onto the character's skeleton with the scripts in the Godot game's source
+  (tools/character/meshy_fit.py): ours, as the Godot game's notice counts them. Copied from the Godot game
+  (assets/character/meshy) unchanged but for each GLB's asset.generator, which names the tool alone.
+
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
 so that the Unity game computes what the Godot game computes; compiled into the game's code (libil2cpp.so)
   MIT licence. Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
@@ -191,6 +201,10 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
     control under the pointer to the first that takes the focus, ended by one that stops the mouse)
     (scene/main/viewport.cpp)
+  - Scripts/UI/Canvas/Transform2D.cs: Transform2D's constructor (rotation, scale, skew, position), xform,
+    basis_xform, the product of two transforms and affine_inverse (core/math/transform_2d.cpp, transform_2d.h)
+  - Scripts/UI.Hud/HudMinimap.cs: Image's adjust_bcs on RGBA8 pixels, each channel stored back clamped and cut
+    to a byte as the image's RGBA8 format stores it (core/io/image.cpp)
   - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
     BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,
@@ -229,6 +243,20 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Scripts/App/Platform/Platform.cs: OS::has_feature (core/os/os.cpp) and
     OS_Android::_check_internal_feature_support (platform/android/os_android.cpp)
   - Scripts/App/Platform/OsCalls.cs: OS_LinuxBSD::get_unique_id (platform/linuxbsd/os_linuxbsd.cpp)
+  - Scripts/Core.Rules/Character/CharacterAnimTree.cs: the AnimationTree's evaluation of the character's tree,
+    AnimationNodeAnimation::_process, AnimationNodeOneShot::_process, NodeTimeInfo::get_remain and the blend and
+    filter rules of AnimationNode::_blend_node (scene/animation/animation_blend_tree.cpp, animation_tree.cpp,
+    animation_tree.h)
+  - Scripts/Core.Rules/Character/CharacterGait.cs: the blend spaces' weights, AnimationNodeBlendSpace2D::_process with
+    AnimationNodeBlendSpace2D::_blend_triangle, AnimationNodeBlendSpace1D::_process, Geometry2D::is_point_in_triangle,
+    Geometry2D::get_closest_point_to_segment (scene/animation/animation_blend_space_2d.cpp,
+    animation_blend_space_1d.cpp, core/math/geometry_2d.h)
+  - Scripts/Core.Rules/Character/CharacterClips.cs: the AnimationPlayer's playback of the clips outside the tree,
+    AnimationPlayer::play_section with its blend list (_blend_playback_data, _process_playback_data,
+    get_current_blend_amount, _stop_internal) (scene/animation/animation_player.cpp)
+  - Shaders/Resources/Character.shader and Shaders/Resources/CharacterOutline.shader: light_compute's rim, the
+    albedo's and the emission's conversion, an unshaded colour's, the normal map's depth
+    (drivers/gles3/shaders/scene.glsl) and BaseMaterial3D's grow (scene/resources/material.cpp)
 
 Scripts/Core.Rules/Motion/ (GodotBody.cs, GodotCollision.cs, GodotVector.cs, MotionWorld.cs's box tests) - parts of
 the Godot Engine 4.7.2 ported to C# so the player moves exactly as in the Godot game: CharacterBody3D's
@@ -242,6 +270,9 @@ Scripts/Game/Arena/ShieldWallMesh.cs, Scripts/Game/Arena/Resources/ShieldIce.sha
 Scripts/Game/Arena/Resources/ShieldGhost.shader - the shield wall's mesh as SurfaceTool's generate_normals() and
 index() and the RenderingServer's normals make it, and the Compatibility renderer's light_compute and
 srgb_to_linear in the wall's shaders;
+Scripts/Core.Rules/Combat/GrenadeRules.cs (CcdFast, CcdVelocity) and Scripts/Game/Fighters/Grenade.cs
+(ContinuousVelocity) - GodotBodyPair3D::_test_ccd, a rigid body's continuous collision detection, so a thrown grenade
+stops at the floor where the Godot game's stops;
 Scripts/Game/Arena/ShieldWall.cs (BackOut) - Back::out of scene/animation/easing_equations.h (Robert Penner's
 Easing Functions), the ease of the wall's rise
   Godot Engine: MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan

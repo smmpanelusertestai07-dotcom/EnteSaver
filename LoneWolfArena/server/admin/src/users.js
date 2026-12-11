@@ -5,6 +5,7 @@ import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, UPI_SHOWN, amountOf, bad, cha
 import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
 import { courseOf } from './withdrawals.js';
 import { waitsForAnswer, watchEnd } from '../../src/pay.js';
+import { ORDERS_WATCHED_FROM } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
 
 export const COINS_MAX = 100000; // coins one ADD or MINUS may move
@@ -99,7 +100,7 @@ export async function user(cx) {
         FROM entries e JOIN challenges c ON c.tid = e.tid WHERE e.pid = ?1 ORDER BY c.created DESC, c.tid LIMIT 20`)
       .bind(id),
     db.prepare('SELECT n, at, user, action, detail, reason FROM admin_log WHERE target = ?1 ORDER BY n DESC LIMIT 20').bind(id),
-    db.prepare(OPEN_ORDERS).bind(id),
+    db.prepare(OPEN_ORDERS).bind(id, ORDERS_WATCHED_FROM),
   ]);
   const a = r[0].results[0];
   const log = r[4].results.map((x) => ({ ...x, detail: parseDetail(x.detail) }));
@@ -152,14 +153,18 @@ async function whyNot(db, id) {
   return a;
 }
 
-// The OPEN coin orders of an account (src/pay.js: pending or failed, not closed): the cron still
-// asks TranzUPI about them, so a payment may still come in and is then credited to this account.
-// Any of this id's, also those of a life before a DELETE: their payment would come here too.
-// openOf(rows) -> {count, until}: how many, and until when they are checked at the most (src/pay.js
-// watchEnd: a day after an order was made, 72 hours after a FAILURE; when TranzUPI did not answer
-// a check, ORDER_GIVE_UP after that: a time that does not move; 0 when none). A DELETE waits for
-// them (remove below).
-const OPEN_ORDERS = "SELECT state, created, failed_at, next_check FROM pay_orders WHERE pid = ?1 AND state IN ('pending', 'failed') AND closed_at = 0";
+// The OPEN coin orders of an account (src/pay.js isOpen: pending or failed, not closed, made from
+// config ORDERS_WATCHED_FROM on, ?2): the cron still asks TranzUPI about them, so a payment may still
+// come in and is then credited to this account. Any of this id's, also those of a life before a
+// DELETE: their payment would come here too. An older one is not one: the owner settles it by hand
+// (src/pay.js byHand) and no check will ever end it, so it holds nothing, as a closed order holds
+// nothing (a payment its webhook still brings after a DELETE makes it an orphan, as for a closed
+// order). openOf(rows) -> {count, until}: how many, and until when they are checked at the most
+// (src/pay.js watchEnd: a day after an order was made, 72 hours after a FAILURE; when TranzUPI did
+// not answer a check, ORDER_GIVE_UP after that: a time that does not move; 0 when none). A DELETE
+// waits for them (remove below).
+const OPEN_ORDERS = `SELECT state, created, failed_at, next_check FROM pay_orders
+  WHERE pid = ?1 AND state IN ('pending', 'failed') AND closed_at = 0 AND created >= ?2`;
 const openOf = (rows) => ({ count: rows.length, until: rows.reduce((m, o) => Math.max(m, watchEnd(o)), 0) });
 
 const answered = (res, extra) => ok({ again: res.state === 'again', ...extra });
@@ -281,8 +286,9 @@ export async function unblock(cx) {
 // running challenge, while no coin order of it is open (openOf: a payment may still come in; 409
 // "orders" {count, until}: until is when the last of them is checked at the most, a time that does
 // not move; the delete can go ahead once that check ends it, answered or not: src/pay.js
-// ORDER_GIVE_UP), and while no withdrawal of it is being paid (claimed with
-// withdrawals.js claim: 409 "claimed", answer it first; the delete would reject it while the money
+// ORDER_GIVE_UP; one the owner settles by hand holds nothing: OPEN_ORDERS), and
+// while no withdrawal of it is being paid (claimed with withdrawals.js claim:
+// 409 "claimed", answer it first; the delete would reject it while the money
 // is on its way, and the diamonds could go back to the player's new phone). In one batch: its waiting
 // withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
 // are written off (a writeoff row), its restore blob is deleted, then the account row. The ledger,
@@ -302,8 +308,8 @@ export async function remove(cx) {
   const tok = newTok();
   const db = cx.env.DB;
   const back = `Account deleted: ${reason}`.slice(0, 160);
-  // ?5 id, ?6 confirm, ?7 reason, ?8 the rejected withdrawals' note
-  const P = [op, tok, cx.now, cx.session.user, id, confirm, reason, back];
+  // ?5 id, ?6 confirm, ?7 reason, ?8 the rejected withdrawals' note, ?9 config ORDERS_WATCHED_FROM
+  const P = [op, tok, cx.now, cx.session.user, id, confirm, reason, back, ORDERS_WATCHED_FROM];
   const WAITING = "(SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE pid = ?5 AND state = 'requested')";
   // where the waiting withdrawals' coins go: this account (then written off with the rest), or the
   // account a recovery moved this one to (the player's coins live there now)
@@ -322,7 +328,7 @@ export async function remove(cx) {
         FROM accounts a WHERE a.id = ?5 AND ${CONFIRMED} AND a.blocked = 0
           AND NOT EXISTS (SELECT 1 FROM entries WHERE pid = ?5 AND st IN ('paid', 'in'))
           AND NOT EXISTS (SELECT 1 FROM challenges WHERE host = ?5 AND state IN ('open', 'started'))
-          AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state IN ('pending', 'failed') AND closed_at = 0)
+          AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state IN ('pending', 'failed') AND closed_at = 0 AND created >= ?9)
           AND NOT EXISTS (SELECT 1 FROM withdrawals WHERE pid = ?5 AND state = 'requested' AND claimed_at > 0)
           AND (${WAITING} = 0 OR ${home} IS NOT NULL)
           AND ${NEW_OP}`, P),
@@ -351,7 +357,7 @@ export async function remove(cx) {
       });
     }
     if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in a paid room: FORCE REFUND it or wait for it to end.' });
-    const rows = (await db.prepare(OPEN_ORDERS).bind(id).all()).results;
+    const rows = (await db.prepare(OPEN_ORDERS).bind(id, ORDERS_WATCHED_FROM).all()).results;
     const open = openOf(rows);
     if (open.count > 0) {
       const [what, it] = open.count === 1 ? ['A coin payment', 'it'] : [`${open.count} coin payments`, 'them'];

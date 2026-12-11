@@ -1,0 +1,1130 @@
+// Combat lane: scripts/fighter.gd's combat half on main (041233d; the file's last commit 65f9cbc): the kit
+// (set_loadout, switch_weapon, next_weapon, await_pick, start_reload), the HP and the items' counts (SecureNums),
+// take_damage, hit_points, die and reset_for_round's combat part, the hit zones (_build_hitboxes / _update_hitboxes,
+// owner_of, head_position, chest_position), trace(), current_spread(), perform_shot() with its tally (land,
+// _after_shot), the punch (_melee) and the medkit's heal (start_heal, cancel_heal, _update_heal, heal_progress). The
+// numbers are Core.Rules/Combat's (Weapons, WeaponState, FighterRules); the hit zones stand where StandInSkeleton puts
+// them until the hero lane's character model gives its bones. The team modes' parts (knock, revive, allies) come with
+// the teams; the near-miss whiz and the bots' own shots with the bot's brain. Combat STEP 2: the items (shield_spot,
+// deploy_shield, throw_grenade, grenade_launch, _release_grenade: Grenade.cs), the "fighters" group, can_see(), the
+// bones the aim assist reads (model.bone_position, head_up) and the model's cues (play_hit, play_throw: events until
+// the hero lane's character model plays them). The integration (unity/integrate): the fight plays its actions on the
+// chars lane's CharacterModel (Model) where fighter.gd calls character_model.gd: set_loadout, await_pick, the swap,
+// the reload, the heal, the shot's kick, the punch, the hit, the throw, the death and reset_for_round's revive.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
+using MotionStance = WolfArena.Core.Rules.Motion.Stance;
+
+namespace WolfArena.Game
+{
+    /// <summary>fighter.gd stats: the match's numbers (they carry over the rounds).</summary>
+    public sealed class FighterStats
+    {
+        public int Shots, Hits, Headshots, Kills;
+        public double Damage, Taken, Healed;
+    }
+
+    /// <summary>
+    /// fighter.gd new_tally(): one shot's (or punch's) damage so far: what its pellets took from the fighter they hit,
+    /// the body part (arms and legs too) and the head part apart, where each part last landed, and whether it killed.
+    /// </summary>
+    public struct ShotTally
+    {
+        public FighterBase Target;
+        public double Body, Head;
+        public Vector3 BodyPos, HeadPos;
+        public bool Killed;
+    }
+
+    /// <summary>
+    /// fighter.gd: what the player and the bots share. The movement state (`motion`, FighterMotion's) and the boxes it
+    /// moves through (`world`) are the subclasses' to step; this keeps the fight: the kit of three weapons (the round's
+    /// gun, the fists, the sidearm), the HP, the items, the hit zones and the shots. Places are Unity space; the shots'
+    /// spread is drawn in Godot space (Weapons.SpreadDir) from the fighter's own generator, as Godot's.
+    /// </summary>
+    public abstract class FighterBase : MonoBehaviour
+    {
+        protected FighterMotionState motion;
+        protected MotionWorld world;
+
+        /// <summary>aim_pitch: Godot radians, up positive (a GDScript float: a double).</summary>
+        public double AimPitch;
+
+        /// <summary>fighter.gd hold_fire: the prep: may move, may not shoot or use items.</summary>
+        public bool HoldFire { get; set; }
+
+        /// <summary>fighter.gd endless_hp: practice: hits land and show their damage, HP never drops.</summary>
+        public bool EndlessHp { get; set; }
+
+        /// <summary>round_over: the result is decided: no more shots or damage.</summary>
+        public bool RoundOver;
+
+        /// <summary>quiet_death: no ELIMINATED burst (an online restore of who is already out).</summary>
+        public bool QuietDeath;
+
+        /// <summary>hp_max (the room's HP rule).</summary>
+        public double HpMax = FighterRules.MAX_HP;
+
+        /// <summary>last_hit_cause: the last damage's cause when not a gun ("frag", "zone", "fall" ...).</summary>
+        public string LastHitCause = "";
+
+        public double LastShotTime = -99.0;
+        public double LastDamageTime = -99.0;
+        /// <summary>last_attacked_time: the last damage from the enemy (not the zone or a fall).</summary>
+        public double LastAttackedTime = -99.0;
+        /// <summary>last_attacker: the last enemy whose damage landed.</summary>
+        public FighterBase LastAttacker;
+
+        public readonly FighterStats Stats = new FighterStats();
+
+        /// <summary>
+        /// round_taken: the HP each attacker took from this fighter this round (the ELIMINATED BY card's damage).
+        /// </summary>
+        public readonly Dictionary<FighterBase, double> RoundTaken = new Dictionary<FighterBase, double>();
+
+        /// <summary>
+        /// focus_dir, focus_pellets, focus_spread: the next shot's first pellets go along focus_dir (Godot space) with the
+        /// spread x focus_spread (the drag headshot); perform_shot clears them.
+        /// </summary>
+        public GVec3 FocusDir;
+        public int FocusPellets;
+        public double FocusSpread = 1.0;
+
+        /// <summary>heal_left: s of the heal still to go.</summary>
+        public double HealLeft;
+
+        /// <summary>
+        /// _now(): Time.get_ticks_msec() / 1000 (the shots' and the damage's times). Tests may set it.
+        /// </summary>
+        public static Func<double> Clock = () => Time.realtimeSinceStartupAsDouble;
+
+        /// <summary>died(victim, killer, headshot).</summary>
+        public event Action<FighterBase, FighterBase, bool> Died;
+
+        /// <summary>fired(w): a shot or a punch went off.</summary>
+        public event Action<WeaponState> Fired;
+
+        /// <summary>weapon_switched.</summary>
+        public event Action WeaponSwitched;
+
+        /// <summary>arena.on_gunshot(self): a gun went off (the minimap's and the bots' ears).</summary>
+        public event Action<FighterBase> Gunshot;
+
+        /// <summary>
+        /// model.play_hit(): a hit landed on the fighter and it is still up (the character model's flinch, hit_react; its
+        /// own FLINCH_GAP between two). The hero lane's model plays it; until then the stand-in capsule shows nothing.
+        /// </summary>
+        public event Action HitReacted;
+
+        /// <summary>model.play_throw(): the toss of a grenade or a wall (the character model's throw clip).</summary>
+        public event Action ThrowPlayed;
+
+        /// <summary>How many times play_hit() was called (tests).</summary>
+        public int HitReacts { get; private set; }
+
+        /// <summary>hit_landed(target, amount, headshot, pos, killed) (the player's event, IPlayerControls).</summary>
+        protected Action<IFighterView, float, bool, Vector3, bool> hitLanded;
+
+        /// <summary>damaged(amount, from_pos, headshot, attacker) (the player's event, IPlayerControls).</summary>
+        protected Action<float, Vector3, bool, IFighterView> damaged;
+
+        /// <summary>The fighter's own generator (fighter.gd rng: randomized): the spread, the recoil, the sounds' pitch.</summary>
+        protected readonly Pcg32 rng = new Pcg32();
+
+        /// <summary>stance_lock while _think runs in a tick (the tick's decrement comes first in Godot); -1 outside.</summary>
+        protected double thinkLock = -1.0;
+
+        static readonly List<FighterBase> group = new List<FighterBase>();
+
+        readonly List<WeaponState> weapons = new List<WeaponState>(3);
+        int current;
+        bool throwing;                  // _throwing: a grenade on its way out of the hand (THROW_RELEASE)
+        double throwLeft;               // s to the release (fighter.gd's timer)
+        bool throwAimed;                // _throw_target != INF: the throw lands at throwTarget (the bots')
+        Vector3 throwTarget;
+        readonly SecureNum hp = new SecureNum(CombatGuard.Current, FighterRules.MAX_HP);
+        readonly SecureNum medkits = new SecureNum(CombatGuard.Current, FighterRules.START_MEDKITS);
+        readonly SecureNum shields = new SecureNum(CombatGuard.Current, FighterRules.START_SHIELDS);
+        readonly SecureNum grenades = new SecureNum(CombatGuard.Current, FighterRules.START_GRENADES);
+        double healT;
+        bool healUsed;
+        Sound3D healSound;              // _heal_sound: the heal's loop (the app's Audio's player; it never ends by itself)
+        Arena arena;                    // the arena the fighter is in (Godot's `arena`: its player hears the near misses)
+        Transform zoneRoot;
+        readonly HitZone[] zones = new HitZone[FighterRules.HITBOX_DEFS.Count];
+        readonly Collider[] zoneColliders = new Collider[FighterRules.HITBOX_DEFS.Count];
+        MotionStance zonesStance = (MotionStance)(-1);
+        static RaycastHit[] rayHits = new RaycastHit[32];      // trace()'s hits: grown when a ray fills it (Trace)
+
+        // ------------------------------------------------------------------ the kit
+
+        static bool unmaskedReported;   // a built game's fighter without the Guard: said once (CombatGuard)
+
+        /// <summary>The kit and the hit zones of a new fighter: the default pick's kit (set_loadout), its zones built.</summary>
+        protected void InitCombat()
+        {
+            if (!CombatGuard.Masked && !Application.isEditor && !unmaskedReported)
+            {
+                unmaskedReported = true;
+                Debug.LogError("WolfArena: a fighter made without the Guard (no IGuardLink registered: the App's data step "
+                    + "registers it before any match)");
+            }
+            BuildHitZones();
+            SetLoadout(Weapons.DEFAULT_PICK);
+            if (!group.Contains(this))
+                group.Add(this);            // (the Editor outside play mode sends no OnEnable)
+        }
+
+        /// <summary>
+        /// fighter.gd's `model` (character_model.gd): the character model that draws the fighter (Player.Model,
+        /// Bot.Model), or null while a capsule stands in for it (no character GLB). The fight plays its actions on it
+        /// where fighter.gd calls the model.
+        /// </summary>
+        public virtual CharacterModel Model => null;
+
+        // `if model:`: the model, null when there is none or Unity destroyed it (so `?.` is safe on it)
+        CharacterModel Drawn
+        {
+            get
+            {
+                CharacterModel m = Model;
+                return m != null ? m : null;
+            }
+        }
+
+        /// <summary>weapon(): the weapon in hand.</summary>
+        public WeaponState Weapon() => weapons[current];
+
+        /// <summary>gun(): the round's gun (slot GUN).</summary>
+        public WeaponState Gun() => weapons[Weapons.GUN];
+
+        /// <summary>The kit's weapon `index` (GUN, FISTS, SIDE).</summary>
+        public WeaponState WeaponAt(int index) => weapons[index];
+
+        public int WeaponCount => weapons.Count;
+
+        /// <summary>
+        /// get_tree().get_nodes_in_group("fighters"): the fighters in play (player.gd and bot.gd _ready add themselves),
+        /// in the order they came in (arena.gd's fighters: the player, then the bot); one destroyed or disabled leaves it.
+        /// The grenade's blast and the aim assist go through them.
+        /// </summary>
+        public static IReadOnlyList<FighterBase> InPlay
+        {
+            get
+            {
+                for (int i = group.Count - 1; i >= 0; i--)
+                    if (group[i] == null)
+                        group.RemoveAt(i);
+                return group;
+            }
+        }
+
+        /// <summary>alive.</summary>
+        public bool IsAlive => motion.Alive;
+
+        protected virtual void OnEnable()
+        {
+            if (!group.Contains(this))
+                group.Add(this);
+        }
+
+        protected virtual void OnDisable()
+        {
+            group.Remove(this);
+            StopHealSound();            // (Godot's loop goes with the scene that frees the fighter)
+        }
+
+        /// <summary>current: the kit's index in hand.</summary>
+        public int Current => current;
+
+        /// <summary>awaiting_pick: a pick round before its pick: the fists only.</summary>
+        public bool AwaitingPick { get; private set; }
+
+        /// <summary>weapons[index].def's id, "" when there is none.</summary>
+        public string WeaponId(int index) => index >= 0 && index < weapons.Count ? weapons[index].Id : "";
+
+        /// <summary>
+        /// set_loadout(weapon_id): the kit, the same in every mode: the round's gun at GUN, the fists at FISTS and the
+        /// sidearm at SIDE, all full, the gun in hand (an id DEFS does not have: the default pick). It ends await_pick.
+        /// </summary>
+        public void SetLoadout(string weaponId)
+        {
+            if (weaponId == null || !Weapons.DEFS.ContainsKey(weaponId))
+                weaponId = Weapons.DEFAULT_PICK;
+            AwaitingPick = false;
+            weapons.Clear();
+            weapons.Add(new WeaponState(weaponId));
+            weapons.Add(new WeaponState("fists"));
+            weapons.Add(new WeaponState(Weapons.SIDEARM));
+            current = Weapons.GUN;
+            Drawn?.SetLoadout(weapons[Weapons.GUN].Def.Model);     // model.back_model and model.equip_weapon(the gun's model)
+            OnWeaponSwitched();
+        }
+
+        /// <summary>await_pick(): the fists in hand until the pick (set_loadout) lands.</summary>
+        public void AwaitPick()
+        {
+            if (weapons.Count > Weapons.FISTS)
+            {
+                Weapon().CancelReload();
+                current = Weapons.FISTS;
+            }
+            AwaitingPick = true;
+            Drawn?.EmptyHands();            // model.empty_hands(): no gun held, none on the back
+            OnWeaponSwitched();
+        }
+
+        /// <summary>next_weapon(): the weapon SWITCH draws next (CYCLE), past what cannot be drawn now.</summary>
+        public int NextWeapon()
+        {
+            int n = Weapons.CYCLE.Count;
+            int at = -1;
+            for (int i = 0; i < n; i++)
+                if (Weapons.CYCLE[i] == current)
+                    at = i;
+            for (int k = 1; k <= n; k++)
+            {
+                int i = Weapons.CYCLE[(((at + k) % n) + n) % n];
+                if (CanDraw(i))
+                    return i;
+            }
+            return current;
+        }
+
+        /// <summary>can_draw(index): before the pick only the fists.</summary>
+        public bool CanDraw(int index) => index >= 0 && index < weapons.Count && (!AwaitingPick || index == Weapons.FISTS);
+
+        /// <summary>switch_weapon(index): the reload stops, the new weapon waits its equip time.</summary>
+        public void SwitchWeapon(int index)
+        {
+            if (index == current || !CanDraw(index) || !motion.Alive || motion.Knocked)
+                return;
+            Weapon().CancelReload();
+            current = index;
+            WeaponState w = Weapon();
+            w.Cooldown = GMath.Maxf(w.Cooldown, w.Def.Equip);
+            Drawn?.PlaySwap(w.Def.Model, (float)w.Def.Equip);       // model.play_swap(model, equip)
+            PlayAt("weapon_draw", IsPlayerSelf ? -6.0 : -10.0);
+            OnWeaponSwitched();
+        }
+
+        /// <summary>weapon_switched.emit() (the player also updates its sight).</summary>
+        protected virtual void OnWeaponSwitched() => WeaponSwitched?.Invoke();
+
+        /// <summary>start_reload(): not while healing, eliminated or knocked.</summary>
+        public bool StartReload()
+        {
+            if (motion.Healing || !motion.Alive || motion.Knocked)
+                return false;
+            WeaponState w = Weapon();
+            if (!w.StartReload())
+                return false;
+            PlayAt(w.Def.Pellets == 1 ? "reload_mag" : "reload_shell", IsPlayerSelf ? -4.0 : -8.0);
+            Drawn?.PlayReload((float)w.Def.Reload);                 // model.play_reload(reload)
+            return true;
+        }
+
+        /// <summary>_on_reload_done(): a shotgun's pump.</summary>
+        protected void OnReloadDone()
+        {
+            if (Weapon().Def.Pellets > 1)
+                PlayAt("pump", -5.0);
+        }
+
+        // ------------------------------------------------------------------ HP and items
+
+        /// <summary>hp: 0..hp_max (a SecureNum, in thousandths).</summary>
+        public float Hp => (float)hp.Value();
+
+        /// <summary>hp as the GDScript float it is.</summary>
+        public double HpValue => hp.Value();
+
+        public int Medkits => (int)medkits.Value();
+        public int Shields => (int)shields.Value();
+        public int Grenades => (int)grenades.Value();
+
+        /// <summary>
+        /// armor_mult(zone): the share of a hit that gets through the level 2 helmet and vest every fighter wears.
+        /// </summary>
+        public virtual double ArmorMult(string zone) => FighterRules.ArmorMult(zone);
+
+        /// <summary>hit_points(amount, zone): whole points through the armour (the zone and falls keep fractions).</summary>
+        public double HitPoints(double amount, string zone) => FighterRules.HitPoints(amount, zone, ArmorMult(zone));
+
+        /// <summary>
+        /// take_damage(amount, zone, attacker, from_pos, cause): the HP it really took (hit_points, never more than the HP
+        /// left; endless_hp: shown, not taken). At 0 the fighter dies (the team modes' knock comes with the teams).
+        /// `fromPos` is Unity space.
+        /// </summary>
+        public double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
+        {
+            if (!motion.Alive || RoundOver)
+                return 0.0;
+            LastHitCause = cause ?? "";
+            bool head = zone == "head";
+            double dmg = GMath.Clampf(HitPoints(amount, zone), 0.0, EndlessHp ? double.PositiveInfinity : HpValue);
+            if (EndlessHp)
+            {
+                Stats.Taken += dmg;
+                LastDamageTime = Now();
+                damaged?.Invoke((float)dmg, fromPos, head, attacker as IFighterView);
+                if (attacker != null && dmg > 0.0)
+                    PlayHit();
+                return dmg;
+            }
+            hp.SetValue(HpValue - dmg);
+            Stats.Taken += dmg;
+            LastDamageTime = Now();
+            if (attacker != null)
+            {
+                LastAttackedTime = LastDamageTime;
+                if (attacker != this)
+                {
+                    LastAttacker = attacker;
+                    RoundTaken.TryGetValue(attacker, out double before);
+                    RoundTaken[attacker] = before + dmg;
+                }
+            }
+            if (motion.Healing && zone != "zone")
+                CancelHeal();
+            damaged?.Invoke((float)dmg, fromPos, head, attacker as IFighterView);
+            if (HpValue <= 0.001)
+            {
+                hp.SetValue(0.0);
+                Die(attacker, head);
+            }
+            else if (attacker != null && dmg > 0.0)
+            {
+                PlayHit();
+            }
+            return dmg;
+        }
+
+        /// <summary>model.play_hit(): the flinch of a hit taken (the model's hit_react; HitReacted).</summary>
+        protected virtual void PlayHit()
+        {
+            HitReacts++;
+            Drawn?.PlayHit();
+            HitReacted?.Invoke();
+        }
+
+        /// <summary>model.play_throw(): the toss (the model's throw clip; ThrowPlayed).</summary>
+        protected virtual void PlayThrow()
+        {
+            Drawn?.PlayThrow();
+            ThrowPlayed?.Invoke();
+        }
+
+        /// <summary>hit_landed.emit(target, amount, headshot, pos, killed): a report of this fighter's hit (a frag's too).</summary>
+        public void ReportHit(FighterBase target, double amount, bool headshot, Vector3 pos, bool killed) =>
+            hitLanded?.Invoke(target as IFighterView, (float)amount, headshot, pos, killed);
+
+        /// <summary>
+        /// die(killer, headshot): down for the round: no heal, no sight, no sprint, the fall's velocity only, the hit
+        /// zones off, the ELIMINATED burst (Effects.Eliminated), died.
+        /// </summary>
+        public virtual void Die(FighterBase killer, bool headshot = false)
+        {
+            if (!motion.Alive)
+                return;
+            motion.Alive = false;
+            motion.Healing = false;
+            StopHealSound();
+            motion.Ads = false;
+            motion.Sprinting = false;
+            motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
+            SetHitZones(false);
+            motion.Knocked = false;
+            Drawn?.PlayDeath();             // model.play_death()
+            if (!QuietDeath && LastHitCause != "left")
+                Effects.Eliminated(this, transform.position);
+            Died?.Invoke(this, killer, headshot);
+        }
+
+        /// <summary>
+        /// reset_for_round's combat part (after the movement's): full HP and items, no heal, the round's gun with a full
+        /// magazine (set_loadout of the gun it had), the hit zones on again. The stats carry over.
+        /// </summary>
+        protected void ResetCombat()
+        {
+            RoundOver = false;
+            LastAttacker = null;
+            RoundTaken.Clear();
+            throwing = false;
+            throwAimed = false;
+            CancelHeal();
+            StopHealSound();
+            motion.Healing = false;
+            hp.SetValue(HpMax);
+            medkits.SetValue(FighterRules.START_MEDKITS);
+            shields.SetValue(FighterRules.START_SHIELDS);
+            grenades.SetValue(FighterRules.START_GRENADES);
+            Drawn?.Revive();                // model.revive(): on its feet again (undoes play_death and play_victory)
+            SetLoadout(weapons.Count > 0 ? weapons[Weapons.GUN].Id : Weapons.DEFAULT_PICK);
+            LastDamageTime = -99.0;
+            LastAttackedTime = -99.0;
+            SetHitZones(true);
+            PlaceHitZones(0.0);
+        }
+
+        /// <summary>
+        /// start_heal(): a medkit: HEAL_WINDUP s, then HEAL_RATE HP/s up to HEAL_AMOUNT (the sight drops); the heal's
+        /// loop plays where it began (-6 dB) until the heal ends.
+        /// </summary>
+        public bool StartHeal()
+        {
+            if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving)
+                return false;
+            motion.Healing = true;
+            motion.Sprinting = false;
+            healT = 0.0;
+            healUsed = false;
+            HealLeft = FighterRules.HEAL_TIME;
+            motion.Ads = false;
+            Weapon().CancelReload();
+            Drawn?.PlayHeal(true);          // model.play_heal(true): the heal's loop, the kit in the left hand
+            StartHealSound();
+            return true;
+        }
+
+        /// <summary>cancel_heal(): the heal and its loop stop.</summary>
+        public void CancelHeal()
+        {
+            if (motion.Healing)
+            {
+                motion.Healing = false;
+                Drawn?.PlayHeal(false);
+                StopHealSound();
+            }
+        }
+
+        /// <summary>Whether the heal's loop plays (fighter.gd: is_instance_valid(_heal_sound)).</summary>
+        public bool HealSoundPlaying => healSound.Valid;
+
+        // _heal_sound = Audio.play_at("heal", global_position, -6.0): the app's Audio gives the loop's player to stop
+        // later; another IAudio (a test's) only hears it played.
+        void StartHealSound()
+        {
+            StopHealSound();
+            if (!Services.TryGet<IAudio>(out var audio))
+                return;
+            if (audio is Audio app)
+                healSound = app.PlayAt("heal", GodotSpace.ToGodot(transform.position), -6.0);
+            else
+                audio.PlayAt("heal", GodotSpace.ToGodot(transform.position), -6.0);
+        }
+
+        /// <summary>_stop_heal_sound(): "The heal sound loops, so it never finishes on its own."</summary>
+        void StopHealSound()
+        {
+            if (healSound.Valid)
+                healSound.QueueFree();
+            healSound = default;
+        }
+
+        /// <summary>_update_heal(delta): the medkit goes at the wind-up's end, then the HP comes at HEAL_RATE.</summary>
+        protected void UpdateHeal(double delta)
+        {
+            if (!motion.Healing)
+                return;
+            healT += delta;
+            HealLeft = GMath.Maxf(FighterRules.HEAL_TIME - healT, 0.0);
+            if (healT >= FighterRules.HEAL_WINDUP)
+            {
+                if (!healUsed)
+                {
+                    healUsed = true;
+                    medkits.SetValue(medkits.Value() - 1.0);
+                }
+                double add = GMath.Minf(FighterRules.HEAL_RATE * delta, HpMax - HpValue);
+                if (add > 0.0)
+                {
+                    hp.SetValue(HpValue + add);
+                    Stats.Healed += add;
+                }
+            }
+            if (healT >= FighterRules.HEAL_TIME || HpValue >= HpMax - 0.001)
+            {
+                motion.Healing = false;
+                Drawn?.PlayHeal(false);
+                StopHealSound();
+                PlayAt("heal_done", -4.0);
+            }
+        }
+
+        /// <summary>heal_progress(): 0..1 through the heal (0 when none).</summary>
+        public float HealProgress() => motion.Healing ? (float)GMath.Clampf(healT / FighterRules.HEAL_TIME, 0.0, 1.0) : 0f;
+
+        // ------------------------------------------------------------------ the wall and the grenade
+
+        /// <summary>Fighter.MASK_SIGHT: what blocks a line of sight (the map and the walls).</summary>
+        public const int SightMask = (1 << Layers.World) | (1 << Layers.Shield);
+
+        /// <summary>_throwing: a grenade is on its way out of the hand (THROW_RELEASE s after the throw).</summary>
+        public bool Throwing => throwing;
+
+        /// <summary>The shields the fighter has (the round starts with START_SHIELDS); tests and the online copy set it.</summary>
+        public void SetShields(int n) => shields.SetValue(n);
+
+        /// <summary>The grenades the fighter has (the round starts with START_GRENADES).</summary>
+        public void SetGrenades(int n) => grenades.SetValue(n);
+
+        /// <summary>
+        /// shield_spot(toward, dist): where a wall put down toward `toward` (flattened; zero: ahead, the body's facing)
+        /// stands, `dist` m ahead or nearer when the map or a wall is in the way (0.7 m short of it, at least 0.9 m), and
+        /// its facing; false without a direction. Unity space.
+        /// </summary>
+        public bool ShieldSpot(Vector3 toward, float dist, out Vector3 position, out Vector3 forward)
+        {
+            Vector3 fwd = toward == Vector3.zero ? transform.forward : toward;
+            fwd.y = 0f;
+            position = forward = Vector3.zero;
+            if (fwd.magnitude < 0.1f)
+                return false;
+            fwd = fwd.normalized;
+            Vector3 at = transform.position;
+            if (Trace(at + Vector3.up * 1.0f, fwd, dist + 0.6f, SightMask, out RaycastHit res))
+            {
+                Vector3 hit = res.point - at;
+                hit.y = 0f;
+                dist = (float)GMath.Clampf(hit.magnitude - 0.7, 0.9, dist);
+            }
+            position = at + fwd * dist;
+            forward = fwd;
+            return true;
+        }
+
+        /// <summary>
+        /// deploy_shield(toward, dist): a shield wall at shield_spot (ShieldWall.Place under the fighter's parent, the
+        /// arena), one charge spent; not without one, eliminated, in the prep, knocked or reviving.
+        /// </summary>
+        public bool DeployShield(Vector3 toward, float dist)
+        {
+            if (Shields <= 0 || !motion.Alive || HoldFire || motion.Knocked || motion.Reviving)
+                return false;
+            if (!ShieldSpot(toward, dist, out Vector3 pos, out Vector3 fwd))
+                return false;
+            Transform parent = transform.parent;
+            Vector3 localPos = parent != null ? parent.InverseTransformPoint(pos) : pos;
+            Vector3 localFwd = parent != null ? parent.InverseTransformDirection(fwd) : fwd;
+            ShieldWall.Place(parent != null ? parent : transform, world, localPos, localFwd);
+            shields.SetValue(shields.Value() - 1.0);
+            return true;
+        }
+
+        /// <summary>
+        /// throw_grenade(target): the throw starts (the toss plays; the grenade leaves the hand THROW_RELEASE s later,
+        /// aimed where the fighter aims then, or at `target` (Unity space) when one is given: the bots'); one grenade
+        /// spent. Not without one, eliminated, healing, in the prep, throwing already, knocked or reviving.
+        /// </summary>
+        public bool ThrowGrenade(Vector3? target = null)
+        {
+            if (Grenades <= 0 || !motion.Alive || motion.Healing || HoldFire || throwing || motion.Knocked || motion.Reviving)
+                return false;
+            grenades.SetValue(grenades.Value() - 1.0);
+            motion.Sprinting = false;
+            throwing = true;
+            throwLeft = FighterRules.THROW_RELEASE;
+            throwAimed = target.HasValue;
+            throwTarget = target ?? Vector3.zero;
+            PlayThrow();
+            return true;
+        }
+
+        /// <summary>
+        /// grenade_launch(): where a grenade thrown along the aim now leaves the hand and how fast (GrenadeRules.Launch
+        /// from the eyes, the aim, the body's right and its velocity). Unity space.
+        /// </summary>
+        public void GrenadeLaunch(out Vector3 position, out Vector3 velocity)
+        {
+            GVec3 eye = GodotSpace.ToGodot(EyePosition());
+            double yaw = motion.AimYaw;
+            var right = new GVec3((float)Math.Cos(yaw), 0f, (float)-Math.Sin(yaw));        // global_basis.x (rotation.y = aim_yaw)
+            GrenadeRules.Launch(eye, AimForwardGodot(), right, motion.Velocity, out GVec3 p, out GVec3 v);
+            position = GodotSpace.ToUnity(p);
+            velocity = GodotSpace.ToUnity(v);
+        }
+
+        /// <summary>
+        /// _release_grenade(): the grenade leaves the hand (Grenade.Spawn under the arena at grenade_launch, or thrown to
+        /// land at the throw's target) with its sound; a fighter eliminated or knocked during the wind-up drops nothing.
+        /// </summary>
+        public Grenade ReleaseGrenade()
+        {
+            throwing = false;
+            if (!motion.Alive || motion.Knocked || !gameObject.activeInHierarchy)
+                return null;
+            GrenadeLaunch(out Vector3 pos, out Vector3 vel);
+            if (throwAimed)
+            {
+                GVec3 v = GrenadeRules.AimedVelocity(GodotSpace.ToGodot(pos), GodotSpace.ToGodot(throwTarget), GrenadeRules.GRAVITY);
+                vel = GodotSpace.ToUnity(v);
+            }
+            throwAimed = false;
+            Grenade g = Grenade.Spawn(transform.parent, this, pos, vel);
+            PlayAt("grenade_throw", -4.0);
+            return g;
+        }
+
+        /// <summary>
+        /// aim_forward() in Godot space: Basis(UP, aim_yaw) x Basis(RIGHT, aim_pitch), its -Z.
+        /// </summary>
+        public GVec3 AimForwardGodot()
+        {
+            double yaw = motion.AimYaw, pitch = AimPitch;
+            double cp = Math.Cos(pitch);
+            return new GVec3((float)(-Math.Sin(yaw) * cp), (float)Math.Sin(pitch), (float)(-Math.Cos(yaw) * cp));
+        }
+
+        /// <summary>
+        /// can_see(point, from): nothing of the map or the walls between `from` (default: the eyes) and `point`, short of
+        /// 0.05 m. Unity space.
+        /// </summary>
+        public bool CanSee(Vector3 point, Vector3? from = null)
+        {
+            Vector3 origin = from ?? EyePosition();
+            Vector3 dir = point - origin;
+            float dist = dir.magnitude;
+            if (dist < 0.01f)
+                return true;
+            return !Trace(origin, dir / dist, dist - 0.05f, SightMask, out _);
+        }
+
+        // ------------------------------------------------------------------ the tick
+
+        /// <summary>
+        /// fighter.gd _physics_process's combat part after _think: the weapon's timers (a finished reload's pump), the
+        /// heal, then what the movement reads of them (is_firing_recently, move_mult, fire_move).
+        /// </summary>
+        protected void CombatTick(double delta)
+        {
+            if (throwing)
+            {
+                // fighter.gd's create_timer(THROW_RELEASE): counted in the physics ticks (the same time at 60 FPS)
+                throwLeft -= delta;
+                if (throwLeft <= 0.0)
+                    ReleaseGrenade();
+            }
+            if (!motion.Alive)
+                return;
+            if (Weapon().Tick(delta))
+                OnReloadDone();
+            UpdateHeal(delta);
+            SyncMotionFlags();
+        }
+
+        /// <summary>
+        /// fighter.gd _land(), after the movement of a tick that came down on a floor (_was_air and now on the floor:
+        /// FighterMotion's Landed, with the drop from the highest point since leaving the floor): the landing's sound
+        /// where the body stands, and past FALL_SAFE the fall's damage, (drop - FALL_SAFE) x FALL_DMG_PER_M as "fall"
+        /// (no armour, the fractions kept, nobody's), which can eliminate.
+        /// </summary>
+        protected void Landing()
+        {
+            if (!motion.Landed)
+                return;
+            PlayAt("land", -9.0);
+            double drop = motion.LandDrop;
+            if (drop > FighterMotion.FALL_SAFE)
+                TakeDamage(FighterMotion.FallDamage(drop), "fall", null, transform.position, "fall");
+        }
+
+        /// <summary>The weapon in hand's numbers the movement reads (FighterMotionState's CATCH-UP guns fields).</summary>
+        protected void SyncMotionFlags()
+        {
+            WeaponDef d = Weapon().Def;
+            motion.FiringRecently = IsFiringRecently();
+            motion.MoveMult = Weapons.MoveMult(d);
+            motion.FireMove = d.FireMove;
+        }
+
+        /// <summary>_now(): seconds (Clock).</summary>
+        protected static double Now() => Clock();
+
+        /// <summary>is_firing_recently(): a shot in the last FIRING_RECENTLY_S (the movement slows to fire_move).</summary>
+        public bool IsFiringRecently() => Now() - LastShotTime < FighterRules.FIRING_RECENTLY_S;
+
+        // ------------------------------------------------------------------ hit zones
+
+        /// <summary>
+        /// _build_hitboxes(): a trigger collider on Layers.Hitbox for each HITBOX_DEFS entry (a sphere on the head,
+        /// capsules along the bones), under a "HitZones" child that turns with the drawn body.
+        /// </summary>
+        void BuildHitZones()
+        {
+            var root = new GameObject("HitZones") { layer = Layers.Hitbox };
+            zoneRoot = root.transform;
+            zoneRoot.SetParent(transform, false);
+            for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
+            {
+                HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                var go = new GameObject(h.Key) { layer = Layers.Hitbox };
+                go.transform.SetParent(zoneRoot, false);
+                Collider c;
+                if (h.Sphere)
+                {
+                    var s = go.AddComponent<SphereCollider>();
+                    s.radius = (float)h.Radius;
+                    c = s;
+                }
+                else
+                {
+                    var cap = go.AddComponent<CapsuleCollider>();
+                    cap.direction = 1;                  // capsules run along local Y
+                    cap.radius = (float)h.Radius;
+                    c = cap;
+                }
+                c.isTrigger = true;
+                var z = go.AddComponent<HitZone>();
+                z.Owner = this;
+                z.Zone = h.Zone;
+                z.Key = h.Key;
+                zones[i] = z;
+                zoneColliders[i] = c;
+            }
+            PlaceHitZones(0.0);
+        }
+
+        /// <summary>
+        /// _update_hitboxes(): the zones where the stance's skeleton has them (StandInSkeleton), turned by the drawn
+        /// body's yaw off the aim (`bodyTurn`, Godot radians; the fighter's own transform faces the aim).
+        /// </summary>
+        protected void PlaceHitZones(double bodyTurn)
+        {
+            if (zoneRoot == null)
+                return;
+            zoneRoot.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);
+            if (zonesStance == motion.Stance)
+                return;
+            zonesStance = motion.Stance;
+            for (int i = 0; i < zones.Length; i++)
+            {
+                StandInSkeleton.Zone(zonesStance, i, out GVec3 centre, out GVec3 axis, out _, out float height);
+                Transform t = zones[i].transform;
+                t.localPosition = GodotSpace.ToUnity(centre);
+                t.localRotation = Quaternion.FromToRotation(Vector3.up, GodotSpace.ToUnity(axis));
+                if (zoneColliders[i] is CapsuleCollider cap)
+                    cap.height = height;
+            }
+        }
+
+        /// <summary>die()'s and reset_for_round's hitbox layers: the zones off (eliminated) or on.</summary>
+        void SetHitZones(bool on)
+        {
+            for (int i = 0; i < zoneColliders.Length; i++)
+                if (zoneColliders[i] != null)
+                    zoneColliders[i].enabled = on;
+        }
+
+        /// <summary>The hit zone `i` of HITBOX_DEFS (tests, the aim assist).</summary>
+        public HitZone ZoneAt(int i) => zones[i];
+
+        /// <summary>head_position(): the head's hit zone (Unity space).</summary>
+        public Vector3 HeadPosition() => zones[0].transform.position;
+
+        /// <summary>chest_position(): the chest's hit zone (Unity space).</summary>
+        public Vector3 ChestPosition() => zones[2].transform.position;
+
+        /// <summary>model.muzzle_position() (Unity space): the stance's muzzle, turned with the body.</summary>
+        public Vector3 MuzzlePosition() =>
+            zoneRoot.TransformPoint(GodotSpace.ToUnity(StandInSkeleton.Muzzle(motion.Stance)));
+
+        /// <summary>model.head_up(): the head's up (Unity space), turned with the body.</summary>
+        public Vector3 HeadUp() => zoneRoot.rotation * GodotSpace.ToUnity(StandInSkeleton.HeadUp(motion.Stance));
+
+        /// <summary>
+        /// model.bone_position(bone) (Unity space) for a bone a hit zone runs from or to (HITBOX_DEFS: "head", "pelvis",
+        /// "upperarm_l", "foot_r" ...): the zone's end, as _update_hitboxes put the zone on it.
+        /// </summary>
+        public Vector3 BonePosition(string bone)
+        {
+            for (int i = 0; i < zones.Length; i++)
+            {
+                HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                if (h.BoneA != bone && h.BoneB != bone)
+                    continue;
+                Transform t = zones[i].transform;
+                if (h.Sphere)
+                    return t.position - (bone == "head" ? HeadUp() * (float)FighterRules.HEAD_LIFT : Vector3.zero);
+                var cap = (CapsuleCollider)zoneColliders[i];
+                float half = (cap.height - 2f * cap.radius) * 0.5f;    // (bone length + the extension) / 2
+                Vector3 axis = t.up;
+                if (h.BoneA == bone)
+                    return t.position - axis * half;
+                return t.position + axis * (half - (float)h.Extend);
+            }
+            throw new ArgumentException("WolfArena: no hit zone runs along the bone " + bone, nameof(bone));
+        }
+
+        /// <summary>eye_position(): the feet + the stance's eye height (Unity space).</summary>
+        public Vector3 EyePosition() => transform.position + Vector3.up * (float)FighterMotion.EyeHeight(motion.Stance);
+
+        /// <summary>aim_forward(): the aim's direction (yaw, then pitch; Unity space).</summary>
+        public Vector3 AimForward() =>
+            Quaternion.Euler(GodotSpace.PitchToUnityDeg((float)AimPitch), GodotSpace.YawToUnityDeg((float)motion.AimYaw), 0f) * Vector3.forward;
+
+        // ------------------------------------------------------------------ shooting
+
+        /// <summary>
+        /// trace(from, dir, dist, mask): the nearest thing the ray meets (the hit zones too: they are triggers the
+        /// query asks for), never the fighter's own zones (_exclude); false when nothing. `dir` is a unit vector. A ray
+        /// that fills the buffer is cast again with one twice the size (a full buffer holds any of the hits, not the
+        /// nearest ones), so the nearest hit is never lost, as Godot's intersect_ray always gives it.
+        /// </summary>
+        public bool Trace(Vector3 from, Vector3 dir, float dist, int mask, out RaycastHit hit)
+        {
+            hit = default;
+            int n;
+            while ((n = Physics.RaycastNonAlloc(from, dir, rayHits, dist, mask, QueryTriggerInteraction.Collide)) >= rayHits.Length)
+                rayHits = new RaycastHit[rayHits.Length * 2];
+            int at = -1;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                if (rayHits[i].distance >= best || HitZone.OwnerOf(rayHits[i].collider) == this)
+                    continue;
+                best = rayHits[i].distance;
+                at = i;
+            }
+            if (at < 0)
+                return false;
+            hit = rayHits[at];
+            return true;
+        }
+
+        /// <summary>
+        /// current_spread() (degrees): fighter.gd's (the sight's or the hip's cone, the run, the air, the stance, the
+        /// bloom); the player's adds its own (Player.SpreadNow).
+        /// </summary>
+        public virtual double SpreadNow()
+        {
+            WeaponState w = Weapon();
+            return FighterRules.CurrentSpread(w.Def, w.Bloom, motion.Ads, FighterRules.HorizontalSpeed(motion.Velocity), motion.OnFloor, motion.Stance);
+        }
+
+        bool IsPlayerSelf => this is Player;
+
+        /// <summary>
+        /// perform_shot(ray_origin, base_dir): fires the weapon in hand along `baseDir` from `rayOrigin` (Unity space:
+        /// the camera's line for the player, the eyes for a bot). Each pellet goes within the spread (before this shot's
+        /// bloom), the hit-scan from the ray's origin, then cover between the muzzle and that point stops it; a hit zone
+        /// takes damage_at x zone_mult x pen_mult (land), a shield wall the bullet, anything else an impact. The tally
+        /// reports the hits (_after_shot). Returns whether a shot went off.
+        /// </summary>
+        public bool PerformShot(Vector3 rayOrigin, Vector3 baseDir)
+        {
+            WeaponState w = Weapon();
+            GVec3 focus = FocusDir;
+            bool hasFocus = focus.x != 0f || focus.y != 0f || focus.z != 0f;
+            int focused = hasFocus ? FocusPellets : 0;
+            double focusK = FocusSpread;
+            FocusDir = GVec3.ZERO;
+            FocusPellets = 0;
+            FocusSpread = 1.0;
+            double stanceLock = thinkLock >= 0.0 ? thinkLock : motion.StanceLock;
+            if (!w.CanFire() || motion.Healing || !motion.Alive || stanceLock > 0.0 || HoldFire || RoundOver || motion.Knocked
+                || motion.Reviving)
+                return false;
+            if (motion.Sprinting)
+                motion.Sprinting = false;
+            if (Weapons.IsMelee(w.Def))
+                return Melee(w, baseDir);
+            double spread = SpreadNow();            // before this shot's own bloom: a first shot goes true
+            w.OnFire();
+            Stats.Shots++;
+            LastShotTime = Now();
+            WeaponDef d = w.Def;
+            Physics.SyncTransforms();               // the fighters moved since the last physics step
+            Vector3 muzzle = MuzzlePosition();
+            var tally = new ShotTally();
+            float reach = (float)(d.Range * 1.6);
+            GVec3 baseG = GodotSpace.ToGodot(baseDir);
+            for (int i = 0; i < d.Pellets; i++)
+            {
+                GVec3 dirG = i >= focused ? Weapons.SpreadDir(baseG, spread, rng) : Weapons.SpreadDir(focus, spread * focusK, rng);
+                Vector3 dir = GodotSpace.ToUnity(dirG);
+                bool met = Trace(rayOrigin, dir, reach, Layers.HitscanMask, out RaycastHit res);
+                Vector3 endPos = rayOrigin + dir * reach;
+                if (met)
+                {
+                    endPos = res.point;
+                    Vector3 toEnd = endPos - muzzle;
+                    float md = toEnd.magnitude;
+                    if (md > 0.3f)
+                    {
+                        // Cover between the gun and that point stops the shot; the target's own other hit zones don't
+                        // (the gun sits lower than the crosshair: a head on the crosshair is hit).
+                        if (Trace(muzzle, toEnd / md, md - 0.12f, Layers.HitscanMask, out RaycastHit res2) && res2.collider != res.collider)
+                        {
+                            FighterBase owner2 = HitZone.OwnerOf(res2.collider);
+                            if (owner2 == null || owner2 != HitZone.OwnerOf(res.collider))
+                            {
+                                res = res2;
+                                endPos = res2.point;
+                            }
+                        }
+                    }
+                }
+                if (i == 0 || i % 3 == 0)
+                    Effects.Tracer(this, muzzle, endPos);
+                if (!met)
+                    continue;
+                Collider col = res.collider;
+                HitZone zone = HitZone.Of(col);
+                if (zone != null && zone.Owner != null)
+                {
+                    float dist = Vector3.Distance(rayOrigin, endPos);
+                    double dmg = Weapons.DamageAt(d, d.Damage, dist) * Weapons.ZoneMult(d, zone.Zone, dist) * Weapons.PenMult(d, zone.Zone);
+                    Land(ref tally, zone.Owner, zone.Zone, dmg, endPos);
+                    Effects.HitSpark(this, endPos, -dir, zone.Zone == "head");
+                }
+                else if (col != null && col.GetComponentInParent<ShieldWall>() is ShieldWall wall)
+                {
+                    wall.TakeBullet(Weapons.DamageAt(d, d.Damage, Vector3.Distance(rayOrigin, endPos)), this as IFighterView);
+                    Effects.ShieldHit(this, endPos, res.normal);
+                }
+                else
+                {
+                    Effects.Impact(this, endPos, res.normal);
+                    if (i == 0)
+                        Effects.ImpactSound(this, endPos, col);
+                }
+            }
+            if (!IsPlayerSelf && ArenaPlayer() is FighterBase me)
+                NearMiss(me, rayOrigin, baseDir, tally);
+            AfterShot(w, ref tally);
+            Drawn?.OnFire();                // model.on_fire(): the gun's kick
+            Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
+            if (IsPlayerSelf)
+                Play(d.Sound, -1.0, d.Pitch * rng.RandfRange(0.96, 1.04));
+            else
+                PlayAt(d.Sound, muzzle, 2.0, d.Pitch * rng.RandfRange(0.95, 1.05), 120.0);
+            Gunshot?.Invoke(this);
+            return true;
+        }
+
+        /// <summary>
+        /// arena.get("player"): the player of the arena this fighter is in (its parent's Arena, found once), or null.
+        /// </summary>
+        FighterBase ArenaPlayer()
+        {
+            if (arena == null)
+                arena = GetComponentInParent<Arena>();
+            return arena != null ? arena.Player : null;
+        }
+
+        /// <summary>
+        /// _near_miss(me, from, dir, tally): another fighter's shot from `from` along `dir` (the line before the spread;
+        /// Unity space) that passed within 1.5 m of the player's head (FighterRules.WhizPoint) without hitting the
+        /// player: the near-miss whiz there, -6 dB, heard within 30 m, its pitch drawn from the shooter's generator.
+        /// </summary>
+        void NearMiss(FighterBase me, Vector3 from, Vector3 dir, ShotTally tally)
+        {
+            if (!me.motion.Alive || !me.isActiveAndEnabled || tally.Target == me)
+                return;
+            if (FighterRules.WhizPoint(GodotSpace.ToGodot(me.HeadPosition()), GodotSpace.ToGodot(from), GodotSpace.ToGodot(dir), out GVec3 at))
+                PlayAt("bullet_whiz", GodotSpace.ToUnity(at), -6.0, rng.RandfRange(0.92, 1.1), 30.0);
+        }
+
+        /// <summary>
+        /// land(tally, target, zone, amount, pos): a pellet (bullet, punch) that met `target`; `amount` is its damage
+        /// before the armour; the tally gets what the target's HP really lost. Returns that.
+        /// </summary>
+        public double Land(ref ShotTally tally, FighterBase target, string zone, double amount, Vector3 pos)
+        {
+            double dealt = target.TakeDamage(amount, zone, this, transform.position);
+            if (dealt > 0.0)
+            {
+                tally.Target = target;
+                if (zone == "head")
+                {
+                    tally.Head += dealt;
+                    tally.HeadPos = pos;
+                }
+                else
+                {
+                    tally.Body += dealt;
+                    tally.BodyPos = pos;
+                }
+                if (!target.motion.Alive)
+                    tally.Killed = true;
+            }
+            return dealt;
+        }
+
+        /// <summary>
+        /// _after_shot(w, tally): counts the shot and reports it: hit_landed once for its head part (the headshot
+        /// marker) and once for its body part, each the HP really lost; the kill goes with the last report.
+        /// </summary>
+        protected void AfterShot(WeaponState w, ref ShotTally tally)
+        {
+            FighterBase target = tally.Target;
+            if (target != null)
+            {
+                Stats.Hits++;
+                Stats.Damage += tally.Body + tally.Head;
+                if (tally.Head > 0.0)
+                    Stats.Headshots++;
+                if (tally.Killed && (this is IFighterView me ? me.Team : -1) < 0)
+                    Stats.Kills++;              // (team modes: the referee counts the eliminations)
+                var view = target as IFighterView;
+                if (tally.Head > 0.0)
+                    hitLanded?.Invoke(view, (float)tally.Head, true, tally.HeadPos, tally.Killed && tally.Body <= 0.0);
+                if (tally.Body > 0.0)
+                    hitLanded?.Invoke(view, (float)tally.Body, false, tally.BodyPos, tally.Killed);
+            }
+            Fired?.Invoke(w);
+        }
+
+        /// <summary>_melee(w, base_dir): a punch MELEE_RANGE m from the eyes along the aim.</summary>
+        bool Melee(WeaponState w, Vector3 baseDir)
+        {
+            w.OnFire();
+            LastShotTime = Now();
+            Stats.Shots++;
+            Physics.SyncTransforms();
+            Vector3 origin = EyePosition();
+            bool met = Trace(origin, baseDir, (float)FighterRules.MELEE_RANGE, Layers.HitscanMask, out RaycastHit res);
+            var tally = new ShotTally();
+            HitZone zone = met ? HitZone.Of(res.collider) : null;
+            bool landed = zone != null && zone.Owner != null;
+            if (landed)
+            {
+                WeaponDef d = w.Def;
+                Land(ref tally, zone.Owner, zone.Zone, d.Damage * Weapons.ZoneMult(d, zone.Zone) * Weapons.PenMult(d, zone.Zone), res.point);
+                Effects.HitSpark(this, res.point, -baseDir, zone.Zone == "head");
+            }
+            Drawn?.OnPunch();               // model.on_punch(): a jab, the right and the left hand in turn
+            PlayAt("punch_swish", -8.0, rng.RandfRange(0.95, 1.08));
+            if (landed)
+                PlayAt("punch_hit", -4.0, rng.RandfRange(0.95, 1.05));
+            AfterShot(w, ref tally);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ sounds (Audio)
+
+        /// <summary>Audio.play(name, db, pitch): the own player's sounds (not placed).</summary>
+        protected static void Play(string sound, double db, double pitch = 1.0)
+        {
+            if (Services.TryGet<IAudio>(out var audio))
+                audio.Play(sound, db, pitch);
+        }
+
+        /// <summary>Audio.play_at(name, global_position, db, pitch, max_distance).</summary>
+        protected void PlayAt(string sound, double db, double pitch = 1.0, double maxDistance = 90.0) =>
+            PlayAt(sound, transform.position, db, pitch, maxDistance);
+
+        /// <summary>Audio.play_at(name, pos, ...) at `pos` (Unity space).</summary>
+        protected static void PlayAt(string sound, Vector3 pos, double db, double pitch = 1.0, double maxDistance = 90.0)
+        {
+            if (Services.TryGet<IAudio>(out var audio))
+                audio.PlayAt(sound, GodotSpace.ToGodot(pos), db, pitch, maxDistance);
+        }
+    }
+}
