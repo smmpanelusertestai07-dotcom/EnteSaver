@@ -7,11 +7,13 @@ namespace WolfArena.EditorTools
 {
     /// <summary>
     /// What the Android manifest needs and PlayerSettings has no switch for, set in the Gradle project
-    /// every Android build generates, as in the Godot APK's manifest. Tools/build_apk.sh checks the built APK
-    /// for both:
+    /// every Android build generates, as in the Godot APK's manifest:
     ///   - no app backup (android:allowBackup="false"): the save and its guard never leave the phone in a
     ///     backup, nor come back from one;
-    ///   - no permission the Godot game does not ask for (export_presets.cfg's permissions/*): see NotAsked.
+    ///   - not the two permissions Unity's build adds for the Microphone class that the Godot game does not
+    ///     ask for (NotAsked).
+    /// Tools/build_apk.sh checks the built APK for both: allowBackup, and every permission it asks for against
+    /// the Godot game's (export_presets.cfg's permissions/*), whatever added it.
     /// </summary>
     public sealed class AndroidManifestSetup : IPostGenerateGradleAndroidProject
     {
@@ -20,16 +22,15 @@ namespace WolfArena.EditorTools
         const string XmlnsNs = "http://www.w3.org/2000/xmlns/";
 
         /// <summary>
-        /// The permissions Unity's build writes into the unityLibrary manifest for the Microphone class
-        /// (Net/Voice/UnityVoiceIo.cs) beside RECORD_AUDIO, which the Godot game does not ask for. Unity uses them
-        /// only for a Bluetooth headset's microphone (HFP over SCO: com.unity3d.player.HFPStatus and FMOD's
-        /// org.fmod.FmodAndroidAudioManager). Without them the phone's own microphone (or a wired headset's)
-        /// records as before: recording needs RECORD_AUDIO alone; Android ignores, without an exception, the
-        /// SCO calls (AudioManager.startBluetoothSco, stopBluetoothSco, setMode) of an app that lacks
-        /// MODIFY_AUDIO_SETTINGS, and libunity skips its Bluetooth step when BLUETOOTH is not granted. So a
-        /// Bluetooth headset's microphone is not used, as in the Godot game. BLUETOOTH would also make aapt and
-        /// Play imply a required android.hardware.bluetooth feature: Play would hide the game from phones
-        /// without Bluetooth.
+        /// The two permissions the Godot game does not ask for that Unity's build writes into the unityLibrary
+        /// manifest for the Microphone class (Net/Voice/UnityVoiceIo.cs), beside RECORD_AUDIO and an optional
+        /// microphone feature: an APK built without this step asks for them (aapt2 dump permissions). Recording
+        /// needs RECORD_AUDIO alone: Unity's manual (Unity-handled permissions) names it alone for the Microphone
+        /// class, and the Godot game's voice records with it alone. Android documents the other two for Bluetooth
+        /// devices and the audio settings, such as the SCO link to a Bluetooth headset's microphone
+        /// (AudioManager.startBluetoothSco requires MODIFY_AUDIO_SETTINGS), which the Godot game does not use
+        /// either. BLUETOOTH would also make aapt and Play imply a required android.hardware.bluetooth feature
+        /// (aapt dump badging): Play would hide the game from phones without Bluetooth.
         /// </summary>
         public static readonly IReadOnlyList<string> NotAsked = new[]
         {

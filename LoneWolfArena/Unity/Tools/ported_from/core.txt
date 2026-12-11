@@ -27,8 +27,8 @@ export_presets.cfg 19eeff1 fc3a8b7
   The Godot APK's manifest (installLocation auto, allowBackup false): ProjectSetup.ApplyPlayer and
   Editor/AndroidManifestSetup.cs. permissions/*: the APK asks for nothing else (Tools/build_apk.sh PERMS_OK):
   AndroidManifestSetup.NotAsked removes the two Unity's build adds for the Microphone class beside RECORD_AUDIO
-  (BLUETOOTH, MODIFY_AUDIO_SETTINGS: only its Bluetooth headset microphone uses them; its comment says why the
-  microphone records without them, as the Godot game's does).
+  (BLUETOOTH, MODIFY_AUDIO_SETTINGS: recording needs RECORD_AUDIO alone, as the Godot game's voice does; its
+  comment says why).
 autoload/game.gd 19eeff1 ab0fb96
   DEFAULT_SETTINGS.fps 60: Bootstrap.TargetFps (the engine's default before AppRoot.Start(), so a saved
   setting applied there stays, as game.gd _ready -> apply_settings). GRAPHICS_NAMES and DEFAULT_SETTINGS.graphics:
