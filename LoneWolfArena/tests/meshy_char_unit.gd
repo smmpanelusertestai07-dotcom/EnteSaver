@@ -13,8 +13,8 @@ extends RefCounted
 ##   place);
 ## - in the idle the soles stand on the floor (as today's character's); in the idle, the crouch and
 ##   the prone the head's hit zone (Fighter.HEAD_RADIUS, HEAD_LIFT above the head bone) reaches
-##   from the chin to the crown (HEAD_TIP_SHARE of the points aside at each end) and is not much
-##   wider than the head (tests/head_share_check.gd's measure of today's character, its limits);
+##   from the chin to the crown (HeadShare.BODY_TIP_SHARE of the points aside at each end) and is
+##   not much wider than the head (tests/head_share_check.gd's one fit rule: fits_ends, fits_width);
 ## - our paint is on the maps (tools/character/meshy_paint.py): where Meshy copied a sportswear
 ##   brand's check onto NIGHT ALPHA's and VOID PHANTOM's shoes (both shoes, both sides) the side
 ##   panel is light again (PANEL_SPOTS: the middle of each check, as the maps had it), and GOLD
@@ -30,12 +30,10 @@ const MAX_TEXTURE_PX := 2048
 const MIN_CHARACTERS := 4
 const ROT_EPS_DEG := 0.05
 const POS_EPS_M := 0.0001
-const FIT_END_M := 0.02           # (tests/head_share_check.gd)
-const FIT_SPARE_M := 0.04
+## The head zone's fit (tests/head_share_check.gd): FIT_END_M, FIT_SPARE_M and BODY_TIP_SHARE, judged
+## by fits_ends and fits_width.
+const HeadShare := preload("res://tests/head_share_check.gd")
 const SOLE_M := 0.02              # the lowest point of the idle, from the floor (today's: -0.6 cm)
-# The head's ends leave out its lowest and highest 1% of points: Meshy weights the tips of a mask, a
-# visor or a hair spike to the head too, 1.5-4 cm past the chin or the crown.
-const HEAD_TIP_SHARE := 0.01
 const HEAD_CLIPS := ["idle", "crouch_idle", "prone_idle"]
 # Our paint (tools/character/meshy_paint.py), texels of the 2048 maps. PANEL_SPOTS: the deepest texel
 # of each check as the maps had it; the square PANEL_R round it must be the panel's light grey
@@ -322,16 +320,17 @@ func _body(key: String, sk: Skeleton3D, mi: MeshInstance3D, ap: AnimationPlayer)
 			var d := p - c
 			heights.append(d.dot(up))
 			half = maxf(half, absf(d.dot(side)))
-		_check(heights.size() > 300, "%s: a head on the head bone (%d points)" % [key, heights.size()])
-		if heights.size() <= 300:
+		_check(heights.size() > HeadShare.FIT_MIN_VERTICES, "%s: a head on the head bone (%d points, want over %d)"
+			% [key, heights.size(), HeadShare.FIT_MIN_VERTICES])
+		if heights.size() <= HeadShare.FIT_MIN_VERTICES:
 			continue
 		heights.sort()
-		var cut := int(heights.size() * HEAD_TIP_SHARE)
+		var cut := int(heights.size() * HeadShare.BODY_TIP_SHARE)
 		var lo := heights[cut]
 		var hi := heights[heights.size() - 1 - cut]
-		_check(absf(-r - lo) <= FIT_END_M and absf(r - hi) <= FIT_END_M,
+		_check(HeadShare.fits_ends(r, lo, hi),
 			"%s %s: the head zone reaches from the chin to the crown (its ends %+.3f and %+.3f m off)" % [key, clip, -r - lo, r - hi])
-		_check(r - half <= FIT_SPARE_M, "%s %s: the head zone at most %.2f m wider than the head on a side (%.3f)" % [key, clip, FIT_SPARE_M, r - half])
+		_check(HeadShare.fits_width(r, half), "%s %s: the head zone at most %.2f m wider than the head on a side (%.3f)" % [key, clip, HeadShare.FIT_SPARE_M, r - half])
 
 
 ## The posed mesh (skeleton space): [every vertex, the vertices whose strongest bone is the head].
