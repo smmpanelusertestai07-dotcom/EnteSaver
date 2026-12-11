@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -81,7 +82,8 @@ namespace WolfArena.EditorTools
         /// password included, in plain text into the slot (Bee's input data, the generated build.gradle)
         /// and Gradle compiles them into its shared caches. Tools/build_apk.sh --release signs the finished
         /// APK with apksigner instead, and Check refuses a build while PlayerSettings hold a keystore.
-        /// WA_DEVELOPMENT=1 makes a development build.
+        /// WA_DEVELOPMENT=1 makes a development build. WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's
+        /// heap for the build.
         /// </summary>
         public static void BuildApk()
         {
@@ -104,6 +106,7 @@ namespace WolfArena.EditorTools
         {
             int code = 1;
             var saved = goldens ? new GoldenBuild.Saved() : null;
+            int? heapBefore = null;
             try
             {
                 string output = Argument("-buildOutput") ?? Environment.GetEnvironmentVariable("WA_APK_OUT");
@@ -138,6 +141,13 @@ namespace WolfArena.EditorTools
                     options.options |= BuildOptions.IncludeTestAssemblies;
                     options.extraScriptingDefines = new[] { "UNITY_INCLUDE_TESTS" };
                 }
+                int heap = GradleHeapMb();
+                if (heap > 0)
+                {
+                    heapBefore = UnityEditor.Android.AndroidExternalToolsSettings.maxJvmHeapSize;
+                    UnityEditor.Android.AndroidExternalToolsSettings.maxJvmHeapSize = heap;
+                    what += ", Gradle heap " + heap.ToString(CultureInfo.InvariantCulture) + " MB";
+                }
                 var report = BuildPipeline.BuildPlayer(options);
                 var summary = report.summary;
                 code = summary.result == BuildResult.Succeeded && File.Exists(output) ? 0 : 1;
@@ -166,8 +176,35 @@ namespace WolfArena.EditorTools
                         Debug.LogException(e);
                     }
                 }
+                if (heapBefore.HasValue)
+                {
+                    try
+                    {
+                        UnityEditor.Android.AndroidExternalToolsSettings.maxJvmHeapSize = heapBefore.Value;
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogException(e);
+                    }
+                }
                 EditorApplication.Exit(code);
             }
+        }
+
+        /// <summary>
+        /// Gradle's heap for this build in MB: WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB; 512 to 16384), 0 when it is
+        /// not set (Unity's own setting, 4096 MB unless changed). Unity gives Gradle -Xmx from its Android external tools
+        /// setting (maxJvmHeapSize, an Editor preference every Editor of the user shares): Build sets it for the build
+        /// and puts it back after it.
+        /// </summary>
+        static int GradleHeapMb()
+        {
+            string value = Environment.GetEnvironmentVariable("WA_GRADLE_HEAP_MB");
+            if (string.IsNullOrEmpty(value))
+                return 0;
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int mb) || mb < 512 || mb > 16384)
+                throw new ArgumentException("WA_GRADLE_HEAP_MB must be Gradle's heap in MB, 512 to 16384, not '" + value + "'");
+            return mb;
         }
 
         static string Argument(string name)

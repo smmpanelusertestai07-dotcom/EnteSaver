@@ -8,8 +8,8 @@
 #                                                     goldens: the golden runner's test app instead (PLAN 3.6)
 #   uwrun shot <worktree> <scene> <out.png> [w h]     one scene as the player sees it, in a PNG (default 1280 720,
 #                                                     the Godot game's viewport); out.png outside the repository
-#   uwrun status                                      the slots, who holds them, the Unity Editors running,
-#                                                     the slots' free disk
+#   uwrun status                                      the slots, who holds them, the Unity Editors running, the
+#                                                     APK builds, the free memory and the slots' free disk
 #   uwrun setup <worktree>                            core lane / integrator only: apply the project settings
 #                                                     (WolfArena.EditorTools.ProjectSetup) and copy them back
 #
@@ -81,12 +81,23 @@
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
 # UW_MIN_FREE_GB GB free (default 5; 0 turns the check off): checked before the wait for a slot, and again
 # once the run has one (the disk may have filled meanwhile), before anything is copied into it.
+# THE MACHINE'S MEMORY (15 GB, no swap; an Editor with its compilers takes 2 to 4 GB, an APK build more). A run
+# starts its Editor only while the machine has UW_MIN_FREE_MB MB available (MemAvailable; default 5000; 0 turns
+# the check off), else it waits as for a slot (licence place and memory are taken under the same start lock).
+# At most UW_APK_MAX APK builds (IL2CPP and Gradle: the heaviest runs; default 1) run at once: an APK build
+# takes its turn (apk.<n>.lock, fd 6) before its slot, so one that waits holds no slot, and its command keeps
+# the turn as it keeps the slot's lock. Every Editor runs with UW_JOB_WORKERS job worker threads
+# (-job-worker-count; default 2; 0: Unity's own count), and an APK build's Gradle with a heap of
+# UW_GRADLE_HEAP_MB MB (default 2048; 0: Unity's own, 4096): BuildTools sets Unity's Android external tools
+# setting (maxJvmHeapSize, which every Editor of the user shares) for that build only. uwrun prints the memory
+# available when the run starts and ends and the least seen while it ran (every 2 s), and writes them to the
+# machine's run log (UW_RUN_LOG, default $UW_SLOT_DIR/uwrun-runs.log: a line as each run starts and ends).
 #
 # EXIT CODES (a script can trust them): 0 ok | 1 failed (compile errors, failing tests, the build failed)
 #   2 usage | 3 setup problem (env.sh, the project or a tool missing; too little free disk) | 4 timed out
-#   5 no slot in time (for a shot: no turn, while another shot runs)
+#   5 no slot in time (or too little memory all that time; for a shot, an APK build: no turn in time)
 # Times: UW_TIMEOUT (seconds; default compile 1200, test 2400, apk 3600, shot 1200, setup 1800), UW_WAIT_S
-# (the wait for a slot, and a shot's for its turn; default 5400).
+# (the wait for a slot, a shot's for its turn, an APK build's for its turn; default 5400).
 # Machine paths live only in env.sh (UW_ENV, which the launcher sets), never in this file.
 set -uo pipefail
 
@@ -107,6 +118,13 @@ done
 SLOTS="${UW_SLOTS:-2}"
 EDITORS_MAX="${UW_EDITORS_MAX:-3}"
 WAIT_S="${UW_WAIT_S:-5400}"
+# THE MACHINE'S MEMORY (above); check_limits checks them before a run waits for anything.
+MIN_FREE_MB="${UW_MIN_FREE_MB:-5000}"
+APK_MAX="${UW_APK_MAX:-1}"
+JOB_WORKERS="${UW_JOB_WORKERS:-2}"
+GRADLE_HEAP_MB="${UW_GRADLE_HEAP_MB:-2048}"
+MEMINFO="${UW_MEMINFO:-/proc/meminfo}"   # (the kernel's; the self-test's stand-in in the self-test)
+RUN_LOG="${UW_RUN_LOG:-$UW_SLOT_DIR/uwrun-runs.log}"
 export DO_NOT_TRACK=1 UNITY_NO_BANNER=1 UNITY_NON_INTERACTIVE=1
 # No signing key, password or key path of a caller reaches Unity or Gradle; UW_RUN_* belong to one run. A
 # release build's keys come on a pipe (THE RELEASE FENCE): its file descriptor is taken here and never passed
@@ -124,6 +142,8 @@ RELEASE_MARK="uwrun-release.wipe"   # (in a slot: a release build's files are th
 
 CMD="${1:-}"
 [ $# -gt 0 ] && shift
+# (what uwrun gives an APK build's Editor itself: never a caller's)
+unset WA_GRADLE_HEAP_MB
 
 # A process's start time (clock ticks after boot): with its PID it names the process, even after the PID
 # is reused.
@@ -240,6 +260,88 @@ need_disk() {
   done
 }
 
+# The machine's limits (THE MACHINE'S MEMORY), whole numbers without a leading zero: a setup problem (exit 3)
+# otherwise. Checked before a run waits for anything.
+check_limits() {
+  [[ "$MIN_FREE_MB" =~ ^(0|[1-9][0-9]{0,6})$ ]] \
+    || fail_setup "UW_MIN_FREE_MB must be the MB of memory the machine needs available for a run to start its Editor (default 5000; 0 turns the check off), not '$MIN_FREE_MB'"
+  [[ "$APK_MAX" =~ ^[1-9]$ ]] \
+    || fail_setup "UW_APK_MAX must be how many APK builds may run at once on the machine, 1 to 9 (default 1), not '$APK_MAX'"
+  [[ "$JOB_WORKERS" =~ ^(0|[1-9][0-9]?)$ ]] && [ "$JOB_WORKERS" -le 64 ] \
+    || fail_setup "UW_JOB_WORKERS must be the job worker threads of each Editor, 0 to 64 (-job-worker-count; default 2; 0: Unity's own count), not '$JOB_WORKERS'"
+  [[ "$GRADLE_HEAP_MB" =~ ^(0|[1-9][0-9]{2,4})$ ]] && { [ "$GRADLE_HEAP_MB" = 0 ] || { [ "$GRADLE_HEAP_MB" -ge 512 ] && [ "$GRADLE_HEAP_MB" -le 16384 ]; }; } \
+    || fail_setup "UW_GRADLE_HEAP_MB must be the MB of heap an APK build's Gradle gets, 512 to 16384 (default 2048; 0: Unity's own, 4096), not '$GRADLE_HEAP_MB'"
+  JOB_ARGS=()
+  [ "$JOB_WORKERS" = 0 ] || JOB_ARGS=(-job-worker-count "$JOB_WORKERS")
+}
+JOB_ARGS=()   # (the Editor's job worker threads: -job-worker-count UW_JOB_WORKERS, none for 0)
+
+# The memory available on the machine (the kernel's MemAvailable: what can be used without swapping, caches
+# included) in MB, into MEM_MB; empty when the kernel does not say.
+read_mem() {
+  local key value rest
+  MEM_MB=""
+  while read -r key value rest; do
+    if [ "$key" = "MemAvailable:" ]; then
+      [[ "$value" =~ ^(0|[1-9][0-9]{0,11})$ ]] && MEM_MB=$((value / 1024))
+      return 0
+    fi
+  done 2> /dev/null < "$MEMINFO"
+  return 0
+}
+MEM_MB=""
+# Enough memory for another Editor (UW_MIN_FREE_MB; when the kernel does not say, the run is not held back).
+mem_enough() { [ "$MIN_FREE_MB" = 0 ] || [ -z "$MEM_MB" ] || [ "$MEM_MB" -ge "$MIN_FREE_MB" ]; }
+# The least memory available seen while the run runs (MEM_LOW), sampled every 2 s by run_timed.
+MEM_LOW=""
+note_mem() {
+  read_mem
+  if [ -n "$MEM_MB" ] && { [ -z "$MEM_LOW" ] || [ "$MEM_MB" -lt "$MEM_LOW" ]; }; then
+    MEM_LOW="$MEM_MB"
+  fi
+  return 0
+}
+
+# A line in the machine's run log (UW_RUN_LOG): "<UTC time> <start|end> key=value ...", one as a run starts (it has
+# its slot) and one as it ends, with the memory available (MB) then and, at the end, the least seen while it ran:
+# the machine's peaks, measured run by run. A log over 1 MB is kept as <log>.1 and a new one begun. Never fails.
+run_log() {
+  local size
+  size="$(stat -c %s -- "$RUN_LOG" 2> /dev/null)" || size=0
+  [ "$size" -le 1048576 ] || mv -f -- "$RUN_LOG" "$RUN_LOG.1" 2> /dev/null
+  printf '%s %s pid=%s cmd=%s%s slot=%s %s\n' "$(date -u +%FT%TZ)" "$1" "$$" "$CMD" "${KIND:+ kind=$KIND}" \
+    "${SLOT:--}" "${*:2}" >> "$RUN_LOG" 2> /dev/null
+  return 0
+}
+
+# At most UW_APK_MAX APK builds at once on the machine (IL2CPP and Gradle: the heaviest runs, in memory and CPU): an
+# APK build takes its turn, one of the locks apk.<n>.lock (fd 6), before its slot (so one that waits holds no slot).
+# The run's command keeps it, as the slot's lock: the next APK build starts only once nothing of this one runs.
+apk_turn() {
+  local started said=0 i
+  started=$(date +%s)
+  mkdir -p "$UW_SLOT_DIR" || fail_setup "cannot make $UW_SLOT_DIR"
+  while :; do
+    for i in $(seq 1 "$APK_MAX"); do
+      exec 6> "$UW_SLOT_DIR/apk.$i.lock" || fail_setup "cannot write $UW_SLOT_DIR/apk.$i.lock"
+      flock -n 6 && return 0
+      exec 6>&-
+    done
+    # (a build that a dead uwrun left running holds its turn as it holds its slot: stopped as acquire_slot does)
+    for i in $(seq 1 "$SLOTS"); do
+      if ! flock -n "$UW_SLOT_DIR/$i.lock" true 2> /dev/null && clear_orphan "$i"; then
+        continue 2
+      fi
+    done
+    if [ "$said" = 0 ]; then
+      say "waiting for an APK build to end (at most $APK_MAX at once on the machine: UW_APK_MAX) ..."
+      said=1
+    fi
+    [ $(($(date +%s) - started)) -lt "$WAIT_S" ] || { say "no turn for the APK build within ${WAIT_S}s"; exit 5; }
+    sleep 2
+  done
+}
+
 # Unity Editor processes on this machine (any project, any user); asset import workers are not Editors.
 count_editors() {
   local n=0 pid args
@@ -271,6 +373,12 @@ SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot a
 SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
 SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
 RELEASE_RUN=0    # (1 once a release build's keys may be in the slot: THE RELEASE FENCE)
+KIND=""          # (an APK build's kind: game, goldens or release; in the run log)
+START_EDITORS="" # (the Unity Editors running, the memory available and the seconds waited as the run took its
+START_MEM=""     # slot; the memory available as its command ended: the run log)
+WAITED=""
+END_MEM=""
+RUN_STARTED=""
 cleanup() {
   local rc=$?
   if [ -n "$RUN_PID" ] && kill -0 "$RUN_PID" 2> /dev/null; then
@@ -285,6 +393,10 @@ cleanup() {
     # (a release build's keys and what was made from them, before the slot is free again)
     [ "$RELEASE_RUN" = 1 ] && [ -e "$SLOT_DIR/$RELEASE_MARK" ] && release_wipe
     grep -qsF " $TOKEN " "$UW_SLOT_DIR/$SLOT.owner" && rm -f "$UW_SLOT_DIR/$SLOT.owner"
+    if [ -n "$RUN_STARTED" ]; then
+      [ -n "$END_MEM" ] || { note_mem; END_MEM="$MEM_MB"; }
+      run_log end "exit=$rc run_s=$(($(date +%s) - RUN_STARTED)) mem_mb=${END_MEM:-?} mem_least_mb=${MEM_LOW:-?}"
+    fi
   fi
   # (once nothing of the run is left: the Editor wrote it)
   [ "$SHOT_TURN" = 1 ] && put_back_sizes
@@ -333,13 +445,15 @@ clear_orphan() {
   return 0
 }
 
-# Takes a free slot (SLOT, SLOT_DIR; its lock on fd 8) once the licence allows another Editor; holds the
-# start lock (fd 9) until the Editor runs, so two runs never both take the last licence place.
+# Takes a free slot (SLOT, SLOT_DIR; its lock on fd 8) once the licence allows another Editor and the machine
+# has the memory for it (UW_MIN_FREE_MB); holds the start lock (fd 9) until the Editor runs, so two runs never
+# both take the last licence place, nor the same free memory.
 acquire_slot() {
   mkdir -p "$UW_SLOT_DIR"
-  local started said=0 i
+  local started said="" why i editors
   started=$(date +%s)
   while :; do
+    why=slot
     for i in $(seq 1 "$SLOTS"); do
       exec 8> "$UW_SLOT_DIR/$i.lock"
       if ! flock -n 8 && ! { clear_orphan "$i" && flock -w 15 8; }; then
@@ -350,23 +464,33 @@ acquire_slot() {
       until flock -w 5 9; do   # (in steps, so a signal to uwrun is handled while it waits)
         [ $(($(date +%s) - started)) -lt "$WAIT_S" ] || { say "no free slot within ${WAIT_S}s"; exit 5; }
       done
-      if [ "$(count_editors)" -lt "$EDITORS_MAX" ]; then
+      editors="$(count_editors)"
+      read_mem
+      if [ "$editors" -lt "$EDITORS_MAX" ] && mem_enough; then
         SLOT="$i"
         SLOT_DIR="$UW_SLOT_DIR/$i"
         START_HELD=1
         write_owner "$i"
+        START_EDITORS="$editors"
+        START_MEM="$MEM_MB"
+        WAITED=$(($(date +%s) - started))
         return 0
       fi
+      [ "$editors" -lt "$EDITORS_MAX" ] && why=memory
       exec 9>&-
       exec 8>&-
       break
     done
-    if [ "$said" = 0 ]; then
-      say "waiting for a Unity slot (all $SLOTS busy, or $EDITORS_MAX Editors running: Unity Personal's limit) ..."
-      said=1
+    if [ "$why" != "$said" ]; then
+      if [ "$why" = memory ]; then
+        say "waiting for memory: ${MEM_MB:-?} MB available on the machine; a run starts its Editor with ${MIN_FREE_MB} MB available (UW_MIN_FREE_MB) ..."
+      else
+        say "waiting for a Unity slot (all $SLOTS busy, or $EDITORS_MAX Editors running: Unity Personal's limit) ..."
+      fi
+      said="$why"
     fi
     if [ $(($(date +%s) - started)) -ge "$WAIT_S" ]; then
-      say "no free slot within ${WAIT_S}s"
+      say "no free slot within ${WAIT_S}s$([ "$why" = memory ] && echo " (too little memory: ${MEM_MB:-?} MB available, UW_MIN_FREE_MB $MIN_FREE_MB)")"
       exit 5
     fi
     sleep 5
@@ -428,9 +552,10 @@ open(sys.argv[2], "wb").write(data)' "$from" "$to" "$SLOT_DIR" "$PROJECT" 2> /de
 }
 
 # Runs a command in its own session under a time limit. Sets RC (124 = timed out). The command keeps the
-# slot's lock (fd 8: no second Editor on this slot while it lives) but not the start lock (fd 9), which
-# goes as soon as its Editor runs. Its own limit (timeout, $1 + 60 s) holds even when uwrun is gone, and
-# setpriv's parent-death signal stops it as soon as uwrun dies, even by SIGKILL.
+# slot's lock (fd 8: no second Editor on this slot while it lives; an APK build's turn, fd 6, and a shot's,
+# fd 7, alike) but not the start lock (fd 9), which goes as soon as its Editor runs. Its own limit (timeout,
+# $1 + 60 s) holds even when uwrun is gone, and setpriv's parent-death signal stops it as soon as uwrun dies,
+# even by SIGKILL. The memory available is sampled every 2 s (MEM_LOW) and printed as the command ends.
 run_timed() {
   local limit="$1" out="$2"
   shift 2
@@ -445,31 +570,41 @@ run_timed() {
     if [ "$START_HELD" = 1 ] && { [ "$t" -ge 30 ] || run_editor_running; }; then
       release_start_lock   # (the Editor counts now: the next run sees it)
     fi
+    note_mem
     if [ "$t" -ge "$limit" ]; then
       say "timed out after ${limit}s: stopping the Editor"
       kill -TERM -- "-$RUN_PID" 2> /dev/null || true
       for w in 1 2 3 4 5 6 7 8 9 10; do
         kill -0 "$RUN_PID" 2> /dev/null || break
-        sleep 1 7>&- 8>&- 9>&-
+        sleep 1 6>&- 7>&- 8>&- 9>&-
       done
       kill -KILL -- "-$RUN_PID" 2> /dev/null || true
       wait "$RUN_PID" 2> /dev/null
       RUN_PID=""
       release_start_lock
       RC=124
+      mem_at_end
       return
     fi
     if [ $((t - shown)) -ge 120 ]; then
       say "... ${t}s"
       shown=$t
     fi
-    sleep 2 7>&- 8>&- 9>&-   # (uwrun's own helpers never hold a lock after uwrun is gone)
+    sleep 2 6>&- 7>&- 8>&- 9>&-   # (uwrun's own helpers never hold a lock after uwrun is gone)
     t=$((t + 2))
   done
   wait "$RUN_PID"
   RC=$?
   RUN_PID=""
   release_start_lock
+  mem_at_end
+}
+
+# The memory as the run's command ended (END_MEM) and the least while it ran, printed (and in the run log at the end).
+mem_at_end() {
+  note_mem
+  END_MEM="$MEM_MB"
+  say "memory: ${END_MEM:-?} MB available on the machine as the run ends, ${MEM_LOW:-?} MB the least while it ran"
 }
 
 # The compiler's messages in a log, once each: errors from anywhere, warnings from our Assets only.
@@ -483,13 +618,14 @@ compiler_messages() {
 
 editor() {
   # -buildTarget Android everywhere: one target per slot, so the Library never re-imports for another.
-  run_timed "$1" "$2" "$UNITY_EDITOR" -batchmode -nographics -silent-crashes -projectPath "$SLOT_DIR" \
-    -buildTarget Android -logFile "${@:3}"
+  run_timed "$1" "$2" "$UNITY_EDITOR" -batchmode -nographics -silent-crashes ${JOB_ARGS[@]+"${JOB_ARGS[@]}"} \
+    -projectPath "$SLOT_DIR" -buildTarget Android -logFile "${@:3}"
 }
 
 # The run's project (PROJECT) and the disks it writes to, before it waits for anything.
 locate() {
   local found
+  check_limits
   PROJECT="$(find_project "${1:-}")" || fail_setup "no Unity project in '${1:-}' (want a worktree with LoneWolfArena/Unity, or the project)"
   # (a release build's keys file, or its .meta, in any folder of the project: under the name uwrun gives it, or
   # a copy such as BuildKeys.Release.cs.old)
@@ -509,6 +645,10 @@ prepare() {
   # (whatever an earlier run of this slot left running: nothing else starts here while we hold the slot)
   sweep "UW_RUN_SLOT_DIR=$SLOT_DIR"
   say "slot $SLOT: $PROJECT"
+  say "memory: ${START_MEM:-?} MB available on the machine as the run starts, $START_EDITORS Unity Editors running (a run starts with $MIN_FREE_MB MB: UW_MIN_FREE_MB)"
+  MEM_LOW="$START_MEM"
+  RUN_STARTED=$(date +%s)
+  run_log start "editors=$START_EDITORS mem_mb=${START_MEM:-?} waited_s=$WAITED project=$PROJECT"
   if [ -e "$SLOT_DIR/$RELEASE_MARK" ]; then
     say "slot $SLOT: a release build that was killed left its keys and build files here: wiping them first"
     release_wipe || exit 3
@@ -1083,6 +1223,7 @@ PY
     { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = goldens ]; }; } || usage
     out="$2"
     kind="${3:-game}"
+    KIND="$kind"
     case "$out" in *.apk) ;; *) say "the output must end in .apk"; exit 2 ;; esac
     mkdir -p "$(dirname "$out")" || fail_setup "cannot make $(dirname "$out")"
     out="$(cd "$(dirname "$out")" && pwd -P)/$(basename "$out")"
@@ -1101,7 +1242,9 @@ PY
         say "UW_RELEASE_KEYS_FD: the release keys go only into a build of $RELEASE_PACKAGE; $PROJECT builds '${package:-?}': nothing built"
         exit 2
       fi
+      KIND=release
     fi
+    apk_turn   # (THE MACHINE'S MEMORY: UW_APK_MAX builds at once; before the slot)
     prepare "$1"
     method=BuildApk
     if [ "$kind" = goldens ]; then
@@ -1132,6 +1275,8 @@ PY
       say "release build: the keys are in slot $SLOT for this build only (wiped after it); no development build"
     fi
     gradle_setup
+    # (Gradle's heap: BuildTools sets Unity's setting for this build only; 0: Unity's own)
+    [ "$GRADLE_HEAP_MB" = 0 ] || export WA_GRADLE_HEAP_MB="$GRADLE_HEAP_MB"
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
     rm -f "$LOG"
     built="$SLOT_DIR/Builds/WolfArena.apk"
@@ -1140,7 +1285,7 @@ PY
     started=$(date +%s)
     run_timed "${UW_TIMEOUT:-3600}" "$SLOT_DIR/Logs/uwrun-apk.out" "$UNITY_CLI" build "$SLOT_DIR" --target Android \
       --execute-method "WolfArena.EditorTools.BuildTools.$method" --output "$built" --editor-path "$UNITY_EDITOR" \
-      --log-file "$LOG" --no-tail --android-export-type apk --no-accelerator --args "-silent-crashes"
+      --log-file "$LOG" --no-tail --android-export-type apk --no-accelerator --args "-silent-crashes${JOB_ARGS[*]:+ ${JOB_ARGS[*]}}"
     if [ "$RELEASE_RUN" = 1 ]; then
       sweep "UW_RUN_TOKEN=$TOKEN"   # (nothing of the build writes into the slot any more)
     else
@@ -1225,8 +1370,8 @@ PY
       WA_SHOT_DATA_LIST="$SLOT_DIR/uwrun-shot.data" WA_SHOT_VIEW_SIZES="$SHOT_SIZES" \
       MESA_SHADER_CACHE_DISABLE=true MESA_GLSL_CACHE_DISABLE=true LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 \
       xvfb-run -a -f "$auth" -e "$SLOT_DIR/Logs/uwrun-shot-xvfb.log" -s "-screen 0 ${w}x${h}x24" \
-      "$UNITY_EDITOR" -batchmode -force-glcore -silent-crashes -projectPath "$SLOT_DIR" -buildTarget Android \
-      -logFile "$LOG" -executeMethod WolfArena.EditorTools.Shot.Take
+      "$UNITY_EDITOR" -batchmode -force-glcore -silent-crashes ${JOB_ARGS[@]+"${JOB_ARGS[@]}"} -projectPath "$SLOT_DIR" \
+      -buildTarget Android -logFile "$LOG" -executeMethod WolfArena.EditorTools.Shot.Take
     copy_back
     KEPT="$(keep "$LOG")"
     secs=$(($(date +%s) - started))
@@ -1269,6 +1414,17 @@ PY
     free="?"
     [ -n "$kb" ] && free="$(gb_of_kb "$kb")"
     say "free disk: $free GB on the slots' disk (a run needs ${UW_MIN_FREE_GB:-5} GB free: UW_MIN_FREE_GB)"
+    read_mem
+    say "memory: ${MEM_MB:-?} MB available on the machine (a run starts its Editor with $MIN_FREE_MB MB: UW_MIN_FREE_MB); the runs' memory: $RUN_LOG"
+    if [[ "$APK_MAX" =~ ^[1-9]$ ]]; then
+      n=0
+      for i in $(seq 1 "$APK_MAX"); do
+        if [ -f "$UW_SLOT_DIR/apk.$i.lock" ] && ! flock -n "$UW_SLOT_DIR/apk.$i.lock" true 2> /dev/null; then
+          n=$((n + 1))
+        fi
+      done
+      say "APK builds: $n running or waiting for a slot (at most $APK_MAX at once: UW_APK_MAX)"
+    fi
     for i in $(seq 1 "$SLOTS"); do
       if [ -f "$UW_SLOT_DIR/$i.lock" ] && ! flock -n "$UW_SLOT_DIR/$i.lock" true 2> /dev/null; then
         why="$(dead_owner "$i")"

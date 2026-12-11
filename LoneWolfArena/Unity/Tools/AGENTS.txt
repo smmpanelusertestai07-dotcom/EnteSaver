@@ -68,7 +68,8 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       and what the game logged: "WOLFARENA shot ok: Lobby 1280x720, ... 0 errors in the game's log" (a
       scene that logs errors still gives its picture, with the count and the first error: read it).
   uwrun status
-      The slots, who holds them, the Unity Editors running, the slots' free disk.
+      The slots, who holds them, the Unity Editors running, the APK builds, the memory available and
+      the slots' free disk.
   Tools/dotnet_test.sh [filter]
       check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet,
       twice: as the machine is, then under de-DE (the locale de_DE.UTF-8, from which .NET takes the
@@ -82,12 +83,13 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Core/BuildInfo.cs's version, version code and package against the Godot game around the Unity
       folder (project.godot, export_presets.cfg, server_api.gd). Fix every line it prints.
   uwrun exit codes: 0 ok, 1 failed, 2 usage, 3 setup problem (or too little free disk: THE MACHINE),
-  4 timed out, 5 no slot (for a shot: no turn) in time. Each run's whole Editor log (and the test
+  4 timed out, 5 no slot in time (or too little memory all that time; for a shot or an APK build: no
+  turn). Each run's whole Editor log (and the test
   results) is copied into YOUR worktree's LoneWolfArena/Unity/Logs/ (git-ignored), with the slot's paths
   turned into your worktree's; uwrun prints that path. Read and edit only your own files: a slot is
   overwritten by the next run there (rsync --delete), so an edit made in a slot is lost. UW_TIMEOUT
-  (seconds) changes a run's time limit, UW_WAIT_S the wait for a slot (and a shot's for its turn),
-  UW_MIN_FREE_GB the free disk a run needs (THE MACHINE).
+  (seconds) changes a run's time limit, UW_WAIT_S the wait for a slot (and a shot's or an APK build's
+  for its turn), UW_MIN_FREE_GB the free disk a run needs (THE MACHINE).
   Start every uwrun run in the background and poll its output (THE MACHINE, below).
   Integrator (and the core lane) only:
     uwrun setup <worktree>           re-applies ProjectSetup (player, quality, URP, services) and copies
@@ -136,6 +138,15 @@ free disk)
     UW_MIN_FREE_GB free (default 5 GB): it checks before it waits for a slot and again once it has one.
     Free space (your old APKs and Logs/, your scratch files), then run again; never lower the limit to
     squeeze a run in (ask the integrator). Keep big outputs out of the repository.
+  - Memory: an Editor takes 2 to 4 GB, an APK build more. A run starts its Editor only while the machine
+    has UW_MIN_FREE_MB MB available (MemAvailable; default 5000), else it waits as for a slot and says
+    so, with the memory there is. At most UW_APK_MAX APK builds run at once (default 1; the next one
+    waits for its turn holding no slot). Every Editor runs with UW_JOB_WORKERS job threads
+    (-job-worker-count; default 2), an APK build's Gradle with a heap of UW_GRADLE_HEAP_MB MB (default
+    2048). uwrun prints the memory available as a run starts and ends and the least while it ran, and
+    writes it to the machine's run log ($UW_SLOT_DIR/uwrun-runs.log: a line as each run starts and
+    ends), which shows what the runs take. These and UW_SLOTS are the machine's settings, in its env.sh
+    (they outrank the caller's environment): the integrator's, never changed for a run.
   - Godot: every Godot run (goldens, a mock server, reverse goldens) gets its own user folder:
         XDG_DATA_HOME=<scratch>/<lane>/xdg godot --headless ...
     (<scratch> is the port's scratch folder the brief names). Without it Godot uses its default user
@@ -150,7 +161,8 @@ free disk)
 
 THE UNITY EDITOR
   - Never start Unity yourself: only through uwrun. Unity Personal allows 3 Editors on this machine and
-    uwrun has 2 slots; it waits for a free one. Let it wait; never kill another run's Editor.
+    uwrun has UW_SLOTS slots (env.sh); it waits for a free one, and for memory (THE MACHINE). Let it
+    wait; never kill another run's Editor.
   - A run mirrors your worktree's Assets, Packages, ProjectSettings and Goldens into its slot: what is
     not in your worktree does not exist for the build. Nothing else of yours is copied. Goldens/
     (LoneWolfArena/Unity/Goldens, outside Assets: never imported, never shipped) holds the golden files

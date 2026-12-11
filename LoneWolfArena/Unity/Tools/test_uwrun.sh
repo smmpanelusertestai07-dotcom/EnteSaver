@@ -35,7 +35,12 @@
 #    jar, in a jar in an aar) and no other (Gradle's build cache stays off), no log is copied into the worktree
 #    and no value of the keys is printed; any other use of the keys, keys from a file (a redirected file or an
 #    older build_apk.sh's UW_RELEASE_KEYS), keys of another form, and a worktree whose project holds a keys file
-#    in any folder are refused before a build starts.
+#    in any folder are refused before a build starts;
+#  - THE MACHINE'S MEMORY: no Editor starts while the machine has less than UW_MIN_FREE_MB available (the run
+#    waits, exit 5 when it never comes); the memory as a run starts and ends and the least while it ran are
+#    printed and in the run log; at most UW_APK_MAX APK builds at once (one that waits holds no slot; a build's
+#    command keeps its turn, after uwrun is killed too); every Editor gets -job-worker-count UW_JOB_WORKERS and an
+#    APK build's Gradle heap UW_GRADLE_HEAP_MB; a limit that is no plain number is a setup problem.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -81,10 +86,15 @@ export UW_SLOTS=1
 export UW_EDITORS_MAX=99
 export UW_WAIT_S=60
 export UW_GRADLE_HOME="$T/gradle"
+export UW_MEMINFO="$T/meminfo"
 EOF
+# The memory available on the stand-in machine (the kernel's /proc/meminfo, in the stand-in's file): mem_is <MB>.
+mem_is() { printf 'MemTotal:       16000000 kB\nMemFree:          100000 kB\nMemAvailable: %12d kB\n' "$(($1 * 1024))" > "$T/meminfo"; }
+mem_is 16000   # (plenty: checks 1 to 12 do not depend on the memory; 13 sets its own)
 # The Editor stand-in (/bin/bash, so its process name is "Unity" as the real one's): FAKE_MODE ok (writes a
-# log line naming a file in the slot, and test results with a failure), hang (never ends) or spawn (leaves
-# a process in a new session behind, as a Gradle daemon would).
+# log line naming a file in the slot, and test results with a failure), hang (never ends), spawn (leaves
+# a process in a new session behind, as a Gradle daemon would) or dip (the machine's memory falls to 2929 MB
+# for 5 s while it runs). With FAKE_ARGS_SEEN it adds its arguments and Gradle's heap from uwrun to that file.
 cat > "$T/fake/Unity" << 'EOF'
 #!/bin/bash
 log="" proj="" results="" method="" all="$*"
@@ -97,6 +107,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[ -n "${FAKE_ARGS_SEEN:-}" ] && echo "args: $all heap=${WA_GRADLE_HEAP_MB:-none}" >> "$FAKE_ARGS_SEEN"
 {
   echo "stand-in editor for $proj"
   [ -f "$proj/Goldens/Core/probe.json" ] && echo "GOLDENS VISIBLE"
@@ -134,10 +145,15 @@ fi
 case "${FAKE_MODE:-ok}" in
   hang) while :; do sleep 1; done ;;
   spawn) setsid sleep 301 < /dev/null > /dev/null 2>&1 & ;;
+  dip)
+    printf 'MemAvailable:  3000000 kB\n' > "$UW_MEMINFO"
+    sleep 5
+    printf 'MemAvailable: 16384000 kB\n' > "$UW_MEMINFO" ;;
 esac
 exit 0
 EOF
-# The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`;
+# The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`
+# (with FAKE_CLI_ARGS_SEEN it records the Editor's arguments it was given, --args, and Gradle's heap from uwrun);
 # FAKE_MODE leak also writes Bee's input data with a keystore password, as Unity does for a build signed with
 # a custom keystore. With FAKE_CLI_SEEN it records the method and the slot's test assemblies' platforms as
 # the build saw them ("<name> all" or "<name> Editor"). BuildGoldensApk writes a goldens APK (a zip): the
@@ -146,11 +162,14 @@ EOF
 # a byte short, armv7 adds ARMv7 code.
 cat > "$T/fake/unity-cli" << 'EOF'
 #!/bin/bash
-proj="$2" out="" log="" method=""
+proj="$2" out="" log="" method="" cliargs=""
 while [ $# -gt 0 ]; do
-  case "$1" in --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; --execute-method) method="$2"; shift ;; esac
+  case "$1" in
+    --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; --execute-method) method="$2"; shift ;; --args) cliargs="$2"; shift ;;
+  esac
   shift
 done
+[ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && echo "args=$cliargs heap=${WA_GRADLE_HEAP_MB:-none}" > "$FAKE_CLI_ARGS_SEEN"
 echo "WOLFARENA apk Succeeded: $out" >> "$log"
 mkdir -p "$proj/Library/Bee"
 if [ "${FAKE_MODE:-ok}" = leak ]; then
@@ -791,6 +810,160 @@ for where in "$KEYS" "$KEYS.meta" "Assets/WolfArena/Scripts/Game/BuildKeys.Relea
 done
 rmdir "$P/.build_apk.abc123"
 check "nothing of the release fence's runs is left" none_left
+check "the slot is free after them" lock_free
+
+# 13. THE MACHINE'S MEMORY. A run starts its Editor only while the machine has UW_MIN_FREE_MB MB available
+#     (default 5000; 0: no check), else it waits as for a slot (exit 5 when the memory never comes) and goes once it
+#     is back; it prints the memory as it starts and ends and the least while it ran (sampled every 2 s), and
+#     writes them to the run log. At most UW_APK_MAX APK builds run at once (default 1): one waits for its turn
+#     holding no slot (exit 5 after UW_WAIT_S), and its command keeps the turn (after uwrun is killed too). Every
+#     Editor gets -job-worker-count UW_JOB_WORKERS (default 2; 0: none), an APK build's Editor Gradle's heap
+#     (UW_GRADLE_HEAP_MB, default 2048; 0: none; never a caller's WA_GRADLE_HEAP_MB); a limit that is not a plain
+#     number is a setup problem (exit 3). (The stand-in machine's memory: mem_is.)
+package_is com.lonewolf.arena.unity
+RUNLOG="$T/slots/uwrun-runs.log"
+APKLOCK="$T/slots/apk.1.lock"
+# (env.sh's settings outrank the caller's: an env.sh like the test's with one of them changed, its path on stdout)
+env_set() { { grep -v "^export $1=" "$T/env.sh" && echo "export $1=$2"; } > "$T/env.$1.sh" && echo "$T/env.$1.sh"; }
+apk_free() { local i; for i in $(seq 1 12); do flock -n "$APKLOCK" true && return 0; sleep 0.25; done; return 1; }
+rm -f "$RUNLOG" "$T/args.seen"
+mem_is 4000
+start=$(date +%s)
+out="$(FAKE_ARGS_SEEN="$T/args.seen" UW_ENV="$(env_set UW_WAIT_S 6)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+rc=$?
+check "with 4000 MB available (a run needs 5000 by default) a run waits, then exits 5" test "$rc" = 5
+check "  it says it waits for memory, and how much there is" \
+  grep -qF "waiting for memory: 4000 MB available on the machine; a run starts its Editor with 5000 MB available (UW_MIN_FREE_MB)" <<< "$out"
+check "  and why it gave up" grep -qF "no free slot within 6s (too little memory: 4000 MB available, UW_MIN_FREE_MB 5000)" <<< "$out"
+check "  after UW_WAIT_S" bash -c '[ "$0" -ge 6 ] && [ "$0" -lt 30 ]' $(($(date +%s) - start))
+check "  its Editor never started" gone "$T/args.seen"
+check "  the slot is free, no owner left" bash -c 'flock -n "$0" true && [ ! -e "$1" ]' "$T/slots/1.lock" "$T/slots/1.owner"
+check "  and nothing in the run log (it never started)" gone "$RUNLOG"
+FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" compile "$T/wt" > "$T/memwait.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do grep -q "waiting for memory" "$T/memwait.out" && break; sleep 0.25; done
+check "a run waits while the memory is short" grep -qF "waiting for memory: 4000 MB available" "$T/memwait.out"
+check "  without starting its Editor" gone "$T/args.seen"
+mem_is 5000
+wait "$U"
+rc=$?
+check "  and runs once 5000 MB are available" test "$rc" = 0
+check "  its Editor has 2 job worker threads (-job-worker-count, UW_JOB_WORKERS' default)" \
+  grep -qF -- "-batchmode -nographics -silent-crashes -job-worker-count 2 -projectPath $SLOT " "$T/args.seen"
+check "  and no Gradle heap (an APK build's Editor alone gets one)" grep -q " heap=none$" "$T/args.seen"
+check "it printed the memory as the run started (the Editors running then)" \
+  grep -qE "^uwrun: memory: 5000 MB available on the machine as the run starts, [0-9]+ Unity Editors running \(a run starts with 5000 MB: UW_MIN_FREE_MB\)$" "$T/memwait.out"
+check "  and as it ended, with the least while it ran" \
+  grep -qxF "uwrun: memory: 5000 MB available on the machine as the run ends, 5000 MB the least while it ran" "$T/memwait.out"
+check "the run log has its start: the Editors running, the memory, the time it waited, the project" \
+  grep -qE "^20[0-9-]+T[0-9:]+Z start pid=[0-9]+ cmd=compile slot=1 editors=[0-9]+ mem_mb=5000 waited_s=[0-9]+ project=" "$RUNLOG"
+check "  and its end: the exit code, the time it ran, the memory then and the least" \
+  grep -qE "^20[0-9-]+T[0-9:]+Z end pid=[0-9]+ cmd=compile slot=1 exit=0 run_s=[0-9]+ mem_mb=5000 mem_least_mb=5000$" "$RUNLOG"
+check "  (one line each)" test "$(grep -c . "$RUNLOG")" = 2
+mem_is 9000
+out="$(FAKE_MODE=dip bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "the least memory while a run ran is measured (the stand-in's dip to 2929 MB)" \
+  grep -qF "as the run ends, 2929 MB the least while it ran" <<< "$out"
+check "  and logged" grep -qE " end pid=[0-9]+ cmd=compile slot=1 exit=0 run_s=[0-9]+ mem_mb=16000 mem_least_mb=2929$" "$RUNLOG"
+mem_is 4000
+out="$(UW_MIN_FREE_MB=3000 bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "UW_MIN_FREE_MB=3000: a run goes with 4000 MB" grep -q "compile OK" <<< "$out"
+mem_is 100
+out="$(UW_MIN_FREE_MB=0 bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "UW_MIN_FREE_MB=0 turns the check off" grep -q "compile OK" <<< "$out"
+printf 'MemTotal:       16000000 kB\n' > "$T/meminfo"
+out="$(bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "a kernel that does not say how much memory is available holds no run back" grep -q "compile OK" <<< "$out"
+check "  (its memory shows as ?)" grep -qF "memory: ? MB available on the machine as the run starts" <<< "$out"
+mem_is 16000
+check "status shows the memory available and what a run needs" \
+  grep -qF "memory: 16000 MB available on the machine (a run starts its Editor with 5000 MB: UW_MIN_FREE_MB)" <<< "$(bash "$UWRUN" status 2>&1)"
+for bad in UW_MIN_FREE_MB=5e3 UW_MIN_FREE_MB=-1 UW_MIN_FREE_MB=05000 UW_APK_MAX=0 UW_APK_MAX=10 UW_JOB_WORKERS=65 \
+  UW_JOB_WORKERS=two UW_GRADLE_HEAP_MB=100 UW_GRADLE_HEAP_MB=02048 UW_GRADLE_HEAP_MB=20000; do
+  rm -f "$T/args.seen"
+  out="$(env "$bad" FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" compile "$T/wt" 2>&1)"
+  rc=$?
+  check "$bad is a setup problem (exit 3) that says what it must be, before any Editor" \
+    bash -c '[ "$0" = 3 ] && grep -qF "${1%%=*} must be" <<< "$2" && [ ! -e "$3" ]' "$rc" "$bad" "$out" "$T/args.seen"
+done
+rm -f "$T/args.seen"
+out="$(UW_JOB_WORKERS=0 FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "UW_JOB_WORKERS=0: no -job-worker-count (Unity's own count)" \
+  bash -c 'grep -q "args: " "$0" && ! grep -q -- "-job-worker-count" "$0"' "$T/args.seen"
+rm -f "$T/args.seen"
+out="$(UW_JOB_WORKERS=3 WA_GRADLE_HEAP_MB=999 FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" test "$T/wt" 2>&1)"
+check "UW_JOB_WORKERS=3: uwrun test's Editor has 3" grep -qF -- " -silent-crashes -job-worker-count 3 -projectPath " "$T/args.seen"
+check "a caller's WA_GRADLE_HEAP_MB reaches no Editor" grep -q " heap=none$" "$T/args.seen"
+rm -f "$T/args.seen"
+out="$(UW_JOB_WORKERS=1 FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" setup "$T/wt" 2>&1)"
+check "uwrun setup's Editor has them too" grep -qF -- " -silent-crashes -job-worker-count 1 -projectPath " "$T/args.seen"
+out="$(shot "$T/wt" Lobby "$T/shots/jobs.png" 2>&1)"
+check "a shot's Editor too (with graphics)" grep -qF -- "-batchmode -force-glcore -silent-crashes -job-worker-count 2 -projectPath " "$T/shot.seen"
+rm -f "$T/cli.args"
+out="$(WA_GRADLE_HEAP_MB=999 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/jobs.apk" 2>&1)"
+check "an APK build's Editor gets -job-worker-count 2 (the Unity CLI's --args) and Gradle's heap, 2048 MB (not the caller's)" \
+  grep -qxF "args=-silent-crashes -job-worker-count 2 heap=2048" "$T/cli.args"
+check "  its start and end are in the run log, its kind with them" \
+  bash -c 'grep -qE " start pid=[0-9]+ cmd=apk kind=game slot=1 " "$0" && grep -qE " end pid=[0-9]+ cmd=apk kind=game slot=1 exit=0 " "$0"' "$RUNLOG"
+out="$(UW_GRADLE_HEAP_MB=3072 UW_JOB_WORKERS=0 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/jobs.apk" 2>&1)"
+check "UW_GRADLE_HEAP_MB=3072, UW_JOB_WORKERS=0: Gradle's heap 3072 MB, no -job-worker-count" \
+  grep -qxF "args=-silent-crashes heap=3072" "$T/cli.args"
+out="$(UW_GRADLE_HEAP_MB=0 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/jobs.apk" 2>&1)"
+check "UW_GRADLE_HEAP_MB=0: no heap given (Unity's own)" grep -qxF "args=-silent-crashes -job-worker-count 2 heap=none" "$T/cli.args"
+# (the APK turn: another APK build holds apk.1.lock)
+: > "$T/apk.hold"
+bash -c 'exec 6> "$0" && flock 6 && for i in $(seq 1 600); do [ -e "$1" ] || exit 0; sleep 0.2; done' "$APKLOCK" "$T/apk.hold" \
+  < /dev/null > /dev/null 2>&1 &
+HOLDER=$!
+for i in $(seq 1 40); do flock -n "$APKLOCK" true || break; sleep 0.25; done
+check "status counts the APK build that holds its turn" \
+  grep -qF "APK builds: 1 running or waiting for a slot (at most 1 at once: UW_APK_MAX)" <<< "$(bash "$UWRUN" status 2>&1)"
+rm -f "$T/out/turn.apk"
+bash "$UWRUN" apk "$T/wt" "$T/out/turn.apk" > "$T/turn.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do grep -q "waiting for an APK build" "$T/turn.out" && break; sleep 0.25; done
+check "an APK build waits while another runs (UW_APK_MAX 1)" \
+  grep -qF "waiting for an APK build to end (at most 1 at once on the machine: UW_APK_MAX)" "$T/turn.out"
+check "  holding no slot meanwhile" lock_free
+out="$(bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "  so a compile runs meanwhile" grep -q "compile OK" <<< "$out"
+check "  (it has not built yet)" gone "$T/out/turn.apk"
+rm -f "$T/cli.args"
+out="$(UW_ENV="$(env_set UW_WAIT_S 2)" FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/late.apk" 2>&1)"
+rc=$?
+check "an APK build that gets no turn within UW_WAIT_S exits 5" test "$rc" = 5
+check "  saying so" grep -qF "no turn for the APK build within 2s" <<< "$out"
+check "  having built nothing" gone "$T/cli.args" "$T/out/late.apk"
+out="$(UW_APK_MAX=2 bash "$UWRUN" apk "$T/wt" "$T/out/two.apk" 2>&1)"
+check "UW_APK_MAX=2: another APK build runs beside it, at once" \
+  bash -c 'test -s "$0" && ! grep -q "waiting for an APK build" <<< "$1"' "$T/out/two.apk" "$out"
+rm -f "$T/apk.hold"   # (the other build ends)
+wait "$U"
+rc=$?
+check "the waiting APK build builds once the other ends" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/turn.apk"
+wait "$HOLDER" 2> /dev/null
+HOLDER=""
+FAKE_MODE=hang UW_TIMEOUT=600 bash "$UWRUN" apk "$T/wt" "$T/out/hang.apk" > "$T/hang.out" 2>&1 &
+U=$!
+for i in $(seq 1 80); do pgrep -f "$T/fake/unity-cli" > /dev/null && break; sleep 0.25; done
+check "a running APK build holds its turn" bash -c '! flock -n "$0" true' "$APKLOCK"
+{ kill -KILL "$U"; wait "$U"; } 2> /dev/null
+check "after SIGKILL of its uwrun nothing of the APK build is left" none_left
+check "  and its turn is free" apk_free
+# (an APK build that a dead uwrun left running, as in 7: it holds the turn and the slot; the next build stops it)
+sleep 300 &
+DEAD=$!
+kill -KILL "$DEAD"
+wait "$DEAD" 2> /dev/null
+UW_RUN_TOKEN="$DEAD.1" UW_RUN_SLOT_DIR="$SLOT" setsid bash -c 'exec 6> "$0" && flock 6 && exec flock "$1" sleep 300' \
+  "$APKLOCK" "$T/slots/1.lock" < /dev/null > /dev/null 2>&1 &
+for i in $(seq 1 40); do lock_free || break; sleep 0.25; done
+printf '%s %s 2026-01-01T00:00:00Z apk %s\n' "$DEAD" "$DEAD.1" "$P" > "$T/slots/1.owner"
+rm -f "$T/out/orphan.apk"
+out="$(bash "$UWRUN" apk "$T/wt" "$T/out/orphan.apk" 2>&1)"
+check "an APK build that a dead uwrun left running (holding the turn) is stopped by the next, which builds" \
+  bash -c 'grep -q "slot 1: uwrun $1 is gone" <<< "$0" && grep -q "apk OK" <<< "$0" && test -s "$2"' "$out" "$DEAD" "$T/out/orphan.apk"
+check "nothing of the memory and APK runs is left" none_left
 check "the slot is free after them" lock_free
 
 if [ "$FAILS" = 0 ]; then
