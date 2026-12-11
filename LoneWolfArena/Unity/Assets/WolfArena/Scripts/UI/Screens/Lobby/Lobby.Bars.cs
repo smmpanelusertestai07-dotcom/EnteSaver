@@ -31,8 +31,8 @@ namespace WolfArena.UI
         /// _build_top_bar: "Player card: profile picture with level badge, name + EDIT, level and a thin XP line. The
         /// whole card is a button that opens PROFILE (a big touch target); the pencil opens the name editor." Then the
         /// two wallets right of the card (LobbyWallets: COINS and DIAMONDS; a tap: the COINS page) over the server's
-        /// one-line notice, the logo centred at about 0.75 of the width, and FRIENDS and the gear top right. (The ping
-        /// chip, rightmost in Godot, is the net lane's.)
+        /// one-line notice, the logo centred at about 0.75 of the width, and FRIENDS, the gear and the ping chip
+        /// (PingChip: the relay's round trip) top right.
         /// </summary>
         void BuildTopBar(VisualElement root)
         {
@@ -48,6 +48,7 @@ namespace WolfArena.UI
             // ellipsis first, then the size: an unclipped label would keep its full text width
             PlayerName = UiKit.Ellipsis(UiKit.Label(game != null ? GV.Str(game.Profile.Get("name", "")) : "", 24, UiKit.TEXT, "bold"));
             PlayerName.name = "PlayerName";
+            PlayerName.style.unityTextAlign = TextAnchor.UpperLeft;    // a Label's own (left, top), not the card button's centre
             Place(PlayerName, 72f, 4f, 166f, 30f);
             PlayerCard.Add(PlayerName);
             // The pencil: a 56 px touch target (a near miss would open PROFILE instead) around a plate that fits next
@@ -60,6 +61,7 @@ namespace WolfArena.UI
             int level = game != null ? game.Level() : 1;
             PlayerLevel = UiKit.Label(GStr.Format("LV %d", (long)level), 14, UiKit.ACCENT, "bold");
             PlayerLevel.name = "PlayerLevel";
+            PlayerLevel.style.unityTextAlign = TextAnchor.UpperLeft;
             Place(PlayerLevel, 72f, 34f, -1f, -1f);
             PlayerCard.Add(PlayerLevel);
             // The two wallets and the notice line under them.
@@ -94,7 +96,12 @@ namespace WolfArena.UI
             SettingsButton.name = "SettingsButton";
             SettingsButton.Pressed += OpenSettings;
             topRight.AddChild(SettingsButton);
+            Ping = new PingChip();      // the round trip to the relay, rightmost (net_ping.gd lobby_chip)
+            topRight.AddChild(Ping);
         }
+
+        /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>
+        public PingChip Ping { get; private set; }
 
         /// <summary>The player card's draw: the dark plate cut at its lower right with the yellow line under it, the
         /// profile picture in its yellow frame with the level badge, and the XP line after "LV n".</summary>

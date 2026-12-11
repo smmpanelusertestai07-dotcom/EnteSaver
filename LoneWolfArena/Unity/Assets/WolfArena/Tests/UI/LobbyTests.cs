@@ -192,6 +192,45 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheCardsWordsKeepALabelsOwnAlignment()
+        {
+            // a Godot Label inside a Button is left and top aligned; a UiButton centres its text, which its children
+            // would inherit
+            var view = Make();
+            foreach (var l in new[] { view.PlayerName, view.PlayerLevel, view.ModeName, view.ModeFormat })
+                Assert.That(l.style.unityTextAlign.value, Is.EqualTo(TextAnchor.UpperLeft), l.name);
+            Assert.That(view.StartReason.style.unityTextAlign.value, Is.EqualTo(TextAnchor.MiddleCenter), "StartReason: centred");
+        }
+
+        [Test]
+        public void ThePingChipIsTheTopBarsLastItemAndShowsTheRelaysRoundTrip()
+        {
+            var view = Make();
+            var row = view.Q<UiBox>("TopRight");
+            Assert.That(row, Is.Not.Null);
+            Assert.That(row.IndexOf(view.FriendsButton), Is.EqualTo(0));
+            Assert.That(row.IndexOf(view.SettingsButton), Is.EqualTo(1));
+            Assert.That(row.IndexOf(view.Ping), Is.EqualTo(2), "rightmost, as net_ping.gd's chip");
+            Assert.That(view.Ping.name, Is.EqualTo("PingChip"));
+            Assert.That(view.Ping.style.minWidth.value.value, Is.EqualTo(68f), "68 x 56 (custom_minimum_size)");
+            Assert.That(view.Ping.style.minHeight.value.value, Is.EqualTo(56f));
+            Assert.That(view.Ping.pickingMode, Is.EqualTo(PickingMode.Position), "it takes its touches");
+            Assert.That(view.Ping.Shown, Is.EqualTo(-2L), "not looked at before the first frame");
+            view.Process(1.0 / 60.0);
+            Assert.That(view.Ping.Shown, Is.EqualTo(-1L), "no relay: offline");
+            Assert.That(PingChip.Value(null), Is.EqualTo(-1L));
+            view.Ping.ShowNumber();
+            Assert.That(view.Ping.NumberShown, Is.True, "a tap shows the number");
+            for (int i = 0; i < 230; i++)
+                view.Process(1.0 / 60.0);
+            Assert.That(view.Ping.NumberShown, Is.True, "for SHOW_S (4 s)");
+            for (int i = 0; i < 20; i++)
+                view.Process(1.0 / 60.0);
+            Assert.That(view.Ping.NumberShown, Is.False, "then the mark alone");
+            Assert.That(PingChip.SHOW_S, Is.EqualTo(4.0));
+        }
+
+        [Test]
         public void TheHeroTurnsOnlyInTheZoneRoundHim()
         {
             Assert.That(Lobby.InDragZone(new Vector2(640f, 360f), VIEW), Is.True);

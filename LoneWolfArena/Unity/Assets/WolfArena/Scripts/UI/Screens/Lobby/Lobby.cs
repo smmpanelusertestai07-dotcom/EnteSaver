@@ -23,7 +23,7 @@ namespace WolfArena.UI
     /// routes go to the online lane's hook (LobbyHooks.Online). Android back closes the top-most layer, else asks
     /// before quitting. The popups are LobbyDialogs'; the pages other lanes build open through LobbyHooks.
     /// Not here yet (the lobby lane's next steps, or other lanes'): the chat strip, the group's line-up and plates, the
-    /// social panel and its arrow tab, the search and room tabs over the screen, the voice pill, the net ping chip.
+    /// social panel and its arrow tab, the search and room tabs over the screen, the voice pill.
     /// </summary>
     public sealed partial class Lobby : VisualElement
     {
@@ -235,11 +235,14 @@ namespace WolfArena.UI
             text.style.width = 418f - CARD_ICON_W - 30f;
             text.style.height = 62f;
             ModeCard.Add(text);
+            // (a Label's own alignment, left and top: a UiButton centres its text and its children would inherit that)
             ModeName = UiKit.Ellipsis(UiKit.Shadowed(UiKit.Label("", 30, UiKit.ACCENT, "heavy")));
             ModeName.name = "ModeName";
+            ModeName.style.unityTextAlign = TextAnchor.UpperLeft;
             text.AddChild(ModeName);
             ModeFormat = UiKit.Ellipsis(UiKit.Label("", 19, new Color(0.85f, 0.84f, 0.88f), "semi"));
             ModeFormat.name = "ModeFormat";
+            ModeFormat.style.unityTextAlign = TextAnchor.UpperLeft;
             text.AddChild(ModeFormat);
             // _build_size_box_button: the chosen type's figure, white, yellow while held or while the TEAM box is open
             SizeBoxButton = DrawnButton("SizeBoxButton", (ci, b) =>
@@ -712,6 +715,7 @@ namespace WolfArena.UI
                 StartButton.style.scale = new Scale(new Vector3(s, s, 1f));
             }
             StartButton.MarkDirtyRepaint();
+            Ping?.Process(delta);
             gateT -= delta;
             if (gateT <= 0.0)
             {
