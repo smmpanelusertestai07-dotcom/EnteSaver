@@ -11,6 +11,7 @@ import { INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, 
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
+import { votesInRoom } from './match.js';
 import { loadSnap, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
 import { ID_RE, cleanText, randomHex } from './util.js';
 
@@ -429,12 +430,14 @@ const outcomeOf = (snap) => (snap.c.outcome ? JSON.parse(snap.c.outcome) : null)
 // counts; cheat = true (this phone's own Guard ended its match) drops its vote. While a roster
 // player has not entered the match, reports wait (settled false) up to NOSTART after START: then
 // the votes of those who entered decide, and the missing player has no vote (src/settle.js
-// decide, MONEY_AUTO R9).
+// decide, MONEY_AUTO R9). A player who took a seat in the online referee's room of this challenge
+// votes through that room: 409 "referee" (src/match.js; every other player's report counts).
 export async function result(cx, tid) {
   const b = parseJson(cx.raw);
   if (b.win_team !== 0 && b.win_team !== 1 && b.win_team !== -1) throw bad();
   if (b.cheat !== undefined && typeof b.cheat !== 'boolean') throw bad();
   const acct = await authenticate(cx);
+  if (await votesInRoom(cx.env, tid, acct.id)) throw new HttpError(409, 'referee');
   const db = cx.env.DB;
   const op = randomHex(16);
   const now = cx.now;

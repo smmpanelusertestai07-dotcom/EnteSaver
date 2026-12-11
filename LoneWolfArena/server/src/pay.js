@@ -613,7 +613,8 @@ const WHY = {
   cancel: 'host closed the room',
   timeout: 'match did not start in time',
   // the settle made at or after NOSTART after START found that no roster player had entered the
-  // match: none had beaten since START or reported (the server saw nobody play it)
+  // match: none had beaten since START, taken a seat in the referee's room or reported (the server
+  // saw nobody play it)
   nostart: 'no player was seen playing',
   noreport: 'no result was reported',
   novotes: 'no result was agreed',

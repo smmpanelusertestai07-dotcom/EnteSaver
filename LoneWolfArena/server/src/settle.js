@@ -46,7 +46,8 @@ export function isDue(state, deadline, first, now, started = 0, missing = false)
 const hasVote = (e) => e.vote !== null && e.vote !== undefined;
 
 // A roster player who has not entered the match: no beat since START (START sets each one's beat to
-// the START time) and no report. (MONEY_AUTO R8, R9; src/auth.js missingSql is this rule in SQL)
+// the START time; a seat wa-api gave him in the online referee's room sets it too, src/match.js seat)
+// and no report. (MONEY_AUTO R8, R9; src/auth.js missingSql is this rule in SQL)
 const isMissing = (c, e) => !hasVote(e) && e.beat <= c.started;
 
 // How many roster players of a challenge have not entered its match (0 without a START time). A

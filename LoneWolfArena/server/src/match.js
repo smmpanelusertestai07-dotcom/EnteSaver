@@ -10,8 +10,9 @@
 //     Cloudflare host, rooms of up to 8 players;
 //   MATCH_NODE_URL (https address): the Node host, BR and anything when there is no Cloudflare host.
 // Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them.
-// The tables are migration 0011's. Nothing here moves a coin: a paid room's report writes the
-// players' votes and the challenge is then settled by the usual rule (settle.js).
+// The tables are migration 0011's and 0013's (match_seats). Nothing here moves a coin: a paid room's
+// report writes the votes of the roster players it seated and the challenge is then settled by the
+// usual rule (settle.js).
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, settleTid } from './settle.js';
@@ -140,7 +141,8 @@ const STANDING_SQL = `SELECT
 /**
  * A paid challenge's room, bound to the referee at the first ask of one of its players. Its id is
  * t-<tid>-<16 random hex>: the tid of an open challenge is public (GET /v1/t/open), the room's id
- * only its players' tickets carry.
+ * only its players' tickets carry. Binding it changes no other player's vote: each roster player
+ * votes through the room only once he took a seat in it himself (seat).
  */
 async function paidRoom(cx, acct, tid, hosts) {
   const db = cx.env.DB;
@@ -169,6 +171,27 @@ async function paidRoom(cx, acct, tid, hosts) {
   const host = hosts[bound.host];
   if (!host) throw new HttpError(503, 'match_off');
   return { host, mode, paid: { room: bound.room, roster, rules: rulesOfText(c.rules) } };
+}
+
+/**
+ * A seat in a paid challenge's room, given to one of its roster players (his ticket is signed):
+ * from now on the room's report is his vote, unless he voted before (a player's first vote counts),
+ * and his phone's own report gets 409 "referee" (match_seats). The ask also counts as his entering
+ * the match, as a beat does (entries.beat: the server's own record that he came, MONEY_AUTO R8 and
+ * R9). Both only while the challenge is started and he is on its roster; the beat never goes back.
+ */
+async function seat(env, tid, account, now) {
+  const db = env.DB;
+  const live = "EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started')";
+  await db.batch([
+    db
+      .prepare(`INSERT INTO match_seats (tid, account, at) SELECT ?1, ?2, ?3
+        WHERE ${live} AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?1)
+          AND EXISTS (SELECT 1 FROM entries WHERE tid = ?1 AND pid = ?2 AND st = 'in')
+        ON CONFLICT DO NOTHING`)
+      .bind(tid, account, now),
+    db.prepare(`UPDATE entries SET beat = MAX(beat, ?3) WHERE tid = ?1 AND pid = ?2 AND st = 'in' AND ${live}`).bind(tid, account, now),
+  ]);
 }
 
 // POST /v1/match/ticket {q, mode, proto, numbers, group?, outfit?} (quick match) | {..., code:
@@ -210,28 +233,24 @@ export async function ticket(cx) {
   if (!ROOM_RE.test(out.room ?? '') || !isInt(out.slot, 0, 254) || !isInt(out.team, 0, 254) || !isInt(out.mode, 1, 4)) throw new HttpError(503, 'match_off');
   const t = await signTicket(env.MATCH_TICKET_KEY, { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
   if (!t) throw new HttpError(503, 'match_off');
+  if (paid) await seat(env, a.tid, acct.id, now);
   return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room), ticket: t }, now);
 }
 
 // ------------------------------------------------------------ the phones' votes on a referee's room
 
-/** Whether a paid challenge is the referee's to decide (bound: match_paid). */
-async function refereeDecides(env, tid) {
+/**
+ * Whether this roster player votes through the referee's room of this paid challenge: he took a
+ * seat in it (match_seats). His phone's own vote (POST /v1/t/<tid>/result) is then refused, 409
+ * "referee"; the other players of the challenge keep theirs, bound or not.
+ */
+export async function votesInRoom(env, tid, account) {
   try {
-    return !!(await env.DB.prepare('SELECT 1 AS x FROM match_paid WHERE tid = ?1').bind(tid).first('x'));
+    return !!(await env.DB.prepare('SELECT 1 AS x FROM match_seats WHERE tid = ?1 AND account = ?2').bind(tid, account).first('x'));
   } catch {
-    return false;                               // (0011 not applied yet: no challenge is bound)
+    return false;                               // (0013 not applied yet: no seat was given)
   }
 }
-
-/**
- * A challenge action that a referee-bound challenge refuses (409 "referee"): the phones' votes
- * (POST /v1/t/<tid>/result). Every other challenge goes on as before.
- */
-export const unlessReferee = (fn) => async (cx, tid) => {
-  if (await refereeDecides(cx.env, tid)) throw new HttpError(409, 'referee');
-  return fn(cx, tid);
-};
 
 // ------------------------------------------------------------ POST /v1/match/report
 
@@ -305,8 +324,9 @@ async function applyTamper(env, id, t, now) {
 
 /**
  * A host's report of a match's end: its row kept, every player's scores (anticheat.js), the bans
- * they bring, and for a referee-bound paid room its verdict as every player's vote (the challenge
- * is then settled by the usual rule). All of it once per report (its id), in one batch.
+ * they bring, and for a referee-bound paid room its verdict as the vote of every roster player it
+ * seated who has not voted yet (the challenge is then settled by the usual rule). All of it once
+ * per report (its id), in one batch.
  */
 async function applyResult(env, id, host, r, now) {
   const db = env.DB;
@@ -358,7 +378,10 @@ async function applyResult(env, id, host, r, now) {
         FROM json_each(?3) WHERE ${gate} ON CONFLICT (report) DO NOTHING`)
       .bind(id, op, JSON.stringify(actions), now, r.room),
   ];
-  // a paid room the referee decides: its verdict is every player's vote
+  // a paid room the referee decides: its verdict (the winning team; -1 for a draw or a VOID) is the
+  // vote of each roster player it seated, as his own report would be: a player's first vote counts
+  // (one his phone sent before he took his seat stays), and a player who never took a seat keeps
+  // his phone's vote. One player's ticket never decides for another.
   const tid = PAID_ROOM_RE.exec(r.room)?.[1] ?? null;
   const verdict = r.reason !== VOID && (r.winner === 0 || r.winner === 1) ? r.winner : -1;
   if (tid) {
@@ -366,11 +389,14 @@ async function applyResult(env, id, host, r, now) {
       db.prepare(`UPDATE match_paid SET verdict = ?4, reported = ?5 WHERE tid = ?3 AND room = ?6 AND verdict IS NULL AND ${gate}`)
         .bind(id, op, tid, verdict, now, r.room),
       db
-        .prepare(`UPDATE entries SET vote = ?4, voted = ?5, cheat = 0 WHERE tid = ?3 AND st = 'in'
+        .prepare(`UPDATE entries SET vote = ?4, voted = ?5, cheat = 0 WHERE tid = ?3 AND st = 'in' AND vote IS NULL
+          AND pid IN (SELECT account FROM match_seats WHERE tid = ?3)
           AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?6) AND ${gate}`)
         .bind(id, op, tid, verdict, now, r.room),
+      // (no vote before this one: first_report 0; set only when the verdict was somebody's vote)
       db
         .prepare(`UPDATE challenges SET first_report = ?4 WHERE tid = ?3 AND state = 'started' AND first_report = 0
+          AND EXISTS (SELECT 1 FROM entries WHERE tid = ?3 AND st = 'in' AND vote IS NOT NULL)
           AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?5) AND ${gate}`)
         .bind(id, op, tid, now, r.room),
     );

@@ -7,7 +7,7 @@ import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
-import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket, unlessReferee } from './match.js';
+import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket } from './match.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
 import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
@@ -53,8 +53,9 @@ const ACTIONS = {
   invite: [invite, 'paid'],
   start: [start, 'paid'],
   beat: [beat],
-  // (a paid challenge the online referee decides takes its verdict from the room: src/match.js)
-  result: [unlessReferee(result)],
+  // (a player who took a seat in the online referee's room of a paid challenge votes through that
+  // room: his phone's own result gets 409 "referee", src/challenges.js result, src/match.js)
+  result: [result],
 };
 const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|cancel|invite|start|beat|result))?$/;
 const OID_PATH = /^\/v1\/buy\/(WA[0-9A-F]{24})$/;
