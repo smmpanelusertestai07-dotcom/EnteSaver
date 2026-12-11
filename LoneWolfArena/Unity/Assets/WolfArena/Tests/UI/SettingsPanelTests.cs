@@ -332,10 +332,13 @@ namespace WolfArena.UI.Tests
             AssertInts(SettingsPanel.PREVIEW_TABS, Without(c["PREVIEW_TABS"], (double)HIT_FEEDBACK_PAGE), "PREVIEW_TABS");
             AssertStrings(SettingsPanel.SCENE_KEYS, Without(c["SCENE_KEYS"], "enemy_outline", "outline_color"), "SCENE_KEYS");
             AssertStrings(SettingsPanel.NOT_SHOWN, c["NOT_SHOWN"], "NOT_SHOWN");
+            // INFO_PIC: the pin's, and Damage numbers' info_hit.png (the owner's decision of 4 Dec: 1.14's INFO_PIC)
             var info = Golden.Obj(c["INFO_PIC"]);
-            Assert.That(SettingsPanel.INFO_PIC.Count, Is.EqualTo(info.Count), "INFO_PIC");
+            Assert.That(info.ContainsKey("damage_numbers"), Is.False, "the pin's INFO_PIC has no Damage numbers");
+            Assert.That(SettingsPanel.INFO_PIC.Count, Is.EqualTo(info.Count + 1), "INFO_PIC");
             foreach (var pair in info)
                 Assert.That(SettingsPanel.INFO_PIC[pair.Key], Is.EqualTo((string)pair.Value), "INFO_PIC " + pair.Key);
+            Assert.That(SettingsPanel.INFO_PIC["damage_numbers"], Is.EqualTo("info_hit.png"), "INFO_PIC damage_numbers");
             AssertStrings(SettingsPanel.GRAPHICS_CHOICES, c["GRAPHICS_CHOICES"], "GRAPHICS_CHOICES");
             AssertStrings(SettingsPanel.MINIMAP_NAMES, c["MINIMAP_NAMES"], "MINIMAP_NAMES");
             AssertStrings(SettingsPanel.MINIMAP_NOTES, c["MINIMAP_NOTES"], "MINIMAP_NOTES");
@@ -1046,8 +1049,8 @@ namespace WolfArena.UI.Tests
         public void TheInformationPicturesAreDrawnAsGodotDrawsThem() => AssertPreviewDraws("INFORMATION", 4);
 
         /// <summary>The owner's decision of 4 Dec: Damage numbers is INFORMATION's one OFF / ON row of hits (HITS, first),
-        /// with its picture (hud.png until info_hit.png is in the project: INFO_PIC), its callout and its line for each
-        /// value (settings_panel.gd 1.14's, word for word: the ON line names the numbers' colours, the fixed look's).</summary>
+        /// with its picture (1.14's INFO_PIC: info_hit.png), its callout and its line for each value (settings_panel.gd
+        /// 1.14's, word for word: the ON line names the numbers' colours, the fixed look's).</summary>
         [Test]
         public void DamageNumbersIsOneOnOffRow()
         {
@@ -1062,14 +1065,14 @@ namespace WolfArena.UI.Tests
             Assert.That(t.childCount, Is.EqualTo(2));
             Assert.That(Seg(t, 0).text == "OFF" && Seg(t, 1).text == "ON", Is.True);
             Assert.That(Seg(t, 1).ButtonPressed && !Seg(t, 0).ButtonPressed, Is.True, "ON by default");
-            Assert.That(SettingsPanel.INFO_PIC.ContainsKey("damage_numbers"), Is.False, "no picture of its own yet (info_hit.png)");
+            Assert.That(SettingsPanel.INFO_PIC["damage_numbers"], Is.EqualTo("info_hit.png"), "its picture (1.14's INFO_PIC)");
             foreach (bool on in new[] { true, false })
             {
                 game.Settings["damage_numbers"] = on;
                 p.Select("damage_numbers");
                 var inf = p.Info();
                 string what = "damage_numbers = " + on;
-                Assert.That(inf.Pic, Is.EqualTo("hud.png"), what);
+                Assert.That(inf.Pic, Is.EqualTo("info_hit.png"), what);
                 Assert.That(inf.Spot, Is.EqualTo("center"), what + ": the crosshair ringed");
                 Assert.That(inf.Callout, Is.EqualTo("Damage on the target"), what);
                 Assert.That(inf.Value, Is.EqualTo(on ? "ON" : "OFF"), what);
@@ -1080,8 +1083,8 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>Damage numbers' picture: the crosshair's (hud.png ringed at the centre, as the golden draws the
-        /// Crosshair row) with its own callout.</summary>
+        /// <summary>Damage numbers' picture: its own (info_hit.png, the size of hud.png) where the golden's Crosshair row
+        /// draws hud.png, ringed at the centre as that row is, with its own callout.</summary>
         [Test]
         public void TheDamageNumbersPictureRingsTheCrosshair()
         {
@@ -1099,7 +1102,15 @@ namespace WolfArena.UI.Tests
             p.DrawPreview(rec);
             Assert.That(rec.Calls.Count, Is.EqualTo(gold.Count), "the picture, its ring and the callout");
             int ring = gold.Count - 3;              // the callout last: its band and its text twice (shadow, yellow)
-            AssertCalls(rec.Calls.GetRange(0, ring), gold.GetRange(0, ring), "Damage numbers: the crosshair's picture and ring");
+            var expected = gold.GetRange(0, ring);
+            int pic = expected.FindIndex(c => (string)c["op"] == "draw_texture_rect_region");
+            Assert.That(pic, Is.GreaterThanOrEqualTo(0), "the golden's Crosshair row draws its picture");
+            Assert.That(Golden.Obj(expected[pic]["texture"])["texture"], Is.EqualTo("hud"), "the golden's Crosshair row: hud.png");
+            expected[pic] = new Dictionary<string, object>(expected[pic], StringComparer.Ordinal)
+            {
+                ["texture"] = new Dictionary<string, object>(StringComparer.Ordinal) { { "texture", "info_hit" } },
+            };
+            AssertCalls(rec.Calls.GetRange(0, ring), expected, "Damage numbers: its picture where the crosshair's is, and its ring");
             Assert.That(rec.Calls[ring].Op, Is.EqualTo("draw_rect"));
             Assert.That(rec.Calls[gold.Count - 1]["text"], Is.EqualTo("Damage on the target"), "its callout");
         }

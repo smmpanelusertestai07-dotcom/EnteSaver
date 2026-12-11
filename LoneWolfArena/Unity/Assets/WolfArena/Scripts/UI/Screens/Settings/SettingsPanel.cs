@@ -112,12 +112,11 @@ namespace WolfArena.UI
             "team_fill", "mic_mode", "speaker_mode",
         });
 
-        /// <summary>"INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then)." Godot 1.14
-        /// gives Damage numbers info_hit.png: it joins here with that picture (Art/UI/settings has no info_hit.png yet:
-        /// a picture comes into the project through the Editor's import, which makes its .meta); until then the row
-        /// shows hud.png, as a row without a picture of its own does.</summary>
+        /// <summary>"INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then)." Damage numbers'
+        /// is 1.14's (the owner's decision of 4 Dec): info_hit.png.</summary>
         public static readonly IReadOnlyDictionary<string, string> INFO_PIC = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            { "damage_numbers", "info_hit.png" },
             { "gunshot_alerts", "info_gunshot.png" },
         };
 
