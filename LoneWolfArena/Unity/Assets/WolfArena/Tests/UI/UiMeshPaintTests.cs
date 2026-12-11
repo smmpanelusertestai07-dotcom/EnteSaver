@@ -9,7 +9,8 @@ namespace WolfArena.UI.Tests
     /// turns the other way, while Godot's canvas draws either winding. StyleBoxFlat.draw's fill and ring turn
     /// counter-clockwise, so until Paint turned them every box of a UiPanel and a UiButton (the popups' bodies, the
     /// buttons' plates, a text field's) was missing on the screen (the lobby's shot), while ear-clipped polygons
-    /// (draw_colored_polygon) and textures showed.
+    /// (draw_colored_polygon) and textures showed. Paint's first step is UiMesh.TurnClockwise (per triangle:
+    /// TurnTriangle), which these tests run: PaintOrder is that step on a copy.
     /// </summary>
     public class UiMeshPaintTests
     {
@@ -57,6 +58,22 @@ namespace WolfArena.UI.Tests
             plate.Draw(mesh, new Rect(0f, 0f, 170f, 56f));
             Assert.That(CounterClockwise(mesh), Is.GreaterThan(0));
             AssertPaintedClockwise(mesh, "the chamfered plate");
+        }
+
+        [Test]
+        public void PaintsStepTurnsTheTrianglesInPlaceAndAllocatesNothing()
+        {
+            var body = UiKit.Box(new Color(0.094f, 0.082f, 0.11f, 0.97f), 0, 1, new Color(1f, 1f, 1f, 0.1f), 26f);
+            var mesh = new UiMesh();
+            body.Draw(mesh, new Rect(0f, 0f, 640f, 230f));
+            int[] want = UiMesh.PaintOrder(mesh.Points, mesh.Indices);
+            Assert.That(CounterClockwise(mesh), Is.GreaterThan(0));
+            UiMesh.TurnClockwise(mesh.Points, mesh.Indices);
+            Assert.That(CounterClockwise(mesh), Is.EqualTo(0), "every triangle clockwise once Paint's step ran");
+            Assert.That(mesh.Indices.ToArray(), Is.EqualTo(want), "the same order as PaintOrder");
+            Assert.That(() => UiMesh.TurnClockwise(mesh.Points, mesh.Indices),
+                UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "a repaint allocates nothing");
+            Assert.That(mesh.Indices.ToArray(), Is.EqualTo(want), "a clockwise mesh stays as it is");
         }
 
         [Test]

@@ -187,7 +187,7 @@ namespace WolfArena.UI
 
         /// <summary>Draws the triangles into an element's content (its generateVisualContent), then clears. UI Toolkit
         /// culls a triangle that turns counter-clockwise on the screen, while Godot's canvas draws either winding
-        /// (StyleBoxFlat's fills and rings turn that way): each one is handed over clockwise (PaintOrder).</summary>
+        /// (StyleBoxFlat's fills and rings turn that way): TurnClockwise turns each one round first.</summary>
         public void Paint(MeshGenerationContext mgc)
         {
             int nv = Points.Count, ni = Indices.Count;
@@ -196,20 +196,14 @@ namespace WolfArena.UI
                 Clear();
                 return;
             }
+            TurnClockwise(Points, Indices);
             var md = mgc.Allocate(nv, ni);
             for (int i = 0; i < nv; i++)
             {
                 var p = Points[i];
                 md.SetNextVertex(new Vertex { position = new Vector3(p.x, p.y, Vertex.nearZ), tint = Colors[i] });
             }
-            for (int i = 0; i + 2 < ni; i += 3)
-            {
-                int a = Indices[i], b = Indices[i + 1], c = Indices[i + 2];
-                bool turn = !Clockwise(Points[a], Points[b], Points[c]);
-                md.SetNextIndex((ushort)a);
-                md.SetNextIndex((ushort)(turn ? c : b));
-                md.SetNextIndex((ushort)(turn ? b : c));
-            }
+            for (int i = 0; i < ni; i++) md.SetNextIndex((ushort)Indices[i]);
             Clear();
         }
 
@@ -217,20 +211,35 @@ namespace WolfArena.UI
         /// Toolkit draws.</summary>
         public static bool Clockwise(Vector2 a, Vector2 b, Vector2 c) => Cross(a, b, c) >= 0f;
 
-        /// <summary>Paint's indices for the triangles (a, b, c) of `indices` over `points`: each one clockwise on the
-        /// screen, its first corner first (tests).</summary>
+        /// <summary>The triangle that starts at `i` of `indices` (its corners in `points`) as UI Toolkit gets it: turned
+        /// round in place (its second and third corners swapped) when it turns counter-clockwise on the screen, its
+        /// first corner first.</summary>
+        public static void TurnTriangle(List<Vector2> points, List<int> indices, int i)
+        {
+            int b = indices[i + 1], c = indices[i + 2];
+            if (Clockwise(points[indices[i]], points[b], points[c]))
+                return;
+            indices[i + 1] = c;
+            indices[i + 2] = b;
+        }
+
+        /// <summary>Paint's first step: every whole triangle of `indices` clockwise on the screen (TurnTriangle), in
+        /// place. Allocates nothing.</summary>
+        public static void TurnClockwise(List<Vector2> points, List<int> indices)
+        {
+            for (int i = 0; i + 2 < indices.Count; i += 3)
+                TurnTriangle(points, indices, i);
+        }
+
+        /// <summary>The indices Paint hands UI Toolkit for the triangles of `indices` over `points` (TurnClockwise on a
+        /// copy; tests).</summary>
         public static int[] PaintOrder(IReadOnlyList<Vector2> points, IReadOnlyList<int> indices)
         {
-            var o = new int[indices.Count - indices.Count % 3];
-            for (int i = 0; i + 2 < indices.Count; i += 3)
-            {
-                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
-                bool turn = !Clockwise(points[a], points[b], points[c]);
-                o[i] = a;
-                o[i + 1] = turn ? c : b;
-                o[i + 2] = turn ? b : c;
-            }
-            return o;
+            var p = new List<Vector2>(points);
+            var o = new List<int>(indices);
+            o.RemoveRange(o.Count - o.Count % 3, o.Count % 3);
+            TurnClockwise(p, o);
+            return o.ToArray();
         }
 
         /// <summary>CanvasItem.draw_texture_rect (no tiling): `texture` stretched over `rect` (an element's local
