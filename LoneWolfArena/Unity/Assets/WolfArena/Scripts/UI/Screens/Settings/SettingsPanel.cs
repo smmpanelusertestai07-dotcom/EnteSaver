@@ -29,7 +29,8 @@ namespace WolfArena.UI
     /// HUD and SOUND. HIT FEEDBACK (1.13) is not ported: the owner's decision of 4 Dec removes that page (the Godot
     /// lane's 1.14, settings v12: the hit look is fixed, a hit marker, the default colours, a red enemy outline), and
     /// INFORMATION gets its one row, Damage numbers (on / off). The third ports ONLINE (settings_online.gd:
-    /// SettingsOnline), then ACCOUNT (settings_account.gd): until then ACCOUNT opens empty. HOW TO PLAY's page is
+    /// SettingsOnline) and ACCOUNT (settings_account.gd: SettingsAccount, with the cache row, CacheRow and
+    /// cache_cleaner.gd's CacheCleaner, and DELETE MY DATA, stepped in Process while it runs). HOW TO PLAY's page is
     /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
     /// (HudQuestion, not ported yet): the port asks with the panel's own question there too. The owner builds it
     /// (Ready), steps it once a frame (Process: the save timer) and hands it Android back (GoBack) and the app going
@@ -280,6 +281,8 @@ namespace WolfArena.UI
         UiBox graphicsTiles;
         Label graphicsNote;
         Label minimapNote;
+        Label cacheNote;                 // ACCOUNT's cache row's note (CacheRow)
+        SettingsAccount.DeleteRun deleting;   // DELETE MY DATA behind its waiting screen (stepped in Process), or null
         VisualElement askLayer;
         UiBox askCol;
         VisualElement sheet;
@@ -357,6 +360,9 @@ namespace WolfArena.UI
 
         /// <summary>DISPLAY's minimap note.</summary>
         public Label MinimapNote => minimapNote;
+
+        /// <summary>ACCOUNT's cache row's note (what CLEAR CACHE would free, then what it freed).</summary>
+        public Label CacheNote => cacheNote;
 
         /// <summary>Seconds until the settings are written (the "SaveSoon" timer); negative while it is stopped.</summary>
         public double SaveLeft => saveLeft;
@@ -556,10 +562,13 @@ namespace WolfArena.UI
         /// the owner's frame here), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops below 0, as
         /// Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it shows (the
         /// editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the tile's drawing
-        /// of the layout does. Allocates nothing.</summary>
+        /// of the layout does. DELETE MY DATA's run (SettingsAccount.RunDelete) counts down its waits here too, first.
+        /// Allocates nothing but at DELETE MY DATA's steps.</summary>
         public void Process(double delta)
         {
             if (closed) return;
+            if (deleting != null && !deleting.Step(delta))
+                deleting = null;
             if (micLevel != null)
                 micLevel.QueueRedraw();
             if (saveLeft < 0.0) return;
@@ -704,6 +713,7 @@ namespace WolfArena.UI
             graphicsTiles = null;
             graphicsNote = null;
             minimapNote = null;
+            cacheNote = null;
             footer?.RemoveFromHierarchy();
             footer = null;
             hint.text = "";
@@ -719,7 +729,7 @@ namespace WolfArena.UI
                 case 2: BuildControls(); break;
                 case 3: BuildSound(); break;
                 case 4: SettingsOnline.Build(this); break;
-                // ACCOUNT (settings_account.gd): the third's last part
+                case 5: SettingsAccount.Build(this); break;
                 case 6: BuildHud(); break;
                 case 7: BuildVibration(); break;
                 case 8: BuildInformation(); break;
@@ -1086,6 +1096,48 @@ namespace WolfArena.UI
             var v = row[0][0];
             return v[v.childCount - 1] as Label;
         }
+
+        // ---------------------------------------------------------------- ACCOUNT (SettingsAccount builds the page)
+
+        /// <summary>cache_row: "The cache row (ACCOUNT, TOOLS): what CLEAR CACHE would free now, the button (node
+        /// ClearCache)." CacheCleaner works on the game's IFileStore (none: nothing to clear).</summary>
+        internal UiPanel CacheRow()
+        {
+            var clearBtn = UiKit.Button("CLEAR", 18, "light", new Vector2(170f, 52f));
+            clearBtn.name = "ClearCache";
+            clearBtn.Pressed += AskClearCache;
+            var row = Plate("Cache", clearBtn, GStr.Format("Shader cache, old logs, leftover temporary files: %s",
+                CacheCleaner.SizeText(CacheCleaner.Scan(Files()).bytes)));
+            UiLayout.SetSizeFlagsHorizontal(clearBtn, UiLayout.SIZE_SHRINK_END);    // at the row's end (the note takes the rest)
+            cacheNote = NoteOf(row);
+            return row;
+        }
+
+        /// <summary>_ask_clear_cache: "CLEAR CACHE asks first (what goes, what stays), then says how much it freed."</summary>
+        void AskClearCache()
+        {
+            long bytes = CacheCleaner.Scan(Files()).bytes;
+            if (bytes == 0)
+            {
+                cacheNote.text = "Nothing to clear";
+                return;
+            }
+            AskQuestion("CLEAR CACHE", GStr.Format("Delete %s: the shader cache (rebuilt as you play, the next match may stutter for a moment), "
+                + "old logs and leftover temporary files? Your profile, settings, player ID and HUD layout stay.", CacheCleaner.SizeText(bytes)),
+                "CLEAR", () =>
+                {
+                    string freed = CacheCleaner.SizeText(CacheCleaner.Clear(Files()));
+                    if (cacheNote != null)
+                        cacheNote.text = GStr.Format("Freed %s", freed);
+                });
+        }
+
+        /// <summary>The game's files (user://), or null: none in this run.</summary>
+        static IFileStore Files() => Services.TryGet(out IFileStore files) ? files : null;
+
+        /// <summary>DELETE MY DATA's run behind its waiting screen (SettingsAccount.RunDelete): Process steps it once a
+        /// frame until it is over, as run_delete awaits the tree's timers.</summary>
+        internal void RunDeleting(SettingsAccount.DeleteRun run) => deleting = run;
 
         // ---------------------------------------------------------------- SENSITIVITY
 
