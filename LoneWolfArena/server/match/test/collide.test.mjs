@@ -1,10 +1,11 @@
 // Fighters' bodies on the room (src/core/bodies.js, design/MATCH_SERVER.txt BODIES): fighters are
 // solid to each other and never end inside the map, a wall or another fighter, on a stage of the
-// room's own (a wall, a corner, a doorway, stairs, a crate, a shelf): every stance next to each
-// (lying down, crouching, standing up, jumping, crawling and walking along it), standing on and
-// lying next to another fighter, fighters walking and crawling into each other head on and off
-// centre, four into one spot, a knock against a wall, a quick wall in front of a fighter. Each
-// tick of each case: no overlap of 1 cm or more, and nobody through anybody.
+// room's own (a wall, a corner, a thin corner, a doorway, stairs, a crate, a shelf): every stance
+// next to each (lying down, crouching, standing up, jumping, crawling and walking along it),
+// standing on and lying next to another fighter, fighters walking and crawling into each other
+// head on and off centre, four into one spot, a knock against a wall and in a tight corner (it
+// falls out of it), a quick wall in front of a fighter. Each tick of each case: no overlap of 1 cm
+// or more, and nobody through anybody.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match, MAPS, ticksOf } from '../src/core/rules.js';
@@ -12,7 +13,7 @@ import * as C from '../src/core/combat.js';
 import { PHASE, MODE, BTN } from '../src/core/codec.js';
 import { STAND, CROUCH, PRONE } from '../src/core/motion.js';
 import {
-  PART, PRONE_PADS, PRONE_PAD_R, NUDGE_MAX, FIT_SLOP, SOFT_PUSH, partsAt, depthAmong, depthInRoom, wrapAngle,
+  PART, PRONE_PADS, PRONE_PAD_R, NUDGE_MAX, FIT_SLOP, SOFT_PUSH, FORCE_REACH, partsAt, depthAmong, depthInRoom, wrapAngle,
 } from '../src/core/bodies.js';
 import CARGO from '../src/core/gen/map_cargo.js';
 
@@ -20,7 +21,7 @@ const PEN = 0.01;                                 // m: the deepest overlap a ca
 const box = (c, size) => ({ c, h: size.map((v) => v / 2), ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1] });
 
 // The stage (map 99 here): a floor with its top at y = 0 and, along z = -2, the faces of what the
-// fighters are tried against, each at its own x.
+// fighters are tried against, each at its own x (the thin corner's walls are a container's).
 const STAIRS = [];                                // up toward -z at x = 24 from z = -0.6: 0.1 m high, 0.35 m deep
 for (let i = 0; i < 8; i++) STAIRS.push(box([24, (i + 1) * 0.05, -0.6 - 0.175 - i * 0.35], [3, (i + 1) * 0.1, 0.35]));
 const STAGE = {
@@ -39,6 +40,8 @@ const STAGE = {
     box([-42.25, 1.5, -2.5], [4.5, 3, 1]),
     box([-45, 2.6, -2.5], [1, 0.8, 1]),         // ... and its lintel 2.2 m up
     ...STAIRS,
+    box([37, 1.5, -2.1], [6, 3, 0.2]),          // a thin corner (walls 0.2 m, a container's): a face at z = -2 ...
+    box([40.1, 1.5, 0.8], [0.2, 3, 6]),         // ... and one at x = 40
   ],
 };
 MAPS[99] = STAGE;
@@ -289,6 +292,34 @@ test('knocked down facing a wall: lying where it fits, never inside it', () => {
   assert.ok(f.knocked && f.m.stance === PRONE);
   const r = play(m, 60, () => ({ 0: { my: 1, yaw: 0 } }));
   assert.ok(r.worst < PEN, r.where);
+});
+
+test('knocked down in a tight corner, a thin one too: it falls out to where it fits, never inside, never through, then lies still', () => {
+  // no room for the lying body within NUDGE_MAX here, whichever way it lies
+  for (const [name, cx, cz] of [['the corner', 18, -2], ['the thin corner', 40, -2]]) {
+    for (const gap of [0.37, 0.5]) {
+      for (let k = 0; k < 8; k++) {
+        const yaw = wrapAngle(-Math.PI / 4 + (k * Math.PI) / 4);
+        const m = fight(4);
+        const f = m.fighters[0], b = f.m.body;
+        put(m, 0, cx - gap, cz + gap, yaw);
+        for (let i = 1; i < 4; i++) put(m, i, 10 * i, 30, 0);
+        const what = `${name}, ${gap} m from both faces, facing ${yaw.toFixed(2)}`;
+        C.knock(m.mover, f, null);
+        assert.ok(f.knocked && f.m.stance === PRONE, `${what}: knocked down`);
+        const fell = flat(b, { x: cx - gap, z: cz + gap });
+        assert.ok(fell <= FORCE_REACH[FORCE_REACH.length - 1] + 1e-9, `${what}: fell ${fell.toFixed(3)} m`);
+        const at = { x: b.x, z: b.z };
+        let most = 0;
+        const r = play(m, 60, () => ({}), () => {
+          most = Math.max(most, flat(b, at));
+          assert.ok(b.x < cx && b.z > cz, `${what}: through the wall, feet at ${b.x.toFixed(3)}, ${b.z.toFixed(3)}`);
+        });
+        assert.ok(r.worst < PEN, `${what}: ${r.where}`);
+        assert.ok(most < 0.001, `${what}: lying still, it moved ${most.toFixed(4)} m after its fall`);
+      }
+    }
+  }
 });
 
 test('out of the map at once: a body put into a wall is out after its next tick, the velocity into it gone, counted', () => {

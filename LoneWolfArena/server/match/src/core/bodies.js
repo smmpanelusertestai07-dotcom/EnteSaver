@@ -5,9 +5,10 @@
 //               the head and the arms with the gun, the hips, the legs) laid along its body yaw
 //   planStance  where a stance's body fits (set_stance): moved sideways out of what it overlaps, at
 //               most NUDGE_MAX and never through a wall; lying down, turned off its facing if it must
-//               (PRONE_TURNS, the nearest first); none: the stance change is refused. A nudged body
-//               stops there: with the tick's move from a stop it stays within one tick of a sprint
-//               (the room never moves a body faster)
+//               (PRONE_TURNS, the nearest first); none: the stance change is refused (a knock: the
+//               body falls further out, FORCE_REACH). A nudged body stops there: with the tick's
+//               move from a stop it stays within one tick of a sprint (the room never moves a body
+//               faster, but for a knock with no room at hand)
 //   turnProne   prone, the lying body turns toward the aim at PRONE_TURN_RATE, as far as it fits
 //   keepApart   after a fighter's move (_keep_apart): what its move made of an overlap with another
 //               is taken back at once, flat against another's side (a body is a wall: nobody climbs
@@ -15,7 +16,8 @@
 //               blocked; an overlap it did not make eases out at half its depth a tick, at most
 //               SOFT_PUSH; the velocity into the other goes; every push is swept against the map
 //   keepOut     after that (_keep_out_of_room): out of anything of the map or a wall the body is in by
-//               more than FIT_SLOP (a rounding of the step, a knock with no room to lie in)
+//               more than FIT_SLOP (a rounding of the step, a pad brushing what the capsule passed),
+//               never across a wall
 // A move state here carries, besides motion.js's: bodyYaw (the way the lying body lies), salt (a
 // number of its own: the side it takes off a body it is right on top of) and pushes (a count of the
 // times these moved it). The lying body lies level (fighter.gd's leans with a slope).
@@ -37,6 +39,9 @@ export const PRONE_TURNS = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI 
 export const FIT_SLOP = 0.002;
 export const NUDGE_MAX = 0.09;
 export const SOFT_PUSH = 0.04;
+// a forced stance (a knock) with no room within NUDGE_MAX: the body falls as far out as it must,
+// along a clear way, the nearest of these first (m)
+export const FORCE_REACH = [0.25, 0.5, 1, 1.5];
 // a way out of another fighter flatter than the floor's steepest (50 degrees from up) is against
 // its side
 const WALL_Y = Math.cos(FLOOR_MAX);
@@ -423,7 +428,8 @@ function madeAt(solids, m, x, y, z, yaw) {
 /**
  * fighter.gd _keep_out_of_room for move state m: out of anything of the map or a wall its body is
  * in by more than FIT_SLOP, along each overlap's own way out (all of it at once), and the velocity
- * into it goes. True when it moved (mover.stats.fixes counts it).
+ * into it goes; never across a wall (wayClear: a pad pressed through a thin wall would point out
+ * of its far side), then it stays. True when it moved (mover.stats.fixes counts it).
  */
 export function keepOut(mover, m) {
   const b = m.body, world = mover.world, yaw = m.bodyYaw ?? m.yaw;
@@ -442,6 +448,7 @@ export function keepOut(mover, m) {
     tx += sx; ty += sy; tz += sz;
   }
   if (tx === 0 && ty === 0 && tz === 0) return false;
+  if ((tx !== 0 || tz !== 0) && !wayClear(world, b.x, b.y, b.z, b.x + tx, b.z + tz, b.h)) return false;
   mover.stats.fixes++;
   m.pushes = (m.pushes ?? 0) + 1;
   b.place(b.x + tx, b.y + ty, b.z + tz);

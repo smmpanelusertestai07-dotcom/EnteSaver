@@ -10,7 +10,7 @@
 
 import { World } from './world.js';
 import { Mover, stepMove, setStance, setSprint, doJump, STAND, CROUCH, PRONE } from './motion.js';
-import { NUDGE_MAX, planStance, turnProne, keepApart, keepOut } from './bodies.js';
+import { NUDGE_MAX, FORCE_REACH, planStance, turnProne, keepApart, keepOut } from './bodies.js';
 import * as C from './combat.js';
 import {
   FIGHTER, ROUND, ARENA, TEAM, ROOM, KIT, WEAPON_IDS, SHIELD, PLAYER,
@@ -830,12 +830,14 @@ export class Match {
    * set_stance's room (motion.js mover.fit): stance s's body must fit among the map, the walls and
    * the other fighters where it is, or moved a little (at most NUDGE_MAX on a tick, all its stance
    * changes together), or lying down turned (bodies.js planStance: it is moved there and stops, and
-   * lies that way); false: no room (force: it takes the stance where it is all the same, lying
-   * along its facing).
+   * lies that way); false: no room. Forced (a knock) it takes the stance all the same: where it
+   * fits as near as it can (FORCE_REACH: it falls out of a tight corner, along a clear way), else
+   * where it is, lying along its facing.
    */
   _fit(m, s, force) {
-    const b = m.body;
-    const ok = planStance(this.world, this.solids, m, s, N.radii[s], N.heights[s], _room, Math.max(NUDGE_MAX - m.nudge, 0));
+    const b = m.body, r = N.radii[s], h = N.heights[s];
+    let ok = planStance(this.world, this.solids, m, s, r, h, _room, Math.max(NUDGE_MAX - m.nudge, 0));
+    for (let i = 0; !ok && force && i < FORCE_REACH.length; i++) ok = planStance(this.world, this.solids, m, s, r, h, _room, FORCE_REACH[i]);
     if (!ok && !force) return false;
     if (ok && (_room.x !== b.x || _room.z !== b.z)) {
       m.nudge += Math.hypot(_room.x - b.x, _room.z - b.z);
