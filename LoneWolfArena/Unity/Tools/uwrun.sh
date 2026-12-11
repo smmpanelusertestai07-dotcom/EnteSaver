@@ -4,8 +4,9 @@
 #   uwrun compile <worktree>                          compile check: every assembly in the Editor, then the
 #                                                     Android player scripts; errors and warnings as file:line
 #   uwrun test <worktree> [editmode|playmode] [filter]  Unity Test Framework run: the counts and every failure
-#   uwrun apk <worktree> <out.apk> [goldens]          Android APK (debug key) through the Unity CLI's build command;
-#                                                     goldens: the golden runner's test app instead (PLAN 3.6)
+#   uwrun apk <worktree> <out.apk> [goldens|fast]     Android APK (debug key) through the Unity CLI's build command;
+#                                                     goldens: the golden runner's test app instead (PLAN 3.6);
+#                                                     fast: a fast test APK (ARM64 only, IL2CPP C++ Debug)
 #   uwrun shot <worktree> <scene> <out.png> [w h]     one scene as the player sees it, in a PNG (default 1280 720,
 #                                                     the Godot game's viewport); out.png outside the repository
 #   uwrun status                                      the slots, who holds them, the Unity Editors running, the
@@ -48,6 +49,13 @@
 # other test assembly in the Editor; WolfArena.EditorTools.BuildTools.BuildGoldensApk packs Goldens/ into
 # the APK and builds the runner's scene alone. The APK is delivered only when it holds the runner, every
 # test assembly and every golden file it names.
+# A FAST TEST APK (uwrun apk <worktree> <out.apk> fast, or WA_FAST=1) is the game's debug-key APK for the cloud
+# phones (ARM64 Pixels), built faster: for that build only, in the slot (after ProjectSetup.Check; put back
+# after the build), WolfArena.EditorTools.BuildTools makes it ARM64 alone and sets IL2CPP's C++ compiler
+# configuration to Debug (quicker to build, slower to run) and its code generation to faster (smaller) builds.
+# Never a release build: refused with UW_RELEASE_KEYS_FD and for a project that builds com.lonewolf.arena (and
+# Tools/build_apk.sh refuses WA_FAST); never the goldens APK. An APK with more than ARM64 code (a worktree whose
+# BuildTools makes no fast build yet) is delivered with a note that it is no fast test APK.
 # A SHOT (uwrun shot) is the one run with graphics: the Editor in batch mode with OpenGL core (-force-glcore)
 # on Mesa's llvmpipe, under xvfb-run (a private X display without TCP; its auth file in the slot; Mesa's
 # shader cache off). WolfArena.EditorTools.Shot plays the app's start (Bootstrap) and then the scene, waits
@@ -103,7 +111,7 @@ set -uo pipefail
 
 say() { printf 'uwrun: %s\n' "$*"; }
 fail_setup() { say "$*" >&2; exit 3; }
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ -n "${UW_ENV:-}" ] && [ -f "${UW_ENV}" ] || fail_setup "UW_ENV is not set to this machine's env.sh: run uwrun through its launcher (Tools/AGENTS.txt)"
 # shellcheck disable=SC1090
@@ -142,8 +150,11 @@ RELEASE_MARK="uwrun-release.wipe"   # (in a slot: a release build's files are th
 
 CMD="${1:-}"
 [ $# -gt 0 ] && shift
-# (what uwrun gives an APK build's Editor itself: never a caller's)
+# (what uwrun gives an APK build's Editor itself: never a caller's; WA_FAST=1 asks for a fast test APK, which
+# BuildTools makes when uwrun passes it on: for that build only)
 unset WA_GRADLE_HEAP_MB
+FAST="${WA_FAST:-}"
+unset WA_FAST
 
 # A process's start time (clock ticks after boot): with its PID it names the process, even after the PID
 # is reused.
@@ -373,7 +384,7 @@ SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot a
 SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
 SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
 RELEASE_RUN=0    # (1 once a release build's keys may be in the slot: THE RELEASE FENCE)
-KIND=""          # (an APK build's kind: game, goldens or release; in the run log)
+KIND=""          # (an APK build's kind: game, goldens, fast or release; in the run log)
 START_EDITORS="" # (the Unity Editors running, the memory available and the seconds waited as the run took its
 START_MEM=""     # slot; the memory available as its command ended: the run log)
 WAITED=""
@@ -806,6 +817,19 @@ print("uwrun: goldens APK: the runner, %d test assemblies (%s), %d golden files,
 PY
 }
 
+# The ABIs an APK holds native code for (its lib/<abi>/ folders), sorted, separated by ", "; nothing for none.
+apk_abis() {
+  python3 -c '
+import sys
+import zipfile
+try:
+    names = zipfile.ZipFile(sys.argv[1]).namelist()
+except (OSError, zipfile.BadZipFile):
+    sys.exit(0)
+print(", ".join(sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})))
+' "$1" 2> /dev/null
+}
+
 # What a shot leaves outside the slot, and its X auth file: the game's own folders, named in the list the
 # Editor writes before the game starts. Only <base>/<company>/<this slot's shot product name> is deleted, the
 # base being Unity's config folder (persistentDataPath) or a temporary folder ($TMPDIR or /tmp: Unity's
@@ -1220,9 +1244,17 @@ PY
     exit $rc
     ;;
   apk)
-    { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = goldens ]; }; } || usage
+    { [ $# -eq 2 ] || { [ $# -eq 3 ] && { [ "$3" = goldens ] || [ "$3" = fast ]; }; }; } || usage
     out="$2"
     kind="${3:-game}"
+    case "$FAST" in
+      "" | 0) ;;
+      1)
+        [ "$kind" != goldens ] || { say "WA_FAST=1 asks for a fast test APK of the game, never the goldens APK"; exit 2; }
+        kind=fast
+        ;;
+      *) say "WA_FAST must be 1 (a fast test APK: ARM64 only, IL2CPP C++ Debug) or 0, not '$FAST'"; exit 2 ;;
+    esac
     KIND="$kind"
     case "$out" in *.apk) ;; *) say "the output must end in .apk"; exit 2 ;; esac
     mkdir -p "$(dirname "$out")" || fail_setup "cannot make $(dirname "$out")"
@@ -1233,7 +1265,10 @@ PY
     if [ -n "$RELEASE_FD" ]; then
       # THE RELEASE FENCE: the keys as build_apk.sh gives them, for the real game's build only (checked here
       # before the wait for a slot, and again in the slot once the mirror is there).
-      [ "$kind" = game ] || { say "UW_RELEASE_KEYS_FD is for the game's release build only, never the goldens APK"; exit 2; }
+      case "$kind" in
+        goldens) say "UW_RELEASE_KEYS_FD is for the game's release build only, never the goldens APK"; exit 2 ;;
+        fast) say "UW_RELEASE_KEYS_FD is for the game's release build only, never a fast test APK (a release build is never a fast build)"; exit 2 ;;
+      esac
       read_release_keys || exit 2
       mapfile -t REDACT < <(printf '%s\n' "$RELEASE_VALUES")
       RELEASE_VALUES=""
@@ -1243,6 +1278,10 @@ PY
         exit 2
       fi
       KIND=release
+    fi
+    if [ "$kind" = fast ] && [ "$(project_package "$PROJECT")" = "$RELEASE_PACKAGE" ]; then
+      say "a fast test APK is never a release build, and $PROJECT builds $RELEASE_PACKAGE (the real game's package): nothing built"
+      exit 2
     fi
     apk_turn   # (THE MACHINE'S MEMORY: UW_APK_MAX builds at once; before the slot)
     prepare "$1"
@@ -1277,6 +1316,8 @@ PY
     gradle_setup
     # (Gradle's heap: BuildTools sets Unity's setting for this build only; 0: Unity's own)
     [ "$GRADLE_HEAP_MB" = 0 ] || export WA_GRADLE_HEAP_MB="$GRADLE_HEAP_MB"
+    # (a fast test APK: BuildTools sets its settings in the slot for this build only)
+    [ "$kind" != fast ] || export WA_FAST=1
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
     rm -f "$LOG"
     built="$SLOT_DIR/Builds/WolfArena.apk"
@@ -1311,6 +1352,15 @@ PY
       say "apk FAILED: the goldens APK is not complete (above) (${secs}s); log: $KEPT"
       exit 1
     fi
+    fastnote=""
+    if [ "$kind" = fast ]; then
+      abis="$(apk_abis "$built")"
+      if [ "$abis" = arm64-v8a ]; then
+        fastnote=", fast test APK: ARM64 only, IL2CPP C++ Debug"
+      else
+        say "note: no fast test APK: it holds native code for ${abis:-no ABI}, not ARM64 alone (this worktree's BuildTools.cs makes no fast build yet: merge main)"
+      fi
+    fi
     cp -p "$built" "$out" || fail_setup "could not write $out"
     rm -f "$built"   # (the APK is <out.apk>'s now: no copy stays in the slot, on a disk every lane shares)
     if [ "$RELEASE_RUN" = 1 ] && ! release_wipe; then
@@ -1318,7 +1368,7 @@ PY
       say "apk FAILED: the release build's files in slot $SLOT could not all be wiped (above): no APK delivered"
       exit 1
     fi
-    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")); log: $KEPT"
+    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$fastnote$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")); log: $KEPT"
     exit 0
     ;;
   shot)

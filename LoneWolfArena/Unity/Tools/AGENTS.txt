@@ -37,10 +37,18 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Unity Test Framework (editmode by default). The filter is Unity's -testFilter: a test's full
       name, a namespace or class, or a regular expression; several separated by ";". Prints the counts
       and each failure with its message and our lines of the stack trace.
-  uwrun apk <worktree> <out.apk> [goldens]
+  uwrun apk <worktree> <out.apk> [goldens|fast]
       A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
       slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
       Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
+      fast (or WA_FAST=1): a FAST TEST APK for the cloud phones (ARM64 Pixels): the game's debug-key
+      APK with, for this build only (in the slot, after the settings check; put back after it), ARM64
+      code alone and IL2CPP's C++ compiler configuration Debug (quicker to build, slower to run), so
+      IL2CPP compiles one ABI, not two. For tests on a phone, never for players: never a release build
+      (refused with the release keys and for com.lonewolf.arena; build_apk.sh refuses WA_FAST), never
+      the goldens APK. uwrun's last line then says "fast test APK: ARM64 only, IL2CPP C++ Debug"; a
+      worktree whose BuildTools.cs makes no fast build yet gets the full APK, with a note (merge main).
+      A slot's first fast build compiles IL2CPP once more, for Debug.
       goldens: the GOLDENS APK instead (PLAN 3.6), com.lonewolf.arena.unity.goldens, ARM64 only, a
       development build: the golden runner's test app, which runs the golden suites of the engine-free
       test assemblies on a phone, under IL2CPP and in German (CODE AND TESTS: GOLDEN SUITES). For that
@@ -97,7 +105,8 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     Tools/build_apk.sh [--release] <worktree> <out.apk>
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment, permissions, manifest, every Java package and native
-                                     library named in Licences.txt); the APK lands at <out.apk> only when
+                                     library named in Licences.txt; never a fast test APK: WA_FAST is
+                                     refused); the APK lands at <out.apk> only when
                                      all pass, and never in a git work tree unless git ignores it there
                                      (an APK is no file of the repository: your scratch folder). It works
                                      in a folder of its own under TMPDIR (outside every repository),

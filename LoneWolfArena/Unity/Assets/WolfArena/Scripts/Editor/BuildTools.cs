@@ -3,9 +3,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Player;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using WolfArena.Core;
 
 namespace WolfArena.EditorTools
 {
@@ -16,6 +18,10 @@ namespace WolfArena.EditorTools
     public static class BuildTools
     {
         const string Tag = "WOLFARENA ";
+
+        /// <summary>The release keys' file (uwrun's KEYS_FILE): in a slot only, for a release build (THE RELEASE
+        /// FENCE in Tools/uwrun.sh).</summary>
+        const string ReleaseKeysFile = "Assets/WolfArena/Scripts/App/BuildKeys.Release.cs";
 
         /// <summary>
         /// uwrun setup: ProjectSetup.Apply, then exit. The core lane's (and the integrator's) tool.
@@ -82,8 +88,8 @@ namespace WolfArena.EditorTools
         /// password included, in plain text into the slot (Bee's input data, the generated build.gradle)
         /// and Gradle compiles them into its shared caches. Tools/build_apk.sh --release signs the finished
         /// APK with apksigner instead, and Check refuses a build while PlayerSettings hold a keystore.
-        /// WA_DEVELOPMENT=1 makes a development build. WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's
-        /// heap for the build.
+        /// WA_DEVELOPMENT=1 makes a development build; WA_FAST=1 (uwrun apk &lt;worktree&gt; &lt;out.apk&gt; fast) a fast
+        /// test APK (PrepareFast). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build.
         /// </summary>
         public static void BuildApk()
         {
@@ -106,6 +112,8 @@ namespace WolfArena.EditorTools
         {
             int code = 1;
             var saved = goldens ? new GoldenBuild.Saved() : null;
+            // (never the goldens APK: uwrun refuses that, and it is ARM64 alone already)
+            var fast = !goldens && Environment.GetEnvironmentVariable("WA_FAST") == "1" ? new FastSaved() : null;
             int? heapBefore = null;
             try
             {
@@ -141,6 +149,8 @@ namespace WolfArena.EditorTools
                     options.options |= BuildOptions.IncludeTestAssemblies;
                     options.extraScriptingDefines = new[] { "UNITY_INCLUDE_TESTS" };
                 }
+                if (fast != null)
+                    what += ", " + PrepareFast(fast);
                 int heap = GradleHeapMb();
                 if (heap > 0)
                 {
@@ -176,6 +186,18 @@ namespace WolfArena.EditorTools
                         Debug.LogException(e);
                     }
                 }
+                if (fast != null)
+                {
+                    try
+                    {
+                        RestoreFast(fast);
+                    }
+                    catch (Exception e)
+                    {
+                        // (as above)
+                        Debug.LogException(e);
+                    }
+                }
                 if (heapBefore.HasValue)
                 {
                     try
@@ -189,6 +211,50 @@ namespace WolfArena.EditorTools
                 }
                 EditorApplication.Exit(code);
             }
+        }
+
+        /// <summary>What PrepareFast changed, for RestoreFast.</summary>
+        sealed class FastSaved
+        {
+            internal AndroidArchitecture Architectures;
+            internal Il2CppCompilerConfiguration Compiler;
+            internal Il2CppCodeGeneration CodeGeneration;
+            internal bool Changed;
+        }
+
+        /// <summary>
+        /// A fast test APK (WA_FAST=1: uwrun apk &lt;worktree&gt; &lt;out.apk&gt; fast), for the cloud phones (ARM64 Pixels):
+        /// for this build only ARM64 alone (IL2CPP compiles one ABI, not two) and IL2CPP's C++ compiler configuration
+        /// Debug (quicker to build, slower to run), with IL2CPP's code generation for faster (smaller) builds. Set
+        /// after ProjectSetup.Check (which checks the settings every APK has) and put back by RestoreFast, as
+        /// GoldenBuild does. Never a release build: refused for the release package (BuildInfo.ReleasePackage) and
+        /// while the release keys are in the project (Tools/build_apk.sh --release and uwrun refuse it before).
+        /// </summary>
+        static string PrepareFast(FastSaved saved)
+        {
+            string package = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            if (BuildInfo.IsReleasePackage(package))
+                throw new InvalidOperationException("a fast test APK is never a release build, and this project builds " + package + ": nothing built");
+            if (File.Exists(ReleaseKeysFile))
+                throw new InvalidOperationException("a fast test APK is never a release build, and the release keys are in the project: nothing built");
+            saved.Architectures = PlayerSettings.Android.targetArchitectures;
+            saved.Compiler = PlayerSettings.GetIl2CppCompilerConfiguration(NamedBuildTarget.Android);
+            saved.CodeGeneration = PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.Android);
+            saved.Changed = true;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Android, Il2CppCompilerConfiguration.Debug);
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
+            return "fast test APK: ARM64 only, IL2CPP C++ Debug, IL2CPP code for faster (smaller) builds";
+        }
+
+        /// <summary>Puts back what PrepareFast changed (the slot's settings are the worktree's again).</summary>
+        static void RestoreFast(FastSaved saved)
+        {
+            if (!saved.Changed)
+                return;
+            PlayerSettings.Android.targetArchitectures = saved.Architectures;
+            PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Android, saved.Compiler);
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, saved.CodeGeneration);
         }
 
         /// <summary>

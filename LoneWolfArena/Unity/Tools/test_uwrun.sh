@@ -40,7 +40,10 @@
 #    waits, exit 5 when it never comes); the memory as a run starts and ends and the least while it ran are
 #    printed and in the run log; at most UW_APK_MAX APK builds at once (one that waits holds no slot; a build's
 #    command keeps its turn, after uwrun is killed too); every Editor gets -job-worker-count UW_JOB_WORKERS and an
-#    APK build's Gradle heap UW_GRADLE_HEAP_MB; a limit that is no plain number is a setup problem.
+#    APK build's Gradle heap UW_GRADLE_HEAP_MB; a limit that is no plain number is a setup problem;
+#  - a FAST TEST APK (uwrun apk ... fast, or WA_FAST=1): BuildTools gets WA_FAST=1 for that build only; it is
+#    delivered as one only when it holds ARM64 code alone (else with a note); never a release build (the keys'
+#    pipe, the release package), never the goldens APK; another WA_FAST than 1 or 0 is a usage error.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -94,7 +97,8 @@ mem_is 16000   # (plenty: checks 1 to 12 do not depend on the memory; 13 sets it
 # The Editor stand-in (/bin/bash, so its process name is "Unity" as the real one's): FAKE_MODE ok (writes a
 # log line naming a file in the slot, and test results with a failure), hang (never ends), spawn (leaves
 # a process in a new session behind, as a Gradle daemon would) or dip (the machine's memory falls to 2929 MB
-# for 5 s while it runs). With FAKE_ARGS_SEEN it adds its arguments and Gradle's heap from uwrun to that file.
+# for 5 s while it runs). With FAKE_ARGS_SEEN it adds its arguments and Gradle's heap from uwrun to that file
+# (and WA_FAST, on a line of its own).
 cat > "$T/fake/Unity" << 'EOF'
 #!/bin/bash
 log="" proj="" results="" method="" all="$*"
@@ -107,7 +111,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "${FAKE_ARGS_SEEN:-}" ] && echo "args: $all heap=${WA_GRADLE_HEAP_MB:-none}" >> "$FAKE_ARGS_SEEN"
+[ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" >> "$FAKE_ARGS_SEEN"
 {
   echo "stand-in editor for $proj"
   [ -f "$proj/Goldens/Core/probe.json" ] && echo "GOLDENS VISIBLE"
@@ -153,7 +157,9 @@ esac
 exit 0
 EOF
 # The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`
-# (with FAKE_CLI_ARGS_SEEN it records the Editor's arguments it was given, --args, and Gradle's heap from uwrun);
+# (with FAKE_CLI_ARGS_SEEN it records the Editor's arguments it was given, --args, and Gradle's heap from uwrun,
+# and WA_FAST on a line of its own; with WA_FAST=1 BuildApk writes an APK (a zip) with ARM64 code alone, as the
+# fast test APK's settings make it: FAKE_MODE oldfast, a BuildTools that knows no fast build, both ABIs);
 # FAKE_MODE leak also writes Bee's input data with a keystore password, as Unity does for a build signed with
 # a custom keystore. With FAKE_CLI_SEEN it records the method and the slot's test assemblies' platforms as
 # the build saw them ("<name> all" or "<name> Editor"). BuildGoldensApk writes a goldens APK (a zip): the
@@ -169,7 +175,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && echo "args=$cliargs heap=${WA_GRADLE_HEAP_MB:-none}" > "$FAKE_CLI_ARGS_SEEN"
+[ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && printf 'args=%s heap=%s\nfast=%s\n' "$cliargs" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
+  > "$FAKE_CLI_ARGS_SEEN"
 echo "WOLFARENA apk Succeeded: $out" >> "$log"
 mkdir -p "$proj/Library/Bee"
 if [ "${FAKE_MODE:-ok}" = leak ]; then
@@ -230,7 +237,19 @@ case "${FAKE_MODE:-ok}" in
 esac
 case "$method" in
   *.BuildGoldensApk) python3 "${0%/*}/goldens_apk.py" "$out" "${FAKE_MODE:-ok}" ;;
-  *) echo "apk" > "$out" ;;
+  *)
+    if [ "${WA_FAST:-}" = 1 ]; then
+      python3 -c '
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as apk:
+    apk.writestr("lib/arm64-v8a/libil2cpp.so", "code")
+    if sys.argv[2] == "oldfast":
+        apk.writestr("lib/armeabi-v7a/libil2cpp.so", "code")
+' "$out" "${FAKE_MODE:-ok}"
+    else
+      echo "apk" > "$out"
+    fi
+    ;;
 esac
 exit 0
 EOF
@@ -647,7 +666,7 @@ mv "$T/runner.away" "$A/Tests/GoldenRunner"
 out="$(bash "$UWRUN" apk "$T/wt" "$T/out/x.apk" gold 2>&1)"
 rc=$?
 check "an unknown kind of APK is a usage error (exit 2)" test "$rc" = 2
-check "the usage names the goldens APK" grep -qF "uwrun apk <worktree> <out.apk> [goldens]" <<< "$out"
+check "the usage names the goldens APK (and the fast test APK)" grep -qF "uwrun apk <worktree> <out.apk> [goldens|fast]" <<< "$out"
 check "nothing of the goldens runs is left" none_left
 check "the slot is free after them" lock_free
 
@@ -964,6 +983,73 @@ out="$(bash "$UWRUN" apk "$T/wt" "$T/out/orphan.apk" 2>&1)"
 check "an APK build that a dead uwrun left running (holding the turn) is stopped by the next, which builds" \
   bash -c 'grep -q "slot 1: uwrun $1 is gone" <<< "$0" && grep -q "apk OK" <<< "$0" && test -s "$2"' "$out" "$DEAD" "$T/out/orphan.apk"
 check "nothing of the memory and APK runs is left" none_left
+check "the slot is free after them" lock_free
+
+# 14. A FAST TEST APK (uwrun apk <worktree> <out.apk> fast, or WA_FAST=1). BuildTools gets WA_FAST=1 for that
+#     build only (it sets the fast settings in the slot); uwrun delivers it as a fast test APK only when it holds
+#     ARM64 code alone (an older BuildTools builds both ABIs: delivered with a note). Never a release build (the
+#     keys' pipe, a project that builds the release package), never the goldens APK; another WA_FAST than 1 or 0
+#     is a usage error, and every refusal comes before any build.
+package_is com.lonewolf.arena.unity
+rm -f "$T/cli.args" "$T/out/fast.apk" "$RUNLOG"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/fast.apk" fast 2>&1)"
+rc=$?
+check "uwrun apk ... fast builds a fast test APK" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/fast.apk"
+check "  BuildTools got WA_FAST=1 for it" grep -qxF "fast=1" "$T/cli.args"
+check "  and says it is one (ARM64 code alone)" grep -qF ", fast test APK: ARM64 only, IL2CPP C++ Debug); log: " <<< "$out"
+check "  its kind in the run log" grep -qE " start pid=[0-9]+ cmd=apk kind=fast slot=1 " "$RUNLOG"
+rm -f "$T/cli.args" "$T/out/fast.apk"
+out="$(WA_FAST=1 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/fast.apk" 2>&1)"
+check "WA_FAST=1 asks for one too" \
+  bash -c 'grep -qxF "fast=1" "$0" && grep -qF ", fast test APK: ARM64 only, IL2CPP C++ Debug); log: " <<< "$1"' "$T/cli.args" "$out"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "the next build without it is no fast build (no WA_FAST)" \
+  bash -c 'grep -qxF "fast=none" "$0" && grep -q "apk OK" <<< "$1" && ! grep -q "fast test APK" <<< "$1"' "$T/cli.args" "$out"
+out="$(WA_FAST=0 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "WA_FAST=0: no fast build" bash -c 'grep -qxF "fast=none" "$0" && grep -q "apk OK" <<< "$1"' "$T/cli.args" "$out"
+rm -f "$T/args.seen"
+out="$(WA_FAST=1 FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "a caller's WA_FAST reaches no Editor of another command" bash -c 'grep -q "compile OK" <<< "$0" && grep -qxF "fast=none" "$1"' "$out" "$T/args.seen"
+rm -f "$T/out/old.apk"
+out="$(FAKE_MODE=oldfast bash "$UWRUN" apk "$T/wt" "$T/out/old.apk" fast 2>&1)"
+rc=$?
+check "an APK with more than ARM64 code (an older BuildTools) is delivered" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/old.apk"
+check "  with a note that it is no fast test APK" \
+  bash -c 'grep -qF "note: no fast test APK: it holds native code for arm64-v8a, armeabi-v7a, not ARM64 alone" <<< "$0" && ! grep -q ", fast test APK" <<< "$0"' "$out"
+refused_fast() {  # <message> <env...> -- <uwrun arguments...>: exit 2 with the message, no build, nothing left
+  local msg="$1" rc
+  shift
+  local -a envs=()
+  while [ "$1" != -- ]; do envs+=("$1"); shift; done
+  shift
+  rm -f "$T/cli.args"
+  out="$(env "${envs[@]}" FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" "$@" 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$msg" <<< "$out" && [ ! -e "$T/cli.args" ] && lock_free
+}
+for v in yes 2 true " 1"; do
+  check "WA_FAST='$v' is a usage error, before any build" refused_fast "WA_FAST must be 1 (a fast test APK" "WA_FAST=$v" -- apk "$T/wt" "$T/out/x.apk"
+done
+check "WA_FAST=1 never makes the goldens APK" refused_fast "never the goldens APK" WA_FAST=1 -- apk "$T/wt" "$T/out/x.apk" goldens
+check "nor does 'goldens fast'" refused_fast "uwrun apk <worktree> <out.apk> [goldens|fast]" -- apk "$T/wt" "$T/out/x.apk" goldens fast
+for how in "fast" "WA_FAST=1"; do
+  rm -f "$T/cli.args"
+  if [ "$how" = fast ]; then
+    out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" release apk "$T/wt" "$T/out/x.apk" fast 2>&1)"
+  else
+    out="$(WA_FAST=1 FAKE_CLI_ARGS_SEEN="$T/cli.args" release apk "$T/wt" "$T/out/x.apk" 2>&1)"
+  fi
+  rc=$?
+  check "the release keys never go into a fast test APK ($how): refused before any build" \
+    bash -c '[ "$0" = 2 ] && grep -qF "never a fast test APK (a release build is never a fast build)" <<< "$1" && [ ! -e "$2" ]' \
+    "$rc" "$out" "$T/cli.args"
+done
+package_is com.lonewolf.arena
+check "a project that builds the release package makes no fast test APK" \
+  refused_fast "a fast test APK is never a release build, and $P builds com.lonewolf.arena" -- apk "$T/wt" "$T/out/x.apk" fast
+check "  WA_FAST=1 alike" refused_fast "a fast test APK is never a release build" WA_FAST=1 -- apk "$T/wt" "$T/out/x.apk"
+package_is com.lonewolf.arena.unity
+check "nothing of the fast builds is left" none_left
 check "the slot is free after them" lock_free
 
 if [ "$FAILS" = 0 ]; then
