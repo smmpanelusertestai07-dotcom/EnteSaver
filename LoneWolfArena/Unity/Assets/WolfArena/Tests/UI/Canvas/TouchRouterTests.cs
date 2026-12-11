@@ -561,14 +561,25 @@ namespace WolfArena.UI.Tests
             }
             Assert.That(counter.Drags, Is.EqualTo(3 * 3), "each finger, each frame it moved (the first moves went nowhere)");
             int step = 10;
-            Assert.That(() =>
+            TestDelegate frame = () =>
             {
                 step++;
                 source.Move(0, At(200f + step, 500f));
                 source.Move(1, At(800f, 300f + step));
                 source.Move(2, At(1100f - step, 520f));
                 Frame();
-            }, Is.Not.AllocatingGCMemory());
+            };
+            // While other threads allocate (in the whole suite, for one: the workers LoginTests' profile leaves making
+            // RSA keys), Unity's GC.Alloc recorder, though it counts this thread only, now and then counts an allocation
+            // this thread did not make: with a thread allocating, an empty delegate showed one in up to 142 of 300
+            // windows. So a frame that shows one is measured again, up to 10 frames; a frame that allocates does so
+            // every time.
+            var none = ((NUnit.Framework.Constraints.IResolveConstraint)Is.Not.AllocatingGCMemory()).Resolve();
+            bool clean = false;
+            for (int i = 0; i < 9 && !clean; i++)
+                clean = none.ApplyTo(frame).IsSuccess;
+            if (!clean)
+                Assert.That(frame, Is.Not.AllocatingGCMemory(), "the tenth frame, after 9 that allocated");
             Assert.That(counter.Downs, Is.EqualTo(3));
             Assert.That(counter.Drags, Is.EqualTo(3 * 3 + 3 * (step - 10)));
             Assert.That(counter.Ups, Is.EqualTo(0));
