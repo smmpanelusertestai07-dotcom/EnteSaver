@@ -1974,6 +1974,30 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "HUD: no RESET");
         }
 
+        /// <summary>The port's own while ONLINE is not built (settings_online.gd comes with the third commit): its page
+        /// opens empty, so it shows no RESET, which would put back its eight settings (chat, privacy, the lobby's
+        /// vibration) where no page shows them. Every page with rows keeps Godot's rule (RESET where the page has
+        /// settings: not on HUD or ACCOUNT). The third commit builds ONLINE: it gets its RESET back as in Godot, and its
+        /// test replaces the ONLINE lines here.</summary>
+        [Test]
+        public void APageNotBuiltYetHasNoReset()
+        {
+            var p = Open();
+            for (int i = 0; i < SettingsPanel.TABS.Count; i++)
+            {
+                p.ShowTab(i);
+                bool rows = p.Body.childCount > 0;
+                Assert.That(UiLayout.IsVisible(p.ResetButton), Is.EqualTo(rows && SettingsPanel.TAB_KEYS[i].Count > 0),
+                    SettingsPanel.TABS[i] + ": RESET where the page has settings and rows");
+            }
+            p.ShowTab(4);
+            Assert.That(SettingsPanel.TAB_KEYS[4].Count, Is.EqualTo(8), "ONLINE has settings");
+            Assert.That(p.Body.childCount, Is.EqualTo(0), "ONLINE opens empty until the third commit");
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "so it shows no RESET");
+            p.ShowTab(3);
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.True, "SOUND, built, keeps its RESET");
+        }
+
         // ------------------------------------------------------------------ the column, the sub-tabs, back, closing
 
         [Test]

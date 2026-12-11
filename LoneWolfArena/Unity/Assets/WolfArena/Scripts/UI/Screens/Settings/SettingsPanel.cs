@@ -677,8 +677,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>_show_tab: page `i` (an index into TABS, clamped): its column tab open, IN-MATCH's sub-tabs when it
-        /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings, the
-        /// preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
+        /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings (and rows:
+        /// the port's own, see below), the preview pane on the preview pages; a finger drag on the rows scrolls them (a
+        /// tap still presses).</summary>
         public void ShowTab(int i)
         {
             current = Mathf.Clamp(i, 0, TABS.Count - 1);
@@ -722,6 +723,10 @@ namespace WolfArena.UI
                 case 7: BuildVibration(); break;
                 case 8: BuildInformation(); break;
             }
+            // The port's own while a page is not built yet (ONLINE until the third commit): a page with nothing on it
+            // shows no RESET, which would put back settings no page shows (Godot's ONLINE has its RESET with its rows)
+            if (body.childCount == 0)
+                UiLayout.SetVisible(resetBtn, false);
             if (prowOrder.Count > 0)
                 Select(prowOrder[0]);
             // A finger drag that starts on a row scrolls the tab (a tap still presses); a slider keeps its own drag,
