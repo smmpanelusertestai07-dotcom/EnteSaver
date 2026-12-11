@@ -171,6 +171,7 @@ strike): the GLBs, their maps and manifest.json
   Made for this game in Meshy and fitted onto the character's skeleton with the scripts in the Godot game's source
   (tools/character/meshy_fit.py): ours, as the Godot game's notice counts them. Copied from the Godot game
   (assets/character/meshy) unchanged but for each GLB's asset.generator, which names the tool alone.
+  Credit: made with Meshy AI (meshy.ai).
 
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
 so that the Unity game computes what the Godot game computes; compiled into the game's code (libil2cpp.so)
