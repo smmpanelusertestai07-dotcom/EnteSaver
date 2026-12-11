@@ -1,0 +1,406 @@
+// ui lane: DELETE MY DATA on the game's own FileStore, over a phone the Godot game used: settings_account.gd 19eeff1
+// run_delete's forget_everything and erase_files, with the data lane's carry-over steps (Tools/ported_from/data.txt,
+// rules 2 and 3): SettingsAccount.ForgetEverything and EraseAll. Every file the game writes on the phone goes, the Godot
+// game's and the Unity app's, and with them the snapshot the Unity app's first start made of the Godot files
+// (godot_snapshot_<versionCode>/, its late and half-made copies); what DELETE MY DATA keeps by design stays; the next
+// start is a first run; a file it could not delete is named, so the notice never says it is gone. The panel's half
+// (asking twice, CANCEL, the lobby only, the waits, the notices) is Tests/UI/SettingsAccountTests.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Net.Protocol;
+using WolfArena.Save;
+using WolfArena.Server;
+using WolfArena.UI;
+
+namespace WolfArena.App.Tests
+{
+    public class DeleteMyDataTests
+    {
+        const long Version = 1001;
+        const string Snapshot = "godot_snapshot_1001";
+        const string User = "user://";
+
+        /// Every save the game keeps on the phone, by the names its code writes them under: GameState's, NetChat's,
+        /// ServerApi's, DeviceRestore's state, Cloud's identity key and session file (also as a test run's role names
+        /// them: LW_NET_ROLE, an Editor's or a Godot debug build's). EveryFileTheGamesCodeNamesIsOneThisTestKnows holds
+        /// the game's code to this list.
+        static readonly string[] Saves =
+        {
+            GameState.SETTINGS_PATH, GameState.PROFILE_PATH, GameState.HUD_PATH, NetChat.CHAT_PATH,
+            ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, DeviceRestore.STATE_PATH,
+            "user://net_identity.key", "user://net_identity_host.key", "user://match_resume.bin", "user://match_resume_host.bin",
+        };
+
+        /// What DELETE MY DATA keeps by design: the forgets the game's server still owes (DeviceRestore sends them
+        /// later), the snapshot's marker (it says the snapshot is erased, so no later start takes the new guest's files
+        /// for the Godot game's), the engine's current log (CacheCleaner's rule), a file the game does not write, a
+        /// hidden file.
+        static readonly string[] Kept =
+        {
+            ".hidden", "logs/godot.log", "notes.txt", "restore_forget.owed", FileStore.SNAPSHOT_MARKER,
+        };
+
+        string dir;
+        TestLines log;
+        StillClock clock;
+
+        [SetUp]
+        public void MakeFolder()
+        {
+            Services.Reset();
+            CarryOver.ResetForTests();
+            NetChat.ResetForTest();
+            NoHooks();
+            dir = PlatformTestKit.NewFolder();
+            log = new TestLines();
+            clock = new StillClock { UnixTime = 1780000000.5 };
+        }
+
+        [TearDown]
+        public void RemoveFolder()
+        {
+            NoHooks();
+            NetChat.ResetForTest();
+            CarryOver.ResetForTests();
+            Services.Reset();
+            PlatformTestKit.RemoveFolder(dir);
+        }
+
+        static void NoHooks()
+        {
+            FileStore.SnapshotCopyHookForTests = null;
+            FileStore.SnapshotOpenHookForTests = null;
+            FileStore.SnapshotCopiedHookForTests = null;
+            FileStore.SnapshotEraseHookForTests = null;
+        }
+
+        static string Rel(string userPath) => userPath.Substring(User.Length);
+
+        GameState NewGame(IFileStore store) =>
+            new GameState(store, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+
+        /// A phone the Godot game used: each save (settings.json that this build cannot read, a profile.json that does
+        /// not verify) with its .bak and a .tmp a write left, the owed forgets, the engine's caches and logs, a file the
+        /// game does not write, a hidden file. Returns its files.
+        SortedDictionary<string, byte[]> GodotPhone()
+        {
+            foreach (string save in Saves.Concat(new[] { DeviceRestore.OWED_PATH }))
+            {
+                string rel = Rel(save);
+                string text = save == GameState.SETTINGS_PATH ? "{not json" : save == GameState.PROFILE_PATH ? "{\"name\": \"WOLF\"}" : "{\"a\": 1}";
+                PlatformTestKit.Put(dir, rel, text);
+                PlatformTestKit.Put(dir, rel + ".bak", text);
+                PlatformTestKit.Put(dir, rel + ".tmp", "{\"cut");
+            }
+            PlatformTestKit.Put(dir, "shader_cache/2f/a1.cache", "s");
+            PlatformTestKit.Put(dir, "vulkan/pipelines.cache", "v");
+            PlatformTestKit.Put(dir, "logs/godot2026-11-01T10.00.00.log", "old\n");
+            PlatformTestKit.Put(dir, "logs/godot.log", "line\n");
+            PlatformTestKit.Put(dir, "notes.txt", "not the game's");
+            PlatformTestKit.Put(dir, ".hidden", "h");
+            return PlatformTestKit.Files(dir);
+        }
+
+        /// The files below the top-level folder `folder` (paths relative to it).
+        SortedDictionary<string, byte[]> In(string folder)
+        {
+            var inside = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, byte[]> e in PlatformTestKit.Files(dir))
+            {
+                if (e.Key.StartsWith(folder + "/", StringComparison.Ordinal))
+                    inside[e.Key.Substring(folder.Length + 1)] = e.Value;
+            }
+            return inside;
+        }
+
+        /// The entries at the top of the files folder named godot_snapshot_* (any letter case).
+        string[] SnapshotEntries() => Directory.GetFileSystemEntries(dir).Select(Path.GetFileName)
+            .Where(n => n.StartsWith(FileStore.SNAPSHOT_PREFIX, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+        [Test]
+        public void TheSnapshotsNameIsFileStores()
+        {
+            // The UI assembly cannot see FileStore (App's): SettingsAccount keeps its own copy of the prefix for Left.
+            Assert.That(SettingsAccount.SNAPSHOT_PREFIX, Is.EqualTo(FileStore.SNAPSHOT_PREFIX));
+        }
+
+        [Test]
+        public void EveryFileTheGameWritesIsGoneAndTheNextStartIsAFirstRun()
+        {
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.SnapshotMade, Is.True);
+            Assert.That(In(Snapshot), Is.EqualTo(godot), "the snapshot holds every Godot file");
+            Services.Register<IFileStore>(store);
+            GameState game = NewGame(store);
+            Services.Register(game);
+            game.LoadAll();
+            Assert.That(game.SettingsReadOnly && game.ProfileReadOnly, Is.True,
+                "the Godot saves this build could not take in are kept read-only (and quarantined) in the migration window");
+            // The Unity app's own: a write its store left cut short, a quarantine copy of each save, a late copy of the
+            // snapshot, a copy an earlier start left half made, one in another letter case.
+            var written = new List<string>();
+            foreach (string save in Saves)
+            {
+                string rel = Rel(save);
+                PlatformTestKit.Put(dir, rel + FileStore.WRITING, "{\"cut");
+                string copy = CarryOver.Quarantine(store, clock, log, save, "a test's");
+                Assert.That(copy, Does.StartWith(save + CarryOver.COPY_MARK));
+                written.AddRange(new[] { rel, rel + ".bak", rel + ".tmp", rel + FileStore.WRITING, Rel(copy) });
+            }
+            written.AddRange(new[] { "restore_forget.owed.bak", "restore_forget.owed.tmp", "shader_cache/2f/a1.cache",
+                "vulkan/pipelines.cache", "logs/godot2026-11-01T10.00.00.log" });
+            PlatformTestKit.Put(dir, Snapshot + FileStore.LATE + "1780000060500/chat.json", "{}");
+            PlatformTestKit.Put(dir, Snapshot + ".partial-1779999999000/settings.json", "{\"half\": 1}");
+            PlatformTestKit.Put(dir, "GODOT_SNAPSHOT_7/profile.json", "{}");
+            SortedDictionary<string, byte[]> before = PlatformTestKit.Files(dir);
+            foreach (string rel in written)
+                Assert.That(before.ContainsKey(rel), Is.True, rel + " is on the phone before");
+            Assert.That(SnapshotEntries(), Is.EqualTo(new[] { "GODOT_SNAPSHOT_7", Snapshot, Snapshot + ".late-1780000060500",
+                Snapshot + ".partial-1779999999000" }));
+
+            // run_delete: forget_everything, then (FLUSH_S later) the files.
+            log.Lines.Clear();
+            SettingsAccount.ForgetEverything();
+            int erased = SettingsAccount.EraseAll(store);
+
+            SortedDictionary<string, byte[]> after = PlatformTestKit.Files(dir);
+            foreach (string rel in written)
+                Assert.That(after.ContainsKey(rel), Is.False, rel + " is gone");
+            Assert.That(SnapshotEntries(), Is.Empty, "the snapshot of the Godot files is gone, with its late and half-made copies");
+            Assert.That(after.Keys, Is.EqualTo(Kept), "nothing but what DELETE MY DATA keeps by design");
+            Assert.That(after["restore_forget.owed"], Is.EqualTo(before["restore_forget.owed"]));
+            Assert.That(erased, Is.EqualTo(before.Count - after.Count), "the count is the files that went");
+            Assert.That(File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER)),
+                Is.EqualTo(Snapshot + "\n" + FileStore.ERASED + "1780000000500 " + FileStore.BY_DELETE_MY_DATA + "\n"),
+                "the marker stays and says the snapshot is erased, when and why");
+            Assert.That(SettingsAccount.Left(store), Is.Empty, "the notice may say everything is deleted");
+            Assert.That(CarryOver.Lines(), Is.Empty, "no unreadable file is left to tell of");
+            Assert.That(game.SettingsReadOnly || game.ProfileReadOnly, Is.False, "the new guest's saves are written again");
+            Assert.That(GameScenes.GuestOk(game), Is.False, "the guest login comes back");
+
+            // The next start makes no snapshot of the new guest's files and is a first run.
+            Services.Reset();
+            log.Lines.Clear();
+            FileStore next = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(next.ClosedWhy, Is.Null);
+            Assert.That(next.SnapshotMade, Is.False);
+            Assert.That(next.SnapshotErased, Is.True);
+            Assert.That(SnapshotEntries(), Is.Empty);
+            GameState restarted = NewGame(next);
+            restarted.LoadAll();
+            string empty = PlatformTestKit.NewFolder();
+            try
+            {
+                GameState fresh = NewGame(FileStore.OpenForGame(empty, Version, clock, new TestLines()));
+                fresh.LoadAll();
+                Assert.That(GodotJson.Stringify(restarted.Profile), Is.EqualTo(GodotJson.Stringify(fresh.Profile)), "a new install's profile");
+                Assert.That(GodotJson.Stringify(restarted.Settings), Is.EqualTo(GodotJson.Stringify(fresh.Settings)), "a new install's settings");
+            }
+            finally
+            {
+                PlatformTestKit.RemoveFolder(empty);
+            }
+            Assert.That(GameScenes.GuestOk(restarted), Is.False);
+            Assert.That(restarted.SettingsReadOnly || restarted.ProfileReadOnly, Is.False);
+            Assert.That(CarryOver.Lines(), Is.Empty);
+        }
+
+        [Test]
+        public void ASaveTheSnapshotLeftOutStaysOnceAndIsNamed()
+        {
+            // data.txt rule 3: a file the first start could not copy is held back from the game's writes until the
+            // snapshot is erased, and erase_files runs before that erase: DELETE MY DATA leaves it once (Left names it,
+            // so the notice is LEFT_TEXT's), and the next DELETE MY DATA deletes it.
+            GodotPhone();
+            FileStore.SnapshotOpenHookForTests = (path, attempt) =>
+            {
+                if (path == NetChat.CHAT_PATH)
+                    throw new IOException("cannot be read");
+            };
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            FileStore.SnapshotOpenHookForTests = null;
+            Assert.That(store.LeftOut, Is.EqualTo(new[] { Rel(NetChat.CHAT_PATH) }));
+            Services.Register<IFileStore>(store);
+
+            SettingsAccount.EraseAll(store);
+            Assert.That(SettingsAccount.Left(store), Is.EqualTo(new[] { NetChat.CHAT_PATH }));
+            Assert.That(File.Exists(Path.Combine(dir, Rel(NetChat.CHAT_PATH))), Is.True);
+            Assert.That(SnapshotEntries(), Is.Empty);
+            Assert.That(SettingsAccount.DoneText(false, true, false), Does.StartWith(SettingsAccount.LEFT_TEXT));
+
+            Assert.That(SettingsAccount.EraseAll(store), Is.EqualTo(1));
+            Assert.That(SettingsAccount.Left(store), Is.Empty);
+            Assert.That(PlatformTestKit.Files(dir).Keys, Is.EqualTo(Kept));
+        }
+
+        [Test]
+        public void ARunThatWritesNothingDeletesNothingAndSaysSo()
+        {
+            // A run whose snapshot could not be made writes and removes nothing (FileStore.ClosedWhy): DELETE MY DATA
+            // deletes no file there (erase_files' count, Godot's, still counts what CLEAR CACHE's scan found), and Left
+            // names the saves still there, so the notice does not say they are gone.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            FileStore.SnapshotCopyHookForTests = path => throw new IOException("No space left on device");
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            FileStore.SnapshotCopyHookForTests = null;
+            Assert.That(store.ClosedWhy, Does.Contain("No space left on device"));
+            Services.Register<IFileStore>(store);
+
+            SettingsAccount.EraseAll(store);
+            Assert.That(PlatformTestKit.Files(dir), Is.EqualTo(godot), "every file as it was");
+            List<string> left = SettingsAccount.Left(store);
+            foreach (string save in Saves)
+                Assert.That(left, Does.Contain(save));
+            Assert.That(left, Does.Contain("user://shader_cache/2f/a1.cache"));
+        }
+
+        // ------------------------------------------------------------ the game's files are this test's
+
+        [Test]
+        public void EveryFileTheGamesCodeNamesIsOneThisTestKnows()
+        {
+            // A lane that gives the game a new file on the phone adds it to Saves here, and DELETE MY DATA must delete it
+            // (SettingsAccount.EraseAll): a user:// path in the game's code (comments left out) is user:// itself (a
+            // folder the code lists), a save of Saves, the owed forgets, or the start of a role's key or session file.
+            if (!Application.isEditor)
+                Assert.Ignore("reads the project's source: the Editor only");
+            Assert.That(Literals("a(\"user://x\"); // \"user://y\"\n/* \"user://z\" */ b('\"', @\"q\"\"r\", $\"{c(\"user://w\")}{{\");"),
+                Is.EqualTo(new[] { "user://x", "q\"r", "user://w", "{}{" }), "the reader");
+            var known = new HashSet<string>(Saves, StringComparer.Ordinal)
+            {
+                User, DeviceRestore.OWED_PATH, "user://net_identity", "user://match_resume",
+            };
+            string scripts = Path.Combine(Application.dataPath, "WolfArena", "Scripts");
+            var seen = new SortedSet<string>(StringComparer.Ordinal);
+            var unknown = new List<string>();
+            foreach (string file in Directory.GetFiles(scripts, "*.cs", SearchOption.AllDirectories))
+            {
+                foreach (string text in Literals(File.ReadAllText(file)))
+                {
+                    if (!text.StartsWith(User, StringComparison.Ordinal))
+                        continue;
+                    seen.Add(text);
+                    if (!known.Contains(text))
+                        unknown.Add(file.Substring(scripts.Length + 1).Replace('\\', '/') + ": " + text);
+                }
+            }
+            Assert.That(unknown, Is.Empty, "a file of the game this test does not know: DELETE MY DATA must delete it");
+            // (the code names a key and a session file by their start: "user://net_identity" + role + ".key")
+            Assert.That(seen, Is.SupersetOf(known.Where(p => !p.EndsWith(".key", StringComparison.Ordinal)
+                && !p.EndsWith(".bin", StringComparison.Ordinal))), "the reader finds every path the game's code names");
+        }
+
+        /// The texts of a C# source's string literals ("...", @"...", $"...", $@"..." and @$"..."; an interpolated
+        /// string's holes read as code, each hole "{}" in its text), comments and character literals left out.
+        static List<string> Literals(string s)
+        {
+            var found = new List<string>();
+            int i = 0;
+            ReadCode(s, ref i, found, false);
+            return found;
+        }
+
+        /// Reads code from s[i] on (Literals); inside an interpolated string's hole (hole true) it stops after the '}'
+        /// that closes it.
+        static void ReadCode(string s, ref int i, List<string> found, bool hole)
+        {
+            int depth = 0;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                char d = i + 1 < s.Length ? s[i + 1] : '\0';
+                if (c == '/' && d == '/')
+                {
+                    while (i < s.Length && s[i] != '\n')
+                        i++;
+                }
+                else if (c == '/' && d == '*')
+                {
+                    int end = s.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                    i = end < 0 ? s.Length : end + 2;
+                }
+                else if (c == '\'')
+                {
+                    for (i++; i < s.Length && s[i] != '\'' && s[i] != '\n'; i++)
+                    {
+                        if (s[i] == '\\')
+                            i++;
+                    }
+                    i++;
+                }
+                else if (c == '"' || ((c == '@' || c == '$') && (d == '"' || d == '@' || d == '$')))
+                {
+                    var text = new StringBuilder();
+                    ReadString(s, ref i, found, text);
+                    found.Add(text.ToString());
+                }
+                else
+                {
+                    i++;
+                    if (hole && c == '{')
+                        depth++;
+                    else if (hole && c == '}' && depth-- == 0)
+                        return;
+                }
+            }
+        }
+
+        /// Reads the string literal at s[i] into text, the literals in its holes into found (before it).
+        static void ReadString(string s, ref int i, List<string> found, StringBuilder text)
+        {
+            bool verbatim = false, interpolated = false;
+            for (; i < s.Length && s[i] != '"'; i++)
+            {
+                verbatim |= s[i] == '@';
+                interpolated |= s[i] == '$';
+            }
+            i++;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                char d = i + 1 < s.Length ? s[i + 1] : '\0';
+                if (c == '"' && verbatim && d == '"')
+                {
+                    text.Append('"');
+                    i += 2;
+                }
+                else if (c == '"')
+                {
+                    i++;
+                    return;
+                }
+                else if (!verbatim && c == '\\')
+                {
+                    text.Append(c).Append(d);
+                    i += 2;
+                }
+                else if (!verbatim && c == '\n')
+                    return;
+                else if (interpolated && (c == '{' || c == '}') && d == c)
+                {
+                    text.Append(c);
+                    i += 2;
+                }
+                else if (interpolated && c == '{')
+                {
+                    i++;
+                    text.Append("{}");
+                    ReadCode(s, ref i, found, true);
+                }
+                else
+                {
+                    text.Append(c);
+                    i++;
+                }
+            }
+        }
+    }
+}
