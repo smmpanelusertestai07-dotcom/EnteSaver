@@ -160,9 +160,9 @@ reference:
 - Damage direction (always on): a tapered red arc round the crosshair (0.19u) with a pointer
   toward the shooter, one per shooter (a new hit moves and strengthens it), 1.6 s; low HP: red
   vignette pulse.
-- Enemy outline (always on, a fixed strong red): a 2.5 px (at 720p, any range) edge round the
-  other side's fighters only, outside their silhouette (stencil masked hull), hidden by cover like
-  the fighter itself.
+- Enemy outline (always on, a fixed red: 1.13's default): a 2 px (at 720p, any range) edge round
+  the other side's fighters only, outside their silhouette (stencil masked hull), hidden by cover
+  like the fighter itself.
 - Prep: big red countdown digits; round banner: horizontal band blue (left) fading to orange (right).
 
 ## 4. Game feel (numbers)
@@ -489,7 +489,7 @@ ROUND 8 - THE MATCH (checklist)
 - [ ] The minimap shows the whole arena with a white wall outline on a dark translucent ground.
 - [ ] The controls stay through the round break for a living player.
 - [ ] LEFT FIRE only while aiming by default.
-- [ ] Enemies carry a 2 px outline (red by default) outside their silhouette; teammates never.
+- [ ] Enemies carry a 2 px red outline (no colour choice since 1.14) outside their silhouette; teammates never.
 - [ ] The 1 vs 1 kill feed: two lines (0.767, 0.80), about 3.5 s; zone deaths name no killer.
 - [ ] Zone damage: red splats at the screen edges.
 - [ ] The break: near-black screen, one blue / orange split band, the changed number sparks.

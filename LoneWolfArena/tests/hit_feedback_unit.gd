@@ -95,7 +95,8 @@ func _test_settings_v12() -> void:
 
 
 ## The fixed colours (1.13's defaults): the X white for a hit, yellow for a headshot, red for a
-## kill; a body hit's number yellow, a headshot's red (never alike); the enemy outline a strong red.
+## kill; a body hit's number yellow, a headshot's red (never alike); the enemy outline 1.13's red at
+## its 2 px.
 func _test_colors() -> void:
 	_check(HudHits.marker_color("body") == Color(1, 1, 1) and HudHits.marker_color("head") == Color(1.0, 0.86, 0.12)
 		and HudHits.marker_color("kill") == HudHits.KILL_COLOR and _is_red(HudHits.KILL_COLOR),
@@ -104,8 +105,8 @@ func _test_colors() -> void:
 		and _is_red(HudHits.number_color(true)), "the numbers: yellow for the body, red for the head")
 	_check(_apart(HudHits.number_color(true), HudHits.number_color(false)) and _apart(HudHits.marker_color("head"), HudHits.marker_color("body"))
 		and _apart(HudHits.marker_color("kill"), HudHits.marker_color("head")), "a headshot never looks like a body hit, a kill like either")
-	_check(_is_red(CharacterModel.OUTLINE_COLOR) and CharacterModel.OUTLINE_COLOR.g < 0.1 and is_equal_approx(CharacterModel.OUTLINE_PX, 2.5),
-		"the enemy outline: a strong red, 2.5 px")
+	_check(CharacterModel.OUTLINE_COLOR == Color(1.0, 0.13, 0.1) and is_equal_approx(CharacterModel.OUTLINE_PX, 2.0),
+		"the enemy outline: 1.13's default red, 2 px")
 	# Nothing of the old picks is read: the same colours with a v11 file's picks loaded.
 	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
 	Game._apply_saved_settings(JSON.parse_string(JSON.stringify(OLD_PICKS)))

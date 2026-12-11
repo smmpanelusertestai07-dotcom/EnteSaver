@@ -459,16 +459,16 @@ func _fix_materials(mi: MeshInstance3D) -> void:
 ## after skinning, so it follows every animation. Cost: one more draw of each outlined skin and
 ## outfit surface (about 8-10 per fighter, the vertex work of the fighter again and only a thin
 ## ring of fragments) and one shader compiled at the warm-up (ShaderWarmup). The colour is a fixed
-## strong red (OUTLINE_COLOR; 1.14: no setting, always on for the other side: Arena.apply_outlines),
-## one shared material for every enemy.
+## red, 1.13's default (OUTLINE_COLOR; 1.14: no setting, always on for the other side:
+## Arena.apply_outlines), one shared material for every enemy.
 const OUTLINE_STENCIL := 1
-const OUTLINE_PX := 2.5
+const OUTLINE_PX := 2.0
 const OUTLINE_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_front, shadows_disabled, depth_draw_never, fog_disabled, skip_vertex_transform;
 stencil_mode read, compare_not_equal, 1;
-uniform vec4 color : source_color = vec4(1.0, 0.04, 0.02, 1.0);
-uniform float width_px = 2.5;
+uniform vec4 color : source_color = vec4(0.95, 0.12, 0.1, 1.0);
+uniform float width_px = 2.0;
 uniform float grow_m = 0.004;
 void vertex() {
 	vec3 n = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -484,8 +484,8 @@ void fragment() {
 	ALBEDO = color.rgb;
 }
 """
-## The outline's colour: a pure, strong red.
-const OUTLINE_COLOR := Color(1.0, 0.04, 0.02)
+## The outline's colour: 1.13's default (RED of its OUTLINE COLOR list), the one look since 1.14.
+const OUTLINE_COLOR := Color(1.0, 0.13, 0.1)
 static var _outline_mat: ShaderMaterial
 var outlined := false
 
