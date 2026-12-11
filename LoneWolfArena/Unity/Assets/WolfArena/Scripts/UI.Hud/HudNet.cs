@@ -768,7 +768,7 @@ namespace WolfArena.UI.Hud
         public bool PingShown() => net;
 
         /// HudLayout.ping_box beside the gear (not shown when the gear sits in the right half).
-        public PingChip PingBox() => HudLayout.PingBox(hud.Widget("settings"), G(Size), G(hud.ScoreRect()), pingWidth);
+        public WolfArena.Save.PingChip PingBox() => HudLayout.PingBox(hud.Widget("settings"), G(Size), G(hud.ScoreRect()), pingWidth);
 
         // ------------------------------------------------------------------ drawing
 
@@ -805,7 +805,7 @@ namespace WolfArena.UI.Hud
             long ms = PingMs();
             Color col = C(HudNetRules.PingColor(ms));
             string label = PingLabel(ms);
-            PingChip chip = PingBox();
+            WolfArena.Save.PingChip chip = PingBox();
             if (chip.Shown)
             {
                 // Beside the gear (the reference's place): clear of the score bar (compact: the number under the mark).

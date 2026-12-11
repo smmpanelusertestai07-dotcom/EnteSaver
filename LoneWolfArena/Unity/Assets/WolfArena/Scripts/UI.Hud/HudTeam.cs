@@ -397,7 +397,7 @@ namespace WolfArena.UI.Hud
             HudNet net = hud.Net;
             if (net != null)
             {
-                PingChip ping = net.PingBox();
+                WolfArena.Save.PingChip ping = net.PingBox();
                 if (ping.Shown && net.PingShown())
                     blocked.Add(R(ping.Rect));     // the ping chip beside the gear (online)
                 IReadOnlyList<HudNet.NetButton> cs = net.ButtonCenters();

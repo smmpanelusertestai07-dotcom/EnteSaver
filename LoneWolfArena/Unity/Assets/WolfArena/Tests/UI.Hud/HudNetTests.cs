@@ -704,7 +704,7 @@ namespace WolfArena.UI.Hud.Tests
             link.Tag = "RELAY";
             texts = Texts(Net.DrawOn);
             Assert.That(texts, Does.Contain("--").And.Contain("RELAY"), "not measured yet: grey --");
-            PingChip chip = Net.PingBox();
+            WolfArena.Save.PingChip chip = Net.PingBox();
             Assert.That(chip.Shown, Is.True, "the default gear sits on the left");
             Assert.That(R(chip.Rect).Overlaps(hud.ScoreRect()), Is.False, "clear of the score bar");
         }
