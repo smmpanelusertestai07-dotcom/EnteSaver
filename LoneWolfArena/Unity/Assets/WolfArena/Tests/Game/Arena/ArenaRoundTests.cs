@@ -98,6 +98,7 @@ namespace WolfArena.Game.Tests
             audio = new MatchAudio();
             log = new MatchLog();
             game = new GameState(new EmptyFiles(), null, null, log);
+            game.LoadAll();             // (a running game's settings: the prep's pick saves last_pick)
             Services.Register<IAudio>(audio);
             Services.Register(game);
             hud = new MatchHud();
