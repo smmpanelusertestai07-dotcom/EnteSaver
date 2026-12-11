@@ -618,8 +618,9 @@ const WHY = {
   nostart: 'no player was seen playing',
   noreport: 'no result was reported',
   novotes: 'no result was agreed',
-  split: 'players did not agree', // every player in the match reported, and no result has most votes
-  // the deadline, and a player in the match never reported: no result had the votes of most of them
+  // (present: the players whose votes count, src/settle.js byVotes)
+  split: 'players did not agree', // every present player reported, and no result has most votes
+  // the deadline, and a present player never reported: no result had the votes of most of them
   unconfirmed: 'the result was not confirmed',
   draw: 'draw or no result', // most votes said -1: "a draw / no result" (POST /v1/t/<tid>/result)
   nowinner: 'no winner',

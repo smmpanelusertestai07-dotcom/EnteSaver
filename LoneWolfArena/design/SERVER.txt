@@ -307,6 +307,9 @@ POST /v1/t/<tid>/result {win_team, cheat?}
      - While a roster player has not entered the match (no beat since START, no report), a report
        waits: settled = false up to NOSTART (5 min) after START; then the votes of those who
        entered decide, the missing player having no vote (DECIDING A CHALLENGE; MONEY_AUTO R9).
+     - A player who took a seat in the online referee's room of this challenge (a ticket wa-api
+       gave him for it: MATCH_SERVER.txt RESULTS, PAID ROOMS) votes through that room: 409
+       "referee". Every other roster player's report counts as above.
 POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  (moves the coins,
                                                            both wallets (and old paid_coins), of
                                                            the account that code belongs to onto
@@ -640,9 +643,11 @@ COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
   recover_out "Coins moved to your new phone" | gift "Gift to <name>" (d < 0) / "Gift from <name>" |
   admin "Added by admin: <note>" / "Removed by admin: <note>" ("Adjusted by admin" without a note) |
   admin_bonus "Bonus: <note>" | writeoff "Removed (account deleted): <note>".
-  - A refund's why is told by the row's own moment: at the challenge's end, how it ended (host closed
-    the room | match did not start in time | nobody joined the match | no result was reported | no
-    result was agreed | players did not agree on the result | draw | no winner); at its start, "left
+  - A refund's why is told by the row's own moment: at the challenge's end, how it ended, in the
+    words of what the rule saw (host closed the room | match did not start in time | no player was
+    seen playing | no result was reported | no result was agreed | players did not agree | the
+    result was not confirmed | draw or no result | no winner: DECIDING A CHALLENGE, each within the
+    64 characters 1.13 keeps with a room name of 24); at its start, "left
     out of the match"; at any other moment, "you left"; after the admin panel's FORCE REFUND,
     "refunded by admin".
   - A ": <note>" part is left out when the note is "" (withdraw_back: the withdrawal's note then).
@@ -666,33 +671,39 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   vote 2 min after the first report, unless the match visibly goes on.)
 - A win_team with more votes than half of `present` wins; when every present player reported (or
   the deadline passed and the first report is REPORT_WAIT old) and no side has that majority, or
-  the majority says -1: REFUND everybody.
+  the majority says -1: REFUND everybody. The why: 'split' (every present player reported, no
+  side has the majority; 'novotes' when no vote counts), 'unconfirmed' (the deadline, and a present
+  player never reported), 'draw' (the majority says -1), 'noreport' (the deadline, no report).
 - Winners = the roster players of the winning team (also ones who left mid-match). Each gets
   floor(pot / winners) into WINNING; the remainder goes to the winner with the lowest id. House
   cut: 0.
 - Timeouts: open longer than OPEN_MAX (20 min) -> refund all. Started past its deadline -> decided
   from the reports there are (no report at all -> refund all).
 - Every roster player should enter the match: a beat since START (a phone beats 30 s after its
-  match starts) or a report. While one has not, nothing decides the match before NOSTART (5 min)
-  after START (a report waits: /result answers settled = false). From then on (MONEY_AUTO R8, and
-  R9 as the owner decided it on 10 Dec 2026, Option A): no roster player entered: refund all, the
-  host fee too, why 'nostart' (the relay was down, every app closed, or START's answer never
-  reached the host's game); that is the only refund a player's absence brings. Else the votes of
-  those who entered decide exactly as above: a missing player has no vote, is never present and
-  never makes the match void, and his team's result is his. So 1v1 with one missing: the report of
-  the one who entered decides at NOSTART (with no report: refund all at the deadline, why
-  'noreport'); a 2v2 whose fourth player never came is paid when two of the three who came report
-  the same winning team. Each settle decides on what it reads, and its batch holds only while the
-  numbers of missing players and of votes are what it read: a beat or a report that comes before
-  puts that player in the match, and the next settle decides on what is there. A player who
-  entered the match and left it is in it: the votes decide (it has no vote once it stops beating).
-  (The owner's TODO, not built: the server confirms each player's arrival from its own record, the
-  relay's or the match server's list of who joined, before a result counts; until then "entered"
-  is the app's word, a beat or a report.)
+  match starts), a report, or a ticket wa-api gave him for the online referee's room of the
+  challenge (it sets his beat: MATCH_SERVER.txt PAID ROOMS). While one has not, nothing decides the
+  match before NOSTART (5 min) after START (a report waits: /result answers settled = false). From
+  then on (MONEY_AUTO R8, and R9 as the owner decided it on 10 Dec 2026, Option A): no roster
+  player entered: refund all, the host fee too, why 'nostart' (the relay was down, every app
+  closed, or START's answer never reached the host's game); that is the only refund a player's
+  absence brings. Else the votes of those who entered decide exactly as above: a missing player has
+  no vote, is never present and never makes the match void, and his team's result is his. So 1v1
+  with one missing: the report of the one who entered decides at NOSTART (with no report: refund
+  all at the deadline, why 'noreport'); a 2v2 whose fourth player never came is paid when two of
+  the three who came report the same winning team. Each settle decides on what it reads, and its
+  batch holds only while the numbers of missing players and of votes are what it read: a beat or a
+  report that comes before puts that player in the match, and the next settle decides on what is
+  there. A player who entered the match and left it is in it: the votes decide (it has no vote once
+  it stops beating). (The owner's TODO, not built: the server confirms each player's arrival from
+  its own record, the relay's or the match server's list of who joined, before a result counts;
+  until then "entered" is the app's word, a beat or a report. The online referee's ticket, not live
+  yet, is the first record of the server's own.)
 - The cron (every 5 min) settles the due challenges (a few a run: past the deadline, the first
   report REPORT_WAIT old (with a roster player not in the match, only from NOSTART after START),
-  or a roster player not in the match, from NOSTART after START for 10 min) and deletes old
-  per-IP rows,
+  or a roster player not in the match, from NOSTART after START for 10 min; the batch takes first
+  the ones past their deadline, then those no roster player holds open, then the rest, each by
+  deadline: a player holds a match open while he is in it without a report and still beating, or,
+  before any report, while he is in it at all) and deletes old per-IP rows,
   then returns the withdrawal requests whose time ran out (POST /v1/withdraw, NO REQUEST WAITS FOR
   GOOD: at most 5 a run, the oldest first), then asks TranzUPI about the open coin orders whose
   check has come (BUY COINS, THE ORDER CHECKS: at most 5 a run). Each part runs whatever the others
@@ -704,7 +715,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0012, applied in order; D1 runs each file as one batch)
+TABLES (migrations/0001..0013, applied in order; D1 runs each file as one batch)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
                bought_paise (0009)
@@ -776,6 +787,9 @@ TABLES (migrations/0001..0012, applied in order; D1 runs each file as one batch)
   and bounced_by (MONEY_AUTO W5: an admin's BOUNCED on a paid request). Every request waiting at
   the deploy has auto_return 0: it waits for the owner's answer as before (nothing comes back by
   itself at the deploy).
+  0011 and 0013 add the online match server's tables, new tables only (MATCH_SERVER.txt ANTI-CHEAT
+  e; 0013: match_seats, the referee's seats, RESULTS: PAID ROOMS); 0013 is applied before the
+  wa-api that reads it.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
