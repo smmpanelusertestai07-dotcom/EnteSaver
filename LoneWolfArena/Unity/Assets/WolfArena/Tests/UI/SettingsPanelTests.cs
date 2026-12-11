@@ -995,7 +995,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The owner's decision of 4 Dec: Damage numbers is INFORMATION's one OFF / ON row of hits (HITS, first),
         /// with its picture (hud.png until info_hit.png is in the project: INFO_PIC), its callout and its line for each
-        /// value (settings_panel.gd 1.14's, less the numbers' colours: the fixed look's).</summary>
+        /// value (settings_panel.gd 1.14's, word for word: the ON line names the numbers' colours, the fixed look's).</summary>
         [Test]
         public void DamageNumbersIsOneOnOffRow()
         {
@@ -1021,7 +1021,9 @@ namespace WolfArena.UI.Tests
                 Assert.That(inf.Spot, Is.EqualTo("center"), what + ": the crosshair ringed");
                 Assert.That(inf.Callout, Is.EqualTo("Damage on the target"), what);
                 Assert.That(inf.Value, Is.EqualTo(on ? "ON" : "OFF"), what);
-                Assert.That(inf.Text, Is.EqualTo(on ? "The damage you deal rises in numbers from where you hit" : "No damage numbers"), what);
+                Assert.That(inf.Text, Is.EqualTo(on
+                    ? "The damage you deal rises in numbers from where you hit: yellow for the body, red and larger for the head"
+                    : "No damage numbers"), what);
                 Assert.That(p.PreviewText.Text, Is.EqualTo("[color=#f9bf06]" + inf.Value + "[/color]  " + inf.Text), what + ": the text under the picture");
             }
         }

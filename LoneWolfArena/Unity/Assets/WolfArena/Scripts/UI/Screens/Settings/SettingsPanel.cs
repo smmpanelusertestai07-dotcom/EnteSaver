@@ -1317,15 +1317,17 @@ namespace WolfArena.UI
         /// <summary>
         /// _build_information: "IN-MATCH > INFORMATION (round 8): what the match tells you, built like CONTROLS (the
         /// picture on the left, the rows on the right, the selected row framed in yellow, its line under the picture).
-        /// The hit marker, the enemy outline and the damage direction are one fixed look (no settings)." HITS: Damage
-        /// numbers (Godot 1.14, the owner's decision of 4 Dec; its line leaves out the numbers' colours, which are the
-        /// fixed look's); CROSSHAIR: DYNAMIC / FIXED; ENEMIES: gunshot alerts, kill streak badges.
+        /// Of the hit feedback only the damage numbers are a choice; the hit marker, its sound, the damage direction and
+        /// the red enemy outline are one fixed look (1.14: HudHits)." HITS: Damage numbers (Godot 1.14, the owner's
+        /// decision of 4 Dec; its line names the fixed look's colours, as 1.14's does); CROSSHAIR: DYNAMIC / FIXED;
+        /// ENEMIES: gunshot alerts, kill streak badges.
         /// </summary>
         void BuildInformation()
         {
             body.AddChild(UiKit.Section("HITS"));
             InfoProw("damage_numbers", "Damage numbers", "center", "Damage on the target",
-                "The damage you deal rises in numbers from where you hit", "No damage numbers");
+                "The damage you deal rises in numbers from where you hit: yellow for the body, red and larger for the head",
+                "No damage numbers");
             body.AddChild(UiKit.Spacer(2));
             body.AddChild(UiKit.Section("CROSSHAIR"));
             Prow("dynamic_crosshair", "Crosshair", SegBool("dynamic_crosshair", CROSSHAIR_NAMES), () =>
