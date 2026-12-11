@@ -1223,10 +1223,10 @@ namespace WolfArena.UI
         }
 
         /// <summary>"HOW TO PLAY (the button under the tabs): the game's help as a page over the panel" (1060 px wide).
-        /// Its content is how_to_play.gd's page (HowToPlay.page(): ui lane STEP 3); until then the page is empty.</summary>
+        /// Its content is how_to_play.gd's page (HowToPlay.Page()).</summary>
         public void OpenHelp()
         {
-            OpenSheet("HOW TO PLAY", 1060f);
+            OpenSheet("HOW TO PLAY", 1060f).AddChild(HowToPlay.Page());
         }
 
         /// <summary>open_doc: "A document (Login.terms_sections / privacy_sections: [title, text] sections) as a page over
