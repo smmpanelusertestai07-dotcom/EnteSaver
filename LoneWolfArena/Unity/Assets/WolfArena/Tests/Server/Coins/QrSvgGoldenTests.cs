@@ -13,6 +13,10 @@ using NUnit.Framework;
 
 namespace WolfArena.Server.Tests
 {
+    /// <summary>A golden suite (AGENTS.txt GOLDEN SUITES): plain .NET and Goldens/Coins only. Its one library call
+    /// beyond the BCL's basics, DeflateStream (qr.json's pictures are zlib'd), is native code under IL2CPP too
+    /// (libil2cpp's DeflateStreamNative icalls on its own zlib), so the goldens runner can run it on a phone.</summary>
+    [Category("Golden")]
     public class QrSvgGoldenTests
     {
         /// <summary>An anti-aliased case's pixels: the largest difference (0..255, premultiplied) and the mean.</summary>

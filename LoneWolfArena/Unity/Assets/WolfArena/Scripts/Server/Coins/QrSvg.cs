@@ -17,6 +17,11 @@
 //     rectangle (a <rect>, a 4-point <polygon>, a path of one closed 4-point subpath): its edges are rounded to
 //     whole pixels, as ThorVG's fast track draws it (each module of a QR made of rects is sharp).
 // Not drawn (no QR generator needs them): text, images, gradients, patterns, clips, masks, filters, markers, dashes.
+// What the real generators' QRs need (their samples: Tests/Server/Coins and Goldens/Coins q_*): node-qrcode a
+// viewBox alone and stroked paths; BaconQrCode nested <g> transforms and an evenodd <path>; chillerlan php-qrcode
+// a viewBox, preserveAspectRatio, class, fill-opacity and relative h / v; endroid <defs> and <use xlink:href> at x,
+// y; Godot's own sample <rect>s. The rest is here because the payment page's QR comes from a third party's
+// generator, which may change: what ThorVG draws of it, the port draws too.
 // Engine-free: Unity's Texture2D takes the pixels (UI/Screens/Coins).
 using System;
 using System.Collections.Generic;
@@ -223,32 +228,41 @@ namespace WolfArena.Server
             return doc;
         }
 
-        /// <summary>The first element named `tag` (depth first): ThorVG reads from the first &lt;svg&gt;.</summary>
+        /// <summary>The first element named `tag` (depth first, in the document's order): ThorVG reads from the first
+        /// &lt;svg&gt;. A loop, not a recursion: however deep a broken document nests, no stack runs out.</summary>
         static Node Find(Node n, string tag)
         {
             if (n == null)
                 return null;
-            if (LocalName(n.Tag) == tag)
-                return n;
-            foreach (Node k in n.Kids)
+            var todo = new Stack<Node>();
+            todo.Push(n);
+            while (todo.Count > 0)
             {
-                Node f = Find(k, tag);
-                if (f != null)
-                    return f;
+                Node at = todo.Pop();
+                if (LocalName(at.Tag) == tag)
+                    return at;
+                for (int i = at.Kids.Count - 1; i >= 0; i--)
+                    todo.Push(at.Kids[i]);
             }
             return null;
         }
 
-        /// <summary>The ids (for use) and the style sheets' rules, in the document's order.</summary>
+        /// <summary>The ids (for use) and the style sheets' rules, in the document's order (a loop, as Find).</summary>
         static void Collect(Doc doc, Node n)
         {
-            string id = n.Get("id");
-            if (!string.IsNullOrEmpty(id) && !doc.Ids.ContainsKey(id))
-                doc.Ids[id] = n;
-            if (LocalName(n.Tag) == "style")
-                Css.Rules(n.Text, doc.Rules);
-            foreach (Node k in n.Kids)
-                Collect(doc, k);
+            var todo = new Stack<Node>();
+            todo.Push(n);
+            while (todo.Count > 0)
+            {
+                Node at = todo.Pop();
+                string id = at.Get("id");
+                if (!string.IsNullOrEmpty(id) && !doc.Ids.ContainsKey(id))
+                    doc.Ids[id] = at;
+                if (LocalName(at.Tag) == "style")
+                    Css.Rules(at.Text, doc.Rules);
+                for (int i = at.Kids.Count - 1; i >= 0; i--)
+                    todo.Push(at.Kids[i]);
+            }
         }
 
         /// <summary>The svg's width or height: kind 0 none, 1 a length (v px), 2 a percentage (v the fraction).</summary>

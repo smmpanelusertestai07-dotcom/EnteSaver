@@ -150,6 +150,35 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
+        public void ADeepNestIsNoCrash()
+        {
+            // a broken answer nested far deeper than any QR: read with loops, not recursions (no stack runs out)
+            const int DEEP = 100000;
+            var sb = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">");
+            for (int i = 0; i < DEEP; i++)
+                sb.Append("<g id=\"g\">");
+            sb.Append("<rect width=\"5\" height=\"5\"/>");
+            for (int i = 0; i < DEEP; i++)
+                sb.Append("</g>");
+            sb.Append("</svg>");
+            QrImage deep = Draw(sb.ToString());
+            Assert.That(deep, Is.Not.Null);
+            Assert.That(deep.Width, Is.EqualTo(10));
+            Assert.That(deep.Height, Is.EqualTo(10));
+            // the first <svg>, found deep down
+            sb.Clear();
+            for (int i = 0; i < DEEP; i++)
+                sb.Append("<g>");
+            sb.Append("<svg width=\"3\" height=\"2\"/>");
+            for (int i = 0; i < DEEP; i++)
+                sb.Append("</g>");
+            QrImage found = Draw(sb.ToString());
+            Assert.That(found, Is.Not.Null);
+            Assert.That(found.Width, Is.EqualTo(3));
+            Assert.That(found.Height, Is.EqualTo(2));
+        }
+
+        [Test]
         public void ItReadsWhatThorVgReads()
         {
             // ThorVG (Godot's SVG reader) is lenient: a tag left open is closed at its parent's end
