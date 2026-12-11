@@ -953,7 +953,7 @@ namespace WolfArena.UI
                 HudDraw.Text(ci, text, to + new Vector2(right ? 8f : -8f, 0f), 18, UiKit.TEXT, right ? 0 : 2, 3, "heavy");
             }
 
-            static readonly (float x, float y, float w, float h, Color c)[] Blocks =
+            static readonly (float x, float y, float wide, float tall, Color c)[] Blocks =
             {
                 (0.12f, 0.15f, 0.22f, 0.1f, new Color(0.62f, 0.22f, 0.16f)), (0.6f, 0.12f, 0.1f, 0.24f, new Color(0.18f, 0.36f, 0.62f)),
                 (0.18f, 0.66f, 0.1f, 0.22f, new Color(0.7f, 0.48f, 0.14f)), (0.58f, 0.7f, 0.26f, 0.1f, new Color(0.24f, 0.5f, 0.3f)),
@@ -969,7 +969,7 @@ namespace WolfArena.UI
                 ci.DrawRect(floorR, new Color(0.2f, 0.21f, 0.24f));
                 foreach (var b in Blocks)
                     ci.DrawRect(new Rect(floorR.position + Vector2.Scale(new Vector2(b.x, b.y), floorR.size),
-                        Vector2.Scale(new Vector2(b.w, b.h), floorR.size)), b.c);
+                        Vector2.Scale(new Vector2(b.wide, b.tall), floorR.size)), b.c);
                 // outside the ring: the zone's colour; the ring and where it closes to
                 var ringC = c + new Vector2(s * 0.05f, s * 0.03f);
                 float ringR = s * 0.3f;
