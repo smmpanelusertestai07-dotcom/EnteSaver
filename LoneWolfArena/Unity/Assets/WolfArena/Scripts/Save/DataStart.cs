@@ -53,6 +53,7 @@ namespace WolfArena.Save
             IPlatform platform = Services.Get<IPlatform>();
             guard = new Guard(platform.UniqueId, saveSecret, signers);
             Services.Register(guard);
+            Services.Register<IGuardLink>(guard);      // the masked numbers' Guard (SecureNum: HP, ammo, the items)
             var game = new GameState(files, clock, guard) { ReleaseBuild = platform.HasFeature("template_release") };
             if (applySettings != null)
                 game.ApplySettingsHook = () => applySettings(game);

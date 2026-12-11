@@ -10,6 +10,7 @@
 // inputs and draws what the room says; these are the numbers both sides read the bytes with.
 using System;
 using System.Collections.ObjectModel;
+using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.Net.Protocol.Match
 {
@@ -310,11 +311,10 @@ namespace WolfArena.Net.Protocol.Match
         /// PROTO: this protocol. HELLO and WELCOME carry it at byte 1; a layout never changes inside a version.
         public const byte Proto = 1;
 
-        /// NUMBERS: weapons.gd's NUMBERS_V (the numbers that decide a hit) the phone is built with; HELLO
-        /// carries it and the room refuses another (KICK BAD_NUMBERS). The room's generated table says 2
-        /// (server/match/src/core/gen/weapons.js). CATCH-UP guns (PLAN 0.2): weapons.gd at the pin 19eeff1 has no
-        /// NUMBERS_V yet; once the port's Weapons has it, this is that value and a new gun is a new NUMBERS.
-        public const ushort Numbers = 2;
+        /// NUMBERS: weapons.gd's NUMBERS_V (the numbers that decide a hit) the phone is built with (the combat
+        /// lane's Weapons.NUMBERS_V); HELLO carries it and the room refuses another (KICK BAD_NUMBERS). The room's
+        /// generated table says 2 (server/match/src/core/gen/weapons.js); a new gun is a new NUMBERS.
+        public const ushort Numbers = Weapons.NUMBERS_V;
 
         /// WELCOME's map: 1 CARGO CAGE (map_builder.gd).
         public const byte MapCargoCage = 1;

@@ -38,6 +38,7 @@ namespace WolfArena.Game.Tests
             camera = new GameObject("PlayerMotionTests camera", typeof(Camera)).GetComponent<Camera>();
             map = new GreyboxMap();
             arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
+            arena.OnWeaponPicked(Core.Rules.Combat.Weapons.DEFAULT_PICK);   // the prep's pick landed: the M4A1's run speed
         }
 
         [TearDown]
@@ -239,8 +240,12 @@ namespace WolfArena.Game.Tests
             Assert.That(player.LookHeld, Is.False);
             Assert.That(controls.Camera, Is.SameAs(camera));
             Assert.That(controls.Alive, Is.True);
-            Assert.Throws<NotSupportedException>(() => _ = controls.Hp, "health comes with STEP 2c");
-            Assert.Throws<NotSupportedException>(() => controls.SetFiring(true), "FIRE comes with STEP 2c");
+            Assert.That(controls.Hp, Is.EqualTo(200f), "fighter.gd MAX_HP");
+            controls.SetFiring(true);
+            Assert.That(controls.Firing, Is.True, "FIRE held");
+            Assert.That(controls.Sprinting, Is.False, "firing stops the sprint");
+            controls.CancelInput();
+            Assert.That(controls.Firing, Is.False, "cancel_input() lets go of it");
         }
 
         // make_motion.gd's SETTLE: 10 idle ticks before a run's inputs

@@ -242,6 +242,9 @@ Scripts/Game/Arena/ShieldWallMesh.cs, Scripts/Game/Arena/Resources/ShieldIce.sha
 Scripts/Game/Arena/Resources/ShieldGhost.shader - the shield wall's mesh as SurfaceTool's generate_normals() and
 index() and the RenderingServer's normals make it, and the Compatibility renderer's light_compute and
 srgb_to_linear in the wall's shaders;
+Scripts/Core.Rules/Combat/GrenadeRules.cs (CcdFast, CcdVelocity) and Scripts/Game/Fighters/Grenade.cs
+(ContinuousVelocity) - GodotBodyPair3D::_test_ccd, a rigid body's continuous collision detection, so a thrown grenade
+stops at the floor where the Godot game's stops;
 Scripts/Game/Arena/ShieldWall.cs (BackOut) - Back::out of scene/animation/easing_equations.h (Robert Penner's
 Easing Functions), the ease of the wall's rise
   Godot Engine: MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan

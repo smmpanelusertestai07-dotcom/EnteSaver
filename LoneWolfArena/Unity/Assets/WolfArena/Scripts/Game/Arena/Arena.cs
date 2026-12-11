@@ -7,6 +7,7 @@ using UnityEngine.AI;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -135,7 +136,6 @@ namespace WolfArena.Game
         // _update_zone's ZONE SHRINKING line where stage 2 is announced: Color(0.5, 0.75, 1.0), 1.6 s, size 64.
         static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
 
-        static readonly IReadOnlyDictionary<int, string> NoPicks = new ReadOnlyDictionary<int, string>(new Dictionary<int, string>());
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
 
         // Physics.RaycastNonAlloc's results (dummy_spot runs on the main thread, once a fight)
@@ -219,7 +219,7 @@ namespace WolfArena.Game
         public int ScorePlayer { get; private set; }
         public int ScoreBot { get; private set; }
 
-        /// <summary>picked_weapon: the round's gun ("" until the pick: the guns, STEP 2c).</summary>
+        /// <summary>picked_weapon: the round's gun ("" while a pick round's pick is awaited).</summary>
         public string PickedWeapon { get; private set; } = "";
 
         /// <summary>pick_note: the prep's line under PREPARE (who picks the gun, or which it is).</summary>
@@ -381,26 +381,32 @@ namespace WolfArena.Game
 
         // _spawn_fighters: the player, named by the profile, at spawn A facing spawn A's yaw (offline: never the guest's
         // end), the bot named "BOT " and one of BOT_NAMES at spawn B facing spawn B's yaw, frozen and holding fire;
-        // against the dummy it is the dummy, with endless HP (the player's too: the hits, STEP 2c); `fighters` holds the
-        // two. The player's outfit and gun (setup_fighter) come with the guns (STEP 2c), the bot's outfit with the
-        // character models (its draw from bot_bundles is made here, so the arena's draws stay Godot's) and its level
-        // (bot.gd configure) with STEP 3.
+        // against the dummy it is the dummy, with endless HP (the player's too: unity/combat); `fighters` holds the
+        // two. Both get the gun this player last picked (setup_fighter(bundle, pick): the setting last_pick, a gun of
+        // DEFS, else DEFAULT_PICK); the outfits come with the character models (the bot's draw from bot_bundles is
+        // made here, so the arena's draws stay Godot's) and the bot's level (bot.gd configure) with STEP 3.
         void SpawnFighters(Camera camera)
         {
+            string pick = LastPick();
+            if (!Weapons.DEFS.ContainsKey(pick))
+                pick = Weapons.DEFAULT_PICK;
             Player = Player.Create(transform, camera, World);
             Player.DisplayName = ProfileName();
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
+            Player.SetLoadout(pick);
             Player.HoldFire = true;
             Bot = Bot.Create(transform, World);
             Bot.DisplayName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
             _ = BotBundles[Rng.Randi() % (uint)BotBundles.Length];      // bot_bundles[_rng.randi() % bot_bundles.size()]
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
+            Bot.SetLoadout(pick);
             Bot.HoldFire = true;
             Bot.Frozen = true;
             if (Practice)
             {
                 Bot.DisplayName = DUMMY_NAME;
                 Bot.EndlessHp = true;
+                Player.EndlessHp = true;
             }
             Fighters = Array.AsReadOnly(new IFighterView[] { Player, Bot });
         }
@@ -453,9 +459,12 @@ namespace WolfArena.Game
         }
 
         // _start_prep for this match: the zone back over the hall, the barriers up, nobody fires, the player free and the
-        // bot frozen. A pick round's prep is PREP_TIME, the next round's PREP_SHORT. The profile's first match shows the
-        // HUD's tips (9 s); then the "prep started" mark. The weapon pick (the HUD's pick panel, the bot's pick, a room's
-        // forced gun) comes with the guns (STEP 2c); the round's deaths and the room's rules with STEP 2b's next parts.
+        // bot frozen. A pick round's prep is PREP_TIME, the next round's PREP_SHORT. A pick round (not against the dummy)
+        // takes a custom room's forced gun (forced_pick) without the panel; else nobody holds a gun until the pick lands
+        // (await_pick: the fists) and the pick panel opens until a second before the prep's end: this player's to pick
+        // (on preselected_pick, the cooldowns and the rounds strip), or the bot's to watch while it picks (offline, in
+        // 2.5 to 5 s: the prep's ticks). The pair's second round says its gun. The profile's first match shows the HUD's
+        // tips (9 s); then the "prep started" mark. The round's deaths and the room's rules come with STEP 2b's next parts.
         void StartPrep()
         {
             EliminatedBy = new GDict();
@@ -470,6 +479,38 @@ namespace WolfArena.Game
             Player.Frozen = false;
             Bot.Frozen = true;
             PickNote = "";
+            botPickT = -1.0;
+            repickOpen = false;                 // (a new prep: no panel of the dummy's CHANGE GUN is up)
+            string forced = pickRound && !Practice ? ForcedPick() : "";
+            if (forced != "" && Weapons.DEFS.ContainsKey(forced))
+            {
+                ApplyPick(forced);
+                PickNote = "WEAPON: " + Weapons.DEFS[forced].Name;
+            }
+            else if (pickRound)
+            {
+                PickedWeapon = "";
+                Player.AwaitPick();             // (fists only until the pick: never the last pair's gun)
+                Bot.AwaitPick();
+                IReadOnlyList<bool> strip = Practice ? NoStrip : RoundRules.PickerRows(LastRound(), true);
+                if (IPick())
+                {
+                    Hud?.OpenWeaponPick(Weapons.PICKABLE, PreselectedPick(), (float)(PrepLeft - 1.0), OnWeaponPicked,
+                        PickCooldowns(), strip);
+                }
+                else
+                {
+                    // The same panel read-only, until the bot's pick lands (the HUD watches picked_weapon); the line
+                    // under PREPARE says it too once the panel is closed.
+                    PickNote = Bot.DisplayName + " IS PICKING THE WEAPON";
+                    Hud?.WatchWeaponPick(Weapons.PICKABLE, (float)(PrepLeft - 1.0), Bot.DisplayName, PickCooldowns(), strip);
+                    botPickT = Rng.RandfRange(2.5, 5.0);      // (long enough to see the panel it watches)
+                }
+            }
+            else
+            {
+                PickNote = "WEAPON: " + Player.Gun().Def.Name;
+            }
             if (RoundIndex == 1 && ProfileMatches() < 1 && Hud != null)       // (the profile's first match only)
                 Hud.TipsTime = 9f;
             Mark("prep started");
@@ -491,10 +532,10 @@ namespace WolfArena.Game
 
         /// <summary>
         /// The arena's part of a physics tick of `delta` s (arena.gd _physics_process offline): first the barriers the last
-        /// tick switched (set_deferred's flush, before this tick's moves), then the prep's countdown (a beep at 3, 2 and 1;
-        /// the fight at 0), then the fight's clock: against the dummy it counts up; in a counted fight time_left counts
-        /// down, the zone moves (_update_zone) and at 0 the time-out decides the round (the round's end: STEP 2b's next
-        /// part; it reads the fighters' HP, STEP 2c).
+        /// tick switched (set_deferred's flush, before this tick's moves), then the prep's: the bot's pick when its time
+        /// comes, the countdown (a beep at 3, 2 and 1; the fight at 0), then the fight's clock: against the dummy it counts
+        /// up; in a counted fight time_left counts down, the zone moves (_update_zone) and at 0 the time-out decides the
+        /// round (the round's end: STEP 2b's next part).
         /// </summary>
         public void Tick(double delta)
         {
@@ -503,6 +544,12 @@ namespace WolfArena.Game
             switch (Phase)
             {
                 case ArenaPhase.Prep:
+                    if (botPickT > 0.0)
+                    {
+                        botPickT -= delta;
+                        if (botPickT <= 0.0)
+                            ApplyPick(BotChoice());
+                    }
                     PrepLeft -= delta;
                     int n = (int)Math.Ceiling(PrepLeft);
                     if (PrepLeft <= 3.0 && n != lastCount && n > 0)
@@ -519,7 +566,7 @@ namespace WolfArena.Game
                     if (Practice)
                     {
                         TimeLeft = Elapsed;          // the clock counts the practice time up
-                        // (practice's endless ammo, _refill_practice_ammo, comes with the guns: STEP 2c)
+                        RefillPracticeAmmo();
                     }
                     else
                     {
@@ -539,12 +586,21 @@ namespace WolfArena.Game
             }
         }
 
+        // _refill_practice_ammo: practice's endless ammo (unity/combat): the gun in hand's reserve full again whenever it
+        // holds less than a magazine.
+        void RefillPracticeAmmo()
+        {
+            WolfArena.Core.Rules.Combat.WeaponState w = Player.Weapon();
+            if (!w.Infinite() && w.Reserve < w.Def.Mag)
+                w.Reserve = w.Def.Reserve;
+        }
+
         // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (where stage 2
         // is announced, a warning counts down its last 10 s: never in the 1 vs 1, quiet_stage_change()); from the first
         // tick of stage 2 it shrinks (once: the ZONE SHRINKING line and a beep where announced), its centre and radius
         // zone_at(elapsed), closed once stage 2 has run out, the wall placed on it. A custom room without the zone has
-        // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside;
-        // the zone's damage from it (ZoneDps, take_damage) is the fighters' health's: STEP 2c.
+        // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside
+        // and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour, the fractions kept).
         void UpdateZone(double delta)
         {
             if (!Rules.Zone())
@@ -591,8 +647,8 @@ namespace WolfArena.Game
                 if (ZoneHurts(f) && !InZone(transform.InverseTransformPoint(f.Position)))
                 {
                     outside[i] += delta;
-                    // (f.take_damage(ZoneDps(outside[i]) * delta, "zone", null, f.global_position, "zone"): the fighters'
-                    // health, STEP 2c)
+                    if (f is FighterBase fighter)
+                        fighter.TakeDamage(ZoneDps(outside[i]) * delta, "zone", null, f.Position, "zone");
                 }
             }
         }
@@ -713,8 +769,9 @@ namespace WolfArena.Game
         // counted fight (hidden against the dummy), the zone over the hall and the spot it closes on drawn (zone_final:
         // every round, against the dummy too, so the arena's draws stay Godot's), the "match started" mark; then against
         // the dummy, the dummy in sight of the player, the zone off (radius 999) and the centre line; in a counted match,
-        // round 1's band (later rounds show theirs at the end of the break); the go sound. The pick's fallback to the
-        // preselected gun comes with the guns (STEP 2c).
+        // round 1's band (later rounds show theirs at the end of the break); the go sound. A pick round whose pick this
+        // player has not made by now closes the panel and takes the preselected gun; a fighter still without the round's
+        // gun takes it (_round_gun): never a fight with the fists only.
         void StartFight()
         {
             Phase = ArenaPhase.Fight;
@@ -724,6 +781,15 @@ namespace WolfArena.Game
                     game.CountMatch(Mode);
                 Counted = true;
             }
+            if (PickedWeapon == "" && (RoundIndex - 1) % 2 == 0 && IPick())
+            {
+                ClosePick();
+                OnWeaponPicked(PreselectedPick());
+            }
+            if (Player.AwaitingPick)
+                Player.SetLoadout(RoundGun());
+            if (Bot.AwaitingPick)
+                Bot.SetLoadout(RoundGun());
             PickNote = "";
             SetBarriers(false);
             Player.HoldFire = false;
@@ -1021,8 +1087,145 @@ namespace WolfArena.Game
         /// <summary>arena.gd quiet_stage_change(): the 1 vs 1 announces nothing when stage 1 turns into stage 2.</summary>
         public bool QuietStageChange() => true;
 
-        /// <summary>arena.gd pick_cooldowns(): none against the target dummy (the others' with the guns, STEP 2c).</summary>
-        public IReadOnlyDictionary<string, int> PickCooldowns() => Practice ? NoCooldowns : throw NotYet(nameof(PickCooldowns), "2c");
+        /// <summary>
+        /// arena.gd pick_cooldowns(): the guns on cooldown at this round's pick (gun -> rounds left; none against the dummy).
+        /// Worked out again only when the round or the picks changed (the HUD may read it every frame).
+        /// </summary>
+        public IReadOnlyDictionary<string, int> PickCooldowns()
+        {
+            if (Practice)
+                return NoCooldowns;
+            if (cooldownsRound != RoundIndex || cooldownsPicks != picksChanged)
+            {
+                cooldowns.Clear();
+                foreach (KeyValuePair<string, long> kv in RoundRules.Cooldowns(Weapons.PICKABLE, RoundIndex, picks))
+                    cooldowns[kv.Key] = (int)kv.Value;
+                cooldownsRound = RoundIndex;
+                cooldownsPicks = picksChanged;
+            }
+            return cooldownsView ??= new ReadOnlyDictionary<string, int>(cooldowns);
+        }
+
+        // ------------------------------------------------------------------ the weapon pick (combat lane STEP 2)
+
+        readonly Dictionary<long, string> picks = new Dictionary<long, string>();     // arena.gd picks: pick round -> gun
+        readonly Dictionary<int, string> picksShown = new Dictionary<int, string>();  // (the same, as IArenaView reads it)
+        int picksChanged;               // (picks' writes, for PickCooldowns' cache)
+        readonly Dictionary<string, int> cooldowns = new Dictionary<string, int>();
+        IReadOnlyDictionary<string, int> cooldownsView;
+        int cooldownsRound = -1, cooldownsPicks = -1;
+        static readonly IReadOnlyList<bool> NoStrip = Array.AsReadOnly(new bool[0]);
+        readonly List<string> botFree = new List<string>();
+        double botPickT = -1.0;         // _bot_pick_t: the bot's pick in (s), offline, while it picks this prep's gun
+
+        // The pick panel Repick opened is up (hud.panels.pick_open, which the arena cannot ask: IHud has no such member):
+        // until its pick lands (OnWeaponPicked), the arena closes the panel (ClosePick) or a new prep starts; the panel
+        // has no other way to close (hud_panels.gd: finish_pick, close_pick).
+        bool repickOpen;
+
+        // hud.close_weapon_pick(): the arena closes the pick panel (no callback).
+        void ClosePick()
+        {
+            repickOpen = false;
+            Hud?.CloseWeaponPick();
+        }
+
+        // String(Game.settings.get("last_pick", Weapons.DEFAULT_PICK)): the gun this player last picked, as the setting
+        // holds it (no GameState: a new install's).
+        static string LastPick() =>
+            Services.TryGet<GameState>(out var game) && game.Settings.TryGetValue("last_pick", out object v) && v is string id
+                ? id
+                : Weapons.DEFAULT_PICK;
+
+        // forced_pick(): a custom room's gun for this pick round without the pick panel (RoomRules.ForcedGun: its fixed gun
+        // or one drawn), "" for the panel; offline the draw is the arena's _rng's (online the room's seed: the online
+        // lanes'). Never a draw for today's rules.
+        string ForcedPick() => Rules.Custom ? Rules.ForcedGun(Rng.Randi()) : "";
+
+        // _i_pick() offline: this player picks the first pair's gun, then every other pair's.
+        bool IPick() => (RoundIndex - 1) / 2 % 2 == 0;
+
+        // _bot_choice(): the bot's pick: one of the guns free this round (RoundRules.cooldown_left 0), drawn with _rng;
+        // none free: legal_pick(DEFAULT_PICK).
+        string BotChoice()
+        {
+            botFree.Clear();
+            foreach (string g in Weapons.PICKABLE)
+                if (RoundRules.CooldownLeft(g, RoundIndex, picks) == 0)
+                    botFree.Add(g);
+            if (botFree.Count == 0)
+                return LegalPick(Weapons.DEFAULT_PICK);
+            return botFree[(int)(Rng.Randi() % (uint)botFree.Count)];
+        }
+
+        /// <summary>
+        /// arena.gd preselected_pick(): the gun the pick panel starts on and the one taken when nothing is chosen in time:
+        /// the last one this player picked (the setting last_pick), or the first free gun when that one rests.
+        /// </summary>
+        public string PreselectedPick() => LegalPick(LastPick());
+
+        /// <summary>
+        /// arena.gd legal_pick(id): `id` when it may be picked for this round, else the first free gun (both phones alike);
+        /// against the dummy any gun of DEFS (else DEFAULT_PICK).
+        /// </summary>
+        public string LegalPick(string id)
+        {
+            if (Practice)
+                return id != null && Weapons.DEFS.ContainsKey(id) ? id : Weapons.DEFAULT_PICK;
+            return RoundRules.LegalPick(id, Weapons.PICKABLE, RoundIndex, picks);
+        }
+
+        /// <summary>
+        /// arena.gd repick(): against the target dummy the weapon pick opens again during the fight (the HUD's CHANGE GUN
+        /// slot), so guns can be compared without leaving the match; both fighters get the new gun at once.
+        /// </summary>
+        public void Repick()
+        {
+            if (Practice && Phase == ArenaPhase.Fight && Hud != null && !repickOpen)
+            {
+                repickOpen = true;
+                Hud.OpenWeaponPick(Weapons.PICKABLE, RoundGun(), (float)PREP_TIME, OnWeaponPicked);
+            }
+        }
+
+        /// <summary>arena.gd _round_gun(): the round's gun, picked_weapon (DEFAULT_PICK until a pick).</summary>
+        public string RoundGun() => Weapons.DEFS.ContainsKey(PickedWeapon) ? PickedWeapon : Weapons.DEFAULT_PICK;
+
+        /// <summary>
+        /// arena.gd _on_weapon_picked(id): this phone's player picked (or the pick timer ran out on its turn): the legal
+        /// gun, kept as the setting last_pick (saved), and every fighter gets it (_apply_pick).
+        /// </summary>
+        public void OnWeaponPicked(string id)
+        {
+            repickOpen = false;
+            if (id == null || !Weapons.DEFS.ContainsKey(id))
+                id = Weapons.DEFAULT_PICK;
+            id = LegalPick(id);
+            if (Services.TryGet<GameState>(out var game))
+            {
+                game.Settings["last_pick"] = id;
+                game.SaveSettings();
+            }
+            ApplyPick(id);
+        }
+
+        // _apply_pick(id): the round's gun (it rests for the next rounds' picks in a counted match), every fighter's kit
+        // (set_loadout), the prep's line (whose pick it was) and the "weapon picked" mark.
+        void ApplyPick(string id)
+        {
+            PickedWeapon = id;
+            if (!Practice)
+            {
+                long round = RoundRules.PickRoundOf(RoundIndex);
+                picks[round] = id;
+                picksShown[(int)round] = id;
+                picksChanged++;
+            }
+            Player.SetLoadout(id);
+            Bot.SetLoadout(id);
+            PickNote = IPick() ? "" : Bot.DisplayName + " PICKED: " + Weapons.DEFS[id].Name;
+            Mark("weapon picked: " + id);
+        }
 
         // ------------------------------------------------------------------ IArenaView (arena.gd's state for the HUD)
 
@@ -1036,8 +1239,8 @@ namespace WolfArena.Game
         IFighterView IArenaView.Player => Player.Fighter;
         IFighterView IArenaView.Bot => Bot;
 
-        /// <summary>picks: pick round -> the gun picked (never against the dummy: the guns, STEP 2c).</summary>
-        public IReadOnlyDictionary<int, string> Picks => NoPicks;
+        /// <summary>picks: pick round -> the gun picked (never against the dummy).</summary>
+        public IReadOnlyDictionary<int, string> Picks => picksShown;
 
         public string MapName => Map.MapName;
         public Rect MapRect => Map.MapRect;
@@ -1048,9 +1251,6 @@ namespace WolfArena.Game
 
         float IArenaView.StageLeft() => (float)StageLeft();
         float IArenaView.ZoneNext() => (float)ZoneNext();
-        public string PreselectedPick() => throw NotYet(nameof(PreselectedPick), "2c");
-        public string LegalPick(string id) => throw NotYet(nameof(LegalPick), "2c");
-        public void Repick() => throw NotYet(nameof(Repick), "2c");
 
         internal static NotSupportedException NotYet(string member, string step) =>
             new NotSupportedException("WolfArena: Arena." + member + " comes with unity/arena STEP " + step);
