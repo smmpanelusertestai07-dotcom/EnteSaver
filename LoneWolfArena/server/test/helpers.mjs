@@ -1,12 +1,13 @@
 // Test helpers: a D1 stand-in on node:sqlite, players with keys that sign like the game, a fake
 // clock, and the money audit every test can run.
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPair, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPair, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import worker from '../src/index.js';
 import { forgetSettings } from '../src/settings.js';
+import { istDate } from '../src/util.js';
 
 // Every migration of migrations/, in order (as `wrangler d1 migrations apply` runs them).
 const MIGRATION_DIR = new URL('../migrations/', import.meta.url);
@@ -125,15 +126,24 @@ class ShimStatement {
   }
 }
 
-// A fresh database with every migration, in test mode. cfg: runtime settings stored in the table
-// `config` (as the admin panel stores them). The default turns the welcome bonus off so the money
-// tests count only what they move, and the withdraw rule's purchase (withdraw_min_bought) off so
-// the withdraw tests need no coin order first; each has its own tests (pass {} for the real
-// defaults: a cfg given replaces this one).
+// The Worker secret IP_KEY (src/iphash.js): a new random one for every run, set through the env
+// object (the real one is a secret, in no file).
+export const IP_KEY = randomBytes(32).toString('base64');
+
+// What ip_days.h is for ip, the counter `use` ("accounts", "restore") and the IST day of ms, worked
+// out here with node:crypto rather than the server's code: HMAC-SHA256 under the key's 32 bytes.
+export const ipDayOf = (use, ip, ms, key = IP_KEY) =>
+  createHmac('sha256', Buffer.from(key, 'base64')).update(`wolf-arena/ip-day/v2|${use}|${istDate(ms)}|${ip}`).digest('hex');
+
+// A fresh database with every migration, in test mode, with IP_KEY set (vars may change or drop
+// it). cfg: runtime settings stored in the table `config` (as the admin panel stores them). The
+// default turns the welcome bonus off so the money tests count only what they move, and the
+// withdraw rule's purchase (withdraw_min_bought) off so the withdraw tests need no coin order
+// first; each has its own tests (pass {} for the real defaults: a cfg given replaces this one).
 export function makeEnv(vars = {}, cfg = { signup_bonus: 0, withdraw_min_bought: 0 }) {
   const DB = new D1Shim();
   for (const sql of MIGRATIONS) DB.db.exec(sql);
-  const env = { DB, TEST_MODE: 'true', ...vars };
+  const env = { DB, TEST_MODE: 'true', IP_KEY, ...vars };
   for (const [k, v] of Object.entries(cfg)) setCfg(env, k, v);
   return env;
 }

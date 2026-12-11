@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { IST_OFFSET, WITHDRAW_WAIT } from '../src/config.js';
 import { DUE_SQL } from '../src/pay.js';
-import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, MIGRATION_FILES, Player, T0, audit, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
+import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, IP_KEY, MIGRATION_FILES, Player, T0, audit, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -439,7 +439,7 @@ test('0012 on a lived database: every row kept, the new order columns at their d
   const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
   const { DB } = lived8(a, b, c);
   for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < '0012')) DB.db.exec(migrationSql(f));
-  const env = { DB, TEST_MODE: 'false', TRANZUPI_KEY: 'k-test' };
+  const env = { DB, TEST_MODE: 'false', TRANZUPI_KEY: 'k-test', IP_KEY };
   const OLD_INSERT = `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires)
     VALUES (?, ?, 'c10', 10, '1.00', 'vk', 'https://tranzupi.com/pay/w', 'pending', ?, ?)`;
   const [B, C, D, E, F] = ['B', 'C', 'D', 'E', 'F'].map((x) => `WA${'0'.repeat(23)}${x}`); // (B, C, D: lived7's)

@@ -234,8 +234,17 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, bought, fresh, re
      - Daily coins (test mode): the first hello of an IST day adds DAILY_COINS (50): daily = 50,
        else 0. Not on the day the account is made (its start coins are that day's).
      - New accounts per IP (CF-Connecting-IP): 20 a day (carrier NAT puts many phones behind one
-       IP), then 429 "accounts". No IP is stored: only the hex SHA-256 of (ip + "|" + IST date +
-       "|" + IP_SALT) with its day; the cron deletes those rows after 2 days.
+       IP), then 429 "accounts". No IP is stored: only the hex HMAC-SHA256, under the Worker
+       secret IP_KEY (32 random bytes, base64), of ("wolf-arena/ip-day/v2|accounts|" + IST date +
+       "|" + ip) with its day (src/iphash.js); the cron deletes those rows after 2 days. Without
+       the key a row cannot be traced back to its IP, not even by trying every IPv4 address (the
+       SHA-256 with a constant, public salt kept before could be; its rows were not migrated: they
+       match nothing and go with the cron). Without a usable IP_KEY (not set, or not 32 bytes in
+       base64) a NEW account fails closed: 500 "server", nothing written, and the log says why
+       (never the IP); accounts that exist are not affected. There is no fallback key: a constant
+       one would be public again, and one made at random per isolate would split each IP's count
+       over the isolates Cloudflare runs side by side and restart it in every new one, so the
+       limit would quietly stop limiting. A new IP_KEY starts each IP's counts of the day afresh.
      - At most cfg.max_accounts accounts in all (a private test; default 100). Closed accounts count
        too: a recovery closes an account but it keeps its place, else the welcome bonus could be
        collected again and again by recovering new accounts into one. A NEW account past that is
@@ -625,8 +634,9 @@ RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
   replaces the account's older row and takes over the phone's).
 - find answers only {blob} (no account id, no name), and the same 404 "none" for "no such dev" and
   "its account is closed". It is unsigned (a fresh install has no key yet), so one IP may ask 20
-  times an IST day (RESTORE_FINDS_PER_IP; counted like new accounts: only a salted hash of the IP
-  with the day, under a salt of its own; the cron deletes those rows after 2 days). A recovery that
+  times an IST day (RESTORE_FINDS_PER_IP; counted like new accounts: only a keyed hash of the IP
+  with the day, as a counter of its own, "restore" in place of "accounts"; the cron deletes those
+  rows after 2 days; without IP_KEY find answers 500 "server" and reads nothing). A recovery that
   closes an account deletes its row; forget (DELETE MY DATA) deletes it. A blob is never logged.
 
 COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
@@ -713,7 +723,8 @@ TABLES (migrations/0001..0012, applied in order; D1 runs each file as one batch)
   entries      (tid, pid), name, amt, win_amt, held, st, team, joined, beat, vote, voted, cheat,
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
-  ip_days      h (a salted hash of an IP with its day), day, n, op
+  ip_days      h (a keyed hash of an IP with its counter and day: hello, IP_KEY; the comment in
+               0001, a salted SHA-256, is from before src/iphash.js), day, n, op
   pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan |
                upi_refunded), created, expires, paid_at, utr, op, next_check, misses, failed_at,
                closed_at, asked_inr, asked_coins, orphan_at, refunded_at, refunded_by,
@@ -1338,7 +1349,7 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   FEES [5,10,20,30,40,50] (cfg.fees); START_COINS 200; DAILY_COINS 50 (both test mode only);
   OPEN_MAX 20 min; MATCH_MAX 30 min; BEAT_EVERY 30 s (client); BEAT_GAP 75 s; REPORT_WAIT 120 s;
   INVITE_TTL 10 min; INVITE_GAP 5 min; RATE 60 a minute; MAX_ACCOUNTS 100 (cfg.max_accounts);
-  NEW_ACCOUNTS_PER_IP 20 a day; IP_SALT (a constant string); IP rows kept 2 days; body <= 4 KB
+  NEW_ACCOUNTS_PER_IP 20 a day; the IP hashed with IP_KEY; IP rows kept 2 days; body <= 4 KB
   (restore save: 9 KB); pk <= 600 chars; ALLOW_PAID_STAKES true (the owner's decision); HOUSE_CUT
   0 (the Worker refuses to start with any other); PACKS p10 / p50 / p100 / p500, 1 coin = Rs 1
   (cfg.packs); ORDERS_PER_DAY 10; ORDER_TTL_S 180 (a QR's life when its page does not say);
@@ -1357,8 +1368,8 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   Worker variables (wrangler.toml [vars]): TEST_MODE ("false" on the live server), MAX_ACCOUNTS
   ("100"), WITHDRAW_AUTO_RETURN (unset: off; "true" only once the admin panel has CLAIM: POST
   /v1/withdraw NO REQUEST WAITS FOR GOOD), CREDIT_ON_RETURN (unset: off; "true" only once the
-  admin panel has REFUNDED BY UPI: hello, THE CREDIT ON RETURN). Worker secret: TRANZUPI_KEY
-  (never in a file).
+  admin panel has REFUNDED BY UPI: hello, THE CREDIT ON RETURN). Worker secrets: TRANZUPI_KEY;
+  IP_KEY (32 random bytes, base64: the per-IP counters' key, hello) (never in a file).
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED 5000;
   MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS 2000;
   MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; KEEP_MAX 7 days; CHECK_CHUNK 400.
