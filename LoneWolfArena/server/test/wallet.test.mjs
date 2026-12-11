@@ -229,8 +229,8 @@ describe('refunds: each part back to the wallet it came from', () => {
       'Refund: TEST ROOM (you left)',
     ]);
     assert.deepEqual(await refunds(b), ['Refund: TEST ROOM (left out of the match)'], 'the host of SECOND ROOM paid nothing: no refund');
-    assert.deepEqual(await refunds(a), ['Refund: TEST ROOM (players did not agree on the result)']);
-    assert.deepEqual(await refunds(c), ['Refund: TEST ROOM (players did not agree on the result)']);
+    assert.deepEqual(await refunds(a), ['Refund: TEST ROOM (players did not agree)']);
+    assert.deepEqual(await refunds(c), ['Refund: TEST ROOM (players did not agree)']);
     // a refund whose challenge is not there any more: no reason made up
     q(env, 'DELETE FROM entries WHERE tid = ?', t2);
     q(env, 'DELETE FROM challenges WHERE tid = ?', t2);

@@ -88,8 +88,9 @@ export async function verifySig(key, text, sigB64) {
 // Whether the challenge `c` (an SQL name: the table or its alias) has a roster player who has not
 // entered its match: no beat since START (START sets each one's beat to the START time) and no
 // report. While one has not, nothing decides the match before NOSTART after START; from then on it
-// is void when nobody entered it, else the missing players count against the other team (src/
-// settle.js decide, whose isMissing is this rule in JS: design/MONEY_AUTO.txt R8, R9).
+// is void when nobody entered it, else the votes of those who entered decide and a missing player
+// has no vote (src/settle.js decide, whose isMissing is this rule in JS: design/MONEY_AUTO.txt R8,
+// R9).
 export const missingSql = (c) =>
   `(${c}.started > 0 AND EXISTS (SELECT 1 FROM entries x WHERE x.tid = ${c}.tid AND x.st = 'in' AND x.vote IS NULL AND x.beat <= ${c}.started))`;
 

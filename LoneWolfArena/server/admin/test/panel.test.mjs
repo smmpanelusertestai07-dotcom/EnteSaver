@@ -1,12 +1,14 @@
 // The panel's own script (ui/panel.js) against the server: every runtime setting has its place on
 // SETTINGS with the server's own range, the pages show each player's BOUGHT total, which a
 // withdrawal needs (POST /v1/withdraw, the setting withdraw_min_bought), and the words stay short,
-// use the game's names and say when a change reaches the phones (the game's own timings).
+// use the game's names and say when a change reaches the phones (the game's own timings); ROOMS
+// tells why a room ended without a winner in the words its players read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
 import { SETTINGS_TTL } from '../../src/config.js';
+import { WHY } from '../../src/pay.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
@@ -184,4 +186,19 @@ test('HOME on a phone: MONEY IN THE GAME and DOWNLOADS are one card each, a row 
   // (panel.css .grid-list: from 560 px a card each, side by side, as before)
   assert.match(body('pageHome'), /sectionHead\('MONEY IN THE GAME'\),\n\s+h\(\n\s+'div\.grid\.grid-3\.grid-list',/);
   assert.match(body('downloadsSection'), /'div\.grid\.grid-3\.grid-list'/);
+});
+
+test("ROOMS: every why a room can end without a winner has words, the ones its players read (src/pay.js WHY)", () => {
+  // (the panel shows an unknown why as its bare code; it may put "the" before the players' words)
+  const m = js.match(/\n  const WHY = \{\n([\s\S]*?)\n  \};\n/);
+  assert.ok(m, 'WHY was found in panel.js');
+  const panel = Object.fromEntries([...m[1].matchAll(/^    ([a-z]+): '([^'\n]+)',$/gm)].map((x) => [x[1], x[2]]));
+  assert.equal(Object.keys(panel).length, m[1].split('\n').filter((l) => !l.trim().startsWith('//')).length, 'every line read');
+  assert.deepEqual(Object.keys(panel).sort(), Object.keys(WHY).sort(), 'one entry for each why of the server');
+  const bare = (w) => w.replace(/^the /, '');
+  for (const [why, words] of Object.entries(WHY)) assert.equal(bare(panel[why]), bare(words), why);
+  // the words of the review of 11 Dec 2026 (MONEY_AUTO R8, R10, R13), as the players read them
+  assert.deepEqual([panel.nostart, panel.unconfirmed, panel.split, panel.draw], [
+    'no player was seen playing', 'the result was not confirmed', 'players did not agree', 'draw or no result',
+  ]);
 });

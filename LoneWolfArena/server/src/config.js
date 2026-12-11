@@ -20,17 +20,18 @@ export const BEAT_GAP = 75 * SECOND;
 export const REPORT_WAIT = 120 * SECOND;
 // Every roster player of a started challenge should enter its match (beat since START, or report)
 // within this long after START: until then a report waits; past it, a match nobody entered is void
-// and everybody refunded, why 'nostart' (design/MONEY_AUTO.txt R8), and in one that some did not
-// enter, each missing player counts as a vote against the other team: the votes of those who
-// played decide when the missing ones could not have changed the result, else it is void, why
-// 'noshow' (R9, src/settle.js decide). Every game since 1.12.0 beats BEAT_EVERY after its match is
-// on screen, so 5 minutes leaves a slow phone time to load.
+// and everybody refunded, the host fee too, why 'nostart' (design/MONEY_AUTO.txt R8), and in one
+// that some entered, the votes of those who entered decide: a player who has not entered has no
+// vote and never makes the match void (R9 as the owner decided it, Option A: src/settle.js
+// decide). Every game since 1.12.0 beats BEAT_EVERY after its match is on screen, so 5 minutes
+// leaves a slow phone time to load.
 export const NOSTART = 5 * MINUTE;
 // From NOSTART after START, a match with a roster player still missing is due (the cron reads it,
 // an account read settles it) for this long: the moment NOSTART decides (R8, R9). When it decides
-// nothing (R9: the players who entered play on), the next moment time alone can decide is the
-// first report's REPORT_WAIT or the deadline, as in any match: the room takes no place in the
-// cron's batch meanwhile. Two runs of the cron (every 5 minutes): one late run is covered.
+// nothing (R9: the players who entered play on, or have not reported yet), the next moment time
+// alone can decide is the first report's REPORT_WAIT or the deadline, as in any match: the room
+// takes no place in the cron's batch meanwhile. Two runs of the cron (every 5 minutes): one late
+// run is covered.
 export const NOSTART_DUE = 10 * MINUTE;
 export const INVITE_TTL = 10 * MINUTE;
 export const INVITE_GAP = 5 * MINUTE;
@@ -42,8 +43,7 @@ export const RATE_WINDOW = MINUTE; // ... in this window
 // A new id past it gets 403 "server_full"; existing ones are unaffected.
 export const MAX_ACCOUNTS = 100;
 export const NEW_ACCOUNTS_PER_IP = 20; // per IST day (carrier NAT puts many phones behind one IP)
-// Only a hash of an IP is ever stored: SHA-256 of "<ip>|<IST date>|<IP_SALT>".
-export const IP_SALT = 'wolf-arena/ip-day/v1';
+// An IP is never stored, only a hash keyed with the Worker secret IP_KEY (src/iphash.js).
 export const IP_KEEP_DAYS = 2; // the sweep deletes counters of days before yesterday
 
 // Owner's decision (private test, at most MAX_ACCOUNTS accounts): bought coins are ordinary coins
@@ -184,9 +184,8 @@ export const SETTINGS_RETRY = 5 * SECOND;
 export const CHAT_KEEP_H = 24;
 
 // RESTORE AFTER A REINSTALL (src/restore.js): the blob's size, the body that carries it, and how
-// often one IP may ask for a blob in an IST day (counted like new accounts: only a salted hash of
-// the IP with the day is kept, under a salt of its own).
+// often one IP may ask for a blob in an IST day (counted like new accounts: only a keyed hash of
+// the IP with the day is kept, under a counter of its own: src/iphash.js).
 export const RESTORE_BLOB_MAX = 8192; // characters of base64
 export const RESTORE_BODY = RESTORE_BLOB_MAX + 1024; // bytes
 export const RESTORE_FINDS_PER_IP = 20; // (as many as NEW_ACCOUNTS_PER_IP: a failed find makes a new account)
-export const RESTORE_SALT = 'wolf-arena/restore-find/v1';

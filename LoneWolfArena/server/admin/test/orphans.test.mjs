@@ -10,9 +10,9 @@
 // (balances = ledger, BOUGHT = tools/fill_bought.sql).
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { DAY, IP_SALT, NEW_ACCOUNTS_PER_IP, returnCredit } from '../../src/config.js';
-import { istDate, istDay, sha256Hex } from '../../src/util.js';
-import { MIN, Player, T0, audit, clock, fakePay, get, hello, makeKeys, post, q, q1, setCfg, sweep, wallet } from '../../test/helpers.mjs';
+import { DAY, NEW_ACCOUNTS_PER_IP, returnCredit } from '../../src/config.js';
+import { istDay } from '../../src/util.js';
+import { MIN, Player, T0, audit, clock, fakePay, get, hello, ipDayOf, makeKeys, post, q, q1, setCfg, sweep, wallet } from '../../test/helpers.mjs';
 import worker from '../../src/index.js';
 import { Browser, adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
 
@@ -407,7 +407,7 @@ describe('THE CREDIT ON RETURN', () => {
       const ledger = q(env, 'SELECT * FROM ledger ORDER BY n');
       // its IP made the most new accounts of the day already: refused in the batch that would make it
       clock.add(MIN);
-      const ipDay = await sha256Hex(`${p.ip}|${istDate(Date.now())}|${IP_SALT}`);
+      const ipDay = ipDayOf('accounts', p.ip, Date.now());
       q(env, "INSERT INTO ip_days (h, day, n, op) VALUES (?, ?, ?, 'other') ON CONFLICT (h) DO UPDATE SET n = excluded.n", ipDay, istDay(Date.now()), NEW_ACCOUNTS_PER_IP);
       const capped = await hello(env, p);
       assert.deepEqual([capped.status, capped.body.err], [429, 'accounts']);

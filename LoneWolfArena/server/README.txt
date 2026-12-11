@@ -25,6 +25,8 @@ FILES
                              coins: SERVER.txt POST /v1/withdraw)
   src/gift.js                gifts between players (DEPOSIT coins only)
   src/restore.js             restore after a reinstall
+  src/iphash.js              the IP as a keyed hash (HMAC-SHA256 under the Worker secret IP_KEY):
+                             all that the per-IP counters (new accounts, restore look-ups) keep
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
   relay/                     Worker "wa-relay" (relay/wrangler.toml: the D1 binding, the Durable
                              Object Hub): src/index.js the entry, src/hub.js the Durable Object
@@ -77,7 +79,9 @@ TEST
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
   what the fill of migration 0009 works out), the two wallets, no double pay or
-  refund, races, timeouts, the decision rule, signatures, replays, limits, input checks, every
+  refund, races, timeouts, the decision rule, signatures, replays, limits, the IP's keyed hash
+  (test/iphash.test.mjs: one per IP, counter and IST day, nothing that gives the IP away; without
+  IP_KEY no new account and no restore look-up, the rest as ever), input checks, every
   runtime setting, restore, gifts, the welcome bonus (one per player), the coin packs (1 coin =
   Rs 1; the old games' packs not sold), the withdraw rule (a purchase of withdraw_min_bought
   rupees first: what counts and what not, RESTORE COINS 1 and 2 deep, the setting, a payment at
@@ -104,6 +108,13 @@ TEST
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
                                                              after a new migration)
+  node -e "console.log('\nIP_KEY=' + require('crypto').randomBytes(32).toString('base64'))" >> .dev.vars
+                                                             (once: an IP_KEY of this computer's
+                                                             own, which wrangler dev reads and git
+                                                             ignores; without one a new account
+                                                             and a restore look-up get 500. The
+                                                             "\n" starts it on a new line, should
+                                                             the file's last line have none)
   npx wrangler dev --local --port 8787 --test-scheduled
   node tools/smoke.mjs http://127.0.0.1:8787                 (two local test accounts)
   curl "http://127.0.0.1:8787/__scheduled?cron=*/5+*+*+*+*"   (runs the cron once)
@@ -155,9 +166,31 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      passes all its own tests on that schema); the new wa-api and wa-admin need them (they read
      accounts.bought_paise: without 0009 every signed call of the new wa-api fails with 500
      "server"; wa-admin's HOME reads downloads: without 0010 it fails), so they come first.
-  3. npx wrangler deploy                                     (wa-api)
+  3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
+     version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
+     which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
+     history):
+       node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64'))" | npx wrangler secret put IP_KEY
+     (the put deploys the running wa-api again with it, which does not read it). Through the pipe
+     wrangler cannot ask anything: if it stops for a login (npx wrangler login, then the line
+     again) or for which account (its message says how to name it), the key went nowhere. Then
+       npx wrangler secret list
+     must name IP_KEY (it shows names only). Never in a file, [vars] or a chat; nobody needs to
+     keep it (it is never typed again), and a new one (after a leak: the same line) only starts
+     each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
+     keep of an IP (PRIVACY below). Without it this wa-api makes no new account and answers no
+     restore look-up (500 "server"; the log says "IP_KEY is not set"); everything else works.
+     On the day of the deploy each IP's counts start afresh: the rows of the wa-api before (a
+     SHA-256 with a salt in this public repository, which trying every IPv4 address undoes)
+     match nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at
+     once (it only starts the day's counts afresh once more), a few minutes after the deploy
+     (the wa-api before can still finish a few requests while the new one takes over; a row it
+     writes after the DELETE goes with the cron within 2 days as well):
+       npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM ip_days"
+     A rollback to a wa-api before this one (THE WAY BACK below) writes such rows again.
+     npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
-     coins). TRANZUPI_KEY is a Worker secret (npx wrangler secret put TRANZUPI_KEY), never a file.
+     coins). TRANZUPI_KEY and IP_KEY are Worker secrets (npx wrangler secret put), never a file.
      From this wa-api on, coins sell at 1 coin = Rs 1 (p10, p50, p100, p500): phones on 1.12.0 or
      1.13.0 show their old packs (c10 ... c1000, 10 coins a rupee), and their BUY is refused until
      they update (SERVER.txt RUNTIME SETTINGS, OLD GAMES). A COIN PACKS value saved in the admin
@@ -513,8 +546,10 @@ MONEY SAFETY (how it is built)
     0: the Worker refuses to start with any other.
 
 PRIVACY
-  - No IP address is stored: the per-IP counters keep SHA-256(ip|IST date|salt) for the day, and
-    the cron deletes those rows after two days.
+  - No IP address is stored: the per-IP counters keep HMAC-SHA256 under the Worker secret IP_KEY
+    of their counter, the IST date and the IP, for the day (src/iphash.js), and the cron deletes
+    those rows after two days. Without the key a row tells nothing about its IP, not even to
+    someone who tries every IPv4 address (which undid the SHA-256 with a public salt kept before).
   - Recovery codes are shown once; only their SHA-256 is stored. Keys, signatures, codes and
     restore blobs are never logged.
   - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the

@@ -2,12 +2,15 @@
 // ends without a winner gives every fee back by rule (the host's too once START took it), each part
 // to the wallet it came from, with the reason the player reads in TRANSACTIONS; START sent again
 // gets START's answer and takes nothing again (R7); a match nobody entered is refunded NOSTART after
-// START, not at MATCH_MAX (R8); as STEP 4 builds it, a match a roster player never entered is void
-// NOSTART after START, everybody refunded, and a report waits until then (R9).
+// START, not at MATCH_MAX (R8); as the owner decided R9 (Option A, 10 Dec 2026), in a match some
+// roster players never entered a report waits until NOSTART after START, then the votes of those
+// who entered decide: a player who never entered has no vote and never makes the match void, so in
+// 1v1 the one who entered wins on his report, and only a match nobody entered is refunded.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { BEAT_GAP, CRON_BATCH, MATCH_MAX, NOSTART, NOSTART_DUE, OPEN_MAX, REPORT_WAIT } from '../src/config.js';
-import { DUE_ROOMS_SQL, isDue, loadSnap, settleSnap } from '../src/settle.js';
+import { reasonOf } from '../src/pay.js';
+import { DUE_ROOMS_SQL, dueParams, isDue, loadSnap, settleSnap } from '../src/settle.js';
 import {
   MIN,
   Player,
@@ -32,7 +35,7 @@ import {
 
 before(async () => {
   clock.set(T0);
-  await makeKeys(220);
+  await makeKeys(282);
 });
 after(() => clock.restore());
 
@@ -82,21 +85,24 @@ describe('every way a room ends without a winner', () => {
       way: 'nobody enters the match',
       started: true,
       why: 'nostart',
-      text: 'match did not start',
+      text: 'no player was seen playing',
       run: async (env) => {
         clock.add(NOSTART);
         await sweep(env);
       },
     },
     {
-      way: 'a player never enters the match (the host plays, p1\'s app never got it)',
+      way: 'a player never enters the match and the one who did never reports (not void at NOSTART: refunded at the deadline, as any match nobody reports)',
       started: true,
-      why: 'noshow',
-      text: 'a player did not join the match',
+      why: 'noreport',
+      text: 'no result was reported',
       run: async (env, r) => {
         clock.add(40 * SEC);
         await beat(env, r.h, r.tid);
         clock.add(NOSTART - 40 * SEC);
+        await sweep(env);
+        assert.equal(room(env, r.tid).state, 'started', 'h entered the match: its absent opponent does not make it void');
+        clock.add(MATCH_MAX);
         await sweep(env);
       },
     },
@@ -117,14 +123,34 @@ describe('every way a room ends without a winner', () => {
       way: 'the players disagree',
       started: true,
       why: 'split',
-      text: 'players did not agree on the result',
+      text: 'players did not agree',
       run: (env, r) => play(env, r, 0, 1),
+    },
+    {
+      way: "a player in the match never reports (it beats on to the deadline: its vote is waited for, R11), so the other's report is never confirmed",
+      started: true,
+      why: 'unconfirmed',
+      text: 'the result was not confirmed',
+      run: async (env, r) => {
+        clock.add(30 * SEC);
+        await beat(env, r.h, r.tid);
+        await beat(env, r.p1, r.tid);
+        clock.add(30 * SEC);
+        assert.equal((await report(env, r.h, r.tid, 0)).body.settled, false, 'p1 is in the match: its vote is waited for');
+        for (let t = 90 * SEC; t < MATCH_MAX; t += 30 * SEC) {
+          clock.set(T0 + t);
+          assert.equal((await beat(env, r.p1, r.tid)).body.state, 'started');
+          if (t % (5 * MIN) === 0) await sweep(env);
+        }
+        clock.set(T0 + MATCH_MAX);
+        await sweep(env);
+      },
     },
     {
       way: 'a draw',
       started: true,
       why: 'draw',
-      text: 'draw',
+      text: 'draw or no result',
       run: (env, r) => play(env, r, -1, -1),
     },
     {
@@ -135,6 +161,18 @@ describe('every way a room ends without a winner', () => {
       run: (env, r) => play(env, r, 0, 1, true),
     },
   ];
+
+  test("every why a room can end with has its own reason, and with the longest room name (24 characters) it fits the 64 characters 1.13 keeps", () => {
+    const whys = ['cancel', 'timeout', 'nostart', 'noreport', 'novotes', 'split', 'unconfirmed', 'draw', 'nowinner', 'admin'];
+    const seen = new Set();
+    for (const why of whys) {
+      const line = reasonOf({ kind: 'refund', ctid: 't', cname: 'X'.repeat(24), cstart: 1, cend: 5, at: 5, cout: JSON.stringify({ why }) });
+      assert.match(line, /^Refund: X{24} \([a-z ]+\)$/, why);
+      assert.ok(line.length <= 64, `${why}: ${line.length} characters`);
+      seen.add(line);
+    }
+    assert.equal(seen.size, whys.length, 'no two whys read the same');
+  });
 
   for (const w of WAYS) {
     test(`${w.way}: every fee back (the host's ${w.started ? 'too' : 'was never taken'}), each part to its wallet, with the reason`, async () => {
@@ -186,7 +224,7 @@ describe('R8: a match nobody entered', () => {
     await sweep(env);
     assert.deepEqual(room(env, tid), { state: 'refunded', why: 'nostart' });
     assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [200, 200]);
-    assert.equal((await lastLine(env, p, tid)).reason, 'Refund: TEST ROOM (match did not start)');
+    assert.equal((await lastLine(env, p, tid)).reason, 'Refund: TEST ROOM (no player was seen playing)');
     // the cron again: nothing more
     clock.add(5 * MIN);
     await sweep(env);
@@ -223,7 +261,7 @@ describe('R8: a match nobody entered', () => {
     clock.add(NOSTART);
     await sweep(env);
     assert.equal((await get(env, h, '/v1/lobby')).body.active, tid);
-    assert.equal(room(env, tid).state, 'started', 'both entered: neither "nostart" nor "noshow" (one beat alone: R9 below)');
+    assert.equal(room(env, tid).state, 'started', 'both entered: no "nostart" (one beat alone is enough for that: R9 below)');
     clock.set(T0 + MATCH_MAX);
     await sweep(env);
     assert.deepEqual(room(env, tid), { state: 'refunded', why: 'noreport' });
@@ -257,13 +295,16 @@ describe('R8: a match nobody entered', () => {
     setBeat(env, tid, h);
     assert.deepEqual(await settleSnap(env, seen, Date.now()), { done: false, raced: true });
     assert.deepEqual([room(env, tid).state, refunds(env, tid)], ['started', 0]);
-    // h's beat's own settle: p never came, so the match is void all the same (MONEY_AUTO R9)
-    assert.equal((await beat(env, h, tid)).body.state, 'refunded');
-    assert.deepEqual([room(env, tid), refunds(env, tid)], [{ state: 'refunded', why: 'noshow' }, 2]);
+    // h's beat's own settle: h is in the match and p never came, so not void; nothing decides it
+    // before a report (MONEY_AUTO R9: the votes of those who entered), and h's report wins it
+    assert.equal((await beat(env, h, tid)).body.state, 'started');
+    const won = await report(env, h, tid, 0);
+    assert.deepEqual([won.body.settled, won.body.outcome.why, won.body.coins], [true, 'votes', 220]);
+    assert.deepEqual([room(env, tid), refunds(env, tid), wallet(env, p).coins], [{ state: 'done', why: 'votes' }, 0, 180]);
     audit(env);
   });
 
-  test('a beat and the cron at the same moment: refunded exactly once ("nostart" when the cron came first, else "noshow": the other one never came)', async () => {
+  test('a beat and the cron at the same moment: refunded exactly once ("nostart") when the cron came first, else the match is on (p entered it; h, who never did, has no vote and does not make it void)', async () => {
     for (let i = 0; i < 6; i++) {
       clock.set(T0);
       const env = makeEnv();
@@ -273,9 +314,11 @@ describe('R8: a match nobody entered', () => {
       clock.add(NOSTART + i * SEC);
       const [b] = await Promise.all([beat(env, p, tid), sweep(env)]);
       const r = room(env, tid);
-      assert.deepEqual([r.state, refunds(env, tid)], ['refunded', 2]);
-      if (r.why === 'nostart') assert.deepEqual([b.status, b.body.err], [409, 'state'], 'the refund came first: the beat is too late');
-      else assert.deepEqual([r.why, b.status, b.body.state], ['noshow', 200, 'refunded'], 'the beat came first: h is still missing');
+      if (r.state === 'refunded') {
+        assert.deepEqual([r.why, refunds(env, tid), b.status, b.body.err], ['nostart', 2, 409, 'state'], 'the refund came first: the beat is too late');
+      } else {
+        assert.deepEqual([r.state, refunds(env, tid), b.status, b.body.state], ['started', 0, 200, 'started'], 'the beat came first: p is in the match');
+      }
       audit(env);
     }
   });
@@ -304,7 +347,7 @@ describe('R8: a match nobody entered', () => {
       }
     }
     const now = Date.now();
-    assert.deepEqual(q(env, DUE_ROOMS_SQL, now, now - REPORT_WAIT, 100, now - NOSTART), [{ tid: late }], 'only the room nobody entered is due');
+    assert.deepEqual(q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)), [{ tid: late }], 'only the room nobody entered is due');
     await sweep(env);
     assert.deepEqual(room(env, late), { state: 'refunded', why: 'nostart' });
     for (const r of on) assert.equal(room(env, r.tid).state, 'started');
@@ -393,17 +436,72 @@ describe('the cron\'s query is isDue() in SQL', () => {
         const missing = started > 0 && beats.some((b) => b <= started);
         if (isDue(state, deadline, first, now, started, missing)) want.push(tid);
       }
-      const got = q(env, DUE_ROOMS_SQL, now, now - REPORT_WAIT, 100, now - NOSTART).map((y) => y.tid);
+      const got = q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)).map((y) => y.tid);
       assert.deepEqual([...got].sort(), [...want].sort(), `round ${round} at ${now - S}`);
       seen += want.length;
     }
     assert.ok(seen > 300, `${seen} due rooms found`);
   });
+
+  test("the batch's order: rooms a player holds open (in the match, beating, never reporting) come after the rooms time can decide, so five of them do not keep a 1v1 whose one player who entered reported from being paid at NOSTART by the cron; they are decided once nobody holds them open", async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const held = [];
+    for (let i = 0; i < CRON_BATCH; i++) {
+      const [a, b] = await players(env, 2, `HO${i}x`);
+      const tid = await challenge(env, a, [b], { fee: 10, code: String(300000 + i) });
+      await startWith(env, a, tid, [[a, 0], [b, 1]]);
+      held.push({ a, b, tid });
+    }
+    // in each: both beat, a reports its win a minute in, b beats on every 30 s and never reports
+    clock.set(T0 + 30 * SEC);
+    for (const r of held) {
+      await beat(env, r.a, r.tid);
+      await beat(env, r.b, r.tid);
+    }
+    clock.set(T0 + MIN);
+    for (const r of held) assert.equal((await report(env, r.a, r.tid, 0)).body.settled, false);
+    // a room started a minute later (its deadline is the latest): h plays and reports its win, p
+    // never enters the match, and no member's call comes after h's report (h's app is closed)
+    const [h, p] = await players(env, 2, 'HOP');
+    const tid = await challenge(env, h, [p], { fee: 10, code: '399999' });
+    await startWith(env, h, tid, [[h, 0], [p, 1]]);
+    clock.set(T0 + MIN + 30 * SEC);
+    await beat(env, h, tid);
+    // (each b beats every 30 s from 90 s on, h reports at 4 minutes)
+    let t = 90 * SEC;
+    const beatOn = async (until) => {
+      for (; T0 + t <= until; t += 30 * SEC) {
+        clock.set(T0 + t);
+        for (const r of held) await beat(env, r.b, r.tid);
+      }
+    };
+    await beatOn(T0 + 4 * MIN - SEC);
+    clock.set(T0 + 4 * MIN);
+    assert.equal((await report(env, h, tid, 0)).body.settled, false);
+    await beatOn(T0 + MIN + NOSTART);
+    clock.set(T0 + MIN + NOSTART);
+    const now = Date.now();
+    const order = q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)).map((x) => x.tid);
+    assert.equal(order.length, CRON_BATCH + 1, 'all six are due: the held rooms too (their first report is REPORT_WAIT old)');
+    assert.equal(order[0], tid, 'the room the cron can decide comes first');
+    assert.deepEqual(q(env, DUE_ROOMS_SQL, ...dueParams(now)).map((x) => x.tid).includes(tid), true, "and is in the run's batch");
+    await sweep(env);
+    assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' }, 'h is paid at NOSTART');
+    assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [210, 190]);
+    for (const r of held) assert.equal(room(env, r.tid).state, 'started', 'b holds it open: decide() waits for its vote');
+    // b stops beating: BEAT_GAP after its last beat nobody holds those rooms open, and the next run
+    // decides all five (a's report, b's vote lapsed: R11)
+    clock.set(T0 + MIN + NOSTART + 5 * MIN);
+    await sweep(env);
+    for (const r of held) assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' });
+    audit(env);
+  });
 });
 
-describe('R9: a roster player who never enters the match', () => {
+describe('R9 as the owner decided it (Option A, 10 Dec 2026): a roster player who never enters the match', () => {
   // A 1v1 (fee 20): h hosts it and plays (its first beat 30 s after START) and reports its win a
-  // minute in; p's app never got the match (no beat since START, no report).
+  // minute in; p never enters the match (no beat since START, no report).
   async function hWaits(env, tag, o = {}) {
     const [h, p] = await players(env, 2, tag);
     const tid = await challenge(env, h, [p], { fee: 20, ...o });
@@ -418,26 +516,242 @@ describe('R9: a roster player who never enters the match', () => {
   // the rooms the cron finds due now
   const due = (env) => {
     const now = Date.now();
-    return q(env, DUE_ROOMS_SQL, now, now - REPORT_WAIT, 100, now - NOSTART).map((x) => x.tid);
+    return q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)).map((x) => x.tid);
   };
-  const VOID = { win_team: -1, prize_each: 0, winners: [], why: 'noshow' };
-  const LINE = 'Refund: TEST ROOM (a player did not join the match)';
+  const prizeRows = (env, tid) => q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE ref = ? AND kind = 'prize'", tid).n;
+  // h's win of hWaits' room, as the room and every late call read it
+  const WON = (h) => ({ win_team: 0, prize_each: 40, winners: [h.id], why: 'votes' });
 
-  test('a win reported while the other player has not entered is not paid: NOSTART after START the cron voids the match, every fee back to its wallet (the host fee too)', async () => {
+  // ---- the three cases the owner named for 1v1, then their edges ----
+
+  test('(1) a player who played the match and lost it, but none of whose calls reached the server (no beat, no report): a loss like any other, its fee is not refunded; the winner is paid NOSTART after START, and what the loser sends afterwards changes nothing', async () => {
     clock.set(T0);
     const env = makeEnv();
-    const [h, p] = await players(env, 2, 'Y');
+    const [h, p] = await players(env, 2, 'AL');
+    const tid = await challenge(env, h, [p], { fee: 20 });
+    await startWith(env, h, tid, [[h, 0], [p, 1]]);
+    // a 3-minute match: h's beats reach the server, p's never do
+    for (let t = 30 * SEC; t <= 3 * MIN; t += 30 * SEC) {
+      clock.set(T0 + t);
+      assert.equal((await beat(env, h, tid)).body.state, 'started');
+    }
+    clock.set(T0 + 3 * MIN + 10 * SEC);
+    assert.equal((await report(env, h, tid, 0)).body.settled, false, 'the report waits up to NOSTART: p may still be loading the match');
+    clock.set(T0 + NOSTART - SEC);
+    await sweep(env);
+    assert.equal(room(env, tid).state, 'started');
+    clock.set(T0 + NOSTART);
+    await sweep(env);
+    assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' });
+    assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [220, 180]);
+    assert.deepEqual(moves(env, p, tid), [{ kind: 'fee', d: -20, w: 0 }], 'p: its fee, and no refund');
+    assert.deepEqual([refunds(env, tid), prizeRows(env, tid)], [0, 1]);
+    // once p's calls reach the server again: its report (a claim that it won) and its beat change
+    // nothing, and every read says the match is lost
+    clock.add(MIN);
+    const late = await report(env, p, tid, 1);
+    assert.deepEqual([late.status, late.body.settled, late.body.outcome, late.body.coins], [200, true, WON(h), 180]);
+    const lateBeat = await beat(env, p, tid);
+    assert.deepEqual([lateBeat.status, lateBeat.body.err], [409, 'state']);
+    const page = (await get(env, p, `/v1/t/${tid}`)).body;
+    assert.deepEqual([page.t.state, page.t.outcome, page.me.st], ['done', WON(h), 'lost']);
+    assert.equal((await lastLine(env, p, tid)).reason, 'Entry fee: TEST ROOM');
+    assert.equal((await lastLine(env, h, tid)).reason, 'Prize won: TEST ROOM');
+    // the cron again: nothing more
+    clock.add(5 * MIN);
+    await sweep(env);
+    assert.deepEqual([refunds(env, tid), prizeRows(env, tid), wallet(env, h).coins, wallet(env, p).coins], [0, 1, 220, 180]);
+    audit(env);
+  });
+
+  test('(2) neither player entered the match: void NOSTART after START, everybody refunded in full, the entry fee and the host fee, each part to the wallet it came from', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [h, p] = await players(env, 2, 'AN');
     // mixed wallets: a fee takes DEPOSIT first, then WINNING (h: 5 + 40, p: 3 + 30)
     give(env, h, -195, 40);
     give(env, p, -197, 30);
     const before = [h, p].map((x) => wallet(env, x));
     const tid = await challenge(env, h, [p], { fee: 20 });
     await startWith(env, h, tid, [[h, 0], [p, 1]]);
+    assert.deepEqual(moves(env, h, tid), [{ kind: 'fee', d: -20, w: -15 }], 'the host fee, taken at START');
+    clock.set(T0 + NOSTART - SEC);
+    await sweep(env);
+    assert.equal(room(env, tid).state, 'started', 'a slow phone has NOSTART to load the match');
+    clock.set(T0 + NOSTART);
+    await sweep(env);
+    assert.deepEqual(room(env, tid), { state: 'refunded', why: 'nostart' });
+    assert.deepEqual([h, p].map((x) => wallet(env, x)), before, 'every wallet as before the room, DEPOSIT and WINNING');
+    assert.deepEqual(moves(env, h, tid), [{ kind: 'fee', d: -20, w: -15 }, { kind: 'refund', d: 20, w: 15 }]);
+    assert.deepEqual(moves(env, p, tid), [{ kind: 'fee', d: -20, w: -17 }, { kind: 'refund', d: 20, w: 17 }]);
+    for (const x of [h, p]) assert.equal((await lastLine(env, x, tid)).reason, 'Refund: TEST ROOM (no player was seen playing)');
+    assert.deepEqual((await get(env, p, `/v1/t/${tid}`)).body.t.outcome, { win_team: -1, prize_each: 0, winners: [], why: 'nostart' });
+    assert.equal(prizeRows(env, tid), 0);
+    audit(env);
+  });
+
+  test("(3) one entered and reported its win, the other never entered: the one who entered is paid at NOSTART, the pot into WINNING, whichever of them is the host (the absent host's fee is in the pot)", async () => {
+    for (const absent of ['player', 'host']) {
+      clock.set(T0);
+      const env = makeEnv();
+      const [h, p] = await players(env, 2, `A3${absent[0]}`);
+      const tid = await challenge(env, h, [p], { fee: 20 });
+      await startWith(env, h, tid, [[h, 0], [p, 1]]);
+      const [came, gone, side] = absent === 'player' ? [h, p, 0] : [p, h, 1];
+      clock.set(T0 + 30 * SEC);
+      await beat(env, came, tid);
+      clock.set(T0 + 2 * MIN);
+      assert.equal((await report(env, came, tid, side)).body.settled, false);
+      clock.set(T0 + NOSTART);
+      await sweep(env);
+      assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' }, absent);
+      assert.deepEqual(JSON.parse(q1(env, 'SELECT outcome FROM challenges WHERE tid = ?', tid).outcome), { win_team: side, prize_each: 40, winners: [came.id], why: 'votes' });
+      assert.deepEqual([wallet(env, came), wallet(env, gone)], [{ coins: 220, win_coins: 40, deposit: 180 }, { coins: 180, win_coins: 0, deposit: 180 }], absent);
+      assert.deepEqual(moves(env, came, tid), [{ kind: 'fee', d: -20, w: 0 }, { kind: 'prize', d: 40, w: 40 }]);
+      assert.deepEqual(moves(env, gone, tid), [{ kind: 'fee', d: -20, w: 0 }]);
+      assert.equal(refunds(env, tid), 0);
+      audit(env);
+    }
+  });
+
+  test('a late arrival: a first beat a second before the window ends puts that player in the match (the cron at NOSTART pays nobody, the votes decide); a first call after the match was decided is too late', async () => {
+    // p's first beat at NOSTART - 1 s, then its report against h's: 'split', both refunded
+    clock.set(T0);
+    let env = makeEnv();
+    let r = await hWaits(env, 'Ja');
+    clock.set(T0 + NOSTART - SEC);
+    assert.equal((await beat(env, r.p, r.tid)).body.state, 'started');
+    clock.set(T0 + NOSTART);
+    await sweep(env);
+    assert.equal(room(env, r.tid).state, 'started', 'p is in the match and beating: its vote is waited for');
+    clock.set(T0 + NOSTART + 30 * SEC);
+    assert.equal((await beat(env, r.p, r.tid)).body.state, 'started');
+    const x = await report(env, r.p, r.tid, 1);
+    assert.deepEqual([x.body.settled, x.body.outcome.why, x.body.coins], [true, 'split', 200]);
+    assert.deepEqual([wallet(env, r.h).coins, wallet(env, r.p).coins], [200, 200]);
+    audit(env);
+    // p's first beat at NOSTART - 1 s, then nothing: once that beat is BEAT_GAP old (and h's
+    // report REPORT_WAIT old) h's report decides, by the cron (R11)
+    clock.set(T0);
+    env = makeEnv();
+    r = await hWaits(env, 'Jb');
+    clock.set(T0 + NOSTART - SEC);
+    await beat(env, r.p, r.tid);
+    clock.set(T0 + NOSTART - SEC + BEAT_GAP);
+    await sweep(env);
+    assert.equal(room(env, r.tid).state, 'started', 'p may still be playing');
+    clock.add(SEC);
+    await sweep(env);
+    assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' });
+    assert.deepEqual([wallet(env, r.h).coins, wallet(env, r.p).coins], [220, 180]);
+    audit(env);
+    // the cron decided at NOSTART; p's first beat a second later is too late: nothing changes
+    clock.set(T0);
+    env = makeEnv();
+    r = await hWaits(env, 'Jc');
+    clock.set(T0 + NOSTART);
+    await sweep(env);
+    assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' });
+    clock.add(SEC);
+    const b = await beat(env, r.p, r.tid);
+    assert.deepEqual([b.status, b.body.err], [409, 'state']);
+    assert.deepEqual([wallet(env, r.h).coins, wallet(env, r.p).coins], [220, 180]);
+    audit(env);
+  });
+
+  test('both report: the votes decide as in any match (agree: paid at once; not: "split", both refunded), also for a report that comes after NOSTART but before anything decided the match', async () => {
+    for (const [when, pVote, want] of [
+      [2 * MIN, 0, { state: 'done', why: 'votes' }],
+      [2 * MIN, 1, { state: 'refunded', why: 'split' }],
+      [NOSTART + 10 * SEC, 0, { state: 'done', why: 'votes' }],
+      [NOSTART + 10 * SEC, 1, { state: 'refunded', why: 'split' }],
+    ]) {
+      clock.set(T0);
+      const env = makeEnv();
+      const { h, p, tid } = await hWaits(env, `K${when > NOSTART ? 'l' : 'e'}${pVote}`);
+      clock.set(T0 + when);
+      const x = await report(env, p, tid, pVote); // p's first call since START (no beat of its reached the server)
+      assert.deepEqual([x.body.settled, room(env, tid)], [true, want], `p reports ${pVote} at ${when / SEC} s`);
+      assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], want.state === 'done' ? [220, 180] : [200, 200]);
+      audit(env);
+    }
+  });
+
+  test("only the loser reports: the one who entered says the other side won and the winner never entered, so the winner is paid on that report at NOSTART (the votes); both entered and the winner leaves without a report: the loser's report decides once the winner's vote lapses (R11)", async () => {
+    // h entered and reports that p won; p never entered
+    clock.set(T0);
+    let env = makeEnv();
+    let [h, p] = await players(env, 2, 'Oa');
+    let tid = await challenge(env, h, [p], { fee: 20 });
+    await startWith(env, h, tid, [[h, 0], [p, 1]]);
+    clock.set(T0 + 30 * SEC);
+    await beat(env, h, tid);
+    clock.set(T0 + 3 * MIN);
+    assert.equal((await report(env, h, tid, 1)).body.settled, false);
+    clock.set(T0 + NOSTART);
+    await sweep(env);
+    assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' });
+    assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [180, 220]);
+    audit(env);
+    // both entered; p (who lost) reports that h won; h leaves without a report (no beat after the
+    // match): h is paid once its vote lapses, REPORT_WAIT after that report
+    clock.set(T0);
+    env = makeEnv();
+    [h, p] = await players(env, 2, 'Ob');
+    tid = await challenge(env, h, [p], { fee: 20 });
+    await startWith(env, h, tid, [[h, 0], [p, 1]]);
+    for (let t = 30 * SEC; t <= 3 * MIN; t += 30 * SEC) {
+      clock.set(T0 + t);
+      await beat(env, h, tid);
+      await beat(env, p, tid);
+    }
+    clock.set(T0 + 3 * MIN + 10 * SEC);
+    assert.equal((await report(env, p, tid, 0)).body.settled, false, "h's vote is waited for");
+    clock.set(T0 + 3 * MIN + 10 * SEC + REPORT_WAIT);
+    await sweep(env);
+    assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' });
+    assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [220, 180]);
+    audit(env);
+  });
+
+  test('the winner never reports: the one who entered sends no report and the other never entered: nothing at NOSTART; at the deadline everybody is refunded, the host fee too, "noreport", as in any match nobody reports (R12)', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [h, p] = await players(env, 2, 'NR');
+    const tid = await challenge(env, h, [p], { fee: 20 });
+    await startWith(env, h, tid, [[h, 0], [p, 1]]);
+    clock.set(T0 + 30 * SEC);
+    await beat(env, h, tid);
+    clock.set(T0 + NOSTART);
+    await sweep(env);
+    assert.equal(room(env, tid).state, 'started', 'no report to decide by, and not void');
+    assert.equal((await get(env, h, '/v1/lobby')).body.active, tid);
+    clock.set(T0 + MATCH_MAX - SEC);
+    await sweep(env);
+    assert.equal(room(env, tid).state, 'started');
+    clock.set(T0 + MATCH_MAX);
+    await sweep(env);
+    assert.deepEqual(room(env, tid), { state: 'refunded', why: 'noreport' });
+    assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [200, 200]);
+    for (const x of [h, p]) assert.equal((await lastLine(env, x, tid)).reason, 'Refund: TEST ROOM (no result was reported)');
+    audit(env);
+  });
+
+  // ---- the rule's mechanics ----
+
+  test('a win reported while the other player has not entered waits: not paid REPORT_WAIT after the report (where a match both entered is), not due, no read decides it; NOSTART after START the cron pays it, the prize into WINNING, and the absent player\'s fee is lost', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [h, p] = await players(env, 2, 'Y');
+    // mixed wallets: a fee takes DEPOSIT first, then WINNING (h: 5 + 40, p: 3 + 30)
+    give(env, h, -195, 40);
+    give(env, p, -197, 30);
+    const tid = await challenge(env, h, [p], { fee: 20 });
+    await startWith(env, h, tid, [[h, 0], [p, 1]]);
     clock.set(T0 + 30 * SEC);
     await beat(env, h, tid);
     clock.set(T0 + MIN);
     assert.equal((await report(env, h, tid, 0)).body.settled, false);
-    // REPORT_WAIT after the report, where the rule before R9 paid h: neither the cron nor a read
     clock.set(T0 + MIN + REPORT_WAIT);
     assert.deepEqual(due(env), [], 'not due: the report waits for p up to NOSTART');
     await sweep(env);
@@ -449,23 +763,23 @@ describe('R9: a roster player who never enters the match', () => {
     clock.set(T0 + NOSTART);
     assert.deepEqual(due(env), [tid]);
     await sweep(env);
-    assert.deepEqual(room(env, tid), { state: 'refunded', why: 'noshow' });
-    assert.deepEqual([h, p].map((x) => wallet(env, x)), before, 'every wallet as before the room, DEPOSIT and WINNING');
-    assert.deepEqual(moves(env, h, tid), [{ kind: 'fee', d: -20, w: -15 }, { kind: 'refund', d: 20, w: 15 }]);
-    assert.deepEqual(moves(env, p, tid), [{ kind: 'fee', d: -20, w: -17 }, { kind: 'refund', d: 20, w: 17 }]);
-    // what each one reads: the TRANSACTIONS line, the room page, the answer to a report sent now
-    for (const x of [h, p]) assert.equal((await lastLine(env, x, tid)).reason, LINE);
-    assert.deepEqual((await get(env, p, `/v1/t/${tid}`)).body.t.outcome, VOID);
-    const late = await report(env, p, tid, 1);
-    assert.deepEqual([late.status, late.body.settled, late.body.outcome, late.body.coins, late.body.win_coins], [200, true, VOID, 33, 30]);
+    assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' });
+    assert.deepEqual(
+      [h, p].map((x) => wallet(env, x)),
+      [{ coins: 65, win_coins: 65, deposit: 0 }, { coins: 13, win_coins: 13, deposit: 0 }],
+      'h: its fee (5 + 15) out, the pot (40) into WINNING; p: its fee (3 + 17) out',
+    );
+    assert.deepEqual(moves(env, h, tid), [{ kind: 'fee', d: -20, w: -15 }, { kind: 'prize', d: 40, w: 40 }]);
+    assert.deepEqual(moves(env, p, tid), [{ kind: 'fee', d: -20, w: -17 }]);
+    assert.deepEqual((await get(env, p, `/v1/t/${tid}`)).body.t.outcome, WON(h));
     // the cron again: nothing more
     clock.add(5 * MIN);
     await sweep(env);
-    assert.equal(refunds(env, tid), 2);
+    assert.deepEqual([refunds(env, tid), prizeRows(env, tid)], [0, 1]);
     audit(env);
   });
 
-  test("a member's own call voids it at NOSTART without the cron, whoever calls (the one who played or the one who never came): the lobby, the wallet, the room page, a new room, START sent again", async () => {
+  test("a member's own call settles it at NOSTART without the cron, whoever calls (the one who played or the one who never came): the lobby, the wallet, the room page, a new room, START sent again; the one who entered is paid", async () => {
     for (const how of ['lobby', 'me', 'page', 'create', 'start']) {
       for (const who of how === 'start' ? ['h'] : ['h', 'p']) {
         clock.set(T0);
@@ -478,15 +792,16 @@ describe('R9: a roster player who never enters the match', () => {
         if (how === 'lobby') assert.equal((await get(env, x, '/v1/lobby')).body.active, '');
         else if (how === 'me') {
           const me = (await get(env, x, '/v1/me')).body;
-          assert.deepEqual([me.active, me.coins], ['', 200]);
-        } else if (how === 'page') assert.equal((await get(env, x, `/v1/t/${tid}`)).body.t.state, 'refunded');
+          assert.deepEqual([me.active, me.coins], ['', who === 'h' ? 220 : 180]);
+        } else if (how === 'page') assert.equal((await get(env, x, `/v1/t/${tid}`)).body.t.state, 'done');
         else if (how === 'create') assert.equal((await post(env, x, '/v1/t/create', { code: '654321', name: 'NEXT', size: 1, fee: 5 })).status, 200);
         else {
           // START sent again (its answer was lost, R7): the room is settled first, then refused
           const r = await post(env, h, `/v1/t/${tid}/start`, roster([[h, 0], [p, 1]]));
           assert.deepEqual([r.status, r.body.err], [409, 'state']);
         }
-        assert.deepEqual(room(env, tid), { state: 'refunded', why: 'noshow' }, `${how} by ${who}`);
+        assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' }, `${how} by ${who}`);
+        assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [220, 180], `${how} by ${who}`);
         audit(env);
       }
     }
@@ -573,7 +888,8 @@ describe('R9: a roster player who never enters the match', () => {
     return { a1, a2, b1, b2, ps, tid };
   }
 
-  test('2v2, mixed wallets: three agree that team 0 won and b2 never came: b2 could not have changed it (3 to 1 with its report), so team 0 is paid at NOSTART, the prize into WINNING; b2 loses its fee as b1 does', async () => {
+
+  test('2v2, mixed wallets: three agree that team 0 won and b2 never came: b2 has no vote, so team 0 is paid at NOSTART, the prize into WINNING; b2 loses its fee as b1 does', async () => {
     clock.set(T0);
     const env = makeEnv();
     const [a1, a2, b1, b2] = await players(env, 4, 'Q');
@@ -608,23 +924,28 @@ describe('R9: a roster player who never enters the match', () => {
     audit(env);
   });
 
-  test("2v2: b2 never came and b1 says team 1 won, or a draw: with b2's report for team 1 that is 2 to 2, so the match is void at NOSTART, every fee back", async () => {
+  test('2v2: b2 never came and b1 says team 1 won, or a draw: 2 to 1 of the votes of the three who entered, so team 0 is paid at NOSTART; b2 has no vote and does not make the match void', async () => {
     for (const b1vote of [1, -1]) {
       clock.set(T0);
       const env = makeEnv();
       const r = await team2(env, `S${b1vote + 1}`, ([a1, a2, b1]) => [a1, a2, b1]);
       clock.set(T0 + 2 * MIN);
       for (const [x, w] of [[r.a1, 0], [r.a2, 0], [r.b1, b1vote]]) assert.equal((await report(env, x, r.tid, w)).body.settled, false);
+      clock.set(T0 + NOSTART - SEC);
+      await sweep(env);
+      assert.equal(room(env, r.tid).state, 'started');
       clock.set(T0 + NOSTART);
       await sweep(env);
-      assert.deepEqual(room(env, r.tid), { state: 'refunded', why: 'noshow' }, `b1 reports ${b1vote}`);
-      assert.deepEqual(r.ps.map((x) => wallet(env, x).coins), [200, 200, 200, 200]);
-      for (const x of r.ps) assert.equal((await lastLine(env, x, r.tid)).reason, LINE);
+      assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' }, `b1 reports ${b1vote}`);
+      assert.deepEqual(r.ps.map((x) => wallet(env, x).coins), [220, 220, 180, 180]);
+      assert.deepEqual([refunds(env, r.tid), prizeRows(env, r.tid)], [0, 2]);
+      for (const x of [r.a1, r.a2]) assert.equal((await lastLine(env, x, r.tid)).reason, 'Prize won: TEST ROOM');
+      for (const x of [r.b1, r.b2]) assert.equal((await lastLine(env, x, r.tid)).reason, 'Entry fee: TEST ROOM');
       audit(env);
     }
   });
 
-  test('2v2: a whole team never came: void at NOSTART with no report (no report can make a side win), or with the reports of the two who came', async () => {
+  test('2v2: a whole team never came: the reports of the two who came decide at NOSTART (they are paid); with no report nothing is decided at NOSTART, and at the deadline everybody is refunded ("noreport")', async () => {
     for (const reported of [false, true]) {
       clock.set(T0);
       const env = makeEnv();
@@ -635,13 +956,24 @@ describe('R9: a roster player who never enters the match', () => {
       }
       clock.set(T0 + NOSTART);
       await sweep(env);
-      assert.deepEqual(room(env, r.tid), { state: 'refunded', why: 'noshow' });
-      assert.deepEqual(r.ps.map((x) => wallet(env, x).coins), [200, 200, 200, 200]);
+      if (reported) {
+        assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' });
+        assert.deepEqual(r.ps.map((x) => wallet(env, x).coins), [220, 220, 180, 180]);
+      } else {
+        assert.equal(room(env, r.tid).state, 'started', 'two players are in the match: not void');
+        clock.set(T0 + MATCH_MAX - SEC);
+        await sweep(env);
+        assert.equal(room(env, r.tid).state, 'started');
+        clock.set(T0 + MATCH_MAX);
+        await sweep(env);
+        assert.deepEqual(room(env, r.tid), { state: 'refunded', why: 'noreport' });
+        assert.deepEqual(r.ps.map((x) => wallet(env, x).coins), [200, 200, 200, 200]);
+      }
       audit(env);
     }
   });
 
-  test('2v2: one player of each team never came: the two who did play on past NOSTART (the cron leaves the room after NOSTART_DUE), and their reports decide with each missing one counting against the other team', async () => {
+  test('2v2: one player of each team never came: the two who did play on past NOSTART (the cron leaves the room after NOSTART_DUE), and their reports decide; the missing ones have no vote', async () => {
     for (const [a1vote, b1vote, want] of [
       [0, 0, { state: 'done', why: 'votes' }],
       [1, 1, { state: 'done', why: 'votes' }],
@@ -653,7 +985,7 @@ describe('R9: a roster player who never enters the match', () => {
       clock.set(T0 + NOSTART);
       assert.deepEqual(due(env), [r.tid], 'NOSTART: due');
       await sweep(env);
-      assert.equal(room(env, r.tid).state, 'started', 'either team can still win: the match is on');
+      assert.equal(room(env, r.tid).state, 'started', 'no report yet: the match is on');
       clock.set(T0 + NOSTART + NOSTART_DUE - SEC);
       assert.deepEqual(due(env), [r.tid]);
       clock.set(T0 + NOSTART + NOSTART_DUE);
@@ -676,7 +1008,7 @@ describe('R9: a roster player who never enters the match', () => {
     }
   });
 
-  test("the void's read saw b2 missing; b2's report or beat lands before the void's batch: the void is not written; the next settle decides on what is there (b2 in the match)", async () => {
+  test("the payout's read saw b2 missing (2 to 1 of the three who entered, b1 for team 1); b2's report for team 1 or its beat lands before the batch: the payout is not written; the next settle decides on what is there (b2 in the match)", async () => {
     for (const late of ['report', 'beat']) {
       clock.set(T0);
       const env = makeEnv();
@@ -684,23 +1016,30 @@ describe('R9: a roster player who never enters the match', () => {
       clock.set(T0 + 2 * MIN);
       for (const [x, w] of [[r.a1, 0], [r.a2, 0], [r.b1, 1]]) await report(env, x, r.tid, w);
       clock.set(T0 + NOSTART + SEC);
-      const seen = await loadSnap(env, r.tid); // b2 missing: 2 to 2 with it, so 'noshow'
-      if (late === 'report') setVote(env, r.tid, r.b2, 0);
+      const seen = await loadSnap(env, r.tid); // b2 missing: team 0 is paid, 2 to 1
+      if (late === 'report') setVote(env, r.tid, r.b2, 1);
       else setBeat(env, r.tid, r.b2);
       assert.deepEqual(await settleSnap(env, seen, Date.now()), { done: false, raced: true });
-      assert.deepEqual([room(env, r.tid).state, refunds(env, r.tid)], ['started', 0]);
-      // b2's report: 3 to 1. b2's beat alone: b2 is in the match, but with 3 of 4 reported and the
-      // first report REPORT_WAIT old, a player who has not reported holds nothing back (the votes
-      // rule): 2 to 1 of those present
+      assert.deepEqual([room(env, r.tid).state, refunds(env, r.tid), prizeRows(env, r.tid)], ['started', 0, 0]);
       await sweep(env);
-      assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' }, late);
-      assert.deepEqual(r.ps.map((p) => wallet(env, p).coins), [220, 220, 180, 180]);
-      assert.equal(refunds(env, r.tid), 0);
+      if (late === 'report') {
+        // b2's report: 2 to 2, the players did not agree: every fee back
+        assert.deepEqual(room(env, r.tid), { state: 'refunded', why: 'split' });
+        assert.deepEqual(r.ps.map((p) => wallet(env, p).coins), [200, 200, 200, 200]);
+        assert.deepEqual([refunds(env, r.tid), prizeRows(env, r.tid)], [4, 0]);
+      } else {
+        // b2's beat alone: b2 is in the match, but with 3 of 4 reported and the first report
+        // REPORT_WAIT old, a player who has not reported holds nothing back (the votes rule): 2 to 1
+        // of those present
+        assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' });
+        assert.deepEqual(r.ps.map((p) => wallet(env, p).coins), [220, 220, 180, 180]);
+        assert.deepEqual([refunds(env, r.tid), prizeRows(env, r.tid)], [0, 2]);
+      }
       audit(env);
     }
   });
 
-  test("the payout's read saw b2 missing; b2's beat or report lands before its batch: not written; the next settle decides on what is there, once", async () => {
+  test("the payout's read saw b2 missing (three for team 0); b2's beat or report lands before its batch: not written; the next settle decides on what is there, once", async () => {
     for (const late of ['beat', 'report']) {
       clock.set(T0);
       const env = makeEnv();
@@ -708,7 +1047,7 @@ describe('R9: a roster player who never enters the match', () => {
       clock.set(T0 + 2 * MIN);
       for (const x of [r.a1, r.a2, r.b1]) await report(env, x, r.tid, 0);
       clock.set(T0 + NOSTART + SEC);
-      const seen = await loadSnap(env, r.tid); // 3 to 1 with b2 counted for team 1: team 0 is paid
+      const seen = await loadSnap(env, r.tid); // b2 missing: 3 to 0 of those who entered, team 0 is paid
       if (late === 'beat') setBeat(env, r.tid, r.b2);
       else setVote(env, r.tid, r.b2, 1);
       assert.deepEqual(await settleSnap(env, seen, Date.now()), { done: false, raced: true });
@@ -716,12 +1055,12 @@ describe('R9: a roster player who never enters the match', () => {
       await sweep(env);
       assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' }, late);
       assert.deepEqual(r.ps.map((p) => wallet(env, p).coins), [220, 220, 180, 180]);
-      assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE ref = ? AND kind = 'prize'", r.tid).n, 2);
+      assert.equal(prizeRows(env, r.tid), 2);
       audit(env);
     }
   });
 
-  test("b2's beat and the cron at the same moment, where b2 missing makes it void: void once or paid once, never both", async () => {
+  test("b2's report for team 1 and the cron at the same moment, where the cron without it pays team 0 (2 to 1) and with it the votes split: paid once or refunded once, never both", async () => {
     // (the cron a little later each round, so the two interleave in many ways: either can win)
     for (let i = 0; i < 10; i++) {
       clock.set(T0);
@@ -730,132 +1069,177 @@ describe('R9: a roster player who never enters the match', () => {
       clock.set(T0 + 2 * MIN);
       for (const [x, w] of [[r.a1, 0], [r.a2, 0], [r.b1, 1]]) await report(env, x, r.tid, w);
       clock.set(T0 + NOSTART + SEC);
-      const call = beat(env, r.b2, r.tid);
+      const call = report(env, r.b2, r.tid, 1);
       for (let k = 0; k < i; k++) await new Promise((res) => setImmediate(res));
-      await Promise.all([call, sweep(env)]);
+      const [b] = await Promise.all([call, sweep(env)]);
       const st = room(env, r.tid);
-      const prizes = q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE ref = ? AND kind = 'prize'", r.tid).n;
-      if (st.state === 'refunded') {
-        // the void came first: b2's beat changes nothing
-        assert.deepEqual([st.why, refunds(env, r.tid), prizes], ['noshow', 4, 0]);
+      if (st.state === 'done') {
+        // the cron came first: b2's report changes nothing
+        assert.deepEqual([st.why, refunds(env, r.tid), prizeRows(env, r.tid), b.body.settled, b.body.outcome.win_team], ['votes', 0, 2, true, 0]);
+        assert.deepEqual(r.ps.map((p) => wallet(env, p).coins), [220, 220, 180, 180]);
       } else {
-        // b2's beat came first: b2 is in the match, the votes of those present decide (2 to 1)
-        assert.deepEqual([st, refunds(env, r.tid), prizes], [{ state: 'done', why: 'votes' }, 0, 2]);
+        // b2's report came first: 2 to 2
+        assert.deepEqual([st, refunds(env, r.tid), prizeRows(env, r.tid), b.body.outcome.why], [{ state: 'refunded', why: 'split' }, 4, 0, 'split']);
+        assert.deepEqual(r.ps.map((p) => wallet(env, p).coins), [200, 200, 200, 200]);
       }
       audit(env);
     }
   });
 
-  test("the host is the one who never came (its app went to the background at START): void, its fee back to its wallets too; the other player's own beat does it", async () => {
+  test("the host is the one who never came (its app went to the background at START): the other player, who entered and reported its win, is paid NOSTART after START, the host's fee in the pot; the winner's own beat does it", async () => {
     clock.set(T0);
     const env = makeEnv();
     const [h, p] = await players(env, 2, 'Z');
-    give(env, h, -195, 40);
-    const before = [h, p].map((x) => wallet(env, x));
+    give(env, h, -195, 40); // 5 DEPOSIT + 40 WINNING: its fee at START is 5 + 15
     const tid = await challenge(env, h, [p], { fee: 20 });
     await startWith(env, h, tid, [[h, 0], [p, 1]]);
     clock.set(T0 + 30 * SEC);
     await beat(env, p, tid);
     clock.set(T0 + MIN);
     assert.equal((await report(env, p, tid, 1)).body.settled, false);
+    clock.set(T0 + NOSTART - SEC);
+    assert.equal((await beat(env, p, tid)).body.state, 'started');
     clock.set(T0 + NOSTART);
-    assert.equal((await beat(env, p, tid)).body.state, 'refunded');
-    assert.deepEqual(room(env, tid), { state: 'refunded', why: 'noshow' });
-    assert.deepEqual([h, p].map((x) => wallet(env, x)), before);
-    assert.deepEqual(moves(env, h, tid), [{ kind: 'fee', d: -20, w: -15 }, { kind: 'refund', d: 20, w: 15 }]);
+    assert.equal((await beat(env, p, tid)).body.state, 'done');
+    assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' });
+    assert.deepEqual([h, p].map((x) => wallet(env, x)), [{ coins: 25, win_coins: 25, deposit: 0 }, { coins: 220, win_coins: 40, deposit: 180 }]);
+    assert.deepEqual(moves(env, h, tid), [{ kind: 'fee', d: -20, w: -15 }]);
+    assert.deepEqual(moves(env, p, tid), [{ kind: 'fee', d: -20, w: 0 }, { kind: 'prize', d: 40, w: 40 }]);
+    assert.equal(refunds(env, tid), 0);
     audit(env);
   });
 
-  test("the missing player's beat or report lands between the void's read and its batch: the void is not written, the match goes on, the votes decide", async () => {
+  test("the missing player's beat or report lands between the payout's read and its batch: the payout is not written, the match goes on, the votes decide", async () => {
     for (const late of ['beat', 'report']) {
       clock.set(T0);
       const env = makeEnv();
       const { h, p, tid } = await hWaits(env, `G${late}`);
       clock.set(T0 + NOSTART + SEC);
-      const seen = await loadSnap(env, tid); // the cron's read: p missing, so 'noshow'
+      const seen = await loadSnap(env, tid); // the cron's read: p missing, so h's report decides
       if (late === 'beat') setBeat(env, tid, p);
-      else setVote(env, tid, p, 0);
+      else setVote(env, tid, p, 1);
       assert.deepEqual(await settleSnap(env, seen, Date.now()), { done: false, raced: true });
-      assert.deepEqual([room(env, tid).state, refunds(env, tid)], ['started', 0], late);
+      assert.deepEqual([room(env, tid).state, refunds(env, tid), prizeRows(env, tid)], ['started', 0, 0], late);
       // what comes next decides on what is there: p is in the match
       await sweep(env);
       if (late === 'beat') {
-        assert.equal(room(env, tid).state, 'started', "p is in: its vote is waited for");
+        assert.equal(room(env, tid).state, 'started', 'p is in: its vote is waited for');
         assert.equal((await report(env, p, tid, 0)).body.outcome.why, 'votes');
+        assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' });
+        assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [220, 180]);
+      } else {
+        // p's report says p won: the two do not agree
+        assert.deepEqual(room(env, tid), { state: 'refunded', why: 'split' });
+        assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [200, 200]);
       }
-      assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' }, late);
-      assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [220, 180]);
       audit(env);
     }
   });
 
-  test("the missing player's beat or report and the cron at the same moment: void once or on, never both", async () => {
+  test("the missing player's beat or report (that it won) and the cron at the same moment: the one who entered is paid once, or the match goes on with both in it, never both", async () => {
     // (the cron a little later each round, so the two interleave in many ways: either can win)
     for (const late of ['beat', 'report']) {
       for (let i = 0; i < 12; i++) {
         clock.set(T0);
         const env = makeEnv();
-        const { p, tid } = await hWaits(env, `C${late}${i}`);
+        const { h, p, tid } = await hWaits(env, `C${late}${i}`);
         clock.set(T0 + NOSTART + SEC);
-        const call = late === 'beat' ? beat(env, p, tid) : report(env, p, tid, 0);
+        const call = late === 'beat' ? beat(env, p, tid) : report(env, p, tid, 1);
         for (let k = 0; k < i; k++) await new Promise((r) => setImmediate(r));
         const [b] = await Promise.all([call, sweep(env)]);
         const r = room(env, tid);
-        if (r.state === 'refunded') {
-          // the void came first: the late call changes nothing
-          assert.deepEqual([r.why, refunds(env, tid)], ['noshow', 2]);
+        if (r.state === 'done') {
+          // the cron came first: h is paid, the late call changes nothing
+          assert.deepEqual([r.why, refunds(env, tid), prizeRows(env, tid)], ['votes', 0, 1]);
+          assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [220, 180]);
           if (late === 'beat') assert.deepEqual([b.status, b.body.err], [409, 'state']);
-          else assert.deepEqual([b.status, b.body.settled, b.body.outcome], [200, true, VOID]);
+          else assert.deepEqual([b.status, b.body.settled, b.body.outcome], [200, true, WON(h)]);
         } else {
-          // p came first: nothing refunded, the match goes on (a report decides it at once)
-          assert.equal(refunds(env, tid), 0);
-          if (late === 'beat') assert.deepEqual([r.state, b.body.state], ['started', 'started']);
-          else assert.deepEqual([r, b.body.outcome.why], [{ state: 'done', why: 'votes' }, 'votes']);
+          // p came first: p is in the match, nothing paid (a beat: its vote is waited for; its
+          // report: the two do not agree)
+          assert.equal(prizeRows(env, tid), 0);
+          if (late === 'beat') assert.deepEqual([r.state, b.body.state, refunds(env, tid)], ['started', 'started', 0]);
+          else assert.deepEqual([r, b.body.outcome.why, refunds(env, tid)], [{ state: 'refunded', why: 'split' }, 'split', 2]);
         }
         audit(env);
       }
     }
   });
 
-  test('RESTORE COINS from a phone whose old account never entered a match the host played: busy until NOSTART, then the room is void first and the coins move with its fee back', async () => {
-    clock.set(T0);
-    const env = makeEnv();
-    const [h] = await players(env, 1, 'RH');
-    const old = new Player('OLDP', { ip: '203.0.113.19' });
-    old.recovery = (await hello(env, old)).body.recovery;
-    const tid = await challenge(env, h, [old], { fee: 20 });
-    await startWith(env, h, tid, [[h, 0], [old, 1]]);
-    clock.set(T0 + 30 * SEC);
-    await beat(env, h, tid);
-    // the old phone was lost at START; the new phone restores its coins
-    const fresh = new Player('NEWP', { ip: '203.0.113.20' });
-    assert.equal((await hello(env, fresh)).status, 200);
-    clock.set(T0 + NOSTART - SEC);
-    const early = await post(env, fresh, '/v1/recover', { code: old.recovery });
-    assert.deepEqual([early.status, early.body.err], [409, 'busy']);
-    clock.set(T0 + NOSTART);
-    const moved = await post(env, fresh, '/v1/recover', { code: old.recovery });
-    assert.equal(moved.status, 200, JSON.stringify(moved.body));
-    assert.deepEqual(room(env, tid), { state: 'refunded', why: 'noshow' });
-    assert.equal(moved.body.coins, 400, "its 200 (the fee back first) and the new phone's own 200");
-    assert.equal(wallet(env, h).coins, 200);
-    audit(env);
+  test('RESTORE COINS from a phone whose old account never entered a match the host played: busy until the room is decided; with the host\'s report the host is paid NOSTART after START and the coins move (the old fee lost); with no report the room is refunded at the deadline ("noreport") and the coins move with the fee back', async () => {
+    for (const hReports of [true, false]) {
+      clock.set(T0);
+      const env = makeEnv();
+      const [h] = await players(env, 1, `RH${hReports ? 1 : 0}`);
+      const old = new Player('OLDP', { ip: '203.0.113.19' });
+      old.recovery = (await hello(env, old)).body.recovery;
+      const tid = await challenge(env, h, [old], { fee: 20 });
+      await startWith(env, h, tid, [[h, 0], [old, 1]]);
+      clock.set(T0 + 30 * SEC);
+      await beat(env, h, tid);
+      if (hReports) {
+        clock.set(T0 + MIN);
+        assert.equal((await report(env, h, tid, 0)).body.settled, false);
+      }
+      // the old phone was lost at START; the new phone restores its coins
+      const fresh = new Player('NEWP', { ip: '203.0.113.20' });
+      assert.equal((await hello(env, fresh)).status, 200);
+      clock.set(T0 + NOSTART - SEC);
+      const early = await post(env, fresh, '/v1/recover', { code: old.recovery });
+      assert.deepEqual([early.status, early.body.err], [409, 'busy']);
+      clock.set(T0 + NOSTART);
+      if (!hReports) {
+        const still = await post(env, fresh, '/v1/recover', { code: old.recovery });
+        assert.deepEqual([still.status, still.body.err], [409, 'busy'], 'no report: nothing decides the match at NOSTART');
+        clock.set(T0 + MATCH_MAX);
+      }
+      const moved = await post(env, fresh, '/v1/recover', { code: old.recovery });
+      assert.equal(moved.status, 200, JSON.stringify(moved.body));
+      if (hReports) {
+        assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' });
+        assert.equal(moved.body.coins, 380, "its 180 (the fee lost) and the new phone's own 200");
+        assert.equal(wallet(env, h).coins, 220);
+      } else {
+        assert.deepEqual(room(env, tid), { state: 'refunded', why: 'noreport' });
+        assert.equal(moved.body.coins, 400, "its 200 (the fee back first) and the new phone's own 200");
+        assert.equal(wallet(env, h).coins, 200);
+      }
+      audit(env);
+    }
   });
 
-  test("what every live app shows: 1.12 the refund's kind and the results line of a refund (win_team -1), 1.13 and 1.14 the reason, which with any default room name fits the 64 characters 1.13 keeps", async () => {
+  test("what every live app shows: a match a player never entered ends as any match (1.12's results line, the TRANSACTIONS lines 'Prize won' and 'Entry fee'); a match nobody entered ends as a refund, its kind and results line (win_team -1), and a reason that with the longest room names fits the 64 characters 1.13 keeps", async () => {
     clock.set(T0);
-    const env = makeEnv();
+    let env = makeEnv();
     const name = "ABCDEFGHIJKLMN'S ROOM"; // the game's name for a room left unnamed by a host with the longest player name (14)
     const { h, p, tid } = await hWaits(env, 'D', { name });
     clock.set(T0 + NOSTART);
     await sweep(env);
-    const line = await lastLine(env, p, tid);
-    assert.equal(line.reason, `Refund: ${name} (a player did not join the match)`);
-    assert.ok(line.reason.length <= 64, `${line.reason.length} characters`);
-    assert.equal(line.kind, 'refund');
-    const page = (await get(env, h, `/v1/t/${tid}`)).body;
-    assert.deepEqual([page.t.state, page.t.outcome.win_team, page.me.st], ['refunded', -1, 'refunded']);
+    const won = await lastLine(env, h, tid);
+    assert.deepEqual([won.kind, won.reason], ['prize', `Prize won: ${name}`]);
+    const lost = await lastLine(env, p, tid);
+    assert.deepEqual([lost.kind, lost.reason], ['fee', `Entry fee: ${name}`]);
+    const page = (await get(env, p, `/v1/t/${tid}`)).body;
+    assert.deepEqual([page.t.state, page.t.outcome.win_team, page.me.st], ['done', 0, 'lost']);
     audit(env);
+    // nobody entered: the refund, with that name and with a 24-character one (the most a room name has)
+    for (const [i, n] of [name, 'X'.repeat(24)].entries()) {
+      clock.set(T0);
+      env = makeEnv();
+      const [a, b] = await players(env, 2, `DN${i}`);
+      const t2 = await challenge(env, a, [b], { fee: 20, name: n });
+      await startWith(env, a, t2, [[a, 0], [b, 1]]);
+      clock.set(T0 + NOSTART);
+      await sweep(env);
+      for (const x of [a, b]) {
+        const line = await lastLine(env, x, t2);
+        assert.deepEqual([line.kind, line.reason], ['refund', `Refund: ${n} (no player was seen playing)`]);
+        assert.ok(line.reason.length <= 64, `${line.reason.length} characters`);
+      }
+      const pg = (await get(env, b, `/v1/t/${t2}`)).body;
+      assert.deepEqual([pg.t.state, pg.t.outcome.win_team, pg.me.st], ['refunded', -1, 'refunded']);
+      audit(env);
+    }
   });
 });
 

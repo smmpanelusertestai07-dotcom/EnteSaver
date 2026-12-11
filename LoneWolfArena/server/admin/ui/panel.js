@@ -2119,13 +2119,17 @@
   const ROOM_LOOK = { open: ['OPEN', 'info'], running: ['RUNNING', 'warm'], started: ['RUNNING', 'warm'], done: ['PAID OUT', 'good'], refunded: ['REFUNDED', ''] };
   const roomBadge = (s) => badge(...(ROOM_LOOK[s] || [s, '']));
   const ENTRY_TEXT = { paid: 'joined', in: 'playing', left: 'left', won: 'won', lost: 'lost', refunded: 'refunded' };
+  // why a room ended without a winner, in the words its players read in TRANSACTIONS (the server's
+  // src/pay.js WHY; admin/test/panel.test.mjs keeps the two the same)
   const WHY = {
     cancel: 'the host closed the room',
     timeout: 'the match did not start in time',
+    nostart: 'no player was seen playing',
     noreport: 'no result was reported',
     novotes: 'no result was agreed',
-    split: 'the players did not agree on the result',
-    draw: 'a draw',
+    split: 'players did not agree',
+    unconfirmed: 'the result was not confirmed',
+    draw: 'draw or no result',
     nowinner: 'no winner',
     admin: 'refunded by admin',
   };

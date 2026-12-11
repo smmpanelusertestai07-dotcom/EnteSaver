@@ -67,8 +67,12 @@ describe('decide()', () => {
     const c = ch({ first_report: early });
     const beating = (now) => [e('a', 0, v(0, early)), e('b', 1, { beat: now - 20 * SEC })];
     for (const now of [early + REPORT_WAIT, early + 10 * MIN, S + MATCH_MAX - 1]) assert.equal(decide(c, beating(now), now), null);
-    // still beating at the deadline and never agreeing: refund, not the early reporter's win
-    assert.deepEqual(decide(c, beating(S + MATCH_MAX), S + MATCH_MAX), { win: -1, why: 'split' });
+    // still beating at the deadline and never reporting: refund, not the early reporter's win; the
+    // why says the result was never confirmed ('unconfirmed'), not that the players disagreed
+    assert.deepEqual(decide(c, beating(S + MATCH_MAX), S + MATCH_MAX), { win: -1, why: 'unconfirmed' });
+    // (both reported and disagree: 'split', at the deadline too)
+    const both = [e('a', 0, v(0, early)), e('b', 1, v(1, early + MIN))];
+    assert.deepEqual(decide(c, both, S + MATCH_MAX), { win: -1, why: 'split' });
     // once it stops beating, the usual rule applies
     const gone = [e('a', 0, v(0, early)), e('b', 1, { beat: early + 3 * MIN })];
     assert.equal(decide(c, gone, early + 3 * MIN + BEAT_GAP), null);
@@ -124,9 +128,11 @@ describe('decide()', () => {
     const es = [e('a', 0), e('b', 1)];
     assert.equal(decide(c, es, S + NOSTART - 1), null);
     assert.deepEqual(decide(c, es, S + NOSTART), { win: -1, why: 'nostart' });
-    // one beat since START: not 'nostart' any more (the one who never came: 'noshow', R9 below);
-    // a beat since START from every roster player: the match is on, the other rules decide
-    assert.deepEqual(decide(c, [e('a', 0), e('b', 1, { beat: S + 30 * SEC })], S + NOSTART), { win: -1, why: 'noshow' });
+    // one beat since START: not 'nostart' any more (b entered the match: the votes of those who
+    // entered decide, R9 below, and there is none yet), as with a beat from every roster player
+    const one = [e('a', 0), e('b', 1, { beat: S + 30 * SEC })];
+    assert.equal(decide(c, one, S + NOSTART), null);
+    assert.deepEqual(decide(c, one, S + MATCH_MAX), { win: -1, why: 'noreport' });
     const both = [e('a', 0, { beat: S + 40 * SEC }), e('b', 1, { beat: S + 30 * SEC })];
     assert.equal(decide(c, both, S + NOSTART), null);
     assert.deepEqual(decide(c, both, S + MATCH_MAX), { win: -1, why: 'noreport' });
@@ -139,64 +145,90 @@ describe('decide()', () => {
     assert.equal(decide(ch(), es, S + NOSTART), null);
   });
 
-  test('a roster player who never entered the match (no beat since START, no report): reports wait until NOSTART after START; then the missing player counts against the other team, and the match is void when he could have changed it (MONEY_AUTO R9)', () => {
+  test('a roster player who never entered the match (no beat since START, no report): reports wait until NOSTART after START; then the votes of the players who entered decide, the missing one has no vote, and only a match nobody entered is void (MONEY_AUTO R9 as the owner decided it, Option A)', () => {
     const c = (o = {}) => ch({ started: S, ...o });
     const early = S + MIN;
-    // 1v1: a played and reports its win a minute in; b's app never entered the match
+    // 1v1: a played and reports its win a minute in; b never entered the match (no beat of it
+    // reached the server, no report)
     const lone = [e('a', 0, v(0, early)), e('b', 1)];
     for (const now of [early, early + REPORT_WAIT, S + NOSTART - 1]) {
-      assert.equal(decide(c({ first_report: early }), lone, now), null, 'the report waits (the old rule paid a at early + REPORT_WAIT)');
+      assert.equal(decide(c({ first_report: early }), lone, now), null, 'the report waits: b has NOSTART to load the match');
     }
-    assert.deepEqual(decide(c({ first_report: early }), lone, S + NOSTART), { win: -1, why: 'noshow' });
-    assert.deepEqual(decide(c({ first_report: early }), lone, S + MATCH_MAX), { win: -1, why: 'noshow' }, 'and so on, to the deadline');
-    // the same without any report: void all the same
-    assert.deepEqual(decide(c(), [e('a', 0, { beat: S + 30 * SEC }), e('b', 1)], S + NOSTART), { win: -1, why: 'noshow' });
+    assert.deepEqual(decide(c({ first_report: early }), lone, S + NOSTART), { win: 0, why: 'votes' }, 'the one who entered wins: no refund for b');
+    assert.deepEqual(decide(c({ first_report: early }), lone, S + MATCH_MAX), { win: 0, why: 'votes' }, 'and so on, to the deadline');
+    // the same whichever side entered, and however fresh the report is at NOSTART
+    assert.deepEqual(decide(c({ first_report: early }), [e('a', 0), e('b', 1, v(1, early))], S + NOSTART), { win: 1, why: 'votes' });
+    const late = S + NOSTART - 10 * SEC;
+    assert.deepEqual(decide(c({ first_report: late }), [e('a', 0, v(0, late)), e('b', 1)], S + NOSTART), { win: 0, why: 'votes' });
+    // the report of the one who entered decides alone, whatever it says: the other side's win, a
+    // draw, or no vote at all (its own Guard ended its match: a cheat report)
+    assert.deepEqual(decide(c({ first_report: early }), [e('a', 0, v(1, early)), e('b', 1)], S + NOSTART), { win: 1, why: 'votes' });
+    assert.deepEqual(decide(c({ first_report: early }), [e('a', 0, v(-1, early)), e('b', 1)], S + NOSTART), { win: -1, why: 'draw' });
+    assert.deepEqual(decide(c({ first_report: early }), [e('a', 0, v(0, early, { cheat: 1 })), e('b', 1)], S + NOSTART), { win: -1, why: 'novotes' });
+    // the one who entered never reports: nothing at NOSTART; 'noreport' at the deadline, as in a
+    // match both entered and nobody reported (R12)
+    const silent = [e('a', 0, { beat: S + 30 * SEC }), e('b', 1)];
+    assert.equal(decide(c(), silent, S + NOSTART), null);
+    assert.equal(decide(c(), silent, S + MATCH_MAX - 1), null);
+    assert.deepEqual(decide(c(), silent, S + MATCH_MAX), { win: -1, why: 'noreport' });
+    // neither entered: void at NOSTART, everybody refunded, 'nostart' (R8)
+    assert.equal(decide(c(), [e('a', 0), e('b', 1)], S + NOSTART - 1), null);
+    assert.deepEqual(decide(c(), [e('a', 0), e('b', 1)], S + NOSTART), { win: -1, why: 'nostart' });
     // b comes before NOSTART: a beat (b is still playing: its vote is waited for) ...
     const came = (bo) => [e('a', 0, v(0, early)), e('b', 1, { beat: early + 30 * SEC, ...bo })];
     assert.equal(decide(c({ first_report: early }), came(), early + 30 * SEC), null);
     assert.deepEqual(decide(c({ first_report: early }), came(v(0, early + MIN)), early + MIN), { win: 0, why: 'votes' });
     assert.deepEqual(decide(c({ first_report: early }), came(v(1, early + MIN)), early + MIN), { win: -1, why: 'split' });
+    // ... its first beat a second before NOSTART: b is in the match all the same; its vote is
+    // waited for while it beats, and once its last beat is BEAT_GAP old a's report decides (R11)
+    const justIn = [e('a', 0, v(0, early)), e('b', 1, { beat: S + NOSTART - SEC })];
+    assert.equal(decide(c({ first_report: early }), justIn, S + NOSTART), null);
+    assert.equal(decide(c({ first_report: early }), justIn, S + NOSTART - SEC + BEAT_GAP), null);
+    assert.deepEqual(decide(c({ first_report: early }), justIn, S + NOSTART - SEC + BEAT_GAP + 1), { win: 0, why: 'votes' });
     // ... or a report with no beat at all: the usual votes decide at once
     assert.deepEqual(decide(c({ first_report: early }), [e('a', 0, v(0, early)), e('b', 1, v(0, early + MIN, { beat: S }))], early + MIN), { win: 0, why: 'votes' });
+    assert.deepEqual(decide(c({ first_report: early }), [e('a', 0, v(0, early)), e('b', 1, v(1, early + MIN, { beat: S }))], early + MIN), { win: -1, why: 'split' });
     // a cheat report is a report too: that player entered the match (its vote is dropped)
     assert.deepEqual(decide(c({ first_report: early }), [e('a', 0, v(0, early)), e('b', 1, v(1, early, { beat: S, cheat: 1 }))], early), { win: 0, why: 'votes' });
-    // a player who beat once and left the match is no no-show: it loses by the votes (R11), even
+    // a player who beat once and left the match entered it: it loses by the votes (R11), also
     // when the first report comes after NOSTART
     const left = [e('a', 0, v(0, S + 3 * MIN)), e('b', 1, { beat: S + 30 * SEC })];
     assert.deepEqual(decide(c({ first_report: S + 3 * MIN }), left, S + 3 * MIN), { win: 0, why: 'votes' });
     const lateLeft = [e('a', 0, v(0, S + NOSTART + MIN)), e('b', 1, { beat: S + 30 * SEC })];
     assert.deepEqual(decide(c({ first_report: S + NOSTART + MIN }), lateLeft, S + NOSTART + MIN), { win: 0, why: 'votes' });
     // 2v2: three agree that team 0 won (b1 of team 1 too), b2 never came. Before NOSTART the votes
-    // wait for b2; at NOSTART team 0 is paid: b2's report for team 1 would have made it 3 to 1 (the
-    // rule before this one voided it, so one silent loser took the winners' prize away)
+    // wait for b2; at NOSTART team 0 is paid
     const three = [e('a1', 0, v(0, early)), e('a2', 0, v(0, early)), e('b1', 1, v(0, early)), e('b2', 1)];
     assert.equal(decide(c({ first_report: early }), three, early + REPORT_WAIT), null);
     assert.deepEqual(decide(c({ first_report: early }), three, S + NOSTART), { win: 0, why: 'votes' });
-    // ... b1 says team 1 won, or a draw: with b2's report for team 1 that would be 2 to 2, so void
+    // ... b1 says team 1 won, or a draw: b2 has no vote, so 2 to 1 of those who entered and team 0
+    // is paid (the rule before the owner's decision counted b2 for team 1: 2 to 2, void)
     for (const b1 of [1, -1]) {
       const split = [e('a1', 0, v(0, early)), e('a2', 0, v(0, early)), e('b1', 1, v(b1, early)), e('b2', 1)];
-      assert.deepEqual(decide(c({ first_report: early }), split, S + NOSTART), { win: -1, why: 'noshow' }, `b1 reports ${b1}`);
+      assert.deepEqual(decide(c({ first_report: early }), split, S + NOSTART), { win: 0, why: 'votes' }, `b1 reports ${b1}`);
     }
-    // ... and a missing player never counts for his own team: a2 missing, a1 and b1 say team 0
-    // won, b2 says team 1: 2 to 1 of those who played, not 3 to 1, and b2's report is enough
+    // ... and a missing player never counts for anyone: a2 missing, a1 and b1 say team 0 won, b2
+    // says team 1: 2 to 1; a 3v3 with a2 and a3 missing: 2 to 2 of those who entered, 'split'
     const own = [e('a1', 0, v(0, early)), e('a2', 0), e('b1', 1, v(0, early)), e('b2', 1, v(1, early))];
     assert.deepEqual(decide(c({ first_report: early }), own, S + NOSTART), { win: 0, why: 'votes' });
     const ownTwo = [e('a1', 0, v(0, early)), e('a2', 0), e('a3', 0), e('b1', 1, v(1, early)), e('b2', 1, v(1, early)), e('b3', 1, v(0, early))];
-    assert.deepEqual(decide(c({ first_report: early }), ownTwo, S + NOSTART), { win: -1, why: 'split' }, '2 to 2 of those who played; a2 and a3 do not make it 4 to 2');
-    // a whole team never came: void at NOSTART, no report needed (no report can make a side win:
-    // 2 to 2 at best), and the same with the reports of the two who came
+    assert.deepEqual(decide(c({ first_report: early }), ownTwo, S + NOSTART), { win: -1, why: 'split' }, '2 to 2 of those who entered; a2 and a3 do not make it 4 to 2');
+    // a whole team never came: the reports of the two who came decide (their team's win at
+    // NOSTART: the absent team's fees are not refunded); with no report, nothing at NOSTART and
+    // 'noreport' at the deadline, as in 1v1
     const gone = [e('a1', 0, { beat: S + 30 * SEC }), e('a2', 0, { beat: S + 30 * SEC }), e('b1', 1), e('b2', 1)];
-    assert.deepEqual(decide(c(), gone, S + NOSTART), { win: -1, why: 'noshow' });
+    assert.equal(decide(c(), gone, S + NOSTART), null);
+    assert.deepEqual(decide(c(), gone, S + MATCH_MAX), { win: -1, why: 'noreport' });
     const goneVoted = gone.map((x) => (x.team === 0 ? { ...x, ...v(0, early) } : x));
-    assert.deepEqual(decide(c({ first_report: early }), goneVoted, S + NOSTART), { win: -1, why: 'noshow' });
-    // two against one (the host may set uneven teams) whose one player never came: 2 to 1 as with
-    // his report for his team, so the two who played decide
+    assert.equal(decide(c({ first_report: early }), goneVoted, S + NOSTART - 1), null);
+    assert.deepEqual(decide(c({ first_report: early }), goneVoted, S + NOSTART), { win: 0, why: 'votes' });
+    // two against one (the host may set uneven teams) whose one player never came: the two who
+    // played decide
     const lone2 = [e('a1', 0, v(0, early)), e('a2', 0, v(0, early)), e('b1', 1)];
     assert.deepEqual(decide(c({ first_report: early }), lone2, S + NOSTART), { win: 0, why: 'votes' });
-    // one of each team never came: the two who did play on past NOSTART (either team can still win)
-    // and decide with each missing one counting against the other team: agree -> paid; not ->
-    // their own why ('split', 'draw'); nobody reports -> 'noreport' at the deadline; one report
-    // and the other gone (no beat near it) -> void, 'noshow' (the missing one could change it)
+    // one of each team never came: the two who did play on past NOSTART and decide: agree ->
+    // paid; not -> their own why ('split', 'draw'); nobody reports -> 'noreport' at the deadline;
+    // one report and the other gone (no beat near it) -> that report decides (R11)
     const half = [e('a1', 0, { beat: S + 30 * SEC }), e('a2', 0), e('b1', 1, { beat: S + 30 * SEC }), e('b2', 1)];
     assert.equal(decide(c(), half, S + NOSTART), null);
     assert.equal(decide(c(), half, S + MATCH_MAX - 1), null);
@@ -208,21 +240,21 @@ describe('decide()', () => {
     assert.deepEqual(decide(c({ first_report: end }), ended(0, 1), end), { win: -1, why: 'split' });
     assert.deepEqual(decide(c({ first_report: end }), ended(-1, -1), end), { win: -1, why: 'draw' });
     const oneGone = [e('a1', 0, v(0, end)), half[1], e('b1', 1, { beat: S + 30 * SEC }), half[3]];
-    assert.deepEqual(decide(c({ first_report: end }), oneGone, end), { win: -1, why: 'noshow' });
-    // ... while b1 is still beating, its vote is waited for (team 1 can still win)
+    assert.deepEqual(decide(c({ first_report: end }), oneGone, end), { win: 0, why: 'votes' });
+    // ... while b1 is still beating, its vote is waited for
     const oneOn = [e('a1', 0, v(0, end)), half[1], e('b1', 1, { beat: end - 10 * SEC }), half[3]];
     assert.equal(decide(c({ first_report: end }), oneOn, end), null);
     // all four never came: 'nostart' (R8)
     assert.deepEqual(decide(c(), [e('a1', 0), e('a2', 0), e('b1', 1), e('b2', 1)], S + NOSTART), { win: -1, why: 'nostart' });
-    // 4v4: one missing of the losing team, two of his teammates lie: 5 to 2 with him, still paid;
-    // a third liar makes it 4 to 4 with his report: void
+    // 4v4: one missing of the losing team, two or three of his teammates report their team's win:
+    // 5 to 2, 4 to 3 of those who entered, team 0 is paid all the same
     const team = (lies) => [
       ...[1, 2, 3, 4].map((i) => e(`a${i}`, 0, v(0, early))),
       ...[1, 2, 3].map((i) => e(`b${i}`, 1, v(i <= lies ? 1 : 0, early))),
       e('b4', 1),
     ];
     assert.deepEqual(decide(c({ first_report: early }), team(2), S + NOSTART), { win: 0, why: 'votes' });
-    assert.deepEqual(decide(c({ first_report: early }), team(3), S + NOSTART), { win: -1, why: 'noshow' });
+    assert.deepEqual(decide(c({ first_report: early }), team(3), S + NOSTART), { win: 0, why: 'votes' });
     // only the roster counts: a paid player left out at START is no no-show
     const four = [0, 0, 1, 1].map((team, i) => e(`p${i}`, team, { beat: S + (30 + i) * SEC }));
     assert.equal(decide(c(), [...four, e('x', -1, { st: 'refunded', beat: 0 })], S + NOSTART), null);
@@ -230,19 +262,18 @@ describe('decide()', () => {
 });
 
 // ---- R9 by property -------------------------------------------------------------------------------
-// The rule as it was before R9 counted a missing player's vote (its first lines voided any match a
-// roster player had not entered): kept to show that a match every roster player entered is decided
-// exactly as before.
-function oldRule(c, entries, now) {
+// The rule as it is live: src/settle.js decide as it was before MONEY_AUTO R8 and R9 (at the start of
+// the money2 lane), kept to show what the owner's Option A is. A match every roster player entered
+// is decided exactly as by it at any moment, and from NOSTART after START so is every match some
+// roster player entered (one who never entered has no vote there either). One why has a new name,
+// the decision is the same (review, 11 Dec 2026): the refund at the deadline while a present player
+// never reported, 'split' in the live rule ("players did not agree on the result", which is not what
+// happened), is 'unconfirmed' ("the result was not confirmed"). `named` false: the live names.
+function liveRule(c, entries, now, named = true) {
   if (c.state === 'open') return now >= c.deadline ? { win: -1, why: 'timeout' } : null;
   if (c.state !== 'started') return null;
   const has = (x) => x.vote !== null && x.vote !== undefined;
   const roster = entries.filter((x) => x.st === 'in');
-  const missing = c.started > 0 ? roster.filter((x) => !has(x) && x.beat <= c.started).length : 0;
-  if (missing > 0) {
-    if (now < c.started + NOSTART) return null;
-    return { win: -1, why: missing === roster.length ? 'nostart' : 'noshow' };
-  }
   const reports = roster.filter(has);
   if (reports.length === 0) return now >= c.deadline ? { win: -1, why: 'noreport' } : null;
   const first = c.first_report > 0 ? c.first_report : Math.min(...reports.map((x) => x.voted));
@@ -262,6 +293,7 @@ function oldRule(c, entries, now) {
     if (2 * n > present.length) return side === -1 ? { win: -1, why: 'draw' } : { win: side, why: 'votes' };
   }
   if (present.every(has) || (now >= c.deadline && !fresh)) {
+    if (named && !present.every(has)) return { win: -1, why: 'unconfirmed' };
     return { win: -1, why: present.length > 0 ? 'split' : 'novotes' };
   }
   return null;
@@ -305,30 +337,71 @@ describe('decide(): R9 by property (random rooms, seeded)', () => {
   const pay = (d, team) => (d.win === team ? 1 : d.win === -1 ? 0 : -1);
   const swap = (es, x, o) => es.map((y) => (y === x ? { ...y, ...o } : y));
 
-  test('a match every roster player entered is decided exactly as before, at any moment', () => {
+  test('a match every roster player entered is decided exactly as by the live rule, at any moment; only the why of its deadline refund with a present player who never reported is renamed', () => {
     const r = rnd(9);
+    let renamed = 0;
     for (let i = 0; i < 4000; i++) {
       const until = S + 1 + r.int(MATCH_MAX + 10 * MIN);
       const es = roomAt(r, until, 0);
       const now = until + r.int(3 * MIN);
-      assert.deepEqual(decide(roomOf(es), es, now), oldRule(roomOf(es), es, now), JSON.stringify({ es, now }));
+      const got = decide(roomOf(es), es, now);
+      const info = JSON.stringify({ es, now });
+      assert.deepEqual(got, liveRule(roomOf(es), es, now), info);
+      // against the live names: the same decision, and 'unconfirmed' only where the live rule said 'split'
+      const live = liveRule(roomOf(es), es, now, false);
+      if (got && got.why === 'unconfirmed') {
+        assert.deepEqual(live, { win: -1, why: 'split' }, info);
+        assert.ok(now >= S + MATCH_MAX, info);
+        renamed++;
+      } else {
+        assert.deepEqual(got, live, info);
+      }
     }
+    assert.ok(renamed > 5, `${renamed} deadline refunds with a present player who never reported`);
   });
 
-  test("one player of the losing team who hides (no beat, no report) cannot void a team room the others report truly: paid at NOSTART (1v1: void, as a report against the winner would make it 'split')", () => {
+  test("Option A: a match some roster player never entered waits until NOSTART after START; from then on it is decided exactly as by the live rule when anybody entered (the absent have no vote and never void it), and it is void, 'nostart', when nobody did", () => {
+    const r = rnd(19);
+    const seen = { wait: 0, nostart: 0, live: 0, paid: 0 };
+    for (let i = 0; i < 6000; i++) {
+      const until = S + 1 + r.int(MATCH_MAX + 10 * MIN);
+      const es = roomAt(r, until, r.pick([0.35, 0.7, 1]));
+      const now = until + r.int(3 * MIN);
+      const away = es.filter((x) => !hasV(x) && x.beat <= S).length;
+      if (away === 0) continue;
+      const got = decide(roomOf(es), es, now);
+      const info = JSON.stringify({ es, now });
+      if (now < S + NOSTART) {
+        assert.equal(got, null, info);
+        seen.wait++;
+      } else if (away === es.length) {
+        assert.deepEqual(got, { win: -1, why: 'nostart' }, info);
+        seen.nostart++;
+      } else {
+        assert.deepEqual(got, liveRule(roomOf(es), es, now), info);
+        seen.live++;
+        if (got && got.win !== -1) seen.paid++;
+      }
+    }
+    assert.ok(seen.wait > 100 && seen.nostart > 300 && seen.live > 1000 && seen.paid > 300, JSON.stringify(seen));
+  });
+
+  test('players of the losing side who never enter the match (one of them, some, or a whole team) cannot void it when the others report truly, in every room shape, 1v1 too: their reports wait until NOSTART, then the winners are paid', () => {
     const r = rnd(11);
     for (let i = 0; i < 2000; i++) {
       const [n0, n1] = r.pick(SHAPES);
       const truth = r.pick([0, 1]);
       const losers = Array.from({ length: n0 + n1 }, (_, k) => k).filter((k) => (k < n0 ? 0 : 1) !== truth);
-      const hider = r.pick(losers);
+      const away = new Set(r() < 0.3 ? losers : losers.filter(() => r() < 0.5));
+      if (away.size === 0) away.add(r.pick(losers));
       const es = Array.from({ length: n0 + n1 }, (_, k) => {
         const team = k < n0 ? 0 : 1;
-        return k === hider ? e(`p${k}`, team) : e(`p${k}`, team, v(truth, S + 1 + r.int(NOSTART - 1)));
+        return away.has(k) ? e(`p${k}`, team) : e(`p${k}`, team, v(truth, S + 1 + r.int(NOSTART - 1)));
       });
+      const info = JSON.stringify({ n0, n1, es });
+      assert.equal(decide(roomOf(es), es, S + NOSTART - 1), null, info);
       const now = S + NOSTART + r.int(MATCH_MAX);
-      const want = n0 + n1 >= 3 ? { win: truth, why: 'votes' } : { win: -1, why: 'noshow' };
-      assert.deepEqual(decide(roomOf(es), es, now), want, JSON.stringify({ n0, n1, es, now }));
+      assert.deepEqual(decide(roomOf(es), es, now), { win: truth, why: 'votes' }, `${info} at ${now - S}`);
     }
   });
 
@@ -351,7 +424,7 @@ describe('decide(): R9 by property (random rooms, seeded)', () => {
     assert.ok(n > 3000, `${n} rooms with a missing player`);
   });
 
-  test('...and whenever it decides earlier: a win for his team only where his report for it wins too; a void only where playing on could not make his team lose', () => {
+  test('...and whenever it decides earlier: a win for his team only where his report for it wins too; a refund only where playing on could not make his team lose', () => {
     const r = rnd(17);
     let decided = 0;
     for (let i = 0; i < 6000; i++) {
@@ -601,18 +674,19 @@ describe('settling through the API', () => {
     audit(env);
   });
 
-  test('a roster player who never entered the match (no beat since START, no report) makes it void, whoever reports (MONEY_AUTO R9; this test held the old rule: "that report decides")', async () => {
+  test('a roster player who never entered the match (no beat since START, no report) and the other one reports: that report decides (MONEY_AUTO R9 as the owner decided it, Option A: the live rule this test held before STEP 4 made such a match void)', async () => {
     clock.set(T0);
     const env = makeEnv();
     const [a, b] = await players(env, 2);
     const tid = await challenge(env, a, [b], { fee: 30 });
     await startWith(env, a, tid, [[a, 0], [b, 1]]);
     clock.add(MATCH_MAX - 30 * SEC);
-    // b's first beat comes long after NOSTART, and a never came: b's own beat voids the match
-    assert.equal((await beat(env, b, tid)).body.state, 'refunded');
+    // b's first beat comes long after NOSTART (b entered the match then); a never came, and has
+    // no vote: nothing to decide before b's report, then b's report alone
+    assert.equal((await beat(env, b, tid)).body.state, 'started');
     const r = await report(env, b, tid, 1);
-    assert.deepEqual([r.status, r.body.settled, r.body.outcome.win_team, r.body.outcome.why, r.body.coins], [200, true, -1, 'noshow', 200]);
-    assert.deepEqual([state(env, tid).state, coins(env, a), coins(env, b)], ['refunded', 200, 200]);
+    assert.deepEqual([r.status, r.body.settled, r.body.outcome.win_team, r.body.outcome.why, r.body.coins], [200, true, 1, 'votes', 230]);
+    assert.deepEqual([state(env, tid).state, coins(env, a), coins(env, b)], ['done', 170, 230]);
     audit(env);
   });
 });

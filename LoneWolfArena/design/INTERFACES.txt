@@ -1815,18 +1815,24 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   POST /v1/t/<tid>/start sent again by the host with the same roster and teams answers as the
   first time ({pot, coins, win_coins} now; nothing taken again), so a START without an answer can
   be sent again; another roster is 409 "state" as before. A started match nobody entered (no beat
-  since START, no report) is refunded 5 minutes after START: "Refund: <room> (match did not
-  start)". Since step 4 (MONEY_AUTO R9, the owner agreed on 6 Dec; changed by the review, 9 Dec),
-  in a match one roster player or more never entered while the others did, a report waits until 5
-  minutes after START (POST /v1/t/<tid>/result answers settled false, as it already could); then
-  each missing player counts as a vote for his own team against the other team, and the votes of
-  those who entered decide; when they cannot (1v1 always), the match is void, everybody refunded,
-  the host fee too: outcome why 'noshow', "Refund: <room> (a player did not join the match)". A
-  beat or report of the missing player before that puts it in the match (the votes decide). No game
-  reads `why`: every version's results screen shows a refund (outcome win_team -1) as such (1.12 and
-  1.13 "REFUNDED <n> COINS", 1.14 "ENTRY FEE <n> REFUNDED"), 1.13 and later show the reason in
-  TRANSACTIONS (whole within the 64 characters 1.13 keeps for every default room name), 1.12 the
-  kind's word REFUND. POST /v1/withdraw takes an optional `op` (16..64 of A-Z a-z 0-9 _ -; one per
+  since START, no report) is refunded from 5 minutes after START (at the next cron run, every 5
+  minutes, or at a call of one of its players before it), the host fee too: "Refund: <room> (no
+  player was seen playing)". Since step 4 (MONEY_AUTO R9, as the owner decided it on 10 Dec 2026,
+  Option A), in a match one roster player or more never entered while the others did, a report
+  waits until 5 minutes after START (POST /v1/t/<tid>/result answers settled false, as it already
+  could); then the votes of those who entered decide as in any match: a player who never entered
+  has no vote and never makes the match void (1v1: the report of the one who entered decides, and
+  the match ends as a win and a loss, "Prize won: <room>" and the lost "Entry fee: <room>"). A beat
+  or report of the missing player before the match is decided puts it in the match (the votes
+  decide). No game reads `why`: every version's results screen shows a refund (outcome win_team -1)
+  as such (1.12 and 1.13 "REFUNDED <n> COINS", 1.14 "ENTRY FEE <n> REFUNDED"), 1.13 and later show
+  the reason in TRANSACTIONS (whole within the 64 characters 1.13 keeps for every room name), 1.12
+  the kind's word REFUND. The other refunds at a match's end say what the rule saw (since 11 Dec
+  2026; SERVER.txt COIN HISTORY, DECIDING A CHALLENGE): "players did not agree" (every player whose
+  vote counts reported, and no result had most votes), "the result was not confirmed" (the deadline
+  came, and a player whose vote counts never reported; told as "players did not agree on the
+  result" before), "draw or no result" (most votes said -1; "draw" before).
+  POST /v1/withdraw takes an optional `op` (16..64 of A-Z a-z 0-9 _ -; one per
   request, kept until it is answered): the same op again answers that request and takes nothing (409
   "op" with another UPI ID or amount); its answer carries `until` (unix ms: when the request comes
   back by itself) and its note says it. /v1/tx rows[].withdrawal of a waiting request (state
@@ -1847,8 +1853,8 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   <upi> (returned by bank)" and "Withdrawal returned by the bank: diamonds returned". Wanted from the game (not built): START
   sent again on no answer; op on WITHDRAW; CANCEL on a REQUESTED row whose `cancel` is true; the UPI
   ID asked twice; the first /beat of a paid match as soon as the match is on screen (today BEAT_S,
-  30 s, after it: until a phone's first beat or report, leaving the match makes it void for
-  everybody, R9).
+  30 s, after it: until a phone's first beat or report the server counts that player as missing,
+  and from 5 minutes after START the votes of the others decide without him, R9).
 - The match's PRIZE banner (scripts/prize_banner.gd): PrizeBanner.attach(hud) in HUD._ready; shown
   while Server.result_due(); numbers() from ServerApi.paid (fee, size, players: the roster at START).
   PrizeBanner.draw_trophy is also the room page's POOL / ENTRY chip's and the results' outcome

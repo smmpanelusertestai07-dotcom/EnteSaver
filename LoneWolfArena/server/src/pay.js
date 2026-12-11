@@ -607,15 +607,23 @@ const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, c.name AS cn
   WHERE l.pid = ?1 ORDER BY l.n DESC LIMIT 50`;
 const ORDERS_SQL = `SELECT oid, inr, coins, pack, state, utr, created, expires, paid_at, closed_at, asked_inr FROM pay_orders
   WHERE pid = ?1 AND closed_at != created ORDER BY created DESC LIMIT 30`;
-const WHY = {
+// A refund's why as the player reads it (the outcome's why: src/settle.js decide). Each says what the
+// rule saw, and fits the 64 characters 1.13 keeps of a reason with the longest room name (24). The
+// admin panel's ROOMS shows the same words (admin/ui/panel.js WHY; admin/test/panel.test.mjs).
+export const WHY = {
   cancel: 'host closed the room',
   timeout: 'match did not start in time',
-  nostart: 'match did not start', // START, then nobody entered the match within NOSTART (src/settle.js)
-  noshow: 'a player did not join the match', // START, then a roster player did not enter it within NOSTART
+  // the settle made at or after NOSTART after START found that no roster player had entered the
+  // match: none had beaten since START, taken a seat in the referee's room or reported (the server
+  // saw nobody play it)
+  nostart: 'no player was seen playing',
   noreport: 'no result was reported',
   novotes: 'no result was agreed',
-  split: 'players did not agree on the result',
-  draw: 'draw',
+  // (present: the players whose votes count, src/settle.js byVotes)
+  split: 'players did not agree', // every present player reported, and no result has most votes
+  // the deadline, and a present player never reported: no result had the votes of most of them
+  unconfirmed: 'the result was not confirmed',
+  draw: 'draw or no result', // most votes said -1: "a draw / no result" (POST /v1/t/<tid>/result)
   nowinner: 'no winner',
   admin: 'refunded by admin', // the admin panel's FORCE REFUND
 };
