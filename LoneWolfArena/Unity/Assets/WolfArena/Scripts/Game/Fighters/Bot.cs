@@ -61,6 +61,9 @@ namespace WolfArena.Game
             }
         }
 
+        /// <summary>aim_pitch: radians, up positive (the brain moves it: STEP 3); the model's chest and gun follow it.</summary>
+        public double AimPitch { get; set; }
+
         /// <summary>The movement state after the last tick (or the last placing).</summary>
         public FighterMotionState Motion => motion;
 
@@ -132,18 +135,23 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick()
         {
+            // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
+            bool alive = motion.Alive;
+            // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3)
+            bool takeOff = CharacterLocomotion.TakesOff(motion);
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             FaceAim();
             ShowStance();
-            if (model != null)
+            if (model != null && alive)
             {
-                // the end of _physics_process: update_locomotion, then _set_model_aim (no body turn: the aim's pitch, 0
-                // until the brain aims: STEP 3)
+                if (takeOff)
+                    model.OnJump();
+                // the end of _physics_process: update_locomotion, then _set_model_aim (a bot's body never turns off
+                // its aim: body_turn 0)
                 GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, motion.AimYaw);
                 model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
-                if (motion.Alive)
-                    model.SetAim(0f, CharacterModel.AimForward(motion.AimYaw, 0.0));
+                model.SetAim((float)AimPitch, CharacterModel.AimForward(motion.AimYaw, AimPitch));
             }
         }
 

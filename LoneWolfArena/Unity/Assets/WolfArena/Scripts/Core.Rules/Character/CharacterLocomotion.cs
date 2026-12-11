@@ -350,6 +350,12 @@ namespace WolfArena.Core.Rules.Character
             treeActive = true;
         }
 
+        /// fighter.gd _physics_process's take-off, read from the movement state before the tick's step: alive (a dead
+        /// body's tick returns first), on the floor, a jump wanted, not healing nor knocked down, standing (crouched or
+        /// prone the jump only stands up): the tick calls model.on_jump(). The player's and the bots' alike.
+        public static bool TakesOff(in FighterMotionState s) =>
+            s.Alive && s.OnFloor && s.WantJump && !s.Healing && !s.Knocked && s.Stance == Stance.Stand;
+
         /// on_jump(): the take-off.
         public void OnJump()
         {
@@ -384,7 +390,7 @@ namespace WolfArena.Core.Rules.Character
             {
                 landLeft = CharacterGait.LAND_TIME;
                 landPeak = GMath.Clampf(0.2 + airTime * 0.45, 0.25, 0.6);
-                landClip = speed < CharacterGait.LAND_CLIP_MAX_SPEED;
+                landClip = speed < CharacterGait.LAND_CLIP_MAX_SPEED && treeActive;
                 if (landClip)
                     Tree.Fire(CharacterAnimTree.ShotJumpLand);
             }
@@ -398,6 +404,8 @@ namespace WolfArena.Core.Rules.Character
         /// prone (faded out early when the fighter moves on, changes stance or raises the gun).
         void StanceClips(Stance stance, bool onFloor, double now)
         {
+            if (!treeActive)
+                return;
             if (wasFloor && !onFloor && !jumped)
                 Tree.SeekJump(CharacterGait.JUMP_FALL);
             if (onFloor)

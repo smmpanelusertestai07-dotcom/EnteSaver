@@ -18,6 +18,7 @@ using WolfArena.Game.World;
 using static WolfArena.App.Tests.ArenaGolden;
 using Object = UnityEngine.Object;
 using C = WolfArena.Core.Rules.Character.CharacterClips;
+using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
 
 namespace WolfArena.App.Tests
@@ -271,10 +272,13 @@ namespace WolfArena.App.Tests
             model.RaiseGun();
             yield return Frames(5);
             model.PlaySwap("weapon_pistol", 0.6f);
-            yield return Frames(5);
+            yield return WallSeconds(1f);          // (the swapped gun taken: no equip due in the ticks below)
+            Assert.That(model.WeaponId, Is.EqualTo("weapon_pistol"));
+            var still = new GVec2(0f, 0f);
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 60; i++)
             {
+                model.Tick(still, MotionStance.Stand, true, false, false, 1.0 / 60.0);
                 model.Animate(1f / 60f);
                 model.EvaluateGraph();
                 model.UpdateSkeleton();
@@ -282,7 +286,19 @@ namespace WolfArena.App.Tests
                 model.BonePosition("head");
             }
             long after = GC.GetAllocatedBytesForCurrentThread();
-            Assert.That(after - before, Is.EqualTo(0L), "bytes allocated by 60 frames of the model");
+            Assert.That(after - before, Is.EqualTo(0L), "bytes allocated by 60 ticks and frames of the model");
+            // the lobby's frames (play_lobby: _process's gestures, cheers and looks round)
+            model.PlayLobby(true);
+            yield return Frames(5);
+            before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 60; i++)
+            {
+                model.Animate(1f / 60f);
+                model.EvaluateGraph();
+                model.UpdateSkeleton();
+            }
+            after = GC.GetAllocatedBytesForCurrentThread();
+            Assert.That(after - before, Is.EqualTo(0L), "bytes allocated by 60 lobby frames of the model");
         }
     }
 }

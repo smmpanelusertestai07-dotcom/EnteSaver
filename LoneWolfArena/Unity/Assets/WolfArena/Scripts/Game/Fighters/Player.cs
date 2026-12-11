@@ -228,24 +228,24 @@ namespace WolfArena.Game
         public void Tick()
         {
             tickFrom = transform.localPosition;
-            // the take-off (fighter.gd: a jump from the floor standing calls model.on_jump())
-            bool takeOff = motion.WantJump && motion.OnFloor && !motion.Healing && !motion.Knocked
-                && motion.Stance == MotionStance.Stand;
+            // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
+            bool alive = motion.Alive;
+            // the take-off (a jump from the floor standing calls model.on_jump())
+            bool takeOff = CharacterLocomotion.TakesOff(motion);
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             tickTo = transform.localPosition;
             ticked = true;
-            if (motion.Alive)
+            if (alive)
                 TurnToAim();
-            if (model != null)
+            if (model != null && alive)
             {
                 if (takeOff)
                     model.OnJump();
                 // the end of _physics_process: local_v = Basis(UP, drawn_yaw()).inverse() * velocity
                 GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, DrawnYaw());
                 model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
-                if (motion.Alive)
-                    SetModelAim();
+                SetModelAim();
             }
         }
 

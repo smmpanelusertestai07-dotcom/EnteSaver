@@ -195,6 +195,30 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void WhileAClipOutsideTheTreePlaysNoLandingFallOrStandUpIsAskedOfIt()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(0.5);
+            r.M.StopTree();                       // play_victory, play_lobby
+            for (int i = 0; i < 60; i++)          // a second off the floor: a real fall (and a walk off an edge)
+            {
+                r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, false, Dt, r.Now, 0.0);
+                r.Now += Dt;
+            }
+            r.M.UpdateLocomotion(GVec2.ZERO, Stance.Prone, true, Dt, r.Now, 0.0);    // lands slowly, prone
+            r.Now += Dt;
+            r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, true, Dt, r.Now, 0.0);    // and stands up
+            r.Now += Dt;
+            Assert.That(r.M.StandingUp(r.Now), Is.False, "_stance_clips: not while tree.active is false");
+            r.M.Revive(r.Now);
+            r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, true, Dt, r.Now, 0.0);
+            r.Tree.Process(Dt);
+            Assert.That(r.Tree.ShotActive(T.ShotJumpLand), Is.False, "_land_clip needs tree.active");
+            Assert.That(r.Tree.ShotActive(T.ShotProneUp), Is.False);
+            Assert.That(r.Tree.ClipTime(T.JumpAir), Is.LessThan(CharacterGait.JUMP_FALL), "no fall seek left over");
+        }
+
+        [Test]
         public void AClipOutsideTheTreeLeavesItsParametersWhereTheyWere()
         {
             var r = new Rig("weapon_ar");
@@ -205,6 +229,27 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.Tree.LocoPosition, Is.EqualTo(loco));
             r.M.OnJump();
             Assert.That(r.M.Tree.AirBlend, Is.EqualTo(0.0), "no take-off over a clip outside the tree");
+        }
+
+        [Test]
+        public void ATakeOffIsAJumpWantedOnTheFloorStandingAliveNeitherHealingNorKnocked()
+        {
+            var s = new FighterMotionState { Alive = true, OnFloor = true, WantJump = true, Stance = Stance.Stand };
+            Assert.That(CharacterLocomotion.TakesOff(s), Is.True);
+            var dead = s;
+            dead.Alive = false;
+            var air = s;
+            air.OnFloor = false;
+            var still = s;
+            still.WantJump = false;
+            var healing = s;
+            healing.Healing = true;
+            var knocked = s;
+            knocked.Knocked = true;
+            var crouched = s;
+            crouched.Stance = Stance.Crouch;
+            foreach (FighterMotionState no in new[] { dead, air, still, healing, knocked, crouched })
+                Assert.That(CharacterLocomotion.TakesOff(no), Is.False);
         }
 
         // ---------------------------------------------------------------- the outfits
