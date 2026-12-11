@@ -181,6 +181,19 @@ namespace WolfArena.UI
         /// read-only)."</summary>
         public static bool SizeBoxAllowed(bool member, bool searching) => !searching;
 
+        /// <summary>member_duel: "Whether a member's card shows DUEL: the leader's flag in the group's roster ("dl":
+        /// 1.12, Cloud.set_group_mode); a leader up to 1.11.0 sends none, and LONE WOLF with size 1 in a group of two
+        /// is its DUEL (what its START plays there). A room has no DUEL (its page says the room's mode)."</summary>
+        public static bool MemberDuel(GDict g, bool inRoom, int players)
+        {
+            if (inRoom)
+                return false;
+            if (g.Has("duel"))
+                return GV.Truthy(g.Get("duel"));
+            return string.Equals(GV.Str(g.Get("mode", "")), "lonewolf", StringComparison.Ordinal) && GV.Int(g.Get("size", 0L)) == 1
+                && players == 2;
+        }
+
         /// <summary>box_types: "The team types a mode's TEAM box offers, in its order (DUEL is LONE WOLF's only)."</summary>
         public static IReadOnlyList<string> BoxTypes(string m)
         {
@@ -275,8 +288,13 @@ namespace WolfArena.UI
         /// "STILL SEARCHING...".</summary>
         public static string SearchLine(double elapsed)
         {
-            return elapsed < ESTIMATE_S + 1.0 ? "ESTIMATED " + TimerText(ESTIMATE_S) : "STILL SEARCHING...";
+            return elapsed < ESTIMATE_S + 1.0 ? ESTIMATE_LINE : STILL_SEARCHING;
         }
+
+        /// <summary>line_text's two lines ("ESTIMATED %d:%02d" % [ESTIMATE_S / 60, ESTIMATE_S % 60]), made once: the
+        /// search tab asks every frame.</summary>
+        public static readonly string ESTIMATE_LINE = "ESTIMATED " + TimerText(ESTIMATE_S);
+        public const string STILL_SEARCHING = "STILL SEARCHING...";
 
         /// <summary>SearchTab timer_text: "m:ss".</summary>
         public static string TimerText(double s)

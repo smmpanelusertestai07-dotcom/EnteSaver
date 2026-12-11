@@ -67,6 +67,9 @@ namespace WolfArena.UI
 
         static bool IsMember() => LobbyHooks.Online != null && LobbyHooks.Online.IsMember();
 
+        /// <summary>LobbyTeam.in_group(): Cloud.in_group, a group of 2 or more.</summary>
+        static bool InGroup() => LobbyHooks.Online != null && LobbyHooks.Online.GroupPlayers() > 1;
+
         // ---------------------------------------------------------------- the popup frame
 
         /// <summary>
@@ -113,6 +116,25 @@ namespace WolfArena.UI
         }
 
         static readonly PolyCanvas pageCanvas = new PolyCanvas();
+
+        /// <summary>
+        /// A page another lane builds whole (its own background, title and X: the rooms screens), shown as the lobby's
+        /// page: full screen over the lobby in `modal` (one page or popup at a time, touches stop there); Android back
+        /// runs `back` (the page's own way back; null: it closes). Returns the modal.
+        /// </summary>
+        public VisualElement Host(VisualElement page, Action back = null)
+        {
+            CloseModal();
+            var m = new VisualElement { name = "Modal" };
+            UiLayout.SetMeta(m, "page", true);
+            UiKit.FullRect(m);
+            UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
+            lobby.Add(m);
+            Modal = m;
+            m.Add(page);
+            OnBack = back;
+            return m;
+        }
 
         /// <summary>
         /// open_page: "A full page in the reference look (FRIENDS): the lobby hidden under the page's dark ramp, the
@@ -559,6 +581,8 @@ namespace WolfArena.UI
                 game.SetTeamType(to ? "duel" : "solo");
                 game.SaveSettings();
                 lobby.RefreshMode();
+                if (InGroup())
+                    LobbyHooks.Online.SetGroupMode(game.Mode, game.TeamSize, game.Duel);
                 lobby.RedrawOf(b);
                 var row = card.parent;          // (the frame leaves the other card)
                 if (row != null)
@@ -571,12 +595,13 @@ namespace WolfArena.UI
 
         /// <summary>_pick: "A mode picked on the mode page (a card) or with the TEAM box (a tile): kept (the setting
         /// "mode", saved with the team type and the bot's level), the mode page closes and the lobby's mode card
-        /// follows". (A group's side, set_group_mode and on_group_changed, is the online lane's.)</summary>
+        /// follows; in a group the members' cards follow too" (ILobbyOnline.SetGroupMode).</summary>
         public void Pick(string m)
         {
             if (IsMember())
             {
-                CloseModal();                   // (the leader's choice stands)
+                CloseModal();                   // (the leader's choice stands: Lobby.OnGroupChanged)
+                lobby.OnGroupChanged();
                 return;
             }
             var game = Game;
@@ -586,6 +611,8 @@ namespace WolfArena.UI
             game.SaveSettings();
             CloseModal();
             lobby.RefreshMode();
+            if (InGroup())
+                LobbyHooks.Online.SetGroupMode(game.Mode, game.TeamSize, game.Duel);     // the members' cards follow
         }
 
         // ---------------------------------------------------------------- the TEAM box (the mode card's)

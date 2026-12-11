@@ -70,6 +70,8 @@ namespace WolfArena.UI.Tests
             Assert.That(Lobby.OnlineTitle("quick", 1), Is.EqualTo("LONE WOLF SOLO"));
             Assert.That(Lobby.OnlineTitle("team_search", 2), Is.EqualTo("LONE WOLF DUO"));
             Assert.That(Lobby.OnlineTitle("team_search", 4), Is.EqualTo("LONE WOLF SQUAD"));
+            Assert.That(Lobby.OnlineTitle("team_search", 3), Is.EqualTo("LONE WOLF DUO"), "start_group's word for another size");
+            Assert.That(Lobby.OnlineTitle("quick", 3), Is.EqualTo("LONE WOLF SOLO"));
             Assert.That(Lobby.OnlineTitle("duel", 1), Is.EqualTo("DUEL"));
             Assert.That(Lobby.OnlineTitle("duel_invite", 1), Is.EqualTo("DUEL"));
             Assert.That(Lobby.FriendsTitle("friends"), Is.EqualTo("FRIENDS"));

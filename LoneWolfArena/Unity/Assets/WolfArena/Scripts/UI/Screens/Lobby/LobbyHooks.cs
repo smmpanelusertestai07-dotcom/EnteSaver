@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core;
 
 namespace WolfArena.UI
 {
@@ -24,8 +25,33 @@ namespace WolfArena.UI
         /// <summary>lobby.gd search_kind: "quick" (the QUICK MATCH searching), "group" (a DUO / SQUAD search), "" none.</summary>
         string SearchKind();
 
-        /// <summary>lobby.gd cancel_search: the search tab's X and Android back stop the search.</summary>
+        /// <summary>lobby.gd cancel_search: the search tab's X and Android back stop the search (a member's search is
+        /// the leader's: no X on a member's tab).</summary>
         void CancelSearch();
+
+        /// <summary>The search tab's time (lobby.gd _follow_search): the seconds searched (NetMatch.elapsed for the
+        /// QUICK MATCH), or below 0 to let the tab count its frames from when the search began (a DUO / SQUAD search:
+        /// search_tab.elapsed += delta).</summary>
+        double SearchElapsed();
+
+        /// <summary>The search tab's small line (SearchTab.set_status): NetMatch.status_line() for the QUICK MATCH,
+        /// "CONNECTING..." for a group search while the Cloud is not online; "" the tab's own (ESTIMATED 0:10, then
+        /// STILL SEARCHING...).</summary>
+        string SearchStatus();
+
+        /// <summary>The search tab's PLAYERS n/N (SearchTab.set_players): Cloud.search_found and search_needed for a DUO /
+        /// SQUAD search; needed 0 (the QUICK MATCH) hides it.</summary>
+        void SearchPlayers(out int found, out int needed);
+
+        /// <summary>LobbyTeam.group(): Cloud.group ({} in none): "gid", "mode", "size", "duel" (the leader's choice the
+        /// members follow: Lobby.OnGroupChanged).</summary>
+        GDict Group();
+
+        /// <summary>Cloud.set_group_mode(mode, size, duel): the leader's (or a new group's) mode and team type, so the
+        /// members' mode cards follow (lobby_dialogs.gd _pick and the DUEL tick in a group, Lobby.OnGroupChanged). The
+        /// online lane calls Lobby.OnGroupChanged when the group changed (Cloud.group_changed) and once when the lobby
+        /// is up (lobby_friends.gd: a group from before this lobby).</summary>
+        void SetGroupMode(string mode, int size, bool duel);
 
         /// <summary>LobbyTeam.players(): the group's players (0 or 1 for a solo).</summary>
         int GroupPlayers();
@@ -66,8 +92,17 @@ namespace WolfArena.UI
         public static Action<Lobby, string> OpenCoins;
 
         /// <summary>lobby_friends.gd open(kind): "friends" / "online" the ONLINE window, "rooms" the CUSTOM ROOM list,
-        /// "room" the room's own page, "local" PLAY WITHOUT INTERNET.</summary>
+        /// "room" the room's own page, "local" PLAY WITHOUT INTERNET; "social" the social panel's FRIENDS (lobby.gd
+        /// invite_for_duel: social.open("friends"), whose "+" invites a friend into a group of two).</summary>
         public static Action<Lobby, string> OpenFriends;
+
+        /// <summary>The CUSTOM ROOM pages ("rooms" the list, "room" the room's own page: the rooms screens, which the
+        /// lobby can show as its page with LobbyDialogs.Host); before OpenFriends for those two kinds.</summary>
+        public static Action<Lobby, string> OpenRooms;
+
+        /// <summary>Back in the lobby (Lobby.Ready, where the team match left over is cleared): a match is over, e.g.
+        /// the rooms' paid match's way of voting goes back to the phones' (RoomsHooks.EndMatch).</summary>
+        public static Action<Lobby> BackInLobby;
 
         /// <summary>lobby_wardrobe.gd open: WARDROBE.</summary>
         public static Action<Lobby> OpenWardrobe;
@@ -98,12 +133,15 @@ namespace WolfArena.UI
         {
             OpenCoins = null;
             OpenFriends = null;
+            OpenRooms = null;
+            BackInLobby = null;
             OpenWardrobe = null;
             OpenProfile = null;
             HelpContent = null;
             Online = null;
             BareLobby = null;
             ServerFull = null;
+            Lobby.ownPick = null;
         }
 
         /// <summary>The words of a stand-in page: what is not in this build yet.</summary>

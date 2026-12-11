@@ -23,8 +23,10 @@ namespace WolfArena.UI
     /// loads the match card at once (SOLO against the bot; DUO / SQUAD with bot teammates against bots), the online
     /// routes go to the online lane's hook (LobbyHooks.Online). Android back closes the top-most layer, else asks
     /// before quitting. The popups are LobbyDialogs'; the pages other lanes build open through LobbyHooks.
+    /// While LONE WOLF searches, the search tab hangs from the top centre over everything the lobby opens (SearchTab,
+    /// followed every frame: FollowSearch); a group's member follows its leader's mode (OnGroupChanged).
     /// Not here yet (the lobby lane's next steps, or other lanes'): the chat strip, the group's line-up and plates, the
-    /// social panel and its arrow tab, the search and room tabs over the screen, the voice pill.
+    /// social panel and its arrow tab, the room tab over the screen, the voice pill.
     /// </summary>
     public sealed partial class Lobby : VisualElement
     {
@@ -95,10 +97,23 @@ namespace WolfArena.UI
         bool fullDue = true;        // PillFx._on_full is due: the first frame, or the server just turned full
         bool fullSeen;              // ServerApi.Full at the last gate
 
+        /// <summary>search_tab: the search tab (lobby_search.gd) on its own layer over everything the lobby opens
+        /// (SearchLayer: Godot's CanvasLayer ui.layer + 1), followed every frame (FollowSearch).</summary>
+        public SearchTab Search { get; private set; }
+
+        /// <summary>_search_layer: the search tab's layer, kept over the popups, pages and SETTINGS (KeepLayersOnTop).</summary>
+        public VisualElement SearchLayer { get; private set; }
+
+        VisualElement searchHolder;             // the layer's full-rect holder, kept clear of a camera cutout
+        string searchWas = "";                  // _search_was: the kind of search the tab shows
+        readonly Action cancelSearch;           // cancel_search (the tab's X), made once
+        readonly float[] tabLeft = new float[1];    // keep_tabs_clear's `shown`: the search tab's left edge
+
         public Lobby()
         {
             name = "Lobby";
             Dialogs = new LobbyDialogs(this);
+            cancelSearch = CancelSearch;
         }
 
         static GameState Game => Services.TryGet<GameState>(out var g) ? g : null;
@@ -122,6 +137,7 @@ namespace WolfArena.UI
                 game.TeamMatch = new GDict();       // a team match is set up by START or a team invite, never left over
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
+            LobbyHooks.BackInLobby?.Invoke(this);
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
@@ -155,6 +171,64 @@ namespace WolfArena.UI
             BuildTopBar(MainUi);
             BuildRightColumn(MainUi);
             BuildBottomBar(MainUi);
+            BuildSearchLayer();
+        }
+
+        /// <summary>
+        /// The search tab hangs over everything the lobby opens (WARDROBE, PROFILE, SETTINGS, popups), so the search
+        /// stays in sight and its X in reach while the player looks around: SearchLayer (full rect, touches pass)
+        /// holds a full-rect holder kept clear of a camera cutout with the tab in it. LobbyCoins.keep_tabs_clear:
+        /// the tab moves right on a screen too narrow for it to clear the wallet bar, the logo hides while the tab
+        /// would cover it, and the notice line runs up to the tab while it shows (PlaceTopTabs).
+        /// </summary>
+        void BuildSearchLayer()
+        {
+            SearchLayer = new VisualElement { name = "SearchLayer", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(SearchLayer);
+            Add(SearchLayer);
+            searchHolder = new VisualElement { name = "SearchHolder", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(searchHolder);
+            SearchLayer.Add(searchHolder);
+            UiKit.KeepClearOfCutout(searchHolder);
+            Search = new SearchTab();
+            searchHolder.Add(Search);
+            searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs(false));     // (holder.resized)
+        }
+
+        /// <summary>keep_tabs_clear's place: the search tab shifted right of the wallet bar (LobbyRules.TabShift) and
+        /// the notice line's width up to it while it shows (LobbyRules.NoticeW), on a holder laid out
+        /// (GeometryChangedEvent) or a tab shown or hidden; on a tab shown or hidden (`shownChanged`) the logo hides
+        /// while the tab covers it.</summary>
+        void PlaceTopTabs(bool shownChanged)
+        {
+            if (searchHolder == null)
+                return;
+            float w = searchHolder.layout.width;
+            if (float.IsNaN(w) || w <= 0f)
+                w = Viewport.x;             // (not laid out yet: the canvas the lobby was built for)
+            PlaceTopTabs(w, shownChanged);
+        }
+
+        /// <summary>keep_tabs_clear's place on a holder `holderW` wide (tests).</summary>
+        public void PlaceTopTabs(float holderW, bool shownChanged)
+        {
+            if (Search == null)
+                return;
+            float tw = SearchTab.TAB_W;
+            float shift = LobbyRules.TabShift(holderW, tw);
+            Search.style.marginLeft = -tw * 0.5f + shift;
+            tabLeft[0] = holderW * 0.5f - tw * 0.5f + shift;
+            if (NoticeLine != null)
+            {
+                NoticeLine.style.width = LobbyRules.NoticeW(Search.IsShown ? tabLeft : null);
+                RedrawOf(NoticeLine);
+            }
+            if (!shownChanged || Logo == null)
+                return;
+            // (the logo's place on the lobby's root, which has the holder's width: LOGO_X of it, logoW wide)
+            float lx = holderW * LOGO_X - logoW * 0.5f;
+            float x0 = tabLeft[0], x1 = x0 + tw;
+            UiLayout.SetVisible(Logo, !(Search.IsShown && x1 > lx && x0 < lx + logoW));
         }
 
         /// <summary>_build_right_column: START (bottom right) with its StartReason line, a member's GroupWaitLeader in
@@ -303,6 +377,67 @@ namespace WolfArena.UI
             cardFrame.AddRange(pts);
             cardFrame.Add(pts[0]);
             ci.DrawPolyline(cardFrame, hot ? UiColor.Lightened(UiKit.ACCENT, 0.3f) : UiKit.ACCENT, 2f, true);
+        }
+
+        /// <summary>_own_pick: "A member's own mode and team type from before it followed its group's leader ({} when
+        /// it follows nobody): given back when it leaves the group (on_group_changed). Kept across the lobby built
+        /// again after a match (static)."</summary>
+        internal static (string mode, int size, bool duel)? ownPick;
+
+        string groupGid = "";       // _group_gid: the group whose mode this phone (its leader) has set
+
+        /// <summary>
+        /// on_group_changed: "The group changed (Cloud.group_changed): a member's mode card follows the leader's
+        /// choice, the leader's choice goes to a new group, then [...] START's place follow[s]." A member keeps its own
+        /// pick first (ownPick) and takes the group's mode, size and DUEL (LobbyRules.MemberDuel); out of the group it
+        /// followed it gets its own back (saved). The online lane calls it on Cloud.group_changed and once when the
+        /// lobby is up (a group from before this lobby); a member's pick on SELECT MODE calls it too. (The group's
+        /// line-up and plates are not ported yet.)
+        /// </summary>
+        public void OnGroupChanged()
+        {
+            var game = Game;
+            var online = LobbyHooks.Online;
+            if (game == null)
+                return;
+            var g = online?.Group() ?? new GDict();
+            string gid = GV.Str(g.Get("gid", ""));
+            if (IsMember())
+            {
+                if (ownPick == null)
+                    ownPick = (game.Mode, game.TeamSize, game.Duel);       // (given back on leaving)
+                string m = GV.Str(g.Get("mode", game.Mode));
+                long n = GV.Int(g.Get("size", (long)game.TeamSize));
+                bool d = LobbyRules.MemberDuel(g, InRoom(), GroupPlayers());
+                if (GameState.MODE_NAMES.ContainsKey(m) && GameState.TEAM_SIZES.Contains(n)
+                    && (!string.Equals(m, game.Mode, StringComparison.Ordinal) || n != game.TeamSize || d != game.Duel))
+                {
+                    game.Mode = m;
+                    game.TeamSize = (int)n;
+                    game.Duel = d;
+                    RefreshMode();
+                }
+            }
+            else if (ownPick != null)
+            {
+                // Out of the group it followed: this player's own mode and team type again (a DUEL the leader picked
+                // does not stay on the card of a player who has no group).
+                var own = ownPick.Value;
+                game.Mode = own.mode;
+                game.TeamSize = own.size;
+                game.Duel = own.duel;
+                ownPick = null;
+                game.SaveSettings();
+                RefreshMode();
+            }
+            if (!IsMember() && gid.Length != 0 && !string.Equals(gid, groupGid, StringComparison.Ordinal))
+            {
+                // (set first: set_group_mode emits group_changed at once, which comes back here)
+                groupGid = gid;
+                online?.SetGroupMode(game.Mode, game.TeamSize, game.Duel);
+            }
+            groupGid = gid;
+            UpdateStartGate();
         }
 
         /// <summary>_refresh_mode: "The mode card follows Game.mode, the team type and the bot's level (the TEAM box,
@@ -459,10 +594,10 @@ namespace WolfArena.UI
 
         /// <summary>invite_for_duel: "DUEL picked and no friend in the group: the social panel's friends, whose "+"
         /// invites one into a group of two (online teams on, not in a room; else FRIENDS)." (The social panel is the
-        /// online lane's: its FRIENDS page, LobbyHooks.OpenFriends.)</summary>
+        /// online lane's: its kind "social", LobbyHooks.OpenFriends.)</summary>
         public void InviteForDuel()
         {
-            OpenFriends("friends");
+            OpenFriends(GameState.TEAMS_ONLINE && !InRoom() ? "social" : "friends");
         }
 
         /// <summary>The notices' title for an online route: "DUEL" (start_duel), "LONE WOLF DUO" / "LONE WOLF SQUAD"
@@ -471,7 +606,8 @@ namespace WolfArena.UI
         {
             if (string.Equals(route, "duel", StringComparison.Ordinal) || string.Equals(route, "duel_invite", StringComparison.Ordinal))
                 return "DUEL";
-            string type = GameState.SIZE_TYPES.TryGetValue(size, out string t) ? t : "solo";
+            string type = GameState.SIZE_TYPES.TryGetValue(size, out string t) ? t
+                : string.Equals(route, "team_search", StringComparison.Ordinal) ? "duo" : "solo";     // (start_group: "duo")
             return GStr.Format("LONE WOLF %s", LobbyRules.TypeName(type));
         }
 
@@ -550,10 +686,17 @@ namespace WolfArena.UI
             bool matching = (searching || waiting) && !StartButton.Disabled && !room;
             UiLayout.SetVisible(MatchingPlate, matching);
             UiLayout.SetVisible(StartButton, text.Length == 0 && !matching);
-            string why = member || StartButton.Disabled || room || game == null ? ""
-                : LobbyRules.StartGate(game.Mode, game.TeamSize, GroupPlayers(), game.Duel);
-            if (why.Length == 0 && game != null && !member && !room && !StartButton.Disabled && !TeamArenaIn(game))
-                why = LobbyHooks.STUB_TEXT;
+            string why = "";
+            if (!member && !StartButton.Disabled && !room && game != null)
+            {
+                string m = game.Mode;
+                int size = game.TeamSize;
+                bool duel = game.Duel;
+                int groupN = GroupPlayers();
+                why = LobbyRules.StartGate(m, size, groupN, duel);
+                if (why.Length == 0 && !TeamArenaIn(m, size, groupN, duel))
+                    why = LobbyHooks.STUB_TEXT;
+            }
             ShowGate(why);
             if (!StartButton.Disabled)
             {
@@ -577,9 +720,9 @@ namespace WolfArena.UI
         /// <summary>Whether the mode card's choice can be played in this build: true but for TRAINING GROUND's DUO / SQUAD
         /// while the team arena's scene is not in (GameScenes.SceneIsIn; START is dimmed with NOT IN THIS BUILD YET and
         /// says so: GameScenes.ArenaMissing).</summary>
-        static bool TeamArenaIn(GameState game)
+        static bool TeamArenaIn(string m, int size, int groupN, bool duel)
         {
-            string route = LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel);
+            string route = LobbyRules.StartRoute(m, size, GameState.TEAMS_ONLINE, groupN, duel);
             return !string.Equals(route, "training_team", StringComparison.Ordinal) || GameScenes.SceneIsIn(SceneNames.TeamArena);
         }
 
@@ -606,6 +749,69 @@ namespace WolfArena.UI
 
         /// <summary>lobby.gd search_kind (LobbyHooks.Online; "" offline).</summary>
         public static string SearchKind() => LobbyHooks.Online?.SearchKind() ?? "";
+
+        /// <summary>cancel_search: "The search tab's X and Android back: the search stops (a member's search is the
+        /// leader's)."</summary>
+        public void CancelSearch()
+        {
+            if (string.Equals(SearchKind(), "group", StringComparison.Ordinal) && IsMember())
+                return;
+            LobbyHooks.Online?.CancelSearch();
+        }
+
+        /// <summary>
+        /// _follow_search: "Every frame: the search tab follows what searches (shown, its X, the time, PLAYERS n/N)."
+        /// A new kind of search counts from 0:00; a member's group search shows no X. The time is the online lane's
+        /// (ILobbyOnline.SearchElapsed: NetMatch.elapsed) or, below 0, the frames counted since the tab showed (a group
+        /// search); its line and its PLAYERS n/N are the online lane's too. Allocates nothing.
+        /// </summary>
+        void FollowSearch(double delta)
+        {
+            if (Search == null)
+                return;
+            string kind = SearchKind();
+            var online = LobbyHooks.Online;
+            if (kind.Length == 0 || online == null)
+            {
+                if (Search.End())
+                    PlaceTopTabs(true);
+                searchWas = "";
+                return;
+            }
+            bool changed = false;
+            if (!string.Equals(kind, searchWas, StringComparison.Ordinal))
+            {
+                changed = Search.End();     // (a new kind of search counts from 0:00)
+                searchWas = kind;
+            }
+            bool member = string.Equals(kind, "group", StringComparison.Ordinal) && IsMember();
+            changed |= Search.Begin(member ? null : cancelSearch);
+            if (changed)
+                PlaceTopTabs(true);
+            double elapsed = online.SearchElapsed();
+            Search.Elapsed = elapsed >= 0.0 ? elapsed : Search.Elapsed + delta;
+            Search.SetStatus(online.SearchStatus());
+            online.SearchPlayers(out int found, out int needed);
+            Search.SetPlayers(found, needed);
+            Search.Refresh();
+        }
+
+        /// <summary>Godot's canvas layers, as the lobby's children drawn in order: the search tab's layer (ui.layer + 1)
+        /// over whatever opened on the lobby (popups, pages, SETTINGS: the `ui` layer), START's match card (loading.gd's
+        /// CanvasLayer 100) over all. Run each frame; a layer opened since goes back under them.</summary>
+        void KeepLayersOnTop()
+        {
+            int n = childCount;
+            if (Match != null && Match.parent == this)
+            {
+                if (this[n - 1] != Match)
+                    Match.BringToFront();
+                if (SearchLayer != null && n > 1 && this[n - 2] != SearchLayer)
+                    SearchLayer.PlaceBehind(Match);
+            }
+            else if (SearchLayer != null && n > 0 && this[n - 1] != SearchLayer)
+                SearchLayer.BringToFront();
+        }
 
         static bool InRoom() => LobbyHooks.Online != null && LobbyHooks.Online.InRoom();
 
@@ -654,6 +860,12 @@ namespace WolfArena.UI
         /// <summary>_open_friends(kind) (lobby_friends.gd open): the online lane's pages; a stand-in without it.</summary>
         public void OpenFriends(string kind)
         {
+            if (LobbyHooks.OpenRooms != null
+                && (string.Equals(kind, "rooms", StringComparison.Ordinal) || string.Equals(kind, "room", StringComparison.Ordinal)))
+            {
+                LobbyHooks.OpenRooms(this, kind);
+                return;
+            }
             if (LobbyHooks.OpenFriends != null)
             {
                 LobbyHooks.OpenFriends(this, kind);
@@ -716,8 +928,10 @@ namespace WolfArena.UI
         public bool ModalOpen() => Dialogs.Modal != null || Dialogs.SizeBox != null || FindSettings() != null || Match != null;
 
         /// <summary>lobby_bare: "Whether the lobby is bare: nothing open over it (no popup or page, panel, window or
-        /// TEAM box)." PROFILE and WARDROBE (LobbyHooks' pages) open as the lobby's page here: Dialogs.Modal.</summary>
-        public bool Bare() => Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null;
+        /// TEAM box)." PROFILE and WARDROBE (LobbyHooks' pages) open as the lobby's page here: Dialogs.Modal. While
+        /// START's match card loads the lobby is not bare either (Godot: the card's CanvasLayer 100 is over everything,
+        /// so nothing new shows over it).</summary>
+        public bool Bare() => Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null && Match == null;
 
         /// <summary>busy_for_invites: "Whether this phone is busy for an invite: in a room (hosting, joining or in one),
         /// a group, a search or a match (ServerApi.invite_shows' `busy`)", or START's match loading; busy without the
@@ -742,9 +956,11 @@ namespace WolfArena.UI
 
         /// <summary>
         /// _process: one frame of `delta` seconds: START's pulse (and its hero slab drawn again: the light sweep), the
-        /// drawn buttons that changed state redrawn, START's gate 4 times a second, the coins lane's frame over the bare
-        /// lobby (LobbyHooks.ServerFull, BareLobby), then what is open over the lobby (SETTINGS, the match card) runs
-        /// its own frame. Allocates nothing.
+        /// drawn buttons that changed state redrawn, the search tab following what searches (FollowSearch, its drop),
+        /// START's gate 4 times a second, the coins lane's frame over the bare lobby (LobbyHooks.ServerFull,
+        /// BareLobby), then what is open over the lobby (SETTINGS, the match card) runs its own frame, and the search
+        /// tab's layer and the match card go back on top (KeepLayersOnTop). Allocates nothing (the gate's reads of
+        /// GameState.TeamSize box, 4 times a second).
         /// </summary>
         public void Process(double delta)
         {
@@ -759,6 +975,8 @@ namespace WolfArena.UI
             }
             StartButton.MarkDirtyRepaint();
             Ping?.Process(delta);
+            FollowSearch(delta);
+            Search?.Step(delta);
             gateT -= delta;
             if (gateT <= 0.0)
             {
@@ -780,6 +998,7 @@ namespace WolfArena.UI
             fullDue = false;
             FindSettings()?.Process(delta);
             Match?.Process(delta);
+            KeepLayersOnTop();
             firstFrame = false;
         }
 
@@ -802,8 +1021,8 @@ namespace WolfArena.UI
                 Dialogs.Back();
             else if (Dialogs.SizeBox != null)
                 Dialogs.CloseSizeBox();
-            else if (SearchKind().Length != 0 && !IsMember())
-                LobbyHooks.Online?.CancelSearch();
+            else if (SearchKind().Length != 0 && Search != null && Search.OnCancel != null)
+                CancelSearch();             // with no window open, back cancels the search (not a member's)
             else
                 Dialogs.ConfirmQuit();
         }

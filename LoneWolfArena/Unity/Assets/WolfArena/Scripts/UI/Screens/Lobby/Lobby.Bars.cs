@@ -17,6 +17,11 @@ namespace WolfArena.UI
         public VisualElement WalletBar { get; private set; }
         public UiButton NoticeLine { get; private set; }
         public UiTextureRect Logo { get; private set; }
+
+        /// <summary>The logo's centre: this share of the width (its anchor); logoW its width (48 px tall).</summary>
+        const float LOGO_X = 0.755f;
+        float logoW;
+
         public UiButton FriendsButton { get; private set; }
         public UiButton SettingsButton { get; private set; }
         public UiPanel BottomBar { get; private set; }
@@ -79,7 +84,8 @@ namespace WolfArena.UI
                 Logo.Texture = lg;
                 Logo.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT_CENTERED;
                 float lw = 48f * lg.width / lg.height;
-                UiKit.Anchor(Logo, 0.755f, 0f, 0.755f, 0f, -lw * 0.5f, 6f, lw * 0.5f, 54f);
+                logoW = lw;
+                UiKit.Anchor(Logo, LOGO_X, 0f, LOGO_X, 0f, -lw * 0.5f, 6f, lw * 0.5f, 54f);
                 root.Add(Logo);
             }
             var topRight = new UiBox(false) { name = "TopRight", pickingMode = PickingMode.Ignore };
@@ -119,11 +125,13 @@ namespace WolfArena.UI
             ci.DrawRect(new Rect(8f, 5f, 52f, 52f), new Color(0.1f, 0.1f, 0.12f));
             DrawAvatar(ci, game != null ? GV.Str(game.Profile.Get("avatar", "")) : "", new Rect(11f, 8f, 46f, 46f));
             ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
-            // the level badge: the level in ink on a small yellow box at (42, 40), at least 22 x 18
+            // the level badge: the level in ink on a small yellow box at (42, 40), at least 22 x 18 (a PanelContainer
+            // with UI.box(ACCENT, 0, 0, TRANSPARENT, 3.0): margins 3 beside and 1.8 over and under the 14 px label)
             string lv = UiKit.IntText(game != null ? game.Level() : 1);
             float lw = Mathf.Max(22f, ci.StringWidth("heavy", lv, 14) + 6f);
-            ci.DrawRect(new Rect(42f, 40f, lw, 18f), UiKit.ACCENT);
-            HudDraw.Text(ci, lv, new Vector2(42f + lw * 0.5f, 49f), 14, UiKit.INK, 1, 0, "heavy");
+            float lh = Mathf.Max(18f, ci.FontAscent("heavy", 14) + ci.FontDescent("heavy", 14) + 3.6f);
+            ci.DrawRect(new Rect(42f, 40f, lw, lh), UiKit.ACCENT);
+            HudDraw.Text(ci, lv, new Vector2(42f + lw * 0.5f, 40f + lh * 0.5f), 14, UiKit.INK, 1, 0, "heavy");
             // the XP line starts after the measured "LV n" label (LV 100 is wider than LV 1)
             float lvW = ci.StringWidth("bold", GStr.Format("LV %d", (long)(game != null ? game.Level() : 1)), 14);
             float xpX = Mathf.Max(110f, 72f + lvW + 8f);
