@@ -24,7 +24,7 @@ namespace WolfArena.Core.Rules.Tests
 
             public Rig(bool weapon)
             {
-                M.HasWeapon = weapon;
+                M.WeaponId = weapon ? "weapon_ar" : "";
                 M.Setup(Now);
             }
 

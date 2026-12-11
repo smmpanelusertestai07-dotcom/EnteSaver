@@ -30,6 +30,7 @@ namespace WolfArena.Core.Rules.Character
         public const double LEAN_PER_TURN = 0.045;      // rad of roll per rad/s of turn at a full run
         public const double LEAN_MAX = 0.12;
         public const double SPRINT_LEAN = 0.14;         // rad the chest bends forward at a sprint
+        public const double FLINCH_GAP = 0.6;           // s between two hit flinches (automatic fire does not lock the arms)
 
         /// gait_speeds(): the speed (m/s) a stance's moving cycle was authored at (x), and the speed from which it has
         /// the full blend weight (y). (Godot's Vector2: floats.)

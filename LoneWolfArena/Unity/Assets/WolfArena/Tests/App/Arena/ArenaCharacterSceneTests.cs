@@ -21,8 +21,8 @@ namespace WolfArena.App.Tests
     /// PlayMode (chars lane STEP 1): the Arena scene's player is the character model, character.glb wearing the
     /// profile's outfit on the map's shader, its Animator playing the tree's clips through the Playables graph in the
     /// engine's frame loop, one physics tick a frame (Time.captureDeltaTime), the inputs through IPlayerControls with
-    /// the touch driver off. Standing, the pose is the idle's (the legs, the spine, the head) and fists_idle's (the arms:
-    /// no gun in the hands yet, so the fists are out as with Godot's empty_hands) at the tree's times, bone by bone as
+    /// the touch driver off. Standing, the pose is the idle's (the legs, the spine, the head) and, the hands emptied,
+    /// fists_idle's (the arms: the fists are out as with Godot's empty_hands) at the tree's times, bone by bone as
     /// AnimationClip.SampleAnimation poses a second copy of the GLB; a full run plays runx_fwd the same way, its legs
     /// striding; a light push walks on a blend of the idle and the run.
     /// </summary>
@@ -128,6 +128,7 @@ namespace WolfArena.App.Tests
         public IEnumerator StandingThePoseIsTheIdlesAtTheTreesTime()
         {
             player.ResetForRound(HallMiddle, D(Run(Golden, "run")["yaw"]));
+            player.Model.EmptyHands();          // (empty_hands: the fists out, as before a pick round's pick)
             for (int i = 0; i < 40; i++)
                 yield return null;
             CharacterModel model = player.Model;

@@ -206,6 +206,10 @@ namespace WolfArena.Core.Rules.Character
         /// parameters/jump_seek/seek_request.
         public void SeekJump(double seconds) => jumpSeek = seconds;
 
+        /// tree.active = true after a clip outside the tree (revive): AnimationTree._set_active starts it again, so its
+        /// next process seeks every clip to its start, as the first one does.
+        public void Restart() => started = false;
+
         /// parameters/<shot>_shot/active: the shot plays (fading out too).
         public bool ShotActive(int shot) => active[shot];
 

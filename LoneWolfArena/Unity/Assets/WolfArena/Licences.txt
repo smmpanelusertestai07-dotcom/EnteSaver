@@ -241,6 +241,9 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     AnimationNodeBlendSpace2D::_blend_triangle, AnimationNodeBlendSpace1D::_process, Geometry2D::is_point_in_triangle,
     Geometry2D::get_closest_point_to_segment (scene/animation/animation_blend_space_2d.cpp,
     animation_blend_space_1d.cpp, core/math/geometry_2d.h)
+  - Scripts/Core.Rules/Character/CharacterClips.cs: the AnimationPlayer's playback of the clips outside the tree,
+    AnimationPlayer::play_section with its blend list (_blend_playback_data, _process_playback_data,
+    get_current_blend_amount, _stop_internal) (scene/animation/animation_player.cpp)
 
 Scripts/Core.Rules/Motion/ (GodotBody.cs, GodotCollision.cs, GodotVector.cs, MotionWorld.cs's box tests) - parts of
 the Godot Engine 4.7.2 ported to C# so the player moves exactly as in the Godot game: CharacterBody3D's

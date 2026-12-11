@@ -15,12 +15,16 @@ namespace WolfArena.Game.Tests
     public class CharsLicenceTests
     {
         /// The chars lane's code, from Assets/WolfArena/: folders, or single files.
-        static readonly string[] LaneCode = { "Scripts/Core.Rules/Character", "Scripts/Game/Fighters/CharacterModel.cs" };
+        static readonly string[] LaneCode =
+        {
+            "Scripts/Core.Rules/Character", "Scripts/Game/Fighters/CharacterModel.cs", "Scripts/Game/Fighters/CharacterModel.Hands.cs",
+        };
 
         /// The lane's files that hold a port (the scan must find them).
         static readonly string[] KnownPorts =
         {
             "Scripts/Core.Rules/Character/CharacterAnimTree.cs", "Scripts/Core.Rules/Character/CharacterGait.cs",
+            "Scripts/Core.Rules/Character/CharacterClips.cs",
         };
 
         /// A C++ qualified name or an engine source file (as WorldLicenceTests finds them).

@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Save;
@@ -59,6 +60,7 @@ namespace WolfArena.Game
         public const double BODY_TURN_RATE = 14.0;     // 1/s: the turn toward where the body should face (exponential) ...
         public const double BODY_TURN_MAX = 14.0;      // ... at most this fast (rad/s: half a turn in about a quarter second)
         public const double FACE_RUN_DELAY = 0.45;     // s the moving body keeps facing the crosshair after a shot, the sight or an item
+        public const double HEAD_FOLLOW = 0.9;         // rad the held body's head turns at most toward the camera's look
 
         // LOOK.curve: "the rate as a share of the full one at each distance (screen heights) of the finger from where it
         // went down, straight lines between: a slow first stretch (fine aim, and a thumb settling on FIRE does not shake
@@ -157,11 +159,13 @@ namespace WolfArena.Game
             var player = go.AddComponent<Player>();
             player.world = world;
             player.motion = FighterMotion.Spawn(GodotSpace.ToGodot(go.transform.localPosition), 0.0, world);
-            // setup_fighter(String(Game.profile.bundle), ...): the model wearing the profile's outfit
+            // setup_fighter(String(Game.profile.bundle), pick): the model wearing the profile's outfit, the picked gun in
+            // its hands (set_loadout)
             player.model = CharacterModel.Create(go.transform, ProfileBundle());
             if (player.model != null)
             {
                 player.Body = player.model.transform;
+                player.model.SetLoadout(CharacterModel.GunModel(GunPick()));
             }
             else
             {
@@ -240,7 +244,24 @@ namespace WolfArena.Game
                 // the end of _physics_process: local_v = Basis(UP, drawn_yaw()).inverse() * velocity
                 GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, DrawnYaw());
                 model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
+                if (motion.Alive)
+                    SetModelAim();
             }
+        }
+
+        /// <summary>
+        /// fighter.gd _set_model_aim(): the model's aim along the aim; a body turned off it (body_turn) points its gun
+        /// the way it faces, and the chest's bend after the pitch fades out with the turn.
+        /// </summary>
+        void SetModelAim()
+        {
+            if (Math.Abs(bodyTurn) <= 0.01)
+            {
+                model.SetAim((float)AimPitch, CharacterModel.AimForward(AimYaw, AimPitch));
+                return;
+            }
+            double pitch = AimPitch * Math.Max(Math.Cos(bodyTurn), 0.0);
+            model.SetAim((float)pitch, CharacterModel.AimForward(DrawnYaw(), pitch));
         }
 
         // After the frame's ticks and Updates, as Godot's _process comes after its input events and its physics tick.
@@ -379,6 +400,12 @@ namespace WolfArena.Game
             if (motion.Alive)
                 TurnToAim();
             Body.localRotation = Quaternion.identity;        // model.rotation.y = 0.0
+            if (model != null)
+            {
+                model.Twist = 0.0;
+                model.SetAim((float)AimPitch, CharacterModel.AimForward(AimYaw, AimPitch));
+                model.PlaceGun();    // (a shot this frame leaves from the muzzle on the crosshair)
+            }
         }
 
         /// <summary>
@@ -411,6 +438,13 @@ namespace WolfArena.Game
                     bodyTurn = goal;
             }
             Body.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);     // model.rotation.y = body_turn
+            if (model != null)
+            {
+                // The held body looks where the camera looks (the head and a little of the chest), up to HEAD_FOLLOW;
+                // with the camera round at its face it looks ahead again. Running it looks where it runs.
+                double want = mode == "hold" && Math.Abs(bodyTurn) < 1.9 ? GMath.Clampf(-bodyTurn, -HEAD_FOLLOW, HEAD_FOLLOW) : 0.0;
+                model.Twist = GMath.Lerp(model.Twist, want, 1.0 - Math.Exp(-6.0 * delta));
+            }
         }
 
         // player.gd put_away_item(): the item in hand goes away (the wall's preview and a held FIRE: the items, STEP 2c).
@@ -445,6 +479,17 @@ namespace WolfArena.Game
         }
 
         // ------------------------------------------------------------------ the look (player.gd)
+
+        /// <summary>
+        /// arena.gd _spawn_fighters' pick: the setting last_pick when it is a gun (Weapons.DEFS), else DEFAULT_PICK, from
+        /// the data lane's GameState once AppRoot registers it (Services); a new install's until then.
+        /// </summary>
+        public static string GunPick()
+        {
+            string pick = Services.TryGet<GameState>(out var game)
+                ? GV.Str(game.Settings.Get("last_pick", SaveTables.DEFAULT_PICK)) : SaveTables.DEFAULT_PICK;
+            return SaveTables.PICKABLE.Contains(pick) ? pick : SaveTables.DEFAULT_PICK;
+        }
 
         /// <summary>
         /// String(Game.profile.bundle): the outfit the profile wears, from the data lane's GameState once AppRoot registers

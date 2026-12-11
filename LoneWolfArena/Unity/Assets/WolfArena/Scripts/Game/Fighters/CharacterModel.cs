@@ -1,4 +1,4 @@
-// Chars lane STEP 1: scripts/character_model.gd's character, as far as the locomotion goes: the hero of
+// Chars lane: scripts/character_model.gd's character: the hero of
 // Art/character/character.glb (glTFast's import, its clips Mecanim clips) with the outfit of a bundle (manifest.json:
 // the bundle's meshes on, the body parts it encloses off), its materials made as _fix_materials makes Godot's (the map's
 // shader, MapMaterials.Standard), and the AnimationTree of _build_tree evaluated as Godot does (CharacterAnimTree,
@@ -7,9 +7,11 @@
 // heal, the upper-body one-shots) an AnimationLayerMixerPlayable whose layers are masked to their filters' bones. The
 // physics tick drives it as fighter.gd drives the model (Tick: update_locomotion), the frame advances the tree
 // (Update: the AnimationTree's idle process), and after the Animator has posed the bones LateUpdate fixes the base
-// clips' toes (_fix_base_toes) and leans the body into turns (_update_lean). Per frame nothing is allocated.
-// Not yet (STEP 2): the aim and look modifiers, the gun hold IK, weapons and the holster, the medkit, death, victory and
-// the lobby, outlines, glow and skins, the bundle bodies, the rim light and the tee's grow.
+// clips' toes (_fix_base_toes), leans the body into turns (_update_lean) and runs the skeleton's modifiers as Godot's
+// skeleton update does (CharacterModel.Hands.cs: the aim and look bend, both hands on the gun, the gun placed, the
+// holster and the medkit). The clips outside the tree (death, the victory, the lobby's idle: CharacterClips, Godot's
+// AnimationPlayer) play on a full-body layer over the tree's. Per frame nothing is allocated.
+// Not yet: outlines, glow and skins, the bundle bodies (assets/character/meshy), the rim light and the tee's grow.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -28,7 +30,8 @@ namespace WolfArena.Game
     /// Actors layer, as Godot's LAYER_ACTORS), wearing a bundle; null when the character's GLB is missing (the fighter
     /// keeps its capsule then).
     /// </summary>
-    public sealed class CharacterModel : MonoBehaviour
+    [DefaultExecutionOrder(100)]       // (LateUpdate after the fighters': the model is where they drew it this frame)
+    public sealed partial class CharacterModel : MonoBehaviour
     {
         public const string GlbPath = "Art/character/character";
         public const string ManifestPath = "Art/character/manifest";
@@ -70,6 +73,9 @@ namespace WolfArena.Game
         /// <summary>The locomotion's state and the tree (character_model.gd's per-tick part, engine-free).</summary>
         public readonly CharacterLocomotion Locomotion = new CharacterLocomotion();
 
+        /// <summary>The AnimationPlayer's own playback (death, the victory, the lobby's idle: engine-free).</summary>
+        public readonly CharacterClips Playback = new CharacterClips();
+
         /// <summary>The bundle worn (bundle_info(id).id).</summary>
         public string Bundle { get; private set; } = "default";
 
@@ -99,12 +105,17 @@ namespace WolfArena.Game
         AnimationMixerPlayable[] mixers;
         AnimationClipPlayable[] clipPlayables;
         readonly int[] clipInput = new int[CharacterAnimTree.ClipCount];
+        AnimationMixerPlayable playbackMixer;
+        AnimationClipPlayable[] playbackClips;
+
+        // the layer over the tree's that the AnimationPlayer's clips play on (the whole body)
+        const int PlaybackLayer = CharacterAnimTree.LayerCount;
 
         /// <summary>
         /// A model under `parent` wearing `bundleId` (fighter.gd setup_fighter: CharacterModel.new() named "Model",
         /// setup(bundle)); null without the character's GLB.
         /// </summary>
-        public static CharacterModel Create(Transform parent, string bundleId)
+        public static CharacterModel Create(Transform parent, string bundleId, bool withWeapon = true)
         {
             GameObject src = Glb();
             if (src == null)
@@ -112,6 +123,7 @@ namespace WolfArena.Game
             var go = new GameObject("Model") { layer = Layers.Actors };
             go.transform.SetParent(parent, false);
             var model = go.AddComponent<CharacterModel>();
+            model.Locomotion.ShowWeapon = withWeapon;       // setup(bundle_id, with_weapon): show_weapon
             model.Setup(src, bundleId);
             return model;
         }
@@ -171,8 +183,31 @@ namespace WolfArena.Game
                     smr.localBounds = PoseBox(smr.rootBone != null ? smr.rootBone : smr.transform);
                 }
             }
+            MapRoles();
+            SetupHands();
+            ClipLengths();
             Locomotion.Setup(Now());
             ApplyBundle(bundleId);
+        }
+
+        // The clips' lengths and which the GLBs have, for the tree and the playback (the tree's actions read them from
+        // the first tick: play_reload's stretch, play_hit's follow).
+        void ClipLengths()
+        {
+            CharacterAnimTree tree = Locomotion.Tree;
+            for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
+            {
+                AnimationClip clip = Clip(CharacterAnimTree.ClipNames[c]) ?? Clip("idle");
+                if (clip != null)
+                    tree.SetClipLength(c, clip.length);
+            }
+            for (int c = 0; c < CharacterClips.ClipCount; c++)
+            {
+                AnimationClip clip = Clip(CharacterClips.ClipNames[c]);
+                Playback.SetHas(c, clip != null);
+                if (clip != null)
+                    Playback.SetClipLength(c, clip.length);
+            }
         }
 
         // Every pose of the model in its own space: 3.2 m wide and deep, from 0.7 m under its feet to 2.5 m over them.
@@ -214,13 +249,15 @@ namespace WolfArena.Game
             var made = new Material[own.Length];
             for (int i = 0; i < own.Length; i++)
             {
-                made[i] = CharacterMaterial(own[i], mesh);
+                made[i] = CharacterMaterial(own[i], mesh, true);
                 madeMaterials.Add(made[i]);
             }
             r.sharedMaterials = made;
         }
 
-        static Material CharacterMaterial(Material src, string mesh)
+        // `fixes`: _fix_materials' own rules (the character's meshes); without them the GLB's material as Godot imports
+        // it (a gun's, the holster's, the medkit's)
+        static Material CharacterMaterial(Material src, string mesh, bool fixes)
         {
             var d = new MapMaterialDef { Key = src != null ? src.name : mesh };
             Texture2D albedo = null, normal = null;
@@ -254,9 +291,9 @@ namespace WolfArena.Game
                 }
             }
             // (GDScript compares the float roughness as a double: 0.35 stored as a float is below 0.35)
-            if ((double)roughness < 0.35)
+            if (fixes && (double)roughness < 0.35)
                 roughness = 0.55f;
-            if (mesh.StartsWith("Hair", StringComparison.Ordinal))
+            if (fixes && mesh.StartsWith("Hair", StringComparison.Ordinal))
             {
                 d.Specular = HAIR_SPECULAR;
                 roughness = Math.Max(roughness, 0.75f);
@@ -315,6 +352,7 @@ namespace WolfArena.Game
                 return;
             Visible = on;
             ShowRenderers();
+            ShowAttachments();
         }
 
         void ShowRenderers()
@@ -367,10 +405,16 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick(GVec2 v, MotionStance stance, bool onFloor, bool sprint, bool aiming, double delta)
         {
+            double now = Now();
+            // (update_locomotion's start: a swap's gun at the lowest point of its clip)
+            if (Locomotion.TakeDueEquip(now, out string due))
+                EquipWeapon(due);
             Locomotion.Sprint = sprint;
             Locomotion.Aiming = aiming;
             Locomotion.StridePhase = StridePhase();
-            Locomotion.UpdateLocomotion(v, stance, onFloor, delta, Now(), GodotYaw());
+            Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, GodotYaw());
+            if (!Locomotion.Dead && weapon != null && Locomotion.HasWeapon)
+                weaponShown = Locomotion.GunShown(now);      // weapon_node.visible
         }
 
         /// <summary>update_locomotion() (ICharacterModel's form).</summary>
@@ -395,13 +439,6 @@ namespace WolfArena.Game
         /// <summary>land_dip().</summary>
         public float LandDip() => (float)Locomotion.LandDip();
 
-        /// <summary>bone_position(role): where a bone of the rig is (world); the model's own place without it.</summary>
-        public Vector3 BonePosition(string role)
-        {
-            Transform t = Bone(role);
-            return t != null ? t.position : transform.position;
-        }
-
         // _stride_phase(): 0..1, which fist leads (0 = the left one), read from the feet along the model's forward
         double StridePhase()
         {
@@ -415,7 +452,7 @@ namespace WolfArena.Game
         double GodotYaw() => -transform.eulerAngles.y * Mathf.Deg2Rad;
 
         // Time.get_ticks_msec() / 1000.0
-        static double Now() => Time.realtimeSinceStartupAsDouble;
+        internal static double Now() => Time.realtimeSinceStartupAsDouble;
 
         // ------------------------------------------------------------------ the frame
 
@@ -428,32 +465,78 @@ namespace WolfArena.Game
         /// <summary>One frame of the tree (`delta` s), its times and weights handed to the graph.</summary>
         public void Animate(float delta)
         {
-            if (Locomotion.Dead || animator == null)
+            if (animator == null)
                 return;
             if (!graph.IsValid())
                 BuildGraph();
-            CharacterAnimTree tree = Locomotion.Tree;
-            tree.Process(delta);
-            for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
+            if (Locomotion.TreeActive)
             {
-                int layer = CharacterAnimTree.ClipLayer[c];
-                mixers[layer].SetInputWeight(clipInput[c], tree.ClipWeight(c));
-                double t = tree.ClipTime(c);
-                if (!tree.Loops(c))
-                    t = Math.Min(t, Math.Max(0.0, tree.ClipLength(c) - EndGap));
-                clipPlayables[c].SetTime(t);
+                CharacterAnimTree tree = Locomotion.Tree;
+                tree.Process(delta);
+                for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
+                {
+                    int layer = CharacterAnimTree.ClipLayer[c];
+                    mixers[layer].SetInputWeight(clipInput[c], tree.ClipWeight(c));
+                    double t = tree.ClipTime(c);
+                    if (!tree.Loops(c))
+                        t = Math.Min(t, Math.Max(0.0, tree.ClipLength(c) - EndGap));
+                    clipPlayables[c].SetTime(t);
+                }
+                for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
+                    layerMixer.SetInputWeight(l, tree.LayerWeight(l));
             }
-            for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
-                layerMixer.SetInputWeight(l, tree.LayerWeight(l));
+            // the model's _process (the lobby's idle), then the AnimationPlayer's (Godot processes a parent first)
+            if (Playback.InLobby)
+            {
+                Playback.ProcessLobby(delta, Pcg32.Global, CharacterBundles.HasAura(Bundle));
+                Twist = Playback.Look;                         // aim_mod.twist = _look
+            }
+            Playback.Process(delta);
+            for (int c = 0; c < CharacterClips.ClipCount; c++)
+            {
+                playbackMixer.SetInputWeight(c, Playback.Weight(c));
+                double t = Playback.Time(c);
+                if (!Playback.Loops(c))
+                    t = Math.Min(t, Math.Max(0.0, Playback.ClipLength(c) - EndGap));
+                playbackClips[c].SetTime(t);
+            }
+            layerMixer.SetInputWeight(PlaybackLayer, Playback.Enabled ? 1f : 0f);
         }
 
-        // After the Animator posed the bones: the toes of the base clips, the lean.
+        // After the Animator posed the bones (and after the fighters drew the model this frame): the skeleton's update.
         void LateUpdate()
         {
-            if (!graph.IsValid())
-                return;
+            if (graph.IsValid())
+                UpdateSkeleton();
+        }
+
+        /// <summary>
+        /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the lean (the
+        /// root scene's roll), then the modifiers in their order (the aim and look bend, both hands on the gun), the
+        /// gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
+        /// (Godot puts it back after its update). Then the holster on the back, as update_locomotion places it.
+        /// LateUpdate runs it; a test in the editor calls it after it evaluated the graph.
+        /// </summary>
+        public void UpdateSkeleton()
+        {
             FixToes();
             rootScene.localRotation = Quaternion.Euler(0f, 0f, (float)(-Locomotion.Lean * Mathf.Rad2Deg));
+            CachePose();
+            inPass = true;
+            AimSpine();
+            HoldGun();
+            OnSkeletonUpdated();
+            inPass = false;
+            if (Locomotion.TreeActive)
+                PlaceHolster();
+            ShowAttachments();
+        }
+
+        /// <summary>The graph, evaluated now (a test in the editor, where the Animator does not run).</summary>
+        public void EvaluateGraph()
+        {
+            if (graph.IsValid())
+                graph.Evaluate();
         }
 
         /// <summary>
@@ -463,10 +546,19 @@ namespace WolfArena.Game
         /// </summary>
         public void FixToes()
         {
-            CharacterAnimTree tree = Locomotion.Tree;
             float share = 0f;
-            foreach (int c in FlippedToes)
-                share += tree.ClipWeight(c);
+            if (Playback.Enabled)
+            {
+                // (the clips of character.glb among the AnimationPlayer's: Godot flips their toes too)
+                share = Playback.Weight(CharacterClips.Death) + Playback.Weight(CharacterClips.Victory)
+                    + Playback.Weight(CharacterClips.LobbyIdle) + Playback.Weight(CharacterClips.Idle);
+            }
+            else
+            {
+                CharacterAnimTree tree = Locomotion.Tree;
+                foreach (int c in FlippedToes)
+                    share += tree.ClipWeight(c);
+            }
             if (share <= 0f)
                 return;
             share = Math.Min(share, 1f);
@@ -494,7 +586,7 @@ namespace WolfArena.Game
             graph = PlayableGraph.Create("CharacterModel");
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             var output = AnimationPlayableOutput.Create(graph, "Character", animator);
-            layerMixer = AnimationLayerMixerPlayable.Create(graph, CharacterAnimTree.LayerCount);
+            layerMixer = AnimationLayerMixerPlayable.Create(graph, CharacterAnimTree.LayerCount + 1);
             output.SetSourcePlayable(layerMixer);
             mixers = new AnimationMixerPlayable[CharacterAnimTree.LayerCount];
             var inputs = new int[CharacterAnimTree.LayerCount];
@@ -526,6 +618,23 @@ namespace WolfArena.Game
                 clipPlayables[c] = p;
                 if (clip != null)
                     tree.SetClipLength(c, clip.length);
+            }
+            // the AnimationPlayer's clips: the whole body, over the tree's (weight 1 while one plays)
+            playbackMixer = AnimationMixerPlayable.Create(graph, CharacterClips.ClipCount);
+            graph.Connect(playbackMixer, 0, layerMixer, PlaybackLayer);
+            layerMixer.SetInputWeight(PlaybackLayer, 0f);
+            playbackClips = new AnimationClipPlayable[CharacterClips.ClipCount];
+            for (int c = 0; c < CharacterClips.ClipCount; c++)
+            {
+                if (!all.TryGetValue(CharacterClips.ClipNames[c], out AnimationClip clip))
+                    clip = idle;
+                AnimationClipPlayable p = AnimationClipPlayable.Create(graph, clip);
+                p.SetApplyFootIK(false);
+                p.SetApplyPlayableIK(false);
+                p.SetSpeed(0.0);
+                graph.Connect(p, 0, playbackMixer, c);
+                playbackMixer.SetInputWeight(c, 0f);
+                playbackClips[c] = p;
             }
             graph.Play();
         }

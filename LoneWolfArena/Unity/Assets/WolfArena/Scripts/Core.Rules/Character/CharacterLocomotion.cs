@@ -1,7 +1,10 @@
 // Chars lane: character_model.gd's per-tick API (update_locomotion with _track_landing, _stance_clips, _update_carry,
-// _update_lean; gun_up, raise_gun, on_fire, on_jump, standing_up, land_dip) over its AnimationTree (CharacterAnimTree),
-// engine-free. The Unity CharacterModel calls it from the fighter's physics tick, as fighter.gd calls the model's, and
-// gives it what it reads from the scene: the clock (Time.get_ticks_msec() / 1000.0), the model's yaw and the stride.
+// _update_lean, the hands' follow and hold; gun_up, raise_gun, on_fire, on_punch, on_jump, play_reload, play_heal,
+// play_swap, play_hit, play_throw, play_death, revive, standing_up, land_dip, arms_up) over its AnimationTree
+// (CharacterAnimTree), engine-free. The Unity CharacterModel calls it from the fighter's physics tick, as fighter.gd
+// calls the model's, and gives it what it reads from the scene: the clock (Time.get_ticks_msec() / 1000.0), the model's
+// yaw and the stride. What it decides for the scene (the gun shown, the hands' hold on it, a swap's gun due, the aim
+// modifier's kick and pitch scale) the model reads back.
 using System;
 using WolfArena.Core.Rules.Motion;
 
@@ -22,8 +25,14 @@ namespace WolfArena.Core.Rules.Character
         /// fighter.gd: model.aiming = ads (scoped in: the gun up).
         public bool Aiming;
 
-        /// weapon_id != "": a gun in the hands (equip_weapon); false: the fists (empty_hands).
-        public bool HasWeapon;
+        /// weapon_id: the model of the gun in the hands (equip_weapon), "" for the fists (empty_hands).
+        public string WeaponId = "";
+
+        /// weapon_id != "": a gun in the hands; false: the fists.
+        public bool HasWeapon => WeaponId.Length > 0;
+
+        /// show_weapon: false in the lobby, the results and the victory (setup's with_weapon, play_victory, play_lobby).
+        public bool ShowWeapon = true;
 
         /// _healing (play_heal).
         public bool Healing;
@@ -51,8 +60,29 @@ namespace WolfArena.Core.Rules.Character
 
         public double SprintAmount => sprintAmt;
         public double ProneAmount => proneAmt;
+        public double CrouchAmount => crouchAmt;
+        public double HealAmount => healAmt;
         public double Speed => speed;
         public bool Dead => dead;
+
+        /// tree.active: the tree poses the body (false while a clip outside it does: death, the victory, the lobby).
+        public bool TreeActive => treeActive;
+
+        /// _hand_follow: 0 = the gun along the aim, 1 = the gun follows the right hand (reload, heal, swap, the flinch).
+        public double HandFollow => handFollow;
+
+        /// hold_ik.weight: how far both hands are on the gun (GunHoldIK), eased in and out.
+        public double HoldWeight => holdWeight;
+
+        /// aim_mod.kick: the recoil's kick less the sprint's forward bend (rad, about the model's right).
+        public double AimKick => aimKick;
+
+        /// aim_mod.pitch_scale: less bend prone (the body already lies on the ground), the gun carried low or pumping in
+        /// a sprint (the chest hardly follows the camera's pitch).
+        public double PitchScale => pitchScale;
+
+        /// The last jab was with the left hand (the next one is the right).
+        public bool PunchLeft => punchLeft;
 
         // ---------------------------------------------------------------- state (character_model.gd's)
 
@@ -68,6 +98,12 @@ namespace WolfArena.Core.Rules.Character
         bool jumped, wasFloor = true, landClip;
         int lastStance = -1;
         double proneUpUntil;
+        bool treeActive = true;
+        double handFollow, followUntil, hideGunUntil, nextFlinch, holdWeight;
+        double aimKick, pitchScale = 1.0;
+        bool punchLeft = true;
+        string pendingEquip;            // _pending_equip: swapped in at the lowest point of the swap clip (null: none)
+        double equipAt;
 
         /// setup(): the gun up for the first half second (the first frames learn the aim pose's grip).
         public void Setup(double now)
@@ -97,6 +133,27 @@ namespace WolfArena.Core.Rules.Character
             air = GMath.MoveToward(air, onFloor ? 0.0 : 1.0, delta * 6.0);
             healAmt = GMath.MoveToward(healAmt, Healing ? 1.0 : 0.0, delta * 4.0);
             UpdateCarry(stance, onFloor, delta, now);
+            if (treeActive)
+                SetTree(delta);
+            kick = GMath.MoveToward(kick, 0.0, delta * 0.6);
+            UpdateLean(delta, onFloor, yaw);
+            aimKick = kick - sprintLean;
+            // (the gun low or pumping in a sprint: the chest hardly follows the camera's pitch)
+            pitchScale = (1.0 - 0.7 * proneAmt) * (1.0 - 0.8 * Math.Max(carry, sprintAmt));
+            double wantFollow = now < followUntil || Healing ? 1.0 : 0.0;
+            handFollow = GMath.MoveToward(handFollow, wantFollow, delta * 6.0);
+            // Both hands on the gun in the aim pose; not while the hands are busy (reload, heal, swap, the flinch: the
+            // gun follows the right hand), the gun is carried low in one hand or the arms pump in a sprint, nor with no
+            // gun in them.
+            double reach = 0.0;
+            if (GunShown(now))
+                reach = 1.0 - GMath.Clampf(Math.Max(Math.Max(handFollow, carry), Math.Max(carryGun, sprintAmt)), 0.0, 1.0);
+            holdWeight = GMath.MoveToward(holdWeight, reach, delta * 8.0);
+        }
+
+        // The tree's parameters (only while it poses the body: a clip outside it leaves them where they were).
+        void SetTree(double delta)
+        {
             CharacterAnimTree t = Tree;
             t.LocoPosition = loco;
             // (standing, the crouch space only shows through a landing dip: its idle, bent knees)
@@ -119,8 +176,127 @@ namespace WolfArena.Core.Rules.Character
             t.FistsBlend = fistsAmt;
             t.FistsMove = GMath.Clampf(speed / 1.5, 0.0, 1.0);
             t.FistsSwing = StridePhase;
-            kick = GMath.MoveToward(kick, 0.0, delta * 0.6);
-            UpdateLean(delta, onFloor, yaw);
+        }
+
+        /// weapon_node.visible as update_locomotion sets it: a gun in the hands, shown (not the lobby, the results, the
+        /// victory), not dead, not in a throw.
+        public bool GunShown(double now) => HasWeapon && ShowWeapon && !dead && now >= hideGunUntil;
+
+        /// arms_up(): the arms are in the aim pose (not carried, not pumping in a sprint, not on the way up).
+        public bool ArmsUp() => carry < 0.01 && sprintAmt < 0.01 && carryGun < 0.001;
+
+        /// max(_hand_follow, _carry_gun): how far the gun follows the hand (gun_pose).
+        public double GunFollow => Math.Max(handFollow, carryGun);
+
+        /// The start of update_locomotion: a swap's gun due now (the lowest point of the swap clip; never while dead).
+        /// True gives the model to put in the hands (equip_weapon), and forgets it.
+        public bool TakeDueEquip(double now, out string model)
+        {
+            model = null;
+            if (dead || pendingEquip == null || now < equipAt)
+                return false;
+            model = pendingEquip;
+            pendingEquip = null;
+            return true;
+        }
+
+        /// equip_weapon(model)'s state part: a gun put in the hands now cancels a swap still on its way (a swap started
+        /// just before a death would otherwise land after the next round's loadout).
+        public void Equip(string model)
+        {
+            pendingEquip = null;
+            WeaponId = model ?? "";
+        }
+
+        /// The swap still on its way (null: none).
+        public string PendingEquip => pendingEquip;
+
+        /// on_punch() (its tree part): a jab, the right and left hand in turn (from a guard before the chin).
+        public void OnPunch(double now)
+        {
+            RaiseGun(now);
+            kick = Math.Min(kick + 0.08, 0.14);
+            punchLeft = !punchLeft;
+            if (treeActive)
+                Tree.Fire(punchLeft ? CharacterAnimTree.ShotPunchL : CharacterAnimTree.ShotPunchR);
+        }
+
+        /// play_reload(seconds): the upper-body reload stretched to the weapon's reload time; the gun follows the hand.
+        public void PlayReload(double seconds, double now)
+        {
+            if (!treeActive)
+                return;
+            double length = Tree.ClipLength(CharacterAnimTree.Reload);
+            Tree.ShotScale[CharacterAnimTree.ShotReload] = GMath.Clampf(length / Math.Max(seconds, 0.3), 0.4, 3.0);
+            Tree.Fire(CharacterAnimTree.ShotReload);
+            followUntil = now + seconds;
+        }
+
+        /// play_heal(on): the heal's loop on the upper body (the kit in the left hand: the model's). A heal ends a reload
+        /// (Fighter.start_heal cancels it): its clip goes too.
+        public void PlayHeal(bool on)
+        {
+            Healing = on;
+            if (on && treeActive)
+                Tree.FadeOut(CharacterAnimTree.ShotReload);
+        }
+
+        /// play_swap(model, seconds): the gun dips and the new model appears at the lowest point of the clip (seconds =
+        /// the weapon's equip time; "" = the fists). True: the model goes in the hands now (no swap clip, or from the
+        /// fists: the gun rises from low); false: it waits for the clip's lowest point (TakeDueEquip).
+        public bool PlaySwap(string model, double seconds, double now)
+        {
+            model = model ?? "";
+            if (!treeActive || (WeaponId.Length == 0 && model.Length == 0))
+            {
+                pendingEquip = null;
+                return true;
+            }
+            double length = Tree.ClipLength(CharacterAnimTree.Swap);
+            double sp = GMath.Clampf(length / Math.Max(seconds, 0.15), 0.8, 3.0);
+            Tree.ShotScale[CharacterAnimTree.ShotSwap] = sp;
+            Tree.Fire(CharacterAnimTree.ShotSwap);
+            followUntil = Math.Max(followUntil, now + length / sp);
+            if (WeaponId.Length == 0)
+            {
+                pendingEquip = null;
+                return true;     // coming from fists: the gun rises from low
+            }
+            pendingEquip = model;
+            equipAt = now + 0.5 * length / sp;
+            return false;
+        }
+
+        /// play_hit(): a short upper-body flinch (at most one each FLINCH_GAP s, so automatic fire does not lock the upper
+        /// body); the gun follows the hands while it plays. True when it flinched.
+        public bool PlayHit(double now)
+        {
+            if (dead || now < nextFlinch || !treeActive)
+                return false;
+            nextFlinch = now + CharacterGait.FLINCH_GAP;
+            Tree.Fire(CharacterAnimTree.ShotHitReact);
+            followUntil = Math.Max(followUntil, now + Tree.ClipLength(CharacterAnimTree.HitReact));
+            return true;
+        }
+
+        /// play_throw(): the throw on the upper body; the gun is hidden for most of it.
+        public void PlayThrow(double now)
+        {
+            if (treeActive)
+            {
+                Tree.Fire(CharacterAnimTree.ShotThrow);
+                hideGunUntil = now + Tree.ClipLength(CharacterAnimTree.Throw) * 0.85;
+            }
+            else
+            {
+                hideGunUntil = now + 0.5;
+            }
+        }
+
+        /// A clip outside the tree takes the body over (play_death, play_victory, play_lobby: tree.active = false).
+        public void StopTree()
+        {
+            treeActive = false;
         }
 
         /// _update_carry(): the hip carry and the sprint layer (READY_HOLD, sprint_fwd): the arms ease down to the carry
@@ -153,23 +329,33 @@ namespace WolfArena.Core.Rules.Character
             kick = Math.Min(kick + 0.035, 0.09);
         }
 
-        /// play_death() (its state part): the locomotion stops (the death clip plays outside the tree).
+        /// play_death() (its state part): the locomotion stops, the hands let go of the gun (the death clip plays
+        /// outside the tree).
         public void Die()
         {
             dead = true;
+            holdWeight = 0.0;
+            aimKick = 0.0;
+            treeActive = false;
         }
 
-        /// revive() (its state part): on its feet again, the gun up for half a second.
+        /// revive() (its state part): on its feet again (the tree back on), the gun shown and up for half a second.
         public void Revive(double now)
         {
             dead = false;
+            ShowWeapon = true;
             readyUntil = now + 0.5;
+            if (!treeActive)
+                Tree.Restart();
+            treeActive = true;
         }
 
         /// on_jump(): the take-off.
         public void OnJump()
         {
             jumped = true;
+            if (!treeActive)
+                return;
             Tree.SeekJump(0.0);
             air = Math.Max(air, 0.5);            // (the take-off is short: no slow fade into it)
         }

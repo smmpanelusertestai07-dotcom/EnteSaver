@@ -7,6 +7,7 @@ using UnityEngine.AI;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -98,9 +99,6 @@ namespace WolfArena.Game
         /// <summary>The bot's name after "BOT " (_spawn_fighters draws one).</summary>
         public static readonly ReadOnlyCollection<string> BOT_NAMES =
             Array.AsReadOnly(new[] { "KAI", "REX", "VIPER", "NOVA", "BLAZE", "GHOST", "RAPTOR", "ONYX", "TITAN", "ZED" });
-
-        // _spawn_fighters' bot_bundles: the outfits the bot's is drawn from (it wears it with the character models)
-        static readonly string[] BotBundles = { "desert", "neon", "shadow", "royal", "default" };
 
         public const string DUMMY_NAME = "TARGET DUMMY";
 
@@ -377,18 +375,19 @@ namespace WolfArena.Game
         // _spawn_fighters: the player, named by the profile, at spawn A facing spawn A's yaw (offline: never the guest's
         // end), the bot named "BOT " and one of BOT_NAMES at spawn B facing spawn B's yaw, frozen and holding fire;
         // against the dummy it is the dummy, with endless HP (the player's too: the hits, STEP 2c); `fighters` holds the
-        // two. The player's outfit and gun (setup_fighter) come with the guns (STEP 2c), the bot's outfit with the
-        // character models (its draw from bot_bundles is made here, so the arena's draws stay Godot's) and its level
-        // (bot.gd configure) with STEP 3.
+        // two. Each is drawn as the character with the picked gun (setup_fighter: the player in the profile's outfit,
+        // the bot in one BundleBody.pick_bot_bundle draws); the bot's level (bot.gd configure) comes with STEP 3.
         void SpawnFighters(Camera camera)
         {
             Player = Player.Create(transform, camera, World);
             Player.DisplayName = ProfileName();
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Player.HoldFire = true;
-            Bot = Bot.Create(transform, World);
-            Bot.DisplayName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
-            _ = BotBundles[Rng.Randi() % (uint)BotBundles.Length];      // bot_bundles[_rng.randi() % bot_bundles.size()]
+            // (the draws in Godot's order: the name, then BundleBody.pick_bot_bundle's outfit)
+            string botName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
+            string botBundle = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0));
+            Bot = Bot.Create(transform, World, botBundle, CharacterModel.GunModel(Player.GunPick()));
+            Bot.DisplayName = botName;
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.HoldFire = true;
             Bot.Frozen = true;
