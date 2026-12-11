@@ -139,5 +139,102 @@ namespace WolfArena.App.Tests
             Assert.That(entry.View.ModalOpen(), Is.False, "back again closes it");
             yield return null;
         }
+
+        static Transform Child(Transform parent, string name)
+        {
+            var t = parent.Find(name);
+            Assert.That(t, Is.Not.Null, name);
+            return t;
+        }
+
+        [UnityTest]
+        public IEnumerator TheStageHasTheYardTheHerosLightsAndTheMotes()
+        {
+            yield return LoadTheLobby();
+            var stage = entry.Stage;
+            var root = stage.Root.transform;
+            Assert.That(RenderSettings.ambientMode, Is.EqualTo(UnityEngine.Rendering.AmbientMode.Flat), "ambient_light_source COLOR");
+            Assert.That(RenderSettings.ambientLight.linear.r, Is.EqualTo(LobbyStage.AmbientLinear.r).Within(1e-3f));
+
+            // the floor, the podium's plate and its pool: textured as Godot's
+            var floor = Child(root, "Floor").GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.That(floor.GetTexture("_BaseMap"), Is.Not.Null, "floor_concrete.png");
+            Assert.That(floor.GetTextureScale("_BaseMap"), Is.EqualTo(new Vector2(LobbyStage.FLOOR_UV, LobbyStage.FLOOR_UV)));
+            var hex = Child(root, "HexPodium");
+            Assert.That(Child(hex, "Podium").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null,
+                "diamond_plate.png");
+            Assert.That(Child(hex, "PodiumEdge"), Is.Not.Null);
+            Assert.That(Child(hex, "PodiumPool").GetComponent<MeshRenderer>().sharedMaterial.GetFloat("_DstBlend"),
+                Is.EqualTo((float)UnityEngine.Rendering.BlendMode.One), "added to the floor");
+
+            // the yard: the seven stacks of the container GLBs, their paint in the stack's colour
+            var yard = stage.Backdrop.transform;
+            for (int i = 0; i < LobbyStage.STACKS.Length; i++)
+            {
+                var s = LobbyStage.STACKS[i];
+                var stack = Child(yard, "Stack_" + i);
+                Assert.That(stack.localPosition, Is.EqualTo(Game.GodotSpace.ToUnity(new GVec3(s.position.x, s.position.y, s.position.z))));
+                var r = stack.GetComponentInChildren<MeshRenderer>();
+                Assert.That(r.GetComponent<MeshFilter>().sharedMesh.subMeshCount, Is.EqualTo(3), "Metal, Rubber, Paint");
+                int painted = 0;
+                foreach (var m in r.sharedMaterials)
+                {
+                    Assert.That(m, Is.Not.Null, "Stack_" + i + ": every surface has its material");
+                    if (!m.name.StartsWith("StackPaint_", StringComparison.Ordinal))
+                        continue;
+                    painted++;
+                    Assert.That(m.GetVector("_BaseColor"), Is.EqualTo((Vector4)s.color), "Stack_" + i + ": its colour");
+                }
+                Assert.That(painted, Is.EqualTo(1), "Stack_" + i + ": the Paint surface repainted");
+            }
+            Assert.That(Child(yard, "YardEmblem").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null,
+                "emblem.png on the long one");
+            var skyline = Child(yard, "Skyline");
+            var size = skyline.GetComponent<MeshFilter>().sharedMesh.bounds.size;
+            Assert.That(size.x, Is.EqualTo(LobbyStage.SKYLINE_W).Within(1e-3f), "the card, not its plain blocks");
+            Assert.That(size.y, Is.EqualTo(LobbyStage.SKYLINE_W * 384f / 2048f).Within(1e-3f), "as tall as the texture's shape");
+            Assert.That(skyline.localPosition.y, Is.EqualTo(size.y * 0.42f).Within(1e-3f), "its lower 8 % under the floor");
+            int masts = 0, heads = 0;
+            foreach (Transform t in yard)
+            {
+                if (t.name == "Mast")
+                    masts++;
+                else if (t.name == "LampHead")
+                    heads++;
+            }
+            Assert.That(masts, Is.EqualTo(2), "a floodlight mast either side");
+            Assert.That(heads, Is.EqualTo(4), "two lamp heads on each");
+
+            // the hero's lights: Godot's half-angle cones, aimed at him
+            string[] names = { "KeyLight", "RimLight", "RimLight2", "FillLight", "FaceLight" };
+            Assert.That(stage.Lights.Length, Is.EqualTo(names.Length));
+            for (int i = 0; i < names.Length; i++)
+            {
+                Assert.That(stage.Lights[i].name, Is.EqualTo(names[i]));
+                Assert.That(stage.Lights[i].type, Is.EqualTo(names[i] == "FillLight" ? LightType.Point : LightType.Spot), names[i]);
+            }
+            var key = stage.Lights[0];
+            Assert.That(key.spotAngle, Is.EqualTo(2f * LobbyStage.KEY_ANGLE));
+            Assert.That(key.range, Is.EqualTo(LobbyStage.KEY_RANGE));
+            Vector3 aim = Game.World.GodotVec.ToUnity(LobbyStage.KEY_AT) - Game.World.GodotVec.ToUnity(LobbyStage.KEY_POS);
+            Assert.That(Vector3.Angle(key.transform.forward, aim), Is.LessThan(0.01f), "look_at(Vector3(0, 1, 0))");
+            Assert.That(key.intensity, Is.EqualTo(LobbyStage.UrpIntensity(LobbyStage.KEY_ENERGY, LobbyStage.KEY_ATTENUATION,
+                aim.magnitude)).Within(1e-4f));
+            Assert.That(LobbyStage.UrpIntensity(2f, 1f, 3f), Is.EqualTo(6f).Within(1e-5f), "energy x distance at attenuation 1");
+            Assert.That(LobbyStage.UrpIntensity(2f, 2f, 3f), Is.EqualTo(2f).Within(1e-5f), "inverse square: the same energy");
+
+            // the motes: on at the default graphics level (MEDIUM) with VISUAL EFFECTS, off on LOW or without effects
+            var motes = stage.Motes;
+            Assert.That(motes.main.maxParticles, Is.EqualTo(LobbyStage.MOTES));
+            Assert.That(motes.gameObject.activeSelf, Is.True);
+            yield return null;
+            Assert.That(motes.particleCount, Is.GreaterThan(0), "prewarmed: the yard is never still");
+            stage.SetQuality(0, true);
+            Assert.That(motes.gameObject.activeSelf, Is.False, "LOW drops them");
+            stage.SetQuality(2, false);
+            Assert.That(motes.gameObject.activeSelf, Is.False, "VISUAL EFFECTS off drops them");
+            stage.SetQuality(1, true);
+            Assert.That(motes.gameObject.activeSelf, Is.True);
+        }
     }
 }

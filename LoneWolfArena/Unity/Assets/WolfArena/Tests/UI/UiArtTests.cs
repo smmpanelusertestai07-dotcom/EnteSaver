@@ -91,8 +91,12 @@ namespace WolfArena.UI.Tests
                 "info_gunshot.png", "arena.png" };
             foreach (var pic in pics)
                 Assert.That(copies, Does.Contain("settings/" + pic), "the settings picture " + pic);
-            Assert.That(copies.Count, Is.EqualTo(3 + 54 + 26 + pics.Length),
-                "only what the kit, LOADING, the studio mark, the login and the settings draw (the other lanes copy theirs)");
+            // lobby.gd: MODE_ART's LONE WOLF picture (the mode card, SELECT MODE) and the stage's SKYLINE card
+            var lobby = new[] { "mode_lonewolf.jpg", "lobby_skyline.png" };
+            foreach (var pic in lobby)
+                Assert.That(copies, Does.Contain(pic), "the lobby's picture " + pic);
+            Assert.That(copies.Count, Is.EqualTo(3 + 54 + 26 + pics.Length + lobby.Length),
+                "only what the kit, LOADING, the studio mark, the login, the settings and the lobby draw (the other lanes copy theirs)");
         }
 
         [Test]

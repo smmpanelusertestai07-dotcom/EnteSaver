@@ -8,7 +8,8 @@ namespace WolfArena.App
 {
     /// <summary>
     /// The Lobby scene's entry (scenes/lobby.tscn, whose root is lobby.gd): it builds the lobby's 3D stage (LobbyStage:
-    /// the sky, the floor, the podium and the hero, seen by the scene's Main Camera) and its screen (WolfArena.UI Lobby)
+    /// the sky, the floor, the podium, the yard, the motes, the hero and his lights, seen by the scene's Main Camera; the
+    /// motes follow the graphics settings, as lobby.gd's _apply_quality on settings_changed) and its screen (WolfArena.UI Lobby)
     /// in the scene's UIDocument for the canvas the screen has, and runs it each frame: Android back (the popups, the
     /// TEAM box, the quit question) and lobby.gd _input's drag that turns the hero (only in the drag zone round him,
     /// with nothing open over the lobby). LOADING and the login open this scene through ISceneFlow (SceneFlow.GotoLogin
@@ -28,6 +29,7 @@ namespace WolfArena.App
         /// <summary>The lobby's 3D stage.</summary>
         public LobbyStage Stage { get; private set; }
 
+        GameState watched;          // the GameState whose settings_changed the stage follows
         int dragId = NONE;          // the touch (or the mouse: MOUSE) that turns the hero, NONE when none
         Vector2 dragLast;
 
@@ -43,8 +45,12 @@ namespace WolfArena.App
                 camera = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
             string bundle = "";
             if (Services.TryGet<GameState>(out var game))
+            {
                 bundle = GV.Str(game.Profile.Get("bundle", ""));
-            Stage = LobbyStage.Build(transform, camera, bundle);
+                watched = game;
+                game.SettingsChanged += ApplyQuality;        // lobby.gd: settings_changed -> _apply_quality
+            }
+            Stage = LobbyStage.Build(transform, camera, bundle, Graphics(), Effects());
             Document = UiRoot.Create(this);
             View = new Lobby();
             Document.rootVisualElement.Add(View);
@@ -65,8 +71,20 @@ namespace WolfArena.App
 
         void OnDestroy()
         {
+            if (watched != null)
+                watched.SettingsChanged -= ApplyQuality;
+            watched = null;
             Stage?.Dispose();
         }
+
+        /// <summary>The settings' graphics level and VISUAL EFFECTS (a new install's until AppRoot registers the
+        /// GameState: Arena.Setting).</summary>
+        static int Graphics() => (int)GV.Int(Game.Arena.Setting("graphics"));
+
+        static bool Effects() => GV.Truthy(Game.Arena.Setting("visual_effects"));
+
+        /// <summary>lobby.gd _apply_quality on settings_changed: the stage's part of it (LobbyStage.SetQuality).</summary>
+        void ApplyQuality() => Stage?.SetQuality(Graphics(), Effects());
 
         /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone) with nothing open over the lobby
         /// (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts; the mouse does the same in

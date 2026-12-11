@@ -48,9 +48,9 @@ namespace WolfArena.UI
         /// <summary>HERO_X: where the hero stands on the screen (a share of its width); the drag zone is round it.</summary>
         public const float HERO_X = 0.5f;
 
-        /// <summary>MODE_ART: "The art each mode shows (mode card, SELECT MODE): [texture, the part of it to show]."
-        /// (mode_lonewolf.jpg is not in the Unity project yet: its card draws the plain ground, as Godot does without
-        /// the texture.)</summary>
+        /// <summary>MODE_ART: "The art each mode shows (mode card, SELECT MODE): [texture, the part of it to show]. LONE
+        /// WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target." (Resources
+        /// Art/UI: UiKit.Texture.)</summary>
         public static readonly ReadOnlyDictionary<string, (string path, Rect part)> MODE_ART =
             new ReadOnlyDictionary<string, (string path, Rect part)>(new Dictionary<string, (string path, Rect part)>(StringComparer.Ordinal)
             {
