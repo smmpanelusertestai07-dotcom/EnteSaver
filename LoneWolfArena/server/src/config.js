@@ -20,17 +20,18 @@ export const BEAT_GAP = 75 * SECOND;
 export const REPORT_WAIT = 120 * SECOND;
 // Every roster player of a started challenge should enter its match (beat since START, or report)
 // within this long after START: until then a report waits; past it, a match nobody entered is void
-// and everybody refunded, why 'nostart' (design/MONEY_AUTO.txt R8), and in one that some did not
-// enter, each missing player counts as a vote against the other team: the votes of those who
-// played decide when the missing ones could not have changed the result, else it is void, why
-// 'noshow' (R9, src/settle.js decide). Every game since 1.12.0 beats BEAT_EVERY after its match is
-// on screen, so 5 minutes leaves a slow phone time to load.
+// and everybody refunded, the host fee too, why 'nostart' (design/MONEY_AUTO.txt R8), and in one
+// that some entered, the votes of those who entered decide: a player who has not entered has no
+// vote and never makes the match void (R9 as the owner decided it, Option A: src/settle.js
+// decide). Every game since 1.12.0 beats BEAT_EVERY after its match is on screen, so 5 minutes
+// leaves a slow phone time to load.
 export const NOSTART = 5 * MINUTE;
 // From NOSTART after START, a match with a roster player still missing is due (the cron reads it,
 // an account read settles it) for this long: the moment NOSTART decides (R8, R9). When it decides
-// nothing (R9: the players who entered play on), the next moment time alone can decide is the
-// first report's REPORT_WAIT or the deadline, as in any match: the room takes no place in the
-// cron's batch meanwhile. Two runs of the cron (every 5 minutes): one late run is covered.
+// nothing (R9: the players who entered play on, or have not reported yet), the next moment time
+// alone can decide is the first report's REPORT_WAIT or the deadline, as in any match: the room
+// takes no place in the cron's batch meanwhile. Two runs of the cron (every 5 minutes): one late
+// run is covered.
 export const NOSTART_DUE = 10 * MINUTE;
 export const INVITE_TTL = 10 * MINUTE;
 export const INVITE_GAP = 5 * MINUTE;

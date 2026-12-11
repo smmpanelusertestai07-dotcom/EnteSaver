@@ -610,8 +610,7 @@ const ORDERS_SQL = `SELECT oid, inr, coins, pack, state, utr, created, expires, 
 const WHY = {
   cancel: 'host closed the room',
   timeout: 'match did not start in time',
-  nostart: 'match did not start', // START, then nobody entered the match within NOSTART (src/settle.js)
-  noshow: 'a player did not join the match', // START, then a roster player did not enter it within NOSTART
+  nostart: 'nobody joined the match', // START, then no roster player entered the match within NOSTART (src/settle.js)
   noreport: 'no result was reported',
   novotes: 'no result was agreed',
   split: 'players did not agree on the result',

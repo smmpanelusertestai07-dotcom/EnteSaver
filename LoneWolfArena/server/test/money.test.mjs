@@ -254,7 +254,8 @@ describe('races', () => {
     const tid = await challenge(env, a1, [a2, b1, b2], { fee: 10, size: 2 });
     await startWith(env, a1, tid, [[a1, 0], [a2, 0], [b1, 1], [b2, 1]]);
     // three votes stored directly (no settle yet): team 0 has 3 of 4; b2 is in the match (a beat
-    // since START: a roster player who never entered it holds every vote back, MONEY_AUTO R9)
+    // since START: while a roster player has not entered it, every vote waits until NOSTART after
+    // START, MONEY_AUTO R9)
     const at = T0 + 30 * SEC;
     env.DB.db.prepare('UPDATE entries SET vote = 0, voted = ?, beat = ? WHERE tid = ? AND pid IN (?, ?, ?)').run(at, at, tid, a1.id, a2.id, b1.id);
     env.DB.db.prepare('UPDATE entries SET beat = ? WHERE tid = ? AND pid = ?').run(at, tid, b2.id);
@@ -375,8 +376,8 @@ describe('conservation', () => {
     };
     // The phones of the matches in progress (started before now) beat and report, but for the one
     // player of a match whose app never got it (the first match and a quarter of the others: from
-    // NOSTART after START it counts against the other team, MONEY_AUTO R9, unless a stray call of
-    // that player brings it in). The phones of a match mostly agree on who won, as real ones do;
+    // NOSTART after START the votes of the others decide without it, MONEY_AUTO R9, unless a stray
+    // call of that player brings it in). The phones of a match mostly agree on who won, as real ones do;
     // any player's stray beat or report on any room is noise.
     const away = new Map();
     const truth = new Map();
@@ -434,24 +435,23 @@ describe('conservation', () => {
     const ends = Object.fromEntries(q(env, 'SELECT state, COUNT(*) AS n FROM challenges GROUP BY state').map((x) => [x.state, x.n]));
     assert.ok(ends.done > 0 && ends.refunded > 0, JSON.stringify(ends));
     // Each ended match against who was in it (a roster player's beat and vote stay as they were at
-    // the end): 'nostart' exactly when nobody came (R8); 'noshow' only with one or more who never
-    // came and one or more who did (R9); a team paid with players who never came only when the
-    // reports for it (cheats dropped) outnumber those of them on the other team, as their reports
-    // against it would not have changed it, and never a team none of whose players came.
+    // the end): 'nostart' exactly when nobody came (R8). A match some came to and some did not is
+    // decided by the votes of those who came (R9 as the owner decided it, Option A): an absence
+    // never makes it void (there is no 'noshow' any more), and a side is paid only with more than
+    // half of the reports (cheats dropped) for it, as in any match.
     const ended = q(
       env,
       `SELECT c.tid, json_extract(c.outcome, '$.why') AS why, json_extract(c.outcome, '$.win_team') AS win,
          COUNT(*) AS roster, SUM(e.vote IS NULL AND e.beat <= c.started) AS away,
-         SUM(e.vote IS NULL AND e.beat <= c.started AND e.team != json_extract(c.outcome, '$.win_team')) AS awayOther,
-         SUM(e.vote IS NOT NULL AND e.cheat = 0 AND e.vote = json_extract(c.outcome, '$.win_team')) AS forWin,
-         SUM(e.team = json_extract(c.outcome, '$.win_team') AND (e.vote IS NOT NULL OR e.beat > c.started)) AS winCame
+         SUM(e.vote IS NOT NULL AND e.cheat = 0) AS reports,
+         SUM(e.vote IS NOT NULL AND e.cheat = 0 AND e.vote = json_extract(c.outcome, '$.win_team')) AS forWin
        FROM challenges c JOIN entries e ON e.tid = c.tid AND e.team >= 0
        WHERE c.started > 0 AND c.state IN ('done', 'refunded') GROUP BY c.tid`,
     );
     for (const x of ended) {
       assert.equal(x.why === 'nostart', x.away === x.roster, JSON.stringify(x));
-      if (x.why === 'noshow') assert.ok(x.away > 0 && x.away < x.roster, JSON.stringify(x));
-      if (x.why === 'votes' && x.away > 0) assert.ok(x.forWin > x.awayOther && x.winCame > 0, JSON.stringify(x));
+      assert.notEqual(x.why, 'noshow', JSON.stringify(x));
+      if (x.why === 'votes') assert.ok(2 * x.forWin > x.reports, JSON.stringify(x));
     }
     const whys = new Set(ended.map((x) => x.why));
     const partly = ended.filter((x) => x.away > 0 && x.away < x.roster).map((x) => x.why);

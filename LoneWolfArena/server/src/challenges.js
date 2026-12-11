@@ -306,9 +306,9 @@ async function roomAndWallets(env, tid, id) {
 
 // START sent again for a room it started (MONEY_AUTO R7: its answer was lost, and the host's game
 // starts the match only on an ok answer): the same roster and teams get START's answer again (the
-// pot, the host's wallets now: `mine`, read with `snap`) and nothing is taken again. A room that is
-// due by now (src/settle.js decide: a roster player did not enter the match within NOSTART, or the
-// deadline) is settled first; then, as for another roster, 409 "state".
+// pot, the host's wallets now: `mine`, read with `snap`) and nothing is taken again. A room that
+// src/settle.js decide decides by now (nobody entered the match within NOSTART, the votes of those
+// who did, or the deadline) is settled first; then, as for another roster, 409 "state".
 async function startedAgain(cx, snap, roster, mine) {
   const s = await settleSnap(cx.env, snap, cx.now);
   if (s.done || s.raced || !sameRoster(snap.entries, roster)) throw new HttpError(409, 'state');
@@ -428,8 +428,8 @@ const outcomeOf = (snap) => (snap.c.outcome ? JSON.parse(snap.c.outcome) : null)
 // view of the end (0 | 1: the side that won; -1: a draw / no result). A player's first report
 // counts; cheat = true (this phone's own Guard ended its match) drops its vote. While a roster
 // player has not entered the match, reports wait (settled false) up to NOSTART after START: then
-// the missing player counts against the other team, and the match is void when he could have
-// changed the result (src/settle.js decide, MONEY_AUTO R9).
+// the votes of those who entered decide, and the missing player has no vote (src/settle.js
+// decide, MONEY_AUTO R9).
 export async function result(cx, tid) {
   const b = parseJson(cx.raw);
   if (b.win_team !== 0 && b.win_team !== 1 && b.win_team !== -1) throw bad();

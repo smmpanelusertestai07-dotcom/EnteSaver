@@ -54,28 +54,22 @@ const isMissing = (c, e) => !hasVote(e) && e.beat <= c.started;
 // again), so the same count means the same players: the guards of the settle batches hold on it.
 export const missingCount = (c, entries) => (c.started > 0 ? entries.filter((e) => e.st === 'in' && isMissing(c, e)).length : 0);
 
-const NONE = () => 0;
-
 // The decision for a challenge at `now`: null (nothing to decide yet), {win: 0|1} (that team won)
 // or {win: -1} (refund everybody); `why` names the rule.
 //
 // Every roster player should enter the match (a beat since START, or a report). While one has not,
 // nothing decides the match before NOSTART after START (a report waits: a slow phone has that long
-// to load it). From then on (MONEY_AUTO R8, R9):
-// - when no roster player entered it, it is void, everybody refunded, why 'nostart' (the relay was
-//   down, every app closed, or START's answer never reached the host's game: R8);
-// - else the votes of those who entered decide, and each player who has not entered counts as a
-//   vote for his own team against any other result (the other team's win, a draw), never for his
-//   own team's win; a team none of whose players entered never wins. When that leaves no winner
-//   (the votes rule refunds: every present player reported, or the deadline; or no report can make
-//   a side win any more: canWin), the match is void, everybody refunded, why 'noshow' (a player's
-//   app was in the background, or START never reached it: R9), or the votes' own why when they
-//   refund without the missing ones too. So a player who keeps his beats and his report from the
-//   server (or whose app failed) never gets more than a report for his own team would have got
-//   him: in 1v1 the match is void (a report against the winner makes it 'split' anyway); in a team
-//   room one silent player does not stop the others' votes, and his teammates who played can
-//   still vote a draw (a refund, when the other team does not have the votes alone) if they lost
-//   for it.
+// to load it). From then on (MONEY_AUTO R8, and R9 as the owner decided it on 10 Dec 2026, his
+// Option A):
+// - when no roster player entered it, it is void, everybody refunded, the host fee too, why
+//   'nostart' (the relay was down, every app closed, or START's answer never reached the host's
+//   game: R8). This is the only refund that a player's absence brings.
+// - else the votes of the players who entered decide, by the same rule as in a match every roster
+//   player entered (THE VOTES below): a player who has not entered has no vote, is not waited for,
+//   and his absence never voids the match. So in 1v1 the report of the one who entered decides
+//   alone, whatever it says: when it is his win he is paid, and the one who never entered loses
+//   his fee as a player who leaves a match does (R11); in a team room the players who entered
+//   decide for both teams.
 // Each settle decides on what it reads, so a beat or a report that comes before the decision is
 // written puts that player in the match (the batch's guard: the same number of missing players,
 // MISSING_N). A player who entered the match and left it is in it: the votes decide (R11).
@@ -83,39 +77,33 @@ export function decide(c, entries, now) {
   if (c.state === 'open') return now >= c.deadline ? { win: -1, why: 'timeout' } : null;
   if (c.state !== 'started') return null;
   const roster = entries.filter((e) => e.st === 'in');
-  const missing = c.started > 0 ? roster.filter((e) => isMissing(c, e)) : [];
-  if (missing.length === 0) return byVotes(c, roster, roster, now, NONE);
-  if (now < c.started + NOSTART) return null;
-  if (missing.length === roster.length) return { win: -1, why: 'nostart' };
-  const played = roster.filter((e) => !isMissing(c, e));
-  const against = (side) => (side !== -1 && !played.some((e) => e.team === side) ? Infinity : missing.filter((e) => e.team !== side).length);
-  const d = byVotes(c, roster, played, now, against);
-  if (d ? d.win !== -1 : canWin(played, against, 0) || canWin(played, against, 1)) return d;
-  // a refund: why as the votes of those who played say it when they refund too ('split', 'draw',
-  // 'novotes', 'noreport'), else 'noshow' (a missing player is why the winners are not paid)
-  const plain = byVotes(c, roster, played, now, NONE);
-  return plain && plain.win === -1 ? plain : { win: -1, why: 'noshow' };
+  const entered = c.started > 0 ? roster.filter((e) => !isMissing(c, e)) : roster;
+  if (entered.length < roster.length) {
+    if (now < c.started + NOSTART) return null;
+    if (entered.length === 0) return { win: -1, why: 'nostart' };
+  }
+  return byVotes(c, roster, entered, now);
 }
 
-// THE VOTES (SERVER.txt DECIDING A CHALLENGE), over the roster players in the match (`played`; the
+// THE VOTES (SERVER.txt DECIDING A CHALLENGE), over the roster players in the match (`entered`; the
 // whole `roster` counts for fewReported). present = the players who reported (a report with cheat
 // set drops its vote: that player is not counted at all), plus the ones who did not report yet whose
 // last beat is within BEAT_GAP of the first report, while that report is less than REPORT_WAIT old -
 // or, past that, while they are still beating and at most half of the roster has reported (a match
 // can still be on: one early report must not take the votes of players who are still playing).
-// A side whose votes are more than half of present plus against(side) wins (-1: a draw, refund);
-// against(side): the votes no report brought that go against that side (R9's missing players;
-// none in a match every roster player entered). With no such side: refund once every present
-// player reported, or once the deadline passed (and the first report, if any, is REPORT_WAIT old);
-// else wait. Past the deadline with no report at all: refund.
-function byVotes(c, roster, played, now, against) {
-  const reports = played.filter(hasVote);
+// A side with more votes than half of present wins (-1: a draw, refund). With no such side: refund
+// once every present player reported, or once the deadline passed (and the first report, if any, is
+// REPORT_WAIT old); else wait. Past the deadline with no report at all: refund. (This is the rule
+// as it was before MONEY_AUTO R8 and R9: a player who never entered, his last beat START's, was
+// never present from NOSTART on there either.)
+function byVotes(c, roster, entered, now) {
+  const reports = entered.filter(hasVote);
   if (reports.length === 0) return now >= c.deadline ? { win: -1, why: 'noreport' } : null;
   const first = c.first_report > 0 ? c.first_report : Math.min(...reports.map((e) => e.voted));
   const fresh = now - first < REPORT_WAIT;
   const fewReported = 2 * reports.length <= roster.length;
   const present = [];
-  for (const e of played) {
+  for (const e of entered) {
     if (hasVote(e)) {
       if (!e.cheat) present.push(e);
     } else if (e.beat >= first - BEAT_GAP && (fresh || (fewReported && e.beat >= now - BEAT_GAP))) {
@@ -125,30 +113,12 @@ function byVotes(c, roster, played, now, against) {
   const votes = new Map([[0, 0], [1, 0], [-1, 0]]);
   for (const e of present) if (hasVote(e)) votes.set(e.vote, votes.get(e.vote) + 1);
   for (const [side, n] of votes) {
-    if (2 * n > present.length + against(side)) return side === -1 ? { win: -1, why: 'draw' } : { win: side, why: 'votes' };
+    if (2 * n > present.length) return side === -1 ? { win: -1, why: 'draw' } : { win: side, why: 'votes' };
   }
   if (present.every(hasVote) || (now >= c.deadline && !fresh)) {
     return { win: -1, why: present.length > 0 ? 'split' : 'novotes' };
   }
   return null;
-}
-
-// Whether team `side` can still win (R9: a match with missing players): in the best case for it,
-// every player in the match who has not reported yet reports `side` (one who does not report and
-// stays present only adds to the count it must beat; one who drops out of present takes away less
-// than his vote would have brought).
-function canWin(played, against, side) {
-  let n = 0;
-  let voters = 0;
-  let open = 0;
-  for (const e of played) {
-    if (!hasVote(e)) open++;
-    else if (!e.cheat) {
-      voters++;
-      if (e.vote === side) n++;
-    }
-  }
-  return 2 * (n + open) > voters + open + against(side);
 }
 
 const GATE = 'EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND op = ?2)';
