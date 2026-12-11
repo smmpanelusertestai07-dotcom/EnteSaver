@@ -441,7 +441,7 @@ namespace WolfArena.UI.Tests
             clock.Ms += ResultsRules.REMATCH_GREY_MS + 10;
             s.Process(0.016);
             Assert.That(s.StatusLabel.text, Is.EqualTo("OPPONENT LEFT"));
-            Assert.That(s.RematchButton.style.opacity.value, Is.LessThan(1f));
+            Assert.That(s.RematchButton.style.opacity.value, Is.EqualTo(0.85f), "modulate (0.55, 0.55, 0.58, 0.85)");
             Assert.That(ResultsRules.REMATCH_GREY_MS, Is.EqualTo(5000));
         }
 
@@ -460,13 +460,63 @@ namespace WolfArena.UI.Tests
             Assert.That(s.RematchButton.Q<Label>("Caption").text, Is.EqualTo("REMATCH"));
         }
 
+        sealed class FakePaid : WolfArena.Server.IPaidResult
+        {
+            public readonly List<string> Reports = new List<string>();
+            public Action<string> OnLine;
+            public bool ResultDue(GDict paid) => true;
+
+            public void ReportResult(WolfArena.Server.ServerApi api, long win, bool cheat, Action<string> onLine)
+            {
+                Reports.Add(win + "|" + cheat);
+                OnLine = onLine;
+                onLine(WolfArena.Server.ServerApi.WAITING_LINE);
+            }
+        }
+
+        FakePaid PaidRoom(long fee, long team)
+        {
+            var api = new WolfArena.Server.ServerApi(null, clock, null, game, log);
+            var fake = new FakePaid();
+            api.PaidResult = fake;
+            typeof(WolfArena.Server.ServerApi).GetProperty("Paid").GetSetMethod(true)
+                .Invoke(api, new object[] { new GDict { { "fee", fee }, { "team", team }, { "started", true } } });
+            Services.Register(api);
+            return fake;
+        }
+
         [Test]
         public void ThePaidOutcomeLineKeepsItsWordsAndColours()
         {
+            Assert.That(Open(Result(true)).PaidLine, Is.Null, "no paid room: no outcome line");
+            var paid = PaidRoom(50, 1);
             var s = Open(Result(true));
-            Assert.That(s.PaidLine, Is.Null, "no paid room: no outcome line");
-            Assert.That(WolfArena.Server.ServerApi.WAITING_LINE, Is.EqualTo("WAITING FOR THE RESULT..."));
-            Assert.That(string.Format(System.Globalization.CultureInfo.InvariantCulture, "+{0} DIAMONDS WON", 80), Is.EqualTo("+80 DIAMONDS WON"));
+            Assert.That(paid.Reports, Is.EqualTo(new[] { "1|False" }), "win_team: the paid side (ORANGE 1) won");
+            Assert.That(s.PaidLine.text, Is.EqualTo("WAITING FOR THE RESULT..."));
+            Assert.That(s.PaidLine.style.color.value, Is.EqualTo(UiKit.TEXT));
+            Assert.That(AnyLabel(s, "PAID CHALLENGE  \u00b7  ENTRY 50 COINS"), Is.True, "the caption");
+            var gem = s.Q<VisualElement>("PaidGem");
+            Assert.That(gem.style.display.value, Is.EqualTo(DisplayStyle.None), "no gem before a win");
+            paid.OnLine("+80 DIAMONDS WON");
+            Assert.That(s.PaidLine.style.color.value, Is.EqualTo(ResultsScreen.GEM_BLUE));
+            Assert.That(gem.style.display.value, Is.EqualTo(DisplayStyle.Flex), "the gem for a prize");
+            paid.OnLine("ENTRY LOST");
+            Assert.That(s.PaidLine.style.color.value, Is.EqualTo(UiKit.TEXT_DIM));
+            Assert.That(gem.style.display.value, Is.EqualTo(DisplayStyle.None));
+        }
+
+        static bool AnyLabel(VisualElement root, string text) => root.Query<Label>().Where(l => l.text == text).First() != null;
+
+        [Test]
+        public void ThePaidReportNamesTheSideThatWonOrADrawOrAVoidedMatch()
+        {
+            var paid = PaidRoom(10, 0);
+            Open(Result(true));
+            Open(Result(false));
+            Open(Result(false, true));
+            Open(Result(true, false, true));
+            Assert.That(paid.Reports, Is.EqualTo(new[] { "0|False", "1|False", "-1|False", "-1|True" }),
+                "BLUE 0 when the paid side won, ORANGE 1 when it lost, -1 for a draw or a voided match");
         }
 
         // ---------------------------------------------------------------- the match's end to its results

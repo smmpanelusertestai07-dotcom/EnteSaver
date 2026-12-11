@@ -14,6 +14,7 @@ namespace WolfArena.Game.Tests
     sealed class MatchHud : IHud
     {
         public readonly List<string> Calls = new List<string>();
+        public readonly List<string> Feed = new List<string>();     // each kill feed line: killer|weapon name|weapon icon
         public bool Won;                // ResultWon(): the result band says VICTORY
         public int Binds;
         public IArenaView BoundArena;
@@ -63,8 +64,11 @@ namespace WolfArena.Game.Tests
         public void CloseWeaponPick() => Calls.Add("CloseWeaponPick");
         public string WeaponPicking() => "";
 
-        public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "") =>
-            Calls.Add("AddKillFeed " + killer + "|" + victim + "|" + verb);
+        public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "")
+        {
+                Calls.Add("AddKillFeed " + killer + "|" + victim + "|" + verb);
+                Feed.Add(killer + "|" + weaponName + "|" + weaponIcon);
+            }
 
         public void AddTeamFeed(string killer, bool killerAlly, string victim, bool victimAlly, string weaponName, string weaponIcon,
             bool headshot, bool mine, string verb = "") => Calls.Add("AddTeamFeed");

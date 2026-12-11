@@ -177,8 +177,8 @@ namespace WolfArena.Game
                     break;
                 default:
                     bool frag = cause == "frag";
-                    Hud?.AddKillFeed(killer.DisplayName, victim.DisplayName, frag ? "FRAG" : combat.GunName(killer),
-                        frag ? "item_grenade" : combat.GunIcon(killer), headshot, IsPlayer(killer));
+                    Hud?.AddKillFeed(killer.DisplayName, victim.DisplayName, frag ? "FRAG" : combat.WeaponName(killer),
+                        frag ? "item_grenade" : combat.WeaponIcon(killer), headshot, IsPlayer(killer));
                     break;
             }
             if (Phase == ArenaPhase.End || Phase == ArenaPhase.Break)
@@ -197,12 +197,12 @@ namespace WolfArena.Game
         void NoteEliminatedBy(string cause, IFighterView killer)
         {
             IFighterView by = Valid(killer) && !IsPlayer(killer) ? killer : Bot;
-            string gunId = cause == "gun" ? combat.GunId(by) : "";
+            string gunId = cause == "gun" ? combat.WeaponId(by) : "";
             EliminatedBy = new GDict
             {
                 { "cause", cause },
                 { "name", by.DisplayName },
-                { "gun", cause == "frag" ? "FRAG" : combat.GunName(by) },
+                { "gun", cause == "frag" ? "FRAG" : combat.WeaponName(by) },
                 { "gun_id", gunId },
                 { "damage", GMath.Roundi(combat.RoundTaken(Player, by)) },
             };
@@ -218,6 +218,8 @@ namespace WolfArena.Game
             }
             Player.Frozen = true;
             Bot.Frozen = true;
+            combat.SetRoundOver(Player, true);       // f.round_over = true: no shot, no damage after the decision
+            combat.SetRoundOver(Bot, true);
         }
 
         /// <summary>
@@ -339,6 +341,8 @@ namespace WolfArena.Game
                 Destroy(wall.gameObject);
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
+            combat.SetRoundOver(Player, false);
+            combat.SetRoundOver(Bot, false);
             for (int i = 0; i < outside.Length; i++)
                 outside[i] = 0.0;
             Mark(GStr.Format("round %d", (long)RoundIndex));
@@ -437,7 +441,7 @@ namespace WolfArena.Game
                 { "time", MatchTime }, { "xp", xp }, { "enemy", Bot.DisplayName }, { "mode", ModeName }, { "mode_id", Mode },
                 { "map", MapName }, { "weapon", combat.GunName(Player) }, { "score_player", (long)ScorePlayer },
                 { "score_bot", (long)ScoreBot }, { "hp_left", hpLeft }, { "difficulty", GameState.DIFFICULTY_NAMES[(int)level] },
-                { "taken", GMath.Roundi(st.Taken) }, { "shots", (long)st.Shots }, { "hits", (long)st.Hits },
+                { "taken", (long)st.Taken }, { "shots", (long)st.Shots }, { "hits", (long)st.Hits },
                 { "deaths", (long)deaths }, { "enemy_id", "" }, { "local", false }, { "opponent_left", false },
             };
         }
@@ -460,7 +464,7 @@ namespace WolfArena.Game
                 return;
             }
             resultShown = true;
-            GDict r = MatchResult(false, 0L, ShownHp(Player));
+            GDict r = MatchResult(false, 0L, GMath.Roundi(combat.Hp(Player)));
             r["left"] = true;
             if (haveGame)
                 game.RecordMatch(r);
@@ -511,6 +515,7 @@ namespace WolfArena.Game
         /// <summary>NOTIFICATION_APPLICATION_PAUSED: a decided match is recorded before the app may go; a fight pauses.</summary>
         public void AppPaused()
         {
+            Screens?.AppPaused();
             if (Phase == ArenaPhase.End && !resultsOpen)
                 RecordDecided();
             else if (Phase == ArenaPhase.Fight && !Paused)
@@ -521,6 +526,16 @@ namespace WolfArena.Game
         {
             if (Input.GetKeyDown(KeyCode.Escape))
                 GoBack();
+        }
+
+        /// <summary>QUIT MATCH: nobody moves or fires while the lobby loads.</summary>
+        public void HoldForLeave() => FreezeAll();
+
+        // NOTIFICATION_WM_CLOSE_REQUEST: a decided match is recorded before the app closes.
+        void OnApplicationQuit()
+        {
+            if (Phase == ArenaPhase.End && !resultsOpen)
+                RecordDecided();
         }
 
         void OnApplicationPause(bool paused)

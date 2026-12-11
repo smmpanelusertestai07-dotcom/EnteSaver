@@ -13,6 +13,8 @@ namespace WolfArena.UI
     {
         /// <summary>Shows the hero in `box` (transparent over the stage): the victory pose for a win, else the calm stand.</summary>
         void Show(VisualElement box, bool victory, string bundle);
+        /// <summary>UPDATE_WHEN_VISIBLE: the hero is filmed only while page 1 shows.</summary>
+        void SetActive(bool on);
     }
 
     /// <summary>
@@ -30,6 +32,7 @@ namespace WolfArena.UI
 
         GameObject root;
         RenderTexture target;
+        Camera camera;
 
         public GameObject Root => root;
         public RenderTexture Target => target;
@@ -48,6 +51,7 @@ namespace WolfArena.UI
             camGo.transform.localPosition = CAMERA;
             camGo.transform.LookAt(HOME + LOOK);
             var cam = camGo.AddComponent<Camera>();
+            camera = cam;
             cam.fieldOfView = FOV;
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 30f;
@@ -57,6 +61,11 @@ namespace WolfArena.UI
             cam.targetTexture = target;
             box.style.backgroundImage = Background.FromRenderTexture(target);
             box.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+        }
+
+        public void SetActive(bool on)
+        {
+            if (camera != null) camera.enabled = on;
         }
 
         GameObject Part(PrimitiveType kind, string name, Vector3 pos, Vector3 scale, Color color)

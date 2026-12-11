@@ -35,6 +35,11 @@ namespace WolfArena.Game
         string GunName(IFighterView f);       // gun().def.name
         string GunId(IFighterView f);         // gun().id
         string GunIcon(IFighterView f);       // gun().def.icon
+        string WeaponName(IFighterView f);    // weapon().def.name (the weapon in hand: gun, fists or sidearm; the kill feed and ELIMINATED BY)
+        string WeaponId(IFighterView f);      // weapon().id
+        string WeaponIcon(IFighterView f);    // weapon().def.icon
+        /// <summary>fighter.round_over: once the round is decided no shot fires and no damage lands (the arena sets it in _freeze_all, clears it for the next round).</summary>
+        void SetRoundOver(IFighterView f, bool over);
         /// <summary>player.round_taken[by]: the damage `victim` took from `by` this round.</summary>
         double RoundTaken(IFighterView victim, IFighterView by);
         /// <summary>player.model.play_victory() and the victory camera.</summary>
@@ -54,6 +59,8 @@ namespace WolfArena.Game
         /// <summary>close_pause: an open pause menu closes (its `closed` runs).</summary>
         void ClosePause();
         bool PauseOpen { get; }
+        /// <summary>NOTIFICATION_APPLICATION_PAUSED: an open pause menu saves its settings now.</summary>
+        void AppPaused();
         /// <summary>Android back while a screen of this is up (the pause menu's settings take it).</summary>
         void Back();
     }
@@ -102,6 +109,10 @@ namespace WolfArena.Game
         public string GunName(IFighterView f) => "";
         public string GunId(IFighterView f) => "";
         public string GunIcon(IFighterView f) => "";
+        public string WeaponName(IFighterView f) => "";
+        public string WeaponId(IFighterView f) => "";
+        public string WeaponIcon(IFighterView f) => "";
+        public void SetRoundOver(IFighterView f, bool over) { }
         public double RoundTaken(IFighterView victim, IFighterView by) => 0.0;
         public void PlayVictory(IFighterView f) { }
     }

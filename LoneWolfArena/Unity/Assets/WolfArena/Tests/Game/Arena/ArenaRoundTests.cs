@@ -39,6 +39,8 @@ namespace WolfArena.Game.Tests
             public readonly MatchStats PlayerStats = new MatchStats(), BotStats = new MatchStats();
             public double Taken;
             public int Victories;
+            public string InHand;                      // the weapon in hand when not the gun (fists, sidearm)
+            public readonly List<string> RoundOver = new List<string>();
 
             public float Hp(IFighterView f) => f.IsPlayer ? PlayerHp : BotHp;
             public float HpMax(IFighterView f) => 200f;
@@ -47,6 +49,10 @@ namespace WolfArena.Game.Tests
             public string GunName(IFighterView f) => f.IsPlayer ? "M4" : "AK";
             public string GunId(IFighterView f) => f.IsPlayer ? "m4" : "ak";
             public string GunIcon(IFighterView f) => "icon_" + GunId(f);
+            public string WeaponName(IFighterView f) => InHand != null ? "FISTS" : GunName(f);
+            public string WeaponId(IFighterView f) => InHand ?? GunId(f);
+            public string WeaponIcon(IFighterView f) => "icon_" + WeaponId(f);
+            public void SetRoundOver(IFighterView f, bool over) => RoundOver.Add((f.IsPlayer ? "player " : "bot ") + over);
             public double RoundTaken(IFighterView victim, IFighterView by) => Taken;
             public void PlayVictory(IFighterView f) => Victories++;
         }
@@ -80,6 +86,7 @@ namespace WolfArena.Game.Tests
             }
 
             public void Back() => Calls.Add("Back");
+            public void AppPaused() => Calls.Add("AppPaused");
         }
 
         [SetUp]
@@ -237,6 +244,42 @@ namespace WolfArena.Game.Tests
             a.OnFighterDied(a.Bot, a.Player, false);       // a second death in the break: the feed only
             Assert.That(a.ScorePlayer, Is.Zero);
             Assert.That(a.ScoreBot, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TheKillFeedAndEliminatedByNameTheWeaponInHandNotTheGun()
+        {
+            var a = Fighting();
+            combat.InHand = "fists";
+            a.OnFighterDied(a.Player, a.Bot, false);
+            Assert.That(hud.Feed[0], Is.EqualTo(a.Bot.DisplayName + "|FISTS|icon_fists"), "arena.gd add_kill_feed: weapon()");
+            Assert.That(a.EliminatedBy["gun"], Is.EqualTo("FISTS"));
+            Assert.That(a.EliminatedBy["gun_id"], Is.EqualTo("fists"));
+            Assert.That(a.ScoreboardRows()[1]["weapon"], Is.EqualTo("AK"), "the scoreboard keeps gun()");
+        }
+
+        [Test]
+        public void ADecidedRoundHoldsFireUntilTheNextRound()
+        {
+            var a = Fighting();
+            combat.RoundOver.Clear();
+            a.Timeout(150.0, 100.0);
+            Assert.That(combat.RoundOver, Is.EqualTo(new[] { "player True", "bot True" }), "_freeze_all: round_over");
+            combat.RoundOver.Clear();
+            TickFor(a, Arena.BREAK_TIME + 0.1);
+            Assert.That(combat.RoundOver, Is.EqualTo(new[] { "player False", "bot False" }), "the next round clears it");
+        }
+
+        [Test]
+        public void DamageTakenTruncatesLikeGodotsInt()
+        {
+            var a = Fighting();
+            for (int r = 1; r < a.RoundsToWin; r++)
+                WinRoundByTimeout(a, true);
+            combat.PlayerStats.Taken = 49.6;
+            a.OnFighterDied(a.Bot, a.Player, false);
+            TickFor(a, RoundRules.RESULTS_WIN_AT + 0.5);
+            Assert.That(screens.Shown["taken"], Is.EqualTo(49L), "int(st.taken), not roundi");
         }
 
         [Test]

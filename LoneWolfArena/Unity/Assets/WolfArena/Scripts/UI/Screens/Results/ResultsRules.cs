@@ -217,6 +217,9 @@ namespace WolfArena.UI
             return GV.Equal(team, wantedTeam);
         }
 
+        /// <summary>session.match_seed("sides"): an online match's seed, the same on both phones (the online lane sets it; null offline).</summary>
+        public static System.Func<long?> SessionSeed;
+
         /// <summary>The seed a match's side names and tagline come from when there is no online session's: one made from the result.</summary>
         public static long SeedOf(GDict r)
         {

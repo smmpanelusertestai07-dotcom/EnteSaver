@@ -378,7 +378,7 @@ namespace WolfArena.UI
         {
             if (friend == null || friend.Disabled) return;
             var cl = Cl();
-            if (cl != null && cl.RequestFriend(enemyId.Length > 0 ? enemyId : peerId))
+            if (cl != null && cl.RequestFriend(enemyId))
             {
                 friend.text = "REQUEST SENT";
                 friend.Disabled = true;
@@ -392,7 +392,12 @@ namespace WolfArena.UI
             if (greyAtMs > 0 && now >= greyAtMs)
             {
                 greyAtMs = 0;
-                if (rematch != null) rematch.style.opacity = 0.7f;
+                if (rematch != null)
+                {
+                    // results_screen.gd: modulate Color(0.55, 0.55, 0.58, 0.85)
+                    rematch.style.opacity = 0.85f;
+                    rematch.style.unityBackgroundImageTintColor = new Color(0.55f, 0.55f, 0.58f);
+                }
                 Say("OPPONENT LEFT", UiKit.TEXT_DIM);
             }
             if (inviteMs > 0 && now >= inviteMs)

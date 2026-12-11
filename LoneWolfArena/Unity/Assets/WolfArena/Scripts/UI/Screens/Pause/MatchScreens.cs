@@ -63,11 +63,15 @@ namespace WolfArena.UI
             Root().Add(m);
             m.Ready(Canvas(), arena, () =>
             {
+                arena.HoldForLeave();        // (the scene loads over a few frames: nobody fights meanwhile)
                 if (Services.TryGet<ISceneFlow>(out var flow)) flow.GotoLobby();
             });
         }
 
         public void ClosePause() => menu?.Close();
+
+        /// <summary>The app goes to the background: the match's settings save at once (settings_panel.gd).</summary>
+        public void AppPaused() => menu?.Settings?.AppPaused();
 
         public void Back()
         {

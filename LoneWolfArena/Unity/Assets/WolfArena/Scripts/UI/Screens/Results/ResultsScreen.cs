@@ -67,6 +67,7 @@ namespace WolfArena.UI
         DrawnElement medal;
         DrawnElement xpBar;
         Label levelLabel;
+        int shownLv = -1;                       // the level the label shows once the bar levels up (no string built per frame)
         Label title;
         double t;
         float xpFill, xpFrom, xpTo;
@@ -173,7 +174,7 @@ namespace WolfArena.UI
         /// <summary>room_match(): this match was started from a custom room (Cloud.room_keep remembered the room).</summary>
         static bool RoomMatch() => Services.TryGet<Cloud>(out var c) && c != null && !c.RoomAgain.IsEmpty();
 
-        long SeedValue() => ResultsRules.SeedOf(result);
+        long SeedValue() => ResultsRules.SessionSeed?.Invoke() ?? ResultsRules.SeedOf(result);
 
         bool AmHost()
         {
@@ -700,6 +701,7 @@ namespace WolfArena.UI
             Page = Mathf.Clamp(n, 1, 2);
             if (page1 != null) UiLayout.SetVisible(page1, Page == 1);
             if (page2 != null) UiLayout.SetVisible(page2, Page == 2);
+            hero?.SetActive(Page == 1);          // UPDATE_WHEN_VISIBLE: the hero is filmed only while page 1 shows
             if (continueButton != null) UiLayout.SetVisible(continueButton, Page == 1);
             if (lobbyButton != null) UiLayout.SetVisible(lobbyButton, Page == 2);
             if (Page == 2 && page2 != null)
@@ -800,13 +802,26 @@ namespace WolfArena.UI
         }
 
         // The prize trophy (a small gold cup) and, for a win, a short burst of diamonds round it.
-        static void DrawTrophy(PolyCanvas ci, Vector2 s, double sinceWon)
+        readonly Vector2[] trophyCup = new Vector2[4], trophyStem = new Vector2[4], trophyFoot = new Vector2[4], trophyGem = new Vector2[4];
+
+        static void Quad(Vector2[] q, Vector2 c, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
+        {
+            q[0] = c + new Vector2(x0, y0);
+            q[1] = c + new Vector2(x1, y1);
+            q[2] = c + new Vector2(x2, y2);
+            q[3] = c + new Vector2(x3, y3);
+        }
+
+        void DrawTrophy(PolyCanvas ci, Vector2 s, double sinceWon)
         {
             var c = s * 0.5f;
             var gold = UiKit.ACCENT;
-            ci.DrawColoredPolygon(new[] { c + new Vector2(-9f, -11f), c + new Vector2(9f, -11f), c + new Vector2(6f, 3f), c + new Vector2(-6f, 3f) }, gold);
-            ci.DrawColoredPolygon(new[] { c + new Vector2(-2f, 3f), c + new Vector2(2f, 3f), c + new Vector2(2f, 9f), c + new Vector2(-2f, 9f) }, gold);
-            ci.DrawColoredPolygon(new[] { c + new Vector2(-7f, 9f), c + new Vector2(7f, 9f), c + new Vector2(7f, 12f), c + new Vector2(-7f, 12f) }, UiKit.ACCENT_EDGE);
+            Quad(trophyCup, c, -9f, -11f, 9f, -11f, 6f, 3f, -6f, 3f);
+            ci.DrawColoredPolygon(trophyCup, gold);
+            Quad(trophyStem, c, -2f, 3f, 2f, 3f, 2f, 9f, -2f, 9f);
+            ci.DrawColoredPolygon(trophyStem, gold);
+            Quad(trophyFoot, c, -7f, 9f, 7f, 9f, 7f, 12f, -7f, 12f);
+            ci.DrawColoredPolygon(trophyFoot, UiKit.ACCENT_EDGE);
             if (sinceWon >= 0.0 && sinceWon < 1.2)
             {
                 float k = (float)(sinceWon / 1.2);
@@ -815,7 +830,8 @@ namespace WolfArena.UI
                     float a = Mathf.PI * 2f * i / 8f;
                     var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (10f + 26f * k);
                     float r = 3f * (1f - k);
-                    ci.DrawColoredPolygon(new[] { p + new Vector2(0f, -r), p + new Vector2(r, 0f), p + new Vector2(0f, r), p + new Vector2(-r, 0f) }, UiColor.WithAlpha(GEM_BLUE, 1f - k));
+                    Quad(trophyGem, p, 0f, -r, r, 0f, 0f, r, -r, 0f);
+                    ci.DrawColoredPolygon(trophyGem, UiColor.WithAlpha(GEM_BLUE, 1f - k));
                 }
             }
         }
@@ -838,53 +854,91 @@ namespace WolfArena.UI
             ci.DrawPolyline(line, new Color(1f, 1f, 1f, 0.25f), 1f);
         }
 
+        // The medal's shapes live in fields: it is repainted every frame for VICTORY / DRAW and allocates nothing.
+        const int RAYS = 18;
+        Color[] medalPal;
+        Vector2[][] medalRays;
+        Vector2[][] medalWings;
+        Color[][] medalWingCols;
+        Vector2[] medalHexO, medalHexI, medalOutline;
+        Color[] medalHexCols;
+        Color medalHexInner = new Color(0.07f, 0.065f, 0.06f);
+
         void DrawMedal(PolyCanvas ci, Vector2 s)
         {
-            var pal = ResultsRules.Palette(kind);
-            Color light = pal[2], dark = pal[3];
+            if (medalPal == null)
+            {
+                medalPal = ResultsRules.Palette(kind);
+                medalRays = new Vector2[RAYS][];
+                for (int i = 0; i < RAYS; i++) medalRays[i] = new Vector2[3];
+                medalWings = new Vector2[6][];
+                medalWingCols = new Color[6][];
+                for (int i = 0; i < 6; i++)
+                {
+                    medalWings[i] = new Vector2[4];
+                    medalWingCols[i] = new Color[4];
+                }
+                medalHexO = new Vector2[6];
+                medalHexI = new Vector2[6];
+                medalOutline = new Vector2[7];
+                medalHexCols = new Color[6];
+            }
+            Color light = medalPal[2], dark = medalPal[3];
             var c = new Vector2(s.x * 0.5f, 80f);
             bool shine = kind == "victory" || kind == "draw";
             if (shine)
             {
-                const int n = 18;
-                for (int i = 0; i < n; i++)
+                for (int i = 0; i < RAYS; i++)
                 {
-                    float a = Mathf.PI * 2f * i / n + (float)t * 0.15f;
-                    float a2 = a + Mathf.PI * 2f / n * 0.35f;
-                    ci.DrawColoredPolygon(new[] { c, c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 150f, c + new Vector2(Mathf.Cos(a2), Mathf.Sin(a2)) * 150f }, UiColor.WithAlpha(light, 0.10f));
+                    float a = Mathf.PI * 2f * i / RAYS + (float)t * 0.15f;
+                    float a2 = a + Mathf.PI * 2f / RAYS * 0.35f;
+                    var ray = medalRays[i];
+                    ray[0] = c;
+                    ray[1] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 150f;
+                    ray[2] = c + new Vector2(Mathf.Cos(a2), Mathf.Sin(a2)) * 150f;
+                    ci.DrawColoredPolygon(ray, UiColor.WithAlpha(light, 0.10f));
                 }
             }
-            foreach (float sgn in new[] { -1f, 1f })
+            int w = 0;
+            for (int side = 0; side < 2; side++)
             {
-                for (int k = 0; k < 3; k++)
+                float sgn = side == 0 ? -1f : 1f;
+                for (int k = 0; k < 3; k++, w++)
                 {
                     float y = c.y - 30f + k * 22f;
                     float x0 = c.x + sgn * (78f + k * 6f);
                     float bar = 92f - k * 22f;
-                    var p = new[] { new Vector2(x0, y), new Vector2(x0 + sgn * bar, y - 10f), new Vector2(x0 + sgn * (bar - 14f), y + 8f), new Vector2(x0, y + 14f) };
-                    ci.DrawPolygon(p, new[] { light, Color.Lerp(light, dark, 0.4f), dark, dark });
+                    var p = medalWings[w];
+                    p[0] = new Vector2(x0, y);
+                    p[1] = new Vector2(x0 + sgn * bar, y - 10f);
+                    p[2] = new Vector2(x0 + sgn * (bar - 14f), y + 8f);
+                    p[3] = new Vector2(x0, y + 14f);
+                    var col = medalWingCols[w];
+                    col[0] = light;
+                    col[1] = Color.Lerp(light, dark, 0.4f);
+                    col[2] = dark;
+                    col[3] = dark;
+                    ci.DrawPolygon(p, col);
                 }
             }
-            var hexo = new Vector2[6];
-            var hexi = new Vector2[6];
-            var colso = new Color[6];
             for (int i = 0; i < 6; i++)
             {
                 float a = Mathf.PI * 2f * i / 6f + Mathf.PI / 6f;
-                hexo[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 78f;
-                hexi[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 64f;
-                colso[i] = Color.Lerp(light, dark, Mathf.Clamp01((Mathf.Sin(a) + 1f) * 0.5f));
+                medalHexO[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 78f;
+                medalHexI[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 64f;
+                medalHexCols[i] = Color.Lerp(light, dark, Mathf.Clamp01((Mathf.Sin(a) + 1f) * 0.5f));
+                medalOutline[i] = medalHexO[i];
             }
-            ci.DrawPolygon(hexo, colso);
-            ci.DrawColoredPolygon(hexi, new Color(0.07f, 0.065f, 0.06f));
+            medalOutline[6] = medalHexO[0];
+            ci.DrawPolygon(medalHexO, medalHexCols);
+            ci.DrawColoredPolygon(medalHexI, medalHexInner);
             var em = UiKit.Texture("emblem.png");
             if (em != null)
             {
                 Color tint = kind == "victory" ? Color.white : (kind != "invalid" ? new Color(0.75f, 0.75f, 0.78f) : new Color(1f, 0.5f, 0.45f));
                 ci.DrawTextureRectRegion(em, new Rect(c - new Vector2(56f, 56f), new Vector2(112f, 112f)), new Rect(0f, 0f, 1f, 1f), tint);
             }
-            var outline = new List<Vector2>(hexo) { hexo[0] };
-            ci.DrawPolyline(outline, new Color(1f, 1f, 1f, 0.5f), 2f, true);
+            ci.DrawPolyline(medalOutline, new Color(1f, 1f, 1f, 0.5f), 2f, true);
         }
 
         void AnimateIn()
@@ -903,14 +957,9 @@ namespace WolfArena.UI
             float pop = 1f + 2.70158f * k * k * k + 1.70158f * k * k;           // back ease-out
             float sc = Mathf.LerpUnclamped(0.4f, 1f, pop) * ResultsRules.MEDAL_SCALE;
             medal.style.scale = new Scale(new Vector3(sc, sc, 1f));
-            float kt = Mathf.Clamp01((float)((e - 0.1) / 0.4));
-            title.style.opacity = kt;
-            title.style.translate = new Translate(-60f * Mathf.Pow(1f - kt, 3f), 0f);
+            // (results_screen.gd _animate_in: get_node_or_null("Title") is null, the title is under Page1: it never slides or fades)
             if (e >= 0.6)
-            {
                 introT0 = 0;
-                title.style.translate = new Translate(0f, 0f);
-            }
         }
 
         void StepXp()
@@ -921,8 +970,9 @@ namespace WolfArena.UI
             float x = Mathf.Lerp(xpFrom, xpTo, 1f - Mathf.Pow(1f - k, 2f));
             int lv = lvBefore + Mathf.FloorToInt(x);
             xpFill = x - Mathf.Floor(x);
-            if (lv != lvBefore && levelLabel.text != "LV " + lv)
+            if (lv != lvBefore && lv != shownLv)
             {
+                shownLv = lv;
                 levelLabel.text = "LV " + lv;
                 UiKit.Play("kill_confirm", -8.0);
             }

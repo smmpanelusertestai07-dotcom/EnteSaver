@@ -36,19 +36,14 @@ namespace WolfArena.App.Tests
             }
         }
 
-        static GDict Result() => new GDict
-        {
-            { "won", true }, { "draw", false }, { "invalid", false }, { "kills", 2L }, { "damage", 300L }, { "headshots", 1L },
-            { "accuracy", 40.0 }, { "time", 95.0 }, { "xp", 190L }, { "enemy", "Viper" }, { "mode", "TRAINING GROUND" }, { "mode_id", "training" },
-            { "map", "CARGO CAGE" }, { "weapon", "M4" }, { "score_player", 3L }, { "score_bot", 1L }, { "hp_left", 100L },
-            { "difficulty", "NORMAL" }, { "taken", 60L }, { "deaths", 1L }, { "enemy_id", "" }, { "local", false }, { "opponent_left", false },
-        };
-
         [UnityTest]
         public IEnumerator TheMatchesResultsRunOverTheArenaAndRouteBack()
         {
             var screens = entry.Screens;
-            screens.ShowResults(Result(), entry.Arena);
+            entry.Arena.EndRound(entry.Arena.Player);                // the match's end: the arena's own round flow, up to the results
+            float until = Time.realtimeSinceStartup + (float)entry.Arena.ResultsDelay() + 6f;
+            while (screens.ResultsView == null && Time.realtimeSinceStartup < until)
+                yield return null;
             var results = screens.ResultsView;
             Assert.That(results, Is.Not.Null);
             string went = "";
