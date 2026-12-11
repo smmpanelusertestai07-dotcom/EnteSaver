@@ -608,8 +608,9 @@ const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, c.name AS cn
 const ORDERS_SQL = `SELECT oid, inr, coins, pack, state, utr, created, expires, paid_at, closed_at, asked_inr FROM pay_orders
   WHERE pid = ?1 AND closed_at != created ORDER BY created DESC LIMIT 30`;
 // A refund's why as the player reads it (the outcome's why: src/settle.js decide). Each says what the
-// rule saw, and fits the 64 characters 1.13 keeps of a reason with the longest room name (24).
-const WHY = {
+// rule saw, and fits the 64 characters 1.13 keeps of a reason with the longest room name (24). The
+// admin panel's ROOMS shows the same words (admin/ui/panel.js WHY; admin/test/panel.test.mjs).
+export const WHY = {
   cancel: 'host closed the room',
   timeout: 'match did not start in time',
   // the settle made at or after NOSTART after START found that no roster player had entered the
