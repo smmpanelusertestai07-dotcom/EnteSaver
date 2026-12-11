@@ -42,8 +42,7 @@ export const RATE_WINDOW = MINUTE; // ... in this window
 // A new id past it gets 403 "server_full"; existing ones are unaffected.
 export const MAX_ACCOUNTS = 100;
 export const NEW_ACCOUNTS_PER_IP = 20; // per IST day (carrier NAT puts many phones behind one IP)
-// Only a hash of an IP is ever stored: SHA-256 of "<ip>|<IST date>|<IP_SALT>".
-export const IP_SALT = 'wolf-arena/ip-day/v1';
+// An IP is never stored, only a hash keyed with the Worker secret IP_KEY (src/iphash.js).
 export const IP_KEEP_DAYS = 2; // the sweep deletes counters of days before yesterday
 
 // Owner's decision (private test, at most MAX_ACCOUNTS accounts): bought coins are ordinary coins
@@ -184,9 +183,8 @@ export const SETTINGS_RETRY = 5 * SECOND;
 export const CHAT_KEEP_H = 24;
 
 // RESTORE AFTER A REINSTALL (src/restore.js): the blob's size, the body that carries it, and how
-// often one IP may ask for a blob in an IST day (counted like new accounts: only a salted hash of
-// the IP with the day is kept, under a salt of its own).
+// often one IP may ask for a blob in an IST day (counted like new accounts: only a keyed hash of
+// the IP with the day is kept, under a counter of its own: src/iphash.js).
 export const RESTORE_BLOB_MAX = 8192; // characters of base64
 export const RESTORE_BODY = RESTORE_BLOB_MAX + 1024; // bytes
 export const RESTORE_FINDS_PER_IP = 20; // (as many as NEW_ACCOUNTS_PER_IP: a failed find makes a new account)
-export const RESTORE_SALT = 'wolf-arena/restore-find/v1';

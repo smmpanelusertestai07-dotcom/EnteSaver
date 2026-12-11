@@ -7,7 +7,8 @@
 //   - `dev` is 256 bits the server cannot link to a phone; find answers only {blob} (no account
 //     id, no name), and the same 404 "none" for "no such dev" and "its account is closed";
 //   - find is unsigned (a fresh install has no key yet), so it is limited per IP and IST day like
-//     new accounts are (only a salted hash of the IP with the day is kept; the cron deletes it);
+//     new accounts are (only a keyed hash of the IP with the day is kept, under a counter of its
+//     own: src/iphash.js; the cron deletes it; without the Worker secret IP_KEY find answers 500);
 //   - one row per phone (dev) and one per account (pid): a save replaces the account's older row
 //     and takes over the phone's row; a recovery that closes an account deletes its row; forget
 //     (DELETE MY DATA) deletes it.
@@ -16,9 +17,10 @@
 //   POST /v1/restore/find   (unsigned) {dev} -> {blob} | 404 "none" | 429 "rate"
 //   POST /v1/restore/forget (signed) {} -> {}
 import { authenticate } from './auth.js';
-import { RESTORE_BLOB_MAX, RESTORE_FINDS_PER_IP, RESTORE_SALT } from './config.js';
+import { RESTORE_BLOB_MAX, RESTORE_FINDS_PER_IP } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
-import { B64_RE, istDate, istDay, randomHex, sha256Hex } from './util.js';
+import { ipDayHash } from './iphash.js';
+import { B64_RE, istDay, randomHex } from './util.js';
 
 const DEV_RE = /^[0-9a-f]{64}$/;
 
@@ -46,7 +48,7 @@ export async function restoreFind(cx) {
   const b = parseJson(cx.raw);
   if (!isDev(b.dev)) throw bad();
   const ip = cx.req.headers.get('cf-connecting-ip') || 'none';
-  const h = await sha256Hex(`${ip}|${istDate(cx.now)}|${RESTORE_SALT}`);
+  const h = await ipDayHash(cx.env, 'restore', ip, cx.now);
   const op = randomHex(16);
   const db = cx.env.DB;
   const r = await db.batch([

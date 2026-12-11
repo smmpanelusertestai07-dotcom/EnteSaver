@@ -10,6 +10,9 @@ TEST_MODE = "false"
 MAX_ACCOUNTS = "100"   # the private test: at most this many accounts on the whole server
 # The owner's test accounts (ids, comma separated): their bought coins can pay entry fees.
 
+# Secrets (npx wrangler secret put <NAME>; never in this file): TRANZUPI_KEY, and IP_KEY (32 random
+# bytes in base64: the key of the per-IP counters' hash, src/iphash.js; README DEPLOY step 3).
+
 [[d1_databases]]
 binding = "DB"
 database_name = "wolf-arena"
