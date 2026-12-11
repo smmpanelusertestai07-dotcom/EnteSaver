@@ -165,19 +165,21 @@ namespace WolfArena.UI
             "The left fire button shows only while you aim down a sight",
         });
 
-        /// <summary>"Sprint (setting run_mode, by value) and what each does."</summary>
+        /// <summary>"Sprint (setting run_mode, by value) and what each does." The notes are main's, past the pin (8b77165:
+        /// with TAP or DRAG a swipe while sprinting turns only the camera; MIXED steers the run).</summary>
         public static readonly ReadOnlyCollection<string> RUN_MODE_NAMES = Array.AsReadOnly(new[] { "TAP", "DRAG", "MIXED" });
         public static readonly ReadOnlyCollection<string> RUN_MODE_NOTES = Array.AsReadOnly(new[]
         {
-            "Tap the sprint button to run until you stop",
-            "Push the stick past its ring to sprint (no sprint button)",
-            "The sprint button, or the stick pushed past its ring",
+            "Tap the sprint button to run until you stop; sprinting or jumping, a drag turns only the camera",
+            "Push the stick past its ring to sprint (no sprint button); sprinting or jumping, a drag turns only the camera",
+            "The sprint button, or the stick pushed past its ring; sprinting too, a drag turns the run",
         });
 
-        /// <summary>"The free look button (setting freelook_button: OFF, ON) and what each does."</summary>
+        /// <summary>"The free look button (setting freelook_button: OFF, ON) and what each does." (OFF's note is main's,
+        /// past the pin: 8b77165.)</summary>
         public static readonly ReadOnlyCollection<string> FREELOOK_NOTES = Array.AsReadOnly(new[]
         {
-            "No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run",
+            "No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run (see Run mode)",
             "Hold the eye button and drag to look round while you run; the run keeps its direction",
         });
 

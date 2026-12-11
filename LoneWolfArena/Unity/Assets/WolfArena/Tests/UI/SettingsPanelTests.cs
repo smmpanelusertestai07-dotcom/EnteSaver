@@ -42,7 +42,59 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> golden;
 
-        static Dictionary<string, object> G() => golden ??= Golden.Load("settings_panel.json");
+        static Dictionary<string, object> G() => golden ??= AtMain(Golden.Load("settings_panel.json"));
+
+        /// <summary>Godot's main past the pin, 8b77165 ("Run mode TAP / DRAG: a swipe while sprinting turns only the
+        /// camera"): the run mode's three notes and the free look's OFF note say more (settings_panel.gd RUN_MODE_NOTES,
+        /// FREELOOK_NOTES); nothing else the golden holds changed in the panel. The golden is the pin's (Golden.Load holds
+        /// every UI golden to it), so the tests expect main's words where it has the pin's: [the pin's, main's].</summary>
+        static readonly (string pin, string main)[] MAIN_NOTES =
+        {
+            ("Tap the sprint button to run until you stop",
+                "Tap the sprint button to run until you stop; sprinting or jumping, a drag turns only the camera"),
+            ("Push the stick past its ring to sprint (no sprint button)",
+                "Push the stick past its ring to sprint (no sprint button); sprinting or jumping, a drag turns only the camera"),
+            ("The sprint button, or the stick pushed past its ring",
+                "The sprint button, or the stick pushed past its ring; sprinting too, a drag turns the run"),
+            ("No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run",
+                "No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run (see Run mode)"),
+        };
+
+        /// <summary>The pin's golden with main's notes (MAIN_NOTES) in every text that has the pin's: the constants and
+        /// the CONTROLS rows' texts (16 of them; a golden made again at a later pin has none).</summary>
+        static Dictionary<string, object> AtMain(Dictionary<string, object> gold)
+        {
+            int changed = 0;
+            object Walk(object o)
+            {
+                switch (o)
+                {
+                    case string s:
+                        foreach (var (pin, main) in MAIN_NOTES)
+                        {
+                            if (s.Contains(pin) && !s.Contains(main))
+                            {
+                                s = s.Replace(pin, main);
+                                changed++;
+                            }
+                        }
+                        return s;
+                    case Dictionary<string, object> d:
+                        foreach (var k in new List<string>(d.Keys))
+                            d[k] = Walk(d[k]);
+                        return d;
+                    case List<object> list:
+                        for (int i = 0; i < list.Count; i++)
+                            list[i] = Walk(list[i]);
+                        return list;
+                    default:
+                        return o;
+                }
+            }
+            Walk(gold);
+            Assert.That(changed, Is.EqualTo(16), "the pin's golden holds the pin's notes 16 times");
+            return gold;
+        }
         static Dictionary<string, object> Constants() => Golden.Obj(G()["constants"]);
         static Dictionary<string, object> Context() => Golden.Obj(G()["context"]);
 
