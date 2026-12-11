@@ -98,7 +98,7 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void TheCombatGuardWithoutTheGame()
         {
-            // No IGuardLink registered (the App's Guard is not one yet): the numbers stay unmasked, in thousandths.
+            // No IGuardLink registered (a test's world: no data step): the numbers stay unmasked, in thousandths.
             Assert.That(Services.TryGet<IGuardLink>(out _), Is.False);
             var w = new WeaponState("sniper", CombatGuard.Current);
             Assert.That(w.Ammo, Is.EqualTo(7));

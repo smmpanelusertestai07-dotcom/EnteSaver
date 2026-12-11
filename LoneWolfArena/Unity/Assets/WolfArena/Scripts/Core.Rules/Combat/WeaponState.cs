@@ -1,7 +1,7 @@
 // Combat lane: scripts/weapon_state.gd on main (041233d; the file's last commit 7ecf593), all of it, engine-free. Its
 // ammo and reserve are SecureNums as Godot's (secure_num.gd: thousandths, masked by the Guard). Golden:
 // Goldens/Combat/combat.json "weapon_state" (every weapon through one program of shots, ticks and reloads); tests:
-// Tests/Core.Rules/Combat/WeaponsGoldenTests.cs, WeaponStateTests.cs.
+// Tests/Core.Rules/Combat/WeaponsGoldenTests.cs, WeaponsTests.cs.
 using WolfArena.Core;
 
 namespace WolfArena.Core.Rules.Combat

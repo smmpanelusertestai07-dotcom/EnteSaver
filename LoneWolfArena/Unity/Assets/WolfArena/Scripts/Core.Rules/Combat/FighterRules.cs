@@ -1,8 +1,8 @@
 // Combat lane: the engine-free rules of scripts/fighter.gd's combat half on main (041233d; the file's last commit
 // 65f9cbc): its combat constants, hit_points(), armor_mult(), current_spread(), horizontal_speed(), the hit zones'
 // table (HITBOX_DEFS) and whiz_point(); and CombatGuard, the Guard the combat's masked numbers use. The fighter itself
-// (take_damage, die, the shots) is Scripts/Game/Fighters/Fighter.cs. Golden: Goldens/Combat/combat.json; tests:
-// Tests/Core.Rules/Combat/WeaponsGoldenTests.cs, FighterRulesTests.cs.
+// (take_damage, die, the shots) is Scripts/Game/Fighters/FighterBase.cs. Golden: Goldens/Combat/combat.json; tests:
+// Tests/Core.Rules/Combat/WeaponsGoldenTests.cs, WeaponsTests.cs.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -147,14 +147,20 @@ namespace WolfArena.Core.Rules.Combat
 
     /// <summary>
     /// The Guard the combat's masked numbers (HP, ammo, the items: SecureNum) use: Services' IGuardLink, the game's Guard
-    /// autoload once the App registers it as one; until then (and in tests without one) a stand-in that keeps each
-    /// number unmasked, in the same thousandths, so the numbers read back as Godot's do.
+    /// autoload (WolfArena.Save.Guard), which the App's data step registers before any scene (DataStart), so every
+    /// fighter and weapon of a match has it from its start (a number keeps the Guard it was made with). Without one, a
+    /// test's world that starts no data step, a stand-in that keeps each number unmasked, in the same thousandths, so
+    /// the numbers read back as Godot's do; never in the game (Godot always has its Guard): a built game's fighter made
+    /// without one reports it as an error (FighterBase).
     /// </summary>
     public static class CombatGuard
     {
         static readonly IGuardLink Unmasked = new UnmaskedGuard();
 
         public static IGuardLink Current => Services.TryGet<IGuardLink>(out var guard) ? guard : Unmasked;
+
+        /// <summary>Whether Current is a real Guard (Services holds an IGuardLink), not the tests' unmasked stand-in.</summary>
+        public static bool Masked => Services.TryGet<IGuardLink>(out _);
 
         sealed class UnmaskedGuard : IGuardLink
         {
