@@ -1,8 +1,9 @@
 // Combat lane, tests only: Goldens/Combat/combat.json, which Goldens/Combat/make_combat.gd wrote with the Godot game's
-// own weapons.gd, weapon_state.gd, fighter.gd and player.gd on main (041233d, Godot 4.7.2). The folder is found by
-// walking up from the working directory (the project folder in Unity, the test binaries' folder under dotnet) to the
-// first folder holding Goldens/Combat; the text is read with the foundation's GodotJson (an object is a GDict, an
-// array a List of object, a number a double) once per test run.
+// own weapons.gd, weapon_state.gd, fighter.gd and player.gd on main (041233d, Godot 4.7.2), and grenade.json
+// (make_grenade.gd: grenade.gd and the throw). The folder is found by walking up from the working directory (the
+// project folder in Unity, the test binaries' folder under dotnet) to the first folder holding Goldens/Combat; each
+// file is read with the foundation's GodotJson (an object is a GDict, an array a List of object, a number a double)
+// once per test run.
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -15,32 +16,37 @@ namespace WolfArena.Core.Rules.Tests
     {
         public const string Main = "041233d";
         public const string FileName = "combat.json";
+        public const string GrenadeFile = "grenade.json";
 
-        static GDict loaded;
+        static readonly Dictionary<string, GDict> loaded = new Dictionary<string, GDict>();
 
-        public static GDict Load()
+        /// combat.json.
+        public static GDict Load() => Load(FileName);
+
+        /// The golden file `fileName` of Goldens/Combat.
+        public static GDict Load(string fileName)
         {
-            if (loaded != null)
-                return loaded;
-            string path = Find(Directory.GetCurrentDirectory()) ?? Find(TestContext.CurrentContext.TestDirectory);
+            if (loaded.TryGetValue(fileName, out GDict done))
+                return done;
+            string path = Find(Directory.GetCurrentDirectory(), fileName) ?? Find(TestContext.CurrentContext.TestDirectory, fileName);
             if (path == null)
-                throw new FileNotFoundException("no Goldens/Combat/" + FileName + " above " + Directory.GetCurrentDirectory());
+                throw new FileNotFoundException("no Goldens/Combat/" + fileName + " above " + Directory.GetCurrentDirectory());
             bool parsed = GodotJson.TryParse(File.ReadAllText(path, Encoding.UTF8), out object data, out int line, out string error);
-            Assert.That(parsed, Is.True, FileName + ": not JSON at line " + GStr.Num(line) + ": " + error);
+            Assert.That(parsed, Is.True, fileName + ": not JSON at line " + GStr.Num(line) + ": " + error);
             var golden = Obj(data);
-            Assert.That(golden["main"], Is.EqualTo(Main), FileName + " was made on main at " + Main);
-            loaded = golden;
+            Assert.That(golden["main"], Is.EqualTo(Main), fileName + " was made on main at " + Main);
+            loaded[fileName] = golden;
             return golden;
         }
 
         /// A section of the golden (an object).
         public static GDict Section(string name) => Obj(Load()[name]);
 
-        static string Find(string start)
+        static string Find(string start, string fileName)
         {
             for (string dir = start; dir != null; dir = Path.GetDirectoryName(dir))
             {
-                string path = Path.Combine(dir, "Goldens", "Combat", FileName);
+                string path = Path.Combine(dir, "Goldens", "Combat", fileName);
                 if (File.Exists(path))
                     return path;
             }
