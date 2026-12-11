@@ -185,7 +185,9 @@ namespace WolfArena.UI
 
         static Vector2 Cut(Vector2 p, Vector2 q, float dp, float dq) => p + (q - p) * (dp / (dp - dq));
 
-        /// <summary>Draws the triangles into an element's content (its generateVisualContent), then clears.</summary>
+        /// <summary>Draws the triangles into an element's content (its generateVisualContent), then clears. UI Toolkit
+        /// culls a triangle that turns counter-clockwise on the screen, while Godot's canvas draws either winding
+        /// (StyleBoxFlat's fills and rings turn that way): each one is handed over clockwise (PaintOrder).</summary>
         public void Paint(MeshGenerationContext mgc)
         {
             int nv = Points.Count, ni = Indices.Count;
@@ -200,8 +202,35 @@ namespace WolfArena.UI
                 var p = Points[i];
                 md.SetNextVertex(new Vertex { position = new Vector3(p.x, p.y, Vertex.nearZ), tint = Colors[i] });
             }
-            for (int i = 0; i < ni; i++) md.SetNextIndex((ushort)Indices[i]);
+            for (int i = 0; i + 2 < ni; i += 3)
+            {
+                int a = Indices[i], b = Indices[i + 1], c = Indices[i + 2];
+                bool turn = !Clockwise(Points[a], Points[b], Points[c]);
+                md.SetNextIndex((ushort)a);
+                md.SetNextIndex((ushort)(turn ? c : b));
+                md.SetNextIndex((ushort)(turn ? b : c));
+            }
             Clear();
+        }
+
+        /// <summary>Whether the triangle a, b, c turns clockwise on the screen (y down), or is flat: the winding UI
+        /// Toolkit draws.</summary>
+        public static bool Clockwise(Vector2 a, Vector2 b, Vector2 c) => Cross(a, b, c) >= 0f;
+
+        /// <summary>Paint's indices for the triangles (a, b, c) of `indices` over `points`: each one clockwise on the
+        /// screen, its first corner first (tests).</summary>
+        public static int[] PaintOrder(IReadOnlyList<Vector2> points, IReadOnlyList<int> indices)
+        {
+            var o = new int[indices.Count - indices.Count % 3];
+            for (int i = 0; i + 2 < indices.Count; i += 3)
+            {
+                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+                bool turn = !Clockwise(points[a], points[b], points[c]);
+                o[i] = a;
+                o[i + 1] = turn ? c : b;
+                o[i + 2] = turn ? b : c;
+            }
+            return o;
         }
 
         /// <summary>CanvasItem.draw_texture_rect (no tiling): `texture` stretched over `rect` (an element's local
