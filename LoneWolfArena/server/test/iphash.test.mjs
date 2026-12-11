@@ -18,10 +18,10 @@ before(async () => {
 after(() => clock.restore());
 
 const IP = '203.0.113.77';
-// T0 (11:30 IST on 3 Dec 2026) and the first and last moments of its IST day (UTC+5:30)
-const DATE = '2026-12-03';
-const FIRST = Date.UTC(2026, 11, 2, 18, 30);
-const LAST = Date.UTC(2026, 11, 3, 18, 30) - 1;
+// T0 (11:30 IST on 17 Dec 2026) and the first and last moments of its IST day (UTC+5:30)
+const DATE = '2026-12-17';
+const FIRST = Date.UTC(2026, 11, 16, 18, 30);
+const LAST = Date.UTC(2026, 11, 17, 18, 30) - 1;
 const hmac = (key, text) => createHmac('sha256', Buffer.from(key, 'base64')).update(text).digest('hex');
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 // what wa-api stored before, with the salts that are in the public repository
@@ -58,7 +58,7 @@ describe('the hash', () => {
     for (const [why, x] of Object.entries(others)) assert.notEqual(x, h, why);
     assert.equal(new Set(Object.values(others)).size, Object.keys(others).length, 'all unrelated to each other too');
     assert.equal(others['the restore counter'], hmac(IP_KEY, `wolf-arena/ip-day/v2|restore|${DATE}|${IP}`));
-    assert.equal(others['the next IST day (its first moment)'], hmac(IP_KEY, `wolf-arena/ip-day/v2|accounts|2026-12-04|${IP}`));
+    assert.equal(others['the next IST day (its first moment)'], hmac(IP_KEY, `wolf-arena/ip-day/v2|accounts|2026-12-18|${IP}`));
     // back on the first key: the same h again (the key cached per isolate follows IP_KEY)
     assert.equal(await ipDayHash(env, 'accounts', IP, T0), h);
   });

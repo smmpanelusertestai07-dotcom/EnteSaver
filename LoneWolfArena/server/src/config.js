@@ -113,12 +113,23 @@ export const PAY_BASE = 'https://tranzupi.com';
 export const SELF_URL = 'https://wa-api.wolfarena.workers.dev';
 
 // THE ORDER CHECKS (src/pay.js sweepOrders; design/MONEY_AUTO.txt D4-D6): every order that is not
-// finished is asked about by the cron on its own schedule, the one due first first, until a check
-// TranzUPI answered ends it. ORDER_CHECKS: after the order was made (its QR lives about 3 minutes;
-// the check a day after closes an order nobody paid). FAILED_CHECKS: after TranzUPI said FAILURE
-// (a bank debit that completes later is still credited; the last check ends the watch).
+// finished (made from ORDERS_WATCHED_FROM on) is asked about by the cron on its own schedule, the
+// one due first first, until a check TranzUPI answered ends it. ORDER_CHECKS: after the order was
+// made (its QR lives about 3 minutes; the check a day after closes an order nobody paid).
+// FAILED_CHECKS: after TranzUPI said FAILURE (a bank debit that completes later is still credited;
+// the last check ends the watch).
 export const ORDER_CHECKS = Object.freeze([1, 3, 10, 30, 60, 180, 360, 720, 1440].map((m) => m * MINUTE));
 export const FAILED_CHECKS = Object.freeze([10, 60, 360, 1440, 4320].map((m) => m * MINUTE));
+// When the automatic checks start (unix ms, as pay_orders.created): an order made before it that is
+// not finished is settled by the owner by hand (his decision of 11 Dec 2026 about the open orders
+// the live database had then; design/MONEY_AUTO.txt E1). No automatic check asks TranzUPI about
+// one: the cron never selects it (src/pay.js DUE_SQL) and the PAY page's poll does not ask (isOpen);
+// it holds no DELETE in the admin panel, and its reason promises no coins (byHand, orderReason).
+// TranzUPI's own webhook still decides it, as it decides a closed order: a payment TranzUPI pushes
+// to us is credited, also after the owner ADDed its coins by hand (an ADD does not close the order,
+// so the coins would come twice: check its state in the admin panel's ORDERS before and after).
+// Nothing in the database is changed for it.
+export const ORDERS_WATCHED_FROM = Date.UTC(2026, 11, 10, 18, 30); // 11 Dec 2026, 00:00 IST
 // A check TranzUPI did not answer does not count: the order is asked again after MISS_WAIT, twice
 // that after a second miss in a row, and so on up to MISS_WAIT_MAX (an outage delays the checks,
 // it never skips one). A reply that is no usable word about the order (TranzUPI is up, but says

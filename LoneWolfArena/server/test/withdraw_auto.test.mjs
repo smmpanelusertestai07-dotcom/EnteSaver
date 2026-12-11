@@ -178,8 +178,8 @@ describe('W2: a request nobody answers comes back by itself', () => {
     const w = await ask(env, a);
     const until = T0 + WITHDRAW_WAIT;
     assert.equal(w.until, until);
-    // T0 is 3 Dec, 11:30 IST
-    const back = 'If it is not paid by 6 Dec, 11:30 IST, your diamonds come back by themselves.';
+    // T0 is 17 Dec, 11:30 IST
+    const back = 'If it is not paid by 20 Dec, 11:30 IST, your diamonds come back by themselves.';
     assert.equal(w.note, `${WITHDRAW_NOTE} ${back}`);
     clock.set(until - 1);
     await sweep(env);

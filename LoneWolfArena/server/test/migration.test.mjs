@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { IST_OFFSET, WITHDRAW_WAIT } from '../src/config.js';
+import { IST_OFFSET, ORDERS_WATCHED_FROM, WITHDRAW_WAIT } from '../src/config.js';
 import { DUE_SQL } from '../src/pay.js';
 import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, IP_KEY, MIGRATION_FILES, Player, T0, audit, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
 
@@ -430,10 +430,11 @@ test('0009 on a lived database (0001-0008 with data): every row kept, bought_pai
 // What 0012 must keep: lived8() with the migrations after 0008 and before 0012 (as the deploy applies
 // them): orders in every state (paid, orphan, pending for a minute, pending since two days, failed
 // an hour ago), and two more as the wa-api before 0012 makes them (its statement names its columns):
-// one unpaid since three days, one made a moment before the deploy; and an orphan of a phone that
-// can come back. 0012 copies pay_orders into a new table (the state upi_refunded, D13: SQLite cannot
-// change a CHECK in place) and adds columns to withdrawals.
-test('0012 on a lived database: every row kept, the new order columns at their defaults, the old wa-api works on it; the first cron run asks every open order once', async () => {
+// one unpaid since three days, one made a moment before the deploy; an orphan of a phone that can
+// come back; and one TranzUPI said FAILURE for, made before ORDERS_WATCHED_FROM (as an older
+// wa-api left it: the owner settles those by hand). 0012 copies pay_orders into a new table (the
+// state upi_refunded, D13: SQLite cannot change a CHECK in place) and adds columns to withdrawals.
+test('0012 on a lived database: every row kept, the new order columns at their defaults, the old wa-api works on it; the first cron run asks every open order once, never one made before ORDERS_WATCHED_FROM', async () => {
   clock.set(T0);
   assert.deepEqual(TWELVE, ['0012_money_auto.sql'], 'the migration this test is about');
   const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
@@ -444,7 +445,11 @@ test('0012 on a lived database: every row kept, the new order columns at their d
     VALUES (?, ?, 'c10', 10, '1.00', 'vk', 'https://tranzupi.com/pay/w', 'pending', ?, ?)`;
   const [B, C, D, E, F] = ['B', 'C', 'D', 'E', 'F'].map((x) => `WA${'0'.repeat(23)}${x}`); // (B, C, D: lived7's)
   const G = `WA${'0'.repeat(22)}1A`;
+  const H = `WA${'0'.repeat(22)}1B`;
   q(env, OLD_INSERT, F, c.id, T0 - 3 * DAY_MS, T0 - 3 * DAY_MS + 180000);
+  const early = ORDERS_WATCHED_FROM - 7 * DAY_MS;
+  q(env, `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires)
+    VALUES (?, ?, 'p10', 10, '10.00', 'vk', 'https://tranzupi.com/pay/w', 'failed', ?, ?)`, H, c.id, early, early + 180000);
   // an orphan of a phone that has no account now (deleted, paid after that), as the wa-api before
   // 0012 left it: the owner may have refunded it by UPI already (his panel had no REFUNDED BY UPI)
   const d = new Player('DELTA');
@@ -493,7 +498,7 @@ test('0012 on a lived database: every row kept, the new order columns at their d
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'pay_orders_v%'").n, 0, 'no table left behind');
   assert.deepEqual(schema(DB.db), schema(freshUpTo(TWELVE[0]).db), 'the same schema as a database made from nothing');
   // the cron's question reads the new index
-  const plan = DB.db.prepare(`EXPLAIN QUERY PLAN ${DUE_SQL}`).all(T0, 5).map((r) => r.detail).join(' | ');
+  const plan = DB.db.prepare(`EXPLAIN QUERY PLAN ${DUE_SQL}`).all(T0, 5, ORDERS_WATCHED_FROM).map((r) => r.detail).join(' | ');
   assert.match(plan, /USING INDEX pay_orders_due/, plan);
   // the wa-api before 0012 (deployed after the migration) makes an order as it always did: due at once
   q(env, OLD_INSERT, E, a.id, T0 - 30000, T0 + 150000);
@@ -502,12 +507,15 @@ test('0012 on a lived database: every row kept, the new order columns at their d
 
   // the new wa-api's first cron run: every order open before it is due, the oldest first. TranzUPI
   // says C (two days old, the webhook lost, never asked again by the old cron) was paid, D (failed an
-  // hour ago) failed, the others are not paid yet.
+  // hour ago) failed, the others are not paid yet; it would say H (made before ORDERS_WATCHED_FROM,
+  // the oldest of all) was paid too, but nothing asks it: the owner settles H by hand.
   const gw = fakePay();
   try {
     gw.status[C] = 'SUCCESS';
     gw.amounts[C] = '1.00';
     gw.status[D] = 'FAILURE';
+    gw.status[H] = 'SUCCESS';
+    gw.amounts[H] = '10.00';
     const asked = [];
     const real = globalThis.fetch;
     globalThis.fetch = (url, init) => {
@@ -516,21 +524,26 @@ test('0012 on a lived database: every row kept, the new order columns at their d
     };
     await sweep(env);
     globalThis.fetch = real;
-    assert.deepEqual(asked, [F, C, D, B, E], 'each open order once, the oldest first');
+    assert.deepEqual(asked, [F, C, D, B, E], 'each open order once, the oldest first; never H');
+    assert.ok(!gw.asked.includes(H), 'nothing asked TranzUPI about H');
     const row = (oid) => q1(env, 'SELECT state, next_check, closed_at FROM pay_orders WHERE oid = ?', oid);
     assert.deepEqual(row(F), { state: 'pending', next_check: 0, closed_at: T0 }, 'three days old, not paid: its last check is past, so this answered check closes it');
     assert.deepEqual(row(C), { state: 'paid', next_check: 0, closed_at: 0 }, 'paid: credited now');
     assert.deepEqual(row(D), { state: 'failed', next_check: T0 + 5 * 3600000, closed_at: 0 }, 'failed before 0012: watched from its creation (6 hours)');
     assert.deepEqual(row(B), { state: 'pending', next_check: T0 + 120000, closed_at: 0 }, 'its check of 3 minutes');
     assert.deepEqual(row(E), { state: 'pending', next_check: T0 + 30000, closed_at: 0 }, 'its check of 1 minute');
+    assert.deepEqual(row(H), { state: 'failed', next_check: 0, closed_at: 0 }, 'made before ORDERS_WATCHED_FROM: as it was, for the owner');
     assert.deepEqual(q(env, "SELECT pid, d FROM ledger WHERE kind = 'buy' AND ref = ?", C), [{ pid: c.id, d: 10 }]);
+    assert.deepEqual(q(env, "SELECT pid, d FROM ledger WHERE kind = 'buy' AND ref = ?", H), []);
     const orders = (await get(env, c, '/v1/tx')).body.orders;
     const told = Object.fromEntries(orders.map((o) => [o.oid, [o.state, o.reason]]));
-    assert.deepEqual([told[C], told[F], told[B]], [
+    assert.deepEqual([told[C], told[F], told[B], told[H]], [
       ['paid', 'Payment received: 10 coins added.'],
       ['expired', 'No payment came for this QR.'],
       ['pending', 'Waiting for your payment.'],
+      ['failed', 'Payment failed. If money left your bank, your bank returns it.'],
     ]);
+    assert.equal(gw.asked.filter((x) => x === H).length, 0, 'reading it asked nothing either');
     audit(env);
 
     // the request that waited through the migration (made three days ago): made before the automatic
