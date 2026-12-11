@@ -512,18 +512,19 @@ func run_turn() -> float:
 	return atan2(-move_dir.x, move_dir.y)
 
 
-## The body faces the aim again at once (firing, aiming, an item in hand, a new round).
+## The body faces the aim again at once (firing, aiming, an item in hand, a new round). Lying, it
+## turns over to it at its own pace instead (Fighter._turn_prone: only as far as it fits).
 func face_aim() -> void:
-	body_turn = 0.0
+	body_turn = wrapf(prone_yaw - aim_yaw, -PI, PI) if prone and alive else 0.0
 	_turn_aim = aim_yaw
 	if alive:
 		rotation.y = aim_yaw     # (an aim turned since the last tick: the body faces it now too)
 	if model != null:
-		model.rotation.y = 0.0
+		model.rotation.y = body_turn
 		if model.aim_mod:
 			model.aim_mod.twist = 0.0
 		if model.is_inside_tree():
-			model.set_aim(aim_pitch, aim_forward())
+			_set_model_aim()
 			model.place_gun()    # (a shot this frame leaves from the muzzle on the crosshair)
 
 
@@ -538,7 +539,10 @@ func _update_body_turn(delta: float) -> void:
 	_turn_aim = aim_yaw
 	var mode := facing_mode()
 	_since_aim = 0.0 if mode != "" and acts_along_aim() else _since_aim + delta
-	if mode == "hold":
+	if prone and alive:
+		# Lying, the body faces the way it lies (Fighter._turn_prone turns it after the facing).
+		body_turn = wrapf(prone_yaw - aim_yaw, -PI, PI)
+	elif mode == "hold":
 		body_turn = wrapf(body_turn - d, -PI, PI)
 	elif mode != "":                 # (eliminated: the fall plays where the body faced, no turn)
 		var goal := run_turn() if mode == "run" else 0.0
@@ -554,6 +558,17 @@ func _update_body_turn(delta: float) -> void:
 			# looks where it runs.
 			var want := clampf(-body_turn, -HEAD_FOLLOW, HEAD_FOLLOW) if mode == "hold" and absf(body_turn) < 1.9 else 0.0
 			model.aim_mod.twist = lerpf(model.aim_mod.twist, want, 1.0 - exp(-6.0 * delta))
+
+
+## Lying, the body turns over (at Fighter.PRONE_TURN_RATE, as far as it fits) to where it would face
+## on its feet: the crosshair ("aim"), where it crawls ("run"), or it stays ("hold").
+func _prone_goal_yaw() -> float:
+	match facing_mode():
+		"aim":
+			return aim_yaw
+		"run":
+			return wrapf(aim_yaw + run_turn(), -PI, PI)
+	return prone_yaw
 
 
 ## Letting go eases the camera back behind the shoulder.
@@ -802,12 +817,17 @@ func do_jump() -> void:
 
 
 ## Crouch button: toggles stand <-> crouch (from prone it goes to crouch), like the reference mode.
-func toggle_crouch() -> void:
-	set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
+## False when the body has no room for the new stance (Fighter.set_stance): the HUD says so.
+func toggle_crouch() -> bool:
+	return _stance_or_no_room(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
 
 
-func toggle_prone() -> void:
-	set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
+func toggle_prone() -> bool:
+	return _stance_or_no_room(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
+
+
+func _stance_or_no_room(s: Stance) -> bool:
+	return set_stance(s) or not alive or knocked
 
 
 ## Sprint on or off (the HUD asks every frame while the stick is pushed past the ring): never
@@ -1370,10 +1390,18 @@ func _physics_process(delta: float) -> void:
 
 ## Where the body is drawn this frame: at more frames than ticks a second, between the last tick's
 ## start and end; else (and when it was moved outside a tick: a new round's spawn) where it is.
+## Plus the offset a stance change's nudge for room left, easing out (Fighter._ease_off).
 func drawn_position() -> Vector3:
 	if Engine.max_fps <= Engine.physics_ticks_per_second or _tick_to != global_position or _tick_from == Vector3.INF:
-		return global_position
-	return _tick_from.lerp(_tick_to, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+		return global_position + _ease_off
+	return _tick_from.lerp(_tick_to, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)) + _ease_off
+
+
+## A nudge for room within a tick: the tick's start goes with it (the drawn body is eased over by
+## _ease_off, not drawn there twice).
+func _nudged(by: Vector3) -> void:
+	if _tick_from != Vector3.INF:
+		_tick_from += by
 
 
 func _process(delta: float) -> void:

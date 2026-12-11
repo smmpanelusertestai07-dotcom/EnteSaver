@@ -394,7 +394,10 @@ MOVEMENT (the same step on the room and in FighterMotion)
   pallet, by 4 cm), and the test holds each to its limit. The sweep's touch test (Godot's GJK)
   is done in single precision exactly as the engine does it, because its verdict on a near touch
   depends on the last bit. FighterMotion must match the same files the same way; a phone and the
-  room that part at an edge meet again at the next correction.
+  room that part at an edge meet again at the next correction. Both files are the engine's capsule
+  step alone: since bodies are solid, fighter.gd's own movement also has the lying body's pads, a
+  stance's room and the pushes apart (BODIES), so its generators turn those off (Fighter.bodies_on:
+  tools/match/make_match_data.gd does; the arena lane's must when it next makes its runs).
 - The room steps the capsule against the map as DATA (src/core/gen/map_cargo.js: every box collider
   map_builder.gd makes, centre, size and rotation; the spawn barriers apart).
 

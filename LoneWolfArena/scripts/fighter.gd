@@ -28,8 +28,14 @@ const LAYER_WORLD := 1
 const LAYER_BODY := 2
 const LAYER_HITBOX := 4
 const LAYER_SHIELD := 8
+## The other phone's fighters (RemoteFighter): put where their states say, never moved by physics
+## here. Not in any fighter's collision_mask: the engine would shove a body it overlaps out in one
+## tick (a jerk); the fighters run here keep clear of them themselves (_keep_apart).
+const LAYER_PUPPET := 32
 const MASK_SHOT := LAYER_WORLD | LAYER_HITBOX | LAYER_SHIELD
 const MASK_SIGHT := LAYER_WORLD | LAYER_SHIELD
+## What a body may never be inside besides the other fighters: the map and the walls.
+const MASK_ROOM := LAYER_WORLD | LAYER_SHIELD
 
 const MAX_HP := 200.0
 const GRAVITY := 22.0
@@ -55,7 +61,38 @@ const PRONE_EYE := 0.40
 const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.25
 const PRONE_HEIGHT := 0.7
+const BODY_RADIUS := 0.36        # the movement capsule's radius standing and crouched ...
+const PRONE_RADIUS := 0.32       # ... and prone (the pads below hold the rest of the lying body)
 const STANCE_TIME := [0.0, 0.2, 0.45]
+## Prone, the body lies along the floor, far past the round capsule (its hit zones reach 0.72 m
+## ahead of the feet and 1.24 m behind, 0.51 m to the side): three pads of PRONE_PAD_R go with the
+## capsule, at these points in the lying body's frame (x right, -z ahead, from the feet): the head
+## and the arms with the gun, the hips, the legs. Their bottoms clear a flat floor by 2 cm, so on
+## the flat the body moves as the capsule alone. They lie along prone_yaw (not the aim: the lying
+## body turns at PRONE_TURN_RATE, only as far as it fits) and lean with the slope it lies on.
+const PRONE_PAD_R := 0.28
+const PRONE_PADS := [Vector3(0.25, 0.30, -0.37), Vector3(-0.02, 0.30, 0.44), Vector3(0.03, 0.30, 0.93)]
+const PRONE_TURN_RATE := 3.5     # rad/s
+## A stance change needs room for the new body (set_stance): it may overlap nothing by more than
+## FIT_SLOP (contact noise), and where it would, the body is moved up to NUDGE_MAX to where it fits
+## and stops there (the drawn body eases over: _ease_off); going prone it may lie turned off its
+## facing by up to half a turn, the turns nearest its facing first (PRONE_TURNS). The match server
+## does the same (server/match/src/core/bodies.js) and never moves a body faster than a sprint: a
+## nudge and the tick's move from a stop stay within one tick of it. Knocked down (a forced lie-down)
+## with no room within NUDGE_MAX, the body falls as far out as it must, along a clear way, the
+## nearest of FORCE_REACH first (out of a tight corner), rather than lie inside the map.
+const FIT_SLOP := 0.002
+const NUDGE_MAX := 0.09
+const PRONE_TURNS := [0.0, PI / 4.0, -PI / 4.0, PI / 2.0, -PI / 2.0, PI * 0.75, -PI * 0.75, PI]
+const FORCE_REACH := [0.25, 0.5, 1.0, 1.5]
+## Fighters never stay inside each other (_keep_apart, after each tick's move): a body takes back
+## at once what its own move made of an overlap with another (against its side flat: nobody climbs
+## a body), and what overlap is left (the other came into it: the other phone's fighter, a revive,
+## a wall) eases out at half of it per tick, at most SOFT_PUSH m (a light push, no jerk; the other
+## takes its half).
+const SOFT_PUSH := 0.04
+const EASE_S := 0.25             # s a nudged body's drawn offset takes to ease out (smoothstep: at most 0.54 m/s for a nudge)
+const TILT_MIN := 0.0785         # rad (4.5 degrees): a slope under a prone body flatter than this: it lies level
 const MELEE_RANGE := 2.0
 const THROW_RELEASE := 0.43      # s from the throw input to the grenade leaving the hand
 const START_MEDKITS := 2         # the items every round starts with (the reference's Lone Wolf
@@ -175,6 +212,26 @@ var _step_timer := 0.0
 var _boxes := {}
 var _was_air := false
 var _peak_y := 0.0
+## Prone: the yaw the lying body faces (world; the model is drawn so: body_turn follows it), and its
+## lean on a slope (x and z angles in the lying body's frame; ZERO on the flat).
+var prone_yaw := 0.0
+var _prone_tilt := Vector3.ZERO
+var _tilt_drawn := Vector2.ZERO  # the model's lean as drawn (eases to _prone_tilt, to 0 off prone)
+var _floor_n := Vector3.UP       # the floor's normal under it, smoothed (the lean follows it)
+var _pads: Array[CollisionShape3D] = []
+## false: the engine's capsule step alone, as the match server's motion.js steps it (no pads, no
+## room for a stance, no push out of the map or the other fighters: bodies.js adds those around
+## it). The movement data tool records that step for the room to replay (make_match_data.gd).
+var bodies_on := true
+## How many times a body was taken out of the map after its move (_keep_out_of_room), all fighters.
+static var room_fixes := 0
+var _probe := {}                 # shapes for the room checks: stance -> capsule, -1 -> a pad
+## Where the drawn body is off the body (world): a stance change that moved the body for room
+## (NUDGE_MAX; a knock out of a tight corner, FORCE_REACH) leaves the model where it was, and this
+## eases it over in EASE_S (from _ease_from).
+var _ease_off := Vector3.ZERO
+var _ease_from := Vector3.ZERO
+var _ease_t := 1.0
 
 
 func setup_fighter(bundle: String, weapon_id := Weapons.DEFAULT_PICK) -> void:
@@ -185,12 +242,24 @@ func setup_fighter(bundle: String, weapon_id := Weapons.DEFAULT_PICK) -> void:
 	floor_snap_length = 0.35
 	floor_max_angle = deg_to_rad(50)
 	_capsule = CapsuleShape3D.new()
-	_capsule.radius = 0.36
+	_capsule.radius = BODY_RADIUS
 	_capsule.height = STAND_HEIGHT
 	_collider = CollisionShape3D.new()
 	_collider.shape = _capsule
 	_collider.position.y = STAND_HEIGHT * 0.5
 	add_child(_collider)
+	# The prone pads: round (a capsule as tall as it is wide), off until the body lies down.
+	_pads.clear()
+	for i in PRONE_PADS.size():
+		var pad_shape := CapsuleShape3D.new()
+		pad_shape.radius = PRONE_PAD_R
+		pad_shape.height = PRONE_PAD_R * 2.0
+		var pad := CollisionShape3D.new()
+		pad.name = "PronePad%d" % i
+		pad.shape = pad_shape
+		pad.disabled = true
+		add_child(pad)
+		_pads.append(pad)
 	model = CharacterModel.new()
 	model.name = "Model"
 	add_child(model)
@@ -473,7 +542,7 @@ func knock(by: Fighter, headshot := false) -> void:
 	if not weapons.is_empty():
 		weapon().cancel_reload()
 	if _capsule != null:
-		set_stance(Stance.PRONE, true)
+		set_stance(Stance.PRONE, true, true)     # (down where it fits best, wherever it is)
 	else:
 		stance = Stance.PRONE
 	knocked = true
@@ -595,9 +664,18 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	aim_yaw = yaw
 	aim_pitch = 0.0
 	body_turn = 0.0
+	prone_yaw = yaw
+	_prone_tilt = Vector3.ZERO
+	_tilt_drawn = Vector2.ZERO
+	_floor_n = Vector3.UP
+	_ease_off = Vector3.ZERO
+	_ease_from = Vector3.ZERO
+	_ease_t = 1.0
 	if model != null:
-		model.rotation.y = 0.0
-	set_stance(Stance.STAND, true)
+		model.rotation = Vector3.ZERO
+		model.position = Vector3.ZERO
+	set_stance(Stance.STAND, true, true)
+	_pose_pads()
 	collision_layer = LAYER_BODY
 	collision_mask = LAYER_WORLD | LAYER_BODY | LAYER_SHIELD
 	for hb in hitboxes:
@@ -916,7 +994,8 @@ func heal_progress() -> float:
 
 
 ## Where a wall put down toward `toward` (flattened; default ahead) stands: [position, facing],
-## `dist` m ahead or nearer when something is in the way; empty without a direction.
+## `dist` m ahead or nearer when something is in the way; empty without a direction, or with a
+## fighter so close in front that the wall would stand in their body.
 func shield_spot(toward := Vector3.ZERO, dist := 2.0) -> Array:
 	var fwd := -global_basis.z if toward == Vector3.ZERO else toward
 	fwd.y = 0.0
@@ -928,6 +1007,28 @@ func shield_spot(toward := Vector3.ZERO, dist := 2.0) -> Array:
 		var hit: Vector3 = res.position - global_position
 		hit.y = 0.0
 		dist = clampf(hit.length() - 0.7, 0.9, dist)
+	# Never inside a fighter (any team): nearer, in front of one in the way.
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	for f: Fighter in _other_bodies():
+		for part: Array in f.parts():
+			var a: Vector3 = part[0]
+			var b: Vector3 = part[1]
+			var r := float(part[2])
+			if minf(a.y, b.y) - r > global_position.y + ShieldWall.SIZE.y or maxf(a.y, b.y) + r < global_position.y:
+				continue
+			var rel := (a + b) * 0.5 - global_position
+			var side := rel.dot(right)
+			if absf(side) > ShieldWall.SIZE.x * 0.5 + 0.05 + r:
+				continue
+			# the wall's face at that side bends toward the one who puts it down (ShieldWall.BEND)
+			var bend := ShieldWall.BEND * (1.0 - cos(clampf(side, -2.0, 2.0) / ShieldWall.BEND))
+			var reach := (ShieldWall.THICK + 0.06) * 0.5 + r + 0.05
+			var along := rel.dot(fwd) + bend
+			if along - reach > dist or along + reach < 0.9:
+				continue
+			if along - reach < 0.9:
+				return []
+			dist = along - reach
 	return [global_position + fwd * dist, fwd]
 
 
@@ -998,25 +1099,480 @@ func _release_grenade() -> void:
 
 # ---------------------------------------------------------------- stances
 
-func set_stance(s: Stance, instant := false) -> bool:
+## Takes stance `s` (instant: without the STANCE_TIME lock) if the body has room for it: a taller
+## stance needs head room (a ray up from the capsule's top - 0.1 m to 0.15 m past the new height),
+## and the new body room (stance_plan): moved up to NUDGE_MAX to where it fits, and lying down turned
+## off its facing if it must; without room it stays as it was (false). `force` (knocked down, a new
+## round, the other phone's fighter): taken anyway, where it fits (knocked down: as near as it can,
+## out to FORCE_REACH), else where it is.
+func set_stance(s: Stance, instant := false, force := false) -> bool:
 	if s == stance:
 		return true
 	if not alive or knocked:
 		return false
-	# Standing/crouching up needs head room.
 	var h := _stance_height(s)
-	if h > _capsule.height:
-		var res := trace(global_position + Vector3.UP * (_capsule.height - 0.1), Vector3.UP, h - _capsule.height + 0.15, LAYER_WORLD)
-		if not res.is_empty():
+	if not force and h > _capsule.height and not trace(global_position + Vector3.UP * (_capsule.height - 0.1), Vector3.UP, h - _capsule.height + 0.15, LAYER_WORLD).is_empty():
+		return false
+	var plan := stance_plan(s) if bodies_on else {"pos": global_position, "yaw": _lie_facing(), "tilt": Vector3.ZERO}
+	if plan.is_empty() and force and s == Stance.PRONE:
+		for reach: float in FORCE_REACH:
+			plan = stance_plan(s, reach)
+			if not plan.is_empty():
+				break
+	if plan.is_empty():
+		if not force:
 			return false
+		plan = {"pos": global_position, "yaw": _lie_facing(), "tilt": Vector3.ZERO}
+	var to: Vector3 = plan.pos
+	if to != global_position:
+		_ease_from = _ease_off + global_position - to      # (the drawn body eases over: no pop)
+		_ease_off = _ease_from
+		_ease_t = 0.0
+		_nudged(to - global_position)
+		global_position = to
+		velocity.x = 0.0
+		velocity.z = 0.0
 	stance = s
 	sprinting = sprinting and s == Stance.STAND
-	_capsule.radius = 0.32 if s == Stance.PRONE else 0.36
-	_capsule.height = h
-	_collider.position.y = h * 0.5
+	prone_yaw = float(plan.yaw)
+	_prone_tilt = plan.tilt if s == Stance.PRONE else Vector3.ZERO
+	_capsule.radius = _stance_radius(s)
+	_capsule.height = _stance_height(s)
+	_collider.position.y = _capsule.height * 0.5
+	_pose_pads()
 	stance_lock = 0.0 if instant else float(STANCE_TIME[s])
 	stance_changed.emit(s)
 	return true
+
+
+## Where and how the body can take stance `s` now: {pos: its feet (at most `most` from where they
+## are, nothing of the map in between), yaw: the way it lies (prone), tilt: its lean (prone)}, or
+## empty when there is no room for it anywhere so near. The other phone's fighter (_placed_by_net)
+## is drawn where its states say: it takes any stance where it is.
+func stance_plan(s: Stance, most := NUDGE_MAX) -> Dictionary:
+	var face := _lie_facing()
+	var pos := global_position
+	if _capsule == null or not is_inside_tree() or _placed_by_net():
+		return {"pos": pos, "yaw": face, "tilt": _tilt_for(face, _floor_n) if s == Stance.PRONE else Vector3.ZERO}
+	var turns: Array = PRONE_TURNS if s == Stance.PRONE else [0.0]
+	for turn: float in turns:
+		var yaw := wrapf(face + turn, -PI, PI)
+		var tilts: Array = [Vector3.ZERO]
+		if s == Stance.PRONE:
+			var lean := _tilt_for(yaw, _floor_n)
+			if lean != Vector3.ZERO:
+				tilts = [lean, Vector3.ZERO]
+		for tilt: Vector3 in tilts:
+			var at := _find_room(s, pos, yaw, tilt, most)
+			if at != Vector3.INF:
+				return {"pos": at, "yaw": yaw, "tilt": tilt}
+	return {}
+
+
+## The yaw a body lying down now lies facing: the way its body is drawn facing (prone: the way it lies).
+func _lie_facing() -> float:
+	return prone_yaw if stance == Stance.PRONE else wrapf(drawn_yaw(), -PI, PI)
+
+
+## The feet nearest `pos` (at most `most` away, nothing of the map in between) where stance s's
+## body fits (lying facing `yaw`, leaning by `tilt`), Vector3.INF if none: from `pos` it is moved
+## out of what it overlaps, sideways (as the engine's recovery does, all of each overlap at once;
+## from above or below there is no way out to the side).
+func _find_room(s: int, pos: Vector3, yaw: float, tilt: Vector3, most := NUDGE_MAX) -> Vector3:
+	var at := pos
+	for i in 6:
+		var push := Vector3.ZERO
+		var deepest := 0.0
+		for c: Array in _overlaps(s, at, yaw, tilt):
+			var out: Vector3 = c[0]
+			deepest = maxf(deepest, float(c[1]))
+			var depth := float(c[1]) - out.dot(push)
+			if depth <= FIT_SLOP * 0.5:
+				continue
+			var side := Vector3(out.x, 0.0, out.z)
+			var k := side.length()
+			if k < 0.25:
+				continue
+			push += side / k * ((depth + FIT_SLOP * 0.5) / k)
+		if deepest <= FIT_SLOP:
+			return at if at == pos or _way_clear(pos, at, s) else Vector3.INF
+		if push.length() < 0.0005:
+			return Vector3.INF
+		at += push
+		if Vector2(at.x - pos.x, at.z - pos.z).length() > most:
+			return Vector3.INF
+	return Vector3.INF
+
+
+## Nothing of the map or a wall between the feet at `from` and at `to`, low, in the middle and high
+## on the smaller of the two bodies (a nudge never goes through a wall).
+func _way_clear(from: Vector3, to: Vector3, s: int) -> bool:
+	var space := get_world_3d().direct_space_state
+	var top := minf(_capsule.height, _stance_height(s))
+	for y: float in [minf(0.3, top * 0.5), top * 0.5, maxf(top - 0.2, top * 0.5)]:
+		var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * y, to + Vector3.UP * y, MASK_ROOM, [get_rid()])
+		q.hit_from_inside = true
+		if not space.intersect_ray(q).is_empty():
+			return false
+	return true
+
+
+## The deepest overlap (m) stance s's body would have at feet `pos` (lying facing `yaw`, leaning by
+## `tilt`) with the map, the walls and the other fighters; pads_only: its prone pads alone.
+func room_depth(s: int, pos: Vector3, yaw: float, tilt := Vector3.ZERO, pads_only := false) -> float:
+	var deepest := 0.0
+	for c: Array in _overlaps(s, pos, yaw, tilt, pads_only):
+		deepest = maxf(deepest, float(c[1]))
+	return deepest
+
+
+## The overlaps of stance s's body at feet `pos` (lying facing `yaw`, leaning by `tilt`; pads_only:
+## the prone pads alone) with the map and the walls (the engine's contacts) and the other fighters
+## as they are now (their shapes worked out here: the engine has the others where the last physics
+## step left them, a tick behind a body that moved since): [the way out of it (unit), depth] each.
+func _overlaps(s: int, pos: Vector3, yaw: float, tilt: Vector3, pads_only := false, fighters := true) -> Array:
+	var out: Array = []
+	var mine := _parts(s, pos, yaw, tilt)
+	if pads_only:
+		mine = mine.slice(1)
+	if mine.is_empty() or not is_inside_tree():
+		return out
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.collision_mask = MASK_ROOM
+	q.exclude = [get_rid()]
+	q.margin = 0.0
+	for part: Array in mine:
+		var a: Vector3 = part[0]
+		var b: Vector3 = part[1]
+		q.shape = _probe_shape(s if a != b else -1)
+		q.transform = Transform3D(Basis.IDENTITY, (a + b) * 0.5)
+		var pts := space.collide_shape(q, 16)
+		for k in range(0, pts.size() - 1, 2):
+			var on_me: Vector3 = pts[k]
+			var on_it: Vector3 = pts[k + 1]
+			var d := on_me.distance_to(on_it)
+			if d > 0.00001:
+				out.append([(on_it - on_me) / d, d])
+	if fighters:
+		for f: Fighter in _other_bodies():
+			_contacts_with(mine, f, out)
+	return out
+
+
+## A shape for the room checks: stance s's capsule (-1: a prone pad).
+func _probe_shape(s: int) -> Shape3D:
+	if not _probe.has(s):
+		var cap := CapsuleShape3D.new()
+		cap.radius = PRONE_PAD_R if s < 0 else _stance_radius(s)
+		cap.height = PRONE_PAD_R * 2.0 if s < 0 else _stance_height(s)
+		_probe[s] = cap
+	return _probe[s]
+
+
+## The fighters a body keeps clear of: alive, solid, in the tree, not itself.
+func _other_bodies() -> Array:
+	var out: Array = []
+	if not is_inside_tree():
+		return out
+	for n in get_tree().get_nodes_in_group("fighters"):
+		var f := n as Fighter
+		if f != null and f != self and f.alive and f.collision_layer != 0 and f._capsule != null and f.is_inside_tree():
+			out.append(f)
+	return out
+
+
+## Stance s's solid body at feet `pos` (lying facing `yaw`, leaning by `tilt`), world space: the
+## capsule's axis, then the prone pads (points), each [end, end, radius].
+func _parts(s: int, pos: Vector3, yaw: float, tilt: Vector3) -> Array:
+	var r := _stance_radius(s)
+	var out: Array = [[pos + Vector3.UP * r, pos + Vector3.UP * (_stance_height(s) - r), r]]
+	if s == Stance.PRONE:
+		var b := Basis(Vector3.UP, yaw) * Basis.from_euler(tilt)
+		for c: Vector3 in PRONE_PADS:
+			var at := pos + b * c
+			out.append([at, at, PRONE_PAD_R])
+	return out
+
+
+## The body as it is now (_parts).
+func parts() -> Array:
+	return _parts(stance, global_position, prone_yaw, _prone_tilt)
+
+
+## Appends the overlaps of `mine` (_parts) with fighter f's body as it is now to `out`:
+## [the way out of f (unit), depth] each.
+func _contacts_with(mine: Array, f: Fighter, out: Array) -> void:
+	var fp := f.global_position
+	var at: Vector3 = mine[0][0]
+	if Vector2(fp.x - at.x, fp.z - at.z).length() > 3.2 or absf(fp.y - at.y) > 3.0:
+		return
+	for pb: Array in f.parts():
+		for pa: Array in mine:
+			var cp := closest_points(pa[0], pa[1], pb[0], pb[1])
+			var v: Vector3 = cp[0] - cp[1]
+			var dist := v.length()
+			var depth := float(pa[2]) + float(pb[2]) - dist
+			if depth > 0.0:
+				out.append([v / dist if dist > 0.0001 else _apart_from(f), depth])
+
+
+## The deepest overlap of `mine` with fighter f now: [the way out (unit), depth], or empty.
+func _deepest_with(mine: Array, f: Fighter) -> Array:
+	var found: Array = []
+	_contacts_with(mine, f, found)
+	var best: Array = []
+	for c: Array in found:
+		if best.is_empty() or float(c[1]) > float(best[1]):
+			best = c
+	return best
+
+
+## Away from f, flat (a fixed side per fighter when right on top of it).
+func _apart_from(f: Fighter) -> Vector3:
+	var v := global_position - f.global_position
+	v.y = 0.0
+	if v.length() > 0.001:
+		return v.normalized()
+	return Vector3.RIGHT.rotated(Vector3.UP, float(get_instance_id() % 6283) * 0.001)
+
+
+## The closest points [on p1-q1, on p2-q2] of two segments (either may be a point).
+static func closest_points(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> Array:
+	var d1 := q1 - p1
+	var d2 := q2 - p2
+	var r := p1 - p2
+	var a := d1.dot(d1)
+	var e := d2.dot(d2)
+	var f := d2.dot(r)
+	var s := 0.0
+	var t := 0.0
+	if a <= 1e-9 and e <= 1e-9:
+		return [p1, p2]
+	if a <= 1e-9:
+		t = clampf(f / e, 0.0, 1.0)
+	else:
+		var c := d1.dot(r)
+		if e <= 1e-9:
+			s = clampf(-c / a, 0.0, 1.0)
+		else:
+			var b := d1.dot(d2)
+			var denom := a * e - b * b
+			s = clampf((b * f - c * e) / denom, 0.0, 1.0) if denom > 1e-9 else 0.0
+			t = (b * s + f) / e
+			if t < 0.0:
+				t = 0.0
+				s = clampf(-c / a, 0.0, 1.0)
+			elif t > 1.0:
+				t = 1.0
+				s = clampf((b - c) / a, 0.0, 1.0)
+	return [p1 + d1 * s, p2 + d2 * t]
+
+
+## The lean (x, 0, z in the lying body's frame) that lays a body facing `yaw` on a floor of normal
+## n; none on a floor flatter than TILT_MIN.
+static func _tilt_for(yaw: float, n: Vector3) -> Vector3:
+	if n.y >= cos(TILT_MIN) or n.y <= 0.1:
+		return Vector3.ZERO
+	var l := Basis(Vector3.UP, -yaw) * n.normalized()
+	return Vector3(atan2(l.z, l.y), 0.0, asin(clampf(-l.x, -1.0, 1.0)))
+
+
+## The lying body's frame: facing prone_yaw, leaning with its slope (PRONE_PADS are in it).
+func prone_basis() -> Basis:
+	return Basis(Vector3.UP, prone_yaw) * Basis.from_euler(_prone_tilt)
+
+
+## Puts the prone pads where the lying body is (they hang off the body, which turns with the aim);
+## off unless prone. Called in the tick (before the move) and on a stance change, not where the
+## player's body turns with the aim between ticks: the physics server moves a body only at its step,
+## and pads posed for a turn it does not have yet would stand turned by that much there until then.
+func _pose_pads() -> void:
+	if _pads.is_empty():
+		return
+	var on := stance == Stance.PRONE and bodies_on
+	var rel := Basis.IDENTITY
+	if on:
+		rel = (global_basis if is_inside_tree() else basis).orthonormalized().inverse() * prone_basis()
+	for i in _pads.size():
+		var pad := _pads[i]
+		if pad.disabled == on:
+			pad.disabled = not on
+		if on:
+			pad.position = rel * (PRONE_PADS[i] as Vector3)
+
+
+## Prone, the lying body turns toward _prone_goal_yaw() at PRONE_TURN_RATE, as far as its pads fit
+## (never into a wall or a fighter: then it stays turned as it is).
+func _turn_prone(delta: float) -> void:
+	var diff := wrapf(_prone_goal_yaw() - prone_yaw, -PI, PI)
+	if absf(diff) < 0.001:
+		return
+	var now := room_depth(Stance.PRONE, global_position, prone_yaw, _prone_tilt, true)
+	var step := clampf(diff, -PRONE_TURN_RATE * delta, PRONE_TURN_RATE * delta)
+	for k: float in [1.0, 0.5, 0.25]:
+		var yaw := wrapf(prone_yaw + step * k, -PI, PI)
+		if room_depth(Stance.PRONE, global_position, yaw, _prone_tilt, true) <= maxf(FIT_SLOP, now):
+			prone_yaw = yaw
+			return
+
+
+## The yaw the lying body turns to (_turn_prone): a bot's, its aim.
+func _prone_goal_yaw() -> float:
+	return aim_yaw
+
+
+## The floor under it (smoothed), and prone the lean that lays the body on it, as far as its pads fit.
+func _update_lean(delta: float) -> void:
+	var n := get_floor_normal() if is_on_floor() else Vector3.UP
+	_floor_n = _floor_n.lerp(n, 1.0 - exp(-12.0 * delta)).normalized()
+	if stance != Stance.PRONE:
+		return
+	var want := _tilt_for(prone_yaw, _floor_n)
+	if want.distance_to(_prone_tilt) < 0.002:
+		return
+	var next := _prone_tilt.move_toward(want, 2.0 * delta)
+	var now := room_depth(Stance.PRONE, global_position, prone_yaw, _prone_tilt, true)
+	if room_depth(Stance.PRONE, global_position, prone_yaw, next, true) <= maxf(FIT_SLOP, now):
+		_prone_tilt = next
+		_pose_pads()
+
+
+## After the tick's move: never inside another fighter. What the move made of an overlap with one
+## (the depth beyond the one it had where it started, with the other where it is now) is taken
+## back at once: against the other's side flat (a body is a wall: nobody climbs it; it slides
+## along, never through), on top of it or under it along the way out; where a third body or the
+## map blocks that, back along its own move as far as that frees it (the velocity along it goes).
+## What was there before (the other came into it: the other phone's fighter, a revive, a wall)
+## eases out at half its depth a tick, at most SOFT_PUSH, to the side (off a head too). The
+## velocity into the other goes. The match server does the same (bodies.js keepApart).
+func _keep_apart(from: Vector3) -> void:
+	var others := _other_bodies()
+	if others.is_empty():
+		return
+	var start := _parts(stance, from, prone_yaw, _prone_tilt)
+	var was: Array[float] = []
+	for f: Fighter in others:
+		var c := _deepest_with(start, f)
+		was.append(float(c[1]) if not c.is_empty() else 0.0)
+	var wall_y := cos(floor_max_angle)
+	for pass_i in 2:
+		var mine := parts()
+		var push := Vector3.ZERO
+		for i in others.size():
+			var f: Fighter = others[i]
+			var c := _deepest_with(mine, f)
+			if c.is_empty():
+				continue
+			var out: Vector3 = c[0]
+			var depth := float(c[1]) - out.dot(push)
+			if depth <= 0.0005:
+				continue
+			var made := clampf(depth - was[i], 0.0, depth)
+			var soft := minf((depth - made) * 0.5, SOFT_PUSH) if pass_i == 0 else 0.0
+			var flat := Vector3(out.x, 0.0, out.z)
+			var side := flat.length()
+			if absf(out.y) < wall_y:
+				var h := flat / side
+				push += h * (made / side + soft)
+				var into := -velocity.dot(h)
+				if into > 0.0:
+					velocity += h * into
+			else:
+				push += out * made
+				push += (flat / side if side >= 0.3 else _apart_from(f)) * soft
+				var into := -velocity.dot(out)
+				if into > 0.0:
+					velocity += out * into
+		if push.y < 0.0 and is_on_floor():
+			push.y = 0.0                 # (the floor holds it: the push to the side stays)
+		if push.length() < 0.0001:
+			break
+		move_and_collide(push)
+	# Squeezed: back the way it came, as far as that frees it (where it started it was free of this
+	# move's overlaps).
+	if _made_at(global_position, others, was) > FIT_SLOP:
+		var way := global_position - from
+		var lo := 0.0
+		var hi := 1.0
+		for i in 10:
+			var t := (lo + hi) * 0.5
+			if _made_at(from + way * t, others, was) > FIT_SLOP:
+				hi = t
+			else:
+				lo = t
+		move_and_collide(from + way * lo - global_position)
+		if way.length() > 0.000001:
+			var u := way.normalized()
+			var along := velocity.dot(u)
+			if along > 0.0:
+				velocity -= u * along
+
+
+## The deepest overlap of this body with its feet at `pos` with any of `others` beyond what it had
+## where its move began (`was`: _keep_apart's).
+func _made_at(pos: Vector3, others: Array, was: Array[float]) -> float:
+	var mine := _parts(stance, pos, prone_yaw, _prone_tilt)
+	var worst := 0.0
+	for i in others.size():
+		var c := _deepest_with(mine, others[i])
+		if not c.is_empty():
+			worst = maxf(worst, float(c[1]) - was[i])
+	return worst
+
+
+## After the tick's move: out of anything of the map or a wall the body is in. The engine's sweeps
+## keep it out, all but very rarely: a snap down onto the floor from a hair above it can miss the
+## floor and sink the body into it (seen after brushing a lying body). Each overlap deeper than
+## FIT_SLOP is taken out along its own way out (as the engine's recovery, all of it at once), and
+## the velocity into it goes; room_fixes counts them (the checks show it). Never across a wall
+## (_way_clear) and only further out (a pad pressed through a thin wall points out of its far
+## side: it would go through, or back and forth), else it stays.
+func _keep_out_of_room() -> void:
+	var push := Vector3.ZERO
+	var before := 0.0
+	for i in 3:
+		var step := Vector3.ZERO
+		for c: Array in _overlaps(stance, global_position + push, prone_yaw, _prone_tilt, false, false):
+			var out: Vector3 = c[0]
+			if i == 0:
+				before = maxf(before, float(c[1]))
+			var depth := float(c[1]) - out.dot(step)
+			if depth > FIT_SLOP:
+				step += out * depth
+		if step.length() < 0.0005:
+			break
+		push += step
+	if push == Vector3.ZERO:
+		return
+	if (push.x != 0.0 or push.z != 0.0) and not _way_clear(global_position, global_position + Vector3(push.x, 0.0, push.z), stance):
+		return
+	var after := 0.0
+	for c: Array in _overlaps(stance, global_position + push, prone_yaw, _prone_tilt, false, false):
+		after = maxf(after, float(c[1]))
+	if after > before - 0.0005:
+		return
+	room_fixes += 1
+	global_position += push
+	var n := push.normalized()
+	var into := -velocity.dot(n)
+	if into > 0.0:
+		velocity += n * into
+
+
+## A stance change moved the body by `by` for room (the player's drawn tick follows: Player).
+func _nudged(_by: Vector3) -> void:
+	pass
+
+
+## Whether the body is put where another phone's states say (RemoteFighter): it takes any stance
+## where it is, and the fighters run here keep clear of it.
+func _placed_by_net() -> bool:
+	return false
+
+
+func _stance_radius(s: int) -> float:
+	return PRONE_RADIUS if s == Stance.PRONE else BODY_RADIUS
 
 
 func _stance_height(s: int) -> float:
@@ -1073,6 +1629,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 		if not is_on_floor():
 			velocity.y -= GRAVITY * delta
+		_pose_pads()
 		move_and_slide()
 		return
 	stance_lock = maxf(stance_lock - delta, 0.0)
@@ -1091,6 +1648,15 @@ func _physics_process(delta: float) -> void:
 		_on_reload_done()
 	_update_heal(delta)
 	rotation.y = aim_yaw
+	if stance == Stance.PRONE:
+		_turn_prone(delta)
+	if not is_player:
+		# A bot's body faces its aim; lying, the way it lies (it turns over at PRONE_TURN_RATE).
+		var turn := wrapf(prone_yaw - aim_yaw, -PI, PI) if stance == Stance.PRONE else 0.0
+		if turn != body_turn:
+			body_turn = turn
+			model.rotation.y = turn
+	_pose_pads()
 	var flat := Basis(Vector3.UP, aim_yaw)
 	var dir2 := move_dir.limit_length(1.0)
 	var wish := flat * Vector3(dir2.x, 0.0, -dir2.y)
@@ -1116,7 +1682,12 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 		_peak_y = maxf(_peak_y, global_position.y)
 	want_jump = false
+	var from := global_position
 	move_and_slide()
+	if bodies_on:
+		_keep_apart(from)
+		_keep_out_of_room()
+	_update_lean(delta)
 	var now_floor := is_on_floor()
 	if _was_air and now_floor:
 		_land()
@@ -1155,8 +1726,25 @@ func _land() -> void:
 		take_damage((drop - FALL_SAFE) * FALL_DMG_PER_M, "fall", null, global_position, "fall")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_draw_offsets(delta)
 	_update_hitboxes()
+
+
+## The drawn body: the offset a nudge for room left (_ease_off) eases out, and the model leans with
+## the slope a prone body lies on. (The player's model is placed by Player._process.)
+func _draw_offsets(delta: float) -> void:
+	if _ease_t < 1.0:
+		_ease_t = minf(_ease_t + delta / EASE_S, 1.0)
+		_ease_off = _ease_from * (1.0 - smoothstep(0.0, 1.0, _ease_t))
+	if model == null:
+		return
+	if not is_player and (_ease_off != Vector3.ZERO or model.position != Vector3.ZERO):
+		model.position = global_basis.inverse() * _ease_off if is_inside_tree() else Vector3.ZERO
+	var want := Vector2(_prone_tilt.x, _prone_tilt.z) if stance == Stance.PRONE else Vector2.ZERO
+	if want != _tilt_drawn:
+		_tilt_drawn = _tilt_drawn.lerp(want, 1.0 - exp(-8.0 * delta)) if _tilt_drawn.distance_to(want) > 0.001 else want
+		model.rotation = Vector3(_tilt_drawn.x, model.rotation.y, _tilt_drawn.y)
 
 
 ## Step sounds (and, for anyone but this phone's player, the minimap's footprints) at the pace of
