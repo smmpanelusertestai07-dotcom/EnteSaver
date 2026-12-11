@@ -26,7 +26,9 @@ namespace WolfArena.UI
     /// .. EXTREME with its picture tiles, frame rate, visual effects, the minimap) and VIBRATION; the second, a page a
     /// commit, the pages SENSITIVITY (the presets DEFAULT / HIGH and a 0-200 stepper a sensitivity), CONTROLS,
     /// INFORMATION (the preview pages: SettingsPanel.Preview.cs draws the picture and its text for the selected row),
-    /// HUD and SOUND. ONLINE and ACCOUNT
+    /// HUD and SOUND. HIT FEEDBACK (1.13) is not ported: the owner's decision of 4 Dec removes that page (the Godot
+    /// lane's 1.14, settings v12: the hit look is fixed, a hit marker, the default colours, a red enemy outline), and
+    /// INFORMATION gets its one row, Damage numbers (on / off). ONLINE and ACCOUNT
     /// (settings_online.gd, settings_account.gd) come with the third: until then they open empty. HOW TO PLAY's page is
     /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
     /// (HudQuestion, not ported yet): the port asks with the panel's own question there too. The owner builds it
@@ -52,17 +54,18 @@ namespace WolfArena.UI
             "Extreme: as High, with finer shadows",
         });
 
+        /// <summary>The pages. The pin's tenth, HIT FEEDBACK, is gone (the owner's decision of 4 Dec; settings_panel.gd
+        /// 1.14 drops it too).</summary>
         public static readonly ReadOnlyCollection<string> TABS = Array.AsReadOnly(new[]
         {
-            "DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION", "HIT FEEDBACK",
+            "DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION",
         });
 
         /// <summary>"The tab column top to bottom: [caption, its pages (indices into TABS; more than one: sub-tabs)].
-        /// IN-MATCH's sub-tabs in the reference's order: HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION, with our
-        /// HIT FEEDBACK (1.13) after INFORMATION."</summary>
+        /// IN-MATCH's sub-tabs in the reference's order: HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION."</summary>
         public static readonly ReadOnlyCollection<(string caption, ReadOnlyCollection<int> pages)> MENU = Array.AsReadOnly(new[]
         {
-            ("IN-MATCH", Array.AsReadOnly(new[] { 6, 2, 8, 9, 1, 7 })),
+            ("IN-MATCH", Array.AsReadOnly(new[] { 6, 2, 8, 1, 7 })),
             ("DISPLAY", Array.AsReadOnly(new[] { 0 })),
             ("SOUND", Array.AsReadOnly(new[] { 3 })),
             ("ONLINE", Array.AsReadOnly(new[] { 4 })),
@@ -73,7 +76,11 @@ namespace WolfArena.UI
         /// switches act from the next match on, and ACCOUNT's DELETE MY DATA works only in the lobby."</summary>
         public static readonly ReadOnlyCollection<string> LOBBY_ONLY = Array.AsReadOnly(new[] { "ONLINE", "ACCOUNT" });
 
-        /// <summary>"The settings each page shows, and its RESET puts back (HUD and ACCOUNT have none: no RESET)."</summary>
+        /// <summary>"The settings each page shows, and its RESET puts back (HUD and ACCOUNT have none: no RESET)."
+        /// INFORMATION's starts with damage_numbers (HITS, from the removed HIT FEEDBACK page). The rest of the v11 hit
+        /// settings (hit_ring, enemy_outline, outline_color, hit_marker, hit_marker_color, headshot_color, hit_sound,
+        /// damage_color, damage_style, damage_direction: game.gd 1.14's REMOVED_V12) are on no page: a settings file
+        /// that has them still loads (GameState keeps them until the data lane's settings v12 drops them).</summary>
         public static readonly ReadOnlyCollection<ReadOnlyCollection<string>> TAB_KEYS = Array.AsReadOnly(new[]
         {
             Array.AsReadOnly(new[] { "graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns" }),
@@ -88,20 +95,15 @@ namespace WolfArena.UI
             Array.AsReadOnly(new string[0]),
             Array.AsReadOnly(new string[0]),
             Array.AsReadOnly(new[] { "vibrate_footsteps", "vibrate_damage", "vibrate_shooting" }),
-            Array.AsReadOnly(new[] { "dynamic_crosshair", "gunshot_alerts", "kill_badges" }),
-            Array.AsReadOnly(new[]
-            {
-                "enemy_outline", "outline_color", "hit_marker", "hit_ring", "hit_marker_color", "headshot_color", "hit_sound",
-                "damage_numbers", "damage_style", "damage_color", "damage_direction",
-            }),
+            Array.AsReadOnly(new[] { "damage_numbers", "dynamic_crosshair", "gunshot_alerts", "kill_badges" }),
         });
 
-        /// <summary>"The pages with the preview picture on the left (SENSITIVITY, CONTROLS, INFORMATION, HIT
-        /// FEEDBACK)."</summary>
-        public static readonly ReadOnlyCollection<int> PREVIEW_TABS = Array.AsReadOnly(new[] { 1, 2, 8, 9 });
+        /// <summary>"The pages with the preview picture on the left (SENSITIVITY, CONTROLS, INFORMATION)."</summary>
+        public static readonly ReadOnlyCollection<int> PREVIEW_TABS = Array.AsReadOnly(new[] { 1, 2, 8 });
 
-        /// <summary>"Settings the scene applies when they change (Game.settings_changed); the rest are read live."</summary>
-        public static readonly ReadOnlyCollection<string> SCENE_KEYS = Array.AsReadOnly(new[] { "visual_effects", "enemy_outline", "outline_color" });
+        /// <summary>"Settings the scene applies when they change (Game.settings_changed); the rest are read live." (The
+        /// enemy outline's two left with HIT FEEDBACK.)</summary>
+        public static readonly ReadOnlyCollection<string> SCENE_KEYS = Array.AsReadOnly(new[] { "visual_effects" });
 
         /// <summary>"Settings no tab shows: chosen elsewhere [...] or the game's own bookkeeping."</summary>
         public static readonly ReadOnlyCollection<string> NOT_SHOWN = Array.AsReadOnly(new[]
@@ -110,7 +112,10 @@ namespace WolfArena.UI
             "team_fill", "mic_mode", "speaker_mode",
         });
 
-        /// <summary>"INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then)."</summary>
+        /// <summary>"INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then)." Godot 1.14
+        /// gives Damage numbers info_hit.png: it joins here with that picture (Art/UI/settings has no info_hit.png yet:
+        /// a picture comes into the project through the Editor's import, which makes its .meta); until then the row
+        /// shows hud.png, as a row without a picture of its own does.</summary>
         public static readonly IReadOnlyDictionary<string, string> INFO_PIC = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "gunshot_alerts", "info_gunshot.png" },
@@ -228,13 +233,6 @@ namespace WolfArena.UI
         public static readonly Color SEG_OFF = new Color(0.051f, 0.043f, 0.055f, 0.95f);
         public static readonly Color SUBBAR_BG = new Color(0.192f, 0.184f, 0.196f, 0.9f);
         public static readonly Color SUBTAB_ON = new Color(0.906f, 0.906f, 0.906f);
-
-        /// <summary>HIT FEEDBACK's live preview: its loop in seconds, and the hits of a loop [at s, amount, head].</summary>
-        public const double LIVE_LOOP = 2.4;
-        public static readonly ReadOnlyCollection<(double at, double amount, bool head)> LIVE_HITS = Array.AsReadOnly(new[]
-        {
-            (0.1, 23.0, false), (0.22, 23.0, false), (0.34, 23.0, false), (0.46, 23.0, false), (1.15, 58.0, true),
-        });
 
         /// <summary>_ready's fade in: modulate:a from 0 to 1 over 0.18 s; open_sheet's over 0.15 s.</summary>
         public const float FADE_S = 0.18f;
@@ -553,9 +551,8 @@ namespace WolfArena.UI
             e.style.top = y;
         }
 
-        /// <summary>_process: one frame of `delta` seconds: "HIT FEEDBACK's preview plays" (its clock runs and the
-        /// picture is drawn again), SOUND's MIC TEST meter is drawn again (LevelMeter._process, the owner's frame
-        /// here), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops below 0, as
+        /// <summary>_process: one frame of `delta` seconds: SOUND's MIC TEST meter is drawn again (LevelMeter._process,
+        /// the owner's frame here), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops below 0, as
         /// Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it shows (the
         /// editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the tile's drawing
         /// of the layout does. Allocates nothing.</summary>
@@ -564,11 +561,6 @@ namespace WolfArena.UI
             if (closed) return;
             if (micLevel != null)
                 micLevel.QueueRedraw();
-            if (current == 9 && UiLayout.IsVisible(pane))
-            {
-                liveT += delta;
-                pane.QueueRedraw();
-            }
             if (saveLeft < 0.0) return;
             saveLeft -= delta;
             if (saveLeft < 0.0)
@@ -635,8 +627,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>"A setting changed on the panel: it applies at once (the scene reads most of them live; it
-        /// re-applies SCENE_KEYS on settings_changed)." A switch of VIBRATE_KEYS turned on buzzes once (what it does),
-        /// the hit sound turned on plays it; the settings are written a moment later (SaveSoon).</summary>
+        /// re-applies SCENE_KEYS on settings_changed)." A switch of VIBRATE_KEYS turned on buzzes once (what it does);
+        /// the settings are written a moment later (SaveSoon).</summary>
         public void Apply(string key, object value)
         {
             var game = Game;
@@ -647,8 +639,6 @@ namespace WolfArena.UI
             string kind = KindOf(key);
             if (kind != null && GV.Truthy(value))
                 Vibrate(BUZZ_MS, kind);    // a short buzz: this is what it does
-            if (key == "hit_sound" && GV.Truthy(value))
-                UiKit.Play("hit_head", -4.0);   // the sound it turns on
             if (prows.ContainsKey(sel))
                 RefreshPreview();               // the picture and its text follow the selected row's value
             SaveSoon();
@@ -686,12 +676,6 @@ namespace WolfArena.UI
             return 0;
         }
 
-        // ---- Not ported yet: the ui lane's settings panel part 2 (WIP 8a43533) opens these pages but stopped before
-        // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
-        // its line here.
-        void BuildInformation() { }
-        void BuildHitFeedback() { }
-
         /// <summary>_show_tab: page `i` (an index into TABS, clamped): its column tab open, IN-MATCH's sub-tabs when it
         /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings, the
         /// preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
@@ -719,7 +703,6 @@ namespace WolfArena.UI
             graphicsTiles = null;
             graphicsNote = null;
             minimapNote = null;
-            FreeOutlineView();
             footer?.RemoveFromHierarchy();
             footer = null;
             hint.text = "";
@@ -738,7 +721,6 @@ namespace WolfArena.UI
                 case 6: BuildHud(); break;
                 case 7: BuildVibration(); break;
                 case 8: BuildInformation(); break;
-                case 9: BuildHitFeedback(); break;
             }
             if (prowOrder.Count > 0)
                 Select(prowOrder[0]);
@@ -777,8 +759,6 @@ namespace WolfArena.UI
                 paneSize = new Vector2(w, h);
                 float picH = PicH(paneSize);
                 Place(desc, 12f, picH + 8f, w - 24f, h - picH - 12f);
-                if (outlineShown)
-                    outlineBox = new Rect(4f, 4f, w - 8f, picH - 4f);
                 pane.QueueRedraw();
                 x = left + w + 8f;
             }
@@ -1328,6 +1308,60 @@ namespace WolfArena.UI
         void SetRunMode(int v) => Apply("run_mode", (long)v);
         void SetJoystick(int v) => Apply("dynamic_joystick", v == 0);
         void SetPrecision(int v) => Apply("aim_precision", (long)v);
+
+        // ---------------------------------------------------------------- INFORMATION
+
+        /// <summary>The crosshair row's two choices (_build_information's list): DYNAMIC is true.</summary>
+        static readonly string[] CROSSHAIR_NAMES = { "DYNAMIC", "FIXED" };
+
+        /// <summary>
+        /// _build_information: "IN-MATCH > INFORMATION (round 8): what the match tells you, built like CONTROLS (the
+        /// picture on the left, the rows on the right, the selected row framed in yellow, its line under the picture).
+        /// The hit marker, the enemy outline and the damage direction are one fixed look (no settings)." HITS: Damage
+        /// numbers (Godot 1.14, the owner's decision of 4 Dec; its line leaves out the numbers' colours, which are the
+        /// fixed look's); CROSSHAIR: DYNAMIC / FIXED; ENEMIES: gunshot alerts, kill streak badges.
+        /// </summary>
+        void BuildInformation()
+        {
+            body.AddChild(UiKit.Section("HITS"));
+            InfoProw("damage_numbers", "Damage numbers", "center", "Damage on the target",
+                "The damage you deal rises in numbers from where you hit", "No damage numbers");
+            body.AddChild(UiKit.Spacer(2));
+            body.AddChild(UiKit.Section("CROSSHAIR"));
+            Prow("dynamic_crosshair", "Crosshair", SegBool("dynamic_crosshair", CROSSHAIR_NAMES), () =>
+            {
+                bool dyn = GV.Truthy(Game.Settings.Get("dynamic_crosshair"));
+                return PreviewInfo.Picture("hud.png", "center", "Your crosshair", dyn ? "DYNAMIC" : "FIXED",
+                    dyn ? "The ring widens while you move, jump or spray" : "The ring keeps one size");
+            });
+            body.AddChild(UiKit.Spacer(2));
+            body.AddChild(UiKit.Section("ENEMIES"));
+            InfoProw("gunshot_alerts", "Gunshot alerts", "center", "Shots you cannot see",
+                "Marks round the crosshair point to shooters off screen within 60 m; fainter further away", "No marks for gunshots off screen");
+            InfoProw("kill_badges", "Kill streak badges", "top", "Your elimination",
+                "An elimination badge with your name, DOUBLE and TRIPLE for a streak", "No elimination badge");
+        }
+
+        /// <summary>_info_prow: "An OFF / ON row of INFORMATION with its picture" (INFO_PIC's, else hud.png).</summary>
+        void InfoProw(string key, string title, string spot, string callout, string onText, string offText)
+        {
+            Prow(key, title, Toggle(key), () =>
+            {
+                bool on = GV.Truthy(Game.Settings.Get(key));
+                return PreviewInfo.Picture(INFO_PIC.TryGetValue(key, out var pic) ? pic : "hud.png", spot, callout, on ? "ON" : "OFF",
+                    on ? onText : offText);
+            });
+        }
+
+        /// <summary>_seg_bool: "Two choices for one on / off setting: the first is true" ("Toggle_&lt;key&gt;", dark
+        /// segments).</summary>
+        UiBox SegBool(string key, IReadOnlyList<string> names)
+        {
+            var seg = UiKit.Segmented(names, GV.Truthy(Game.Settings.Get(key)) ? 0 : 1, v => Apply(key, v == 0), 14, 112f);
+            seg.name = "Toggle_" + key;
+            DarkSegments(seg);
+            return seg;
+        }
 
         // ---------------------------------------------------------------- HUD
 
