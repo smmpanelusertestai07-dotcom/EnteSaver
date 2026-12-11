@@ -158,6 +158,9 @@ static func _burst(parent: Node, pos: Vector3, normal: Vector3, color: Color, am
 	p.scale_amount_max = 1.2
 	p.particle_flag_align_y = true
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Not emitting until it stands at pos: a CPUParticles3D that enters the tree emitting spawns its
+	# one-shot burst at once where it is then (the world origin), and those particles stay there.
+	p.emitting = false
 	parent.add_child(p)
 	p.global_position = pos
 	p.emitting = true
@@ -321,6 +324,13 @@ static func hit_splash(ctx: Node, pos: Vector3, headshot := false) -> void:
 	else:
 		sp = _splash[_splash_next % _splash.size()]
 		_splash_next += 1
+	# A reused splash's last tween may still run: killed, or the two fight over its scale and
+	# alpha and the old one's end hides the new splash early. (has_meta first: a new sprite has
+	# none yet, and get_meta() reports a missing key as an engine error even with a null default.)
+	if sp.has_meta(&"splash_tween"):
+		var old_tw: Tween = sp.get_meta(&"splash_tween")
+		if old_tw:
+			old_tw.kill()
 	sp.global_position = pos
 	sp.rotation.z = randf() * TAU
 	sp.visible = true
@@ -331,6 +341,7 @@ static func hit_splash(ctx: Node, pos: Vector3, headshot := false) -> void:
 	tw.tween_property(sp, "scale", Vector3.ONE * 1.15 * k, SPLASH_LIFE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(sp, "modulate:a", 0.0, SPLASH_LIFE).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(sp.hide)
+	sp.set_meta(&"splash_tween", tw)
 
 
 static func shield_hit(ctx: Node, pos: Vector3, normal: Vector3) -> void:
@@ -402,13 +413,16 @@ static func explosion(ctx: Node, pos: Vector3) -> void:
 	sm.radius = 0.5
 	sm.height = 1.0
 	ball.mesh = sm
-	ball.material_override = _mat(Color(1.0, 0.7, 0.3, 0.7))
+	# It fades by the alpha of its own copy of the material (alpha blended like the shared one):
+	# GeometryInstance3D.transparency is not drawn by the Compatibility renderer (the phones').
+	var ball_mat := _mat(Color(1.0, 0.7, 0.3, 0.7)).duplicate() as StandardMaterial3D
+	ball.material_override = ball_mat
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ball)
 	ball.global_position = pos
 	var tw := ball.create_tween()
 	tw.tween_property(ball, "scale", Vector3.ONE * 7.0, 0.25)
-	tw.parallel().tween_property(ball, "transparency", 1.0, 0.25)
+	tw.parallel().tween_property(ball_mat, "albedo_color:a", 0.0, 0.25)
 	tw.tween_callback(ball.queue_free)
 	if lights_enabled:
 		var l := OmniLight3D.new()

@@ -14,7 +14,10 @@ extends RefCounted
 ## - an unknown id: ROOKIE without a body; saved outfits, old and new, load as they were; a body that
 ##   cannot load changes nothing (the outfit in character.glb, ROOKIE for one without);
 ## - a fighter in one: every hit zone sized as ROOKIE's (tests/body_parity_unit.gd: placed as his in
-##   every stance) and the head zone on the body's own head in the idle, the crouch and the prone;
+##   every stance); a fighter in each outfit there is (CharacterModel.BUNDLE_INFO: a bot draws one at
+##   random, an online opponent wears any), with a body or without: in the idle, the crouch and the
+##   prone the head zone fits the head as tests/head_share_check.gd measures and judges it in the
+##   arena (HeadShare.head_fit, fits_ends and fits_width: the one fit rule);
 ## - the enemy outline on the body (stencil and hull), none on a teammate's; a body put on later
 ##   takes the outline too;
 ## - the boot's shader warm-up: NIGHT ALPHA's body and a double-sided one warmed, plain and outlined,
@@ -38,8 +41,8 @@ const CLIP_GLBS := ["res://assets/character/character.glb", "res://assets/charac
 const POS_EPS := 0.001            # m
 const ROT_EPS_DEG := 0.05
 const SOLE_M := 0.02
-const FIT_END_M := 0.02           # the head zone's ends from the chin and the crown (tests/head_share_check.gd)
-const HEAD_TIP_SHARE := 0.01      # (tests/meshy_char_unit.gd: mask, visor and hair tips weighted to the head)
+## The head zone's fit: tests/head_share_check.gd's measure (head_fit) and rule (fits_ends, fits_width).
+const HeadShare := preload("res://tests/head_share_check.gd")
 
 var t: Node
 var lib: AnimationLibrary
@@ -338,51 +341,53 @@ func _unknown_and_saved() -> void:
 		"a card from another phone: a known new outfit by its name, an unknown one as ROOKIE")
 
 
+## Every outfit on a fighter: one with a body of its own wears it, every hit zone sized as ROOKIE's;
+## in the idle, the crouch and the prone (each posed through the model's AnimationTree) the head zone
+## fits the head by tests/head_share_check.gd's rule, measured its way.
 func _hit_zones() -> void:
 	var rookie := Fighter.new()
 	t.add_child(rookie)
 	rookie.setup_fighter("default", Weapons.DEFAULT_PICK)
-	for id: String in body_ids():
+	for info: Dictionary in CharacterModel.BUNDLE_INFO:
+		var id := String(info.id)
 		var f := Fighter.new()
 		t.add_child(f)
 		f.setup_fighter(id, Weapons.DEFAULT_PICK)
 		var m := f.model
-		var mi := m.bundle_body.mesh_instance() if m.bundle_body else null
-		_check(mi != null, "%s: the fighter wears its body" % id)
-		if mi == null:
-			f.free()
-			continue
-		# every zone sized as ROOKIE's (his bones: the body is fitted onto them)
-		var worst := 0.0
-		var worst_at := ""
-		for key: String in Fighter.HITBOX_DEFS:
-			var a := (f.get_node_or_null(NodePath("HB_" + key)) as Area3D).get_child(0) as CollisionShape3D
-			var b := (rookie.get_node_or_null(NodePath("HB_" + key)) as Area3D).get_child(0) as CollisionShape3D
-			var da := Vector2(a.shape.get("radius"), a.shape.get("height") if a.shape is CapsuleShape3D else 0.0)
-			var db := Vector2(b.shape.get("radius"), b.shape.get("height") if b.shape is CapsuleShape3D else 0.0)
-			if da.distance_to(db) > worst or worst_at == "":
-				worst = maxf(worst, da.distance_to(db))
-				worst_at = key
-		_check(worst < 0.001, "%s: its %d hit zones sized as ROOKIE's (worst %.4f m off, %s)" % [id, Fighter.HITBOX_DEFS.size(), worst, worst_at])
+		if id in body_ids():
+			var mi := m.bundle_body.mesh_instance() if m.bundle_body else null
+			_check(mi != null, "%s: the fighter wears its body" % id)
+			if mi == null:
+				f.free()
+				continue
+			# every zone sized as ROOKIE's (his bones: the body is fitted onto them)
+			var worst := 0.0
+			var worst_at := ""
+			for key: String in Fighter.HITBOX_DEFS:
+				var a := (f.get_node_or_null(NodePath("HB_" + key)) as Area3D).get_child(0) as CollisionShape3D
+				var b := (rookie.get_node_or_null(NodePath("HB_" + key)) as Area3D).get_child(0) as CollisionShape3D
+				var da := Vector2(a.shape.get("radius"), a.shape.get("height") if a.shape is CapsuleShape3D else 0.0)
+				var db := Vector2(b.shape.get("radius"), b.shape.get("height") if b.shape is CapsuleShape3D else 0.0)
+				if da.distance_to(db) > worst or worst_at == "":
+					worst = maxf(worst, da.distance_to(db))
+					worst_at = key
+			_check(worst < 0.001, "%s: its %d hit zones sized as ROOKIE's (worst %.4f m off, %s)" % [id, Fighter.HITBOX_DEFS.size(), worst, worst_at])
 		for st: Array in [[Fighter.Stance.STAND, "idle"], [Fighter.Stance.CROUCH, "crouch"], [Fighter.Stance.PRONE, "prone"]]:
 			f.set_stance(st[0], true)
 			for i in 40:
 				m.update_locomotion(Vector2.ZERO, st[0], true, 0.05)
 				m.tree.advance(0.05)
-			f._update_hitboxes()
-			var c := f.head_position() - m.global_position
-			var hx := m.skeleton.global_transform * m.skeleton.get_bone_global_pose(m.skeleton.find_bone("head"))
-			var up := hx.basis.y.normalized()
-			var heights := PackedFloat32Array()
-			for p: Vector3 in _skinned(m, mi)[1]:
-				heights.append((p - c).dot(up))
-			heights.sort()
-			var cut := int(heights.size() * HEAD_TIP_SHARE)
-			var lo := heights[cut] if heights.size() > 300 else -INF
-			var hi := heights[heights.size() - 1 - cut] if heights.size() > 300 else INF
-			var r := Fighter.HEAD_RADIUS
-			_check(absf(-r - lo) <= FIT_END_M and absf(r - hi) <= FIT_END_M,
-				"%s %s: the head zone on the body's head, from the chin to the crown (ends %+.3f, %+.3f m off)" % [id, st[1], -r - lo, r - hi])
+			var fit: Dictionary = HeadShare.head_fit(f)
+			var n := int(fit.get("n", 0))
+			var r := float(fit.get("r", Fighter.HEAD_RADIUS))
+			var lo := float(fit.get("lo", INF))
+			var hi := float(fit.get("hi", -INF))
+			var half := float(fit.get("half", 0.0))
+			var what := "%s %s: %d vertices of %s on the head bone" % [id, st[1], n, "its body" if fit.get("body", false) else "skin and hair"]
+			_check(n > HeadShare.FIT_MIN_VERTICES and HeadShare.fits_ends(r, lo, hi),
+				"%s; the head zone from the chin to the crown (ends %+.4f, %+.4f m off, at most %.2f)" % [what, -r - lo, r - hi, HeadShare.FIT_END_M])
+			_check(n > HeadShare.FIT_MIN_VERTICES and HeadShare.fits_width(r, half),
+				"%s; the head zone at most %.2f m wider than the head on a side (%.3f m)" % [what, HeadShare.FIT_SPARE_M, r - half])
 		f.free()
 	rookie.free()
 
