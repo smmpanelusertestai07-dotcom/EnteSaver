@@ -6,8 +6,8 @@
 // royale at 10 and 8, a phone that slows in the match or starts slow, a room that stalls under a slow phone are on
 // time with the queue near where the clock steers it; 5 FPS, the limit, comes late, never early. A paused app, a frozen
 // line and a reconnect send no catch-up and are on time again within a second; a reconnect keeps D; the round trip
-// stepping up and down; a room that stalls and skips ticks; the phone's clock passing 2^32 ms; the line's jitter, the
-// contract's limit. An honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report
+// stepping up and down; a room that stalls and skips ticks; a way up that slows down and drains; the phone's clock
+// passing 2^32 ms; the line's jitter, the contract's limit. An honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report
 // quotes them).
 using System;
 using System.Collections.Generic;
@@ -675,6 +675,68 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(m.Phone.Clock.Holds, Is.AtLeast(1));
             Assert.That(Look(m, until + 1000, until + 12000).OnTimeShare, Is.AtLeast(0.99), "on time from a second after");
             Honest(m);
+        }
+
+        /// The way up slows down and then drains (a router's queue filling behind an upload, THE LINE AT ITS BEST): from
+        /// 10 s its delay climbs from 40 ms to upMs over 3 s, stays there 5 or 10 s, and comes back to 40 ms within 0,
+        /// 1 or 2 s, seeds 1 to 3 each. No tick comes early, none twice, nowhere near KICK IMPOSSIBLE (before, at 600 ms
+        /// and 60 FPS: 288 to 365 early, and kicks), and from 5 s after the line is back the ticks are on time again.
+        [TestCase(60.0, 450.0)]
+        [TestCase(60.0, 600.0)]
+        [TestCase(60.0, 1000.0)]
+        [TestCase(30.0, 450.0)]
+        [TestCase(30.0, 600.0)]
+        [TestCase(30.0, 1000.0)]
+        [TestCase(10.0, 450.0)]
+        [TestCase(10.0, 600.0)]
+        [TestCase(10.0, 1000.0)]
+        public void AnUplinkThatSlowsAndThenDrainsSendsNothingEarly(double fps, double upMs)
+        {
+            foreach (double holdS in new[] { 5.0, 10.0 })
+            {
+                foreach (double drainS in new[] { 0.0, 1.0, 2.0 })
+                {
+                    for (ulong seed = 1; seed <= 3; seed++)
+                    {
+                        var m = new SimMatch(seed, 2, 40, 40, 10);
+                        m.Phone.FrameMs = 1000 / fps;
+                        m.Phone.FrameJitterMs = fps >= 60 ? 2 : 20;
+                        double back = SlowUplink(m, upMs, 3000, holdS * 1000, drainS * 1000);
+                        m.RunUntil(back + 15000);
+                        string name = "1v1 at " + F(fps, "0") + " FPS, the way up " + F(upMs, "0") + " ms for " + F(holdS, "0")
+                            + " s, back within " + F(drainS, "0") + " s, seed " + S((long)seed);
+                        Window after = Look(m, back + 5000, back + 15000);
+                        Print(name, m, after);
+                        MatchClock c = m.Phone.Clock;
+                        TestContext.WriteLine(name + ": late " + S(m.Room.Late) + ", early rebases " + S(c.EarlyRebases)
+                            + ", frames held by the line at its best " + S(c.BestLineHolds) + ", its round trip " + F(c.RttBestMs, "0.0") + " ms");
+                        Honest(m);
+                        if (fps >= 60) Assert.That(after.OnTimeShare, Is.AtLeast(0.999), name + ": on time from 5 s after the line is back");
+                        else if (fps >= 30) Assert.That(after.OnTimeShare, Is.AtLeast(0.98), name + ": on time from 5 s after the line is back");
+                    }
+                }
+            }
+        }
+
+        // The way up's delay: 40 ms, then from 10 s up to upMs over rampMs, upMs for holdMs, back to 40 within drainMs
+        // (on the phone's socket and on any it makes). When it is back.
+        static double SlowUplink(SimMatch m, double upMs, double rampMs, double holdMs, double drainMs)
+        {
+            double t0 = 10000, t1 = t0 + rampMs, t2 = t1 + holdMs, t3 = t2 + drainMs;
+            for (double t = t0; t <= t3 + 1; t += 10)
+            {
+                double v;
+                if (t < t1) v = 40 + (upMs - 40) * (t - t0) / rampMs;
+                else if (t < t2) v = upMs;
+                else if (t3 > t2) v = upMs - (upMs - 40) * Math.Min(1, (t - t2) / (t3 - t2));
+                else v = 40;
+                m.Loop.At(t, () =>
+                {
+                    m.Phone.BaseUpMs = v;
+                    if (m.Phone.Socket != null) m.Phone.Socket.Up.BaseMs = v;
+                });
+            }
+            return t3;
         }
 
         [Test]
