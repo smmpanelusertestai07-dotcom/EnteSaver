@@ -262,21 +262,35 @@ export async function settleActive(env, acct, now) {
   return r.done || r.raced ? (await readAccount(env, acct.id)) || acct : acct;
 }
 
+// A roster player holds the started match `c` open at the cron's moment (?5 = now - BEAT_GAP): he
+// is in it without a report and still beating (decide() waits for his vote, R11), or nobody has
+// reported yet and he entered it (decide() waits for a report, or the deadline).
+const heldOpenSql = (c) => `EXISTS (SELECT 1 FROM entries y WHERE y.tid = ${c}.tid AND y.st = 'in' AND y.vote IS NULL
+    AND (y.beat >= ?5 OR (${c}.first_report = 0 AND y.beat > ${c}.started)))`;
+
 // The cron (every 5 minutes): settles the due challenges (the ones only time decides first, a few
 // per run: the free plan allows few D1 queries per invocation) and deletes per-IP counters of
 // days before yesterday. Due (isDue in SQL): past the deadline; a match a roster player has not
 // entered, from NOSTART after START for NOSTART_DUE; a first report REPORT_WAIT old in a match
 // every roster player entered, or NOSTART after START (decide() has the last word: a beat that
-// came meanwhile keeps it on).
+// came meanwhile keeps it on). The batch takes first the rooms past their deadline, then those no
+// roster player holds open (heldOpenSql), then the rest, each by deadline: a room a player holds
+// open stays due, and is read every run, until its deadline, so without this order five of them
+// would fill every run's batch and keep a room the cron can decide (a 1v1 whose one player who
+// entered reported: paid at NOSTART, R9) waiting until its own deadline. (An order only: which
+// rooms are due is isDue's rule, and decide() still has the last word on each.)
 export const DUE_ROOMS_SQL = `SELECT tid FROM challenges c
   WHERE (c.state IN ('open', 'started') AND c.deadline <= ?1)
     OR (c.state = 'started' AND c.started <= ?4 AND c.started > ?4 - ${NOSTART_DUE} AND ${missingSql('c')})
     OR (c.state = 'started' AND c.first_report > 0 AND c.first_report <= ?2 AND (c.started <= ?4 OR NOT ${missingSql('c')}))
-  ORDER BY deadline > ?1, deadline LIMIT ?3`;
+  ORDER BY c.deadline > ?1, ${heldOpenSql('c')}, c.deadline LIMIT ?3`;
+
+// DUE_ROOMS_SQL's parameters at `now`, for a batch of `n`.
+export const dueParams = (now, n = CRON_BATCH) => [now, now - REPORT_WAIT, n, now - NOSTART, now - BEAT_GAP];
 
 export async function sweep(env, now) {
   const db = env.DB;
-  const due = await db.prepare(DUE_ROOMS_SQL).bind(now, now - REPORT_WAIT, CRON_BATCH, now - NOSTART).all();
+  const due = await db.prepare(DUE_ROOMS_SQL).bind(...dueParams(now)).all();
   let settled = 0;
   let failed = 0;
   for (const { tid } of due.results) {

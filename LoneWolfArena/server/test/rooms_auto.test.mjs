@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { BEAT_GAP, CRON_BATCH, MATCH_MAX, NOSTART, NOSTART_DUE, OPEN_MAX, REPORT_WAIT } from '../src/config.js';
-import { DUE_ROOMS_SQL, isDue, loadSnap, settleSnap } from '../src/settle.js';
+import { DUE_ROOMS_SQL, dueParams, isDue, loadSnap, settleSnap } from '../src/settle.js';
 import {
   MIN,
   Player,
@@ -34,7 +34,7 @@ import {
 
 before(async () => {
   clock.set(T0);
-  await makeKeys(270);
+  await makeKeys(282);
 });
 after(() => clock.restore());
 
@@ -314,7 +314,7 @@ describe('R8: a match nobody entered', () => {
       }
     }
     const now = Date.now();
-    assert.deepEqual(q(env, DUE_ROOMS_SQL, now, now - REPORT_WAIT, 100, now - NOSTART), [{ tid: late }], 'only the room nobody entered is due');
+    assert.deepEqual(q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)), [{ tid: late }], 'only the room nobody entered is due');
     await sweep(env);
     assert.deepEqual(room(env, late), { state: 'refunded', why: 'nostart' });
     for (const r of on) assert.equal(room(env, r.tid).state, 'started');
@@ -403,11 +403,66 @@ describe('the cron\'s query is isDue() in SQL', () => {
         const missing = started > 0 && beats.some((b) => b <= started);
         if (isDue(state, deadline, first, now, started, missing)) want.push(tid);
       }
-      const got = q(env, DUE_ROOMS_SQL, now, now - REPORT_WAIT, 100, now - NOSTART).map((y) => y.tid);
+      const got = q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)).map((y) => y.tid);
       assert.deepEqual([...got].sort(), [...want].sort(), `round ${round} at ${now - S}`);
       seen += want.length;
     }
     assert.ok(seen > 300, `${seen} due rooms found`);
+  });
+
+  test("the batch's order: rooms a player holds open (in the match, beating, never reporting) come after the rooms time can decide, so five of them do not keep a 1v1 whose one player who entered reported from being paid at NOSTART by the cron; they are decided once nobody holds them open", async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const held = [];
+    for (let i = 0; i < CRON_BATCH; i++) {
+      const [a, b] = await players(env, 2, `HO${i}x`);
+      const tid = await challenge(env, a, [b], { fee: 10, code: String(300000 + i) });
+      await startWith(env, a, tid, [[a, 0], [b, 1]]);
+      held.push({ a, b, tid });
+    }
+    // in each: both beat, a reports its win a minute in, b beats on every 30 s and never reports
+    clock.set(T0 + 30 * SEC);
+    for (const r of held) {
+      await beat(env, r.a, r.tid);
+      await beat(env, r.b, r.tid);
+    }
+    clock.set(T0 + MIN);
+    for (const r of held) assert.equal((await report(env, r.a, r.tid, 0)).body.settled, false);
+    // a room started a minute later (its deadline is the latest): h plays and reports its win, p
+    // never enters the match, and no member's call comes after h's report (h's app is closed)
+    const [h, p] = await players(env, 2, 'HOP');
+    const tid = await challenge(env, h, [p], { fee: 10, code: '399999' });
+    await startWith(env, h, tid, [[h, 0], [p, 1]]);
+    clock.set(T0 + MIN + 30 * SEC);
+    await beat(env, h, tid);
+    // (each b beats every 30 s from 90 s on, h reports at 4 minutes)
+    let t = 90 * SEC;
+    const beatOn = async (until) => {
+      for (; T0 + t <= until; t += 30 * SEC) {
+        clock.set(T0 + t);
+        for (const r of held) await beat(env, r.b, r.tid);
+      }
+    };
+    await beatOn(T0 + 4 * MIN - SEC);
+    clock.set(T0 + 4 * MIN);
+    assert.equal((await report(env, h, tid, 0)).body.settled, false);
+    await beatOn(T0 + MIN + NOSTART);
+    clock.set(T0 + MIN + NOSTART);
+    const now = Date.now();
+    const order = q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)).map((x) => x.tid);
+    assert.equal(order.length, CRON_BATCH + 1, 'all six are due: the held rooms too (their first report is REPORT_WAIT old)');
+    assert.equal(order[0], tid, 'the room the cron can decide comes first');
+    assert.deepEqual(q(env, DUE_ROOMS_SQL, ...dueParams(now)).map((x) => x.tid).includes(tid), true, "and is in the run's batch");
+    await sweep(env);
+    assert.deepEqual(room(env, tid), { state: 'done', why: 'votes' }, 'h is paid at NOSTART');
+    assert.deepEqual([wallet(env, h).coins, wallet(env, p).coins], [210, 190]);
+    for (const r of held) assert.equal(room(env, r.tid).state, 'started', 'b holds it open: decide() waits for its vote');
+    // b stops beating: BEAT_GAP after its last beat nobody holds those rooms open, and the next run
+    // decides all five (a's report, b's vote lapsed: R11)
+    clock.set(T0 + MIN + NOSTART + 5 * MIN);
+    await sweep(env);
+    for (const r of held) assert.deepEqual(room(env, r.tid), { state: 'done', why: 'votes' });
+    audit(env);
   });
 });
 
@@ -428,7 +483,7 @@ describe('R9 as the owner decided it (Option A, 10 Dec 2026): a roster player wh
   // the rooms the cron finds due now
   const due = (env) => {
     const now = Date.now();
-    return q(env, DUE_ROOMS_SQL, now, now - REPORT_WAIT, 100, now - NOSTART).map((x) => x.tid);
+    return q(env, DUE_ROOMS_SQL, ...dueParams(now, 100)).map((x) => x.tid);
   };
   const prizeRows = (env, tid) => q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE ref = ? AND kind = 'prize'", tid).n;
   // h's win of hWaits' room, as the room and every late call read it
