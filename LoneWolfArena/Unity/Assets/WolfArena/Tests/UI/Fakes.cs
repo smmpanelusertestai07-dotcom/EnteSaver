@@ -42,7 +42,8 @@ namespace WolfArena.UI.Tests
         public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0) { }
         public void PlayMusic(string soundName, double volumeDb = -3.0) => Music.Add((soundName, volumeDb));
         public void StopMusic() { }
-        public void DuckMusic(double db) { }
+        public readonly List<double> Ducks = new List<double>();
+        public void DuckMusic(double db) => Ducks.Add(db);
         public void PlayAmbience(string soundName, double volumeDb = -10.0) { }
         public void StopAmbience() { }
     }

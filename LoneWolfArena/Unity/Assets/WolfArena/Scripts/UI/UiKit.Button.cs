@@ -211,7 +211,8 @@ namespace WolfArena.UI
             return p;
         }
 
-        static void HeroPoints(Rect r, float cut, Vector2[] into)
+        /// <summary>HeroPoints into `into` (5 points): nothing allocated (a drawing made every frame).</summary>
+        internal static void HeroPoints(Rect r, float cut, Vector2[] into)
         {
             double k = r.height * 0.2;
             into[0] = new Vector2((float)(r.x + k), r.y);

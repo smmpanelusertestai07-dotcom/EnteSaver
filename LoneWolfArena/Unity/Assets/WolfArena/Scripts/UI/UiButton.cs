@@ -323,13 +323,14 @@ namespace WolfArena.UI
         public IReadOnlyDictionary<string, Color> ColorOverrides => colors;
 
         /// <summary>add_theme_constant_override(name, value) ("icon_max_width"; "outline_size": an outline of that
-        /// size round the text's glyphs, in font_outline_color: Godot's default theme's black until overridden).</summary>
+        /// size round the text's glyphs (UiKit.OUTLINE_SCALE), in font_outline_color: Godot's default theme's black until
+        /// overridden).</summary>
         public void AddThemeConstantOverride(string name, int value)
         {
             constants[name] = value;
             if (name == "outline_size")
             {
-                style.unityTextOutlineWidth = value;
+                style.unityTextOutlineWidth = value * UiKit.OUTLINE_SCALE;
                 style.unityTextOutlineColor = GetThemeColor("font_outline_color");
             }
             if (name == "h_separation")
