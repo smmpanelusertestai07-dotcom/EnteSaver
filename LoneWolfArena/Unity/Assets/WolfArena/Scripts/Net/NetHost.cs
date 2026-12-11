@@ -8,6 +8,8 @@
 // STEP 3d: the game's NetVoice (net_voice.gd's hub(): made on first use, for the app's whole life; cloud.gd's _ready
 // asks for it, so the Cloud's making makes it too): VoiceService, with Unity's microphone and players (Voice/
 // UnityVoiceIo), its Process in App's Pump after the Cloud's, the app's pause, focus and end from its object.
+// Social lane: the Cloud's making installs the social classes' links (Net.Protocol/Rooms/SocialLinks.cs: what
+// net_rooms.gd, net_group.gd, net_chat.gd and net_match.gd read of Game); ResetForTests takes them back.
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -81,6 +83,7 @@ namespace WolfArena.Net
             if (Services.TryGet(out IRestoreLink restore))
                 made.Restore = restore;
             cloud = made;
+            SocialLinks.Install(Services.Get<GameState>(), () => cloud);   // (the social classes' Game; social lane)
             Services.Register(made);
             Services.Register<ICloudLink>(made);
             if (Services.TryGet(out ServerApi api) && api.Cloud == null)
@@ -151,6 +154,7 @@ namespace WolfArena.Net
         public static void ResetForTests()
         {
             cloud = null;
+            SocialLinks.Uninstall();
             pumpAdd = null;
             if (events != null)
                 UnityEngine.Object.DestroyImmediate(events.gameObject);

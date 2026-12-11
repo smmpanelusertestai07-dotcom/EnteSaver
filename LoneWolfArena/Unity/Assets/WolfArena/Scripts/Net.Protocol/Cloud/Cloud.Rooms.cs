@@ -271,7 +271,9 @@ namespace WolfArena.Net.Protocol
         {
             if (!InRoom() || GV.Str(Group.Get("leader", "")) != MyId)
                 return "ONLY THE HOST CAN START";
-            if (InSession || SessionMulti || !Outgoing.IsEmpty())
+            // (the group's "in_match" stands for Godot's session_multi, which _multi_enter sets right after the room's
+            // START: not ported, the top)
+            if (InSession || SessionMulti || !Outgoing.IsEmpty() || GV.Str(Group.Get("status", "")) == "in_match")
                 return "A MATCH IS ALREADY STARTING";
             if (!Connected)
                 return "OFFLINE: THE MATCH NEEDS THE INTERNET";
@@ -280,6 +282,26 @@ namespace WolfArena.Net.Protocol
                 return RoomGuest.IsEmpty() ? "WAITING FOR A PLAYER" : "";
             return NetGroup.Plan(GroupList(), size) != "match" ? "BOTH TEAMS NEED A PLAYER" : "";
         }
+
+        /// [C#: the room screens' START (UI's SocialRooms.Start)] room_start with the match server's ticket between its
+        /// checks and what it does: RoomStartWhy first (nothing is done when one fails), then `ticket` (the online
+        /// lane's ticket client: "" when the match starts, else why not: nothing is sent then), then RoomStart (the
+        /// room's players hear the START). "" when the match starts, else the notice to show.
+        public string RoomStartWith(Func<string> ticket)
+        {
+            string why = RoomStartWhy();
+            if (why != "")
+                return why;
+            why = ticket != null ? ticket() ?? "" : "";
+            if (why != "")
+                return why;
+            return RoomStart();
+        }
+
+        /// [C#: room_page.gd status's test, for the room screens (UI's CloudRoomsLink.Starting)] A match of this
+        /// phone's is starting or running: a session, a session of more players, a challenge out (a SOLO room's START
+        /// waits for its answer) or the group "in_match".
+        public bool RoomStarting() => InSession || SessionMulti || !Outgoing.IsEmpty() || GV.Str(Group.Get("status", "")) == "in_match";
 
         /// cloud.gd room_start: the room host's START (only the host's works). SOLO: the 1 vs 1 with the room's rules
         /// (start_room_match). DUO / SQUAD: the all-human match of the players in their places (_group_launch:
