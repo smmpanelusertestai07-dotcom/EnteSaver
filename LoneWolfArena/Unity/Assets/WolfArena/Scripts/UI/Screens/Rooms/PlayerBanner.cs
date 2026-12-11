@@ -100,9 +100,11 @@ namespace WolfArena.UI
         /// <summary>_paint: the banner art, the dim, the side shade, the picture framed, the level (a seat's at the right end, a strip's in a badge) and a strip's XP line.</summary>
         public static void Paint(ICanvas2D ci, Vector2 sz, BannerLook lk, GDict info, bool seat, float pad, float dp)
         {
-            Sprite art = Login.BannerTexture(lk.Banner);
+            Sprite art = Login.BannerTexture(lk.Banner) ?? Login.BannerTexture(GameState.BANNERS[0]);     // (an unknown banner: the first one's art)
             if (art != null)
                 DrawCover(ci, art, new Rect(Vector2.zero, sz));
+            else
+                ci.DrawRect(new Rect(Vector2.zero, sz), new Color(0.1f, 0.1f, 0.12f));              // (LobbyProfile.draw_cover: no art at all)
             ci.DrawRect(new Rect(Vector2.zero, sz), DIM);
             float x1 = pad + dp + sz.x * 0.35f;
             var clear = new Color(0f, 0f, 0f, 0f);

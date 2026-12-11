@@ -146,7 +146,7 @@ namespace WolfArena.UI
             if (filled)
             {
                 empty = new StyleBoxEmpty();
-                press = empty;
+                press = UiKit.Box(new Color(1f, 1f, 1f, 0.12f), 0, 0, Color.clear, 0f);     // (slot_panel.gd: a pressed seat is lit)
             }
             foreach (string s in new[] { "normal", "focus", "hover", "disabled" })
                 b.AddThemeStyleboxOverride(s, empty);
@@ -164,6 +164,41 @@ namespace WolfArena.UI
             b.Pressed += () => OnSlot(tt, ii);
             row.AddChild(b);
             return row;
+        }
+
+        /// <summary>
+        /// slot_panel.gd rules_strip: the room's rules for its lobby: the room's name and a strip of tags (FIRST TO 5, HP 100, ONE GUN...:
+        /// RoomRules.Summary): node "RoomRules" with "RoomName" and "RuleTag_&lt;n&gt;", the first tag on yellow.
+        /// </summary>
+        public static VisualElement RulesStrip(GDict rules, bool team)
+        {
+            var box = new VisualElement { name = "RoomRules" };
+            box.style.flexDirection = FlexDirection.Row;
+            box.style.flexWrap = Wrap.Wrap;
+            GDict s = Core.Rules.RoomRules.Sanitize(rules);
+            if (GV.Str(s.Get("name", "")) != "")
+            {
+                Label nm = UiKit.Label(GV.Str(s["name"]), 19, UiKit.TEXT, "heavy");
+                nm.name = "RoomName";
+                nm.style.marginRight = 8f;
+                nm.style.marginBottom = 6f;
+                box.Add(nm);
+            }
+            int n = 0;
+            foreach (string t in Core.Rules.RoomRules.Summary(s, team))
+            {
+                Label tag = UiKit.Label(t, 17, n == 0 ? UiKit.INK : UiKit.TEXT, "heavy");
+                tag.name = "RuleTag_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                StyleBoxFlat ts = UiKit.Chamfer(n == 0 ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.12f), 5, 0, Color.clear, 12f, new[] { "br" });
+                ts.ContentMarginTop = 5f;
+                ts.ContentMarginBottom = 5f;
+                UiKit.SetLabelStyle(tag, ts);
+                tag.style.marginRight = 8f;
+                tag.style.marginBottom = 6f;
+                box.Add(tag);
+                n++;
+            }
+            return box;
         }
 
         /// <summary>A tap on a place: the leader picks a player, then the place they go to; a room's player takes an empty place.</summary>

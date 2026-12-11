@@ -177,17 +177,4 @@ namespace WolfArena.UI
         public Func<string> ClipboardGet = () => "";
         public Action<string> ClipboardSet = _ => { };
     }
-
-    /// <summary>The hooks the online and social lanes give the room screens (null: this build has none: the screens say so).</summary>
-    public static class RoomsHooks
-    {
-        public static IRoomsLink Link;
-        public static IRoomsServer Server;
-
-        public static void ResetForTests()
-        {
-            Link = null;
-            Server = null;
-        }
-    }
 }
