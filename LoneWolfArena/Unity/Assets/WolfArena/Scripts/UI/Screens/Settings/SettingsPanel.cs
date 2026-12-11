@@ -666,8 +666,11 @@ namespace WolfArena.UI
         // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
         // its line here.
         readonly List<VisualElement> sensRows = new List<VisualElement>();
+        // CS0414 (assigned, never read) until the ports of the HUD and SENSITIVITY pages read these two.
+#pragma warning disable CS0414
         VisualElement hudTile;
         VisualElement presetSeg;
+#pragma warning restore CS0414
         void BuildSensitivity() { }
         void BuildControls() { }
         void BuildSound() { }

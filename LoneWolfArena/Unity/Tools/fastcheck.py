@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """fastcheck - the Unity compile check in seconds: Unity's own C# compiler and options, without the Editor.
 
-    fastcheck <worktree-or-Unity-project> [--player] [--json] [--quiet] [--refresh]
+    fastcheck <worktree-or-Unity-project> [--player] [--editor-only] [--json] [--quiet] [--refresh]
 
-      --player   a second pass: the runtime assemblies again with the Android player's defines (no
-                 UNITY_EDITOR, no tests), as `uwrun compile` compiles them after the Editor's pass
-      --json     one JSON object on stdout (the messages, the counts, the notes) instead of the lines
-      --quiet    only the compiler's messages and the summary line
-      --refresh  read the slots' Libraries into fastcheck's cache again before the check
+      --player       (the default) both of uwrun compile's passes: the Editor's, then the runtime
+                     assemblies again with the Android player's defines (no UNITY_EDITOR, no tests)
+      --editor-only  the Editor's pass alone (a pass of uwrun compile left out: no gate)
+      --json         one JSON object on stdout (the messages, the counts, the notes) instead of the lines
+      --quiet        only the compiler's messages and the summary line
+      --refresh      read the slots' Libraries into fastcheck's cache again before the check
 
 It compiles every assembly of the project (each Assets/**/*.asmdef with the folders its .asmref files add) as
-the Unity Editor does and prints what the compiler says as `uwrun compile` does: errors from anywhere, warnings
-from Assets only, each line once (Assets/...cs(12,5): error CS0103: ...), then the summary line
+the Unity Editor does, then the player's assemblies as uwrun compile's second pass does, and prints what the
+compiler says as `uwrun compile` does: errors from anywhere, warnings from Assets only, each line once
+(Assets/...cs(12,5): error CS0103: ...), then the summary line
     fastcheck: N errors, M warnings, K assemblies, T s
+An assembly definition error (Unity's own words: a JSON error, no name, a name twice, two in a folder, a cycle)
+counts as an error, and then nothing is compiled: Unity compiles no script while there is one.
 EXIT CODES: 0 no error and no warning | 1 errors or warnings | 2 usage | 3 cannot check (a setup problem, or a
 project fastcheck does not model: the message says what to do, mostly `uwrun compile <worktree>` once).
 No Unity Editor starts, no slot is taken, no licence is used: about 10 s for the whole project on 4 cores
@@ -29,10 +33,11 @@ two servers of one pipe name were seen, each keeping about 900 MB.
 EVERY RUN reads the project as it is: the .asmdef and .asmref files (references by name or GUID,
 includePlatforms / excludePlatforms, defineConstraints with ! and ||, versionDefines against
 Packages/packages-lock.json and the Unity version, noEngineReferences, overrideReferences with
-precompiledReferences, allowUnsafeCode), each assembly's scripts (new and removed files and folders count at
-once), the references Unity adds by itself (UnityEngine.UI and, in the Editor, UnityEditor.UI to every
-assembly with engine references; the Test Runner to the Editor-only ones) and the test assemblies
-(UNITY_INCLUDE_TESTS: the Editor's pass has it, the player's has not). The project's assemblies compile
+precompiledReferences, allowUnsafeCode, the old "optionalUnityReferences": ["TestAssemblies"]), each assembly's
+scripts (new and removed files and folders count at once), the references Unity adds by itself (UnityEngine.UI
+and, in the Editor, UnityEditor.UI to every assembly with engine references; the Test Runner to the Editor-only
+ones) and the test assemblies (UNITY_INCLUDE_TESTS: the Editor's pass has it, the player's has not). The
+project's assemblies compile
 against each other's fresh outputs in a temporary folder, never against a slot's DLLs. autoReferenced
 matters only to Unity's predefined assemblies (Assembly-CSharp*, scripts outside every .asmdef), which
 fastcheck does not build (below).
@@ -103,7 +108,7 @@ FP_LABELS = {"unity": "Unity version (ProjectSettings/ProjectVersion.txt)", "man
              "lock": "Packages/packages-lock.json",
              "settings": "compile settings (ProjectSettings/ProjectSettings.asset)"}
 PASS_NAMES = {"E": "editor", "P": "player"}
-LOCATED = re.compile(r"^(?P<file>[^\s(][^(]*)\((?P<line>\d+),(?P<col>\d+)(?:,\d+,\d+)?\): "
+LOCATED = re.compile(r"^(?P<file>\S.*?)\((?P<line>\d+),(?P<col>\d+)(?:,\d+,\d+)?\): "
                      r"(?P<sev>error|warning) (?P<code>[A-Za-z]+\d+): (?P<msg>.*)$")
 UNLOCATED = re.compile(r"(?:^|\s)(?P<sev>error|warning) (?P<code>[A-Za-z]+\d+): (?P<msg>.*)$")
 RUN_AGAIN = "run `uwrun compile <worktree>` once (Unity compiles it in a slot; the next fastcheck reads that slot)"
@@ -139,10 +144,165 @@ def strlist(value):
     return [x for x in value if isinstance(x, str)] if isinstance(value, list) else []
 
 
-def ignored(name):
-    """Unity skips these files and folders in Assets (and in packages: Samples~, Tests~)."""
+def ignored(name, folder=False):
+    """Unity skips these files and folders in Assets (and in packages: Samples~, Tests~): a name that starts with
+    "." or ends with "~", "cvs" in any case; and files (not folders) whose name ends in ".tmp"."""
     low = name.lower()
-    return name.startswith(".") or name.endswith("~") or low == "cvs" or low.endswith(".tmp")
+    return name.startswith(".") or name.endswith("~") or low == "cvs" or (not folder and low.endswith(".tmp"))
+
+
+# rapidjson's words (Unity reads .asmdef and .asmref files with it: "JSON parse error: <words>")
+JSON_ERRORS = {"empty": "The document is empty.", "singular": "The document root must not follow by other values.",
+               "value": "Invalid value.", "name": "Missing a name for object member.",
+               "colon": "Missing a colon after a name of object member.",
+               "object": "Missing a comma or '}' after an object member.",
+               "array": "Missing a comma or ']' after an array element.",
+               "hex": "Incorrect hex digit after \\u escape in string.",
+               "surrogate": "The surrogate pair in string is invalid.",
+               "escape": "Invalid escape character in string.",
+               "quote": "Missing a closing quotation mark in string.", "encoding": "Invalid encoding in string.",
+               "fraction": "Miss fraction part in number.", "exponent": "Miss exponent in number."}
+
+
+class JsonError(Exception):
+    pass
+
+
+def check_json(text):
+    """None when Unity's JSON reader (rapidjson, its default flags: no comments, no trailing commas, no NaN) takes
+    the text, else its error words."""
+    n = len(text)
+
+    def ws(i):
+        while i < n and text[i] in " \t\r\n":
+            i += 1
+        return i
+
+    def string(i):   # text[i] is '"'
+        i += 1
+        while True:
+            if i >= n:
+                raise JsonError("quote")
+            c = text[i]
+            if c == '"':
+                return i + 1
+            if c == "\\":
+                e = text[i + 1] if i + 1 < n else ""
+                if e in '"\\/bfnrt' and e:
+                    i += 2
+                elif e == "u":
+                    def hex4(j):
+                        h = text[j:j + 4]
+                        if len(h) < 4 or any(x not in "0123456789abcdefABCDEF" for x in h):
+                            raise JsonError("hex")
+                        return int(h, 16)
+                    u = hex4(i + 2)
+                    i += 6
+                    if 0xD800 <= u <= 0xDBFF:
+                        if text[i:i + 2] != "\\u":
+                            raise JsonError("surrogate")
+                        if not 0xDC00 <= hex4(i + 2) <= 0xDFFF:
+                            raise JsonError("surrogate")
+                        i += 6
+                else:
+                    raise JsonError("escape")
+            elif ord(c) < 0x20:
+                raise JsonError("quote" if c == "\0" else "encoding")
+            else:
+                i += 1
+
+    def number(i):
+        j = i + 1 if text[i:i + 1] == "-" else i
+        if j < n and text[j] == "0":
+            j += 1
+        elif j < n and text[j] in "123456789":
+            while j < n and text[j] in "0123456789":
+                j += 1
+        else:
+            raise JsonError("value")
+        if j < n and text[j] == ".":
+            j += 1
+            if not (j < n and text[j] in "0123456789"):
+                raise JsonError("fraction")
+            while j < n and text[j] in "0123456789":
+                j += 1
+        if j < n and text[j] in "eE":
+            j += 1
+            if j < n and text[j] in "+-":
+                j += 1
+            if not (j < n and text[j] in "0123456789"):
+                raise JsonError("exponent")
+            while j < n and text[j] in "0123456789":
+                j += 1
+        return j
+
+    def value(i, depth):
+        if depth > 500:
+            raise JsonError("value")
+        c = text[i] if i < n else ""
+        for word in ("null", "true", "false"):
+            if c == word[0]:
+                if text[i:i + len(word)] != word:
+                    raise JsonError("value")
+                return i + len(word)
+        if c == '"':
+            return string(i)
+        if c == "{":
+            i = ws(i + 1)
+            if text[i:i + 1] == "}":
+                return i + 1
+            while True:
+                if text[i:i + 1] != '"':
+                    raise JsonError("name")
+                i = ws(string(i))
+                if text[i:i + 1] != ":":
+                    raise JsonError("colon")
+                i = ws(value(ws(i + 1), depth + 1))
+                if text[i:i + 1] == ",":
+                    i = ws(i + 1)
+                elif text[i:i + 1] == "}":
+                    return i + 1
+                else:
+                    raise JsonError("object")
+        if c == "[":
+            i = ws(i + 1)
+            if text[i:i + 1] == "]":
+                return i + 1
+            while True:
+                i = ws(value(i, depth + 1))
+                if text[i:i + 1] == ",":
+                    i = ws(i + 1)
+                elif text[i:i + 1] == "]":
+                    return i + 1
+                else:
+                    raise JsonError("array")
+        return number(i)
+    try:
+        i = ws(0)
+        if i >= n:
+            raise JsonError("empty")
+        if ws(value(i, 0)) < n:
+            raise JsonError("singular")
+    except JsonError as e:
+        return JSON_ERRORS[e.args[0]]
+    return None
+
+
+def read_definition(raw):
+    """An .asmdef's or .asmref's JSON object as Unity reads it, or (None, Unity's error words)."""
+    text = raw.decode("utf-8", "replace")
+    if text.startswith("﻿"):
+        text = text[1:]
+    words = check_json(text)
+    if words:
+        return None, "JSON parse error: " + words
+    try:
+        data = json.loads(text)
+    except ValueError as e:   # (what rapidjson takes and Python's reader does not: none known)
+        return None, "JSON parse error: %s" % e
+    if not isinstance(data, dict):
+        return None, "JSON must represent an object type."
+    return data, None
 
 
 def signature(st):
@@ -473,6 +633,19 @@ def emit_rsp(name, out, defines, prebuilt, assembly_refs, analyzers, sources, la
 
 # ------------------------------------------------------------------------------------------ reading the worktree
 
+def references_kind(data):
+    """(overrideReferences, its precompiledReferences, a test assembly of the old kind) as Unity reads an .asmdef:
+    "optionalUnityReferences": ["TestAssemblies"] makes it a test assembly as the Test Framework's asmdefs are
+    (overrideReferences with nunit.framework.dll, the Test Runner's two assemblies, UNITY_INCLUDE_TESTS)."""
+    override = data.get("overrideReferences") is True
+    precompiled = set(strlist(data.get("precompiledReferences"))) if override else set()
+    legacy_tests = "TestAssemblies" in strlist(data.get("optionalUnityReferences"))
+    if legacy_tests:
+        override = True
+        precompiled.add("nunit.framework.dll")
+    return override, sorted(precompiled), legacy_tests
+
+
 class Asm:
     """One assembly definition of the project."""
 
@@ -483,16 +656,17 @@ class Asm:
         self.include = strlist(data.get("includePlatforms"))
         self.exclude = strlist(data.get("excludePlatforms"))
         self.unsafe = data.get("allowUnsafeCode") is True
-        self.override = data.get("overrideReferences") is True
-        self.precompiled = sorted(set(strlist(data.get("precompiledReferences")))) if self.override else []
+        self.override, self.precompiled, legacy_tests = references_kind(data)
         self.auto_referenced = data.get("autoReferenced", True) is not False
         self.constraints = strlist(data.get("defineConstraints"))
+        if legacy_tests:
+            self.refs += [r for r in TEST_RUNNERS if r not in self.refs]
+            self.constraints.append("UNITY_INCLUDE_TESTS")
         self.version_defines = [v for v in data.get("versionDefines") or [] if isinstance(v, dict)]
         self.no_engine = data.get("noEngineReferences") is True
         self.editor_only = set(self.include) == {"Editor"}
         self.codegen = name.endswith(".CodeGen")
         self.sources = []
-        self.broken = False
 
     def builds_for(self, target):
         if self.include:
@@ -527,17 +701,29 @@ class Worktree:
         self.packages = lock_versions(files["lock"])
         self.asms = {}
         self.by_guid = {}
-        self.asmrefs = []      # (folder, path, reference, its scripts): resolved once the packages are known
-        self.problems = []     # Unity's assembly definition errors (each line counts as an error)
+        self.owner = {}        # folder -> ("asmdef", name) | ("pending", i) | ("broken",)
+        self.pending = []      # [folder, path, reference, its scripts]: .asmref files naming no project assembly
+        self.problems = []     # (line, file): Unity's assembly definition errors; each counts, nothing compiles
+        self.messages = []     # Unity's other messages about them (they do not count)
         self.refusals = []     # what fastcheck does not model (exit 3)
         self.scan()
+
+    def problem(self, words, path):
+        self.problems.append(("%s (%s)" % (words, path), path))
+
+    def owning(self, d):
+        """The entry of the folder whose definition a script in folder d belongs to (None: Assembly-CSharp*)."""
+        while d not in self.owner and "/" in d:
+            d = posixpath.dirname(d)
+        return self.owner.get(d)
 
     def scan(self):
         project = self.project
         assets = os.path.join(project, "Assets")
         defs, scripts, dlls, configs = {}, [], [], []
         for root, dirs, files in os.walk(assets):
-            dirs[:] = sorted(d for d in dirs if not ignored(d) and not (root == assets and d == "StreamingAssets"))
+            dirs[:] = sorted(d for d in dirs if not ignored(d, folder=True) and not (
+                root == assets and d == "StreamingAssets"))
             rel_root = os.path.relpath(root, project).replace(os.sep, "/")
             for f in sorted(files):
                 if ignored(f):
@@ -551,73 +737,77 @@ class Worktree:
                     dlls.append(rel)
                 elif low in ("csc.rsp", "mcs.rsp") or low.endswith((".ruleset", ".globalconfig")):
                     configs.append(rel)
-        owner = {}
+        owner = self.owner
+        named = collections.OrderedDict()   # name -> [(path, data, folder)]
+        refs = []                           # (folder, path, reference)
         for folder in sorted(defs):
             paths = defs[folder]
             if len(paths) > 1:
-                names = ", ".join(posixpath.basename(p) for p in paths)
-                self.problems.append("%s: error: the folder holds more than one assembly definition (%s): Unity "
-                                     "compiles none of them" % (folder, names))
+                for path in paths:
+                    self.problem("Folder '%s/' contains multiple assembly definition files" % folder, path)
                 owner[folder] = ("broken",)
                 continue
             path = paths[0]
             try:
                 with open(os.path.join(project, path), "rb") as f:
-                    data = loads(f.read())
-                if not isinstance(data, dict):
-                    raise ValueError("not a JSON object")
-            except (OSError, ValueError) as e:
-                self.problems.append("%s: error: cannot read this assembly definition: %s" % (path, e))
+                    raw = f.read()
+            except OSError as e:
+                raise Setup("cannot read %s: %s" % (path, e.strerror))
+            data, error = read_definition(raw)
+            if error:
+                self.problem(error, path)
                 owner[folder] = ("broken",)
                 continue
             if path.lower().endswith(".asmref"):
                 ref = data.get("reference")
-                if not isinstance(ref, str) or not ref.strip():
-                    self.problems.append("%s: error: an assembly definition reference without its reference" % path)
-                    owner[folder] = ("broken",)
-                else:
-                    owner[folder] = ("asmref", len(self.asmrefs))
-                    self.asmrefs.append((folder, path, ref.strip(), []))
+                if not isinstance(ref, str) or not ref:
+                    self.messages.append("The Assembly Definition Reference file '%s' will not be used. It does not "
+                                         "contain a reference to an Assembly Definition File." % path)
+                else:   # (its folder's scripts belong to the folder above: as when there is no file)
+                    refs.append((folder, path, ref))
                 continue
             name = data.get("name")
-            if not isinstance(name, str) or not name.strip():
-                self.problems.append("%s: error: Required property 'name' not set" % path)
+            if not isinstance(name, str) or not name:
+                self.problem("Required property 'name' not set", path)
                 owner[folder] = ("broken",)
-                continue
-            name = name.strip()
-            if name in self.asms:
-                first = self.asms[name]
-                self.problems.append("%s: error: Assembly with name '%s' already exists (%s)"
-                                     % (path, name, first.path))
-                first.broken = True
+            elif strlist(data.get("includePlatforms")) and strlist(data.get("excludePlatforms")):
+                self.problem("Both 'excludePlatforms' and 'includePlatforms' are set.", path)
                 owner[folder] = ("broken",)
+            else:
+                named.setdefault(name, []).append((path, data, folder))
+        for name, entries in named.items():
+            if len(entries) > 1:
+                for path, _, folder in entries:
+                    self.problem("Assembly with name '%s' already exists" % name, path)
+                    owner[folder] = ("broken",)
                 continue
-            if data.get("includePlatforms") and data.get("excludePlatforms"):
-                self.problems.append("%s: error: both includePlatforms and excludePlatforms are set" % path)
+            path, data, folder = entries[0]
             a = Asm(name, path, data, read_guid(os.path.join(project, path + ".meta")))
             self.asms[name] = a
             owner[folder] = ("asmdef", name)
             if a.guid:
                 self.by_guid[a.guid] = name
+        for folder, path, ref in refs:
+            target = self.by_guid.get(ref[5:].strip().lower()) if ref.startswith("GUID:") else (
+                ref if ref in self.asms else None)
+            if target is not None:
+                owner[folder] = ("asmdef", target)
+            else:   # (a package's assembly, or none: sources() decides once the packages are known)
+                owner[folder] = ("pending", len(self.pending))
+                self.pending.append([folder, path, ref, []])
         loose = []
         for s in scripts:
-            d = posixpath.dirname(s)
-            while d not in owner and d != "Assets" and "/" in d:
-                d = posixpath.dirname(d)
-            o = owner.get(d)
+            o = self.owning(posixpath.dirname(s))
             if o is None:
                 loose.append(s)
             elif o[0] == "asmdef":
                 self.asms[o[1]].sources.append(s)
-            elif o[0] == "asmref":
-                self.asmrefs[o[1]][3].append(s)
+            elif o[0] == "pending":
+                self.pending[o[1]][3].append(s)
         for a in self.asms.values():
             a.sources.sort()
         if loose:
-            self.refusals.append("%d script(s) belong to no assembly definition (Unity's predefined Assembly-CSharp*, "
-                                 "which fastcheck does not build): %s%s. Give each folder an .asmdef "
-                                 "(Tools/AGENTS.txt: ADD AN ASSEMBLY) or check with uwrun compile" % (
-                                     len(loose), ", ".join(loose[:3]), " ..." if len(loose) > 3 else ""))
+            self.refusals.append(self.loose_words(loose))
         if dlls:
             self.refusals.append("DLLs in Assets (plugins or analyzers: %s) are not modelled: check with uwrun compile"
                                  % ", ".join(dlls[:3]))
@@ -635,26 +825,42 @@ class Worktree:
                 self.refusals.append("%s: a .CodeGen assembly (an IL post-processor) is not modelled: check with uwrun "
                                      "compile" % a.path)
 
-    def sources(self, package_asmdefs, problems, refusals):
-        """Each assembly's scripts with those its .asmref folders add (an .asmref names it by name or GUID)."""
+    @staticmethod
+    def loose_words(loose):
+        return ("%d script(s) belong to no assembly definition (Unity's predefined Assembly-CSharp*, which fastcheck "
+                "does not build): %s%s. Give each folder an .asmdef (Tools/AGENTS.txt: ADD AN ASSEMBLY) or check with "
+                "uwrun compile" % (len(loose), ", ".join(loose[:3]), " ..." if len(loose) > 3 else ""))
+
+    def sources(self, package_asmdefs, messages, refusals):
+        """Each assembly's scripts, those of its .asmref folders with them. An .asmref that names a package's
+        assembly is not modelled; one that names no assembly at all is not used (Unity says so), and its folder's
+        scripts belong to the folder above."""
         out = {name: list(a.sources) for name, a in self.asms.items()}
         package_guids = {g: n for n, g in package_asmdefs.items() if g}
-        for folder, path, ref, scripts in self.asmrefs:
-            target = None
-            if ref.startswith("GUID:"):
-                g = ref[5:].strip().lower()
-                target = self.by_guid.get(g) or package_guids.get(g)
-            elif ref in self.asms or ref in package_asmdefs:
-                target = ref
-            if target is None:
-                problems.append("%s: error: the assembly definition reference names an assembly that does not "
-                                "exist ('%s')" % (path, ref))
-            elif target not in self.asms:
+        dropped = []
+        for folder, path, ref, scripts in self.pending:
+            target = package_guids.get(ref[5:].strip().lower()) if ref.startswith("GUID:") else (
+                ref if ref in package_asmdefs else None)
+            if target is not None:
                 refusals.append("%s adds scripts to a package's assembly (%s): not modelled, check with uwrun compile"
                                 % (path, target))
             else:
-                out[target] = sorted(out[target] + scripts)
-        return out
+                messages.append("The Assembly Definition Reference file '%s' will not be used. The reference to the "
+                                "Assembly Definition File with the name '%s' could not be found." % (path, ref))
+                dropped.append((folder, scripts))
+        for folder, _ in dropped:
+            del self.owner[folder]
+        loose = []
+        for folder, scripts in dropped:
+            for s in scripts:
+                o = self.owning(posixpath.dirname(s))
+                if o is None:
+                    loose.append(s)
+                elif o[0] == "asmdef":
+                    out[o[1]].append(s)
+        if loose:
+            refusals.append(self.loose_words(sorted(loose)))
+        return {name: sorted(scripts) for name, scripts in out.items()}
 
 
 # ------------------------------------------------------------------------------ reading a slot's compile data
@@ -677,6 +883,10 @@ def pass_from_inputdata(slot, ident, data, get, packages, versions, unity, edito
                 return packages[parts[1]] + "/" + parts[2]
         return path
 
+    def asmdef_path(a):   # (Unity's predefined assemblies, Assembly-CSharp*, have none)
+        path = a.get("Asmdef")
+        return path if isinstance(path, str) else ""
+
     exemplars, mismatched = [], []
     for a in assemblies:
         try:
@@ -696,7 +906,7 @@ def pass_from_inputdata(slot, ident, data, get, packages, versions, unity, edito
         theirs = rsp.decode("utf-8-sig").splitlines()
         while theirs and not theirs[-1].strip():
             theirs.pop()
-        project_asm = a.get("Asmdef", "").startswith("Assets/")
+        project_asm = asmdef_path(a).startswith("Assets/")
         if mine != theirs or (project_asm and rsp2.strip()):
             mismatched.append(a["Name"])
             continue
@@ -709,7 +919,7 @@ def pass_from_inputdata(slot, ident, data, get, packages, versions, unity, edito
         ", ".join(mismatched[:4]) + (" ..." if len(mismatched) > 4 else "") if mismatched else ""))
 
     def asmdef_of(a):
-        path = a.get("Asmdef", "")
+        path = asmdef_path(a)
         if path.startswith("Packages/"):
             path = resolved(path)
         if not path or path.startswith("/"):
@@ -724,13 +934,13 @@ def pass_from_inputdata(slot, ident, data, get, packages, versions, unity, edito
         return j if isinstance(j, dict) else None
 
     def plugins(a):
-        return sorted(posixpath.basename(x) for x in a["PrebuiltReferences"] if not x.startswith("/"))
+        return sorted(posixpath.basename(x) for x in strlist(a.get("PrebuiltReferences")) if not x.startswith("/"))
 
     known_plugins = set(x for a in assemblies for x in plugins(a))
     keys, bases, auto = {}, {}, {}
     for kind in ("package", "project"):
         for a in exemplars:
-            if a["Asmdef"].startswith("Packages/") != (kind == "package"):
+            if asmdef_path(a).startswith("Packages/") != (kind == "package"):
                 continue
             j = asmdef_of(a)
             if j is None:
@@ -738,8 +948,7 @@ def pass_from_inputdata(slot, ident, data, get, packages, versions, unity, edito
             include = strlist(j.get("includePlatforms"))
             ed_def = set(include) == {"Editor"}
             ne_def = j.get("noEngineReferences") is True
-            ovr = j.get("overrideReferences") is True
-            pre = sorted(set(strlist(j.get("precompiledReferences")))) if ovr else []
+            ovr, pre, _ = references_kind(j)
             ed_data = "UNITY_EDITOR_ONLY_COMPILATION" in a["Defines"]
             ne_data = not any(x.endswith("/UnityEngine.CoreModule.dll") for x in a["PrebuiltReferences"])
             if ed_def != ed_data or ne_def != ne_data:
@@ -786,7 +995,7 @@ def pass_from_inputdata(slot, ident, data, get, packages, versions, unity, edito
     files = {}
     package_names = []
     for a in assemblies:
-        if not a.get("Asmdef", "").startswith("Packages/"):
+        if not asmdef_path(a).startswith("Packages/"):
             continue
         raw = get(dag + "/" + a["Name"] + ".ref.dll")
         if not pe_complete(raw):
@@ -927,8 +1136,9 @@ def read_slot(cfg, slot, attempt):
             e_rt, p_rt = set(editor["base"]["rt"]), set(got["base"]["rt"])
 
             def profile(exemplars):
-                return {(tuple(a["CustomCompilerOptions"]), tuple(a["BclDirectories"]), a["LanguageVersion"])
-                        for a in exemplars if "UNITY_EDITOR_ONLY_COMPILATION" not in a["Defines"]}
+                return {(tuple(a["CustomCompilerOptions"]), tuple(strlist(a.get("BclDirectories"))),
+                         a["LanguageVersion"]) for a in exemplars
+                        if "UNITY_EDITOR_ONLY_COMPILATION" not in a["Defines"]}
             if not (EDITOR_NOT_PLAYER_ALWAYS <= e_rt - p_rt <= EDITOR_NOT_PLAYER and p_rt - e_rt == PLAYER_NOT_EDITOR
                     and profile(editor["exemplars"]) == profile(got["exemplars"])):
                 odd = sorted(((e_rt - p_rt) - EDITOR_NOT_PLAYER) | ((p_rt - e_rt) - PLAYER_NOT_EDITOR))
@@ -1084,6 +1294,10 @@ def refresh(cfg, note):
             except Skip as e:
                 seen[name] = str(e)
                 note("%s not read: %s" % (name, e))
+                continue
+            except Exception as e:   # (a slot fastcheck cannot read never stops the run: the other slots serve)
+                seen[name] = "its compile data is not what fastcheck reads (%s: %s)" % (type(e).__name__, e)
+                note("%s not read: %s" % (name, seen[name]))
                 continue
             seen[name] = part["fp"]
             groups.setdefault(part["fp_id"], []).append(part)
@@ -1357,54 +1571,61 @@ class Job:
 
 
 class Plan:
-    """What one run compiles: the jobs of the passes the cache has, and what stops or accompanies them."""
+    """What one run compiles: the jobs of the passes the cache has, and what stops or accompanies them. An assembly
+    definition error (Unity's words; each counts as an error) leaves no job at all: Unity compiles no script then,
+    and reports a cyclic dependency only when the files themselves are right."""
 
     def __init__(self, wt, snap, passes):
-        self.problems = list(wt.problems)   # Unity's assembly definition errors (they count as errors)
-        self.messages = []                  # Unity's other assembly definition messages (they do not count)
+        self.problems = list(wt.problems)   # (line, file): Unity's assembly definition errors
+        self.messages = list(wt.messages)   # Unity's other messages about them (they do not count)
         self.refusals = []                  # not modelled: exit 3
         self.missing = []                   # kinds of assembly the cache has no template for
         self.notes = []
         self.jobs = []
+        self.passes = [p for p in passes if p in snap.meta["passes"]]
         package_asmdefs = snap.meta.get("package_asmdefs", {})
         for name in sorted(wt.asms):
             if name in package_asmdefs:
-                self.problems.append("%s: error: Assembly with name '%s' already exists (a package's)" % (
-                    wt.asms[name].path, name))
-                wt.asms[name].broken = True
-        self.sources = wt.sources(package_asmdefs, self.problems, self.refusals)
-        self.passes = [p for p in passes if p in snap.meta["passes"]]
-        for p in self.passes:
-            self.plan_pass(p, wt, snap, package_asmdefs)
+                self.problems.append(("Assembly with name '%s' already exists (%s)" % (name, wt.asms[name].path),
+                                      wt.asms[name].path))
+        self.sources = wt.sources(package_asmdefs, self.messages, self.refusals)
+        if self.problems:
+            return
+        chosen = []
+        for p in self.passes:   # (Unity's player pass runs only after an Editor pass without such an error)
+            chosen.append((p, self.choose(p, wt, snap, package_asmdefs)))
+            if self.problems:
+                return
+        for p, picked in chosen:
+            self.make_jobs(p, picked, snap)
 
-    def plan_pass(self, p, wt, snap, package_asmdefs):
+    def choose(self, p, wt, snap, package_asmdefs):
+        """The pass's assemblies, each with its defines and the assemblies it needs; Unity's errors on the way."""
         info = snap.meta["passes"][p]
         target = "Editor" if p == "E" else "Android"
         packages = set(info["packages"])
         package_guids = {g: n for n, g in package_asmdefs.items() if g}
-        broken = {n for n, a in wt.asms.items() if a.broken}   # (an error above: not compiled)
-        chosen = {}
+        chosen = collections.OrderedDict()
         for name, a in sorted(wt.asms.items()):
-            if a.broken or not self.sources[name] or not a.builds_for(target) or a.codegen:
+            if not self.sources[name] or not a.builds_for(target) or a.codegen:
                 continue
             editor_only = a.editor_only and p == "E"
+            extra, error = version_defines(a.version_defines, wt.packages, wt.unity)
+            if error:
+                line = ("%s (%s)" % (error, a.path), a.path)
+                if line not in self.problems:
+                    self.problems.append(line)
+                continue
             base = info["base"].get("ed" if editor_only else "rt")
             if base is None:
                 self.missing.append("%s (%s: the cache has no defines for it)" % (a.path, PASS_NAMES[p]))
                 continue
-            extra, error = version_defines(a.version_defines, wt.packages, wt.unity)
-            if error:
-                line = "%s: error: %s" % (a.path, error)
-                if line not in self.problems:
-                    self.problems.append(line)
-                broken.add(name)
-                continue
             defines = with_version_defines(base, extra)
             if constraints_met(a.constraints, defines):
-                chosen[name] = (a, editor_only, defines)
-        edges, blocked = {}, set()
-        for name, (a, editor_only, defines) in chosen.items():
-            refs = []
+                chosen[name] = [a, editor_only, defines, []]
+        itself = set()
+        for name, entry in chosen.items():
+            a, editor_only, defines, refs = entry
             for r in a.refs:
                 if r.startswith("GUID:"):
                     g = r[5:].strip().lower()
@@ -1415,9 +1636,9 @@ class Plan:
                     line = "Assembly has reference to non-existent assembly '%s' (%s)" % (r, a.path)
                     if line not in self.messages:
                         self.messages.append(line)
-                elif t in broken:
-                    blocked.add(name)
-                elif t != name and (t in chosen or t in packages):
+                elif t == name:
+                    itself.add(name)
+                elif t in chosen or t in packages:
                     refs.append(t)
             # (what Unity adds by itself; an assembly it leaves out of this pass is no reference)
             if not a.no_engine and name != "UnityEngine.UI" and name not in TEST_RUNNERS:
@@ -1425,51 +1646,31 @@ class Plan:
                          if t in packages]
             if editor_only and name not in TEST_RUNNERS:
                 refs += [t for t in TEST_RUNNERS if t in packages]
-            edges[name] = list(collections.OrderedDict.fromkeys(refs))
-        # Cycles among the project's assemblies: Unity compiles none of them.
-        state, cyclic = {}, set()
-
-        def visit(n, trail):
-            state[n] = 1
-            for t in edges.get(n, []):
-                if t not in chosen:
-                    continue
-                if state.get(t) == 1:
-                    loop = trail[trail.index(t):] + [t]
-                    cyclic.update(loop)
-                    line = "%s: error: Assembly with cyclic references detected (%s)" % (
-                        chosen[t][0].path, " -> ".join(loop))
-                    if line not in self.problems:
-                        self.problems.append(line)
-                elif t not in state:
-                    visit(t, trail + [t])
-            state[n] = 2
-        for n in sorted(chosen):
-            if n not in state:
-                visit(n, [n])
-        # What needs an assembly with an error above (a cycle's, a name's twice ...) is not compiled either: without
-        # that reference it would only show errors that are not there.
-        blocked |= cyclic
-        grew = True
+            entry[3] = list(collections.OrderedDict.fromkeys(refs))
+        # Cyclic dependencies: an assembly that needs itself, through others or at once, and every assembly that
+        # needs one of those cannot be put in order. Unity names them all, and compiles no script.
+        ordered, grew = set(), True
         while grew:
             grew = False
-            for name in sorted(chosen):
-                if name not in blocked and any(t in blocked for t in edges[name]):
-                    blocked.add(name)
+            for name, (a, _, _, refs) in chosen.items():
+                if name not in ordered and name not in itself and all(t in ordered for t in refs if t in chosen):
+                    ordered.add(name)
                     grew = True
-        held = sorted(blocked - cyclic)
-        if held:
-            self.notes.append("%s pass: %d assemblies not compiled: they need an assembly with an error above (%s)" % (
-                PASS_NAMES[p], len(held), ", ".join(held)))
-        for name, (a, editor_only, defines) in sorted(chosen.items()):
-            if name in blocked:
-                continue
+        stuck = sorted(chosen[n][0].path for n in chosen if n not in ordered)
+        if stuck:
+            line = ("One or more cyclic dependencies detected between assemblies: " + ", ".join(stuck), None)
+            if line not in self.problems:
+                self.problems.append(line)
+        return chosen
+
+    def make_jobs(self, p, chosen, snap):
+        for name, (a, editor_only, defines, refs) in chosen.items():
             key = template_key(p, editor_only, a.no_engine, a.override, a.precompiled, a.codegen)
             template = snap.meta["templates"].get(key)
             if template is None:
                 self.missing.append("%s (%s)" % (a.path, describe_key(key)))
                 continue
-            self.jobs.append(Job(p, a, self.sources[name], defines, edges[name], template))
+            self.jobs.append(Job(p, a, self.sources[name], defines, refs, template))
 
 
 def write_jobs(jobs, run_dir, snap, project):
@@ -1561,7 +1762,7 @@ def no_data(wt, seen):
 
 
 def main(argv):
-    flags = {"--player": False, "--json": False, "--quiet": False, "--refresh": False}
+    flags = {"--player": False, "--editor-only": False, "--json": False, "--quiet": False, "--refresh": False}
     where = None
     for a in argv:
         if a in flags:
@@ -1574,11 +1775,11 @@ def main(argv):
             return USAGE
         else:
             where = a
-    if where is None:
+    if where is None or (flags["--player"] and flags["--editor-only"]):
         usage(sys.stderr)
         return USAGE
     as_json, quiet = flags["--json"], flags["--quiet"]
-    passes = ["E", "P"] if flags["--player"] else ["E"]
+    passes = ["E"] if flags["--editor-only"] else ["E", "P"]   # (--player: the default)
     started = time.monotonic()
     notes, setup = [], []
     report = {"project": None, "errors": 0, "warnings": 0, "assemblies": 0, "seconds": 0.0, "messages": [],
@@ -1604,6 +1805,29 @@ def main(argv):
             print(json.dumps(report, indent=1))
         return code
 
+    def show(lines, errors, warnings, assemblies):
+        report.update(errors=errors, warnings=warnings, assemblies=assemblies, messages=lines)
+        if not as_json:
+            tell_setup()   # (what this run could not check, before its messages and the summary line)
+            for line in lines:
+                print(line)
+            print("fastcheck: %d errors, %d warnings, %d assemblies, %.1f s" % (
+                errors, warnings, assemblies, time.monotonic() - started), flush=True)
+
+    def definition_errors(problems, messages):
+        """Unity's assembly definition errors: each counts, and Unity compiles no script while there is one."""
+        lines = []
+        for line, path in sorted(problems, key=lambda x: (x[1] or "~", x[0])):
+            lines.append(line)
+            report["diagnostics"].append({
+                "file": path, "line": None, "column": None, "severity": "error", "code": "asmdef",
+                "message": line[:-len(" (%s)" % path)] if path and line.endswith(" (%s)" % path) else line,
+                "assembly": None, "pass": None})
+        note("Unity compiles no script while an assembly definition has an error (the %d below): nothing was "
+             "compiled; fix them, then run fastcheck again" % len(problems))
+        show(lines + [m for m in messages if m not in lines], len(problems), 0, 0)
+        return finish(FAILED)
+
     snap, run_dir = None, None
     try:
         cfg = Config(load_env())
@@ -1612,6 +1836,8 @@ def main(argv):
             raise Setup("no Unity project in '%s' (want a worktree with LoneWolfArena/Unity, or the project)" % where)
         report["project"] = project
         wt = Worktree(project)
+        if wt.problems:
+            return definition_errors(wt.problems, wt.messages)
         if wt.refusals:
             setup.extend(wt.refusals)
             return finish(SETUP)
@@ -1627,7 +1853,7 @@ def main(argv):
         if snap is None:
             raise Setup(no_data(wt, seen))
         plan = Plan(wt, snap, passes)
-        if (plan.missing or len(plan.passes) < len(passes)) and seen is None:
+        if not plan.problems and (plan.missing or len(plan.passes) < len(passes)) and seen is None:
             note("reading the slots' Libraries: the cache lacks %s" % (
                 "a template for " + plan.missing[0] if plan.missing else "the player pass"))
             snap.lock.close()
@@ -1639,6 +1865,8 @@ def main(argv):
             plan = Plan(wt, snap, passes)
         report["cache"] = {"snapshot": os.path.basename(snap.dir), "made": snap.meta.get("made"),
                            "passes": {PASS_NAMES[p]: info.get("from") for p, info in snap.meta["passes"].items()}}
+        if plan.problems:
+            return definition_errors(plan.problems, plan.messages)
         if plan.refusals:
             setup.extend(plan.refusals)
             return finish(SETUP)
@@ -1650,11 +1878,13 @@ def main(argv):
         if len(plan.passes) < len(passes):
             why = [n.split(": no player pass: ", 1)[1] for n in snap.meta.get("notes", []) if ": no player pass: " in n]
             setup.append("no player pass: no slot's Library has Android player compile data fastcheck can use for this "
-                         "worktree's packages and settings (%s); uwrun compile's player pass writes it" % (
-                             "; ".join(why[:2]) or "none was found"))
+                         "worktree's packages and settings (%s); uwrun compile's player pass writes it (--editor-only "
+                         "checks the Editor's pass alone)" % ("; ".join(why[:2]) or "none was found"))
         jobs = plan.jobs
         note("%s: %s; cache %s" % (project, ", ".join("%s pass %d assemblies" % (
             PASS_NAMES[p], sum(1 for j in jobs if j.pass_ == p)) for p in plan.passes), report["cache"]["snapshot"]))
+        if flags["--editor-only"]:
+            note("the Editor's pass alone (--editor-only): uwrun compile's player pass is not checked")
         for text in plan.notes:
             note(text)
         results, skipped = {}, {}
@@ -1698,22 +1928,17 @@ def main(argv):
             if left:
                 note("%s pass: %d assemblies not compiled, as in Unity: they need %s, which failed (%s)" % (
                     PASS_NAMES[p], len(left), " or ".join(failed), ", ".join(left)))
-        for line in plan.problems:
-            add(line, {"file": line.split(": error: ", 1)[0], "line": None, "column": None, "severity": "error",
-                       "code": "asmdef", "message": line.split(": error: ", 1)[-1], "assembly": None, "pass": None})
         lines += [m for m in plan.messages if m not in seen_lines]
         errors = sum(1 for r in report["diagnostics"] if r["severity"] == "error")
         warnings = len(report["diagnostics"]) - errors
-        report.update(errors=errors, warnings=warnings, assemblies=len(results), messages=lines)
+        player_only = sum(1 for r in report["diagnostics"] if r["severity"] == "error" and r["pass"] == "player")
+        if player_only and player_only < errors:
+            note("%d of the errors below come from the player pass alone: uwrun compile runs that pass only after an "
+                 "Editor pass without errors, so it shows them on a later run" % player_only)
         if cfg.keep and run_dir:
             note("the run's folder (kept): " + run_dir)
             run_dir = None
-        if not as_json:
-            tell_setup()   # (what this run could not check, before its messages and the summary line)
-            for line in lines:
-                print(line)
-            print("fastcheck: %d errors, %d warnings, %d assemblies, %.1f s" % (
-                errors, warnings, len(results), time.monotonic() - started), flush=True)
+        show(lines, errors, warnings, len(results))
         return finish(FAILED if errors or warnings else (SETUP if setup else OK))
     except Setup as e:
         setup.append(str(e))

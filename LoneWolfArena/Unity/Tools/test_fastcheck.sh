@@ -64,8 +64,10 @@ cat > "$T/gen.py" << 'EOF'
   gen.py editor <Data>        the Editor install's DLLs
   gen.py project <project>    the test project (Assets, Packages, ProjectSettings)
   gen.py slot <slot> <Data> [--extra-package] [--no-player] [--old-player] [--player-define D] [--odd-rsp N|*]
+                            [--loose]
                               the project and its Library as Unity 6000.3 leaves it after the Editor's script
-                              compile and uwrun compile's player pass"""
+                              compile and uwrun compile's player pass (--loose: with a script outside every
+                              .asmdef, which Unity compiles into Assembly-CSharp: an assembly with no "Asmdef")"""
 import json
 import os
 import re
@@ -245,7 +247,7 @@ def types_of(texts):
                       for t in m.group(1).split()))
 
 
-def compile_pass(root, data, p, ident, packages, player_define, odd):
+def compile_pass(root, data, p, ident, packages, player_define, odd, loose):
     """What Unity writes for one pass: the response files, the reference assemblies, then the inputdata."""
     dag = "Library/Bee/artifacts/%s.dag" % ident
     target = "Editor" if p == "E" else "Android"
@@ -270,6 +272,9 @@ def compile_pass(root, data, p, ident, packages, player_define, odd):
                      "types": types_of(t for _, fs in parts for t in fs.values()),
                      "asmdef": "Assets/Game/%s/%s.asmdef" % (folder, d["name"]),
                      "sources": sorted("Assets/Game/%s/%s" % (f, n) for f, fs in parts for n in fs)})
+    if loose:
+        asms.append({"def": {}, "name": "Assembly-CSharp", "guid": "", "package": False, "types": ["Loose"],
+                     "asmdef": "", "sources": ["Assets/Loose.cs"]})
     chosen = []
     for a in asms:
         d = a["def"]
@@ -351,6 +356,8 @@ def compile_pass(root, data, p, ident, packages, player_define, odd):
                         "Analyzers": ["%s/%s" % (data, x) for x in ANALYZERS], "AdditionalFiles": [],
                         "Asmdef": a["asmdef"], "BclDirectories": [a["bcl"]], "CustomCompilerOptions": OPTIONS,
                         "DebugIndex": i, "SkipCodeGen": False, "Path": root})
+        if not a["asmdef"]:
+            del entries[-1]["Asmdef"]   # (as Unity writes a predefined assembly's)
     write("%s/Library/Bee/%s-inputdata.json" % (root, ident), json.dumps({
         CF: {"EditorContentsPath": data, "UnityVersion": UNITY, "Batchmode": True,
              "Packages": [{"Name": k[0], "ResolvedPath": "Library/PackageCache/%s@%s" % (k[0], k[2])}
@@ -383,9 +390,12 @@ def main(argv):
             write("%s/%s/%s.cs" % (base, d["dir"], d["name"]), "// fake-public: %s\n" % " ".join(d["types"]))
         for rel, types in plugins:
             write(base + "/" + rel, pe(types))
-    compile_pass(root, data, "E", "1300b0aE", packages, player_define, odd)
+    loose = "--loose" in argv
+    if loose:
+        write(root + "/Assets/Loose.cs", "// fake-public: Loose\n")
+    compile_pass(root, data, "E", "1300b0aE", packages, player_define, odd, loose)
     if "--no-player" not in argv:
-        compile_pass(root, data, "P", "130e000P", packages, player_define, odd)
+        compile_pass(root, data, "P", "130e000P", packages, player_define, odd, loose)
         if "--old-player" in argv:   # (made before the slot's last mirror)
             old = max(os.stat(root + "/" + f).st_ctime for f in FP_FILES) - 100
             os.utime(root + "/Library/Bee/130e000P-inputdata.json", (old, old))
@@ -622,9 +632,10 @@ fc "$T/wt"
 check "a clean project passes, cold (exit 0)" test "$rc" = 0
 check "  it read the slots into its cache first" has "reading the slots' Libraries: the cache has nothing for this worktree"
 check "  every slot" has "slot 2 read: 1300b0aE: 12 of 12 assemblies' response files are as fastcheck writes them"
-check "  the Editor's pass: every assembly but those whose constraints or platforms leave them out" \
-  has "fastcheck: 0 errors, 0 warnings, 8 assemblies, "
-check "  the summary line is the last" grep -qE '^fastcheck: 0 errors, 0 warnings, 8 assemblies, [0-9]+\.[0-9] s$' <<< "$(tail -n 1 <<< "$out")"
+check "  both of uwrun compile's passes by default: the Editor's, then the player's" \
+  has "editor pass 8 assemblies, player pass 5 assemblies"
+check "  13 compiled" has "fastcheck: 0 errors, 0 warnings, 13 assemblies, "
+check "  the summary line is the last" grep -qE '^fastcheck: 0 errors, 0 warnings, 13 assemblies, [0-9]+\.[0-9] s$' <<< "$(tail -n 1 <<< "$out")"
 check "  the compiler worker was built once" test "$(builds)" = 1
 check "  the run's folder is gone" test "$(runs_left)" = 0
 fc "$T/wt"
@@ -632,16 +643,21 @@ check "warm: exit 0, the slots not read again" test "$rc" = 0
 check "  (no reading)" lacks "reading the slots"
 check "  the worker not built again" test "$(builds)" = 1
 fc "$T/wt" --player
-check "--player: the player's pass too (exit 0)" test "$rc" = 0
-check "  with the assemblies the player compiles" has "editor pass 8 assemblies, player pass 5 assemblies"
-check "  13 compiled" has "fastcheck: 0 errors, 0 warnings, 13 assemblies, "
+check "--player: the same, both passes (exit 0)" test "$rc" = 0 -a -n "$(grep -F '0 errors, 0 warnings, 13 assemblies' <<< "$out")"
+fc "$T/wt" --editor-only
+check "--editor-only: the Editor's pass alone (exit 0)" test "$rc" = 0
+check "  every assembly but those whose constraints or platforms leave them out" \
+  has "fastcheck: 0 errors, 0 warnings, 8 assemblies, "
+check "  says the player's pass is not checked" has "uwrun compile's player pass is not checked"
+fc "$T/wt" --player --editor-only
+check "--player with --editor-only: usage (exit 2)" test "$rc" = 2
 fc "$T/wt" --quiet
 check "--quiet: the summary line alone" test "$(grep -c . <<< "$out")" = 1
 json="$(UW_ENV="$ENVF" python3 "$FASTCHECK" "$T/wt" --json 2> /dev/null)"
 check "--json: one JSON object with the counts" python3 -c '
 import json, sys
 d = json.loads(sys.argv[1])
-assert d["errors"] == 0 and d["warnings"] == 0 and d["assemblies"] == 8 and d["exit"] == 0, d
+assert d["errors"] == 0 and d["warnings"] == 0 and d["assemblies"] == 13 and d["exit"] == 0, d
 assert d["diagnostics"] == [] and d["project"].endswith("LoneWolfArena/Unity"), d' "$json"
 fc
 check "no argument: usage (exit 2)" test "$rc" = 2
@@ -710,13 +726,18 @@ rm "$A/Net/UsesButton.cs" "$A/Desktop/UsesButton.cs"
 
 printf '// fake-uses: EditorWindow\n' > "$A/Logic/EditorApi.cs"
 printf '// fake-warning CS0219: only the player compiles this\n' > "$A/PlayerOnly/Warn.cs"
-fc "$T/wt"
+fc "$T/wt" --editor-only
 check "the Editor's pass: the Editor's references and defines (exit 0)" test "$rc" = 0
-fc "$T/wt" --player
-check "--player: the player's references and defines (exit 1)" test "$rc" = 1
+fc "$T/wt"
+check "the player's pass: the player's references and defines (exit 1)" test "$rc" = 1
 check "  (an Editor type in runtime code)" has "Assets/Game/Logic/EditorApi.cs(1,1): error CS0246: The type or namespace name 'EditorWindow'"
 check "  and the assemblies only the player compiles" has "Assets/Game/PlayerOnly/Warn.cs(1,1): warning CS0219: only the player compiles this"
-rm "$A/Logic/EditorApi.cs" "$A/PlayerOnly/Warn.cs"
+check "  (no Editor error: nothing said about the order of the passes)" lacks "come from the player pass alone"
+printf '// fake-error CS0103: an error of the Editor pass\n' > "$A/Editor/EditorError.cs"
+fc "$T/wt"
+check "  with an Editor pass error too, the player's own errors are said to wait for uwrun's next run" \
+  has "1 of the errors below come from the player pass alone: uwrun compile runs that pass only after an Editor pass without errors"
+rm "$A/Logic/EditorApi.cs" "$A/PlayerOnly/Warn.cs" "$A/Editor/EditorError.cs"
 
 printf '// fake-error CS0103: a script of an .asmref folder\n' > "$A/LogicExtra/Extra2.cs"
 fc "$T/wt"
@@ -733,14 +754,40 @@ check "  (one error, exit 1)" test "$rc" = 1 -a -n "$(grep -F 'fastcheck: 1 erro
 rm "$A/Optional/Bad.cs" "$A/Optional3/Bad.cs"
 
 # -------------------------------------------------------------------------------- Unity's assembly errors
-mkdir -p "$A/Dup"
+# (Unity compiles no script while one of these is there: fastcheck compiles nothing either, and counts each line)
+printf '// fake-error CS0103: compiled although an assembly definition is wrong\n' > "$A/Core/NotNow.cs"
+mkdir -p "$A/Dup" "$A/Trailing" "$A/Comment" "$A/NoName" "$A/Two" "$A/Both" "$A/Array"
 cp "$A/Desktop/Game.Desktop.asmdef" "$A/Dup/Game.Desktop.asmdef"
-printf '// fake-uses: Desktop_Type\n' > "$A/Dup/Uses.cs"
+printf '{\n    "name": "Game.Trailing",\n    "references": [\n        "Game.Core",\n    ]\n}\n' > "$A/Trailing/Game.Trailing.asmdef"
+printf '{\n    // a comment\n    "name": "Game.Comment"\n}\n' > "$A/Comment/Game.Comment.asmdef"
+printf '{\n    "references": []\n}\n' > "$A/NoName/Game.NoName.asmdef"
+printf '{"name": "Game.TwoA"}\n' > "$A/Two/Game.TwoA.asmdef"
+printf '{"name": "Game.TwoB"}\n' > "$A/Two/Game.TwoB.asmdef"
+printf '{"name": "Game.Both", "includePlatforms": ["Editor"], "excludePlatforms": ["Android"]}\n' > "$A/Both/Game.Both.asmdef"
+printf '["Game.Array"]\n' > "$A/Array/Game.Array.asmdef"
+for d in Dup Trailing Comment NoName Two Both Array; do printf '// fake-error CS0103: in %s\n' "$d" > "$A/$d/In.cs"; done
 fc "$T/wt"
-check "a name twice is Unity's error (exit 1)" test "$rc" = 1
-check "  (the message)" has "Assets/Game/Dup/Game.Desktop.asmdef: error: Assembly with name 'Game.Desktop' already exists (Assets/Game/Desktop/Game.Desktop.asmdef)"
-check "  neither compiles" lacks "Desktop_Type"
-rm -rf "$A/Dup"
+check "assembly definition errors: Unity's (exit 1)" test "$rc" = 1
+check "  a name twice, for each file" has "Assembly with name 'Game.Desktop' already exists (Assets/Game/Dup/Game.Desktop.asmdef)"
+check "  (both)" has "Assembly with name 'Game.Desktop' already exists (Assets/Game/Desktop/Game.Desktop.asmdef)"
+check "  a trailing comma" has "JSON parse error: Invalid value. (Assets/Game/Trailing/Game.Trailing.asmdef)"
+check "  a comment" has "JSON parse error: Missing a name for object member. (Assets/Game/Comment/Game.Comment.asmdef)"
+check "  no name" has "Required property 'name' not set (Assets/Game/NoName/Game.NoName.asmdef)"
+check "  two in a folder, for each file" has "Folder 'Assets/Game/Two/' contains multiple assembly definition files (Assets/Game/Two/Game.TwoA.asmdef)"
+check "  (both)" has "Folder 'Assets/Game/Two/' contains multiple assembly definition files (Assets/Game/Two/Game.TwoB.asmdef)"
+check "  both platform lists" has "Both 'excludePlatforms' and 'includePlatforms' are set. (Assets/Game/Both/Game.Both.asmdef)"
+check "  no JSON object" has "JSON must represent an object type. (Assets/Game/Array/Game.Array.asmdef)"
+check "  nothing compiled: no script's error shows" test "$(grep -c 'error CS' <<< "$out")" = 0
+check "  (says so)" has "Unity compiles no script while an assembly definition has an error (the 9 below)"
+check "  each counts" has "fastcheck: 9 errors, 0 warnings, 0 assemblies, "
+json="$(UW_ENV="$ENVF" python3 "$FASTCHECK" "$T/wt" --json 2> /dev/null)"
+check "  --json: each with its file" python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["errors"] == 9 and d["assemblies"] == 0 and d["exit"] == 1, d
+r = [x for x in d["diagnostics"] if x["file"] == "Assets/Game/NoName/Game.NoName.asmdef"][0]
+assert (r["code"], r["severity"], r["message"]) == ("asmdef", "error", "Required property \x27name\x27 not set"), r' "$json"
+rm -rf "$A/Dup" "$A/Trailing" "$A/Comment" "$A/NoName" "$A/Two" "$A/Both" "$A/Array"
 
 cp "$A/Core/Game.Core.asmdef" "$T/core.asmdef"
 python3 -c '
@@ -750,10 +797,59 @@ d["references"] = ["Game.Logic"]
 json.dump(d, open(sys.argv[1], "w"))' "$A/Core/Game.Core.asmdef"
 fc "$T/wt"
 check "a cycle is Unity's error (exit 1)" test "$rc" = 1
-check "  (the message)" has "Assets/Game/Core/Game.Core.asmdef: error: Assembly with cyclic references detected (Game.Core -> Game.Logic -> Game.Core)"
-check "  what needs it is not compiled (no errors that are not there)" test "$(grep -c 'error CS' <<< "$out")" = 0
-check "  (and says so)" has "assemblies not compiled: they need an assembly with an error above"
+check "  Unity's words: the cycle's assemblies and every one that needs them" has "One or more cyclic dependencies detected between assemblies: Assets/Game/Core/Game.Core.asmdef, Assets/Game/Desktop/Game.Desktop.asmdef, Assets/Game/Editor/Game.Editor.asmdef, Assets/Game/Logic/Game.Logic.asmdef, Assets/Game/Net/Game.Net.asmdef, Assets/Game/PlayTests/Game.PlayTests.asmdef, Assets/Game/Tests/Game.Tests.asmdef"
+check "  nothing compiled (no errors that are not there)" test "$(grep -c 'error CS' <<< "$out")" = 0
+check "  one error" has "fastcheck: 1 errors, 0 warnings, 0 assemblies, "
 cp "$T/core.asmdef" "$A/Core/Game.Core.asmdef"
+cp "$A/Logic/Game.Logic.asmdef" "$T/logic.asmdef"
+python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["references"] = ["Game.Core", "GUID:'"$(printf '%032x' 0x202)"'"]
+json.dump(d, open(sys.argv[1], "w"))' "$A/Logic/Game.Logic.asmdef"
+fc "$T/wt"
+check "an assembly that references itself (here by GUID) is a cycle too (exit 1)" test "$rc" = 1
+check "  with what needs it" has "One or more cyclic dependencies detected between assemblies: Assets/Game/Editor/Game.Editor.asmdef, Assets/Game/Logic/Game.Logic.asmdef, Assets/Game/Tests/Game.Tests.asmdef"
+check "  nothing compiled" has "fastcheck: 1 errors, 0 warnings, 0 assemblies, "
+cp "$T/logic.asmdef" "$A/Logic/Game.Logic.asmdef"
+rm "$A/Core/NotNow.cs"
+
+mkdir -p "$A/Logic/Gone" "$A/Logic/Empty"
+printf '{"reference": "Game.Nowhere"}\n' > "$A/Logic/Gone/Gone.asmref"
+printf '{"reference": ""}\n' > "$A/Logic/Empty/Empty.asmref"
+printf '// fake-uses: Health\n// fake-error CS0103: compiled in Game.Logic\n' > "$A/Logic/Gone/InGone.cs"
+printf '// fake-uses: Health\n// fake-warning CS0219: compiled in Game.Logic too\n' > "$A/Logic/Empty/InEmpty.cs"
+fc "$T/wt"
+check "an .asmref that names no assembly is not used, as Unity says (exit 1: its script's error)" test "$rc" = 1
+check "  Unity's words" has "The Assembly Definition Reference file 'Assets/Game/Logic/Gone/Gone.asmref' will not be used. The reference to the Assembly Definition File with the name 'Game.Nowhere' could not be found."
+check "  (no reference at all)" has "The Assembly Definition Reference file 'Assets/Game/Logic/Empty/Empty.asmref' will not be used. It does not contain a reference to an Assembly Definition File."
+check "  its folder's scripts belong to the folder above (Game.Logic, with Game.Core)" has "Assets/Game/Logic/Gone/InGone.cs(2,1): error CS0103: compiled in Game.Logic"
+check "  (both)" has "Assets/Game/Logic/Empty/InEmpty.cs(2,1): warning CS0219: compiled in Game.Logic too"
+check "  (no other error)" has "fastcheck: 1 errors, 1 warnings, "
+rm -rf "$A/Logic/Gone" "$A/Logic/Empty"
+
+# -------------------------------------------------------------------------- the old kind of test assembly
+mkdir -p "$A/OldTests"
+printf '{"name": "Game.OldTests", "references": ["Game.Core"], "optionalUnityReferences": ["TestAssemblies"]}\n' > "$A/OldTests/Game.OldTests.asmdef"
+printf '// fake-uses: Test UnityTest TestRunnerApi Health\n#if !UNITY_EDITOR\n// fake-error CS1006: a test assembly of the old kind in the player\n#endif\n#if !UNITY_INCLUDE_TESTS\n// fake-error CS1007: no UNITY_INCLUDE_TESTS\n#endif\n' > "$A/OldTests/OldTests.cs"
+fc "$T/wt"
+check "\"optionalUnityReferences\": [\"TestAssemblies\"]: a test assembly, nunit and the Test Runner (exit 0)" test "$rc" = 0
+check "  in the Editor's pass only, as UNITY_INCLUDE_TESTS has it" has "editor pass 9 assemblies, player pass 5 assemblies"
+rm -rf "$A/OldTests"
+
+# ------------------------------------------------------------------------------- names Unity reads or skips
+mkdir -p "$A/Logic/Thing.tmp" "$A/Logic/Dir (x)"
+printf '// fake-error CS0103: a folder named *.tmp is compiled (Unity skips files *.tmp, not folders)\n' > "$A/Logic/Thing.tmp/InTmp.cs"
+printf '// fake-error CS0103: in a path with parentheses\n' > "$A/Logic/Dir (x)/Paren.cs"
+fc "$T/wt"
+check "a folder named *.tmp: its scripts compile (exit 1)" has "Assets/Game/Logic/Thing.tmp/InTmp.cs(1,1): error CS0103: a folder named *.tmp is compiled"
+json="$(UW_ENV="$ENVF" python3 "$FASTCHECK" "$T/wt" --json 2> /dev/null)"
+check "--json: a path with parentheses keeps its file, line and column" python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+r = [x for x in d["diagnostics"] if "parentheses" in x["message"]][0]
+assert (r["file"], r["line"], r["column"]) == ("Assets/Game/Logic/Dir (x)/Paren.cs", 1, 1), r' "$json"
+rm -rf "$A/Logic/Thing.tmp" "$A/Logic/Dir (x)"
 
 # ---------------------------------------------------------------------------------- what it cannot check
 printf '// a script outside every assembly definition\n' > "$P/Assets/Loose.cs"
@@ -807,12 +903,14 @@ cp "$T/settings.asset" "$P/ProjectSettings/ProjectSettings.asset"
 # -------------------------------------------------------------------------------------- the player's data
 make_slots noplayer --no-player
 ENVF="$T/env-noplayer.sh"
-fc "$T/wt" --player
-check "--player without player data: exit 3" test "$rc" = 3
+fc "$T/wt"
+check "no player data: exit 3 (the player's pass is part of the check)" test "$rc" = 3
 check "  says why" has "no player pass: no slot's Library has Android player compile data fastcheck can use"
 check "  after the Editor's pass" has "fastcheck: 0 errors, 0 warnings, 8 assemblies, "
-fc "$T/wt"
-check "  the Editor's pass alone: exit 0" test "$rc" = 0
+fc "$T/wt" --player
+check "  --player: the same (exit 3)" test "$rc" = 3
+fc "$T/wt" --editor-only
+check "  --editor-only: the Editor's pass alone, exit 0" test "$rc" = 0
 make_slots oldplayer --old-player
 ENVF="$T/env-oldplayer.sh"
 fc "$T/wt" --player
@@ -840,6 +938,29 @@ unset FASTCHECK_TEST_HOOK
 check "a slot file half written or changed while it is read is read again (exit 0)" test "$rc" = 0
 check "  three reads" test "$(tr '\n' ' ' < "$T/hook.log")" = "0 1 2 "
 check "  the cache has the whole file" cmp -s "$T/ui.ref.dll" "$T/cache-hook/current/$(ls "$T/cache-hook/current")/E/UnityEngine.UI.ref.dll"
+
+make_slots loose --loose
+ENVF="$T/env-loose.sh"
+fc "$T/wt" --refresh
+check "a slot whose project has a script outside every .asmdef (Assembly-CSharp: no \"Asmdef\" in Unity's data) is read (exit 0)" test "$rc" = 0
+check "  (read)" has "slot 1 read: 1300b0aE: 13 of 13 assemblies' response files are as fastcheck writes them"
+check "  (no Python error)" lacks "Traceback"
+
+python3 "$T/gen.py" slot "$T/slots-bad/1" "$D"
+python3 "$T/gen.py" slot "$T/slots-bad/2" "$D"
+python3 - "$T/slots-bad/1/Library/Bee/1300b0aE-inputdata.json" << 'EOS'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["ScriptCompilationBuildProgram.Data.ScriptCompilationData"]["Assemblies"].append(5)
+json.dump(d, open(sys.argv[1], "w"))
+EOS
+sed -e "s|$T/slots|$T/slots-bad|; s|$T/cache|$T/cache-bad|" "$T/env.sh" > "$T/env-bad.sh"
+ENVF="$T/env-bad.sh"
+fc "$T/wt"
+check "a slot whose compile data fastcheck cannot read does not stop the run: the other slot serves (exit 0)" test "$rc" = 0
+check "  says which and why" has "slot 1 not read: its compile data is not what fastcheck reads (AttributeError"
+check "  (the other)" has "slot 2 read: 1300b0aE"
+check "  (no Python error)" lacks "Traceback"
 
 make_slots odd --odd-rsp Game.Logic
 ENVF="$T/env-odd.sh"
