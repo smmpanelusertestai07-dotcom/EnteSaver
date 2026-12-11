@@ -445,3 +445,9 @@ engine:scene/main/http_request.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
 #   quarantined once, never written over or deleted, this run's state and forgets kept in memory and the forgets
 #   sent from there: AnUnreadableStateFileIsKeptAsItIs, AnUnreadableForgetsFileIsKeptAsItIs); a later key written
 #   back, an earlier build's left out (TheStateFileReadsAndWritesAsGodots, TheForgetsFileReadsAndWritesAsGodots).
+#   Each file cut short (the state's ending in bytes that are no UTF-8) beside the .bak Godot wrote: the .bak read
+#   as read_json reads it (its state; its forgets still owed, no look-up, the deleted account's copy never taken),
+#   one byte-for-byte copy over two starts, never written over
+#   (AStateFileThatDoesNotReadIsQuarantinedOnceAndItsBakIsReadAsGodotReadsIt,
+#   AForgetsFileThatDoesNotReadIsQuarantinedOnceAndTheForgetsOfItsBakAreStillOwed). The carry-over ledger
+#   (Tests/App/CarryOverProofTests) names them: each file's golden test and its two quarantine tests.

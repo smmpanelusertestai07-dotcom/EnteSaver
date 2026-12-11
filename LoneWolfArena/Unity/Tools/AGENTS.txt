@@ -245,7 +245,9 @@ ASSEMBLIES AND LAYERS
     use NUnit only (no UnityEngine, no [UnityTest]) because dotnet runs them too.
   - Net, Game, UI and App use the engine. App is the top: the scenes' entry points.
   - WolfArena.Editor (Scripts/Editor) is Editor-only: ProjectSetup, BuildTools (uwrun's entry points)
-    and AndroidManifestSetup (what the manifest needs beyond PlayerSettings: no app backup).
+    and AndroidManifestSetup (what the manifest needs beyond PlayerSettings: no app backup; it removes the
+    two permissions Unity adds for the Microphone class that the Godot game does not ask for, and
+    build_apk.sh checks every permission of the APK against the Godot game's).
   - Test assemblies: UNITY_INCLUDE_TESTS only, never in the game's APK. EditMode tests have
     "includePlatforms": ["Editor"]; PlayMode tests (scenes, frames, coroutines) have [] (see App.Tests).
     The goldens APK holds the engine-free areas' test assemblies: uwrun builds them for it, in its slot only.

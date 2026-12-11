@@ -17,9 +17,9 @@
 // fails while any of the twelve is not proven; for the integrator's parity check (PLAN 10.2) and the switch-over:
 //     LW_CARRY_OVER_PROOF=1 uwrun test <worktree> playmode WolfArena.App.Tests.CarryOverProofTests
 // (no gate sets it, as LW_LIVE_STATUS; an [Explicit] test would not do: uwrun's filter is a regular expression, and
-// one that matches an explicit test's name runs it). A lane that merges a reader whose tests the ledger does not name
-// yet (hud_layout, restore_*) fails the gate until its row names them: the lane, or the integrator in the merge, fills
-// it in. That test and the stub check run in the Editor only (they read every test assembly, and the Editor-only ones
+// one that matches an explicit test's name runs it). A lane that merges a reader whose row names no tests yet fails
+// the gate until its row names them: the lane, or the integrator in the merge, fills it in.
+// That test and the stub check run in the Editor only (they read every test assembly, and the Editor-only ones
 // are in no player). EachOfTheTwelveIsQuarantinedOnThePhonesStore...: the quarantine itself, which every lane's reader
 // calls (CarryOver.Quarantine), holds for all twelve on the phone's own store (FileStore), with its snapshot.
 using System;
@@ -170,14 +170,40 @@ namespace WolfArena.App.Tests
             },
             new Proof
             {
-                // DeviceRestore's state machine (the server lane's STEP 3b) names its tests here when it merges.
+                // DeviceRestore's run (the server lane's STEP 3b): Godot's own settled and _write_state wrote the file and
+                // its .bak (make_restore.gd "files"), with an earlier build's file beside them.
                 File = "user://restore_state.json", From = "scripts/device_restore.gd STATE_PATH", Lane = "server", Step = "STEP 3b",
                 Godot = "device_restore.gd _state_for: read_json(state_path)", Reader = "WolfArena.Server.DeviceRestore.StateFor",
+                GoldenTests = new[] { "WolfArena.Server.Tests.RestoreRunTests.TheStateFileReadsAndWritesAsGodots" },
+                Goldens = new[]
+                {
+                    "Server/restore.json", "Server/files/restore_state.json", "Server/files/restore_state.json.bak", "Server/files/restore_state_old.json",
+                },
+                Maker = "Server/make_restore.gd",
+                QuarantineTests = new[]
+                {
+                    "WolfArena.Server.Tests.RestoreRunTests.AnUnreadableStateFileIsKeptAsItIs",
+                    "WolfArena.Server.Tests.RestoreRunTests.AStateFileThatDoesNotReadIsQuarantinedOnceAndItsBakIsReadAsGodotReadsIt",
+                },
             },
             new Proof
             {
+                // Godot's own forget with no answer from the server wrote the file and its .bak (make_restore.gd "files"),
+                // with an earlier build's file, a mixed one and another path's beside them.
                 File = "user://restore_forget.owed", From = "scripts/device_restore.gd OWED_PATH", Lane = "server", Step = "STEP 3b",
                 Godot = "device_restore.gd read_owed", Reader = "WolfArena.Server.DeviceRestore.ReadOwed",
+                GoldenTests = new[] { "WolfArena.Server.Tests.RestoreRunTests.TheForgetsFileReadsAndWritesAsGodots" },
+                Goldens = new[]
+                {
+                    "Server/restore.json", "Server/files/restore_forget.owed", "Server/files/restore_forget.owed.bak",
+                    "Server/files/restore_forget_old.owed", "Server/files/restore_forget_mixed.owed", "Server/files/restore_forget_other.owed",
+                },
+                Maker = "Server/make_restore.gd",
+                QuarantineTests = new[]
+                {
+                    "WolfArena.Server.Tests.RestoreRunTests.AnUnreadableForgetsFileIsKeptAsItIs",
+                    "WolfArena.Server.Tests.RestoreRunTests.AForgetsFileThatDoesNotReadIsQuarantinedOnceAndTheForgetsOfItsBakAreStillOwed",
+                },
             },
             new Proof
             {

@@ -409,5 +409,107 @@ namespace WolfArena.Server.Tests
             Assert.That(w.Server.Paths(DeviceRestore.FORGET_PATH) == before + 1 && w.Server.Sent[w.Server.Sent.Count - 1].Id == id, Is.True,
                 "this run sends the kept forget again from memory");
         }
+
+        /// The first `n` bytes of a file Godot wrote, then `tail`: a file a crash cut short (with bytes that are no
+        /// UTF-8 text, which only a byte-for-byte copy keeps).
+        static byte[] Cut(byte[] file, int n, params byte[] tail)
+        {
+            var b = new byte[n + tail.Length];
+            Array.Copy(file, b, n);
+            Array.Copy(tail, 0, b, n, tail.Length);
+            return b;
+        }
+
+        /// <summary>
+        /// restore_state.json at its own path, cut short beside the .bak Godot wrote before it (settled's state,
+        /// files/restore_state.json.bak): game.gd read_json then reads the .bak, so _state_for gives the .bak's state.
+        /// The file is copied once, byte for byte, logged and shown, and read-only in the migration window (this run's
+        /// write is kept in memory); the next start reads the .bak again and names the copy made before; the file and
+        /// its .bak stay exactly as they were.
+        /// </summary>
+        [Test]
+        [Category("Golden")]
+        public void AStateFileThatDoesNotReadIsQuarantinedOnceAndItsBakIsReadAsGodotReadsIt()
+        {
+            string id = Golden.Str(Files()["id"]);
+            string bak = Golden.Out(Golden.Input(Golden.Text("files/restore_state.json.bak"), true));
+            byte[] broken = Cut(Golden.Bytes("files/restore_state.json"), 40, 0x00, 0xFF, 0xFE, 0x80);
+            var files = new MemoryFiles();
+            files.Files[DeviceRestore.STATE_PATH] = broken;
+            files.Files[DeviceRestore.STATE_PATH + ".bak"] = Golden.Bytes("files/restore_state.json.bak");
+            var clock = new TestClock();
+            var log = new TestLog();
+            var r = new DeviceRestore(null, null, files, clock, log, null, ID);
+            GDict st = r.StateFor(id);
+            Assert.That(Golden.Out(st), Is.EqualTo(bak), "_state_for of the .bak Godot wrote (read_json: the file does not read)");
+            List<string> copies = files.Quarantined(DeviceRestore.STATE_PATH);
+            Assert.That(copies.Count == 1 && files.Quarantined(DeviceRestore.STATE_PATH + ".bak").Count == 0, Is.True, "one copy, of the file alone");
+            Assert.That(files.Files[copies[0]], Is.EqualTo(broken), "the copy is the file, byte for byte");
+            Assert.That(Starting(log.Lines, "[LoneWolf] unreadable restore_state.json is not JSON") == 1
+                && Starting(CarryOver.Lines(), "restore_state.json: is not JSON") == 1, Is.True,
+                "the log and GameState.Unreadable say so: " + string.Join(" | ", log.Lines));
+            SortedDictionary<string, byte[]> kept = files.Snapshot();
+            st["at"] = clock.UnixMs;
+            st["sum"] = "a later save's";
+            r.WriteState();
+            Assert.That(files.Snapshot(), Is.EqualTo(kept), "this run's write goes over neither the file nor its .bak (the migration window)");
+            Assert.That(Count(log.Lines, "[LoneWolf] restore_state.json not saved: it is read-only in this version (kept for this run only)"), Is.EqualTo(1),
+                "the log says so");
+            r.State = new GDict();      // (read again, not the state in hand: through SaveFiles' hold)
+            Assert.That(GV.Int(r.StateFor(id)["at"]), Is.EqualTo(clock.UnixMs), "this run keeps it in memory");
+            var nextLog = new TestLog();
+            var next = new DeviceRestore(null, null, files, clock, nextLog, null, ID);
+            Assert.That(Golden.Out(next.StateFor(id)), Is.EqualTo(bak), "the next start reads the file again: the .bak's state");
+            Assert.That(nextLog.Lines.Contains("WARNING: [CarryOver] restore_state.json is kept as it was; its copy: " + SaveFiles.Name(copies[0]) + " (made before)"),
+                Is.True, "the next start names the copy made before: " + string.Join(" | ", nextLog.Lines));
+            Assert.That(files.Snapshot(), Is.EqualTo(kept), "the file, its .bak and the one copy as they were: nothing added");
+        }
+
+        /// <summary>
+        /// restore_forget.owed at its own path, cut short beside the .bak Godot wrote (DELETE MY DATA's forgets of a
+        /// deleted account with no answer from the server, files/restore_forget.owed.bak: the same bytes as Godot's file):
+        /// game.gd read_json then reads the .bak, so read_owed gives what Godot's gives for that file, those forgets are
+        /// still owed (no look-up while one is) and the deleted account's copy is never taken. The file is copied once,
+        /// byte for byte, logged and shown, and read-only in the migration window (this run's write is kept in memory);
+        /// the next start reads the .bak again and names the copy made before; the file and its .bak stay as they were.
+        /// </summary>
+        [Test]
+        [Category("Golden")]
+        public void AForgetsFileThatDoesNotReadIsQuarantinedOnceAndTheForgetsOfItsBakAreStillOwed()
+        {
+            string id = Golden.Str(Files()["id"]);
+            string godot = Golden.Out(Typed(Part("owed")["read"]));
+            byte[] broken = Cut(Golden.Bytes("files/restore_forget.owed"), 1000);
+            var files = new MemoryFiles();
+            files.Files[DeviceRestore.OWED_PATH] = broken;
+            files.Files[DeviceRestore.OWED_PATH + ".bak"] = Golden.Bytes("files/restore_forget.owed.bak");
+            var clock = new TestClock();
+            var log = new TestLog();
+            var r = new DeviceRestore(null, null, files, clock, log, null, ID);
+            GDict owed = r.ReadOwed(DeviceRestore.OWED_PATH);
+            Assert.That(Golden.Out(owed), Is.EqualTo(godot), "read_owed of the .bak Godot wrote (read_json: the file does not read)");
+            r.BeginLookup(new TestPhone());
+            Assert.That(r.Answer == "owed" && !r.Busy(), Is.True, "its forgets are owed: no look-up before they went");
+            Assert.That(r.GoneIds(), Is.EqualTo(new List<string> { id }), "the deleted account's copy is never taken");
+            List<string> copies = files.Quarantined(DeviceRestore.OWED_PATH);
+            Assert.That(copies.Count == 1 && files.Quarantined(DeviceRestore.OWED_PATH + ".bak").Count == 0, Is.True, "one copy, of the file alone");
+            Assert.That(files.Files[copies[0]], Is.EqualTo(broken), "the copy is the file, byte for byte");
+            Assert.That(Starting(log.Lines, "[LoneWolf] unreadable restore_forget.owed is not JSON") == 1
+                && Starting(CarryOver.Lines(), "restore_forget.owed: is not JSON") == 1, Is.True,
+                "the log and GameState.Unreadable say so: " + string.Join(" | ", log.Lines));
+            SortedDictionary<string, byte[]> kept = files.Snapshot();
+            var held = (List<object>)owed["copies"];
+            r.WriteOwed(held.GetRange(1, held.Count - 1), (List<object>)owed["gone"]);      // (the first forget's time was taken: the next)
+            Assert.That(files.Snapshot(), Is.EqualTo(kept), "this run's write goes over neither the file nor its .bak (the migration window)");
+            Assert.That(Count(log.Lines, "[LoneWolf] restore_forget.owed not saved: it is read-only in this version (kept for this run only)"), Is.EqualTo(1),
+                "the log says so");
+            Assert.That(((List<object>)r.ReadOwed(DeviceRestore.OWED_PATH)["copies"]).Count, Is.EqualTo(held.Count - 1), "this run keeps it in memory");
+            var nextLog = new TestLog();
+            var next = new DeviceRestore(null, null, files, clock, nextLog, null, ID);
+            Assert.That(Golden.Out(next.ReadOwed(DeviceRestore.OWED_PATH)), Is.EqualTo(godot), "the next start reads the file again: the .bak's forgets");
+            Assert.That(nextLog.Lines.Contains("WARNING: [CarryOver] restore_forget.owed is kept as it was; its copy: " + SaveFiles.Name(copies[0]) + " (made before)"),
+                Is.True, "the next start names the copy made before: " + string.Join(" | ", nextLog.Lines));
+            Assert.That(files.Snapshot(), Is.EqualTo(kept), "the file, its .bak and the one copy as they were: nothing added");
+        }
     }
 }
