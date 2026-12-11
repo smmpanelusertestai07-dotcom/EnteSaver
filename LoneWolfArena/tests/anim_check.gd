@@ -32,6 +32,9 @@ extends Node
 ##   the sprint ends; with MIXED the swipe turns the run
 ## - a gun pick keeps the frame-rate governor's resolution; bullet holes share one MultiMesh;
 ##   a frag kill reads FRAG; the target dummy's CHANGE GUN slot reopens the weapon pick
+## - the target dummy stands in plain sight of the spawn also when the fight starts before the
+##   navigation map holds the baked mesh, and the map keeps a mesh that comes one physics tick after
+##   the region joined it
 ## Prints "ANIM CHECK DONE bad=N" and exits with N.
 
 ## How far a hand may be from its place on the gun (the knuckles on the grip, the palm on LeftHand).
@@ -545,6 +548,7 @@ func _check_throw() -> void:
 	_check_pick_keeps_governor(arena)
 	_check_bullet_holes(arena, p)
 	_check_frag_feed(arena, p)
+	await _check_dummy_nav_sync()
 	await _check_dummy_gun_change()
 	await _check_net_layer_taps()
 
@@ -1025,6 +1029,104 @@ func _check_frag_feed(arena: Node, p: Fighter) -> void:
 	_expect(not b.alive and not feed.is_empty() and String(feed[0].weapon) == "FRAG", "a frag kill reads FRAG in the kill feed (%s)" % [str(feed[0]) if not feed.is_empty() else "empty"])
 
 
+## Whether the player at the spawn sees a figure standing at `spot` (its head and chest at `head`
+## and `chest`) as the target dummy must stand: 8 to 14 m ahead, not to the left (where the own
+## figure covers it), head, chest and feet in sight. [ok, what it found].
+func _dummy_seen(p: Fighter, spot: Vector3, head: Vector3, chest: Vector3) -> Array:
+	var away := p.global_position.distance_to(spot)
+	var to_dummy := spot - p.global_position
+	var side := rad_to_deg(Vector2(p.aim_forward().x, p.aim_forward().z).angle_to(Vector2(to_dummy.x, to_dummy.z)))
+	var sees := [p.can_see(head), p.can_see(chest), p.can_see(spot + Vector3.UP * 0.25)]
+	return [away > 7.5 and away < 14.5 and not sees.has(false) and side > -1.0 and side < 23.0,
+		"%.1f m, %.0f deg to the right, head %s, chest %s, feet %s" % [away, side, sees[0], sees[1], sees[2]]]
+
+
+## The target dummy where the player at the spawn sees it (_dummy_seen).
+func _dummy_in_sight(arena: Node) -> Array:
+	var dummy: Fighter = arena.get("bot")
+	return _dummy_seen(arena.get("player"), dummy.global_position, dummy.head_position(), dummy.chest_position())
+
+
+## TARGET DUMMY before the navigation map holds the arena's baked mesh: such a map answers every
+## query with (0, 0, 0), where the dummy then stood (the centre bay, 23 m ahead, out of sight). The
+## fight can start in the physics ticks between the bake's end and the map taking the mesh (a slow
+## device whose bake lasts the whole prep): the dummy stands in plain sight at once and where the
+## full rule puts it once the map holds the mesh. And a mesh that comes one physics tick after the
+## region joined the map (a bake on a thread that ends that soon) is kept: the engine's async
+## region build dropped it, which left the map without the mesh for the whole match (and the bot
+## of a match against it without a path).
+func _check_dummy_nav_sync() -> void:
+	Game.goto_lobby()                   # (TRAINING from the lobby: no other arena's mesh on the map)
+	await at.wait(1.0)
+	Game.practice = true
+	var seen := {}
+	var on_added := func(n: Node) -> void:
+		if n.has_method("dummy_spot") and not seen.has("arena"):
+			seen.arena = n
+			# Once the arena's _ready is over (its bake started, its own bake_finished handler
+			# connected first): the region starts from an empty mesh of its own, so that the map
+			# takes the baked mesh only from the bake's end on (never read from the mesh while the
+			# bake still fills it), and the prep ends as the bake does.
+			n.ready.connect(func() -> void:
+				var nav: NavigationRegion3D = (n.get("map") as MapBuilder).nav
+				NavigationServer3D.region_set_navigation_mesh(nav.get_rid(), NavigationMesh.new())
+				nav.bake_finished.connect(func() -> void: n.set("prep_left", 0.0), CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
+	get_tree().node_added.connect(on_added)
+	Game.goto_arena()
+	var t := 0.0
+	while not (seen.has("arena") and is_instance_valid(seen.arena) and seen.arena.get("phase") == 1) and t < 20.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	get_tree().node_added.disconnect(on_added)
+	var arena: Node = seen.get("arena")
+	var started: bool = arena != null and is_instance_valid(arena) and arena.get("phase") == 1
+	_expect(started, "the practice arena's fight starts as its bake ends")
+	if not started:
+		Game.practice = false
+		return
+	var dummy: Fighter = arena.get("bot")
+	var first_spot := dummy.global_position         # where the fight's start put it
+	t = 0.0
+	while not (arena.get("nav_map") as RID).is_valid() and t < 5.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	await at.wait(0.3)                  # (the spawn barriers open, the hit zones follow the body)
+	var p: Fighter = arena.get("player")
+	var lift := dummy.head_position() - dummy.global_position
+	var chest_lift := dummy.chest_position() - dummy.global_position
+	var first := _dummy_seen(p, first_spot, first_spot + lift, first_spot + chest_lift)
+	_expect(bool(first[0]), "the target dummy stands in plain sight of the spawn, 8 to 14 m ahead, also when the fight starts before the navigation map holds the baked mesh (%s)" % first[1])
+	var now := _dummy_in_sight(arena)
+	var rule: Vector3 = arena.call("dummy_spot")
+	_expect(bool(now[0]) and dummy.global_position.distance_to(rule) < 0.1,
+		"the target dummy a fight placed before the navigation map held the baked mesh stands where the full rule puts it once the map holds it, in plain sight of the spawn (%s; %.2f m from the rule's spot)" % [now[1], dummy.global_position.distance_to(rule)])
+	# The arena's region leaves the map and joins it again with an empty mesh, as a fresh arena's
+	# does, and its baked mesh comes one physics tick later, as from a bake on a thread that ends then.
+	var region: NavigationRegion3D = (arena.get("map") as MapBuilder).nav
+	var nav_map := region.get_navigation_map()
+	await get_tree().physics_frame
+	NavigationServer3D.region_set_map(region.get_rid(), RID())
+	NavigationServer3D.region_set_navigation_mesh(region.get_rid(), NavigationMesh.new())
+	for _i in 6:
+		await get_tree().physics_frame
+	NavigationServer3D.region_set_map(region.get_rid(), nav_map)
+	await get_tree().physics_frame
+	NavigationServer3D.region_set_navigation_mesh(region.get_rid(), region.navigation_mesh)
+	await at.wait(0.5)                  # (the map answers from the region's last mesh until its builds end)
+	var spawn: Vector3 = (arena.get("map") as MapBuilder).spawn_a
+	t = 0.0
+	while not NavigationServer3D.region_owns_point(region.get_rid(), spawn) and t < 3.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	arena.call("_place_dummy")          # (as the fight's start does)
+	await at.wait(0.2)
+	var kept := NavigationServer3D.region_owns_point(region.get_rid(), spawn)
+	var late := _dummy_in_sight(arena)
+	_expect(kept and bool(late[0]),
+		"a baked mesh that comes one physics tick after the region joined the map is kept, and the target dummy stands in plain sight of the spawn, 8 to 14 m ahead (map holds it %s; %s)" % [kept, late[1]])
+	Game.practice = false
+
+
 ## TARGET DUMMY: CHANGE GUN (the icon button left of the weapon panel; the middle slot
 ## is the sidearm's) opens the weapon pick in the fight, and the pick gives both fighters the new gun.
 func _check_dummy_gun_change() -> void:
@@ -1035,14 +1137,9 @@ func _check_dummy_gun_change() -> void:
 	await at.wait_for_phase(arena, 1, 40.0)
 	var hud: HUD = arena.get("hud")
 	var p: Fighter = arena.get("player")
-	var dummy: Fighter = arena.get("bot")
-	var away := p.global_position.distance_to(dummy.global_position)
-	var to_dummy := dummy.global_position - p.global_position
-	var side := rad_to_deg(Vector2(p.aim_forward().x, p.aim_forward().z).angle_to(Vector2(to_dummy.x, to_dummy.z)))
-	_expect(away > 7.5 and away < 14.5 and p.can_see(dummy.head_position()) and p.can_see(dummy.chest_position())
-			and p.can_see(dummy.global_position + Vector3.UP * 0.25) and side > -1.0 and side < 23.0,
-		"the target dummy stands in plain sight of the spawn, 8 to 14 m ahead, not to the left where the own figure covers it (%.1f m, %.0f deg to the right, head %s, chest %s, feet %s)" % [
-			away, side, p.can_see(dummy.head_position()), p.can_see(dummy.chest_position()), p.can_see(dummy.global_position + Vector3.UP * 0.25)])
+	var seen := _dummy_in_sight(arena)
+	_expect(bool(seen[0]),
+		"the target dummy stands in plain sight of the spawn, 8 to 14 m ahead, not to the left where the own figure covers it (%s)" % seen[1])
 	var tapped := hud._widget_at(HudLayout.center(hud.layout.repick, hud.size), hud.size)
 	var middle := hud._widget_at(HudLayout.weapon_slots(hud.layout.weapons, hud.size)[1].get_center(), hud.size)
 	arena.call("repick")

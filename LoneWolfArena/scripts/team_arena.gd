@@ -386,7 +386,7 @@ func _spawn_fighters() -> void:
 	referee.setup(teams)
 
 
-func _on_nav_baked() -> void:
+func _nav_ready() -> void:
 	super()
 	for f in fighters:
 		if f is Bot:

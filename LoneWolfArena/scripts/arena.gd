@@ -72,7 +72,9 @@ var map_rect := Rect2(-22, -16, 44, 32)   # world XZ area shown by the minimap
 var minimap_texture: Texture2D
 var obstacles: Array[Rect2] = []
 var cover_points: Array[Vector3] = []
+## The navigation map once it holds this arena's baked mesh (_on_nav_map_changed); RID() before.
 var nav_map := RID()
+var _dummy_early := Vector3.INF     # where the target dummy was placed before the nav was ready
 var env: WorldEnvironment
 var sun: DirectionalLight3D
 var ui_layer: CanvasLayer
@@ -198,6 +200,10 @@ func _ready() -> void:
 	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause_layer)
 	map.nav.bake_finished.connect(_on_nav_baked)
+	# The engine's async region build drops a mesh that comes while the region's first build still
+	# runs (a bake on a thread that ends one physics tick after the region joined the map), and the
+	# map then never holds it: this region (a few hundred polygons) is built at once instead.
+	NavigationServer3D.region_set_use_async_iterations(map.nav.get_rid(), false)
 	map.nav.bake_navigation_mesh(true)
 	apply_graphics()
 	Game.settings_changed.connect(apply_graphics)
@@ -813,9 +819,34 @@ func _spawn_fighters() -> void:
 		_outside[f] = 0.0
 
 
+## The navigation mesh is baked (on a thread since _ready). The navigation map takes it only with
+## one of its next iterations, a few physics ticks later, and answers every query with (0, 0, 0)
+## until then: the nav is ready once the map holds this arena's mesh (_on_nav_map_changed).
 func _on_nav_baked() -> void:
-	nav_map = map.nav.get_navigation_map()
+	if not NavigationServer3D.map_changed.is_connected(_on_nav_map_changed):
+		NavigationServer3D.map_changed.connect(_on_nav_map_changed)
+	_on_nav_map_changed(map.nav.get_navigation_map())
+
+
+## A navigation map has a new iteration: once this arena's map holds its baked mesh (the polygon
+## closest to the spawn is this region's), nav_map is set and the nav is ready (_nav_ready).
+func _on_nav_map_changed(m: RID) -> void:
+	if nav_map.is_valid() or m != map.nav.get_navigation_map() or NavigationServer3D.map_get_iteration_id(m) == 0 \
+			or not NavigationServer3D.region_owns_point(map.nav.get_rid(), map.spawn_a):
+		return
+	NavigationServer3D.map_changed.disconnect(_on_nav_map_changed)
+	nav_map = m
+	_nav_ready()
+
+
+## The bots find their way from now on; a target dummy that a fight placed before (on the spawn's
+## floor in sight, without the mesh's word on room to stand) and that still stands there is placed
+## again by the full rule.
+func _nav_ready() -> void:
 	bot.nav_ready = true
+	if practice and phase == Phase.FIGHT and _dummy_early != Vector3.INF and bot.global_position.distance_to(_dummy_early) < 0.1:
+		_place_dummy()
+	_dummy_early = Vector3.INF
 
 
 func random_nav_point() -> Vector3:
@@ -827,9 +858,13 @@ func random_nav_point() -> Vector3:
 	return zone_center + Vector3(_rng.randf_range(-8, 8), 0, _rng.randf_range(-8, 8))
 
 
+## The closest point to `p` on the navigation mesh; `p` itself before the nav is ready (nav_map) or
+## when the map answers (0, 0, 0), as a map without the mesh does.
 func closest_nav_point(p: Vector3) -> Vector3:
 	if nav_map.is_valid():
-		return NavigationServer3D.map_get_closest_point(nav_map, p)
+		var at := NavigationServer3D.map_get_closest_point(nav_map, p)
+		if at != Vector3.ZERO:
+			return at
 	return p
 
 
@@ -1201,6 +1236,7 @@ func _place_dummy() -> void:
 	bot.velocity = Vector3.ZERO
 	var d := player.global_position - bot.global_position
 	bot.aim_yaw = atan2(-d.x, -d.z)
+	_dummy_early = Vector3.INF if nav_map.is_valid() else bot.global_position     # (_nav_ready places it again)
 
 
 ## The target dummy's distance from the player's spawn (m, in the order tried) and the angles

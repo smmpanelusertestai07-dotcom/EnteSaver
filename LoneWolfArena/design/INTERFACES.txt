@@ -15,7 +15,8 @@ listed here. If a part needs something new from the core, add it in its own file
   target dummy, LONE WOLF online), `practice` (the target dummy: endless HP, no zone, the clock
   counts up, nothing recorded; it stands at `dummy_spot()`: the first clear spot ahead of the
   player's spawn, `DUMMY_DISTS` m away, straight ahead or `DUMMY_SIDES` degrees to a side (right first: the own figure covers the left), on the
-  spawn's floor and seen whole from the spawn; the centre bay if there is none), `online` (the
+  spawn's floor and seen whole from the spawn; the centre bay if there is none; placed again once
+  `nav_map` is set, which waits until the navigation map holds the arena's baked mesh), `online` (the
   opponent is another phone)
 - the round's clock (scripts/round_rules.gd, `RoundRules`, pure functions the unit tests check):
   the fight is stage 1 (`RoundRules.STAGE1_S` 20 s) then stage 2 (`stage2_time()`: 90 s, a
