@@ -229,7 +229,7 @@ namespace WolfArena.UI
             return ofs < 0f ? 0f : ofs > 1f ? 1f : ofs;
         }
 
-        /// <summary>Gradient.get_color_at_offset (linear, sRGB): the colour at `offset`, found by Godot's binary
+        /// <summary>Gradient::get_color_at_offset (linear, sRGB): the colour at `offset`, found by Godot's binary
         /// search over the stops; before the first stop the first colour, after the last the last.</summary>
         public static Color ColorAt(IReadOnlyList<float> offsets, IReadOnlyList<Color> colors, float offset)
         {
