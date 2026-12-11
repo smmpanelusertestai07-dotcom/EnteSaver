@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Crypto;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -827,6 +828,97 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Calls, Is.Empty, "and nothing opens the guest login: the scene that came stays");
         }
 
+        [Test]
+        public void OnlineTheRelayIsToldBeforeTheFilesGo()
+        {
+            // run_tests.gd forget_me's case through the panel: a Cloud the relay took (its CONNACK) is told
+            // (forget_everything's told), its deletes and its DISCONNECT go out during FLUSH_S, before erase_files, and the
+            // notice says the relay was asked.
+            FillPhone();
+            CryptoKey key = GCrypto.GenerateRsa(2048);
+            Assert.That(key, Is.Not.Null);
+            string role = Environment.GetEnvironmentVariable("LW_NET_ROLE") ?? "";
+            files.WriteText("user://net_identity" + (role != "" ? "_" + role : "") + ".key", key.SaveToString());   // Cloud's key path
+            var socket = new RelaySocket(files);
+            var restore = new FakeRestore { On = true };
+            var cloud = new Cloud(new RelayNet(socket), clock, files, game, new HelloServer(), log) { Restore = restore };
+            Services.Register<Cloud>(cloud);
+            cloud.StartLobby();
+            for (int i = 0; i < 5; i++)
+            {
+                clock.Ms += 16;
+                cloud.Process(0.016);
+            }
+            string id = cloud.MyId;
+            Assert.That(id.Length, Is.EqualTo(32), "the key on the phone is the player ID");
+            Assert.That(cloud.Status, Is.EqualTo("online"), "the relay took this phone");
+            int sentBefore = socket.Sent.Count;
+            var p = OpenAccount();
+            DeleteForever(p);
+            var text = p.Q<Label>("EraseText");
+            Assert.That(text.text, Is.EqualTo("Deleting your data..."), "online: nothing to wait for");
+            Assert.That(restore.Calls, Is.EqualTo(new[] { "forget " + id, "reset" }));
+            Assert.That(cloud.MyId, Is.EqualTo(""));
+            for (int i = 0; i < 100 && SettingsAccount.Deleting; i++)
+            {
+                // a frame of the app's loop: the ui lane's step, then the Cloud's (made after it: Pump order)
+                clock.Ms += 16;
+                SettingsAccount.Step(0.016);
+                cloud.Process(0.016);
+            }
+            Assert.That(SettingsAccount.Deleting, Is.False);
+            var after = Packets(socket.Sent.GetRange(sentBefore, socket.Sent.Count - sentBefore));
+            var deleted = new List<string>();
+            foreach (var (head, body, filesThere) in after)
+            {
+                int tl = body.Length >= 2 ? (body[0] << 8) | body[1] : -1;
+                if (head == 0x31 && body.Length == 2 + tl)          // a retained PUBLISH with nothing in it: a delete
+                {
+                    deleted.Add(Encoding.UTF8.GetString(body, 2, tl));
+                    Assert.That(filesThere, Is.True, "the relay's deletes go out before the files go");
+                }
+            }
+            Assert.That(deleted, Does.Contain(Cloud.ROOT + "/p/" + id).And.Contain(Cloud.ROOT + "/rm/" + id),
+                "the player card and the room card are deleted (" + string.Join(", ", deleted) + ")");
+            Assert.That(after.Count, Is.GreaterThan(0));
+            var last = after[after.Count - 1];
+            Assert.That(last.head == 0xE0 && last.body.Length == 0 && last.filesThere, Is.True,
+                "DISCONNECT last, before the files go");
+            var left = new List<string>(files.Files.Keys);
+            left.Sort(StringComparer.Ordinal);
+            Assert.That(left, Is.EqualTo(KEPT), "then the files go");
+            Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(true)), "the notice: the relay was asked");
+            Assert.That(text.text, Does.Contain("the relay was asked to delete your player card, friend requests and messages"));
+        }
+
+        /// <summary>The MQTT packets in the WebSocket messages a Cloud sent, in order: each one's first byte, its body
+        /// and whether the profile's file was still on the phone when its message went.</summary>
+        static List<(int head, byte[] body, bool filesThere)> Packets(List<(byte[] message, bool filesThere)> sent)
+        {
+            var all = new List<(int, byte[], bool)>();
+            foreach (var (msg, there) in sent)
+            {
+                int i = 0;
+                while (i < msg.Length)
+                {
+                    int head = msg[i++];
+                    int length = 0, mult = 1, b;
+                    do
+                    {
+                        b = msg[i++];
+                        length += (b & 0x7F) * mult;
+                        mult *= 128;
+                    }
+                    while ((b & 0x80) != 0);
+                    var body = new byte[length];
+                    Array.Copy(msg, i, body, 0, length);
+                    i += length;
+                    all.Add((head, body, there));
+                }
+            }
+            return all;
+        }
+
         // ------------------------------------------------------------------ fakes
 
         /// <summary>The restore as DELETE MY DATA reaches it (IRestoreLink): its calls in order; Forget answers at once
@@ -860,6 +952,68 @@ namespace WolfArena.UI.Tests
 
             public void SendOwed() => Calls.Add("send_owed");
             public List<string> GoneIds() => new List<string>();
+        }
+
+        /// <summary>The relay's end of the Cloud's WebSocket: open as soon as it is asked for, a CONNACK 0 (the relay takes
+        /// this phone) waiting on it, and what the Cloud sends, each message with whether the profile's file was on the
+        /// phone then. Nothing leaves the machine.</summary>
+        sealed class RelaySocket : IWebSocketPeer
+        {
+            readonly IFileStore files;
+            readonly Queue<byte[]> incoming = new Queue<byte[]>();
+            WsState state = WsState.Closed;
+            public readonly List<(byte[] message, bool filesThere)> Sent = new List<(byte[], bool)>();
+
+            public RelaySocket(IFileStore files) { this.files = files; }
+            public string[] SupportedProtocols { get; set; } = new string[0];
+            public double HeartbeatInterval { get; set; }
+            public int InboundBufferSize { get; set; }
+            public int OutboundBufferSize { get; set; }
+            public int MaxQueuedPackets { get; set; }
+
+            public int ConnectToUrl(string url)
+            {
+                state = WsState.Open;
+                incoming.Enqueue(new byte[] { 0x20, 0x02, 0x00, 0x00 });
+                return 0;
+            }
+
+            public void Poll() { }
+            public WsState GetReadyState() => state;
+            public int GetAvailablePacketCount() => incoming.Count;
+            public byte[] GetPacket() => incoming.Count > 0 ? incoming.Dequeue() : new byte[0];
+
+            public int Send(byte[] data)
+            {
+                Sent.Add(((byte[])data.Clone(), files.Exists(GameState.PROFILE_PATH)));
+                return 0;
+            }
+
+            public int GetCurrentOutboundBufferedAmount() => 0;
+            public void Close(int code = 1000, string reason = "") => state = WsState.Closing;
+            public int GetCloseCode() => 1000;
+            public string GetCloseReason() => "";
+            public string GetSelectedProtocol() => "mqtt";
+        }
+
+        /// <summary>The Cloud's sockets (INetFactory): the one RelaySocket.</summary>
+        sealed class RelayNet : INetFactory
+        {
+            readonly RelaySocket socket;
+            public RelayNet(RelaySocket socket) { this.socket = socket; }
+            public IWebSocketPeer NewWebSocket() => socket;
+            public IUdpPeer NewUdp() => null;
+        }
+
+        /// <summary>The game's server as the Cloud reads it (IServerLink): the account's hello answered.</summary>
+        sealed class HelloServer : IServerLink
+        {
+            public bool HelloOk => true;
+            public bool Closed => false;
+            public bool AccountBlocked => false;
+            public bool Full => false;
+            public long ServerOffset => 0;
+            public void Hello() { }
         }
 
         /// <summary>NetChat's links for a test: everyone a friend, kept in memory only (an automated run).</summary>
