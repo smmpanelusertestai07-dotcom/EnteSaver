@@ -60,8 +60,14 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
     internal static class SocialGolden
     {
-        /// The Godot commit every golden was made from (PLAN 0.1).
+        /// The Godot commit every golden was made from (PLAN 0.1) but MAIN_MADE's.
         public const string PIN = "19eeff1";
+
+        /// The Godot game on main the MAIN_MADE goldens were made at (the port follows main: the rooms protocol's wire).
+        public const string MAIN = "25416e0";
+
+        /// The goldens made at MAIN (make_rooms.gd's): their head names it instead of the pin.
+        public static readonly HashSet<string> MAIN_MADE = new HashSet<string>(StringComparer.Ordinal) { "rooms_main.txt" };
 
         static readonly Dictionary<string, List<GoldenCase>> Loaded = new Dictionary<string, List<GoldenCase>>(StringComparer.Ordinal);
 
