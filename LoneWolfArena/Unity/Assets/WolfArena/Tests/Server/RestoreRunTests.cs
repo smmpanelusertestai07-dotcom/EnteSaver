@@ -455,6 +455,7 @@ namespace WolfArena.Server.Tests
             Assert.That(files.Snapshot(), Is.EqualTo(kept), "this run's write goes over neither the file nor its .bak (the migration window)");
             Assert.That(Count(log.Lines, "[LoneWolf] restore_state.json not saved: it is read-only in this version (kept for this run only)"), Is.EqualTo(1),
                 "the log says so");
+            r.State = new GDict();      // (read again, not the state in hand: through SaveFiles' hold)
             Assert.That(GV.Int(r.StateFor(id)["at"]), Is.EqualTo(clock.UnixMs), "this run keeps it in memory");
             var nextLog = new TestLog();
             var next = new DeviceRestore(null, null, files, clock, nextLog, null, ID);
