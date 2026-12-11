@@ -30,7 +30,7 @@ namespace WolfArena.App.Tests
         [UnityTearDown]
         public IEnumerator Restore()
         {
-            ArenaEntry.NewHud = null;
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
             // the arena and the HUD's canvas leave before the fonts they draw with
             if (entry != null)
             {
