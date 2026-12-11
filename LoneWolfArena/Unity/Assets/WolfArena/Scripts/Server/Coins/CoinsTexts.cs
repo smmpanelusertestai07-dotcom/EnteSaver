@@ -167,6 +167,12 @@ namespace WolfArena.Server
             return cloud != null && cloud.MyId != "" && api.KeptRecovery(cloud.MyId) != "";
         }
 
+        /// PillFx._on_added's toast (a payment found paid: ServerApi.CoinsAdded): "+N COINS ADDED" ..
+        public static string AddedText(long n) => GStr.Format("+%d COINS ADDED", n);
+
+        /// .. over this line (the toast's tap opens the COINS page). The toast itself is the lobby lane's (LobbyNet.toast).
+        public const string ADDED_CAPTION = "YOUR PAYMENT CAME THROUGH";
+
         /// The SERVER IS FULL notice's title (PillFx._on_full: said once a run over the bare lobby).
         public const string FULL_TITLE = "SERVER IS FULL";
 

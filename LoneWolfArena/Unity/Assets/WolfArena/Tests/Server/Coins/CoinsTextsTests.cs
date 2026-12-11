@@ -262,6 +262,10 @@ namespace WolfArena.Server.Tests
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["max_accounts"] = 300L }));
             Assert.That(CoinsTexts.FullNote(api), Does.Contain("300 players max"));
             Assert.That(CoinsTexts.FULL_TITLE, Is.EqualTo("SERVER IS FULL"));
+            // PillFx._on_added's toast
+            Assert.That(CoinsTexts.AddedText(250), Is.EqualTo("+250 COINS ADDED"));
+            Assert.That(CoinsTexts.AddedText(1), Is.EqualTo("+1 COINS ADDED"));
+            Assert.That(CoinsTexts.ADDED_CAPTION, Is.EqualTo("YOUR PAYMENT CAME THROUGH"));
         }
 
         // ------------------------------------------------------------------ NOT ENOUGH COINS, the ENTRY FEE question
