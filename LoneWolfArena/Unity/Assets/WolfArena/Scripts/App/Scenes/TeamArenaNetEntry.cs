@@ -39,7 +39,8 @@ namespace WolfArena.App
         Camera view;
         MapBuilder map;
         bool barriers = true;
-        float overAt = -1f;
+        bool over;                  // the match is over: the scene goes back at backAt
+        float backAt;
 
         /// <summary>The match this scene plays (null without the services it needs).</summary>
         public OnlineMatch Match { get; private set; }
@@ -83,7 +84,8 @@ namespace WolfArena.App
         void OnDone(OnlineMatch match)
         {
             // BACK while still searching: no match to show the end of, back at once
-            overAt = match.Left && match.State == OnlineMatchState.Over && match.Search.Seat == null ? Time.unscaledTime - OVER_S : Time.unscaledTime;
+            over = true;
+            backAt = Time.unscaledTime + (match.Left && match.State == OnlineMatchState.Over && match.Search.Seat == null ? 0f : OVER_S);
         }
 
         void Update()
@@ -99,9 +101,9 @@ namespace WolfArena.App
                 barriers = prep;
                 map.SetBarriers(prep);
             }
-            if (overAt >= 0f && Time.unscaledTime - overAt >= OVER_S)
+            if (over && Time.unscaledTime >= backAt)
             {
-                overAt = -1f;
+                over = false;
                 GoBack();
             }
         }
