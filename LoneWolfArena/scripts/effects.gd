@@ -324,6 +324,11 @@ static func hit_splash(ctx: Node, pos: Vector3, headshot := false) -> void:
 	else:
 		sp = _splash[_splash_next % _splash.size()]
 		_splash_next += 1
+	# A reused splash's last tween may still run: killed, or the two fight over its scale and
+	# alpha and the old one's end hides the new splash early.
+	var old_tw: Tween = sp.get_meta(&"splash_tween", null)
+	if old_tw:
+		old_tw.kill()
 	sp.global_position = pos
 	sp.rotation.z = randf() * TAU
 	sp.visible = true
@@ -334,6 +339,7 @@ static func hit_splash(ctx: Node, pos: Vector3, headshot := false) -> void:
 	tw.tween_property(sp, "scale", Vector3.ONE * 1.15 * k, SPLASH_LIFE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(sp, "modulate:a", 0.0, SPLASH_LIFE).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(sp.hide)
+	sp.set_meta(&"splash_tween", tw)
 
 
 static func shield_hit(ctx: Node, pos: Vector3, normal: Vector3) -> void:

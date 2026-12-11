@@ -1,8 +1,8 @@
 extends RefCounted
 ## Unit tests of the 1 vs 1 match feedback (round 8): the ELIMINATED BY card against the HP block,
 ## whose HP the block shows, damage-number bursts, the minimap's view, the two-line kill feed, the
-## quick wall, the settings migration v8 and the hit effects (bursts). Run from tests/run_tests.gd
-## (which counts the checks).
+## quick wall, the settings migration v8 and the hit effects (bursts, the hit splash). Run from
+## tests/run_tests.gd (which counts the checks).
 
 var t: Node
 
@@ -22,6 +22,7 @@ static func run(runner: Node) -> void:
 	me._test_gun_alert()
 	me._test_impact_kind()
 	me._test_burst_placed()
+	me._test_splash_reuse()
 	me._test_outline_meshes()
 
 
@@ -256,6 +257,15 @@ func _test_impact_kind() -> void:
 		_check(ResourceLoader.exists("res://assets/audio/%s.wav" % f), "the sound %s ships" % f)
 
 
+## The tweens made since `before` (an earlier get_processed_tweens()), to step them by hand.
+func _new_tweens(before: Array) -> Array[Tween]:
+	var made: Array[Tween] = []
+	for tw: Tween in t.get_tree().get_processed_tweens():
+		if not before.has(tw):
+			made.append(tw)
+	return made
+
+
 ## A particle burst emits only where it is put. A CPUParticles3D that enters the tree emitting
 ## spawns its one-shot burst there and then, where it stands: added before it was placed, every
 ## burst flashed at the world origin. (A headless run draws no particles: the check is on the
@@ -278,6 +288,43 @@ func _test_burst_placed() -> void:
 	_check(ok_in and p.emitting and p.global_position.is_equal_approx(at),
 		"a burst emits only where it is put (as it entered the tree: %s; then emitting %s at %s)" % [entered, p.emitting, p.global_position])
 	root.free()
+
+
+## A hit splash taken again from the pool drops its last tween: the two fought over its scale and
+## alpha, and the old one's end (hide) cut the new splash short.
+func _test_splash_reuse() -> void:
+	Effects.load_textures()
+	_check(Effects.splash_tex != null, "the hit splash's texture ships")
+	if Effects.splash_tex == null:
+		return
+	var kept: Array[Sprite3D] = Effects._splash
+	var kept_next := Effects._splash_next
+	var fresh: Array[Sprite3D] = []
+	Effects._splash = fresh
+	Effects._splash_next = 0
+	var before := t.get_tree().get_processed_tweens()
+	for i in Effects.SPLASH_POOL:
+		Effects.hit_splash(t, Vector3(i, 60.0, 0.0))
+	var first: Sprite3D = Effects._splash[0]
+	var tweens := _new_tweens(before)
+	for tw in tweens:
+		tw.custom_step(0.15)
+	before = t.get_tree().get_processed_tweens()
+	Effects.hit_splash(t, Vector3(9.0, 60.0, 0.0))        # the pool is full: its first splash again
+	tweens.append_array(_new_tweens(before))
+	_check(Effects._splash.size() == Effects.SPLASH_POOL and first.global_position.is_equal_approx(Vector3(9.0, 60.0, 0.0)),
+		"a full pool of hit splashes takes its first one again")
+	for tw in tweens:
+		if tw.is_valid():
+			tw.custom_step(0.12)      # past the old tween's end (0.25 s), not the new one's
+	_check(first.visible and first.modulate.a > 0.3, "a reused hit splash lives its whole time, its old tween gone (shown %s, alpha %.2f)"
+		% [first.visible, first.modulate.a])
+	for tw in tweens:
+		tw.kill()
+	for s in Effects._splash:
+		s.free()
+	Effects._splash = kept
+	Effects._splash_next = kept_next
 
 
 ## ENEMY OUTLINE: only the outer silhouette (skin and outfit) gets the hull; the eyes, brows,
