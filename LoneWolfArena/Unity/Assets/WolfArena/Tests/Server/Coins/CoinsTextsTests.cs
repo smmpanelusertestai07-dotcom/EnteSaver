@@ -107,6 +107,211 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.ClosedWords(api, both), Is.EqualTo("BACK AT 6 PM"), "the maintenance's text, once");
         }
 
+        // ------------------------------------------------------------------ TRANSACTIONS
+
+        [Test]
+        public void TheTransactionsWords()
+        {
+            var keys = new List<string>();
+            var words = new List<string>();
+            foreach (string[] c in CoinsTexts.TX_CHIPS)
+            {
+                keys.Add(c[0]);
+                words.Add(c[1]);
+            }
+            Assert.That(keys, Is.EqualTo(new[] { "all", "added", "matches", "withdrawals" }));
+            Assert.That(words, Is.EqualTo(new[] { "ALL", "ADDED", "MATCHES", "WITHDRAWALS" }));
+            Assert.That(CoinsTexts.TX_REASON_LINES, Is.EqualTo(2));
+            Assert.That(CoinsTexts.TxEmptyText(-1), Is.EqualTo("LOADING..."));
+            Assert.That(CoinsTexts.TxEmptyText(0), Is.EqualTo("NO TRANSACTIONS YET"));
+            Assert.That(CoinsTexts.TxAmount(80) + "|" + CoinsTexts.TxAmount(-20) + "|" + CoinsTexts.TxAmount(0), Is.EqualTo("+80|-20|0"));
+            Assert.That(CoinsTexts.TxCredited(new GDict()), Is.True, "a ledger row");
+            Assert.That(CoinsTexts.TxCredited(new GDict { ["state"] = "paid" }), Is.True);
+            Assert.That(CoinsTexts.TxCredited(new GDict { ["state"] = "pending" }), Is.False, "an order not paid: grey");
+            var order = new GDict { ["kind"] = "buy", ["state"] = "", ["order"] = new GDict { ["oid"] = "WA1", ["utr"] = "4321", ["inr"] = "₹100" } };
+            Assert.That(CoinsTexts.TxOrderLine(order), Is.EqualTo("ORDER ID WA1  ·  UTR 4321  ·  ₹100"));
+            Assert.That(CoinsTexts.TxOrderLine(new GDict { ["order"] = new GDict { ["oid"] = "WA1", ["utr"] = "", ["inr"] = "" } }), Is.EqualTo("ORDER ID WA1"));
+            Assert.That(CoinsTexts.TxOrderLine(new GDict { ["order"] = new GDict() }), Is.EqualTo(""));
+            Assert.That(CoinsTexts.TxOrderLine(new GDict { ["order"] = "WA1" }), Is.EqualTo(""), "not a dictionary: none");
+            Assert.That(CoinsTexts.TxPill(order, out string node) + "|" + node, Is.EqualTo("PAID|TxStatus"), "a buy without a state: PAID");
+            order["state"] = "pending";
+            Assert.That(CoinsTexts.TxPill(order, out node) + "|" + node, Is.EqualTo("PENDING|TxStatus"));
+            order["state"] = "expired";
+            Assert.That(CoinsTexts.TxPill(order, out _), Is.EqualTo("EXPIRED"));
+            var wd = new GDict { ["kind"] = "withdraw", ["withdrawal"] = new GDict { ["state"] = "rejected", ["note"] = "wrong UPI ID" } };
+            Assert.That(CoinsTexts.TxPill(wd, out node) + "|" + node, Is.EqualTo("REJECTED|TxState"));
+            Assert.That(CoinsTexts.TxNote(wd), Is.EqualTo("NOTE: wrong UPI ID"));
+            Assert.That(CoinsTexts.TxRejected(wd), Is.True);
+            ((GDict)wd["withdrawal"])["state"] = "requested";
+            Assert.That(CoinsTexts.TxPill(wd, out _), Is.EqualTo("REQUESTED"));
+            Assert.That(CoinsTexts.TxRejected(wd), Is.False);
+            ((GDict)wd["withdrawal"])["note"] = "";
+            Assert.That(CoinsTexts.TxNote(wd), Is.EqualTo(""));
+            Assert.That(CoinsTexts.TxPill(new GDict { ["kind"] = "fee", ["withdrawal"] = new GDict() }, out node) + "|" + node, Is.EqualTo("|"));
+            Assert.That(CoinsTexts.PillTone("PAID") + CoinsTexts.PillTone("PENDING") + CoinsTexts.PillTone("REQUESTED") + CoinsTexts.PillTone("FAILED")
+                + CoinsTexts.PillTone("EXPIRED") + CoinsTexts.PillTone("REJECTED"), Is.EqualTo("greenaccentaccentbadbadbad"));
+        }
+
+        // ------------------------------------------------------------------ WITHDRAW (tests/ui3_unit.gd _wallet_ui)
+
+        static List<object> Amounts(params long[] n)
+        {
+            var list = new List<object>();
+            foreach (long x in n)
+                list.Add(x);
+            return list;
+        }
+
+        [Test]
+        public void WithdrawsAmounts()
+        {
+            Assert.That(CoinsTexts.PickAmount(Amounts(100), 0, 250), Is.EqualTo(100));
+            Assert.That(CoinsTexts.PickAmount(Amounts(100, 200, 500), 200, 250), Is.EqualTo(200), "the amount picked kept when covered");
+            Assert.That(CoinsTexts.PickAmount(Amounts(100, 200, 500), 500, 250), Is.EqualTo(100), "else the first one covered");
+            Assert.That(CoinsTexts.PickAmount(Amounts(100, 200), 300, -1), Is.EqualTo(100), "one not offered now");
+            Assert.That(CoinsTexts.PickAmount(Amounts(100, 200), 0, 40), Is.EqualTo(100), "else the smallest");
+            Assert.That(CoinsTexts.PickAmount(Amounts(), 100, 500), Is.EqualTo(0));
+            Assert.That(CoinsTexts.PickAmount(Amounts(100, 200), 200, -1), Is.EqualTo(200), "not known: kept");
+            Assert.That(CoinsTexts.AmountLine(100, 250), Is.EqualTo("= ₹100"));
+            Assert.That(CoinsTexts.AmountLine(100, 60), Is.EqualTo("NEED 40 MORE"));
+            Assert.That(CoinsTexts.AmountLine(100, -1), Is.EqualTo("= ₹100"));
+            Assert.That(CoinsTexts.AmountLine(100, 250, false), Is.EqualTo(""), "no rupees while a coin sells for less");
+            Assert.That(CoinsTexts.AmountLine(100, 60, false), Is.EqualTo("NEED 40 MORE"));
+            Assert.That(CoinsTexts.AmountCols(1) + "," + CoinsTexts.AmountCols(3) + "," + CoinsTexts.AmountCols(4) + "," + CoinsTexts.AmountCols((int)ServerApi.AMOUNTS_MAX),
+                Is.EqualTo("1,3,4,4"));
+            Assert.That(CoinsTexts.AmountCols(0), Is.EqualTo(1));
+            Assert.That((ServerApi.AMOUNTS_MAX + 3) / 4, Is.EqualTo(2), "8 amounts in two rows");
+            Assert.That(3 * 200f + 2 * 12f, Is.LessThanOrEqualTo(CoinsTexts.WITHDRAW_FORM_W), "3 chips of 200 px in a row");
+            Assert.That(CoinsTexts.NeedLine(Amounts(100), 60), Is.EqualTo("YOU NEED 100 DIAMONDS TO WITHDRAW"));
+            Assert.That(CoinsTexts.NeedLine(Amounts(100), 100), Is.EqualTo(""));
+            Assert.That(CoinsTexts.NeedLine(Amounts(100), -1), Is.EqualTo(""));
+            Assert.That(CoinsTexts.NeedLine(Amounts(200, 500), 150), Is.EqualTo("YOU NEED 200 DIAMONDS TO WITHDRAW"));
+            Assert.That(CoinsTexts.NeedLine(Amounts(), 0), Is.EqualTo(""));
+            Assert.That(CoinsTexts.WithdrawAsk(100), Is.EqualTo("WITHDRAW 100 DIAMONDS?"));
+            Assert.That(CoinsTexts.WithdrawAskText(100, "name@bank"),
+                Is.EqualTo("₹100 to name@bank. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS."));
+            Assert.That(CoinsTexts.WithdrawRate(100), Is.EqualTo("100 DIAMONDS = ₹100"));
+            Assert.That(CoinsTexts.WithdrawAmountText(200), Is.EqualTo("200 DIAMONDS  =  ₹200"));
+            Assert.That(ServerApi.UPI_ERR_TEXT, Is.EqualTo("CHECK UPI ID"));
+        }
+
+        // ------------------------------------------------------------------ ACCOUNT, RESTORE COINS (server_unit.gd, ui3_unit.gd _restore_wait)
+
+        [Test]
+        public void RestoreCoinsWords()
+        {
+            ServerApi api = Api();
+            Assert.That(CoinsTexts.RestoreError(api, "code"), Is.EqualTo("CODE NOT FOUND"));
+            Assert.That(CoinsTexts.RestoreError(api, "self"), Is.EqualTo("THIS IS YOUR OWN CODE"));
+            Assert.That(CoinsTexts.RestoreError(api, "busy"), Does.StartWith("THAT PHONE IS IN A PAID CHALLENGE"));
+            Assert.That(CoinsTexts.RestoreError(api, "bad"), Is.EqualTo("THAT CODE DID NOT WORK"));
+            Assert.That(CoinsTexts.RestoreError(api, "net"), Is.EqualTo(ServerApi.NO_ANSWER));
+            Assert.That(CoinsTexts.RestoreError(api, "maintenance"), Is.EqualTo("NOT AVAILABLE RIGHT NOW: " + ServerApi.MAINTENANCE_TEXT));
+            api.Cfg["maintenance"] = "Back at 6 PM";
+            Assert.That(CoinsTexts.RestoreError(api, "maintenance"), Is.EqualTo("NOT AVAILABLE RIGHT NOW: Back at 6 PM"));
+            // 409 busy {mine: true}: this account's fee held in a paid room this phone shows, or one only the server knows
+            api.Paid = new GDict { ["tid"] = "t6", ["role"] = "player", ["code"] = "777777", ["fee"] = 20L, ["size"] = 1L, ["started"] = false };
+            Assert.That(CoinsTexts.RestoreError(api, "busy", new GDict { ["ok"] = false, ["err"] = "busy", ["mine"] = true }), Is.EqualTo(CoinsTexts.RESTORE_MINE));
+            Assert.That(CoinsTexts.RESTORE_MINE, Is.EqualTo("YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE"));
+            api.Paid = new GDict();
+            Assert.That(CoinsTexts.RestoreError(api, "busy", new GDict { ["ok"] = false, ["err"] = "busy", ["mine"] = true }),
+                Is.EqualTo("A PAID ROOM STILL HOLDS YOUR ENTRY FEE: WAIT UNTIL THE SERVER CLOSES IT (30 MINUTES AT MOST), THEN RESTORE"));
+            Assert.That(CoinsTexts.RestoreError(api, "busy", new GDict { ["ok"] = false, ["err"] = "busy" }), Does.StartWith("THAT PHONE IS IN A PAID CHALLENGE"));
+            Assert.That(CoinsTexts.RestoreError(api, "busy", new GDict { ["mine"] = "true" }), Does.StartWith("THAT PHONE IS IN A PAID CHALLENGE"), "a text: not mine");
+            Assert.That(CoinsTexts.RestoreError(api, "code", new GDict { ["mine"] = true }), Is.EqualTo("CODE NOT FOUND"));
+            Assert.That(CoinsTexts.RestoredText(210, 0), Is.EqualTo("Your coins and diamonds are on this phone now: 210 in all."));
+            Assert.That(CoinsTexts.RestoredText(400, 10), Is.EqualTo("Your coins and diamonds are on this phone now: 400 in all.\n"
+                + "This phone's welcome bonus (10 coins) went back: one welcome bonus per player."));
+            Assert.That(CoinsTexts.RestoredText(209, 1), Does.EndWith("\nThis phone's welcome bonus (1 coin) went back: one welcome bonus per player."));
+            Assert.That(ServerApi.CleanCode(" abcd-efgh-jkmn "), Is.Not.EqualTo(""), "a code as typed");
+            Assert.That(ServerApi.CleanCode("ABCD"), Is.EqualTo(""), "too short: CODE_SHORT");
+        }
+
+        [Test]
+        public void TheRecoveryCodeWaitsForTheSavedTap()
+        {
+            ServerApi api = Api();
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False, "no phone key yet");
+            var cloud = new TestCloud();
+            api.Cloud = cloud;
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False);
+            api.KeepRecovery("ABCD-EFGH-JKMN", "someone else");
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False, "another account's code");
+            api.KeepRecovery("ABCD-EFGH-JKMN", cloud.MyId);
+            Assert.That(CoinsTexts.WaitingCode(api), Is.True);
+            int told = 0;
+            api.AccountChanged += () => told++;
+            api.SavedRecovery();
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False, "I SAVED IT");
+            Assert.That(told, Is.EqualTo(1), "account_changed: the pages and the coin pill's dot");
+            api.TellAccountChanged();
+            Assert.That(told, Is.EqualTo(2));
+            cloud.HasKey = false;
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False);
+        }
+
+        [Test]
+        public void ServerFullSaysWhenItAsksAgain()
+        {
+            ServerApi api = Api();
+            string note = CoinsTexts.FullNote(api);
+            Assert.That(note, Is.EqualTo("This is a private test with 100 players max, and every spot is taken. The game asks again the next time it starts.\n\n"
+                + "PRACTICE and PLAY WITHOUT INTERNET still work."));
+            Assert.That(GStr.ToUpper(note), Does.Not.Contain("OWNER"));
+            Assert.That(note, Does.Contain("asks again"));
+            api.SetCfg(ServerApi.CleanCfg(new GDict { ["max_accounts"] = 300L }));
+            Assert.That(CoinsTexts.FullNote(api), Does.Contain("300 players max"));
+            Assert.That(CoinsTexts.FULL_TITLE, Is.EqualTo("SERVER IS FULL"));
+        }
+
+        // ------------------------------------------------------------------ NOT ENOUGH COINS, the ENTRY FEE question
+
+        [Test]
+        public void TheFeeQuestionsWords()
+        {
+            ServerApi api = Api();
+            Assert.That(CoinsTexts.FeeText(10), Does.StartWith("ENTRY FEE 10 COINS"));
+            Assert.That(CoinsTexts.FeeText(10), Does.Contain("diamonds"));
+            Assert.That(CoinsTexts.FeeText(10), Is.EqualTo("ENTRY FEE 10 COINS. " + CoinsTexts.FEE_RULES));
+            var splits = new List<string>();
+            foreach (long[] cw in new[] { new[] { 30L, 25L }, new[] { 40L, 40L }, new[] { 300L, 25L }, new[] { 20L, 0L }, new[] { -1L, 0L } })
+            {
+                api.SetCoins(cw[0], cw[1]);
+                splits.Add(CoinsTexts.FeeSplitText(api, 20));
+            }
+            Assert.That(splits, Is.EqualTo(new[] { "The fee takes your 5 coins and 15 diamonds.", "You have no coins: the fee comes from your diamonds.", "", "", "" }));
+            api.TakeCoins(new GDict { ["coins"] = 30L, ["win_coins"] = 25L });      // (both wallets known)
+            Assert.That(CoinsTexts.FeeQuestion(api, 20), Is.EqualTo(CoinsTexts.FEE_RULES + " The fee takes your 5 coins and 15 diamonds."));
+            Assert.That(CoinsTexts.FeeQuestion(api, 5), Is.EqualTo(CoinsTexts.FEE_RULES));
+            Assert.That(CoinsTexts.FeeLine(api, new GDict { ["name"] = "Friday brawl", ["fee"] = 20L }), Is.EqualTo("FRIDAY BRAWL  ·  YOU HAVE 5 COINS AND 25 DIAMONDS"));
+            Assert.That(CoinsTexts.FeeLine(api, new GDict { ["fee"] = 20L }), Is.EqualTo("PAID ROOM  ·  YOU HAVE 5 COINS AND 25 DIAMONDS"));
+            Assert.That(CoinsTexts.FeeHead(20) + "|" + CoinsTexts.FeePool(20, 2) + "|" + CoinsTexts.JoinFor(20),
+                Is.EqualTo("ENTRY FEE 20 COINS|PRIZE POOL UP TO 80 DIAMONDS|JOIN FOR 20"));
+            // short_of: both wallets; an unknown count never stops it
+            Assert.That(CoinsTexts.ShortOf(api, 30), Is.False);
+            Assert.That(CoinsTexts.ShortOf(api, 31), Is.True);
+            api.SetCoins(-1);
+            Assert.That(CoinsTexts.ShortOf(api, 1000), Is.False);
+            Assert.That(CoinsTexts.NotEnoughText(20), Is.EqualTo("This room's entry fee is 20 coins. Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then join."));
+            Assert.That(CoinsTexts.NotEnoughText(0), Is.EqualTo("Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then try again."));
+            Assert.That(CoinsTexts.CheckText(true, "paid", "", 100), Is.EqualTo("PAYMENT RECEIVED: +100 COINS"));
+            Assert.That(CoinsTexts.CheckText(true, "pending", "", 100), Is.EqualTo("NOT PAID YET"));
+            Assert.That(CoinsTexts.CheckText(true, "expired", "", 5), Does.StartWith("QR EXPIRED"));
+            Assert.That(CoinsTexts.CheckText(true, "failed", "", 5), Is.EqualTo("PAYMENT FAILED"));
+            Assert.That(CoinsTexts.CheckText(false, "", "", 5), Is.EqualTo(ServerApi.NO_ANSWER));
+        }
+
+        [Test]
+        public void TheWelcomeBonusesWords()
+        {
+            // server_unit.gd: one per player, and what RESTORE COINS does to it
+            Assert.That(CoinsTexts.BONUS_RULE, Does.StartWith("One welcome bonus per player"));
+            Assert.That(CoinsTexts.BONUS_RULE, Does.Contain("RESTORE COINS"));
+            Assert.That(CoinsTexts.BONUS_RULE, Does.Contain("this one goes back"));
+            Assert.That(CoinsTexts.BonusAmount(10), Is.EqualTo("+10 COINS"));
+            Assert.That(CoinsTexts.BONUS_TITLE, Is.EqualTo("WELCOME BONUS"));
+        }
+
         // ------------------------------------------------------------------ PayWatch
 
         sealed class Asked

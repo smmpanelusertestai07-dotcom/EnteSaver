@@ -158,5 +158,303 @@ namespace WolfArena.Server
 
         /// The packs' grid: 4 in a row, more on a second row.
         public static int PackColumns(int n) => (int)GMath.Clampi(n, 1, 4);
+
+        /// waiting_code: whether a recovery code waits on this phone to be written down (the coin pill's dot, the
+        /// COINS page's RECOVERY CODE box).
+        public static bool WaitingCode(ServerApi api)
+        {
+            ICloudLink cloud = api.Cloud;
+            return cloud != null && cloud.MyId != "" && api.KeptRecovery(cloud.MyId) != "";
+        }
+
+        /// The SERVER IS FULL notice's title (PillFx._on_full: said once a run over the bare lobby).
+        public const string FULL_TITLE = "SERVER IS FULL";
+
+        /// full_note: the SERVER IS FULL notice's text, with the server's own limit.
+        public static string FullNote(ServerApi api) =>
+            GStr.Format("This is a private test with %d players max, and every spot is taken. The game asks again the next time it starts.\n\nPRACTICE and PLAY WITHOUT INTERNET still work.",
+                GV.Int(api.Cfg.Get("max_accounts", ServerApi.MAX_ACCOUNTS)));
+
+        // ------------------------------------------------------------------ TRANSACTIONS (open_tx, TxFollow, tx_row)
+
+        /// TX_CHIPS: the filter chips, [key, words]: ALL, ADDED (coins bought, bonuses), MATCHES (entry fees, prizes,
+        /// refunds), WITHDRAWALS.
+        public static readonly IReadOnlyList<string[]> TX_CHIPS = new[]
+        {
+            new[] { "all", "ALL" }, new[] { "added", "ADDED" }, new[] { "matches", "MATCHES" }, new[] { "withdrawals", "WITHDRAWALS" },
+        };
+        /// TX_REASON_LINES: a row's words wrap on this many lines, then end at a word with "…".
+        public const int TX_REASON_LINES = 2;
+
+        /// TxFollow.fill's empty list: LOADING... until GET /v1/tx answered (tx_ms), then NO TRANSACTIONS YET.
+        public static string TxEmptyText(long txMs) => txMs < 0 ? "LOADING..." : "NO TRANSACTIONS YET";
+
+        /// tx_row's `credited`: the row's coins came (no state: a ledger row; a buy's "paid"); else its amounts are grey.
+        public static bool TxCredited(GDict e)
+        {
+            string state = GV.Str(e.Get("state", ""));
+            return state == "" || state == "paid";
+        }
+
+        /// _tx_amount's number: "+80", "-20", "0".
+        public static string TxAmount(long n) => n != 0 ? GStr.Format("%+d", n) : "0";
+
+        /// tx_row's order line (TxOrder): "ORDER ID WA..  ·  UTR 4321..  ·  ₹100" ("" for a row with no order).
+        public static string TxOrderLine(GDict e)
+        {
+            if (!(e.Get("order") is GDict o) || o.IsEmpty())
+                return "";
+            var bits = new List<string> { GStr.Format("ORDER ID %s", GV.Str(o.Get("oid", ""))) };
+            if (GV.Str(o.Get("utr", "")) != "")
+                bits.Add(GStr.Format("UTR %s", GV.Str(o["utr"])));
+            if (GV.Str(o.Get("inr", "")) != "")
+                bits.Add(GV.Str(o["inr"]));
+            return string.Join("  ·  ", bits);
+        }
+
+        /// tx_row's withdrawal note (TxNote): "NOTE: <the operator's note>" ("" none).
+        public static string TxNote(GDict e)
+        {
+            if (!(e.Get("withdrawal") is GDict wd) || wd.IsEmpty() || GV.Str(wd.Get("note", "")) == "")
+                return "";
+            return GStr.Format("NOTE: %s", GV.Str(wd["note"]));
+        }
+
+        /// Whether a row is a rejected withdrawal (its note is red).
+        public static bool TxRejected(GDict e) => e.Get("withdrawal") is GDict wd && !wd.IsEmpty() && GV.Str(wd.Get("state", "")) == "rejected";
+
+        /// tx_row's pill: a buy's status (node TxStatus: PAID, PENDING, FAILED, EXPIRED; a ledger row's is PAID), else a
+        /// withdrawal's state (node TxState: REQUESTED, PAID, REJECTED); "" for none.
+        public static string TxPill(GDict e, out string node)
+        {
+            string state = GV.Str(e.Get("state", ""));
+            if (GV.Str(e.Get("kind", "")) == "buy")
+            {
+                node = "TxStatus";
+                return ServerApi.TxStatus(state != "" ? state : "paid");
+            }
+            if (e.Get("withdrawal") is GDict wd && !wd.IsEmpty())
+            {
+                node = "TxState";
+                return ServerApi.WdStateText(GV.Str(wd.Get("state", "")));
+            }
+            node = "";
+            return "";
+        }
+
+        /// status_pill's colour: "green" (PAID), "accent" (PENDING, REQUESTED), else "bad" (FAILED, EXPIRED, REJECTED).
+        public static string PillTone(string text) => text == "PAID" ? "green" : (text == "PENDING" || text == "REQUESTED" ? "accent" : "bad");
+
+        // ------------------------------------------------------------------ WITHDRAW (open_withdraw, withdraw_fill, withdraw_done)
+
+        /// WITHDRAW_FORM_W: the form's width whatever the server offers.
+        public const float WITHDRAW_FORM_W = 640f;
+        /// AMOUNT_ROW: amounts that still fit one row of 200 px chips ..
+        public const int AMOUNT_ROW = 3;
+        /// AMOUNT_COLS: .. more: rows of this many chips, as wide as the form allows.
+        public const int AMOUNT_COLS = 4;
+        public const string WITHDRAW_TITLE = "WITHDRAW";
+        public const string UPI_HINT = "NAME@BANK";
+        public const int UPI_MAX = 60;
+        public const string SENDING = "SENDING...";
+        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
+        public const string WITHDRAW_NEXT = "The game's operator checks it and pays it by hand to this UPI ID. TRANSACTIONS shows when it is PAID.";
+
+        /// pick_amount: the amount WITHDRAW starts on: the one picked before when the server still offers it and the
+        /// diamonds cover it, else the first one they cover, else the smallest (have: the diamonds, -1 not known); 0
+        /// when none is offered.
+        public static long PickAmount(IReadOnlyList<object> amounts, long picked, long have)
+        {
+            if (amounts.Count == 0)
+                return 0;
+            bool offered = false;
+            foreach (object n in amounts)
+                offered |= GV.Int(n) == picked;
+            if (offered && (have < 0 || picked <= have))
+                return picked;
+            foreach (object n in amounts)
+            {
+                if (have < 0 || GV.Int(n) <= have)
+                    return GV.Int(n);
+            }
+            return GV.Int(amounts[0]);
+        }
+
+        /// amount_line: what an amount's chip says under it: its rupees (DIAMOND_INR a diamond; nothing while a coin
+        /// sells for less: `priced` false), or how many diamonds it still needs.
+        public static string AmountLine(long n, long have, bool priced = true)
+        {
+            if (have >= 0 && have < n)
+                return GStr.Format("NEED %d MORE", n - have);
+            return priced ? GStr.Format("= ₹%d", n * ServerApi.DIAMOND_INR) : "";
+        }
+
+        /// need_line: the line under the amounts when the diamonds cover none of them ("" when they cover one, or while
+        /// they are not known: the server says then).
+        public static string NeedLine(IReadOnlyList<object> amounts, long have)
+        {
+            if (have < 0 || amounts.Count == 0 || have >= GV.Int(amounts[0]))
+                return "";
+            return NeedText(GV.Int(amounts[0]));
+        }
+
+        /// "YOU NEED 100 DIAMONDS TO WITHDRAW".
+        public static string NeedText(long amount) => GStr.Format("YOU NEED %d DIAMONDS TO WITHDRAW", amount);
+
+        /// amount_cols: the columns of WITHDRAW's amounts: one row up to AMOUNT_ROW, else AMOUNT_COLS.
+        public static int AmountCols(int n) => n <= AMOUNT_ROW ? (int)GMath.Clampi(n, 1, AMOUNT_ROW) : AMOUNT_COLS;
+
+        /// WITHDRAW's question: "WITHDRAW 100 DIAMONDS?" ..
+        public static string WithdrawAsk(long amount) => GStr.Format("WITHDRAW %d DIAMONDS?", amount);
+
+        /// .. and its text.
+        public static string WithdrawAskText(long amount, string upi) =>
+            GStr.Format("₹%d to %s. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS.",
+                amount * ServerApi.DIAMOND_INR, upi);
+
+        /// WithdrawRate: "100 DIAMONDS = ₹100" (the smallest amount offered).
+        public static string WithdrawRate(long low) => GStr.Format("%d DIAMONDS = ₹%d", low, low * ServerApi.DIAMOND_INR);
+
+        /// withdraw_done's amount (WithdrawCoins): "100 DIAMONDS  =  ₹100".
+        public static string WithdrawAmountText(long amount) => GStr.Format("%d DIAMONDS  =  ₹%d", amount, amount * ServerApi.DIAMOND_INR);
+
+        // ------------------------------------------------------------------ ACCOUNT and RESTORE COINS (_account, restore_popup)
+
+        /// RESTORE_MINE: RESTORE COINS waits for a paid room this phone shows (made or joined here: it can be left) ..
+        public const string RESTORE_MINE = "YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE";
+        /// .. RESTORE_HELD_FMT: for one only the server knows (nothing to leave here), with the longest a room holds a fee.
+        public const string RESTORE_HELD_FMT = "A PAID ROOM STILL HOLDS YOUR ENTRY FEE: WAIT UNTIL THE SERVER CLOSES IT (%d MINUTES AT MOST), THEN RESTORE";
+        /// BONUS_BACK_FMT: COINS RESTORED's line when this phone's own welcome bonus went back.
+        public const string BONUS_BACK_FMT = "This phone's welcome bonus (%d %s) went back: one welcome bonus per player.";
+        public const string ACCOUNT_HEAD = "ACCOUNT";
+        /// The player ID before this phone has one.
+        public const string NO_ID = "--------";
+        public const string SAVED_TITLE = "SAVED YOUR CODE?";
+        public const string SAVED_TEXT = "The code is shown only here, once. Without it, coins and diamonds cannot move to a new phone.";
+        public const string SAVED_OK = "I SAVED IT";
+        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. It is never sent anywhere.";
+        public const string RESTORE_LINE = "Coins on an old phone? Type its recovery code here.";
+        public const string RESTORE_TITLE = "RESTORE COINS";
+        public const string RESTORE_TEXT = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
+        public const string CODE_HINT = "ABCD-EFGH-JKLM";
+        public const int CODE_MAX = 18;
+        public const string CODE_SHORT = "THE CODE HAS 12 LETTERS, LIKE ABCD-EFGH-JKLM";
+        public const string RESTORING = "RESTORING...";
+        public const string RESTORED_TITLE = "COINS RESTORED";
+
+        /// restore_wait_text: RESTORE_MINE for a paid room this phone shows (Server.paid), else RESTORE_HELD_FMT with
+        /// the longest a room holds a fee (an open one OPEN_MAX_MS, a started one MATCH_MAX_MS): 30 minutes.
+        public static string RestoreWaitText(ServerApi api)
+        {
+            if (!api.Paid.IsEmpty())
+                return RESTORE_MINE;
+            return GStr.Format(RESTORE_HELD_FMT, Math.Max(ServerApi.OPEN_MAX_MS, ServerApi.MATCH_MAX_MS) / 60000);
+        }
+
+        /// restored_text: what COINS RESTORED says: the coins and diamonds on this phone now (`coins`, in all) and, when
+        /// the server gave this phone's own welcome bonus back (`bonusBack`), a line that says so.
+        public static string RestoredText(long coins, long bonusBack)
+        {
+            string t = GStr.Format("Your coins and diamonds are on this phone now: %d in all.", coins);
+            if (bonusBack > 0)
+                t += "\n" + GStr.Format(BONUS_BACK_FMT, bonusBack, bonusBack == 1 ? "coin" : "coins");
+            return t;
+        }
+
+        /// restore_error: what RESTORE COINS says when the server did not move the coins: the old account in a live
+        /// challenge ("busy"), this account in one ("busy" with mine in the answer `data`: restore_wait_text), a
+        /// maintenance (NOT AVAILABLE RIGHT NOW and the server's text), the server's own words (CODE NOT FOUND, THIS IS
+        /// YOUR OWN CODE ...), or no answer; any other answer: the code did not work.
+        public static string RestoreError(ServerApi api, string err, GDict data = null)
+        {
+            if (err == "busy")
+            {
+                bool mine = data != null && data.Get("mine") is bool b && b;
+                return mine ? RestoreWaitText(api) : "THAT PHONE IS IN A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER";
+            }
+            if (err == "maintenance" || err == "off")
+                return api.ErrWhy(err);
+            if (err == "net" || (err != null && ServerApi.ERR_TEXT.ContainsKey(err)))
+                return ServerApi.ErrText(err);
+            return "THAT CODE DID NOT WORK";
+        }
+
+        // ------------------------------------------------------------------ NOT ENOUGH COINS, the ENTRY FEE question
+
+        public const string NO_COINS_TITLE = "NOT ENOUGH COINS";
+        public const string FEE_TITLE = "PAID CHALLENGE";
+        /// FEE_RULES: what happens to a paid room's fees.
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed.";
+
+        /// NOT ENOUGH COINS's text: with the room's fee when it is known (`need` > 0).
+        public static string NotEnoughText(long need) => need > 0
+            ? GStr.Format("This room's entry fee is %d coins. Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then join.", need)
+            : "Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then try again.";
+
+        /// short_of: whether this player is known to have fewer coins than `fee` (both wallets: an entry fee takes the
+        /// coins first, then the diamonds; an unknown count never stops it: the server says so then).
+        public static bool ShortOf(ServerApi api, long fee) => api.Coins >= 0 && api.TotalCoins() < fee;
+
+        /// fee_text: a paid room's fee and what happens to it (the room page's PAID chip).
+        public static string FeeText(long fee) => GStr.Format("ENTRY FEE %d COINS. %s", fee, FEE_RULES);
+
+        /// fee_split_text: what the diamonds pay of a fee the coins do not cover (the server takes the coins first);
+        /// "" when the coins cover it, or when the wallets are not known.
+        public static string FeeSplitText(ServerApi api, long fee)
+        {
+            long dep = api.DepositCoins;
+            if (api.Coins < 0 || fee <= 0 || dep >= fee)
+                return "";
+            if (dep == 0)
+                return "You have no coins: the fee comes from your diamonds.";
+            return GStr.Format("The fee takes your %d coins and %d diamonds.", dep, fee - dep);
+        }
+
+        /// fee_fill's FeeText: what happens to the fees and what the diamonds pay of it.
+        public static string FeeQuestion(ServerApi api, long fee)
+        {
+            string split = FeeSplitText(api, fee);
+            return FEE_RULES + (split != "" ? " " + split : "");
+        }
+
+        /// fee_fill's FeeLine: "FRIDAY BRAWL  ·  YOU HAVE 30 COINS AND 25 DIAMONDS".
+        public static string FeeLine(ServerApi api, GDict card) =>
+            GStr.Format("%s  ·  YOU HAVE %s COINS AND %s DIAMONDS", GStr.ToUpper(GV.Str(card.Get("name", "PAID ROOM"))), DepositText(api), WinText(api));
+
+        /// The question's head (FeeHead): "ENTRY FEE 20 COINS".
+        public static string FeeHead(long fee) => GStr.Format("ENTRY FEE %d COINS", fee);
+
+        /// FeePool: "PRIZE POOL UP TO 80 DIAMONDS" (every place's fee at most: ServerApi.Pool).
+        public static string FeePool(long fee, long size) => GStr.Format("PRIZE POOL UP TO %d DIAMONDS", ServerApi.Pool(fee, size));
+
+        /// The question's OK: "JOIN FOR 20".
+        public static string JoinFor(long fee) => GStr.Format("JOIN FOR %d", fee);
+
+        // ------------------------------------------------------------------ the WELCOME BONUS (show_bonus)
+
+        public const string BONUS_TITLE = "WELCOME BONUS";
+        public const string BONUS_TEXT = "A welcome gift for your account: coins for the entry fees of PAID CUSTOM rooms, where the winners get diamonds.";
+        /// BONUS_RULE: RESTORE COINS from an old phone that had its own gives this account's back (one per player).
+        public const string BONUS_RULE = "One welcome bonus per player: if you RESTORE COINS from an old phone that had one, you keep that phone's bonus and this one goes back.";
+
+        /// The WELCOME BONUS's amount (BonusAmount): "+10 COINS".
+        public static string BonusAmount(long n) => GStr.Format("+%d COINS", n);
+
+        /// check_text: what CHECK LAST PAYMENT says of the last order's state.
+        public static string CheckText(bool ok, string state, string err, long n)
+        {
+            if (!ok)
+                return ServerApi.BuyErrText(!string.IsNullOrEmpty(err) ? err : "net");
+            switch (state)
+            {
+                case "paid":
+                    return GStr.Format("PAYMENT RECEIVED: +%d COINS", n);
+                case "failed":
+                    return "PAYMENT FAILED";
+                case "expired":
+                    return "QR EXPIRED: NO PAYMENT CAME";
+            }
+            return "NOT PAID YET";
+        }
     }
 }
