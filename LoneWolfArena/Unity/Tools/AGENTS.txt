@@ -16,8 +16,9 @@ WHERE THINGS ARE
     Assets/WolfArena/Licences.txt        every part made by others, with its licence and, for what ships,
                                          its "In the APK:" line (build_apk.sh checks the APK against it)
     Dotnet/                              the engine-free assemblies as plain .NET projects, for dotnet test
-    Tools/                               uwrun.sh (and its self-test test_uwrun.sh), dotnet_test.sh (and
-                                         test_dotnet_test.sh), check_project.py (and test_check_project.py),
+    Tools/                               uwrun.sh (and its self-test test_uwrun.sh), fastcheck.py (and
+                                         test_fastcheck.sh), dotnet_test.sh (and test_dotnet_test.sh),
+                                         check_project.py (and test_check_project.py),
                                          build_apk.sh (and test_build_apk.sh, test_release_fence.sh),
                                          install_uwrun.sh,
                                          githooks/pre-commit (and test_githooks.py), ported_from/<lane>.txt,
@@ -32,7 +33,28 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Compiles every assembly in the Editor, then the Android player scripts (that catches UnityEditor
       or UNITY_EDITOR-only code in runtime assemblies). Errors and warnings as file(line,col): all our
       assemblies are recompiled each time, so the warning count is complete. 20 to 40 seconds with a
-      warm slot. Run it before every commit that touches C#.
+      warm slot, plus the wait for a slot. Before a commit that touches C#, run fastcheck (below)
+      instead; run uwrun compile when fastcheck asks for it, and for the .meta of a new file or folder.
+  UW_ENV=<env.sh> python3 Tools/fastcheck.py <worktree> [--player] [--json] [--quiet] [--refresh]
+      THE CHECK BEFORE EVERY COMMIT THAT TOUCHES C# (the owner, 11 Dec: Editor test runs, APKs and
+      screenshots wait for one integration pass; the compile check stays and takes seconds). It compiles
+      every assembly of the project with the Unity Editor's own C# compiler and the options Unity gives
+      it, without the Editor: no slot, no licence, no wait; about 10 seconds (25 the first time on the
+      machine). Errors and warnings as uwrun compile prints them (warnings from Assets only, each line
+      once), then "fastcheck: N errors, M warnings, K assemblies, T s". --player adds the Android
+      player's pass (no UNITY_EDITOR, no tests: what uwrun compile's second pass catches). Each run
+      reads your .asmdef/.asmref files and scripts as they are (new and deleted files and folders count
+      at once) and compiles against its own fresh outputs, never a slot's. Exit 0 only with no error
+      and no warning, 1 errors or warnings, 2 usage, 3 it cannot check and says what to do, mostly
+      "run `uwrun compile <worktree>` once": your packages, compile settings or Unity version are none
+      of the slots' (the integrator's change), a kind of assembly no slot compiled yet (a new
+      overrideReferences list), or what it does not model (a script outside every .asmdef, DLLs or
+      csc.rsp in Assets, a package in Packages/). What only Unity makes (the packages' assemblies, each
+      kind of assembly's references and defines) it copies from the slots' Libraries, read only, into
+      its cache (FASTCHECK_CACHE, default $UW_HOME/fastcheck; --refresh reads them again). At most
+      FASTCHECK_JOBS runs compile at once on the machine (default 2, about 1.3 GB each; others wait).
+      It makes no .meta and runs neither Unity's IL post-processors nor its script updater: the real
+      Unity compile, the tests and the APK still run at the integration pass.
   uwrun test <worktree> [editmode|playmode] [filter]
       Unity Test Framework (editmode by default). The filter is Unity's -testFilter: a test's full
       name, a namespace or class, or a regular expression; several separated by ";". Prints the counts
@@ -122,6 +144,8 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      after a change to uwrun.sh is merged (it runs the self-test first)
     bash Tools/test_uwrun.sh         uwrun's self-test (stand-ins for Unity, no slot used): after any
                                      change to uwrun.sh
+    bash Tools/test_fastcheck.sh     fastcheck's self-test (stand-ins for Unity's compiler and slots,
+                                     20 seconds): after any change to fastcheck.py
     bash Tools/test_dotnet_test.sh   dotnet_test.sh's self-test (stand-ins for dotnet and python3, a
                                      second): after any change to dotnet_test.sh
 
