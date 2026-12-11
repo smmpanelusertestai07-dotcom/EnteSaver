@@ -17,9 +17,11 @@ namespace WolfArena.UI
     /// help and LONE WOLF's DUEL tick, the row CUSTOM ROOM | PLAY WITHOUT INTERNET | TRAINING | HOW TO PLAY), the
     /// mode card's TEAM box (open_size_box: the group's rows, the type tiles, TRAINING GROUND's bot levels), the name
     /// editor (edit_name) and the quit question (confirm_quit, quit_popup, which the guest login asks too). The
-    /// group's code row and the help's content come from other lanes (LobbyHooks).
+    /// group's code row and the help's content come from other lanes (LobbyHooks). It is the coins lane's IPopupFrame
+    /// too (the integration's CoinsFrame.LobbyFrame): one popup stack for the lobby and the coins pages, as Godot's one
+    /// lobby.dialogs.
     /// </summary>
-    public sealed class LobbyDialogs
+    public sealed class LobbyDialogs : IPopupFrame
     {
         /// <summary>quit_popup's fade in: modulate:a from 0 to 1 over 0.12 s.</summary>
         public const float QUIT_FADE_S = 0.12f;
@@ -214,6 +216,10 @@ namespace WolfArena.UI
             parent.Add(t);
             return (close, t);
         }
+
+        /// <summary>IPopupFrame's open_page: the page's "body", the content column (the coins pages have no side
+        /// tabs).</summary>
+        UiBox IPopupFrame.OpenPage(string title, bool sideTabs) => OpenPage(title, sideTabs).body;
 
         /// <summary>close_modal: the popup or page goes (its drawn buttons with it), modal_closed.</summary>
         public void CloseModal()

@@ -167,10 +167,12 @@ namespace WolfArena.App
             return s;
         }
 
-        /// <summary>_apply_quality's part of the stage: the dust motes only from MEDIUM up and with VISUAL EFFECTS on
+        /// <summary>_apply_quality's part of the stage: the hero's outfit glow (set_glow(g >= 1): "an outfit's emission
+        /// (CharacterModel.glow_wanted): off on LOW"), the dust motes only from MEDIUM up and with VISUAL EFFECTS on
         /// ("CPU-simulated: LOW and VISUAL EFFECTS off drop them").</summary>
         public void SetQuality(int graphics, bool effects)
         {
+            Hero?.SetGlow(graphics >= 1);
             if (Motes == null)
                 return;
             bool on = graphics >= 1 && effects;

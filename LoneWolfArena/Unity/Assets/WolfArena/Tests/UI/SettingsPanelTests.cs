@@ -1522,9 +1522,11 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ ONLINE
 
-        /// <summary>settings_online.gd's page top to bottom (build, then _build_direct; typed from the .gd: the pin's
-        /// golden has no ONLINE tree): a section's title (key null), or a row's title, setting, choices left to right,
-        /// the one the default picks, the choices' font size and width, and its note.</summary>
+        /// <summary>settings_online.gd's page top to bottom (build; typed from the .gd: the pin's golden has no ONLINE
+        /// tree): a section's title (key null), or a row's title, setting, choices left to right, the one the default
+        /// picks, the choices' font size and width, and its note. Not _build_direct's CONNECTION and DIRECT CONNECTION:
+        /// the owner's rule leaves them out of the port (no direct path: online matches go through the match server;
+        /// SettingsOnline).</summary>
         static readonly (string title, string key, string[] choices, int picked, int font, float width, string note)[] ONLINE_ROWS =
         {
             ("CHAT", null, null, 0, 0, 0f, null),
@@ -1541,9 +1543,6 @@ namespace WolfArena.UI.Tests
                 "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"),
             ("Vibration out of a match", "vibration", new[] { "OFF", "ON" }, 1, 17, 104f,
                 "A buzz when a duel challenge or a friend request comes in while you are in the lobby"),
-            ("CONNECTION", null, null, 0, 0, 0f, null),
-            ("Direct connection", "direct_connect", new[] { "OFF", "ON" }, 1, 17, 104f,
-                "Faster matches: the two phones talk directly, so your opponent's game learns your IP address. OFF: relay only"),
         };
 
         const string ONLINE_HINT = "No account: chat and voice are encrypted on your phone; the relay only passes them on.";
@@ -1624,7 +1623,8 @@ namespace WolfArena.UI.Tests
             return page;
         }
 
-        /// <summary>settings_online.gd's page: CHAT, PROFILE, WHO CAN REACH YOU and CONNECTION with their rows in Godot's order,
+        /// <summary>settings_online.gd's page: CHAT, PROFILE and WHO CAN REACH YOU with their rows in Godot's order (no
+        /// CONNECTION: the owner's rule),
         /// texts and widths, over the default settings; its hint; RESET; no picture, no sub-tabs (make_ui.gd's order before
         /// it: the panel opened, SENSITIVITY, CONTROLS, SOUND).</summary>
         [Test]
@@ -1638,10 +1638,11 @@ namespace WolfArena.UI.Tests
             AssertPage(p, OnlineTree(), "settings ONLINE");
         }
 
-        /// <summary>net_feature_check.gd _settings (the panel's half): ONLINE shows its eight settings, in TAB_KEYS' order,
-        /// each row's control named Toggle_&lt;setting&gt;, and no VOICE CHAT (the voice is under the character, in a match and
+        /// <summary>net_feature_check.gd _settings (the panel's half): ONLINE shows its settings, in TAB_KEYS' order, each
+        /// row's control named Toggle_&lt;setting&gt;, and no VOICE CHAT (the voice is under the character, in a match and
         /// in SOUND); the sections and the titles top to bottom; the column's ONLINE opens it, without sub-tabs or picture,
-        /// with RESET and the hint.</summary>
+        /// with RESET and the hint. All of TAB_KEYS[4] but direct_connect: no DIRECT CONNECTION row (the owner's rule:
+        /// the port has no direct path).</summary>
         [Test]
         public void TheOnlineRowsAreInGodotsOrder()
         {
@@ -1672,8 +1673,10 @@ namespace WolfArena.UI.Tests
             Assert.That(seen, Is.EqualTo(titles), "the sections and rows top to bottom");
             var keys = new List<string>();
             foreach (var k in SettingsPanel.TAB_KEYS[4])
-                keys.Add("Toggle_" + k);
-            Assert.That(controls, Is.EqualTo(keys), "a row a setting, in TAB_KEYS' order");
+                if (k != "direct_connect")
+                    keys.Add("Toggle_" + k);
+            Assert.That(controls, Is.EqualTo(keys), "a row a setting, in TAB_KEYS' order (no direct_connect)");
+            Assert.That(p.Q("Toggle_direct_connect"), Is.Null, "no DIRECT CONNECTION row");
             Assert.That(SettingsPanel.TAB_KEYS[4], Is.EqualTo(new[]
             {
                 "chat", "friend_chat", "show_career", "challenges_from", "friend_requests", "paid_invites", "vibration", "direct_connect",
@@ -1744,7 +1747,7 @@ namespace WolfArena.UI.Tests
             int applied = 0;
             game.ApplySettingsHook = () => applied++;
             platform.Mobile = true;
-            var toggles = new[] { "chat", "show_career", "friend_requests", "paid_invites", "vibration", "direct_connect" };
+            var toggles = new[] { "chat", "show_career", "friend_requests", "paid_invites", "vibration" };
             foreach (var k in toggles)
             {
                 Seg(p.Q("Toggle_" + k), 0).EmitPressed();
@@ -1756,7 +1759,7 @@ namespace WolfArena.UI.Tests
             Seg(duel, 2).EmitPressed();
             Assert.That(game.Settings["challenges_from"], Is.EqualTo(GameState.CHALLENGES_NOBODY), "DUEL CHALLENGES FROM's third choice is NOBODY");
             Assert.That(Seg(duel, 2).ButtonPressed && !Seg(duel, 0).ButtonPressed, Is.True, "NOBODY picked");
-            Assert.That(applied, Is.EqualTo(8), "each change applied at once");
+            Assert.That(applied, Is.EqualTo(7), "each change applied at once");
             Assert.That(changes, Is.EqualTo(0), "ONLINE's settings are read live");
             Assert.That(platform.Buzzes, Is.Empty, "turned off: no buzz");
             Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "a choice clicks");
@@ -1774,16 +1777,36 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Settings["friend_chat"], Is.EqualTo(true), "FRIENDS ONLY");
             Seg(duel, 1).EmitPressed();
             Assert.That(game.Settings["challenges_from"], Is.EqualTo(GameState.CHALLENGES_FRIENDS), "FRIENDS ONLY");
-            Seg(p.Q("Toggle_direct_connect"), 1).EmitPressed();
-            Assert.That(game.Settings["direct_connect"], Is.EqualTo(true), "DIRECT CONNECTION ON");
             Assert.That(platform.Buzzes.Count, Is.EqualTo(1), "only the lobby's vibration buzzes");
             p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
             saved = SavedSettings();
             Assert.That(saved["vibration"], Is.EqualTo(true));
             Assert.That(saved["friend_chat"], Is.EqualTo(true));
             Assert.That(saved["challenges_from"], Is.EqualTo(GameState.CHALLENGES_FRIENDS));
-            Assert.That(saved["direct_connect"], Is.EqualTo(true));
+            Assert.That(saved["direct_connect"], Is.EqualTo(true), "direct_connect saved as it was (no row changes it)");
             Assert.That(saved["chat"], Is.EqualTo(false), "the rest as they were");
+        }
+
+        /// <summary>The owner's rule (unity/integrate): the port has no direct path (online matches go through the match
+        /// server), so ONLINE has no CONNECTION section and no DIRECT CONNECTION row; direct_connect stays a setting, an
+        /// old save's choice read and saved again as it was (nothing reads it).</summary>
+        [Test]
+        public void TheDirectConnectionRowIsLeftOutAndItsSettingKept()
+        {
+            game.Settings["direct_connect"] = false;           // an old save's choice
+            var p = Open();
+            p.ShowTab(4);
+            var titles = new List<string>();
+            foreach (var l in p.Body.Query<Label>().ToList())
+                titles.Add(l.text);
+            Assert.That(titles, Has.No.Member("CONNECTION"), "no CONNECTION section");
+            Assert.That(titles, Has.No.Member("Direct connection"), "no DIRECT CONNECTION row");
+            Assert.That(p.Q("Toggle_direct_connect"), Is.Null);
+            Assert.That(SettingsPanel.TAB_KEYS[4], Does.Contain("direct_connect"), "still one of ONLINE's settings (RESET)");
+            Seg(p.Q("Toggle_chat"), 0).EmitPressed();          // another change: the settings are written
+            p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+            Assert.That(SavedSettings()["direct_connect"], Is.EqualTo(false), "kept as it was");
+            Assert.That(game.Settings["direct_connect"], Is.EqualTo(false));
         }
 
         /// <summary>ONLINE's RESET (settings_panel.gd TAB_KEYS[4]): asks first, then puts its eight settings back to their

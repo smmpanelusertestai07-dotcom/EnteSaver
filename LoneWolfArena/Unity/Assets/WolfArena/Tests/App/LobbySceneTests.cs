@@ -5,7 +5,10 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Game;
 using WolfArena.Save;
 using WolfArena.UI;
 using Object = UnityEngine.Object;
@@ -15,10 +18,11 @@ namespace WolfArena.App.Tests
     /// <summary>
     /// PlayMode: the Lobby scene (scenes/lobby.tscn, whose root is lobby.gd) as LOADING and the login open it: its
     /// entry is registered and the scene flow goes there, and LobbyEntry builds the stage (the dusk sky, the podium,
-    /// the hero: the capsule stand-in until the chars lane's model) and the screen (WolfArena.UI Lobby) in the scene's
-    /// UIDocument, and runs it each frame. The app's own services are NOT in: while the Lobby shows, ServerApi asks the
-    /// live server, so each test starts from the tests' reset (as BootstrapHandOffTests ends) with the fonts and a
-    /// recording scene flow only, and leaves an empty scene active when it ends.
+    /// the hero: the capsule stand-in, or with the integration's hook the chars lane's model) and the screen
+    /// (WolfArena.UI Lobby) in the scene's UIDocument, and runs it each frame. The app's own services are NOT in: while
+    /// the Lobby shows, ServerApi asks the live server, so each test starts from the tests' reset (as
+    /// BootstrapHandOffTests ends) with the fonts and a recording scene flow only, and leaves an empty scene active when
+    /// it ends.
     /// </summary>
     public class LobbySceneTests
     {
@@ -245,6 +249,75 @@ namespace WolfArena.App.Tests
             Assert.That(motes.gameObject.activeSelf, Is.False, "VISUAL EFFECTS off drops them");
             stage.SetQuality(1, true);
             Assert.That(motes.gameObject.activeSelf, Is.True);
+        }
+
+        /// <summary>
+        /// The integration (unity/integrate): with the app's hook (IntegrationHooks, set before the first scene loads)
+        /// the hero is the chars lane's CharacterModel as lobby.gd makes it: the profile's outfit (a new install's here),
+        /// no gun, pose_choice = Game.lobby_pose_clip(profile.lobby_pose) ("" = STAND TALL), play_lobby(true); the
+        /// stage's quality lights its outfit's glow from MEDIUM up (_apply_quality: set_glow(g >= 1)).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator WithTheIntegrationsHookTheHeroIsTheCharacterModel()
+        {
+            IntegrationHooks.InstallHero();
+            yield return LoadTheLobby();
+            var stage = entry.Stage;
+            var model = stage.Hero as CharacterModel;
+            Assert.That(model, Is.Not.Null, "LobbyStage.NewHero: lobby.gd's CharacterModel.new()");
+            Assert.That(model.transform.parent.name, Is.EqualTo("Hero"), "on the podium, turned with hero_yaw");
+            Assert.That(stage.Root.transform.Find("Hero/HeroStandIn"), Is.Null, "no capsule stand-in");
+            Assert.That(model.Bundle, Is.EqualTo(CharacterModel.BundleId("")), "no profile: a new install's outfit");
+            Assert.That(model.Locomotion.ShowWeapon, Is.False, "setup(bundle, false): no gun");
+            Assert.That(model.PoseChoice, Is.EqualTo(CharacterClips.STANCE), "lobby_pose \"\": STAND TALL");
+            Assert.That(model.Playback.InLobby, Is.True, "play_lobby(true)");
+            Assert.That(model.Playback.Current, Is.EqualTo(CharacterClips.LobbyStance), "the lobby's loop: the stance");
+            Assert.That(IntegrationHooks.LobbyPoseClip("random"), Is.EqualTo(""), "a random gesture now and then");
+            Assert.That(IntegrationHooks.LobbyPoseClip("lobby_hip"), Is.EqualTo("lobby_hip"));
+            for (int i = 0; i < 5; i++)
+                yield return null;
+            Assert.That(model.WeaponShown || model.HolsterShown, Is.False, "no gun in the lobby, none on the back");
+            Assert.That(model.Animating, Is.True);
+            stage.SetQuality(0, true);
+            Assert.That(model.Glowing, Is.False, "LOW: no outfit glow");
+            stage.SetQuality(1, true);
+            Assert.That(model.Glowing, Is.True, "MEDIUM and up: set_glow(true)");
+        }
+
+        /// <summary>
+        /// The integration (unity/integrate): with the app's hooks the coins lane's pages and popups share the lobby's
+        /// own popup stack (CoinsFrame.LobbyFrame: the scene's LobbyDialogs), the COINS pill opens the coins lane's page
+        /// (no stand-in page), and the bare lobby's seams go to the coins lane's notices (nothing to say here: no
+        /// server).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator WithTheIntegrationsHooksTheCoinsShareTheLobbysPopupStack()
+        {
+            var keep = (LobbyHooks.OpenCoins, LobbyHooks.BareLobby, LobbyHooks.ServerFull, CoinsFrame.LobbyFrame);
+            IntegrationHooks.InstallPopups();
+            try
+            {
+                yield return LoadTheLobby();
+                Lobby view = entry.View;
+                Assert.That(CoinsFrame.For(view), Is.SameAs(view.Dialogs), "one popup stack: lobby.dialogs");
+                Assert.That(LobbyHooks.BareLobby, Is.Not.Null, "COINS RESTORED and the WELCOME BONUS: CoinsPopups.BareLobby");
+                Assert.That(LobbyHooks.ServerFull, Is.Not.Null, "SERVER IS FULL: CoinsPopups.FullNotice");
+                view.WalletBar.Q<UiButton>("CoinPill").EmitPressed();
+                Assert.That(view.Dialogs.Modal, Is.Null, "the coins lane's page (no server: none), not the stand-in");
+                for (int i = 0; i < 5; i++)
+                    yield return null;
+                Assert.That(view.Dialogs.Modal, Is.Null, "a bare lobby with nothing to say");
+                IPopupFrame frame = view.Dialogs;
+                UiBox body = frame.OpenPage("COINS", false);
+                Assert.That(view.Dialogs.Modal, Is.Not.Null);
+                Assert.That(body.name, Is.EqualTo("PageBody"));
+                frame.Back();
+                Assert.That(view.Dialogs.Modal, Is.Null, "back closes it");
+            }
+            finally
+            {
+                (LobbyHooks.OpenCoins, LobbyHooks.BareLobby, LobbyHooks.ServerFull, CoinsFrame.LobbyFrame) = keep;
+            }
         }
     }
 }
