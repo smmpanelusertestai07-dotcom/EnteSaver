@@ -172,19 +172,20 @@ namespace WolfArena.UI.Hud
 
         /// The match's HUD under `parent` (arena.gd: the HUD layer): fingers from `source` (the screen's, and the mouse
         /// as one more as Godot's emulate_touch_from_mouse, when null), drawn on its own UI document unless `withCanvas`
-        /// is false (the tests: no fonts, nothing drawn).
-        public static HUD Create(Transform parent, ITouchSource source = null, bool withCanvas = true)
+        /// is false (the EditMode tests: no fonts, nothing drawn), with `fonts` (the app's registered IUiFonts when
+        /// null, as every scene's UI).
+        public static HUD Create(Transform parent, ITouchSource source = null, bool withCanvas = true, IUiFonts fonts = null)
         {
             var go = new GameObject("HUD");
             if (parent != null)
                 go.transform.SetParent(parent, false);
             var hud = go.AddComponent<HUD>();
-            hud.Init(source ?? new PointerTouchSource(), withCanvas);
+            hud.Init(source ?? new PointerTouchSource(), withCanvas, fonts);
             return hud;
         }
 
         // hud.gd _ready
-        void Init(ITouchSource source, bool withCanvas)
+        void Init(ITouchSource source, bool withCanvas, IUiFonts fonts)
         {
             router = new TouchRouter(source);
             router.Add(this);
@@ -197,8 +198,8 @@ namespace WolfArena.UI.Hud
             icons.AddRange(EXTRA_ICONS);
             icons.AddRange(HudKit.Icons());
             HudDraw.PreloadIcons(icons);
-            doc = UiRoot.Create(this, null, "HUD UI");
-            canvas = new Canvas2D { name = "Hud" };
+            doc = UiRoot.Create(this, fonts, "HUD UI");
+            canvas = new Canvas2D(fonts) { name = "Hud" };
             canvas.Draw += DrawOn;
             doc.rootVisualElement.Add(canvas);
             canvas.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
