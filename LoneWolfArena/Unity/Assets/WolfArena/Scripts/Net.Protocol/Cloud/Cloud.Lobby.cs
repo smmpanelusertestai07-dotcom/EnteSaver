@@ -698,8 +698,6 @@ namespace WolfArena.Net.Protocol
         internal bool RoomHostSays(string from, GDict d) => false;               // _room_host_says
         internal void OnRoomAnswer(string from, GDict d) { }                     // _on_room_answer
         // social STEP 3, Cloud.Groups.cs (the relay lane's group voice calls the first two too):
-        public bool InGroup() => false;                                          // in_group
-        internal bool GroupHas(string id) => false;                              // _group_has
         internal void OnGroupInvite(string from, GDict d) { }                    // _on_group_invite
         // social STEP 3, Cloud.GroupCode.cs:
         public string GroupDuelTag(string sender) => "";                         // group_duel_tag

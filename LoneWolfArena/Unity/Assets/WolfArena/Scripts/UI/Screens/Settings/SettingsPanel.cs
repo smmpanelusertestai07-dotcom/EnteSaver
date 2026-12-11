@@ -662,6 +662,19 @@ namespace WolfArena.UI
             return 0;
         }
 
+        // ---- Not ported yet: the ui lane's settings panel part 2 (WIP 8a43533) opens these pages but stopped before
+        // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
+        // its line here.
+        readonly List<VisualElement> sensRows = new List<VisualElement>();
+        VisualElement hudTile;
+        VisualElement presetSeg;
+        void BuildSensitivity() { }
+        void BuildControls() { }
+        void BuildSound() { }
+        void BuildHud() { }
+        void BuildInformation() { }
+        void BuildHitFeedback() { }
+
         /// <summary>_show_tab: page `i` (an index into TABS, clamped): its column tab open, IN-MATCH's sub-tabs when it
         /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings, the
         /// preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
