@@ -348,7 +348,7 @@ namespace WolfArena.Game
         {
             if (!motion.Alive)
                 return "";
-            if (motion.Knocked || ActsAlongAim() || (StickMoves() && sinceAim < FACE_RUN_DELAY))
+            if (motion.Knocked || VictoryCam || ActsAlongAim() || (StickMoves() && sinceAim < FACE_RUN_DELAY))
                 return "aim";
             return StickMoves() ? "run" : "hold";
         }
@@ -560,7 +560,7 @@ namespace WolfArena.Game
         /// eye button's free look (nor the victory pose: with the rounds, STEP 2b).
         /// </summary>
         public bool AirLookAllowed() => (long)Setting("run_mode", 2.0) != 2 && motion.Alive && !motion.Knocked && StickMoves()
-            && !motion.OnFloor && !ActsAlongAim() && !freeLook;
+            && !motion.OnFloor && !ActsAlongAim() && !freeLook && !VictoryCam;
 
         /// <summary>
         /// player.gd acts_along_aim(): what makes the body face the crosshair: firing, aiming down a sight (or the held
@@ -1057,6 +1057,8 @@ namespace WolfArena.Game
         /// </summary>
         void SyncRig()
         {
+            if (!motion.Alive || VictoryCam)
+                return;                         // the eliminated and the victory view turn in the frame (Player.Spectate.cs)
             Rig.PitchAdd = recoil.Pitch * DegToRad;
             Rig.SyncAim(AimYaw + free.x + recoil.Yaw * DegToRad, AimPitch + free.y);
         }
@@ -1101,9 +1103,6 @@ namespace WolfArena.Game
 
         /// <summary>is_player: player.gd's _ready sets it.</summary>
         public bool IsPlayer => true;
-
-        /// <summary>fighter.gd team: -1, the 1 vs 1 (DUO / SQUAD: team_arena.gd, STEP 3).</summary>
-        public int Team => -1;
 
         /// <summary>The id a friend request goes to (arena.gd watched_player_id): never the own player's.</summary>
         public string PlayerId => "";
