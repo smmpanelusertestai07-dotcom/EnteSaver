@@ -9,9 +9,9 @@ extends Control
 ##    buttons, the weapon panel;
 ##  - crosshair: spread ring / wide ring / dot by gun, red on target, red dot when aiming, full
 ##    sniper scope, reload and heal progress rings;
-##  - feedback (HIT FEEDBACK's settings, drawn by HudHits): damage numbers (FLOAT / STACK), the hit
-##    marker (body, head, kill), headshot icon, the elimination X and badge, damage direction
-##    marks, low-HP pulse;
+##  - feedback (one fixed look since 1.14, drawn by HudHits): damage numbers (FLOAT; the setting
+##    damage_numbers), the hit marker (body, head, kill) and its sound, headshot icon, the
+##    elimination X and badge, damage direction marks, low-HP pulse;
 ##  - match info: duel score bar with timer, prep countdown, round banner, minimap (hud_minimap.gd)
 ##    with the safe-zone strip, HP block, kill feed; weapon pick + scoreboard (hud_panels.gd); a
 ##    PAID CUSTOM match's prize banner under the score bar (prize_banner.gd).
@@ -37,7 +37,6 @@ const EXTRA_ICONS := ["v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_
 	"v_skull", "v_splat"]
 const SHORT_LABELS := {"settings": "MENU", "fire_l": "L FIRE"}
 const LEFT_FIRE_OFF := 2           # setting left_fire: 0 always, 1 while aiming, 2 off
-const DMG_LIFE := 0.7
 const HIT_T := 0.22                # the hit marker's life
 const HIT_BLOOM := 0.18            # the hit ring's growth
 const FEED_LIFE := 6.0
@@ -469,14 +468,13 @@ func _on_hit_landed(target: Fighter, amount: float, headshot: bool, pos: Vector3
 	var tick := Engine.get_physics_frames()
 	var same_shot := tick == _hit_tick
 	_hit_tick = tick
-	if bool(Game.settings.get("hit_marker", true)):
-		_hit_t = HIT_T
-		_hit_head = headshot or (same_shot and _hit_head)
-		if headshot:
-			_head_icon_t = 0.7
+	_hit_t = HIT_T
+	_hit_head = headshot or (same_shot and _hit_head)
+	if headshot:
+		_head_icon_t = 0.7
 	if Game.settings.damage_numbers:
 		_add_damage_number(target, amount, headshot, pos)
-	if not same_shot and bool(Game.settings.get("hit_sound", true)):
+	if not same_shot:
 		Audio.play("hit_head" if headshot else "hit_body", -2.0 if headshot else -6.0)
 	if killed:
 		confirm_kill(pos if target == null else target.chest_position())
@@ -487,59 +485,25 @@ func _on_hit_landed(target: Fighter, amount: float, headshot: bool, pos: Vector3
 func confirm_kill(pos: Vector3) -> void:
 	_kill_x_pos = pos
 	_kill_x_t = KILL_X_TIME
-	if bool(Game.settings.get("hit_marker", true)):
-		_kill_mark_t = HudHits.KILL_T
+	_kill_mark_t = HudHits.KILL_T
 	Audio.play("kill_confirm", 0.0)
 	Game.vibrate(60, "shooting")
 
 
-## Damage numbers (setting damage_numbers; style damage_style, colours HudHits.number_color).
-## FLOAT (HudHits.DMG_FLOAT, the default): every hit its own number at the point it hit, rising
-## HudHits.float_rise and gone after HudHits.FLOAT_LIFE; a shot's parts of one kind in the same
-## physics frame add up (a shotgun shell); the quick hits of a run on one target take the lanes of
-## HudHits.FLOAT_LANES in turn (side by side, never on top of each other); FLOAT_MAX at most.
-## STACK: small bold digits up and left of the target's head, one number per burst: a hit on the
-## same target within DMG_MERGE s of the newest number's last hit adds to it (it pops again with
-## the sum) while that number is younger than DMG_MERGE_MAX; else a new number with a small random
-## spread (at most +-DMG_SPREAD u), overlap allowed. A number rises DMG_RISE m/s and goes DMG_LIFE
-## s after its last hit.
-const DMG_MERGE := 0.3
-const DMG_MERGE_MAX := 1.0
-const DMG_RISE := 0.25
-const DMG_SPREAD := 0.04
+## Damage numbers (setting damage_numbers; colours HudHits.number_color), FLOAT, the one style
+## since 1.14: every hit its own number at the point it hit, rising HudHits.float_rise and gone
+## after HudHits.FLOAT_LIFE; a shot's parts of one kind in the same physics frame add up (a shotgun
+## shell); the quick hits of a run on one target take the lanes of HudHits.FLOAT_LANES in turn
+## (side by side, never on top of each other); FLOAT_MAX at most. (1.13's STACK, one number by the
+## target's head adding up a burst, went with its setting.)
 const FLOAT_MAX := 10
 const FLOAT_RUN := 0.35           # a hit within this long of the target's last number continues its run of lanes
 func _add_damage_number(target: Fighter, amount: float, headshot: bool, pos: Vector3) -> void:
-	if int(Game.settings.get("damage_style", HudHits.DMG_FLOAT)) == HudHits.DMG_FLOAT:
-		_add_float_number(target, amount, headshot, pos)
-		return
-	if target != null:
-		for i in range(_dmg_numbers.size() - 1, -1, -1):
-			var o: Dictionary = _dmg_numbers[i]
-			if o.target != target or bool(o.get("float", false)):
-				continue
-			if float(o.last) < DMG_MERGE and float(o.t) < DMG_MERGE_MAX:
-				o.amount = float(o.amount) + amount
-				o.head = bool(o.head) or headshot
-				o.last = 0.0
-				return
-			break
-	var jit := Vector2.ZERO
-	for o: Dictionary in _dmg_numbers:
-		if o.target == target:
-			jit = Vector2(randf_range(-DMG_SPREAD, DMG_SPREAD), randf_range(-DMG_SPREAD, DMG_SPREAD) * 0.5)
-			break
-	_dmg_numbers.append({"pos": pos, "amount": amount, "head": headshot, "t": 0.0, "last": 0.0, "target": target, "off": jit})
-	if _dmg_numbers.size() > 8:
-		_dmg_numbers.pop_front()
-
-
-func _add_float_number(target: Fighter, amount: float, headshot: bool, pos: Vector3) -> void:
 	var tick := Engine.get_physics_frames()
 	var lane := 0
 	for i in range(_dmg_numbers.size() - 1, -1, -1):
 		var o: Dictionary = _dmg_numbers[i]
-		if not bool(o.get("float", false)) or o.target != target:
+		if o.target != target:
 			continue
 		if int(o.tick) == tick and bool(o.head) == headshot:
 			o.amount = float(o.amount) + amount        # (the same shot's parts: one number)
@@ -547,17 +511,15 @@ func _add_float_number(target: Fighter, amount: float, headshot: bool, pos: Vect
 		if float(o.t) < FLOAT_RUN:
 			lane = int(o.lane) + 1
 		break
-	_dmg_numbers.append({"pos": pos, "amount": amount, "head": headshot, "t": 0.0, "last": 0.0, "target": target,
-		"off": Vector2.ZERO, "float": true, "lane": lane, "tick": tick})
+	_dmg_numbers.append({"pos": pos, "amount": amount, "head": headshot, "t": 0.0, "target": target, "lane": lane,
+		"tick": tick})
 	if _dmg_numbers.size() > FLOAT_MAX:
 		_dmg_numbers.pop_front()
 
 
 ## Whether a damage number is still shown.
 static func dmg_alive(n: Dictionary) -> bool:
-	if bool(n.get("float", false)):
-		return float(n.t) < HudHits.FLOAT_LIFE
-	return float(n.last) < DMG_LIFE
+	return float(n.t) < HudHits.FLOAT_LIFE
 
 
 ## Font size of a damage number (HudHits.number_size: 0.032u .. 0.05u, heads x1.3).
@@ -565,24 +527,14 @@ func _dmg_size(amount: float, head: bool, u: float) -> int:
 	return HudHits.number_size(amount, head, u)
 
 
-## The 3D point a damage number hangs from: FLOAT the point it hit; STACK over the target's head
-## (rising), else the hit point.
+## The 3D point a damage number hangs from: the point it hit.
 func _dmg_anchor3(n: Dictionary) -> Vector3:
-	var p3: Vector3 = n.pos
-	if bool(n.get("float", false)):
-		return p3
-	var tg: Variant = n.target
-	if tg is Fighter and is_instance_valid(tg) and (tg as Fighter).is_inside_tree():
-		p3 = (tg as Fighter).head_position() + Vector3.UP * 0.22
-	return p3 + Vector3.UP * minf(float(n.t), DMG_MERGE_MAX) * DMG_RISE
+	return n.pos
 
 
-## A number's place on screen relative to its anchor, in px: FLOAT its lane and its rise; STACK
-## up-left plus its spread.
+## A number's place on screen relative to its anchor, in px: its lane and its rise.
 static func dmg_offset(n: Dictionary, u: float) -> Vector2:
-	if bool(n.get("float", false)):
-		return HudHits.float_lane(int(n.lane), u) - Vector2(0.0, HudHits.float_rise(float(n.t), u))
-	return Vector2(-0.03 * u, 0.0) + (n.off as Vector2) * u
+	return HudHits.float_lane(int(n.lane), u) - Vector2(0.0, HudHits.float_rise(float(n.t), u))
 
 
 ## Screen centre of a damage number now.
@@ -608,8 +560,7 @@ func _on_damaged(amount: float, from_pos: Vector3, _headshot: bool, attacker: Fi
 			Audio.play("hurt", -10.0, randf_range(0.95, 1.05))
 		return
 	_flash = minf(_flash + 0.22 + amount / 140.0, 0.6)
-	if bool(Game.settings.get("damage_direction", true)):
-		add_damage_dir(from_pos, amount, attacker)
+	add_damage_dir(from_pos, amount, attacker)
 	if _hurt_sound_t <= 0.0:
 		_hurt_sound_t = 0.12
 		Audio.play("hurt", -6.0, randf_range(0.95, 1.05))
@@ -618,7 +569,7 @@ func _on_damaged(amount: float, from_pos: Vector3, _headshot: bool, attacker: Fi
 	Game.vibrate(35, "damage")
 
 
-## DAMAGE DIRECTION (setting damage_direction): a mark toward where a hit came from, DIR_LIFE s;
+## DAMAGE DIRECTION (always on since 1.14): a mark toward where a hit came from, DIR_LIFE s;
 ## a new hit from the same shooter moves and refreshes its mark (and adds to its strength) instead
 ## of stacking another; four marks at most.
 const DIR_LIFE := 1.6
@@ -986,7 +937,6 @@ func _process(delta: float) -> void:
 	tips_time = maxf(tips_time - real, 0.0)
 	for n in _dmg_numbers:
 		n.t += real
-		n.last += real
 	_dmg_numbers = _dmg_numbers.filter(dmg_alive)
 	for d in _dmg_dirs:
 		d.t -= real
@@ -1643,14 +1593,14 @@ func hit_kind() -> String:
 	return ""
 
 
-## The hit marker at the crosshair (setting hit_marker; HIT MARKER STYLE hit_ring adds the ring
-## bloom): HudHits.draw_marker for the newest of a kill, a headshot or a hit.
+## The hit marker at the crosshair (always on since 1.14, the X alone): HudHits.draw_marker for the
+## newest of a kill, a headshot or a hit.
 func _draw_hit_marker(c: Vector2, u: float) -> void:
 	var kind := hit_kind()
 	if kind == "":
 		return
 	var age := (HudHits.KILL_T - _kill_mark_t) if kind == "kill" else (HIT_T - _hit_t)
-	HudHits.draw_marker(self, c, u, kind, age, maxf(_ring_r, 10.0), bool(Game.settings.get("hit_ring", false)))
+	HudHits.draw_marker(self, c, u, kind, age, maxf(_ring_r, 10.0))
 
 
 ## Red-dot sight while aiming: a faint sight frame and a glowing red dot. Returns its radius.
@@ -1805,15 +1755,8 @@ func _draw_damage_numbers(u: float) -> void:
 			continue
 		var head := bool(n.head)
 		var amount := float(n.amount)
-		var a := 0.0
-		var pop := 1.0
-		if bool(n.get("float", false)):
-			a = HudHits.float_alpha(float(n.t))
-			pop = 1.0 + clampf(0.08 - float(n.t), 0.0, 0.08) * 4.0          # pops as it appears
-		else:
-			var last := float(n.last)
-			a = clampf(1.0 - (last - (DMG_LIFE - 0.25)) / 0.25, 0.0, 1.0)
-			pop = 1.0 + clampf(0.1 - last, 0.0, 0.1) * 3.0                  # pops when it appears or grows
+		var a := HudHits.float_alpha(float(n.t))
+		var pop := 1.0 + clampf(0.08 - float(n.t), 0.0, 0.08) * 4.0          # pops as it appears
 		HudHits.draw_number(self, _dmg_point(n, u), amount, head, _dmg_size(amount, head, u), a, pop)
 
 

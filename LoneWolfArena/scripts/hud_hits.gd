@@ -1,33 +1,26 @@
 class_name HudHits
 extends RefCounted
-## Hit feedback (1.13, SETTINGS > IN-MATCH > HIT FEEDBACK): the hit marker, the damage numbers and
-## the incoming-damage marks, drawn by the match HUD and, the very same way, by the settings' live
-## preview (SettingsPanel). Our own shapes and colours: the marker is four short diagonal ticks (an
-## X with an open middle) round the crosshair that pop in and fade; a headshot's ticks are larger
-## and in the HEADSHOT COLOR; a kill's are larger still, thicker and red, with a bigger pop.
-## Damage numbers are bold slanted digits with a dark edge; a headshot's are larger and in the
-## head colour (number_color). Incoming damage is a tapered red arc round the crosshair with a
-## pointer toward the shooter. Every colour is a setting (an index into the lists below).
+## Hit feedback (1.14: one fixed look, no settings): the hit marker, the damage numbers and the
+## incoming-damage marks, drawn by the match HUD. Our own shapes and colours: the marker is four
+## short diagonal ticks (an X with an open middle) round the crosshair that pop in and fade, white
+## for a hit; a headshot's ticks are larger and yellow; a kill's are larger still, thicker and red,
+## with a bigger pop. Damage numbers are bold slanted digits with a dark edge rising from where the
+## hit landed (FLOAT): yellow for the body, a headshot's larger and red. Incoming damage is a
+## tapered red arc round the crosshair with a pointer toward the shooter. (1.13's HIT FEEDBACK page
+## let a player pick these colours, a ring style and STACK numbers, and switch the marker, the hit
+## sound and the arcs off; 1.14 keeps its defaults as the one look, and only DAMAGE NUMBERS stays a
+## setting: SETTINGS > IN-MATCH > INFORMATION.)
 
-## HIT MARKER COLOR (setting hit_marker_color): a body hit's ticks.
-const MARKER_COLORS := [Color(1, 1, 1), Color(1.0, 0.22, 0.18), Color(1.0, 0.86, 0.16), Color(0.4, 1.0, 0.42),
-	Color(0.22, 0.92, 1.0)]
-const MARKER_NAMES := ["WHITE", "RED", "YELLOW", "GREEN", "CYAN"]
-## HEADSHOT COLOR (setting headshot_color): a headshot's ticks and its damage numbers.
-const HEAD_COLORS := [Color(1.0, 0.86, 0.12), Color(1.0, 0.55, 0.12), Color(1.0, 0.2, 0.16), Color(1.0, 0.42, 0.8),
-	Color(0.22, 0.92, 1.0)]
-const HEAD_NAMES := ["YELLOW", "ORANGE", "RED", "PINK", "CYAN"]
-## DAMAGE COLOR (setting damage_color): a body hit's damage number.
-const DAMAGE_COLORS := [HudDraw.DMG_BODY, Color(1, 1, 1), Color(1.0, 0.62, 0.22), Color(0.36, 0.9, 1.0),
-	Color(0.5, 1.0, 0.45)]
-const DAMAGE_NAMES := ["YELLOW", "WHITE", "ORANGE", "CYAN", "GREEN"]
-## The kill's ticks: always this red (a kill reads the same whatever the colours picked).
+## A hit's ticks: white.
+const MARKER_COLOR := Color(1, 1, 1)
+## A headshot's ticks and the head icon: yellow.
+const HEAD_COLOR := Color(1.0, 0.86, 0.12)
+## The kill's ticks: red.
 const KILL_COLOR := Color(1.0, 0.13, 0.1)
-## DAMAGE NUMBERS STYLE (setting damage_style): FLOAT, every hit its own number rising from where it
-## hit; STACK, one number by the target's head adding up a burst.
-const DMG_FLOAT := 0
-const DMG_STACK := 1
-const STYLE_NAMES := ["FLOAT", "STACK"]
+## A body hit's damage number: yellow.
+const DAMAGE_COLOR := HudDraw.DMG_BODY
+## A headshot's damage number: red (a yellow one would not tell it from the body's).
+const DAMAGE_HEAD_COLOR := Color(1.0, 0.2, 0.16)
 
 ## The marker's life: a hit (and a headshot), a kill.
 const MARK_T := 0.24
@@ -40,34 +33,16 @@ const TICK_U := 0.018
 const SCALE := {"body": 1.0, "head": 1.28, "kill": 1.6}
 
 
-static func _pick(list: Array, key: String) -> Color:
-	return list[clampi(int(Game.settings.get(key, 0)), 0, list.size() - 1)]
-
-
 ## The marker's colour for a "body" hit, a "head" hit or a "kill".
 static func marker_color(kind: String) -> Color:
 	if kind == "kill":
 		return KILL_COLOR
-	if kind == "head":
-		return _pick(HEAD_COLORS, "headshot_color")
-	return _pick(MARKER_COLORS, "hit_marker_color")
+	return HEAD_COLOR if kind == "head" else MARKER_COLOR
 
 
-## A damage number's colour: DAMAGE COLOR for the body; for the head the HEADSHOT COLOR, or, when
-## that is too close to the body's colour to tell apart, red (orange next to a red body).
+## A damage number's colour: yellow for the body, red for the head.
 static func number_color(head: bool) -> Color:
-	var body := _pick(DAMAGE_COLORS, "damage_color")
-	if not head:
-		return body
-	var h := _pick(HEAD_COLORS, "headshot_color")
-	if close_colors(h, body):
-		h = HEAD_COLORS[2] if not close_colors(HEAD_COLORS[2], body) else HEAD_COLORS[1]
-	return h
-
-
-## Whether two colours are too alike to tell a headshot's number from a body hit's.
-static func close_colors(a: Color, b: Color) -> bool:
-	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() < 0.35
+	return DAMAGE_HEAD_COLOR if head else DAMAGE_COLOR
 
 
 ## How long a marker of this kind stays.
@@ -91,20 +66,13 @@ static func tick_geometry(kind: String, age: float, u: float, gap: float) -> Vec
 
 
 ## Draws the hit marker of `kind` ("body", "head", "kill") `age` s old at `c` (u: HudLayout.unit;
-## gap: the crosshair ring's radius in px). `ring`: the HIT MARKER STYLE with the ring bloom.
-static func draw_marker(ci: CanvasItem, c: Vector2, u: float, kind: String, age: float, gap: float, ring := false) -> void:
+## gap: the crosshair ring's radius in px).
+static func draw_marker(ci: CanvasItem, c: Vector2, u: float, kind: String, age: float, gap: float) -> void:
 	var lf := life(kind)
 	if age < 0.0 or age >= lf:
 		return
 	var a := clampf((lf - age) / (lf * 0.5), 0.0, 1.0)
 	var col := marker_color(kind)
-	if ring and kind != "kill":
-		# The bloom: a ring growing out to bloom_radius in RING_GROW s, the colour of the hit.
-		var big := bloom_radius(Vector2(u * 16.0 / 9.0, u), kind == "head")
-		var grow := 1.0 - pow(1.0 - clampf(age / RING_GROW, 0.0, 1.0), 2.0)
-		var rr := lerpf(maxf(gap, 10.0) + 4.0, big, grow)
-		HudDraw.ring(ci, c, rr, Color(0, 0, 0, 0.35 * a), 5.0)
-		HudDraw.ring(ci, c, rr, Color(col, 0.9 * a), 2.4)
 	var g := tick_geometry(kind, age, u, gap)
 	for i in 4:
 		var d := Vector2(1, 1).normalized().rotated(i * PI * 0.5)
@@ -115,9 +83,6 @@ static func draw_marker(ci: CanvasItem, c: Vector2, u: float, kind: String, age:
 		for i in 4:
 			var d := Vector2(1, 1).normalized().rotated(i * PI * 0.5)
 			ci.draw_line(c + d * (g.x + 1.5), c + d * (g.y - 1.5), Color(1.0, 0.75, 0.6, 0.8 * a), maxf(1.0, g.z * 0.3), true)
-
-
-const RING_GROW := 0.18
 
 
 ## The ring bloom's full radius on `vs`: 1/16 of the width across (a headshot's 15 % larger).

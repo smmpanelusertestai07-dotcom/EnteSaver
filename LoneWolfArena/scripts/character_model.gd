@@ -458,16 +458,17 @@ func _fix_materials(mi: MeshInstance3D) -> void:
 ## exactly where the fighter itself is in sight (no seeing through cover). The vertex step runs
 ## after skinning, so it follows every animation. Cost: one more draw of each outlined skin and
 ## outfit surface (about 8-10 per fighter, the vertex work of the fighter again and only a thin
-## ring of fragments) and one shader compiled at the warm-up (ShaderWarmup). The colour is the
-## setting outline_color (OUTLINE_COLORS), one shared material for every enemy.
+## ring of fragments) and one shader compiled at the warm-up (ShaderWarmup). The colour is a fixed
+## strong red (OUTLINE_COLOR; 1.14: no setting, always on for the other side: Arena.apply_outlines),
+## one shared material for every enemy.
 const OUTLINE_STENCIL := 1
-const OUTLINE_PX := 2.0
+const OUTLINE_PX := 2.5
 const OUTLINE_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_front, shadows_disabled, depth_draw_never, fog_disabled, skip_vertex_transform;
 stencil_mode read, compare_not_equal, 1;
-uniform vec4 color : source_color = vec4(0.95, 0.12, 0.1, 1.0);
-uniform float width_px = 2.0;
+uniform vec4 color : source_color = vec4(1.0, 0.04, 0.02, 1.0);
+uniform float width_px = 2.5;
 uniform float grow_m = 0.004;
 void vertex() {
 	vec3 n = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -483,10 +484,8 @@ void fragment() {
 	ALBEDO = color.rgb;
 }
 """
-## The outline's colours (setting outline_color, by value): RED (default), YELLOW, PURPLE, WHITE, CYAN.
-const OUTLINE_COLORS := [Color(1.0, 0.13, 0.1), Color(1.0, 0.86, 0.1), Color(0.72, 0.3, 1.0), Color(1, 1, 1),
-	Color(0.15, 0.92, 1.0)]
-const OUTLINE_COLOR_NAMES := ["RED", "YELLOW", "PURPLE", "WHITE", "CYAN"]
+## The outline's colour: a pure, strong red.
+const OUTLINE_COLOR := Color(1.0, 0.04, 0.02)
 static var _outline_mat: ShaderMaterial
 var outlined := false
 
@@ -498,18 +497,8 @@ static func outline_material() -> ShaderMaterial:
 		_outline_mat = ShaderMaterial.new()
 		_outline_mat.shader = sh
 		_outline_mat.set_shader_parameter("width_px", OUTLINE_PX)
-		set_outline_color(int(Game.settings.get("outline_color", 0)))
+		_outline_mat.set_shader_parameter("color", OUTLINE_COLOR)
 	return _outline_mat
-
-
-## The outline's colour for every enemy (an index into OUTLINE_COLORS).
-static func set_outline_color(i: int) -> void:
-	if _outline_mat != null:
-		_outline_mat.set_shader_parameter("color", outline_color(i))
-
-
-static func outline_color(i: int) -> Color:
-	return OUTLINE_COLORS[clampi(i, 0, OUTLINE_COLORS.size() - 1)]
 
 
 ## Meshes that never carry the hull (small inner parts and alpha-cut cards: a hull round them

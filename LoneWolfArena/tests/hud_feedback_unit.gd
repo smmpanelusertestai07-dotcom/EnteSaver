@@ -67,37 +67,33 @@ func _test_death_card() -> void:
 	foe.free()
 
 
-## STACK numbers: a 10-hit burst (one hit every 0.1 s) makes at most 3 numbers, each within 0.1u of
-## the head point; a hit 0.4 s after the last one starts a new number (FLOAT: tests/hit_feedback_unit.gd).
+## Damage numbers (FLOAT, the one style since 1.14): a 10-hit burst (one hit every 0.07 s) shows
+## a number for each hit, each near the point it hit, adding up to the burst's damage, the
+## headshot's marked; numbers are 0.032u .. 0.05u (lanes, merging, life: tests/hit_feedback_unit.gd).
 func _test_damage_numbers() -> void:
-	var keep: Variant = Game.settings.get("damage_style", 0)
-	Game.settings.damage_style = HudHits.DMG_STACK
 	var hud := _hud()
 	var foe := Fighter.new()
 	var u := 720.0
 	for i in 10:
-		hud._add_damage_number(foe, 20.0, i == 4, Vector3.ZERO)
+		hud._add_damage_number(foe, 20.0, i == 4, Vector3(0.05 * i, 1.2, 0.0))
+		hud._dmg_numbers[hud._dmg_numbers.size() - 1].tick = -10 - i     # (each hit in a frame of its own)
 		for n: Dictionary in hud._dmg_numbers:
-			n.t += 0.1
-			n.last += 0.1
-	_check(hud._dmg_numbers.size() <= 3, "a 10-hit burst shows at most 3 numbers (got %d)" % hud._dmg_numbers.size())
+			n.t += 0.07
+	_check(hud._dmg_numbers.size() == 10 and hud._dmg_numbers.all(func(n: Dictionary) -> bool: return HUD.dmg_alive(n)),
+		"a 10-hit burst shows a number for each hit (got %d)" % hud._dmg_numbers.size())
 	var total := 0.0
-	for n: Dictionary in hud._dmg_numbers:
+	var near := true
+	for i in hud._dmg_numbers.size():
+		var n: Dictionary = hud._dmg_numbers[i]
 		total += float(n.amount)
-		_check(HUD.dmg_offset(n, u).length() < 0.1 * u, "a number sits within 0.1u of the head point")
+		near = near and hud._dmg_anchor3(n).is_equal_approx(Vector3(0.05 * i, 1.2, 0.0)) and HUD.dmg_offset(n, u).length() < 0.15 * u
+	_check(near, "each number hangs from the point it hit and stays within 0.15u of it")
 	_check(is_equal_approx(total, 200.0), "the numbers add up to the burst's damage (got %.0f)" % total)
-	_check(bool(hud._dmg_numbers[0].head), "a headshot in the burst marks its number")
-	hud._dmg_numbers.clear()
-	hud._add_damage_number(foe, 30.0, false, Vector3.ZERO)
-	hud._dmg_numbers[0].last = 0.4
-	hud._dmg_numbers[0].t = 0.4
-	hud._add_damage_number(foe, 30.0, false, Vector3.ZERO)
-	_check(hud._dmg_numbers.size() == 2, "a hit 0.4 s after the last one shows a new number")
-	_check(HUD.dmg_offset(hud._dmg_numbers[1], u).length() < 0.1 * u, "the second number stays by the head (spread at most 0.04u)")
+	_check(bool(hud._dmg_numbers[4].head) and hud._dmg_numbers.filter(func(n: Dictionary) -> bool: return bool(n.head)).size() == 1,
+		"the burst's headshot marks its own number")
 	_check(hud._dmg_size(20.0, false, u) <= int(0.05 * u) and hud._dmg_size(20.0, false, u) >= int(0.032 * u), "numbers are 0.032u .. 0.05u")
 	hud.free()
 	foe.free()
-	Game.settings.damage_style = keep
 
 
 ## v8: LEFT FIRE moves from always (0) to while aiming (1) only in older files still on the old
@@ -111,8 +107,9 @@ func _test_migration_v8() -> void:
 		_check(int(Game.settings.left_fire) == int(case[2]), "a v%d file with left_fire %d reads %d (got %d)" % [case[0], case[1], case[2], int(Game.settings.left_fire)])
 	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
 	Game._apply_saved_settings({"settings_version": 7, "wall_quick": "yes", "hit_ring": 3})
-	_check(Game.settings.wall_quick == true and Game.settings.hit_ring == false and Game.settings.enemy_outline == true
-		and Game.settings.gunshot_alerts == true and Game.settings.kill_badges == true, "round 8's switches start on (the ring style off since v11) and bad values fall back")
+	_check(Game.settings.wall_quick == true and not Game.settings.has("hit_ring") and not Game.settings.has("enemy_outline")
+		and Game.settings.gunshot_alerts == true and Game.settings.kill_badges == true and Game.settings.damage_numbers == true,
+		"round 8's switches start on and bad values fall back (the ring style and the outline switch gone since v12)")
 	Game.settings = keep
 
 
