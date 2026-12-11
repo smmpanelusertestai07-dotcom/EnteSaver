@@ -82,7 +82,8 @@ namespace WolfArena.App
 
         void OnDone(OnlineMatch match)
         {
-            overAt = Time.unscaledTime;
+            // BACK while still searching: no match to show the end of, back at once
+            overAt = match.Left && match.State == OnlineMatchState.Over && match.Search.Seat == null ? Time.unscaledTime - OVER_S : Time.unscaledTime;
         }
 
         void Update()
