@@ -3,7 +3,6 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.World;
-using WolfArena.UI.Hud;
 
 namespace WolfArena.App
 {
@@ -23,7 +22,7 @@ namespace WolfArena.App
         static void Reg() => SceneEntry.Register<ArenaEntry>(SceneNames.Arena);
 
         /// <summary>The match's HUD: the hud lane's (UI.Hud: hud.gd on the app's fonts).</summary>
-        public static readonly Func<Transform, IHud> MatchHud = parent => HUD.Create(parent);
+        public static readonly Func<Transform, IHud> MatchHud = parent => WolfArena.UI.Hud.HUD.Create(parent);
 
         /// <summary>
         /// Makes the match's HUD under the entry (arena.gd _ready: the HUD layer, then hud.bind(player, self)): MatchHud,
