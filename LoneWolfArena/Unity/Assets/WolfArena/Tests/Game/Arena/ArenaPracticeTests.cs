@@ -335,9 +335,6 @@ namespace WolfArena.Game.Tests
         {
             var arena = NewArena();
             IPlayerControls controls = arena.Player;
-            Assert.That(Assert.Throws<NotSupportedException>(() => arena.Timeout()).Message, Does.EndWith("STEP 2b"));
-            Assert.That(Assert.Throws<NotSupportedException>(() => arena.ScoreboardRows()).Message, Does.EndWith("STEP 2b"));
-            Assert.That(Assert.Throws<NotSupportedException>(() => arena.OpenPause()).Message, Does.EndWith("STEP 2b"));
             Assert.That(Assert.Throws<NotSupportedException>(() => arena.Repick()).Message, Does.EndWith("STEP 2c"));
             Assert.That(Assert.Throws<NotSupportedException>(() => arena.LegalPick("m4")).Message, Does.EndWith("STEP 2c"));
             Assert.That(Assert.Throws<NotSupportedException>(() => _ = arena.Bot.Hp).Message, Does.EndWith("STEP 2c"));

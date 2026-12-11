@@ -211,10 +211,10 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "the fight runs to its last tick");
             Assert.That(arena.ZoneState, Is.EqualTo("shrinking"), "closed only as the time runs out");
 
-            // the time-out's tick: the zone closed, then the round decided by the fighters' HP (the round's end comes with
-            // STEP 2b's next part, the HP with STEP 2c)
-            var e = Assert.Throws<NotSupportedException>(() => arena.Tick(FighterMotion.Dt));
-            Assert.That(e.Message, Does.Contain("STEP 2"));
+            // the time-out's tick: the zone closed, then the round decided by the fighters' HP (both at full health until the
+            // combat lane's fighters: a draw)
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Break), "the time-out ended the round");
             CheckRow(arena, Golden.Obj(rows[next]));
             Assert.That(next, Is.EqualTo(rows.Count - 1), "every row of the golden checked");
 
@@ -304,8 +304,9 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Stage(), Is.EqualTo(1), "the fight starts in stage 1 (00:20)");
             Assert.That(arena.StageLeft(), Is.EqualTo(RoundRules.STAGE1_S));
             Assert.That(arena.TimeLeft, Is.EqualTo(arena.RoundTime()));
-            Assert.That(Assert.Throws<NotSupportedException>(arena.RecordLeft).Message, Does.EndWith("STEP 2b"),
-                "a counted match left: its record comes with the results");
+            arena.RecordLeft();
+            Assert.That(GV.Int(game.Profile["matches"]), Is.EqualTo(1L), "a counted match left is recorded as LEFT");
+            Assert.That(((System.Collections.IList)game.Profile["history"]).Count, Is.EqualTo(1));
         }
 
         [Test]
