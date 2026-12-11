@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
-import { IP_SALT, MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE } from '../src/config.js';
+import { MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE } from '../src/config.js';
 import { pemDer } from '../src/auth.js';
-import { istDate } from '../src/util.js';
 import {
   MIN,
   Player,
@@ -16,6 +15,7 @@ import {
   clock,
   get,
   hello,
+  ipDayOf,
   makeEnv,
   makeKeys,
   post,
@@ -339,7 +339,7 @@ describe('limits', () => {
     clock.set(T0);
   });
 
-  test(`new accounts per IP: ${NEW_ACCOUNTS_PER_IP} an IST day, then 429 "accounts"; only a salted hash is stored`, async () => {
+  test(`new accounts per IP: ${NEW_ACCOUNTS_PER_IP} an IST day, then 429 "accounts"; only a keyed hash is stored`, async () => {
     const env = makeEnv();
     const ip = '100.64.12.34';
     for (let i = 0; i < NEW_ACCOUNTS_PER_IP; i++) assert.equal((await hello(env, new Player(`I${i}`, { ip }))).status, 200);
@@ -350,7 +350,7 @@ describe('limits', () => {
     assert.equal((await hello(env, new Player('ELSEWHERE', { ip: '100.64.12.35' }))).status, 200);
     const rows = q(env, 'SELECT * FROM ip_days');
     assert.ok(!JSON.stringify(rows).includes(ip));
-    assert.ok(rows.some((x) => x.h === sha256(`${ip}|${istDate(T0)}|${IP_SALT}`) && x.n === NEW_ACCOUNTS_PER_IP));
+    assert.ok(rows.some((x) => x.h === ipDayOf('accounts', ip, T0) && x.n === NEW_ACCOUNTS_PER_IP));
     // existing accounts are not limited, and the next IST day counts again
     assert.equal((await hello(env, new Player('I0', { ip, key: undefined }))).status, 429);
     clock.add(24 * 60 * MIN);

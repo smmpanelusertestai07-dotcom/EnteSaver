@@ -2,11 +2,9 @@
 // (unsigned, limited per IP and IST day), forget (signed). The blob is opaque, find never says
 // whose it is, and a closed or deleted account's blob is never handed out.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { DAY, RESTORE_BLOB_MAX, RESTORE_FINDS_PER_IP, RESTORE_SALT } from '../src/config.js';
-import { istDate } from '../src/util.js';
-import { Player, T0, clock, hello, makeEnv, makeKeys, players, post, q, q1, send, signedRequest, sweep } from './helpers.mjs';
+import { DAY, RESTORE_BLOB_MAX, RESTORE_FINDS_PER_IP } from '../src/config.js';
+import { Player, T0, clock, hello, ipDayOf, makeEnv, makeKeys, players, post, q, q1, send, signedRequest, sweep } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -102,7 +100,7 @@ test('forget (DELETE MY DATA) deletes the row; again is fine', async () => {
   assert.equal((await find(env, DEV1)).status, 404);
 });
 
-test(`find: at most ${RESTORE_FINDS_PER_IP} an IP and IST day (429 "rate", nothing read); only a salted hash of the IP is kept`, async () => {
+test(`find: at most ${RESTORE_FINDS_PER_IP} an IP and IST day (429 "rate", nothing read); only a keyed hash of the IP is kept`, async () => {
   clock.set(T0);
   const env = makeEnv();
   const [a] = await players(env, 1, 'L');
@@ -112,7 +110,7 @@ test(`find: at most ${RESTORE_FINDS_PER_IP} an IP and IST day (429 "rate", nothi
   const late = await find(env, DEV1, '203.0.113.7');
   assert.deepEqual([late.status, late.body], [429, { ok: false, err: 'rate', now: T0 }], 'the limit hides even a real row');
   assert.equal((await find(env, DEV1, '203.0.113.8')).status, 200, 'another IP');
-  const h = createHash('sha256').update(`203.0.113.7|${istDate(T0)}|${RESTORE_SALT}`).digest('hex');
+  const h = ipDayOf('restore', '203.0.113.7', T0);
   assert.equal(q1(env, 'SELECT n FROM ip_days WHERE h = ?', h).n, RESTORE_FINDS_PER_IP);
   assert.ok(q(env, 'SELECT h FROM ip_days').every((r) => /^[0-9a-f]{64}$/.test(r.h)), 'no IP in the table');
   // its own counter: the new accounts of that IP are not used up

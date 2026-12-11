@@ -160,7 +160,9 @@ async function main() {
     ? 'this IP made its new accounts for today (429 accounts)'
     : [ha, hb].some((r) => r.err === 'server_full')
       ? `the server has max_accounts (${cfg.max_accounts}) accounts (403 server_full)`
-      : '';
+      : [ha, hb].some((r) => r.err === 'server')
+        ? 'no new account (500 server): the Worker\'s log says why; "IP_KEY is not set": README DEPLOY step 3 (locally: RUN LOCALLY, .dev.vars)'
+        : '';
   for (const [p, h] of [
     [A, ha],
     [B, hb],

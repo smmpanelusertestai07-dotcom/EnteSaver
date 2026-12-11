@@ -1,13 +1,14 @@
 // Accounts: status, hello (creates the account: the welcome bonus; daily coins), me, the lobby poll,
 // recovery.
-import { API_VERSION, DAILY_COINS, IP_SALT, LEDGER_SHOWN, NEW_ACCOUNTS_PER_IP, PK_MAX, START_COINS, returnCredit, testMode } from './config.js';
+import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, NEW_ACCOUNTS_PER_IP, PK_MAX, START_COINS, returnCredit, testMode } from './config.js';
 import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, missingSql, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
+import { ipDayHash } from './iphash.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
-import { cleanText, isInt, istDate, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
+import { cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
 
 // GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting as it is
 // now (settings.js: at most one database read every SETTINGS_TTL per isolate); fees = cfg.fees.
@@ -70,12 +71,13 @@ const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 // The first hello of an id: START_COINS (test mode), the welcome bonus (the runtime setting
 // signup_bonus, DEPOSIT coins with a 'bonus' ledger row), a one-time recovery code (only its hash
 // is kept), at most max_accounts accounts on the whole server (403 "server_full"), at most
-// NEW_ACCOUNTS_PER_IP new accounts per IP and IST day (the IP is kept only as a salted hash with
-// the day). The creation day's daily coins are the start coins. All of it is one batch: the
-// account row exists exactly when its start and bonus rows do, so a hello gives a bonus once per
-// account (a hello repeated after a crash finds the account and gives nothing; two at once: one
-// batch makes the account, the other fails on its id and writes nothing). recover keeps it to one
-// per player. A phone whose account the admin panel deleted makes the same id again: while the
+// NEW_ACCOUNTS_PER_IP new accounts per IP and IST day (the IP is kept only as a keyed hash with
+// the day: src/iphash.js; without the Worker secret IP_KEY no account is made, 500 "server"). The
+// creation day's daily coins are the start coins. All of it is one batch: the account row exists
+// exactly when its start and bonus rows do, so a hello gives a bonus once per account (a hello
+// repeated after a crash finds the account and gives nothing; two at once: one batch makes the
+// account, the other fails on its id and writes nothing). recover keeps it to one per player. A
+// phone whose account the admin panel deleted makes the same id again: while the
 // Worker variable CREDIT_ON_RETURN is on, the same batch credits it the orders of that id paid
 // while it was deleted and the variable was on (src/pay.js creditOnReturn, MONEY_AUTO D13), so
 // coins and bought tell the balance and the BOUGHT total with them.
@@ -83,7 +85,7 @@ async function createAccount(cx, h, pk, name, ver) {
   const db = cx.env.DB;
   const now = cx.now;
   const ip = cx.req.headers.get('cf-connecting-ip') || 'none';
-  const ipHash = await sha256Hex(`${ip}|${istDate(now)}|${IP_SALT}`);
+  const ipHash = await ipDayHash(cx.env, 'accounts', ip, now);
   const recovery = newRecoveryCode();
   const recHash = await sha256Hex(recovery.replaceAll('-', ''));
   const start = testMode(cx.env) ? START_COINS : 0;
