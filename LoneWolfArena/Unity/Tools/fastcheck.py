@@ -98,9 +98,9 @@ SETTINGS_KEYS = ("scriptingDefineSymbols", "additionalCompilerArguments", "scrip
                  "activeInputHandler", "virtualTexturingSupportEnabled")
 FP_FILES = (("version", "ProjectSettings/ProjectVersion.txt"), ("manifest", "Packages/manifest.json"),
             ("lock", "Packages/packages-lock.json"), ("settings", "ProjectSettings/ProjectSettings.asset"))
-FP_LABELS = {"unity": "the Unity version (ProjectSettings/ProjectVersion.txt)", "manifest": "Packages/manifest.json",
+FP_LABELS = {"unity": "Unity version (ProjectSettings/ProjectVersion.txt)", "manifest": "Packages/manifest.json",
              "lock": "Packages/packages-lock.json",
-             "settings": "the compile settings in ProjectSettings/ProjectSettings.asset"}
+             "settings": "compile settings (ProjectSettings/ProjectSettings.asset)"}
 PASS_NAMES = {"E": "editor", "P": "player"}
 LOCATED = re.compile(r"^(?P<file>[^\s(][^(]*)\((?P<line>\d+),(?P<col>\d+)(?:,\d+,\d+)?\): "
                      r"(?P<sev>error|warning) (?P<code>[A-Za-z]+\d+): (?P<msg>.*)$")
@@ -909,7 +909,7 @@ def read_slot(cfg, slot, attempt):
     # last mirror, or else the same Unity, packages, options and .NET profile, and the Editor / player define
     # difference Unity always has (so a define another lane's settings add shows).
     order = sorted(players, key=lambda x: (x[2][SC].get("OutputDirectory") == PLAYER_CHECK_OUT, x[0]), reverse=True)
-    why_not = "its Library has no Android player compile data (uwrun compile's player pass writes it)"
+    why_not = "its Library has no Android player compile data"
     for mtime, ident, d in order:
         if any("DEVELOPMENT_BUILD" in a.get("Defines", []) for a in d[SC]["Assemblies"]):
             why_not = "its player compile data (%s) is a development build's" % ident
@@ -1363,6 +1363,7 @@ class Plan:
         self.messages = []                  # Unity's other assembly definition messages (they do not count)
         self.refusals = []                  # not modelled: exit 3
         self.missing = []                   # kinds of assembly the cache has no template for
+        self.notes = []
         self.jobs = []
         package_asmdefs = snap.meta.get("package_asmdefs", {})
         for name in sorted(wt.asms):
@@ -1380,6 +1381,7 @@ class Plan:
         target = "Editor" if p == "E" else "Android"
         packages = set(info["packages"])
         package_guids = {g: n for n, g in package_asmdefs.items() if g}
+        broken = {n for n, a in wt.asms.items() if a.broken}   # (an error above: not compiled)
         chosen = {}
         for name, a in sorted(wt.asms.items()):
             if a.broken or not self.sources[name] or not a.builds_for(target) or a.codegen:
@@ -1394,11 +1396,12 @@ class Plan:
                 line = "%s: error: %s" % (a.path, error)
                 if line not in self.problems:
                     self.problems.append(line)
+                broken.add(name)
                 continue
             defines = with_version_defines(base, extra)
             if constraints_met(a.constraints, defines):
                 chosen[name] = (a, editor_only, defines)
-        edges = {}
+        edges, blocked = {}, set()
         for name, (a, editor_only, defines) in chosen.items():
             refs = []
             for r in a.refs:
@@ -1411,6 +1414,8 @@ class Plan:
                     line = "Assembly has reference to non-existent assembly '%s' (%s)" % (r, a.path)
                     if line not in self.messages:
                         self.messages.append(line)
+                elif t in broken:
+                    blocked.add(name)
                 elif t != name and (t in chosen or t in packages):
                     refs.append(t)
             # (what Unity adds by itself; an assembly it leaves out of this pass is no reference)
@@ -1441,16 +1446,29 @@ class Plan:
         for n in sorted(chosen):
             if n not in state:
                 visit(n, [n])
+        # What needs an assembly with an error above (a cycle's, a name's twice ...) is not compiled either: without
+        # that reference it would only show errors that are not there.
+        blocked |= cyclic
+        grew = True
+        while grew:
+            grew = False
+            for name in sorted(chosen):
+                if name not in blocked and any(t in blocked for t in edges[name]):
+                    blocked.add(name)
+                    grew = True
+        held = sorted(blocked - cyclic)
+        if held:
+            self.notes.append("%s pass: %d assemblies not compiled: they need an assembly with an error above (%s)" % (
+                PASS_NAMES[p], len(held), ", ".join(held)))
         for name, (a, editor_only, defines) in sorted(chosen.items()):
-            if name in cyclic:
+            if name in blocked:
                 continue
             key = template_key(p, editor_only, a.no_engine, a.override, a.precompiled, a.codegen)
             template = snap.meta["templates"].get(key)
             if template is None:
                 self.missing.append("%s (%s)" % (a.path, describe_key(key)))
                 continue
-            self.jobs.append(Job(p, a, self.sources[name], defines, [t for t in edges[name] if t not in cyclic],
-                                 template))
+            self.jobs.append(Job(p, a, self.sources[name], defines, edges[name], template))
 
 
 def write_jobs(jobs, run_dir, snap, project):
@@ -1533,7 +1551,7 @@ def no_data(wt, seen):
     for name, fp in sorted((seen or {}).items()):
         if isinstance(fp, dict):
             parts = [FP_LABELS[k] for k in ("unity", "manifest", "lock", "settings") if fp[k] != wt.fp[k]]
-            diffs.append("%s: %s differ%s" % (name, ", ".join(parts) or "nothing", "" if len(parts) > 1 else "s"))
+            diffs.append("%s: %s" % (name, "not the same " + " and ".join(parts) if parts else "the same"))
         else:
             diffs.append("%s: %s" % (name, fp))
     return ("no compile data for this worktree's Unity version, packages and compile settings: neither fastcheck's "
@@ -1570,14 +1588,19 @@ def main(argv):
         if not quiet and not as_json:
             print("fastcheck: " + text, flush=True)
 
+    def tell_setup():
+        if not as_json:
+            for line in setup[told[0]:]:
+                print("fastcheck: " + line, file=sys.stderr, flush=True)
+        told[0] = len(setup)
+    told = [0]
+
     def finish(code):
         report["seconds"] = round(time.monotonic() - started, 1)
         report["exit"] = code
+        tell_setup()
         if as_json:
             print(json.dumps(report, indent=1))
-        else:
-            for line in setup:
-                print("fastcheck: " + line, file=sys.stderr, flush=True)
         return code
 
     snap, run_dir = None, None
@@ -1631,6 +1654,8 @@ def main(argv):
         jobs = plan.jobs
         note("%s: %s; cache %s" % (project, ", ".join("%s pass %d assemblies" % (
             PASS_NAMES[p], sum(1 for j in jobs if j.pass_ == p)) for p in plan.passes), report["cache"]["snapshot"]))
+        for text in plan.notes:
+            note(text)
         results, skipped = {}, {}
         if jobs:
             run_lock = run_slot(cfg, note)
@@ -1682,6 +1707,7 @@ def main(argv):
             note("the run's folder (kept): " + run_dir)
             run_dir = None
         if not as_json:
+            tell_setup()   # (what this run could not check, before its messages and the summary line)
             for line in lines:
                 print(line)
             print("fastcheck: %d errors, %d warnings, %d assemblies, %.1f s" % (
