@@ -37,6 +37,7 @@ namespace WolfArena.UI.Tests
         FakeSceneFlow flow;
         GameState game;
         string disk;                        // a test's folder on the disk (DiskFiles), or null
+        GameObject host;                    // the lobby's scene object with its document (OpenAccount), or null
 
         /// <summary>A player ID as Godot's tests make one: the first 32 hex digits of a text's SHA-256.</summary>
         static string Id(string seed)
@@ -83,11 +84,16 @@ namespace WolfArena.UI.Tests
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             NetChat.Link = new ChatLink();
             NetChat.ResetForTest();
+            SettingsAccount.ResetForTests();
         }
 
         [TearDown]
         public void DropTheServices()
         {
+            SettingsAccount.ResetForTests();
+            if (host != null)
+                UnityEngine.Object.DestroyImmediate(host);
+            host = null;
             NetChat.ResetForTest();
             NetChat.Link = null;
             CarryOver.ResetForTests();
@@ -109,15 +115,25 @@ namespace WolfArena.UI.Tests
             return g;
         }
 
-        /// <summary>The panel as the lobby opens it (on a root, as under the lobby's screen), on ACCOUNT.</summary>
-        static SettingsPanel OpenAccount(bool inMatch = false)
+        /// <summary>The panel as the lobby opens it (on the lobby's screen, a root on the app's panel in the document of
+        /// the lobby's scene object, `host`: UiRoot.Create, as a scene's entry makes it), on ACCOUNT.</summary>
+        SettingsPanel OpenAccount(bool inMatch = false)
         {
+            host = new GameObject("Lobby");
             var root = new VisualElement { name = "Lobby" };
+            UiRoot.Create(host.transform, fonts).rootVisualElement.Add(root);
             var p = new SettingsPanel();
             p.Ready(VIEW, inMatch);
             root.Add(p);
             p.ShowTab(5);
             return p;
+        }
+
+        /// <summary>The lobby's scene goes (a match was found: the scene changes), its document and the panel on it with it.</summary>
+        void LobbySceneGoes()
+        {
+            UnityEngine.Object.DestroyImmediate(host);
+            host = null;
         }
 
         static UiButton Button(VisualElement under, string name) => (UiButton)under.Q(name);
@@ -519,7 +535,8 @@ namespace WolfArena.UI.Tests
                 Assert.That(p.Question, Is.Null);
                 Assert.That(p.Q("Erasing"), Is.Null, "CANCEL the second time deletes nothing");
                 Assert.That(p.Busy, Is.False);
-                p.Process(SettingsAccount.RELAY_WAIT_S + SettingsAccount.FLUSH_S);
+                Assert.That(SettingsAccount.Deleting, Is.False, "no run");
+                SettingsAccount.Step(SettingsAccount.RELAY_WAIT_S + SettingsAccount.FLUSH_S);
                 Assert.That(Snapshot(files), Is.EqualTo(before), "every file as it was");
                 Assert.That(GodotJson.Stringify(game.Settings), Is.EqualTo(settings), "the settings as they were");
                 Assert.That(GodotJson.Stringify(game.Profile), Is.EqualTo(profile), "the profile as it was");
@@ -606,10 +623,14 @@ namespace WolfArena.UI.Tests
             p.ClosePanel();
             Assert.That(p.hierarchy.parent, Is.SameAs(lobby));
             Assert.That(closed, Is.EqualTo(0));
-            p.Process(1.0);
+            Assert.That(SettingsAccount.Deleting, Is.True, "the app's frame loop counts the waits down (SettingsAccount.Step)");
+            p.Process(SettingsAccount.FLUSH_S);
+            Assert.That(files.Exists(GameState.PROFILE_PATH), Is.True, "not the panel's frame");
+            SettingsAccount.Step(1.0);
             Assert.That(files.Exists(GameState.PROFILE_PATH), Is.True, "the relay's deletes go out meanwhile");
             Assert.That(UiLayout.IsVisible(ok), Is.False);
-            p.Process(0.2);
+            SettingsAccount.Step(0.2);
+            Assert.That(SettingsAccount.Deleting, Is.False, "the run is over");
             var left = new List<string>(files.Files.Keys);
             left.Sort(StringComparer.Ordinal);
             Assert.That(left, Is.EqualTo(KEPT), "every file of the game goes but the owed forgets and the current log");
@@ -620,11 +641,13 @@ namespace WolfArena.UI.Tests
             Assert.That(ok.text, Is.EqualTo("OK"));
             Assert.That(ok.CustomMinimumSize, Is.EqualTo(new Vector2(200f, UiKit.TOUCH_MIN)));
             Assert.That(p.Busy, Is.True, "until its OK");
-            p.Process(10.0);
+            SettingsAccount.Step(10.0);
             Assert.That(UiLayout.IsVisible(ok) && flow.Calls.Count == 0, Is.True, "the notice waits for its OK");
             ok.EmitPressed();
             Assert.That(p.Busy, Is.False);
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }), "its OK opens the guest login");
+            ok.EmitPressed();
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }), "once: a second press while the login loads does nothing");
             // the next start is a first run
             var next = NewGame(files);
             var fresh = NewGame(new FakeFiles());
@@ -653,13 +676,13 @@ namespace WolfArena.UI.Tests
             // 0.25 s steps until RELAY_WAIT_S: 24 of them
             for (int i = 1; i < 24; i++)
             {
-                p.Process(0.25);
+                SettingsAccount.Step(0.25);
                 Assert.That(text.text, Is.EqualTo("Reaching the relay to delete your player card..."), "still waiting after " + i + " steps");
             }
-            p.Process(0.25);
+            SettingsAccount.Step(0.25);
             Assert.That(text.text, Is.EqualTo("Deleting your data..."), "RELAY_WAIT_S at most");
             Assert.That(cloud.MyId, Is.EqualTo(""));
-            p.Process(SettingsAccount.FLUSH_S);
+            SettingsAccount.Step(SettingsAccount.FLUSH_S);
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(false, false)),
                 "the server did not answer: it is asked again later, and the copy is never taken back here");
             Assert.That(files.Exists(GameState.SETTINGS_PATH), Is.False);
@@ -677,16 +700,16 @@ namespace WolfArena.UI.Tests
             var p = OpenAccount();
             DeleteForever(p);
             var text = p.Q<Label>("EraseText");
-            p.Process(0.25);
+            SettingsAccount.Step(0.25);
             cloud.Status = "online";
-            p.Process(0.25);
+            SettingsAccount.Step(0.25);
             Assert.That(text.text, Is.EqualTo("Reaching the relay to delete your player card..."), "the server has not answered");
             restore.Pending(true);
-            p.Process(0.125);
+            SettingsAccount.Step(0.125);
             Assert.That(text.text, Is.EqualTo("Reaching the relay to delete your player card..."), "the next timer's timeout");
-            p.Process(0.125);
+            SettingsAccount.Step(0.125);
             Assert.That(text.text, Is.EqualTo("Deleting your data..."));
-            p.Process(SettingsAccount.FLUSH_S);
+            SettingsAccount.Step(SettingsAccount.FLUSH_S);
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(false, true)), "the server confirmed: nothing about the copy");
         }
 
@@ -713,7 +736,7 @@ namespace WolfArena.UI.Tests
             var p = OpenAccount();
             DeleteForever(p);
             Assert.That(keeper.Calls, Is.EqualTo(0), "not before FLUSH_S");
-            p.Process(SettingsAccount.FLUSH_S);
+            SettingsAccount.Step(SettingsAccount.FLUSH_S);
             Assert.That(keeper.Calls, Is.EqualTo(1), "the snapshot, once, last");
             Assert.That(listedThen, Is.Empty, "the saves and their copies are gone before the snapshot");
             Assert.That(readOnlyThen, Is.False, "AfterDeleteMyData ran before the snapshot");
@@ -731,7 +754,7 @@ namespace WolfArena.UI.Tests
             Services.Register<IFileStore>(shut);
             var p = OpenAccount();
             DeleteForever(p);
-            p.Process(SettingsAccount.FLUSH_S);
+            SettingsAccount.Step(SettingsAccount.FLUSH_S);
             string said = p.Q<Label>("EraseText").text;
             Assert.That(said, Is.EqualTo(SettingsAccount.DoneText(false, true, false)));
             Assert.That(said, Does.StartWith(SettingsAccount.LEFT_TEXT).And.Not.Contain("is deleted"));
@@ -746,7 +769,8 @@ namespace WolfArena.UI.Tests
         [Test]
         public void APanelFreedWhileItWaitsDeletesNothing()
         {
-            // run_delete's is_instance_valid(panel) after the wait: the scene changed meanwhile (a match was found).
+            // run_delete's is_instance_valid(panel) after the wait: the scene changed meanwhile (a match was found), and
+            // the panel went with the lobby's document.
             FillPhone();
             var restore = new FakeRestore { On = true, AnswerAtOnce = false };
             var cloud = RegisterCloud(ME, restore);
@@ -754,11 +778,53 @@ namespace WolfArena.UI.Tests
             var p = OpenAccount();
             var before = Snapshot(files);
             DeleteForever(p);
-            p.RemoveFromHierarchy();
+            LobbySceneGoes();
+            Assert.That(p.panel, Is.Null, "the panel is on no live UI any more");
             for (int i = 0; i < 30; i++)
-                p.Process(0.25);
+                SettingsAccount.Step(0.25);
+            Assert.That(SettingsAccount.Deleting, Is.False, "the run stopped at the end of the wait");
             Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten");
             Assert.That(Snapshot(files), Is.EqualTo(before), "nothing erased");
+            // a panel taken out of its parent is freed as well
+            FillPhone();
+            var q = OpenAccount();
+            DeleteForever(q);
+            q.RemoveFromHierarchy();
+            for (int i = 0; i < 30; i++)
+                SettingsAccount.Step(0.25);
+            Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten");
+            Assert.That(Snapshot(files), Is.EqualTo(before), "nothing erased");
+        }
+
+        [Test]
+        public void TheFilesStillGoWhenTheSceneChangesDuringFlushS()
+        {
+            // run_delete awaits the SceneTree's timers, which outlive the panel: a match found during FLUSH_S changes the
+            // scene (lobby.gd close_layers leaves a busy panel to it), erase_files() still runs, and no notice comes
+            // (is_instance_valid(panel) after it). The app's frame loop counts the wait down (SettingsAccount.Step, App's
+            // Pump); nobody steps the panel any more.
+            FillPhone();
+            var cloud = RegisterCloud(ME, new FakeRestore { On = true });
+            cloud.Status = "online";
+            var p = OpenAccount();
+            DeleteForever(p);
+            var text = p.Q<Label>("EraseText");
+            var ok = Button(p, "EraseOk");
+            Assert.That(text.text, Is.EqualTo("Deleting your data..."));
+            Assert.That(cloud.MyId, Is.EqualTo(""), "forget_everything ran");
+            SettingsAccount.Step(1.0);
+            LobbySceneGoes();
+            Assert.That(p.panel, Is.Null, "the panel is on no live UI any more");
+            Assert.That(files.Exists(GameState.PROFILE_PATH), Is.True, "FLUSH_S is not over");
+            SettingsAccount.Step(0.2);
+            var left = new List<string>(files.Files.Keys);
+            left.Sort(StringComparer.Ordinal);
+            Assert.That(left, Is.EqualTo(KEPT), "the files go all the same");
+            Assert.That(SettingsAccount.Deleting, Is.False, "the run is over");
+            Assert.That(text.text, Is.EqualTo("Deleting your data..."), "no notice: the panel is gone");
+            Assert.That(UiLayout.IsVisible(ok), Is.False);
+            SettingsAccount.Step(10.0);
+            Assert.That(flow.Calls, Is.Empty, "and nothing opens the guest login: the scene that came stays");
         }
 
         // ------------------------------------------------------------------ fakes

@@ -3,7 +3,8 @@
 // rules 2 and 3): SettingsAccount.ForgetEverything and EraseAll. Every file the game writes on the phone goes, the Godot
 // game's and the Unity app's, and with them the snapshot the Unity app's first start made of the Godot files
 // (godot_snapshot_<versionCode>/, its late and half-made copies); what DELETE MY DATA keeps by design stays; the next
-// start is a first run; a file it could not delete is named, so the notice never says it is gone. The panel's half
+// start is a first run; a file it could not delete is named, so the notice never says it is gone; the app's frame loop
+// erases the files when the lobby's scene goes during FLUSH_S (SettingsAccount.Step in App's Pump). The panel's half
 // (asking twice, CANCEL, the lobby only, the waits, the notices) is Tests/UI/SettingsAccountTests.
 using System;
 using System.Collections.Generic;
@@ -12,6 +13,7 @@ using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -260,6 +262,80 @@ namespace WolfArena.App.Tests
             foreach (string save in Saves)
                 Assert.That(left, Does.Contain(save));
             Assert.That(left, Does.Contain("user://shader_cache/2f/a1.cache"));
+        }
+
+        // ------------------------------------------------------------ the app's frame loop
+
+        [Test]
+        public void TheAppsFrameLoopErasesTheFilesWhenTheLobbyGoesDuringFlushS()
+        {
+            // run_delete awaits the SceneTree's timers, which outlive the panel and its scene: a match found during
+            // FLUSH_S changes the scene (lobby.gd close_layers leaves a busy panel to it), and erase_files() still runs,
+            // with no notice. In the app those waits are SettingsAccount.Step, which RegisterUi puts in App's Pump: the
+            // app as it starts (AppRoot.Start on a files folder of its own), the panel on a lobby's document, the lobby
+            // gone during FLUSH_S, then a frame of the app's loop (nobody steps the panel any more).
+            int frameRate = Application.targetFrameRate;
+            var lobby = new GameObject("Lobby");
+            try
+            {
+                ResetTheApp();
+                PlatformServices.GivenFolder = dir;
+                AppRoot.Start();
+                Assert.That(Services.Get<IFileStore>().Root, Is.EqualTo(Path.GetFullPath(dir)), "the test's own files folder");
+                // The game's files after a while of play.
+                foreach (string save in Saves)
+                    PlatformTestKit.Put(dir, Rel(save), "{\"a\": 1}");
+                PlatformTestKit.Put(dir, "shader_cache/2f/a1.cache", "s");
+                PlatformTestKit.Put(dir, "logs/godot2026-11-01T10.00.00.log", "old\n");
+                var p = new SettingsPanel();
+                p.Ready(new Vector2(1280f, 720f));
+                UiRoot.Create(lobby.transform).rootVisualElement.Add(p);
+                p.ShowTab(5);
+                ((UiButton)p.Q("DeleteData")).EmitPressed();
+                ((UiButton)p.Question.Q("ConfirmOk")).EmitPressed();
+                ((UiButton)p.Question.Q("ConfirmOk")).EmitPressed();     // DELETE FOREVER
+                var text = p.Q<Label>("EraseText");
+                Assert.That(text.text, Is.EqualTo("Deleting your data..."), "no relay to wait for: forget_everything ran");
+                Assert.That(SettingsAccount.Deleting, Is.True);
+
+                UnityEngine.Object.DestroyImmediate(lobby);             // the lobby's scene goes, the panel with it
+                Assert.That(p.panel, Is.Null);
+                foreach (string save in new[] { GameState.PROFILE_PATH, NetChat.CHAT_PATH, "user://net_identity.key" })
+                    Assert.That(File.Exists(Path.Combine(dir, Rel(save))), Is.True, save + " is there during FLUSH_S (erase_files' to delete)");
+                Pump.StepForTests(SettingsAccount.FLUSH_S);
+
+                Assert.That(SettingsAccount.Deleting, Is.False, "the run is over");
+                foreach (string save in Saves)
+                    Assert.That(File.Exists(Path.Combine(dir, Rel(save))), Is.False, save + " is gone");
+                Assert.That(File.Exists(Path.Combine(dir, "shader_cache", "2f", "a1.cache")), Is.False, "the caches too");
+                Assert.That(File.Exists(Path.Combine(dir, "logs", "godot2026-11-01T10.00.00.log")), Is.False, "and the old logs");
+                Assert.That(SnapshotEntries(), Is.Empty, "and the snapshot the app's first start made");
+                Assert.That(text.text, Is.EqualTo("Deleting your data..."), "no notice: the panel is gone");
+                Assert.That(UiLayout.IsVisible(p.Q("EraseOk")), Is.False);
+            }
+            finally
+            {
+                if (lobby != null)
+                    UnityEngine.Object.DestroyImmediate(lobby);
+                ResetTheApp();
+                PlatformServices.GivenFolder = null;
+                Application.targetFrameRate = frameRate;
+            }
+        }
+
+        /// What AppRoot.Start made goes (AppRootDataStepsTests' reset, with the ui lane's), so the next start, this
+        /// test's or another's, starts the app again; no run of DELETE MY DATA is left.
+        static void ResetTheApp()
+        {
+            Services.Reset();
+            AppRoot.ResetForTests();
+            Pump.ResetForTests();
+            DataAppEvents.ResetForTests();
+            WolfArena.Game.Audio.ResetForTests();
+            CarryOver.ResetForTests();
+            NetChat.ResetForTest();
+            KeyboardLift.ResetForTests();
+            SettingsAccount.ResetForTests();
         }
 
         // ------------------------------------------------------------ the game's files are this test's

@@ -282,7 +282,6 @@ namespace WolfArena.UI
         Label graphicsNote;
         Label minimapNote;
         Label cacheNote;                 // ACCOUNT's cache row's note (CacheRow)
-        SettingsAccount.DeleteRun deleting;   // DELETE MY DATA behind its waiting screen (stepped in Process), or null
         VisualElement askLayer;
         UiBox askCol;
         VisualElement sheet;
@@ -562,13 +561,11 @@ namespace WolfArena.UI
         /// the owner's frame here), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops below 0, as
         /// Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it shows (the
         /// editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the tile's drawing
-        /// of the layout does. DELETE MY DATA's run (SettingsAccount.RunDelete) counts down its waits here too, first.
-        /// Allocates nothing but at DELETE MY DATA's steps.</summary>
+        /// of the layout does. (DELETE MY DATA's waits are the app's frame loop's: SettingsAccount.Step.) Allocates
+        /// nothing.</summary>
         public void Process(double delta)
         {
             if (closed) return;
-            if (deleting != null && !deleting.Step(delta))
-                deleting = null;
             if (micLevel != null)
                 micLevel.QueueRedraw();
             if (saveLeft < 0.0) return;
@@ -1134,10 +1131,6 @@ namespace WolfArena.UI
 
         /// <summary>The game's files (user://), or null: none in this run.</summary>
         static IFileStore Files() => Services.TryGet(out IFileStore files) ? files : null;
-
-        /// <summary>DELETE MY DATA's run behind its waiting screen (SettingsAccount.RunDelete): Process steps it once a
-        /// frame until it is over, as run_delete awaits the tree's timers.</summary>
-        internal void RunDeleting(SettingsAccount.DeleteRun run) => deleting = run;
 
         // ---------------------------------------------------------------- SENSITIVITY
 

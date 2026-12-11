@@ -33,8 +33,9 @@ namespace WolfArena.UI
     /// IRestoreLink it was given (DeviceRestore; a Cloud without one has nothing filed: done(true), as a restore that is
     /// off), Server the registered ServerApi, DisplayServer.clipboard_set IPlatform.ClipboardSet, the login's scene
     /// ISceneFlow.GotoLogin (a new install's profile has no guest_ok: GotoLogin opens the login; SceneFlow sets the time
-    /// scale back, and nothing in the port pauses its tree). The awaits of run_delete are the tree's timers counted down
-    /// in the panel's Process (DeleteRun). The files are the game's IFileStore's, and after erase_files the data lane's
+    /// scale back, and nothing in the port pauses its tree). The awaits of run_delete are the tree's timers, counted down
+    /// by the app's frame loop (DeleteRun, stepped by Step: App's Pump), which outlives the panel and its scene as Godot's
+    /// SceneTree does. The files are the game's IFileStore's, and after erase_files the data lane's
     /// carry-over steps run in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): the quarantine copies
     /// (CarryOver.EraseCopies), GameState.AfterDeleteMyData, and last the snapshot of the Godot files the Unity app made
     /// at its first start (CarryOver.EraseSnapshot). Not ported: Game.lan (PLAY WITHOUT INTERNET has no port), Game.session
@@ -70,6 +71,8 @@ namespace WolfArena.UI
         public const string SNAPSHOT_PREFIX = "godot_snapshot_";
 
         static readonly PolyCanvas linkCanvas = new PolyCanvas();     // the links' draw signals' scratch (one thread)
+
+        static DeleteRun running;         // DELETE MY DATA between its awaits (RunDelete), stepped by Step until it is over
 
         static GameState Game => Services.Get<GameState>();
 
@@ -184,15 +187,34 @@ namespace WolfArena.UI
         }
 
         /// <summary>run_delete: "The deletion behind its waiting screen, then the notice whose OK opens the guest login."
-        /// Its first part runs now (to its first wait: with nothing to wait for, forget_everything too); the panel steps
-        /// the rest once a frame (DeleteRun.Step from SettingsPanel.Process).</summary>
+        /// Its first part runs now (to its first wait: with nothing to wait for, forget_everything too); the app's frame
+        /// loop steps the rest (Step).</summary>
         public static DeleteRun RunDelete(SettingsPanel panel)
         {
             var run = new DeleteRun(panel);
-            panel.RunDeleting(run);
+            running = run;
             run.Begin();
             return run;
         }
+
+        /// <summary>The Pump's step (AppRoot's RegisterUi: Pump.Add), once a frame for the app's life: DELETE MY DATA's
+        /// run between its awaits while one runs (RunDelete). Godot's awaits are the SceneTree's timers, which outlive the
+        /// panel and its scene: a scene change during the run (lobby.gd close_layers leaves a busy panel to it: a match
+        /// was found) frees the panel, and the run stops at its next is_instance_valid(panel), the files erased first when
+        /// that comes after FLUSH_S. Allocates nothing but at the run's steps (forget_everything, erase_files, the
+        /// notice).</summary>
+        public static void Step(double delta)
+        {
+            var run = running;
+            if (run != null && !run.Step(delta) && running == run)
+                running = null;
+        }
+
+        /// <summary>Whether DELETE MY DATA's run is under way (Step still has its awaits to count down).</summary>
+        public static bool Deleting => running != null;
+
+        /// <summary>Tests: no run under way.</summary>
+        public static void ResetForTests() => running = null;
 
         /// <summary>done_text: "What the notice after the deletion says: everything on the phone is gone, whether the
         /// relay was asked to delete its copies (else when the relay deletes them by itself: Cloud.RELAY_KEEP_DAYS), and,
@@ -370,12 +392,12 @@ namespace WolfArena.UI
         /// <summary>
         /// run_delete between its awaits. Begin runs to the first one. The waits are the tree's timers (SceneTreeTimer:
         /// its time left less each frame's delta, its timeout once that is 0 or less), counted down by Step, which the
-        /// panel calls once a frame (SettingsPanel.Process): a timer made by Begin from the next Step on, one made at a
-        /// timeout from the Step after (Godot leaves a timer added during its timers' pass to the next frame). Where Godot
-        /// returns because the panel was freed (is_instance_valid), the run stops when the panel is out of its parent.
-        /// Not as in Godot: the timers are the panel's, not the tree's, so a panel its owner stops stepping (a scene
-        /// change: nothing else frees it while it is busy) stops the run where it is; Godot's goes on, and a panel freed
-        /// during FLUSH_S still has the files erased.
+        /// app's frame loop calls once a frame (SettingsAccount.Step, App's Pump: it goes on across a scene change, as
+        /// the SceneTree's timers do): a timer made by Begin from the next Step on, one made at a timeout from the Step
+        /// after (Godot leaves a timer added during its timers' pass to the next frame). Where Godot returns because the
+        /// panel was freed (is_instance_valid), the run stops once the panel is out of every live UI (its scene's
+        /// document went, or it was taken out of its parent): after the relay's wait before anything is forgotten, after
+        /// FLUSH_S once the files are erased, with no notice.
         /// </summary>
         public sealed class DeleteRun
         {
@@ -392,6 +414,7 @@ namespace WolfArena.UI
             double waited;
             double timeLeft;                      // the timer awaited now
             bool flushing;                        // the relay's deletes go out (FLUSH_S) before the files go
+            bool leaving;                         // the notice's OK was pressed: the login is on its way
 
             internal DeleteRun(SettingsPanel panel)
             {
@@ -474,8 +497,9 @@ namespace WolfArena.UI
                 return false;
             }
 
-            /// <summary>The panel was freed (out of its parent).</summary>
-            bool Gone() => panel.hierarchy.parent == null;
+            /// <summary>The panel was freed: it is on no live UI any more (VisualElement.panel: its scene's document
+            /// went with the scene, or the panel was taken out of its parent).</summary>
+            bool Gone() => panel.panel == null;
 
             void Delete()
             {
@@ -497,6 +521,11 @@ namespace WolfArena.UI
                 UiLayout.SetVisible(ok, true);
                 ok.Pressed += () =>
                 {
+                    // Once: Godot's change_scene_to_file changes the scene at the frame's end, before another press
+                    // comes; the login's scene loads over several frames here.
+                    if (leaving)
+                        return;
+                    leaving = true;
                     panel.Busy = false;
                     if (Services.TryGet(out ISceneFlow flow))
                         flow.GotoLogin();
