@@ -58,8 +58,8 @@
 // ports it, each a stub that does nothing (or gives the empty value) under the name of that step, whose commit
 // deletes its line (the social lane's sections, with the C# signatures of its FIELDLIST, PART 3; what the group
 // voice reads of the groups keeps Godot's own one-line bodies there, and social's _bucket throws until ulane/social
-// is merged), the contract's JoiningCode and RoomStartedCode, which throw until the social lane's Cloud.Rooms.cs
-// ports joining_code / room_started_code, and NetGroup.roster_from (the social lane's NetGroup, for the session file's
+// is merged), the contract's JoiningCode and RoomStartedCode (the rooms lane ported them in Cloud.Rooms.cs: joining_code,
+// room_started_code, join_card), and NetGroup.roster_from (the social lane's NetGroup, for the session file's
 // multi_from_file), which throws until that is merged here. The identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem,
 // SignText, InMatchNow, ProgressBack): relay STEP 2b, Cloud.Identity.cs; Process, StartLobby, StopLobby and the
 // rest of the connection: relay STEP 2c, Cloud.Connection.cs; Flush, Parse, Subscribe, Publish and the rest of the
@@ -807,9 +807,6 @@ namespace WolfArena.Net.Protocol
         internal void OnRoomAsk(GDict d) { }                                     // _on_room_ask
         internal GDict OnCodeAsk(GDict d, bool accepted = false) => new GDict(); // _on_code_ask
         internal void OnGroup(byte[] payload) { }                                // _on_group
-        // the contract's (ICloudLink), throwing until the social lane's Cloud.Rooms.cs ports them:
-        public string JoiningCode() => throw new NotImplementedException();          // social: Cloud.Rooms.cs deletes this stub when it ports joining_code
-        public string RoomStartedCode() => throw new NotImplementedException();      // social: Cloud.Rooms.cs deletes this stub when it ports room_started_code
         // the social lane's NetGroup (net_group.gd, social STEP 1c), not on this branch yet: throwing until it is merged
         // here; relay's catch-up then points Cloud.SessionFile's MultiFromFile at NetGroup.RosterFrom and deletes this line
         // (CATCH-UP social):

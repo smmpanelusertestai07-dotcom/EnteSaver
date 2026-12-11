@@ -200,7 +200,15 @@ namespace WolfArena.UI
                 var p = Points[i];
                 md.SetNextVertex(new Vertex { position = new Vector3(p.x, p.y, Vertex.nearZ), tint = Colors[i] });
             }
-            for (int i = 0; i < ni; i++) md.SetNextIndex((ushort)Indices[i]);
+            for (int i = 0; i + 2 < ni; i += 3)
+            {
+                // UI Toolkit draws only triangles wound one way (Godot's canvas draws either): the others are turned about.
+                Vector2 a = Points[Indices[i]], b = Points[Indices[i + 1]], c = Points[Indices[i + 2]];
+                bool turned = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0f;
+                md.SetNextIndex((ushort)Indices[i]);
+                md.SetNextIndex((ushort)Indices[turned ? i + 2 : i + 1]);
+                md.SetNextIndex((ushort)Indices[turned ? i + 1 : i + 2]);
+            }
             Clear();
         }
 

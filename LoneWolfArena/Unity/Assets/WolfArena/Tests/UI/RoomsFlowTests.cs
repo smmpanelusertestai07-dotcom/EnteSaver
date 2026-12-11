@@ -1,0 +1,532 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using WolfArena.Core;
+using WolfArena.Server;
+
+namespace WolfArena.UI.Tests
+{
+    /// <summary>A relay side for the room screens' tests: the rooms the hub lists, this phone's group, and the calls made.</summary>
+    sealed class FakeRoomsLink : IRoomsLink
+    {
+        public bool Online { get; set; } = true;
+        public string MyId { get; set; } = "me";
+        public long RoomsListenMs { get; set; } = -100000;
+        public List<GDict> Listed = new List<GDict>();
+        public List<string> Calls = new List<string>();
+        public bool Group, InRoomNow, Leader;
+        public string StartAnswer = "";
+        public string Reserved = "654321";
+        public long MovedAgoMs = 100000;
+        public void StartLobby() => Calls.Add("lobby");
+        public void RefreshRooms() => Calls.Add("refresh");
+        public List<GDict> Rooms(long ticks, long size, bool openOnly) => Listed.FindAll(e => (size == 0 || GV.Int(e.Get("size", 1L)) == size) && (!openOnly || RoomTexts.Joinable(e)));
+        public long HiddenForTime(long ticks) => 0;
+        public GDict CardOf(string hostId) => Listed.Find(e => GV.Str(e.Get("id", "")) == hostId) ?? new GDict();
+        public GDict ByCode(string code) => Listed.Find(e => GV.Str(e.Get("code", "")) == code) ?? new GDict();
+        public long WithCode(string code) => Listed.FindAll(e => GV.Str(e.Get("code", "")) == code).Count;
+        public long MovedMs { get; set; } = -1000000;
+        public GDict QuickPick(long ticks, long size) => Listed.Find(e => RoomTexts.Joinable(e) && !GV.Truthy(e.Get("pw", false))) ?? new GDict();
+        public bool ClockSkewed => false;
+        public string RoomCode { get; set; } = "";
+        public string RoomPin => "";
+        public bool RoomPublic => true;
+        public string RoomTid { get; set; } = "";
+        public GDict RoomRules => new GDict();
+        public GDict JoinedRules => new GDict();
+        public string JoinState { get; set; } = "";
+        public string JoiningCode() => "";
+        public GDict JoinCard() => new GDict();
+        public bool RoomWaitingHost() => false;
+        public bool RoomHeld() => false;
+        public string RoomNotice { get; set; } = "";
+        public bool InGroup() => Group;
+        public bool InRoom() => InRoomNow;
+        public bool IsGroupLeader() => Leader;
+        public long GroupSize() => 1;
+        public string GroupLeader() => "";
+        public string GroupRoom() => "";
+        public List<GDict> Members() => new List<GDict> { new GDict { ["id"] = "me", ["team"] = 0L, ["slot"] = 0L }, new GDict { ["id"] = "you", ["team"] = 1L, ["slot"] = 2L } };
+        public bool Starting() => false;
+        public bool GuestThere() => true;
+        public string Plan() => "match";
+        public long RoomListed() => 1;
+        public bool RoomLocked() => false;
+        public string ReserveRoomCode() => Reserved;
+        public void OpenRoom(string pin, GDict rules, string code, long size, bool isPublic) => Calls.Add("open:" + pin + ":" + code + ":" + size + ":" + isPublic + ":" + GV.Str(rules.Get("name", "")));
+        public void JoinRoom(string code, string pin, GDict card) => Calls.Add("join:" + code + ":" + pin + ":" + (card.IsEmpty() ? "-" : "card"));
+        public void LeaveJoin() => Calls.Add("leave");
+        public void CloseRoom() => Calls.Add("close");
+        public bool RoomTake(long team, long slot) => true;
+        public void KickFromGroup(string id) => Calls.Add("kick:" + id);
+        public string RoomStart()
+        {
+            Calls.Add("start");
+            return StartAnswer;
+        }
+
+        public event Action RoomChanged;
+        public event Action RoomsChanged;
+        public void Fire()
+        {
+            RoomChanged?.Invoke();
+            RoomsChanged?.Invoke();
+        }
+    }
+
+    /// <summary>The game's server for the room screens' tests: scripted answers, the calls made.</summary>
+    sealed class FakeRoomsServer : IRoomsServer
+    {
+        public List<string> Calls = new List<string>();
+        public List<object> FeeList = new List<object> { 5L, 10L, 20L, 50L };
+        public string Closed = "";
+        public bool Reach = true;
+        public List<object> Open = new List<object>();
+        public long CoinsNow = 100, Total = 100;
+        public ServerReply NextCreate = new ServerReply { Ok = true };
+        public ServerReply NextJoin = new ServerReply { Ok = true };
+        public ServerReply NextStart = new ServerReply { Ok = true };
+        public List<Action<bool, List<object>>> CodeAsks = new List<Action<bool, List<object>>>();
+        public List<Action<ServerReply>> Pending = new List<Action<ServerReply>>();
+        public bool Defer, HoldCodes;
+        public GDict PaidNow = new GDict();
+        public GDict RoomPaidNow = new GDict();
+        public List<object> Fees() => FeeList;
+        public List<object> CreateFees(bool paidTab) => paidTab ? FeeList : new List<object>();
+        public long PickFee(long fee)
+        {
+            foreach (object f in FeeList)
+                if (GV.Int(f) == fee)
+                    return fee;
+            return 10;
+        }
+
+        public string ClosedWhy(string what) => Closed;
+        public bool UpdateNeeded() => false;
+        public bool Reachable() => Reach;
+        public bool Full => false;
+        public string FullText() => "";
+        public List<object> OpenList => Open;
+        public long OpenMs => 1;
+        public long ServerOffset => 0;
+        public void FetchOpen(bool force) => Calls.Add("fetch_open:" + force);
+        public void FetchCode(string code, Action<bool, List<object>> done)
+        {
+            Calls.Add("fetch_code:" + code);
+            if (HoldCodes)
+                CodeAsks.Add(done);
+            else
+                done(true, new List<object>());
+        }
+
+        public void FetchChallenge(string tid, Action<bool, GDict> done) => done(false, new GDict());
+        public GDict CardFor(string code, string hostId) => ServerApi.PaidCard(Open, code, hostId);
+        void Answer(ServerReply r, Action<ServerReply> done)
+        {
+            if (Defer)
+                Pending.Add(x => done(r));
+            else
+                done(r);
+        }
+
+        public void CreateChallenge(GDict info, Action<ServerReply> done)
+        {
+            Calls.Add("create:" + GV.Str(info.Get("code", "")) + ":" + GV.Int(info.Get("fee", 0L)));
+            Answer(NextCreate, done);
+        }
+
+        public void JoinChallenge(GDict card, Action<ServerReply> done)
+        {
+            Calls.Add("pay:" + GV.Str(card.Get("tid", "")));
+            Answer(NextJoin, done);
+        }
+
+        public void StartChallenge(List<object> roster, Action<ServerReply> done)
+        {
+            Calls.Add("start_challenge:" + roster.Count);
+            Answer(NextStart, done);
+        }
+
+        public void InviteAll(Action<ServerReply> done) => done(new ServerReply { Ok = true });
+        public GDict Paid => PaidNow;
+        public GDict RoomPaid() => RoomPaidNow;
+        public long Coins => CoinsNow;
+        public long TotalCoins() => Total;
+        public long DepositCoins => Total;
+        public string DepositText() => Total.ToString();
+        public string WinText() => "0";
+        public string RefusedWhy(string err, string what) => "REFUSED";
+        public string ErrWhy(string err, string what) => "WHY " + err;
+        public event Action ConfigChanged;
+        public event Action OpenChanged;
+        public event Action CoinsChanged;
+        public void Fire()
+        {
+            ConfigChanged?.Invoke();
+            OpenChanged?.Invoke();
+            CoinsChanged?.Invoke();
+        }
+    }
+
+    sealed class RecordingView : IRoomsView
+    {
+        public List<string> Log = new List<string>();
+        public Action LastOk, LastCancel, LastThen, LastBack;
+        public GDict LastPc;
+        public void Note(string text) => Log.Add("note:" + text);
+        public void OpenPage(string page) => Log.Add("page:" + page);
+        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc) => Log.Add("pin:" + code + ":" + roomName + ":" + maybe);
+        public void ConfirmFee(GDict pc, Action ok, Action cancel)
+        {
+            Log.Add("fee:" + GV.Int(pc.Get("fee", 0L)));
+            LastOk = ok;
+            LastCancel = cancel;
+        }
+
+        public void NotEnough(long need, Action back) => Log.Add("notenough:" + need);
+        public void ClosedNotice(Action back) => Log.Add("closed");
+        public void AskLeaveGroup(bool leads, Action then, Action back)
+        {
+            Log.Add("leavegroup:" + leads);
+            LastThen = then;
+            LastBack = back;
+        }
+
+        public void Notice(string title, string text) => Log.Add("notice:" + title + ":" + text);
+    }
+
+    /// <summary>The routing and the money of the room screens (lobby_friends.gd's room functions), on fakes: nothing here talks to a live server.</summary>
+    public sealed class RoomsFlowTests
+    {
+        FakeRoomsLink link;
+        FakeRoomsServer server;
+        RecordingView view;
+        RoomsFlow flow;
+
+        static GDict Room(string code, string id = "h1", long filled = 1, long total = 2, bool pw = false, long sv = 3, bool playing = false) => new GDict
+        {
+            ["code"] = code, ["id"] = id, ["name"] = "ROOM " + code, ["host"] = "HOST", ["size"] = 1L, ["filled"] = filled, ["total"] = total, ["pw"] = pw, ["sv"] = sv, ["playing"] = playing, ["rules"] = "FIRST TO 5",
+        };
+
+        static GDict PaidCardOf(string code, long fee, string tid = "t1", string host = "h1", long paid = 1, long size = 1) => new GDict
+        {
+            ["tid"] = tid, ["code"] = code, ["host"] = host, ["fee"] = fee, ["size"] = size, ["paid"] = paid, ["total"] = 2L * size, ["name"] = "PAID " + code, ["pw"] = false, ["rules"] = "",
+        };
+
+        [SetUp]
+        public void Make()
+        {
+            link = new FakeRoomsLink();
+            server = new FakeRoomsServer();
+            view = new RecordingView();
+            flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => 1000000, PlayerName = () => "ANNA" }, view);
+        }
+
+        // ---------------------------------------------------------------- the 6-digit join and taps
+
+        [Test]
+        public void Join_By_Id_Wants_Six_Digits()
+        {
+            flow.JoinById("12345");
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:ENTER THE 6-DIGIT ROOM ID" }));
+            Assert.That(link.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void Join_By_Id_Of_A_Listed_Room_Is_A_Tap_As_Typed()
+        {
+            link.Listed.Add(Room("123456"));
+            flow.JoinById("123456");
+            Assert.That(link.Calls, Does.Contain("join:123456::card"));
+            link.Calls.Clear();
+            link.Listed[0] = Room("123456", filled: 2);
+            view.Log.Clear();
+            flow.JoinById("123456");
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:ROOM 123456 IS FULL" }), "a typed ID of a full room is refused as a tap on its row would");
+            link.Listed[0] = Room("123456", pw: true);
+            view.Log.Clear();
+            flow.JoinById("123456");
+            Assert.That(view.Log, Is.EqualTo(new[] { "pin:123456:ROOM 123456:False" }));
+            link.Listed[0] = Room("123456", sv: 2);
+            view.Log.Clear();
+            flow.JoinById("123456");
+            Assert.That(view.Log[0], Does.Contain("MUST UPDATE THE GAME"), "an old host (sv 2) is not joined");
+        }
+
+        [Test]
+        public void Join_By_Id_Not_Listed_Asks_The_Password_Maybe()
+        {
+            flow.JoinById("999999");
+            Assert.That(view.Log, Is.EqualTo(new[] { "pin:999999::True" }));
+        }
+
+        [Test]
+        public void Join_By_Id_Two_Cards_With_The_Same_Id_Pick_Neither()
+        {
+            link.Listed.Add(Room("123456", "a"));
+            link.Listed.Add(Room("123456", "b"));
+            flow.JoinById("123456");
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:MORE THAN ONE ROOM SAYS ID 123456: TAP THE ONE YOU MEAN IN THE LIST" }));
+        }
+
+        [Test]
+        public void A_Row_Tap_Right_After_The_Rows_Moved_Is_Not_Trusted()
+        {
+            link.Listed.Add(Room("111111"));
+            link.MovedMs = 1000000 - 100;
+            flow.RoomTapped(Room("111111"));
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:THE LIST JUST MOVED: TAP THE ROOM AGAIN" }));
+            link.MovedMs = 1000000 - 1000;
+            view.Log.Clear();
+            flow.RoomTapped(Room("111111"));
+            Assert.That(link.Calls, Does.Contain("join:111111::card"));
+            Assert.That(view.Log, Does.Contain("page:room"));
+        }
+
+        [Test]
+        public void A_Closed_Room_Says_So()
+        {
+            flow.RoomTapped(Room("111111"));
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:ROOM 111111 JUST CLOSED" }));
+        }
+
+        [Test]
+        public void Quick_Join_Takes_A_Room_Without_Password_Or_Says_None()
+        {
+            flow.QuickJoin();
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:NO OPEN ROOM WITHOUT A PASSWORD RIGHT NOW: CREATE ONE" }));
+            link.Listed.Add(Room("222222", pw: true));
+            link.Listed.Add(Room("333333", "h3"));
+            flow.QuickJoin();
+            Assert.That(link.Calls, Does.Contain("join:333333::card"));
+        }
+
+        [Test]
+        public void A_Player_In_A_Group_Is_Asked_Before_A_Join()
+        {
+            link.Group = true;
+            link.Leader = true;
+            link.Listed.Add(Room("111111"));
+            flow.RoomTapped(Room("111111"));
+            Assert.That(view.Log, Is.EqualTo(new[] { "leavegroup:True" }));
+            Assert.That(link.Calls, Is.Empty);
+            view.LastThen();
+            Assert.That(link.Calls, Does.Contain("join:111111::card"));
+        }
+
+        // ---------------------------------------------------------------- PAID: joining
+
+        [Test]
+        public void Join_Paid_Asks_The_Fee_Pays_It_And_Joins()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            flow.JoinPaid(pc);
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:LOOKING AT ROOM 444444..." }).Or.Contain("fee:20"));
+            Assert.That(view.Log, Does.Contain("fee:20"), "the fee is asked first");
+            Assert.That(server.Calls, Does.Not.Contain("pay:t1"), "nothing is paid before the player says so");
+            view.LastOk();
+            Assert.That(server.Calls, Does.Contain("pay:t1"));
+            Assert.That(link.Calls, Does.Contain("join:444444::-"));
+            Assert.That(view.Log, Does.Contain("note:PAYING THE ENTRY FEE..."));
+        }
+
+        [Test]
+        public void Join_Paid_Not_Enough_Coins_Asks_For_Coins_First()
+        {
+            server.Total = 5;
+            flow.JoinPaid(PaidCardOf("444444", 20));
+            Assert.That(view.Log, Is.EqualTo(new[] { "notenough:20" }));
+            Assert.That(server.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void Join_Paid_Full_Closed_And_Old_Host()
+        {
+            flow.JoinPaid(PaidCardOf("444444", 20, paid: 2));
+            Assert.That(view.Log[0], Is.EqualTo("note:ROOM 444444 IS FULL"));
+            server.Closed = "MAINTENANCE";
+            flow.JoinPaid(PaidCardOf("444444", 20));
+            Assert.That(view.Log[1], Is.EqualTo("closed"));
+            server.Closed = "";
+            link.Listed.Add(Room("444444", sv: 2));
+            flow.JoinPaid(PaidCardOf("444444", 20));
+            Assert.That(view.Log[2], Does.Contain("MUST UPDATE THE GAME"), "no fee is taken for an old host's room");
+        }
+
+        [Test]
+        public void Join_Paid_A_Password_Is_Asked_Before_The_Fee()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            pc["pw"] = true;
+            flow.JoinPaid(pc);
+            Assert.That(view.Log, Is.EqualTo(new[] { "pin:444444:PAID 444444:True" }));
+        }
+
+        [Test]
+        public void A_Fee_The_Server_Refuses_Joins_No_Room()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            server.NextJoin = new ServerReply { Ok = false, Err = "coins" };
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(link.Calls, Is.Empty, "no room joined");
+            Assert.That(view.Log, Does.Contain("notenough:0"));
+        }
+
+        [Test]
+        public void A_Look_Up_That_Came_After_The_Player_Went_Elsewhere_Is_Dropped()
+        {
+            server.HoldCodes = true;
+            link.Listed.Add(Room("555555"));
+            flow.RoomTapped(Room("555555"));
+            Assert.That(server.Calls, Does.Contain("fetch_code:555555"));
+            flow.Page = "room";
+            flow.PageId++;                                     // (the player opened another page)
+            server.CodeAsks[0](true, new List<object>());
+            Assert.That(link.Calls, Is.Empty, "nothing is joined");
+        }
+
+        // ---------------------------------------------------------------- creating
+
+        [Test]
+        public void Create_Free_Opens_The_Room_And_Lets_The_Password_Go()
+        {
+            flow.Draft.Pin = "1234";
+            flow.Draft.Name = "";
+            flow.CreateRoom();
+            Assert.That(link.Calls, Is.EqualTo(new[] { "open:1234::1:True:ANNA'S ROOM" }));
+            Assert.That(flow.Draft.Pin, Is.EqualTo(""));
+            Assert.That(view.Log, Does.Contain("page:room"));
+        }
+
+        [Test]
+        public void Create_Paid_Makes_The_Challenge_First_Then_Opens_With_Its_Id()
+        {
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            server.Defer = true;
+            flow.CreateRoom();
+            Assert.That(link.Calls, Is.Empty, "the room is not open before the server made the challenge");
+            Assert.That(server.Calls, Is.EqualTo(new[] { "create:654321:20" }));
+            Assert.That(view.Log, Does.Contain("note:CREATING THE PAID ROOM..."));
+            flow.CreateRoom();                                 // (a second tap: no second challenge)
+            Assert.That(server.Calls.Count, Is.EqualTo(1));
+            server.PaidNow = new GDict { ["tid"] = "tNEW" };
+            server.Pending[0](null);
+            Assert.That(link.Calls, Is.EqualTo(new[] { "open::654321:1:True:ANNA'S ROOM" }));
+            Assert.That(link.RoomTid, Is.EqualTo("tNEW"));
+            Assert.That(flow.Draft.Creating, Is.False);
+        }
+
+        [Test]
+        public void Create_Paid_Short_Of_Coins_Is_Not_Enough_Coins_And_Nothing_Is_Made()
+        {
+            flow.CreatePage(true);
+            flow.Draft.SetFee(50);
+            server.Total = 10;
+            flow.CreateRoom();
+            Assert.That(view.Log, Does.Contain("notenough:50"));
+            Assert.That(server.Calls, Is.Empty);
+            Assert.That(link.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void Create_Paid_A_Fee_No_Longer_Offered_Takes_The_Servers_Pick()
+        {
+            flow.CreatePage(true);
+            flow.Draft.Fee = 25;
+            flow.CreateRoom();
+            Assert.That(flow.Draft.Fee, Is.EqualTo(10L));
+            Assert.That(view.Log, Does.Contain("note:THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN"));
+            Assert.That(server.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void Create_Paid_The_Server_Says_Bad_And_Other_Answers()
+        {
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            server.NextCreate = new ServerReply { Ok = false, Err = "bad" };
+            flow.CreateRoom();
+            Assert.That(view.Log, Does.Contain("note:THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN"));
+            Assert.That(link.Calls, Is.Empty);
+            Assert.That(flow.Draft.Creating, Is.False);
+            server.NextCreate = new ServerReply { Ok = false, Err = "maintenance" };
+            flow.CreateRoom();
+            Assert.That(view.Log, Does.Contain("closed"));
+            Assert.That(link.Calls, Is.Empty);
+        }
+
+        [Test]
+        public void Create_Paid_Keeps_A_Room_The_Player_Went_Into_Meanwhile()
+        {
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            server.Defer = true;
+            flow.CreateRoom();
+            link.JoinState = "in";
+            server.Pending[0](null);
+            Assert.That(link.Calls, Is.Empty, "the fee comes back by itself");
+        }
+
+        [Test]
+        public void Create_Paid_Pages_Closed_Say_So()
+        {
+            server.Closed = "SWITCHED OFF";
+            flow.CreatePage(true);
+            Assert.That(view.Log, Is.EqualTo(new[] { "closed" }));
+        }
+
+        [Test]
+        public void Create_A_Group_Is_Asked_First_Then_The_Fee_Checks()
+        {
+            link.Group = true;
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            flow.CreateRoom();
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:room", "leavegroup:False" }));
+            Assert.That(server.Calls, Is.Empty);
+            view.LastThen();
+            Assert.That(server.Calls, Is.EqualTo(new[] { "create:654321:20" }));
+        }
+
+        // ---------------------------------------------------------------- START
+
+        [Test]
+        public void Start_A_Free_Room_Calls_The_Hook_Only()
+        {
+            var states = new List<bool>();
+            flow.Start(states.Add);
+            Assert.That(link.Calls, Is.EqualTo(new[] { "start" }));
+            Assert.That(server.Calls, Is.Empty);
+            Assert.That(states, Is.EqualTo(new[] { true }));
+            link.StartAnswer = "A PLAYER IS JOINING";
+            states.Clear();
+            flow.Start(states.Add);
+            Assert.That(view.Log, Does.Contain("notice:CANNOT START:A PLAYER IS JOINING"));
+            Assert.That(states, Is.EqualTo(new[] { false }));
+        }
+
+        [Test]
+        public void Start_A_Paid_Room_Sends_The_Roster_First_And_Starts_Only_When_Taken()
+        {
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
+            server.PaidNow = new GDict { ["fee"] = 20L };
+            server.NextStart = new ServerReply { Ok = false, Err = "unpaid", Data = new GDict { ["ids"] = new List<object> { "you" } } };
+            flow.Start(_ => { });
+            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }));
+            Assert.That(link.Calls, Is.Empty, "the match does not start");
+            Assert.That(view.Log[0], Does.StartWith("notice:CANNOT START:WHY unpaid: "));
+            Assert.That(view.Log[0], Does.Contain("THEY PAY THE ENTRY FEE"));
+            view.Log.Clear();
+            server.NextStart = new ServerReply { Ok = false, Err = "coins" };
+            flow.Start(_ => { });
+            Assert.That(view.Log[0], Is.EqualTo("notice:CANNOT START:YOU NEED 20 COINS TO START THIS MATCH: ADD COINS ON THE COINS PAGE, THEN START. THE ROOM STAYS OPEN."));
+            server.NextStart = new ServerReply { Ok = true };
+            flow.Start(_ => { });
+            Assert.That(link.Calls, Is.EqualTo(new[] { "start" }));
+        }
+    }
+}

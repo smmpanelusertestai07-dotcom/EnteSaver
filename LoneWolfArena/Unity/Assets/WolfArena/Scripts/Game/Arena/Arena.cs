@@ -63,7 +63,7 @@ namespace WolfArena.Game
     /// own space (Unity's; the map stands at its origin).
     /// </summary>
     [DefaultExecutionOrder(-1)]
-    public sealed class Arena : MonoBehaviour, IArenaView
+    public sealed partial class Arena : MonoBehaviour, IArenaView
     {
         /// <summary>The prep of a round that opens a pick pair (the pick panel closes a second before it ends).</summary>
         public const double PREP_TIME = 15.0;
@@ -315,6 +315,7 @@ namespace WolfArena.Game
             {
                 arena.Hud = hud;
                 hud.Bind(arena.Player, arena);
+                hud.PausePressed += arena.OpenPause;          // hud.pause_pressed.connect(open_pause)
             }
             arena.BakeNavigation();
             arena.ApplyGraphics();
@@ -360,6 +361,10 @@ namespace WolfArena.Game
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
             if (Services.TryGet<IAudio>(out var audio))
                 audio.StopAmbience();
+            if (Hud != null)
+                Hud.PausePressed -= OpenPause;
+            if (Paused)
+                Time.timeScale = 1f;
             if (watched != null)
                 watched.SettingsChanged -= ApplyGraphics;
             watched = null;
@@ -454,6 +459,7 @@ namespace WolfArena.Game
         void StartPrep()
         {
             EliminatedBy = new GDict();
+            downCause.Clear();
             ResetZone();
             Phase = ArenaPhase.Prep;
             bool pickRound = (RoundIndex - 1) % 2 == 0;
@@ -523,6 +529,12 @@ namespace WolfArena.Game
                         if (TimeLeft <= 0.0)
                             Timeout();
                     }
+                    break;
+                case ArenaPhase.End:
+                    TickEnd(delta);
+                    break;
+                case ArenaPhase.Break:
+                    TickBreak(delta);
                     break;
             }
         }
@@ -632,12 +644,6 @@ namespace WolfArena.Game
         /// stage 1, to its end in stage 2, 0 once closed.
         /// </summary>
         public double ZoneNext() => ZoneState == "closed" ? 0.0 : RoundRules.ZoneNext(Elapsed, Stage2Time());
-
-        /// <summary>
-        /// _timeout(my_hp, their_hp): the fight's clock ran out; the higher HP wins the round. The round's end comes with
-        /// STEP 2b's next part.
-        /// </summary>
-        public void Timeout(double myHp = -1.0, double theirHp = -1.0) => throw NotYet(nameof(Timeout), "2b");
 
         /// <summary>
         /// zone_at(t): where the zone is `t` s into this round's fight (Godot space; the bot heads there): its centre, from
@@ -1001,19 +1007,6 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// arena.gd record_left() (the pause menu's QUIT MATCH): a counted match before its results goes into the profile
-        /// as LEFT. Never the target dummy's (never counted): nothing to record. A counted match's record comes with STEP 2b.
-        /// </summary>
-        public void RecordLeft()
-        {
-            // record_left's other guards (the results already shown, a match voided by the integrity check) come with
-            // the counted match they guard, STEP 2b
-            if (!Counted)
-                return;
-            throw NotYet(nameof(RecordLeft), "2b");
-        }
-
-        /// <summary>
         /// arena.gd in_zone(): `pos` (Unity space, the arena's own) within the zone's radius on the ground, as GDScript works
         /// it out: Vector2(p.x - zone_center.x, p.z - zone_center.z).length() <= zone_radius (the differences in doubles,
         /// the vector and its length in float32).
@@ -1057,12 +1050,9 @@ namespace WolfArena.Game
         float IArenaView.ZoneNext() => (float)ZoneNext();
         public string PreselectedPick() => throw NotYet(nameof(PreselectedPick), "2c");
         public string LegalPick(string id) => throw NotYet(nameof(LegalPick), "2c");
-        public string WatchedPlayerId(IFighterView f) => throw NotYet(nameof(WatchedPlayerId), "2b");
-        public IReadOnlyList<GDict> ScoreboardRows() => throw NotYet(nameof(ScoreboardRows), "2b");
-        public void OpenPause() => throw NotYet(nameof(OpenPause), "2b");
         public void Repick() => throw NotYet(nameof(Repick), "2c");
 
-        static NotSupportedException NotYet(string member, string step) =>
+        internal static NotSupportedException NotYet(string member, string step) =>
             new NotSupportedException("WolfArena: Arena." + member + " comes with unity/arena STEP " + step);
     }
 }

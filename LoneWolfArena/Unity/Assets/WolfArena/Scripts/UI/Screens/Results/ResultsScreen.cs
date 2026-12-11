@@ -1,0 +1,1001 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Game;
+using WolfArena.Net.Protocol;
+using WolfArena.Save;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    /// <summary>A full-size element that paints with a PolyCanvas callback (a Godot Control's `draw` signal).</summary>
+    public sealed class DrawnElement : VisualElement
+    {
+        static readonly PolyCanvas canvas = new PolyCanvas();
+        public Action<PolyCanvas, Vector2> OnDraw;
+
+        public DrawnElement()
+        {
+            pickingMode = PickingMode.Ignore;
+            generateVisualContent += mgc =>
+            {
+                var s = layout.size;
+                if (OnDraw == null || !(s.x > 0f) || !(s.y > 0f)) return;
+                canvas.Clear();
+                OnDraw(canvas, s);
+                canvas.Paint(mgc);
+            };
+        }
+    }
+
+    /// <summary>
+    /// scripts/results_screen.gd, class ResultsScreen: the end-of-match results over the arena, in two pages. Setup(result)
+    /// gets the dictionary the arena built (Arena.Result). Page 1 (node Page1): the hero (IHeroView), the medal, the big
+    /// title (gold VICTORY / grey DEFEAT / white DRAW / red INVALID) with its line, the plate (HeroPlate: name, ELIMINATIONS,
+    /// DAMAGE), the honour tag and the XP with its level bar, CONTINUE. Page 2 (node Page2): the two sides with the round
+    /// score (SideScore), a table per side (Stats: YourRow, EnemyRow; a DUO / SQUAD result: TeamTables), LOBBY. On both:
+    /// PLAY AGAIN (PlayAgain) or the online REMATCH / PLAY AGAIN TOGETHER (ResultsScreen.Online.cs), ADD FRIEND, a custom
+    /// room's BACK TO ROOM, and a paid room's outcome line (PaidOutcome). Android back (GoBack): page 2 to page 1, page 1 to
+    /// the lobby. Node names as the Godot screen's.
+    /// </summary>
+    public sealed partial class ResultsScreen : VisualElement
+    {
+        public static readonly Color PAGE_SHADE = new Color(0.02f, 0.02f, 0.04f, 0.42f);
+
+        /// <summary>The hero of page 1 (the chars lane's character replaces the capsule stand-in).</summary>
+        public static Func<IHeroView> HeroFactory = () => new CapsuleHeroView();
+
+        // The screen's own calls, made by the app (ISceneFlow): tests put theirs in.
+        public Action GoLobby = () => { if (Services.TryGet<ISceneFlow>(out var f)) f.GotoLobby(); };
+        public Action StartMatch = () => { if (Services.TryGet<ISceneFlow>(out var f)) f.GotoArena(); };
+
+        /// <summary>The scoreboard's rows (Arena.ScoreboardRows: the opponent's row, a team match's tables); a test's own go here.</summary>
+        public Func<IReadOnlyList<GDict>> Scoreboard;
+
+        /// <summary>room_match(): whether the match was started from a custom room (a test's probe goes here).</summary>
+        public Func<bool> RoomProbe = RoomMatch;
+
+        GDict result = new GDict();
+        string kind = "victory";
+        bool built;
+        Vector2 viewport = new Vector2(1280f, 720f);
+        GameState game;
+        Arena arena;
+        readonly UiTweens tweens = new UiTweens();
+        DrawnElement medal;
+        DrawnElement xpBar;
+        Label levelLabel;
+        int shownLv = -1;                       // the level the label shows once the bar levels up (no string built per frame)
+        Label title;
+        double t;
+        float xpFill, xpFrom, xpTo;
+        bool levelled;
+        int lvBefore = 1;
+        long xpT0, introT0;
+        VisualElement page1, page2, friendSlot, tableBox;
+        UiButton continueButton, lobbyButton, again;
+        IHeroView hero;
+        GDict enemy;
+        string[] sides = { "", "" };
+        bool team, teamOnline, teamAgain, roomMatch, online;
+        GDict againTeam = new GDict();
+        string enemyId = "", peerId = "", peerName = "THE OPPONENT";
+        Label paidLine;
+        VisualElement paidGem;
+        DrawnElement paidFx;
+        double paidAge, paidWonAt = -100.0;
+
+        public int Page { get; private set; } = 1;
+        public string Kind => kind;
+        public GDict Result => result;
+        public string[] Sides => sides;
+        public UiButton PlayAgainButton => again;
+        public UiButton ContinueButton => continueButton;
+        public UiButton LobbyButton => lobbyButton;
+        public UiButton RematchButton => rematch;
+        public UiButton FriendButton => friend;
+        public Label StatusLabel => status;
+        public string Tagline { get; private set; } = "";
+        public Label PaidLine => paidLine;
+        public bool IsOnline => online;
+        public bool IsTeam => team;
+        public bool IsRoomMatch => roomMatch;
+        public bool TeamAgain => teamAgain;
+
+        /// <summary>The element called `name` anywhere under the screen (null when there is none).</summary>
+        public VisualElement Find(string name) => this.Q<VisualElement>(name);
+
+        /// <summary>setup(result): builds the screen. `arena` is the match behind (its scoreboard and rematch calls), or null.</summary>
+        public void Setup(GDict r, Arena arenaBehind, Vector2 canvas)
+        {
+            result = r ?? new GDict();
+            arena = arenaBehind;
+            viewport = canvas;
+            name = "ResultsScreen";
+            UiKit.FullRect(this);
+            UiLayout.SetMouseFilter(this, UiLayout.MOUSE_FILTER_STOP);
+            if (built) return;
+            built = true;
+            Services.TryGet<GameState>(out game);
+            kind = ResultsRules.KindOf(result);
+            enemyId = GV.Str(result.Get("enemy_id", ""));
+            online = GV.Str(result.Get("mode_id", "")) == "lonewolf" && !(result.Get("local", false) is bool lb && lb) && game != null && game.IsPlayerId(enemyId);
+            peerId = enemyId;
+            peerName = GV.Str(result.Get("enemy", "THE OPPONENT"));
+            team = GV.Truthy(result.Get("team", false));
+            var tm = game != null ? game.TeamMatch : new GDict();
+            if (team)
+            {
+                online = false;
+                teamOnline = GV.Truthy(result.Get("online", (game != null && game.Online) || GV.Truthy(tm.Get("online", false))));
+                var other = ResultsRules.OtherPlayer(tm, game);
+                teamAgain = teamOnline && ResultsRules.TeamAgainOffered(result, tm, game);
+                if (teamAgain && other != null)
+                {
+                    peerId = GV.Str(other.Get("id"));
+                    peerName = GV.Str(other.Get("name"));
+                    againTeam = new GDict { { "size", GV.Int(tm.Get("size", 0L)) }, { "coop", GV.Truthy(tm.Get("coop", false)) } };
+                }
+                else teamAgain = false;
+            }
+            roomMatch = RoomProbe();
+            if (roomMatch)
+            {
+                online = false;
+                teamAgain = false;
+            }
+            HideMatchHud();
+            enemy = team ? null : EnemyRow();
+            Build();
+            AnimateIn();
+            RegisterCallback<DetachFromPanelEvent>(_ => ExitTree());
+        }
+
+        /// <summary>The in-match HUD goes away under the results (its MatchOver).</summary>
+        void HideMatchHud()
+        {
+            if (arena != null && arena.Hud != null) arena.Hud.MatchOver = true;
+        }
+
+        /// <summary>_enemy_row: the opponent's row of the arena's scoreboard (not the player's), null without one.</summary>
+        GDict EnemyRow()
+        {
+            var rows = Rows();
+            if (rows != null)
+                foreach (var row in rows)
+                    if (!GV.Truthy(row.Get("me", false))) return row;
+            return null;
+        }
+
+        IReadOnlyList<GDict> Rows() => Scoreboard != null ? Scoreboard() : arena?.ScoreboardRows();
+
+        /// <summary>room_match(): this match was started from a custom room (Cloud.room_keep remembered the room).</summary>
+        static bool RoomMatch() => Services.TryGet<Cloud>(out var c) && c != null && !c.RoomAgain.IsEmpty();
+
+        long SeedValue() => ResultsRules.SessionSeed?.Invoke() ?? ResultsRules.SeedOf(result);
+
+        bool AmHost()
+        {
+            if (team && game != null) return GV.Truthy(game.TeamMatch.Get("host", true));
+            if (arena != null && arena.Rematch != null) return arena.Rematch.Hosted();
+            return true;
+        }
+
+        string[] PickSides()
+        {
+            var tm = team && game != null ? game.TeamMatch : new GDict();
+            bool swap = game != null && game.Online && !AmHost();
+            if (roomMatch)
+            {
+                long mine = Services.TryGet<Cloud>(out var c) && c != null ? GV.Int(c.RoomAgain.Get("team", -1L)) : -1L;
+                return ResultsRules.RoomSides(mine, tm, swap);
+            }
+            return ResultsRules.SidesFor(ResultsRules.SideNames(SeedValue()), tm, swap);
+        }
+
+        // ---------------------------------------------------------------------------------------------- build
+
+        static VisualElement PageLayer(string nodeName)
+        {
+            var c = new VisualElement { name = nodeName };
+            UiKit.FullRect(c);
+            c.pickingMode = PickingMode.Ignore;
+            return c;
+        }
+
+        void Build()
+        {
+            var r = result;
+            var pal = ResultsRules.Palette(kind);
+            var shade = new UiColorRect { Color = PAGE_SHADE };
+            UiKit.FullRect(shade);
+            Add(shade);
+            var side = UiKit.GradientRect(new[] { (0f, new Color(0, 0, 0, 0.55f)), (0.45f, new Color(0, 0, 0, 0.1f)), (1f, new Color(0, 0, 0, 0.35f)) }, true);
+            UiKit.FullRect(side);
+            Add(side);
+            var low = UiKit.GradientRect(new[] { (0f, new Color(0, 0, 0, 0f)), (0.6f, new Color(0, 0, 0, 0f)), (1f, new Color(0, 0, 0, 0.7f)) });
+            UiKit.FullRect(low);
+            Add(low);
+            sides = PickSides();
+            page1 = PageLayer("Page1");
+            page2 = PageLayer("Page2");
+            Add(page1);
+            Add(page2);
+            UiLayout.SetVisible(page2, false);
+            // Mode + map, top-left (both pages).
+            var head = new UiBox(true) { name = "Head", Separation = -6 };
+            head.pickingMode = PickingMode.Ignore;
+            head.style.position = Position.Absolute;
+            head.style.left = 40f;
+            head.style.top = 24f;
+            Add(head);
+            head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("mode", game != null ? game.ModeName(GV.Str(r.Get("mode_id", ""))) : ""))), 36, UiKit.TEXT, "heavy")));
+            head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("map", "CARGO CAGE"))), 28, new Color(0.72f, 0.72f, 0.74f), "heavy")));
+            var sub = UiKit.Outlined(UiKit.Label("VS " + GStr.ToUpper(GV.Str(r.Get("enemy", "BOT"))) + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 16, UiKit.TEXT, "bold"), 4);
+            head.AddChild(UiKit.Spacer(8f));
+            head.AddChild(sub);
+            // ---- page 1
+            BuildHeroView();
+            medal = new DrawnElement { name = "Medal" };
+            UiKit.Anchor(medal, 0.85f, 0f, 0.85f, 0f, -190f, 70f, 190f, 240f);
+            medal.style.transformOrigin = new TransformOrigin(190f, 85f, 0f);
+            medal.style.scale = new Scale(new Vector3(ResultsRules.MEDAL_SCALE, ResultsRules.MEDAL_SCALE, 1f));
+            medal.OnDraw = DrawMedal;
+            page1.Add(medal);
+            var tc = Color.Lerp(pal[0], pal[1], 0.45f);       // (the gradient text: one blend of its two colours)
+            title = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), 80, tc, "italic"), 11, new Color(0.06f, 0.04f, 0.02f, 0.95f)), new Vector2(0f, 6f), new Color(0, 0, 0, 0.45f));
+            title.name = "Title";
+            UiKit.Anchor(title, 0.25f, 0f, 0.75f, 0f, 0f, 52f, 0f, 148f);
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            UiKit.CenterItalic(title, 80);
+            page1.Add(title);
+            Tagline = ResultsRules.Tagline(kind, SeedValue());
+            var line = UiKit.Outlined(UiKit.Label(Tagline, 22, Color.Lerp(pal[0], Color.white, 0.4f), "bold"), 4);
+            line.name = "Tagline";
+            UiKit.Anchor(line, 0.25f, 0f, 0.75f, 0f, 0f, 140f, 0f, 168f);
+            line.style.unityTextAlign = TextAnchor.MiddleCenter;
+            page1.Add(line);
+            string note = "";
+            if (kind == "invalid") note = ResultsRules.INVALID_NOTE;
+            else if (GV.Truthy(r.Get("opponent_left", false))) note = GStr.ToUpper(GV.Str(r.Get("enemy", "THE OPPONENT"))) + " LEFT THE MATCH  -  THE WIN IS YOURS";
+            if (note != "")
+            {
+                var why = UiKit.Outlined(UiKit.Label(note, 17, kind == "invalid" ? new Color(1f, 0.6f, 0.55f) : new Color(1f, 0.86f, 0.45f), "bold"), 4);
+                why.name = kind == "invalid" ? "InvalidNote" : "OpponentLeft";
+                UiKit.Anchor(why, 0.25f, 0f, 0.75f, 0f, 0f, 168f, 0f, 192f);
+                why.style.unityTextAlign = TextAnchor.MiddleCenter;
+                UiKit.Ellipsis(why);
+                page1.Add(why);
+            }
+            page1.Add(HeroPlate());
+            // ---- page 2
+            page2.Add(SideScore());
+            if (team) BuildTeamTables();
+            else BuildTable();
+            BuildFooter();
+        }
+
+        void BuildHeroView()
+        {
+            var dim = UiKit.GradientRect(new[]
+            {
+                (0f, new Color(0.56f, 0.6f, 0.66f, 0.97f)), (0.55f, new Color(0.78f, 0.8f, 0.84f, 0.97f)),
+                (0.56f, new Color(0.5f, 0.48f, 0.44f, 0.97f)), (1f, new Color(0.3f, 0.29f, 0.28f, 0.97f)),
+            });
+            dim.name = "HeroBackdrop";
+            UiKit.FullRect(dim);
+            page1.Add(dim);
+            var glowCol = kind == "victory" ? UiColor.WithAlpha(UiKit.ACCENT, 0.30f) : UiColor.WithAlpha(UiKit.BLUE, 0.26f);
+            var halo = new UiTextureRect { name = "HeroHalo" };
+            halo.Gradient = new GradientTexture2D(new[] { 0f, 1f }, new[] { glowCol, UiColor.WithAlpha(glowCol, 0f) }, 128, 128,
+                new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), radial: true);
+            halo.StretchMode = UiTextureRect.STRETCH_SCALE;
+            UiKit.Anchor(halo, 0.26f, 0.12f, 0.74f, 0.98f);
+            halo.pickingMode = PickingMode.Ignore;
+            page1.Add(halo);
+            var box = new VisualElement { name = "HeroView" };
+            UiKit.Anchor(box, 0.3f, 0.2f, 0.7f, 0.99f);
+            box.pickingMode = PickingMode.Ignore;
+            page1.Add(box);
+            hero = HeroFactory?.Invoke();
+            if (hero != null)
+            {
+                string bundle = game != null ? GV.Str(game.Profile.Get("bundle", "default")) : "default";
+                hero.Show(box, kind == "victory", bundle);
+            }
+        }
+
+        UiPanel HeroPlate()
+        {
+            var plate = new UiPanel { name = "HeroPlate" };
+            UiKit.Anchor(plate, 0.42f, 0.57f, 0.58f, 0.67f);
+            plate.Panel = UiKit.Chamfer(new Color(0.03f, 0.05f, 0.08f, 0.82f), 8, 0, Color.clear, 8f, new[] { "tl", "br" });
+            var v = new UiBox(true) { Separation = 0 };
+            plate.AddChild(v);
+            var top = new UiBox(false);
+            v.AddChild(top);
+            string pname = game != null ? GStr.ToUpper(GV.Str(game.Profile.Get("name", "PLAYER"))) : "PLAYER";
+            var nm = UiKit.Ellipsis(UiKit.Label(pname, 16, UiKit.TEXT, "heavy"));
+            nm.name = "HeroName";
+            UiLayout.SetSizeFlagsHorizontal(nm, UiLayout.SIZE_EXPAND_FILL);
+            top.AddChild(nm);
+            var lv = UiKit.Label("LV " + (game != null ? game.Level() : 1), 12, UiKit.ACCENT, "bold");
+            top.AddChild(lv);
+            var bar = new UiColorRect { Color = UiColor.WithAlpha(UiKit.BLUE, 0.85f) };
+            UiLayout.SetCustomMinimumSize(bar, new Vector2(0f, 2f));
+            v.AddChild(bar);
+            var cells = new UiBox(false) { Separation = 6 };
+            v.AddChild(cells);
+            foreach (var c in new[] { ("ELIMINATIONS", GV.Int(result.Get("kills", 0L)), "HeroKills"), ("DAMAGE", GV.Int(result.Get("damage", 0L)), "HeroDamage") })
+            {
+                var cell = new UiBox(true) { Separation = -4 };
+                UiLayout.SetSizeFlagsHorizontal(cell, UiLayout.SIZE_EXPAND_FILL);
+                cells.AddChild(cell);
+                cell.AddChild(UiKit.Label(c.Item1, 10, UiKit.TEXT_DIM, "bold"));
+                var n = UiKit.Label(c.Item2.ToString(), 22, UiKit.TEXT, "number");
+                n.name = c.Item3;
+                cell.AddChild(n);
+            }
+            return plate;
+        }
+
+        UiBox SideScore()
+        {
+            var bar = new UiBox(false) { name = "SideScore", Separation = 10, Alignment = UiBox.AlignmentMode.Center };
+            bar.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(bar, 0.5f, 0f, 0.5f, 0f, -330f, 128f, 330f, 176f);
+            for (int i = 0; i < 2; i++)
+            {
+                var nm = UiKit.Ellipsis(UiKit.Label(sides[i], 24, UiKit.TEXT, "heavy"));
+                nm.name = "SideName_" + i;
+                UiLayout.SetCustomMinimumSize(nm, new Vector2(210f, 0f));
+                nm.style.unityTextAlign = i == 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+                var numP = new UiPanel();
+                numP.Panel = UiKit.Box(i == 0 ? UiKit.BLUE : UiKit.ORANGE, 0, 0, Color.clear, 12f);
+                UiLayout.SetCustomMinimumSize(numP, new Vector2(56f, 48f));
+                var num = UiKit.Label(GV.Int(result.Get(i == 0 ? "score_player" : "score_bot", 0L)).ToString(), 34, UiKit.TEXT, "number");
+                num.name = "SideRounds_" + i;
+                num.style.unityTextAlign = TextAnchor.MiddleCenter;
+                numP.AddChild(num);
+                if (i == 0)
+                {
+                    bar.AddChild(nm);
+                    bar.AddChild(numP);
+                    var vs = UiKit.Outlined(UiKit.Label("VS", 28, UiKit.TEXT, "italic"), 4);
+                    vs.style.unityTextAlign = TextAnchor.MiddleLeft;
+                    bar.AddChild(vs);
+                }
+                else
+                {
+                    bar.AddChild(numP);
+                    bar.AddChild(nm);
+                }
+            }
+            return bar;
+        }
+
+        float TableWidth() => Mathf.Min(viewport.x - 80f, 1120f);
+
+        void PlaceTable(VisualElement table, float bottom)
+        {
+            float w = TableWidth();
+            UiKit.Anchor(table, 0.5f, 0f, 0.5f, 0f, -w * 0.5f, 192f, w * 0.5f, bottom);
+        }
+
+        void BuildTable()
+        {
+            var r = result;
+            var table = new UiBox(true) { name = "Stats", Separation = 2 };
+            table.pickingMode = PickingMode.Ignore;
+            PlaceTable(table, 560f);
+            page2.Add(table);
+            tableBox = table;
+            double t0 = GV.Float(r.Get("time", 0.0));
+            string myName = game != null ? GV.Str(game.Profile.Get("name", "PLAYER")) : "PLAYER";
+            table.AddChild(SideHead(0));
+            table.AddChild(ColumnHead());
+            table.AddChild(StatRow("YourRow", myName, "LV " + (game != null ? game.Level() : 1), new[]
+            {
+                ResultsRules.Kda(GV.Int(r.Get("kills", 0L)), GV.Int(r.Get("deaths", 0L)), GV.Int(r.Get("assists", 0L))),
+                ResultsRules.Fmt(GV.Float(r.Get("damage", 0L)), "%d"), ResultsRules.Fmt(GV.Float(r.Get("headshots", 0L)), "%d"),
+                ResultsRules.Fmt(GV.Float(r.Get("accuracy", 0.0)), "%d%%"), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(r.Get("hp_left", 0L)), "%d"),
+            }, true));
+            if (enemy != null)
+            {
+                var e = enemy;
+                table.AddChild(UiKit.Spacer(12f));
+                table.AddChild(SideHead(1));
+                table.AddChild(ColumnHead());
+                bool onlineMode = GV.Str(r.Get("mode_id", "")) == "lonewolf";
+                string tag = GV.Truthy(r.Get("opponent_left", false)) ? "LEFT" : (GV.Truthy(r.Get("local", false)) ? "LOCAL" : "ONLINE");
+                table.AddChild(StatRow("EnemyRow", GStr.ToUpper(GV.Str(e.Get("name", r.Get("enemy", "BOT")))),
+                    onlineMode ? tag : "BOT  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), new[]
+                    {
+                        ResultsRules.Kda(GV.Int(e.Get("kills", 0L)), GV.Int(e.Get("deaths", 0L)), GV.Int(e.Get("assists", 0L))),
+                        ResultsRules.Fmt(GV.Float(e.Get("damage", 0L)), "%d"), ResultsRules.Fmt(GV.Float(e.Get("headshots", 0L)), "%d"),
+                        ResultsRules.Fmt(GV.Float(e.Get("accuracy", 0L)), "%d%%"), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(e.Get("hp", 0L)), "%d"),
+                    }, false));
+            }
+        }
+
+        UiPanel SideHead(int i)
+        {
+            var head = new UiPanel { name = "SideHead_" + i };
+            head.Panel = UiKit.Box(UiColor.WithAlpha(i == 0 ? UiKit.BLUE : UiKit.ORANGE, 0.9f), 0, 0, Color.clear, 10f);
+            UiLayout.SetCustomMinimumSize(head, new Vector2(0f, 48f));
+            var hh = new UiBox(false) { Separation = 10 };
+            head.AddChild(hh);
+            var tl = UiKit.Label(sides[i], 20, UiKit.TEXT, "heavy");
+            UiLayout.SetSizeFlagsHorizontal(tl, UiLayout.SIZE_EXPAND_FILL);
+            hh.AddChild(UiKit.Ellipsis(tl));
+            if (i == 1) friendSlot = hh;
+            return head;
+        }
+
+        UiPanel ColumnHead()
+        {
+            var header = new UiPanel();
+            header.Panel = UiKit.Box(new Color(0.19f, 0.185f, 0.18f, 0.92f), 0, 0, Color.clear, 0f);
+            UiLayout.SetCustomMinimumSize(header, new Vector2(0f, 30f));
+            var hh = new UiBox(false);
+            header.AddChild(hh);
+            var nameH = UiKit.Label("NAME", 15, UiKit.TEXT_DIM, "bold");
+            UiLayout.SetCustomMinimumSize(nameH, new Vector2(ResultsRules.NAME_W, 0f));
+            nameH.style.unityTextAlign = TextAnchor.MiddleCenter;
+            hh.AddChild(nameH);
+            foreach (var c in ResultsRules.COLUMNS)
+            {
+                var l = UiKit.Label(c, 15, UiKit.TEXT_DIM, "bold");
+                UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+                l.style.unityTextAlign = TextAnchor.MiddleCenter;
+                hh.AddChild(l);
+            }
+            return header;
+        }
+
+        /// <summary>_stat_row: [avatar | name + sub] then the six values; the own row blue, 64 px, bigger digits; the
+        /// opponent's orange, 54 px. The numbers are final at once; each pops in turn.</summary>
+        VisualElement StatRow(string nodeName, string whoName, string sub, string[] values, bool own)
+        {
+            var row = new DrawnElement { name = nodeName };
+            UiLayout.SetCustomMinimumSize(row, new Vector2(0f, own ? 64f : 54f));
+            Color bas = own ? new Color(0f, 0.32f, 0.55f, 0.92f) : new Color(0.36f, 0.15f, 0.06f, 0.9f);
+            Color cells = own ? new Color(0.02f, 0.39f, 0.6f, 0.95f) : new Color(0.50f, 0.21f, 0.07f, 0.9f);
+            Color edge = own ? new Color(0.35f, 0.75f, 1f, 0.9f) : new Color(1f, 0.55f, 0.3f, 0.75f);
+            row.OnDraw = (ci, s) =>
+            {
+                ci.DrawRect(new Rect(0f, 0f, s.x, s.y), bas);
+                ci.DrawRect(new Rect(ResultsRules.NAME_W, 0f, s.x - ResultsRules.NAME_W, s.y), cells);
+                ci.DrawRect(new Rect(ResultsRules.NAME_W, 0f, s.x - ResultsRules.NAME_W, 2f), edge);
+                ci.DrawRect(new Rect(ResultsRules.NAME_W, s.y - 2f, s.x - ResultsRules.NAME_W, 2f), edge);
+                ci.DrawRect(new Rect(0f, 0f, ResultsRules.NAME_W, s.y), new Color(0f, 0f, 0f, 0.35f));
+            };
+            var rh = new UiBox(false);
+            UiKit.FullRect(rh);
+            row.Add(rh);
+            var who = new UiBox(false) { Separation = 10 };
+            UiLayout.SetCustomMinimumSize(who, new Vector2(ResultsRules.NAME_W, 0f));
+            rh.AddChild(who);
+            who.AddChild(UiKit.Spacer(0f));
+            var av = UiKit.Texture("emblem.png");
+            if (av != null)
+            {
+                var a = new UiTextureRect { Texture = av };
+                a.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT_CENTERED;
+                UiLayout.SetCustomMinimumSize(a, own ? new Vector2(50f, 50f) : new Vector2(42f, 42f));
+                UiLayout.SetSizeFlagsVertical(a, UiLayout.SIZE_SHRINK_CENTER);
+                if (!own) a.Modulate = new Color(1f, 0.62f, 0.48f);
+                who.AddChild(a);
+            }
+            if (sub == "LEFT") who.AddChild(LeftMark());
+            var nv = new UiBox(true) { Separation = -4, Alignment = UiBox.AlignmentMode.Center };
+            var pname = UiKit.Ellipsis(UiKit.Label(whoName, own ? 24 : 21, UiKit.TEXT, "bold"));
+            UiLayout.SetCustomMinimumSize(pname, new Vector2(168f, 0f));
+            nv.AddChild(pname);
+            nv.AddChild(UiKit.Label(sub, own ? 15 : 13, own ? UiKit.ACCENT : new Color(1f, 0.72f, 0.55f), "bold"));
+            who.AddChild(nv);
+            for (int i = 0; i < values.Length; i++)
+            {
+                var l = UiKit.Label(values[i], own ? 36 : 30, UiKit.TEXT, "number");
+                l.name = ResultsRules.ValueName(ResultsRules.COLUMNS[i]);
+                UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+                l.style.unityTextAlign = TextAnchor.MiddleCenter;
+                rh.AddChild(l);
+                var label = l;
+                tweens.Create().Interval(0.3 + i * 0.06 + (own ? 0.0 : 0.2))
+                    .Property(() => 1f, s => label.style.scale = new Scale(new Vector3(s, s, 1f)), 1.3f, 0.08)
+                    .Property(() => 1.3f, s => label.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.18, 0.0, UiTween.Ease.BackOut);
+            }
+            return row;
+        }
+
+        /// <summary>left_mark(): a small red LEFT mark in front of the row of a player who left the match.</summary>
+        public static UiPanel LeftMark()
+        {
+            var l = UiKit.Label("LEFT", 11, Color.white, "bold");
+            l.name = "LeftMark";
+            var p = new UiPanel();
+            p.Panel = UiKit.Box(new Color(0.82f, 0.12f, 0.1f, 0.95f), 0, 0, Color.clear, 3f);
+            UiLayout.SetSizeFlagsVertical(p, UiLayout.SIZE_SHRINK_CENTER);
+            p.AddChild(l);
+            return p;
+        }
+
+        /// <summary>DUO / SQUAD: both teams' tables side by side (rows: result.rows, else the arena's scoreboard).</summary>
+        void BuildTeamTables()
+        {
+            var rows = new List<GDict>();
+            if (result.Get("rows") is List<object> given)
+                foreach (var o in given) if (o is GDict d) rows.Add(d);
+            if (rows.Count == 0 && Rows() != null) rows.AddRange(Rows());
+            var box = new UiBox(false) { name = "TeamTables", Separation = 20 };
+            box.pickingMode = PickingMode.Ignore;
+            PlaceTable(box, 580f);
+            page2.Add(box);
+            tableBox = box;
+            long n = Math.Max(GV.Int(result.Get("team_size", 0L)), 1L);
+            for (int sideIx = 0; sideIx < 2; sideIx++)
+            {
+                bool mine = sideIx == 0;
+                var col = new UiBox(true) { name = "TeamTable_" + sideIx, Separation = 2 };
+                UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
+                box.AddChild(col);
+                col.AddChild(SideHead(sideIx));
+                col.AddChild(TeamCells("TeamHeader_" + sideIx, "NAME", "", ResultsRules.TEAM_COLUMNS, new Color(0.19f, 0.185f, 0.18f, 0.92f), UiKit.TEXT_DIM, 14, 26));
+                int shown = 0;
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var d = rows[i];
+                    bool me = GV.Truthy(d.Get("me", false));
+                    if (GV.Truthy(d.Get("ally", me)) != mine) continue;
+                    shown++;
+                    string sub = me ? "YOU" : GV.Truthy(d.Get("bot", false)) ? "BOT" : GV.Str(d.Get("status", "")) == "left" ? "LEFT" : "PLAYER";
+                    var vals = new[]
+                    {
+                        ResultsRules.Kda(GV.Int(d.Get("kills", 0L)), GV.Int(d.Get("deaths", 0L)), GV.Int(d.Get("assists", 0L))), GV.Int(d.Get("damage", 0L)).ToString(),
+                        GV.Int(d.Get("knocks", 0L)).ToString(), GV.Int(d.Get("revives", 0L)).ToString(), GV.Int(d.Get("headshots", 0L)).ToString(), GV.Int(d.Get("accuracy", 0L)) + "%",
+                    };
+                    Color bas = mine ? new Color(0f, 0.32f, 0.55f, 0.92f) : new Color(0.36f, 0.15f, 0.06f, 0.9f);
+                    if (me) bas = new Color(0.02f, 0.42f, 0.68f, 0.96f);
+                    col.AddChild(TeamCells("TeamRow_" + i, GStr.ToUpper(GV.Str(d.Get("name", "?"))), sub, vals, bas, UiKit.TEXT, n <= 2 ? 22 : 19, n <= 2 ? 44 : 36));
+                }
+                if (shown == 0) col.AddChild(UiKit.Label("NO PLAYERS", 15, UiKit.TEXT_DIM, "bold"));
+            }
+        }
+
+        UiPanel TeamCells(string nodeName, string who, string sub, string[] values, Color bg, Color ink, int fs, int h)
+        {
+            var row = new UiPanel { name = nodeName };
+            row.Panel = UiKit.Box(bg, 0, 0, Color.clear, 4f);
+            UiLayout.SetCustomMinimumSize(row, new Vector2(0f, h));
+            var rh = new UiBox(false) { Separation = 0 };
+            row.AddChild(rh);
+            if (sub == "LEFT") rh.AddChild(LeftMark());
+            var nv = new UiBox(true) { Separation = -4, Alignment = UiBox.AlignmentMode.Center };
+            UiLayout.SetCustomMinimumSize(nv, new Vector2(150f, 0f));
+            UiLayout.SetSizeFlagsHorizontal(nv, UiLayout.SIZE_EXPAND_FILL);
+            nv.style.flexGrow = 2.3f;
+            var nl = UiKit.Ellipsis(UiKit.Label(who, sub != "" ? fs : 14, ink, "bold"));
+            nl.name = "Name";
+            nv.AddChild(nl);
+            if (sub != "") nv.AddChild(UiKit.Label(sub, 11, sub == "YOU" ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.65f), "bold"));
+            rh.AddChild(nv);
+            for (int i = 0; i < values.Length; i++)
+            {
+                var l = UiKit.Label(values[i], sub != "" ? fs : 13, ink, sub != "" ? "number" : "bold");
+                l.name = "Value_" + i;
+                UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+                l.style.flexGrow = i == 0 ? 1.5f : 1f;
+                l.style.unityTextAlign = TextAnchor.MiddleCenter;
+                l.style.overflow = Overflow.Hidden;
+                rh.AddChild(l);
+            }
+            return row;
+        }
+
+        // ---------------------------------------------------------------------------------------------- footer
+
+        void BuildFooter()
+        {
+            var r = result;
+            string tag = ResultsRules.Honour(r);
+            if (tag != "")
+            {
+                var slot = new UiBox(false) { name = "HonourSlot", Alignment = UiBox.AlignmentMode.End };
+                slot.pickingMode = PickingMode.Ignore;
+                UiKit.Anchor(slot, 0.026f, 0.828f, 0.37f, 0.882f);
+                page1.Add(slot);
+                var tp = new UiPanel { name = "Honour" };
+                var st = UiKit.Chamfer(UiKit.ACCENT, 10, 0, Color.clear, 14f, new[] { "tl", "br" }, 0f);
+                st.ContentMarginTop = 2f;
+                st.ContentMarginBottom = 2f;
+                tp.Panel = st;
+                tp.Draw += mgc =>
+                {
+                    var c = new PolyCanvas();
+                    UiKit.DrawHazard(c, new Rect(tp.Size.x - 34f, tp.Size.y - 6f, 24f, 4f), 4f, UiColor.WithAlpha(UiKit.INK, 0.6f), Color.clear);
+                    c.Paint(mgc);
+                };
+                var th = new UiBox(false) { Separation = 8 };
+                var ic = UiKit.Icon(ResultsRules.HonourIcon(tag), 26f, UiKit.INK);
+                UiLayout.SetSizeFlagsVertical(ic, UiLayout.SIZE_SHRINK_CENTER);
+                th.AddChild(ic);
+                th.AddChild(UiKit.Label(tag, 25, UiKit.INK, "heavy"));
+                th.AddChild(UiKit.Label(ResultsRules.HonourNote(tag), 13, UiColor.WithAlpha(UiKit.INK, 0.7f), "bold"));
+                tp.AddChild(th);
+                slot.AddChild(tp);
+            }
+            // XP gained + level bar.
+            long xp = GV.Int(r.Get("xp", 0L));
+            long total = game != null ? GV.Int(game.Profile.Get("xp", 0L)) : 0L;
+            bool recorded = game != null && ReferenceEquals(game.LastResult, r);
+            long before = recorded ? Math.Max(total - xp, 0L) : total;
+            long after = before + xp;
+            const int PER = GameState.XP_PER_LEVEL;
+            long lvB = 1 + before / PER, lvA = 1 + after / PER;
+            xpFrom = (float)(before % PER) / PER;
+            xpTo = (float)(after % PER) / PER + (lvA - lvB);
+            var xr = new UiBox(false) { name = "XpRow", Separation = 14 };
+            xr.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(xr, 0.026f, 0.88f, 0.37f, 0.96f);
+            page1.Add(xr);
+            var xpl = UiKit.Shadowed(UiKit.Label("+" + xp + " XP", 32, xp > 0 ? UiKit.ACCENT : UiKit.TEXT_DIM, "number_italic"));
+            xpl.name = "XpGain";
+            xr.AddChild(xpl);
+            var col = new UiBox(true) { Separation = 3, Alignment = UiBox.AlignmentMode.Center };
+            UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
+            xr.AddChild(col);
+            var top = new UiBox(false);
+            col.AddChild(top);
+            levelLabel = UiKit.Label("LV " + lvB, 17, UiKit.TEXT, "bold");
+            levelLabel.name = "LevelLabel";
+            UiLayout.SetSizeFlagsHorizontal(levelLabel, UiLayout.SIZE_EXPAND_FILL);
+            top.AddChild(levelLabel);
+            var note = UiKit.Label((after % PER) + " / " + PER + " XP", 14, UiKit.TEXT_DIM, "bold");
+            note.name = "XpNote";
+            top.AddChild(note);
+            xpBar = new DrawnElement { name = "XpBar" };
+            UiLayout.SetCustomMinimumSize(xpBar, new Vector2(0f, 12f));
+            xpBar.OnDraw = DrawXp;
+            col.AddChild(xpBar);
+            xpFill = xpFrom;
+            levelled = lvA != lvB;
+            lvBefore = (int)lvB;
+            xpT0 = UiTime.TicksMs + 450;
+            // Buttons in the reference band.
+            if (online) BuildOnline();
+            else if ((team && teamOnline) || roomMatch) BuildTeamOnline();
+            else
+            {
+                var ag = UiKit.HeroButton("PLAY AGAIN", 30, new Vector2(0f, 46f));
+                ag.name = "PlayAgain";
+                Place(ag, 0.661f, 0.819f);
+                again = ag;
+                ag.Pressed += PlayAgain;
+                Add(ag);
+            }
+            var lobby = UiKit.Button(roomMatch ? "BACK TO ROOM" : "LOBBY", roomMatch ? 22 : 26, "light", new Vector2(0f, 46f));
+            lobby.name = roomMatch ? "BackToRoom" : "Lobby";
+            Place(lobby, 0.836f, 0.992f);
+            lobby.Pressed += () => GoLobby();
+            Add(lobby);
+            lobbyButton = lobby;
+            var go = UiKit.Button("CONTINUE", 26, "light", new Vector2(0f, 46f));
+            go.name = "Continue";
+            Place(go, 0.836f, 0.992f);
+            go.Pressed += () => ShowPage(2);
+            Add(go);
+            continueButton = go;
+            BuildPaid();
+            ShowPage(1);
+        }
+
+        /// <summary>_place: a button in the 0.88-0.96 H band between two shares of the width.</summary>
+        static void Place(VisualElement c, float x0, float x1) => UiKit.Anchor(c, x0, 0.88f, x1, 0.96f);
+
+        /// <summary>show_page(n): 1 or 2: CONTINUE on page 1, LOBBY on page 2.</summary>
+        public void ShowPage(int n)
+        {
+            Page = Mathf.Clamp(n, 1, 2);
+            if (page1 != null) UiLayout.SetVisible(page1, Page == 1);
+            if (page2 != null) UiLayout.SetVisible(page2, Page == 2);
+            hero?.SetActive(Page == 1);          // UPDATE_WHEN_VISIBLE: the hero is filmed only while page 1 shows
+            if (continueButton != null) UiLayout.SetVisible(continueButton, Page == 1);
+            if (lobbyButton != null) UiLayout.SetVisible(lobbyButton, Page == 2);
+            if (Page == 2 && page2 != null)
+            {
+                page2.style.opacity = 0f;
+                tweens.Create().Property(() => 0f, a => page2.style.opacity = a, 1f, 0.2);
+            }
+        }
+
+        void PlayAgain()
+        {
+            if (again == null || again.Disabled) return;
+            again.Disabled = true;
+            if (game != null && game.Online)
+            {
+                GoLobby();           // (a match without internet: the next one is paired in the lobby)
+                return;
+            }
+            StartMatch();
+        }
+
+        /// <summary>Android back: page 2 back to page 1; page 1 LOBBY, except while PLAY AGAIN's (or a rematch's) match loads.</summary>
+        public void GoBack()
+        {
+            if (!built) return;
+            if (Page == 2)
+            {
+                ShowPage(1);
+                return;
+            }
+            if ((again != null && again.Disabled) || loading) return;
+            GoLobby();
+        }
+
+        // ---------------------------------------------------------------------------------------------- paid challenge
+
+        void BuildPaid()
+        {
+            if (!Services.TryGet<ServerApi>(out var server) || !server.ResultDue()) return;
+            var plate = new UiPanel { name = "PaidOutcome" };
+            plate.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(plate, 0.38f, 0.812f, 0.992f, 0.872f);
+            var st = UiKit.Chamfer(new Color(0.06f, 0.045f, 0.02f, 0.9f), 10, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.75f), 14f, new[] { "tl", "br" });
+            st.ContentMarginTop = 2f;
+            st.ContentMarginBottom = 2f;
+            plate.Panel = st;
+            Add(plate);
+            var h = new UiBox(false) { Separation = 12 };
+            plate.AddChild(h);
+            paidFx = new DrawnElement { name = "PaidTrophy" };
+            UiLayout.SetCustomMinimumSize(paidFx, new Vector2(34f, 34f));
+            paidFx.OnDraw = (ci, s) => DrawTrophy(ci, s, paidAge - paidWonAt);
+            h.AddChild(paidFx);
+            long fee = GV.Int(server.Paid.Get("fee", 0L));
+            var cap = UiKit.Label("PAID CHALLENGE  ·  ENTRY " + fee + " COINS", 16, UiKit.TEXT_DIM, "bold");
+            h.AddChild(cap);
+            var gem = new DrawnElement { name = "PaidGem" };
+            UiLayout.SetCustomMinimumSize(gem, new Vector2(30f, 30f));
+            gem.OnDraw = (ci, s) => DrawGem(ci, s);
+            UiLayout.SetVisible(gem, false);
+            paidGem = gem;
+            h.AddChild(gem);
+            paidLine = UiKit.Ellipsis(UiKit.Label(ServerApi.WAITING_LINE, 22, UiKit.TEXT, "heavy"));
+            paidLine.name = "PaidLine";
+            UiLayout.SetSizeFlagsHorizontal(paidLine, UiLayout.SIZE_EXPAND_FILL);
+            h.AddChild(paidLine);
+            bool invalid = GV.Truthy(result.Get("invalid", false));
+            long mine = ResultsRules.PaidTeam(team && game != null ? game.TeamMatch : new GDict(), GV.Int(server.Paid.Get("team", -1L)));
+            server.ReportResult(ServerApi.WinTeam(GV.Truthy(result.Get("won", false)), GV.Truthy(result.Get("draw", false)), invalid, mine), invalid, OnPaidLine);
+        }
+
+        public static readonly Color GEM_BLUE = new Color(0.45f, 0.82f, 1f);
+
+        /// <summary>_on_paid_line: the server's outcome line: a prize in the DIAMONDS' blue after our gem, grey for ENTRY LOST.</summary>
+        public void OnPaidLine(string text)
+        {
+            if (paidLine == null) return;
+            string was = paidLine.text;
+            paidLine.text = text;
+            Color col = UiKit.TEXT;
+            bool won = ResultsRules.WonLine(text);
+            if (won)
+            {
+                col = GEM_BLUE;
+                if (!ResultsRules.WonLine(was)) paidWonAt = paidAge;
+            }
+            else if (text == "ENTRY LOST") col = UiKit.TEXT_DIM;
+            if (paidGem != null) UiLayout.SetVisible(paidGem, won);
+            paidLine.style.color = col;
+        }
+
+        static void DrawGem(PolyCanvas ci, Vector2 s)
+        {
+            var c = s * 0.5f;
+            float r = Mathf.Min(s.x, s.y) * 0.45f;
+            ci.DrawColoredPolygon(new[] { c + new Vector2(0f, -r), c + new Vector2(r * 0.8f, 0f), c + new Vector2(0f, r), c + new Vector2(-r * 0.8f, 0f) }, GEM_BLUE);
+            ci.DrawColoredPolygon(new[] { c + new Vector2(0f, -r), c + new Vector2(r * 0.8f, 0f), c, c + new Vector2(-r * 0.8f, 0f) }, new Color(0.8f, 0.95f, 1f, 0.55f));
+        }
+
+        // The prize trophy (a small gold cup) and, for a win, a short burst of diamonds round it.
+        readonly Vector2[] trophyCup = new Vector2[4], trophyStem = new Vector2[4], trophyFoot = new Vector2[4], trophyGem = new Vector2[4];
+
+        static void Quad(Vector2[] q, Vector2 c, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
+        {
+            q[0] = c + new Vector2(x0, y0);
+            q[1] = c + new Vector2(x1, y1);
+            q[2] = c + new Vector2(x2, y2);
+            q[3] = c + new Vector2(x3, y3);
+        }
+
+        void DrawTrophy(PolyCanvas ci, Vector2 s, double sinceWon)
+        {
+            var c = s * 0.5f;
+            var gold = UiKit.ACCENT;
+            Quad(trophyCup, c, -9f, -11f, 9f, -11f, 6f, 3f, -6f, 3f);
+            ci.DrawColoredPolygon(trophyCup, gold);
+            Quad(trophyStem, c, -2f, 3f, 2f, 3f, 2f, 9f, -2f, 9f);
+            ci.DrawColoredPolygon(trophyStem, gold);
+            Quad(trophyFoot, c, -7f, 9f, 7f, 9f, 7f, 12f, -7f, 12f);
+            ci.DrawColoredPolygon(trophyFoot, UiKit.ACCENT_EDGE);
+            if (sinceWon >= 0.0 && sinceWon < 1.2)
+            {
+                float k = (float)(sinceWon / 1.2);
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = Mathf.PI * 2f * i / 8f;
+                    var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (10f + 26f * k);
+                    float r = 3f * (1f - k);
+                    Quad(trophyGem, p, 0f, -r, r, 0f, 0f, r, -r, 0f);
+                    ci.DrawColoredPolygon(trophyGem, UiColor.WithAlpha(GEM_BLUE, 1f - k));
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------------- drawing and time
+
+        void DrawXp(PolyCanvas ci, Vector2 s)
+        {
+            var pts = UiKit.ChamferPoints(new Rect(Vector2.zero, s), 5f, new[] { "br" });
+            ci.DrawColoredPolygon(pts, new Color(0f, 0f, 0f, 0.55f));
+            float w = s.x * Mathf.Clamp01(xpFill);
+            if (w > 1f)
+            {
+                ci.DrawRect(new Rect(2f, 2f, w - 4f, s.y - 4f), UiKit.ACCENT);
+                ci.DrawRect(new Rect(2f, 2f, w - 4f, 3f), new Color(1f, 0.95f, 0.75f));
+            }
+            float old = s.x * Mathf.Clamp01(xpFrom);
+            if (old > 1f && !levelled) ci.DrawRect(new Rect(2f, 2f, old - 4f, s.y - 4f), new Color(0.85f, 0.6f, 0.05f));
+            var line = new List<Vector2>(pts) { pts[0] };
+            ci.DrawPolyline(line, new Color(1f, 1f, 1f, 0.25f), 1f);
+        }
+
+        // The medal's shapes live in fields: it is repainted every frame for VICTORY / DRAW and allocates nothing.
+        const int RAYS = 18;
+        Color[] medalPal;
+        Vector2[][] medalRays;
+        Vector2[][] medalWings;
+        Color[][] medalWingCols;
+        Vector2[] medalHexO, medalHexI, medalOutline;
+        Color[] medalHexCols;
+        Color medalHexInner = new Color(0.07f, 0.065f, 0.06f);
+
+        void DrawMedal(PolyCanvas ci, Vector2 s)
+        {
+            if (medalPal == null)
+            {
+                medalPal = ResultsRules.Palette(kind);
+                medalRays = new Vector2[RAYS][];
+                for (int i = 0; i < RAYS; i++) medalRays[i] = new Vector2[3];
+                medalWings = new Vector2[6][];
+                medalWingCols = new Color[6][];
+                for (int i = 0; i < 6; i++)
+                {
+                    medalWings[i] = new Vector2[4];
+                    medalWingCols[i] = new Color[4];
+                }
+                medalHexO = new Vector2[6];
+                medalHexI = new Vector2[6];
+                medalOutline = new Vector2[7];
+                medalHexCols = new Color[6];
+            }
+            Color light = medalPal[2], dark = medalPal[3];
+            var c = new Vector2(s.x * 0.5f, 80f);
+            bool shine = kind == "victory" || kind == "draw";
+            if (shine)
+            {
+                for (int i = 0; i < RAYS; i++)
+                {
+                    float a = Mathf.PI * 2f * i / RAYS + (float)t * 0.15f;
+                    float a2 = a + Mathf.PI * 2f / RAYS * 0.35f;
+                    var ray = medalRays[i];
+                    ray[0] = c;
+                    ray[1] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 150f;
+                    ray[2] = c + new Vector2(Mathf.Cos(a2), Mathf.Sin(a2)) * 150f;
+                    ci.DrawColoredPolygon(ray, UiColor.WithAlpha(light, 0.10f));
+                }
+            }
+            int w = 0;
+            for (int side = 0; side < 2; side++)
+            {
+                float sgn = side == 0 ? -1f : 1f;
+                for (int k = 0; k < 3; k++, w++)
+                {
+                    float y = c.y - 30f + k * 22f;
+                    float x0 = c.x + sgn * (78f + k * 6f);
+                    float bar = 92f - k * 22f;
+                    var p = medalWings[w];
+                    p[0] = new Vector2(x0, y);
+                    p[1] = new Vector2(x0 + sgn * bar, y - 10f);
+                    p[2] = new Vector2(x0 + sgn * (bar - 14f), y + 8f);
+                    p[3] = new Vector2(x0, y + 14f);
+                    var col = medalWingCols[w];
+                    col[0] = light;
+                    col[1] = Color.Lerp(light, dark, 0.4f);
+                    col[2] = dark;
+                    col[3] = dark;
+                    ci.DrawPolygon(p, col);
+                }
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                float a = Mathf.PI * 2f * i / 6f + Mathf.PI / 6f;
+                medalHexO[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 78f;
+                medalHexI[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 64f;
+                medalHexCols[i] = Color.Lerp(light, dark, Mathf.Clamp01((Mathf.Sin(a) + 1f) * 0.5f));
+                medalOutline[i] = medalHexO[i];
+            }
+            medalOutline[6] = medalHexO[0];
+            ci.DrawPolygon(medalHexO, medalHexCols);
+            ci.DrawColoredPolygon(medalHexI, medalHexInner);
+            var em = UiKit.Texture("emblem.png");
+            if (em != null)
+            {
+                Color tint = kind == "victory" ? Color.white : (kind != "invalid" ? new Color(0.75f, 0.75f, 0.78f) : new Color(1f, 0.5f, 0.45f));
+                ci.DrawTextureRectRegion(em, new Rect(c - new Vector2(56f, 56f), new Vector2(112f, 112f)), new Rect(0f, 0f, 1f, 1f), tint);
+            }
+            ci.DrawPolyline(medalOutline, new Color(1f, 1f, 1f, 0.5f), 2f, true);
+        }
+
+        void AnimateIn()
+        {
+            introT0 = UiTime.TicksMs;
+            style.opacity = 0f;
+            StepIntro();
+        }
+
+        void StepIntro()
+        {
+            if (introT0 == 0) return;
+            double e = (UiTime.TicksMs - introT0) / 1000.0;
+            style.opacity = Mathf.Clamp01((float)(e / 0.25));
+            float k = Mathf.Clamp01((float)(e / 0.5)) - 1f;
+            float pop = 1f + 2.70158f * k * k * k + 1.70158f * k * k;           // back ease-out
+            float sc = Mathf.LerpUnclamped(0.4f, 1f, pop) * ResultsRules.MEDAL_SCALE;
+            medal.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            // (results_screen.gd _animate_in: get_node_or_null("Title") is null, the title is under Page1: it never slides or fades)
+            if (e >= 0.6)
+                introT0 = 0;
+        }
+
+        void StepXp()
+        {
+            if (xpBar == null || xpT0 == 0) return;
+            float k = Mathf.Clamp01((float)((UiTime.TicksMs - xpT0) / 900.0));
+            if (k <= 0f) return;
+            float x = Mathf.Lerp(xpFrom, xpTo, 1f - Mathf.Pow(1f - k, 2f));
+            int lv = lvBefore + Mathf.FloorToInt(x);
+            xpFill = x - Mathf.Floor(x);
+            if (lv != lvBefore && lv != shownLv)
+            {
+                shownLv = lv;
+                levelLabel.text = "LV " + lv;
+                UiKit.Play("kill_confirm", -8.0);
+            }
+            xpBar.MarkDirtyRepaint();
+            if (k >= 1f) xpT0 = 0;
+        }
+
+        /// <summary>_process: the intro, the XP bar, the rematch timers, the medal's rays and the paid line's burst, once a frame.</summary>
+        public void Process(double delta)
+        {
+            if (!built) return;
+            t += delta;
+            tweens.Step(delta);
+            if (paidFx != null)
+            {
+                paidAge += delta;
+                paidFx.MarkDirtyRepaint();
+            }
+            StepIntro();
+            StepXp();
+            StepRematch();
+            if (medal != null && (kind == "victory" || kind == "draw")) medal.MarkDirtyRepaint();
+            again?.MarkDirtyRepaint();
+        }
+    }
+}
