@@ -1,8 +1,8 @@
 extends RefCounted
 ## Unit tests of the 1 vs 1 match feedback (round 8): the ELIMINATED BY card against the HP block,
 ## whose HP the block shows, damage-number bursts, the minimap's view, the two-line kill feed, the
-## quick wall, the settings migration v8 and the hit effects (bursts, the hit splash). Run from
-## tests/run_tests.gd (which counts the checks).
+## quick wall, the settings migration v8 and the hit effects (bursts, the hit splash, the
+## explosion's fade). Run from tests/run_tests.gd (which counts the checks).
 
 var t: Node
 
@@ -23,6 +23,7 @@ static func run(runner: Node) -> void:
 	me._test_impact_kind()
 	me._test_burst_placed()
 	me._test_splash_reuse()
+	me._test_explosion_fade()
 	me._test_outline_meshes()
 
 
@@ -325,6 +326,42 @@ func _test_splash_reuse() -> void:
 		s.free()
 	Effects._splash = kept
 	Effects._splash_next = kept_next
+
+
+## The explosion's ball fades by its own material's alpha: GeometryInstance3D.transparency, which
+## the Compatibility renderer (the phones') does not draw, left it solid to its end. The material
+## all the effects share stays as it was.
+func _test_explosion_fade() -> void:
+	var scene := t.get_tree().current_scene
+	var kids := scene.get_children()
+	var before := t.get_tree().get_processed_tweens()
+	Effects.explosion(t, Vector3(0.0, 60.0, 0.0))
+	var made: Array[Node] = []
+	var ball: MeshInstance3D = null
+	for c in scene.get_children():
+		if not kids.has(c):
+			made.append(c)
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh is SphereMesh:
+				ball = c as MeshInstance3D
+	_check(ball != null, "an explosion makes its ball")
+	if ball == null:
+		return
+	var shared := Effects._mat(Color(1.0, 0.7, 0.3, 0.7))
+	var m := ball.material_override as StandardMaterial3D
+	_check(m != null and m != shared and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and m.blend_mode == shared.blend_mode
+		and m.shading_mode == shared.shading_mode and m.albedo_color.is_equal_approx(shared.albedo_color),
+		"the explosion's ball starts with its own copy of the effects' material")
+	var tweens := _new_tweens(before)
+	for tw in tweens:
+		tw.custom_step(0.125)        # half its 0.25 s
+	var a := m.albedo_color.a if m else -1.0
+	_check(absf(a - 0.35) < 0.01 and is_zero_approx(ball.transparency) and absf(shared.albedo_color.a - 0.7) < 0.001,
+		"half way the ball's material is half as opaque (alpha %.3f), no GeometryInstance3D.transparency (%.2f), the shared material kept"
+		% [a, ball.transparency])
+	for tw in tweens:
+		tw.kill()
+	for n in made:
+		n.free()
 
 
 ## ENEMY OUTLINE: only the outer silhouette (skin and outfit) gets the hull; the eyes, brows,

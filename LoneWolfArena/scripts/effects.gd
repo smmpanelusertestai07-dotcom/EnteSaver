@@ -411,13 +411,16 @@ static func explosion(ctx: Node, pos: Vector3) -> void:
 	sm.radius = 0.5
 	sm.height = 1.0
 	ball.mesh = sm
-	ball.material_override = _mat(Color(1.0, 0.7, 0.3, 0.7))
+	# It fades by the alpha of its own copy of the material (alpha blended like the shared one):
+	# GeometryInstance3D.transparency is not drawn by the Compatibility renderer (the phones').
+	var ball_mat := _mat(Color(1.0, 0.7, 0.3, 0.7)).duplicate() as StandardMaterial3D
+	ball.material_override = ball_mat
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ball)
 	ball.global_position = pos
 	var tw := ball.create_tween()
 	tw.tween_property(ball, "scale", Vector3.ONE * 7.0, 0.25)
-	tw.parallel().tween_property(ball, "transparency", 1.0, 0.25)
+	tw.parallel().tween_property(ball_mat, "albedo_color:a", 0.0, 0.25)
 	tw.tween_callback(ball.queue_free)
 	if lights_enabled:
 		var l := OmniLight3D.new()
