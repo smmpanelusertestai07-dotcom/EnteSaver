@@ -423,7 +423,8 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   tick, at most 4 cm, to the side. The velocity into the other goes. Every push apart is swept
   against the map. Then the body is put out of anything of the map or a wall it is in by more than
   2 mm (a rounding of the step, a pad brushing what the capsule passed), and the velocity into it
-  goes; never across a wall (a pad pressed through a thin one would point out of its far side).
+  goes; never across a wall, and only further out (a pad pressed through a thin wall points out of
+  its far side: it would go through, or back and forth), else it stays.
 - None of it moves a body faster than a sprint: a nudge and the tick's move from a stop stay
   within one tick of one. A knock with no room at hand is the one fall that may.
 - test/collide.test.mjs (a stage of its own: a wall, a corner, a thin corner, a doorway, stairs, a

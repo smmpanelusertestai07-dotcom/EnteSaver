@@ -428,16 +428,18 @@ function madeAt(solids, m, x, y, z, yaw) {
 /**
  * fighter.gd _keep_out_of_room for move state m: out of anything of the map or a wall its body is
  * in by more than FIT_SLOP, along each overlap's own way out (all of it at once), and the velocity
- * into it goes; never across a wall (wayClear: a pad pressed through a thin wall would point out
- * of its far side), then it stays. True when it moved (mover.stats.fixes counts it).
+ * into it goes; never across a wall (wayClear) and only further out (a pad pressed through a thin
+ * wall points out of its far side: it would go through, or back and forth), else it stays. True
+ * when it moved (mover.stats.fixes counts it).
  */
 export function keepOut(mover, m) {
   const b = m.body, world = mover.world, yaw = m.bodyYaw ?? m.yaw;
-  let tx = 0, ty = 0, tz = 0;
+  let tx = 0, ty = 0, tz = 0, before = 0;
   for (let i = 0; i < 3; i++) {
     _found.n = 0;
     const n = partsAt(m.stance, b.x + tx, b.y + ty, b.z + tz, b.r, b.h, yaw, _mine);
     roomContacts(world, _mine, n, _found);
+    if (i === 0) before = deepestOf(_found);
     let sx = 0, sy = 0, sz = 0;
     for (let k = 0; k < _found.n; k++) {
       const ox = _found.x[k], oy = _found.y[k], oz = _found.z[k];
@@ -449,6 +451,9 @@ export function keepOut(mover, m) {
   }
   if (tx === 0 && ty === 0 && tz === 0) return false;
   if ((tx !== 0 || tz !== 0) && !wayClear(world, b.x, b.y, b.z, b.x + tx, b.z + tz, b.h)) return false;
+  _found.n = 0;
+  roomContacts(world, _mine, partsAt(m.stance, b.x + tx, b.y + ty, b.z + tz, b.r, b.h, yaw, _mine), _found);
+  if (deepestOf(_found) > before - 0.0005) return false;
   mover.stats.fixes++;
   m.pushes = (m.pushes ?? 0) + 1;
   b.place(b.x + tx, b.y + ty, b.z + tz);

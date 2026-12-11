@@ -5,7 +5,8 @@
 // standing on and lying next to another fighter, fighters walking and crawling into each other
 // head on and off centre, four into one spot, a knock against a wall and in a tight corner (it
 // falls out of it), a quick wall in front of a fighter. Each tick of each case: no overlap of 1 cm
-// or more, and nobody through anybody.
+// or more, and nobody through anybody. And a lying body found through a thin wall is never pushed
+// across it, nor back and forth.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match, MAPS, ticksOf } from '../src/core/rules.js';
@@ -319,6 +320,27 @@ test('knocked down in a tight corner, a thin one too: it falls out to where it f
         assert.ok(most < 0.001, `${what}: lying still, it moved ${most.toFixed(4)} m after its fall`);
       }
     }
+  }
+});
+
+test('a lying body found through a thin wall (as with no room anywhere) is never pushed across it, nor back and forth', () => {
+  for (let k = 0; k < 8; k++) {
+    const yaw = wrapAngle((k * Math.PI) / 4);
+    const m = fight();
+    const f = m.fighters[0], b = f.m.body;
+    put(m, 0, 40 - 0.37, -2 + 0.37, yaw);           // in the thin corner, lying down there as it is
+    put(m, 1, 10, 30, 0);
+    f.m.stance = PRONE; b.r = C.N.radii[PRONE]; b.h = C.N.heights[PRONE]; f.m.bodyYaw = yaw; f.wantStance = PRONE;
+    const first = depthInRoom(m.world, f.m);
+    let last = { x: b.x, z: b.z }, after = 0;
+    for (let t = 0; t < 30; t++) {
+      m.step(m.tick + 1, (s) => input(m, s, { 0: { yaw } }));
+      if (t > 0) after = Math.max(after, flat(b, last));
+      last = { x: b.x, z: b.z };
+      assert.ok(b.x < 40 && b.z > -2, `facing ${yaw.toFixed(2)}: through the wall at tick ${t}, feet at ${b.x.toFixed(3)}, ${b.z.toFixed(3)}`);
+    }
+    assert.ok(after < 0.001, `facing ${yaw.toFixed(2)}: back and forth, ${after.toFixed(3)} m a tick`);
+    assert.ok(depthInRoom(m.world, f.m) <= first + 1e-9, `facing ${yaw.toFixed(2)}: deeper in than it was`);
   }
 });
 
