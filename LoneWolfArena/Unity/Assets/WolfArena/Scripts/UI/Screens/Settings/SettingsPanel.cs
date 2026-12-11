@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -239,10 +240,17 @@ namespace WolfArena.UI
         public const float FADE_S = 0.18f;
         public const float SHEET_FADE_S = 0.15f;
 
-        /// <summary>The pages' hints along the bottom: DISPLAY's, VIBRATION's, SENSITIVITY's.</summary>
+        /// <summary>The pages' hints along the bottom: DISPLAY's, VIBRATION's, SENSITIVITY's, SOUND's.</summary>
         public const string DISPLAY_HINT = "In a match the 3D view draws a little smaller while frames run slow; the HUD stays sharp.";
         public const string VIBRATION_HINT = "Each switch buzzes once when you turn it on.";
         public const string SENSITIVITY_HINT = "0-200. Higher turns faster for the same swipe.";
+        public const string SOUND_HINT = "0 mutes a channel. Changes are heard at once.";
+
+        /// <summary>voice_buttons.gd TONE_HOLD_MS: "MIC TEST's START held this long: the hidden test tone switch".</summary>
+        public const int TONE_HOLD_MS = 3000;
+
+        /// <summary>The MIC TEST meter's colour at no level (LevelMeter: green to yellow, ACCENT, at full level).</summary>
+        public static readonly Color METER_LOW = new Color(0.36f, 0.85f, 0.42f);
 
         /// <summary>Visual effects' note (DISPLAY).</summary>
         public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from High graphics; off helps weak phones";
@@ -284,6 +292,8 @@ namespace WolfArena.UI
         Label carryOverNote;
         readonly Dictionary<string, UiBox> sensRows = new Dictionary<string, UiBox>(StringComparer.Ordinal);   // SENSITIVITY's steppers by setting
         UiBox presetSeg;                 // SENSITIVITY's DEFAULT / HIGH ("SensPreset")
+        Canvas2D micLevel;               // SOUND's MIC TEST meter ("MicLevel") while the page shows it
+        string micNote = "";             // the meter's note under it (LevelMeter.note)
         Vector2 viewport;
         double saveLeft = -1.0;          // the SaveSoon timer: seconds left, < 0 stopped
         GameState followed;              // whose SettingsChanged the panel follows (null: none)
@@ -537,13 +547,16 @@ namespace WolfArena.UI
         }
 
         /// <summary>_process: one frame of `delta` seconds: "HIT FEEDBACK's preview plays" (its clock runs and the
-        /// picture is drawn again), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops
-        /// below 0, as Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it
-        /// shows (the editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the
-        /// tile's drawing of the layout does. Allocates nothing.</summary>
+        /// picture is drawn again), SOUND's MIC TEST meter is drawn again (LevelMeter._process, the owner's frame
+        /// here), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops below 0, as
+        /// Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it shows (the
+        /// editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the tile's drawing
+        /// of the layout does. Allocates nothing.</summary>
         public void Process(double delta)
         {
             if (closed) return;
+            if (micLevel != null)
+                micLevel.QueueRedraw();
             if (current == 9 && UiLayout.IsVisible(pane))
             {
                 liveT += delta;
@@ -670,7 +683,6 @@ namespace WolfArena.UI
         // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
         // its line here.
         VisualElement hudTile;
-        void BuildSound() { }
         void BuildHud() { }
         void BuildInformation() { }
         void BuildHitFeedback() { }
@@ -690,6 +702,7 @@ namespace WolfArena.UI
             if (pages.Count > 1)
                 foreach (int p in pages)
                     subbar.AddChild(SubButton(p));
+            EndMicTest();                       // (the page's meter leaves: LevelMeter._exit_tree)
             body.Clear();
             sensRows.Clear();
             prows.Clear();
@@ -1311,6 +1324,139 @@ namespace WolfArena.UI
         void SetJoystick(int v) => Apply("dynamic_joystick", v == 0);
         void SetPrecision(int v) => Apply("aim_precision", (long)v);
 
+        // ---------------------------------------------------------------- SOUND
+
+        /// <summary>_build_sound: GAME AUDIO (music, sound effects: 0-100 in steps of 5) and VOICE CHAT (push to talk,
+        /// the other players' voice, the MIC TEST), with the page's hint.</summary>
+        void BuildSound()
+        {
+            var s = Game.Settings;
+            body.AddChild(UiKit.Section("GAME AUDIO"));
+            var music = UiKit.Stepper(GV.Float(s.Get("vol_music")), 0, 100, v => Apply("vol_music", (long)v), 5.0);
+            music.name = "Stepper_vol_music";
+            body.AddChild(Plate("Music", music));
+            var sfx = UiKit.Stepper(GV.Float(s.Get("vol_sfx")), 0, 100, v => Apply("vol_sfx", (long)v), 5.0);
+            sfx.name = "Stepper_vol_sfx";
+            body.AddChild(Plate("Sound effects", sfx));
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("VOICE CHAT"));
+            body.AddChild(Plate("Push to talk", Toggle("push_to_talk"),
+                "On: your mic sends only while you hold TALK. Off: it sends while you speak (MIC under your character, or in a match)"));
+            var voice = UiKit.Stepper(GV.Float(s.Get("vol_voice")), 0, 100, v => Apply("vol_voice", (long)v), 5.0);
+            voice.name = "Stepper_vol_voice";
+            body.AddChild(Plate("Voice", voice, "The other players' voice (SPEAKER under your character, or in a match)"));
+            body.AddChild(Plate("Mic test", MicTest(), "Speak and hear yourself: only on this phone, nothing is sent"));
+            hint.text = SOUND_HINT;
+        }
+
+        /// <summary>
+        /// voice_buttons.gd mic_test (the voice buttons' file is not ported yet: the MIC TEST lives here until it is):
+        /// "MIC TEST: START asks for the microphone (once) and plays the own voice back here through the codec (local
+        /// only, nothing is sent) with a level meter; STOP, or leaving the page, ends it." "The hidden test switch:
+        /// START held for TONE_HOLD_MS swaps the microphone for the test tone for this session (phones with no
+        /// microphone, such as the cloud test phones; the tone is what the others hear, and the voice log lines go to
+        /// the system log) and back" (NetVoice.ToneSource). The hub is the app's NetVoice.Hub (its Net step makes it,
+        /// where Godot's hub() makes one on demand): without one (a test) START does nothing.
+        /// </summary>
+        UiBox MicTest()
+        {
+            var h = new UiBox(false) { name = "MicTest" };
+            h.Separation = 10;
+            var meter = new Canvas2D { name = "MicLevel" };
+            meter.style.position = StyleKeyword.Null;     // a Control in the row: not the canvas's own full-parent place
+            meter.style.left = StyleKeyword.Null;
+            meter.style.top = StyleKeyword.Null;
+            meter.style.right = StyleKeyword.Null;
+            meter.style.bottom = StyleKeyword.Null;
+            UiLayout.SetMouseFilter(meter, UiLayout.MOUSE_FILTER_STOP);   // a Control's own (drag_scroll passes it on)
+            UiLayout.SetCustomMinimumSize(meter, new Vector2(150f, 18f));
+            UiLayout.SetSizeFlagsVertical(meter, UiLayout.SIZE_SHRINK_CENTER);
+            meter.Draw += ci => DrawMicLevel(ci, NetVoice.Hub, micNote);
+            meter.RegisterCallback<DetachFromPanelEvent>(_ => StopMicLoop());     // _exit_tree
+            micLevel = meter;
+            micNote = "";
+            var b = UiKit.Button("START", 16, "dark", new Vector2(104f, 44f));
+            b.name = "MicTestButton";
+            long held = 0;                    // when START went down (ms); -1: a long press switched the tone
+            b.RegisterCallback<PointerDownEvent>(e =>                       // button_down
+            {
+                if (e.button == 0) held = UiTime.TicksMs;
+            }, TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerUpEvent>(e =>                         // button_up (before the press it ends)
+            {
+                if (e.button != 0) return;
+                if (held > 0 && UiTime.TicksMs - held >= TONE_HOLD_MS)
+                {
+                    NetVoice.ToneSource = !NetVoice.ToneSource;
+                    micNote = NetVoice.ToneSource ? "TEST TONE ON" : "TEST TONE OFF";
+                    held = -1;
+                }
+                else
+                {
+                    held = 0;
+                }
+            }, TrickleDown.TrickleDown);
+            b.Pressed += () =>
+            {
+                if (held < 0)                 // the long press switched the tone: no MIC TEST
+                {
+                    held = 0;
+                    return;
+                }
+                var hub = NetVoice.Hub;
+                if (hub == null) return;
+                hub.TestLoop = !hub.TestLoop && hub.AskMic();
+                if (!hub.TestLoop && !hub.MicAllowed())
+                    micNote = "ALLOW THE MICROPHONE FIRST";
+                b.text = hub.TestLoop ? "STOP" : "START";
+            };
+            h.AddChild(meter);
+            h.AddChild(b);
+            return h;
+        }
+
+        /// <summary>The MIC TEST's meter ("MicLevel") while SOUND shows it, else null.</summary>
+        public Canvas2D MicLevel => micLevel;
+
+        /// <summary>The MIC TEST meter's note (LevelMeter.note: "" none).</summary>
+        public string MicNote => micNote;
+
+        /// <summary>The page's meter goes (another page, the page built again, the panel closed): the MIC TEST ends
+        /// with it.</summary>
+        void EndMicTest()
+        {
+            if (micLevel == null) return;
+            micLevel = null;
+            micNote = "";
+            StopMicLoop();
+        }
+
+        /// <summary>LevelMeter._exit_tree: hub.test_loop = false.</summary>
+        static void StopMicLoop()
+        {
+            var hub = NetVoice.Hub;
+            if (hub != null) hub.TestLoop = false;
+        }
+
+        /// <summary>LevelMeter._draw: "The microphone's level while MIC TEST runs (NetVoice.level), green to yellow; a
+        /// note under it", with the open microphone's gate (NetVoice.GATE_OPEN) as a line; the note while the test
+        /// is off, NetVoice.NO_INPUT_NOTE while it runs and the microphone gives nothing. `hub` null: no level.
+        /// Public for the tests, which draw it on a RecordingCanvas.</summary>
+        public static void DrawMicLevel(ICanvas2D ci, NetVoice hub, string note)
+        {
+            var size = ci.Size;
+            bool loop = hub != null && hub.TestLoop;
+            ci.DrawRect(new Rect(Vector2.zero, size), new Color(0f, 0f, 0f, 0.5f));
+            double k = loop ? Clampd(hub.Level / 0.25, 0.0, 1.0) : 0.0;
+            ci.DrawRect(new Rect(new Vector2(2f, 2f), new Vector2((float)((size.x - 4.0) * k), size.y - 4f)), UiColor.Lerp(METER_LOW, UiKit.ACCENT, (float)k));
+            float gate = (float)(Clampd(NetVoice.GATE_OPEN / 0.25, 0.0, 1.0) * (size.x - 4.0) + 2.0);
+            ci.DrawLine(new Vector2(gate, 0f), new Vector2(gate, size.y), new Color(1f, 1f, 1f, 0.6f), 1.5f);
+            if (!string.IsNullOrEmpty(note) && !loop)
+                HudDraw.Text(ci, note, new Vector2(0f, (float)(size.y + 12.0)), 12, UiKit.BAD, 0, 2);
+            else if (loop && hub.NoInput)
+                HudDraw.Text(ci, NetVoice.NO_INPUT_NOTE, new Vector2(0f, (float)(size.y + 12.0)), 12, UiKit.BAD, 0, 2);
+        }
+
         // ---------------------------------------------------------------- VIBRATION
 
         void BuildVibration()
@@ -1517,6 +1663,7 @@ namespace WolfArena.UI
             if (Busy || closed) return;
             Follow(false);
             closed = true;
+            EndMicTest();
             saveLeft = -1.0;
             Game.SaveSettings();
             Closed?.Invoke();

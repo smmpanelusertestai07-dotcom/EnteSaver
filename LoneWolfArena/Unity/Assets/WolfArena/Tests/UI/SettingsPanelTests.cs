@@ -9,6 +9,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
 using WolfArena.Save;
+using NetVoice = WolfArena.Net.Protocol.NetVoice;
 
 namespace WolfArena.UI.Tests
 {
@@ -821,6 +822,268 @@ namespace WolfArena.UI.Tests
             {
                 UnityEngine.Object.DestroyImmediate(host);
             }
+        }
+
+        // ------------------------------------------------------------------ SOUND
+
+        [Test]
+        public void TheSoundPageIsGodots()
+        {
+            var p = Open();
+            p.ShowTab(1);              // make_ui.gd's order: the panel opened, SENSITIVITY, CONTROLS, then SOUND
+            p.ShowTab(2);
+            p.ShowTab(3);
+            AssertPage(p, PageTree("sound 1280x720"), "settings SOUND");
+        }
+
+        /// <summary>SOUND's rows: music, sound effects and the voice 0-100 in steps of 5 (a drag on the slider in
+        /// ones), push to talk; each change applies at once and is saved a moment later; RESET puts the page back.</summary>
+        [Test]
+        public void SoundChangesTheChannelsAndPushToTalk()
+        {
+            var p = Open();
+            p.ShowTab(3);
+            Assert.That(p.Hint.text, Is.EqualTo(SettingsPanel.SOUND_HINT));
+            Assert.That(UiLayout.IsVisible(p.ResetButton), Is.True, "RESET");
+            Assert.That(UiLayout.IsVisible(p.Pane) || UiLayout.IsVisible(p.SubTabs), Is.False, "SOUND: no picture, no sub-tabs");
+            Assert.That(p.Current, Is.EqualTo(3));
+            Assert.That(UiLayout.GetMeta(p.MenuButtons[2], "on"), Is.EqualTo(true), "the column's SOUND open");
+            foreach (var k in new[] { "vol_music", "vol_sfx", "vol_voice" })
+            {
+                var st = p.Q("Stepper_" + k);
+                var slider = (UiSlider)UiLayout.GetMeta(st, "slider");
+                Assert.That(slider.MinValue == 0.0 && slider.MaxValue == 100.0, Is.True, k + ": 0-100");
+                Assert.That(slider.Value, Is.EqualTo((double)GV.Int(GameState.DEFAULT_SETTINGS[k])), k + ": the setting");
+                Assert.That(((Label)st[0]).text, Is.EqualTo(GV.Int(GameState.DEFAULT_SETTINGS[k]).ToString(CultureInfo.InvariantCulture)));
+                long was = GV.Int(game.Settings[k]);
+                ((UiButton)st[3]).EmitPressed();
+                Assert.That(game.Settings[k], Is.EqualTo(Math.Min(was + 5, 100L)), k + ": + is a step of 5 (an int setting)");
+                ((UiButton)st[1]).EmitPressed();
+                ((UiButton)st[1]).EmitPressed();
+                Assert.That(game.Settings[k], Is.EqualTo(was - 5), k + ": - steps back");
+                Assert.That(((Label)st[0]).text, Is.EqualTo((was - 5).ToString(CultureInfo.InvariantCulture)), k + ": the row shows the number");
+                Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S), "a change starts the short save timer");
+            }
+            var music = p.Q("Stepper_vol_music");
+            var ms = (UiSlider)UiLayout.GetMeta(music, "slider");
+            ms.Value = 3;
+            Assert.That(game.Settings["vol_music"], Is.EqualTo(3L), "a drag on the slider moves in ones");
+            ((UiButton)music[1]).EmitPressed();
+            Assert.That(game.Settings["vol_music"], Is.EqualTo(0L), "- stops at 0 (a channel muted)");
+            ((UiButton)music[1]).EmitPressed();
+            Assert.That(game.Settings["vol_music"], Is.EqualTo(0L));
+            ms.Value = 98;
+            ((UiButton)music[3]).EmitPressed();
+            Assert.That(game.Settings["vol_music"], Is.EqualTo(100L), "+ stops at 100");
+            var ptt = p.Q("Toggle_push_to_talk");
+            Assert.That(Seg(ptt, 0).ButtonPressed && !Seg(ptt, 1).ButtonPressed, Is.True, "push to talk: OFF by default");
+            Seg(ptt, 1).EmitPressed();
+            Assert.That(game.Settings["push_to_talk"], Is.EqualTo(true));
+            Assert.That(changes, Is.EqualTo(0), "the volumes and push to talk are read live");
+            Assert.That(audio.Played, Does.Contain(("ui_click", -8.0)), "a step's tap");
+            p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+            var saved = SavedSettings();
+            Assert.That(saved["vol_music"], Is.EqualTo(100L), "saved: music");
+            Assert.That(saved["vol_sfx"], Is.EqualTo(GV.Int(GameState.DEFAULT_SETTINGS["vol_sfx"]) - 5), "saved: sound effects");
+            Assert.That(saved["vol_voice"], Is.EqualTo(GV.Int(GameState.DEFAULT_SETTINGS["vol_voice"]) - 5), "saved: the voice");
+            Assert.That(saved["push_to_talk"], Is.EqualTo(true), "saved: push to talk");
+            p.AskReset();
+            Button(p.Question, "ConfirmOk").EmitPressed();
+            foreach (var k in SettingsPanel.TAB_KEYS[3])
+                Assert.That(game.Settings[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "RESET on SOUND: " + k);
+            Assert.That(((Label)p.Q("Stepper_vol_music")[0]).text, Is.EqualTo(GV.Int(GameState.DEFAULT_SETTINGS["vol_music"]).ToString(CultureInfo.InvariantCulture)),
+                "the page shows the defaults again");
+        }
+
+        /// <summary>voice_buttons.gd's MIC TEST on SOUND: START asks for the microphone and loops the voice back here
+        /// (STOP ends it), a refused microphone says so under the meter, and leaving the page, building it again or
+        /// closing the panel ends the test. Without the app's NetVoice START does nothing.</summary>
+        [Test]
+        public void TheMicTestLoopsTheVoiceBackUntilThePageGoes()
+        {
+            var hubWas = NetVoice.Hub;
+            bool toneWas = NetVoice.ToneSource;
+            try
+            {
+                NetVoice.ToneSource = false;
+                var hub = new NetVoice(game, null, clock, log, null);
+                NetVoice.Hub = hub;
+                var p = Open();
+                p.ShowTab(3);
+                Assert.That(p.MicLevel, Is.SameAs(p.Q("MicLevel")), "the meter");
+                var b = Button(p, "MicTestButton");
+                Assert.That(b.text, Is.EqualTo("START"));
+                b.EmitPressed();
+                Assert.That(hub.TestLoop, Is.True, "START: the microphone (allowed off Android) loops back here");
+                Assert.That(b.text, Is.EqualTo("STOP"));
+                b.EmitPressed();
+                Assert.That(hub.TestLoop, Is.False, "STOP ends it");
+                Assert.That(b.text, Is.EqualTo("START"));
+                Assert.That(p.MicNote, Is.Empty, "no note: the microphone is allowed");
+                b.EmitPressed();
+                Assert.That(hub.TestLoop, Is.True);
+                p.ShowTab(0);
+                Assert.That(hub.TestLoop, Is.False, "leaving the page ends the test");
+                Assert.That(p.MicLevel, Is.Null);
+                p.ShowTab(3);
+                Button(p, "MicTestButton").EmitPressed();
+                Assert.That(hub.TestLoop, Is.True);
+                p.AskReset();
+                Button(p.Question, "ConfirmOk").EmitPressed();
+                Assert.That(hub.TestLoop, Is.False, "RESET builds the page again: its meter goes, and the test with it");
+                Assert.That(Button(p, "MicTestButton").text, Is.EqualTo("START"));
+                Button(p, "MicTestButton").EmitPressed();
+                Assert.That(hub.TestLoop, Is.True);
+                p.ClosePanel();
+                Assert.That(hub.TestLoop, Is.False, "closing the panel ends the test");
+                // Android without the microphone's permission: START asks, the test does not start, the meter says so
+                hub.OnAndroid = true;
+                hub.OsGranted = () => false;
+                hub.OsRequest = () => false;
+                var q = Open();
+                q.ShowTab(3);
+                Button(q, "MicTestButton").EmitPressed();
+                Assert.That(hub.TestLoop, Is.False, "no microphone: no test");
+                Assert.That(hub.PermState, Is.EqualTo(NetVoice.PERM_WAITING), "the system was asked");
+                Assert.That(q.MicNote, Is.EqualTo("ALLOW THE MICROPHONE FIRST"));
+                Assert.That(Button(q, "MicTestButton").text, Is.EqualTo("START"));
+                // no NetVoice (the app's Net step makes it): nothing happens
+                NetVoice.Hub = null;
+                var r = Open();
+                r.ShowTab(3);
+                Button(r, "MicTestButton").EmitPressed();
+                Assert.That(Button(r, "MicTestButton").text, Is.EqualTo("START"));
+                r.ShowTab(0);
+            }
+            finally
+            {
+                NetVoice.Hub = hubWas;
+                NetVoice.ToneSource = toneWas;
+            }
+        }
+
+        /// <summary>The MIC TEST's hidden switch (voice_buttons.gd): START held TONE_HOLD_MS swaps the microphone for
+        /// the test tone and back, says so under the meter and starts no test; a shorter press is START. On a live
+        /// panel (the button's down and up).</summary>
+        [Test]
+        public void HoldingStartSwitchesTheTestTone()
+        {
+            var hubWas = NetVoice.Hub;
+            bool toneWas = NetVoice.ToneSource;
+            var host = new GameObject("SettingsHost");
+            try
+            {
+                NetVoice.ToneSource = false;
+                var hub = new NetVoice(game, null, clock, log, null);
+                NetVoice.Hub = hub;
+                var p = new SettingsPanel();
+                p.Ready(VIEW);
+                UiRoot.Create(host.transform, fonts).rootVisualElement.Add(p);
+                p.ShowTab(3);
+                var b = Button(p, "MicTestButton");
+                Assert.That(b.panel, Is.Not.Null, "the button is on the document's panel");
+                var away = new Vector2(-1000f, -1000f);        // (the release is no click of its own: the press follows)
+                void Hold(long ms)
+                {
+                    SendTo(b, PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, button = 0, mousePosition = away }));
+                    clock.Ms += ms;
+                    SendTo(b, PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp, button = 0, mousePosition = away }));
+                    b.EmitPressed();
+                }
+                Hold(SettingsPanel.TONE_HOLD_MS);
+                Assert.That(NetVoice.ToneSource, Is.True, "held 3 s: the test tone instead of the microphone");
+                Assert.That(p.MicNote, Is.EqualTo("TEST TONE ON"));
+                Assert.That(hub.TestLoop, Is.False, "the long press starts no test");
+                Assert.That(b.text, Is.EqualTo("START"));
+                Hold(SettingsPanel.TONE_HOLD_MS + 500);
+                Assert.That(NetVoice.ToneSource, Is.False, "held again: the microphone back");
+                Assert.That(p.MicNote, Is.EqualTo("TEST TONE OFF"));
+                Assert.That(hub.TestLoop, Is.False);
+                Hold(SettingsPanel.TONE_HOLD_MS - 1);
+                Assert.That(NetVoice.ToneSource, Is.False, "a shorter press switches nothing");
+                Assert.That(hub.TestLoop, Is.True, "it is START");
+                Assert.That(b.text, Is.EqualTo("STOP"));
+                p.ShowTab(0);
+                Assert.That(hub.TestLoop, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                NetVoice.Hub = hubWas;
+                NetVoice.ToneSource = toneWas;
+            }
+        }
+
+        /// <summary>Text measured as the tests choose (the meter's notes): half the font size a character.</summary>
+        sealed class HalfWidths : ITextMetrics
+        {
+            public float StringWidth(string fontKind, string text, int fontSize) => text.Length * fontSize * 0.5f;
+            public float Ascent(string fontKind, int fontSize) => fontSize * 0.75f;
+            public float Descent(string fontKind, int fontSize) => fontSize * 0.25f;
+        }
+
+        /// <summary>LevelMeter._draw: the dark plate, the level green to yellow while the test runs (NetVoice.level,
+        /// full at 0.25), the open microphone's gate as a line, and the note or NO MIC INPUT under the meter.</summary>
+        [Test]
+        public void TheMicMeterDrawsTheLevelTheGateAndItsNote()
+        {
+            var size = new Vector2(150f, 18f);
+            List<CanvasCall> Draw(NetVoice hub, string note)
+            {
+                var rec = new RecordingCanvas(new HalfWidths()) { Size = size };
+                SettingsPanel.DrawMicLevel(rec, hub, note);
+                return rec.Calls;
+            }
+            float gate = (float)(0.02 / 0.25 * (150.0 - 4.0) + 2.0);
+            void AssertMeter(List<CanvasCall> calls, double k, string what)
+            {
+                Assert.That(calls[0].Op, Is.EqualTo("draw_rect"), what);
+                Assert.That(calls[0]["rect"], Is.EqualTo(new Rect(Vector2.zero, size)), what + ": the plate");
+                Assert.That(calls[0]["color"], Is.EqualTo(new Color(0f, 0f, 0f, 0.5f)), what);
+                Assert.That(calls[1].Op, Is.EqualTo("draw_rect"), what);
+                Assert.That(calls[1]["rect"], Is.EqualTo(new Rect(2f, 2f, (float)(146.0 * k), 14f)), what + ": the level");
+                Assert.That(calls[1]["color"], Is.EqualTo(UiColor.Lerp(SettingsPanel.METER_LOW, UiKit.ACCENT, (float)k)), what + ": its colour");
+                Assert.That(calls[2].Op, Is.EqualTo("draw_line"), what);
+                Assert.That(calls[2]["from"], Is.EqualTo(new Vector2(gate, 0f)), what + ": the gate");
+                Assert.That(calls[2]["to"], Is.EqualTo(new Vector2(gate, 18f)), what);
+                Assert.That(calls[2]["color"], Is.EqualTo(new Color(1f, 1f, 1f, 0.6f)), what);
+                Assert.That(calls[2]["width"], Is.EqualTo(1.5f), what);
+            }
+            void AssertNote(List<CanvasCall> calls, string text, string what)
+            {
+                Assert.That(calls.Count, Is.EqualTo(5), what + ": the meter, then the note's outline and text");
+                Assert.That(calls[3].Op, Is.EqualTo("draw_string_outline"), what);
+                Assert.That(calls[4].Op, Is.EqualTo("draw_string"), what);
+                Assert.That(calls[4]["text"], Is.EqualTo(text), what);
+                Assert.That(calls[4]["font_size"], Is.EqualTo(12), what);
+                Assert.That(calls[4]["modulate"], Is.EqualTo(UiKit.BAD), what + ": in the error colour");
+                Assert.That(calls[4]["pos"], Is.EqualTo(new Vector2(0f, 18f + 12f + (9f - 3f) * 0.5f)), what + ": left, under the meter");
+                Assert.That(calls[3]["size"], Is.EqualTo(2), what + ": outlined");
+            }
+            var none = Draw(null, "");
+            Assert.That(none.Count, Is.EqualTo(3), "no NetVoice: the empty meter");
+            AssertMeter(none, 0.0, "no NetVoice");
+            var hub = new NetVoice(game, null, clock, log, null);
+            AssertMeter(Draw(hub, ""), 0.0, "the test off: no level");
+            hub.Level = 0.5;
+            AssertMeter(Draw(hub, ""), 0.0, "the test off: no level, whatever the microphone hears");
+            hub.TestLoop = true;
+            hub.Level = 0.125;
+            var half = Draw(hub, "");
+            Assert.That(half.Count, Is.EqualTo(3));
+            AssertMeter(half, 0.5, "half the full level");
+            hub.Level = 0.9;
+            var full = Draw(hub, "ALLOW THE MICROPHONE FIRST");
+            AssertMeter(full, 1.0, "full at 0.25 and over");
+            Assert.That(full.Count, Is.EqualTo(3), "the note waits while the test runs");
+            hub.NoInput = true;
+            var silent = Draw(hub, "");
+            AssertMeter(silent, 1.0, "no input");
+            AssertNote(silent, NetVoice.NO_INPUT_NOTE, "the microphone gives nothing");
+            hub.TestLoop = false;
+            var refused = Draw(hub, "ALLOW THE MICROPHONE FIRST");
+            AssertMeter(refused, 0.0, "refused");
+            AssertNote(refused, "ALLOW THE MICROPHONE FIRST", "the note while the test is off");
         }
 
         // ------------------------------------------------------------------ the drawing
