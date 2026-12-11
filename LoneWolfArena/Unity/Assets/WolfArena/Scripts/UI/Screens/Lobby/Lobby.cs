@@ -125,6 +125,9 @@ namespace WolfArena.UI
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
+            var notice = GameScenes.TakePendingNotice();
+            if (notice.HasValue && Dialogs.Modal == null)
+                Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start says why
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
@@ -398,8 +401,15 @@ namespace WolfArena.UI
                     Dialogs.Notice(LobbyRules.TEAM_LATER_TITLE, LobbyRules.TEAM_LATER_TEXT);
                     break;
                 case "training_team":
-                    game.TeamMatch = LobbyRules.OfflineMatch(size, "training", LobbyRules.Difficulty(game),
+                    var team = LobbyRules.OfflineMatch(size, "training", LobbyRules.Difficulty(game),
                         GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
+                    if (!GameScenes.ArenaIn(team))
+                    {
+                        var (t, text) = GameScenes.ArenaMissing(team);      // (no team arena in this build: no match)
+                        Dialogs.Notice(t, text);
+                        break;
+                    }
+                    game.TeamMatch = team;
                     LoadMatch();
                     break;
                 case "training":
@@ -542,6 +552,8 @@ namespace WolfArena.UI
             UiLayout.SetVisible(StartButton, text.Length == 0 && !matching);
             string why = member || StartButton.Disabled || room || game == null ? ""
                 : LobbyRules.StartGate(game.Mode, game.TeamSize, GroupPlayers(), game.Duel);
+            if (why.Length == 0 && game != null && !member && !room && !StartButton.Disabled && !TeamArenaIn(game))
+                why = LobbyHooks.STUB_TEXT;
             ShowGate(why);
             if (!StartButton.Disabled)
             {
@@ -560,6 +572,15 @@ namespace WolfArena.UI
             UiLayout.SetVisible(SizeBoxButton, boxOk);
             if (!boxOk)
                 Dialogs.CloseSizeBox();
+        }
+
+        /// <summary>Whether the mode card's choice can be played in this build: true but for TRAINING GROUND's DUO / SQUAD
+        /// while the team arena's scene is not in (GameScenes.SceneIsIn; START is dimmed with NOT IN THIS BUILD YET and
+        /// says so: GameScenes.ArenaMissing).</summary>
+        static bool TeamArenaIn(GameState game)
+        {
+            string route = LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel);
+            return !string.Equals(route, "training_team", StringComparison.Ordinal) || GameScenes.SceneIsIn(SceneNames.TeamArena);
         }
 
         /// <summary>_show_gate: "START dimmed with `why` on its lower part (StartReason) [...]; "" gives the bright

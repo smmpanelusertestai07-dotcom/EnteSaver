@@ -71,6 +71,8 @@ namespace WolfArena.UI.Tests
         {
             Services.Reset();
             LobbyHooks.ResetForTests();
+            GameScenes.SceneIn = null;              // every scene in (an app's SceneFlow would say which)
+            GameScenes.PendingNotice = null;
             CarryOver.ResetForTests();
             fonts = new UiFonts();
             audio = new FakeAudio();
@@ -102,6 +104,8 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void DropTheServices()
         {
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
             Loading.TopicForTest = "";
             LobbyHooks.ResetForTests();
             GameMarks.ResetForTests();
@@ -298,6 +302,52 @@ namespace WolfArena.UI.Tests
             Assert.That(((GDict)roster[0])["name"], Is.EqualTo("NEO WOLF 7"));
             Assert.That(view.Match.Q<Label>("MatchBadge").text, Is.EqualTo(" DUO "));
             Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena), "game.gd's team arena");
+        }
+
+        [Test]
+        public void WithoutTheTeamArenaTrainingGroundsDuoDimsStartAndSaysSo()
+        {
+            GameScenes.SceneIn = s => s != SceneNames.TeamArena;     // a build whose team arena has no entry yet
+            game.SetTeamType("squad");
+            var view = Make();
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.True, "START dimmed");
+            Assert.That(view.StartReason.text, Is.EqualTo(LobbyHooks.STUB_TEXT));
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("TRAINING GROUND SQUAD"), "never the 1 vs 1 in its place");
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("NOT IN THIS BUILD YET"));
+            Assert.That(view.Match, Is.Null, "no match card");
+            Assert.That(game.TeamMatch.IsEmpty(), Is.True);
+            Assert.That(view.StartButton.Disabled, Is.False);
+            view.Dialogs.CloseModal();
+            game.SetTeamType("solo");
+            view.RefreshMode();
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "SOLO plays in the Arena");
+            game.Mode = "lonewolf";
+            game.SetTeamType("duo");
+            view.RefreshMode();
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "LONE WOLF DUO is the online lane's");
+            GameScenes.SceneIn = null;
+            game.Mode = "training";
+            view.RefreshMode();
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "with the team arena in: the bright START");
+            view.StartButton.EmitPressed();
+            Assert.That(view.Match, Is.Not.Null, "the match card");
+            for (int f = 0; f < 80; f++)
+                view.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }));
+        }
+
+        [Test]
+        public void AMatchThatCouldNotStartIsSaidWhenTheLobbyIsBack()
+        {
+            GameScenes.PendingNotice = ("LONE WOLF DUO", ServerApi.CLOSED_TEXT);
+            var view = Make();
+            Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF DUO"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("NOT AVAILABLE RIGHT NOW"));
+            Assert.That(GameScenes.PendingNotice, Is.Null, "said once");
+            view.Dialogs.CloseModal();
+            var again = Make();
+            Assert.That(again.Dialogs.Modal, Is.Null);
         }
 
         [Test]
