@@ -656,6 +656,27 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Honest(m);
         }
 
+        /// The way up alone holds on an 8 FPS phone, whose newest ticks reach the room near the window's end already
+        /// (THE FRAME'S SWING): byte 9 reads an empty queue all through the hold. Found late by its PINGs alone, the
+        /// band had run the clock 2 % fast meanwhile, and on these seeds one or two ticks came early as the hold let go;
+        /// the snapshots that show none of the run's ticks hold it at the room's pace (A LINE THAT HOLDS).
+        [TestCase(118UL, 3.0)]
+        [TestCase(169UL, 2.0)]
+        [TestCase(186UL, 5.0)]
+        public void ASlowPhonesWayUpThatHoldsSendsNothingEarly(ulong seed, double seconds)
+        {
+            var m = new SimMatch(seed, 2, 40, 40, 10);
+            m.Phone.FrameMs = 1000 / 8.0;
+            m.Phone.FrameJitterMs = 20;
+            double from = 15000 + seed % 17 * 37, until = from + seconds * 1000;
+            m.Phone.Freeze(true, false, from, until);
+            m.RunUntil(until + 12000);
+            PrintStall("1v1 at 8 FPS, the line's way up stalled " + F(seconds, "0.#") + " s", m, until);
+            Assert.That(m.Phone.Clock.Holds, Is.AtLeast(1));
+            Assert.That(Look(m, until + 1000, until + 12000).OnTimeShare, Is.AtLeast(0.99), "on time from a second after");
+            Honest(m);
+        }
+
         [Test]
         public void ThePhonesClockPassing32BitsOfMsChangesNothing()
         {
