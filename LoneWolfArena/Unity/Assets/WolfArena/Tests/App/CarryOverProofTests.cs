@@ -104,11 +104,22 @@ namespace WolfArena.App.Tests
             new Proof
             {
                 // GameState.HudLayout is the contract member the hud lane fills with its HudLayout (hud_layout.gd); its
-                // phones are Godot-made (Goldens/Save/hud by make_save.gd, Goldens/Hud by make_hud.gd). The hud lane
-                // names its golden and quarantine tests here when its STEP 2a merges.
+                // phones are Godot-made (Goldens/Save/hud by make_save.gd, Goldens/Hud by make_hud.gd: the 42 saved
+                // files of hud_layout_migrations.json and the two editor saves of from_godot/ are the second test's).
                 File = "user://hud_layout.json", From = "autoload/game.gd HUD_PATH", Lane = "hud", Step = "STEP 2a",
                 Godot = "game.gd _ready: hud_layout = _load_json(HUD_PATH), read by hud_layout.gd",
                 Reader = "WolfArena.Save.GameState.HudLayout",
+                GoldenTests = new[]
+                {
+                    "WolfArena.Save.Tests.HudLayoutFileTests.EveryGoldenHudLayoutFileLoadsAsGodotReadsItAndIsSavedAsGodotSavesIt",
+                    "WolfArena.Save.Tests.HudLayoutFileTests.EverySavedFileGodotKnowsIsReadAsGodotReadsItOrKeptReadOnly",
+                },
+                Goldens = new[] { "Save/hud/expected.json", "Save/hud/edited.json" }, Maker = "Save/make_save.gd",
+                QuarantineTests = new[]
+                {
+                    "WolfArena.Save.Tests.HudLayoutFileTests.AHudLayoutFileThatDoesNotReadIsQuarantinedReadOnlyAndNeverWritten",
+                    "WolfArena.Save.Tests.HudLayoutFileTests.ANewerHudLayoutIsReadOnlyAndKeptAsItIs",
+                },
             },
             new Proof
             {
