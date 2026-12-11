@@ -15,8 +15,8 @@ namespace WolfArena.UI.Tests
     /// axis), modulate (an element's opacity before its fade), scale and pivot_offset, clip_contents, visible, a
     /// Label's StyleBox (UiKit.SetLabelStyle) and its ellipsis (UiKit.Ellipsis), any TextureRect
     /// (LoadingTests.AssertTextureRect), ScrollContainer, GridContainer (UiGrid: it places its children itself),
-    /// Panel (UiPanelBox) and LineEdit (UiLineEdit). Every property the golden lists is checked: one the checker
-    /// does not know fails.
+    /// Panel (UiPanelBox), LineEdit (UiLineEdit) and HSlider (UiSlider). Every property the golden lists is checked: one
+    /// the checker does not know fails.
     /// </summary>
     internal static class ScreenTree
     {
@@ -48,6 +48,9 @@ namespace WolfArena.UI.Tests
                     break;
                 case UiLineEdit le:
                     AssertLineEdit(le, props, what);
+                    break;
+                case UiSlider s:
+                    AssertSlider(s, props, what);
                     break;
                 default:
                     AssertControl(e, cls, props, what);
@@ -437,6 +440,49 @@ namespace WolfArena.UI.Tests
             if (!props.ContainsKey("theme_override_font_sizes/font_size"))
                 Assert.That(le.style.fontSize.value.value, Is.EqualTo((float)UiLineEdit.DEFAULT_FONT_SIZE), what + " font_size");
             UiKitTests.ControlDefaults(le, "LineEdit", props, what);
+        }
+
+        /// <summary>An HSlider as ui.gd builds it (styled_slider, a stepper's slider): its range and value, its StyleBox
+        /// and icon overrides and no other, as UiKitTests checks the kit's own.</summary>
+        static void AssertSlider(UiSlider s, Dictionary<string, object> props, string what)
+        {
+            const string STYLES = "theme_override_styles/", ICONS = "theme_override_icons/";
+            int boxes = 0, icons = 0;
+            foreach (var pair in props)
+            {
+                string at = what + " " + pair.Key;
+                if (IsPlace(pair.Key) || UiKitTests.ControlProp(s, pair.Key, pair.Value, at))
+                    continue;
+                if (pair.Key.StartsWith(STYLES, StringComparison.Ordinal))
+                {
+                    var box = s.GetThemeStyleboxOverride(pair.Key.Substring(STYLES.Length));
+                    Assert.That(box, Is.Not.Null, at);
+                    UiKitTests.AssertStyleBox(box, Golden.Obj(pair.Value), at);
+                    boxes++;
+                    continue;
+                }
+                if (pair.Key.StartsWith(ICONS, StringComparison.Ordinal))
+                {
+                    UiKitTests.AssertImageTexture(s.GetThemeIconOverride(pair.Key.Substring(ICONS.Length)), pair.Value, at);
+                    icons++;
+                    continue;
+                }
+                switch (pair.Key)
+                {
+                    case "value": Assert.That(s.Value, Is.EqualTo(Golden.Num(pair.Value)), at); break;
+                    case "min_value": Assert.That(s.MinValue, Is.EqualTo(Golden.Num(pair.Value)), at); break;
+                    case "max_value": Assert.That(s.MaxValue, Is.EqualTo(Golden.Num(pair.Value)), at); break;
+                    case "step": Assert.That(s.Step, Is.EqualTo(Golden.Num(pair.Value)), at); break;
+                    default: Assert.Fail(at + ": Godot set it, the test does not check it"); break;
+                }
+            }
+            Assert.That(s.StyleboxOverrides.Count, Is.EqualTo(boxes), what + ": the StyleBox overrides Godot has, no more");
+            Assert.That(s.IconOverrides.Count, Is.EqualTo(icons), what + ": the icon overrides Godot has, no more");
+            if (!props.ContainsKey("min_value")) Assert.That(s.MinValue, Is.EqualTo(0.0), what + " min_value");
+            if (!props.ContainsKey("max_value")) Assert.That(s.MaxValue, Is.EqualTo(100.0), what + " max_value");
+            if (!props.ContainsKey("step")) Assert.That(s.Step, Is.EqualTo(1.0), what + " step");
+            if (!props.ContainsKey("value")) Assert.That(s.Value, Is.EqualTo(0.0), what + " value");
+            UiKitTests.ControlDefaults(s, "HSlider", props, what);
         }
 
         /// <summary>Every other class: a plain Control, the box containers, a PanelContainer, a ScrollContainer, a
