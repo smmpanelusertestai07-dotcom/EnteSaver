@@ -125,6 +125,9 @@ namespace WolfArena.UI
         /// <summary>LobbySocial.open_pad: the social panel's GROUP CODE keypad.</summary>
         public Action OpenGroupCode;
 
+        /// <summary>_on_modal_closed's group part: a GROUP INVITE that waited behind a popup shows now (when one waits).</summary>
+        public Action GroupInviteWaiting;
+
         /// <summary>lobby.team.on_answered(accepted, who): a challenge this phone sent was answered.</summary>
         public Action<bool, string> InviteAnswered;
 
@@ -136,6 +139,9 @@ namespace WolfArena.UI
 
         /// <summary>The lobby's own controls while PROFILE covers them (false: hidden).</summary>
         public Action<bool> ShowLobby;
+
+        /// <summary>lobby.wardrobe != null: the WARDROBE is open (the social arrow hides).</summary>
+        public Func<bool> WardrobeOpen;
 
         public long Now() => UnixNow != null ? UnixNow() : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public long Bias() => TzBiasS != null ? TzBiasS() : SocialTexts.LocalBiasS();
@@ -154,7 +160,7 @@ namespace WolfArena.UI
     public interface ISocialDialogs
     {
         /// <summary>The element the layers and notices go in (the lobby's UI root).</summary>
-        VisualElement Host { get; }
+        VisualElement Root { get; }
 
         /// <summary>The open popup or page; null when none is open.</summary>
         VisualElement Modal { get; }
@@ -166,6 +172,10 @@ namespace WolfArena.UI
         event Action ModalClosed;
 
         UiBox OpenModal(string title, float width = 980f, bool top = false);
+
+        /// <summary>LobbyDialogs.Host: a layer the caller builds whole (the social panel), shown as the open popup (one
+        /// at a time, touches stop there); `back` is its own way back (null: it closes). Returns the modal.</summary>
+        VisualElement Host(VisualElement page, Action back = null);
         SocialPage OpenPage(string title, bool sideTabs = true);
         void CloseModal();
         void Back();

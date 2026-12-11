@@ -1,0 +1,1328 @@
+// Social lane: PROFILE in the lobby and another player's card (scripts/lobby_profile.gd on main). PROFILE is a
+// full-screen layer ("Profile") over the lobby: vertical tabs on the left (CAREER, HISTORY, NAME CARD, BLOCKED), the
+// open tab in the middle, this player's name card on the right (banner, picture, name with EDIT, level with its XP
+// bar, PLAYER ID with COPY, the signature with EDIT, the outfit, PLAYING SINCE). The player card (OpenPlayer) is
+// another player's name card in a popup: their banner, picture, name, level, FRIEND / BLOCKED, online now or when
+// last seen, ID with COPY, CHAT (a friend), the outfit, the signature, their CAREER (or that they hide it: SHOW MY
+// CAREER), and DUEL 1 VS 1, ADD FRIEND / REQUEST SENT / REMOVE FRIEND, BLOCK / UNBLOCK (asked first). Its X and back
+// go back to the FRIENDS window's tab it came from.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Save;
+
+namespace WolfArena.UI
+{
+    /// <summary>PROFILE and the player card (LobbyProfile).</summary>
+    public sealed class SocialProfile
+    {
+        public const string ADD_FAILED = "COULD NOT SEND THE REQUEST (NO CONNECTION?): TRY AGAIN";
+        public const string BLOCKED_LINE = "BLOCKED: THEIR CHALLENGES AND FRIEND REQUESTS ARE IGNORED";
+        const float COPIED_S = 1.5f;
+        const float FOCUS_S = 0.2f;
+
+        static readonly PolyCanvas canvas = new PolyCanvas();          // the draw callbacks' scratch (one thread)
+        static readonly string[] BR = { "br" };
+        static readonly Vector2[] quad = new Vector2[4];
+        static readonly Color[] quadColors = new Color[4];
+        static readonly Vector2[] dot = Dot();
+
+        readonly SocialLobby s;
+        UiScroll scroll;
+        UiBox list;
+        UiBox cardBox;
+        float cardW = 384f;
+        float scrollBack = -1f;
+        string playerId = "";
+        string playerBack = "";
+        UiBox playerBox;
+        string playerShown = "";
+        double playerT;
+        string playerNote = "";
+        string blockedShown = "";
+        double blockedT;
+        bool dirOn;
+        // what the name card shows (_card_key), compared field by field each frame: nothing is built for it
+        string kName, kAvatar, kBanner, kSig, kBundle, kId;
+        long kXp = -1, kCreated = -1;
+
+        public SocialProfile(SocialLobby owner)
+        {
+            s = owner;
+        }
+
+        /// <summary>The PROFILE layer (node "Profile") while it is open, else null.</summary>
+        public VisualElement Layer { get; private set; }
+
+        /// <summary>The open tab (a key of PROFILE_TABS).</summary>
+        public string Tab { get; private set; } = "career";
+
+        /// <summary>The open tab's content (null: closed).</summary>
+        public UiBox List => list;
+
+        /// <summary>The name card's column ("NameCard"; null: closed).</summary>
+        public UiBox Card => cardBox;
+
+        /// <summary>The open player card's content ("PlayerCardPopup"; null: none).</summary>
+        public UiBox PlayerBox => Alive(playerBox) ? playerBox : null;
+
+        /// <summary>The player the player card shows ("" none).</summary>
+        public string PlayerId => playerId;
+
+        ISocialLink Link => s.Link;
+        GameState Game => s.Game;
+        ISocialDialogs Dialogs => s.Dialogs;
+
+        bool Alive(VisualElement e)
+        {
+            var m = Dialogs.Modal;
+            return e != null && m != null && (m == e || m.Contains(e));
+        }
+
+        // ---------------------------------------------------------------- the PROFILE layer
+
+        /// <summary>open: PROFILE on a tab (a key of PROFILE_TABS); open already, it switches to that tab.</summary>
+        public void Open(string startTab = "career")
+        {
+            if (Layer != null)
+            {
+                ShowTab(startTab);
+                return;
+            }
+            Dialogs.CloseModal();
+            Layer = new VisualElement { name = "Profile" };
+            UiKit.FullRect(Layer);
+            UiLayout.SetMouseFilter(Layer, UiLayout.MOUSE_FILTER_STOP);
+            Dialogs.Root.Add(Layer);
+            s.Env.ShowLobby?.Invoke(false);
+            // the lobby blurred behind the page (plain at LOW graphics), then the page's dark ramp over it
+            Layer.Add(UiKit.FullRect(UiKit.BlurShade(0.8f)));
+            var shade = UiKit.GradientRect(new[] { (0f, new Color(0.035f, 0.035f, 0.045f, 0.9f)),
+                (0.55f, new Color(0.045f, 0.042f, 0.045f, 0.78f)), (1f, new Color(0.075f, 0.058f, 0.045f, 0.72f)) }, true);
+            Layer.Add(UiKit.FullRect(shade));
+            // the page frame's corner as on FRIENDS: the X box in the corner, PROFILE right-aligned beside it
+            var (closeB, _) = SocialDialogs.PageCorner(Layer, "PROFILE", Close);
+            closeB.name = "ProfileClose";
+            var tabs = SocialKit.VBox(10);
+            tabs.name = "ProfileTabs";
+            tabs.style.position = Position.Absolute;
+            tabs.style.left = SocialTexts.MARGIN;
+            tabs.style.top = SocialTexts.TOP;
+            Layer.Add(tabs);
+            foreach (string[] t in SocialTexts.PROFILE_TABS)
+                tabs.AddChild(TabButton(t[0], t[1]));
+            // The name card is about 30 % of the width; the open tab gets the rest (at least 590 px).
+            float vw = s.Env.ViewportWidth != null ? s.Env.ViewportWidth() : 1280f;
+            cardW = Mathf.Clamp(Mathf.Round(vw * 0.3f), 384f, 460f);
+            scroll = new UiScroll { name = "ProfileBody" };
+            UiKit.Anchor(scroll, 0f, 0f, 1f, 1f, SocialTexts.MARGIN + SocialTexts.TAB_W + 24f, SocialTexts.TOP,
+                -(SocialTexts.MARGIN + cardW + 24f), -20f);
+            UiKit.StyleScroll(scroll);
+            Layer.Add(scroll);
+            list = SocialKit.VBox(10);
+            UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
+            scroll.Add(list);
+            cardBox = SocialKit.VBox(0);
+            cardBox.name = "NameCard";
+            UiKit.Anchor(cardBox, 1f, 0f, 1f, 0f, -(SocialTexts.MARGIN + cardW), SocialTexts.TOP, -SocialTexts.MARGIN, SocialTexts.TOP);
+            cardBox.style.bottom = StyleKeyword.Auto;
+            cardBox.style.marginBottom = StyleKeyword.Null;
+            Layer.Add(cardBox);
+            closeB.BringToFront();
+            BuildCard();
+            ShowTab(startTab);
+            UiKit.FadeIn(Layer, 0.15f);
+        }
+
+        /// <summary>close: the layer goes, the lobby's own controls and its player card come back.</summary>
+        public void Close()
+        {
+            if (Layer != null)
+            {
+                Layer.RemoveFromHierarchy();
+                Layer = null;
+                scroll = null;
+                list = null;
+                cardBox = null;
+            }
+            s.Env.ShowLobby?.Invoke(true);
+            s.Env.PlayerCardChanged?.Invoke();
+            WantDirectory(false);
+        }
+
+        /// <summary>on_lobby_exit: the player cards are not wanted any more.</summary>
+        public void OnLobbyExit() => WantDirectory(false);
+
+        /// <summary>process: the name card follows the profile (the name editor, the signature, a new id), BLOCKED and an
+        /// open player card follow what changes elsewhere (every 0.5 s), and the player cards are listened to while
+        /// BLOCKED or a player card opened from PROFILE shows.</summary>
+        public void Process(double delta)
+        {
+            if (Layer != null && cardBox != null && CardChanged())
+                BuildCard();
+            if (scrollBack >= 0f && scroll != null)
+            {
+                scroll.ScrollVertical = scrollBack;          // (set_deferred: after the new rows are laid out)
+                scrollBack = -1f;
+            }
+            bool cardOpen = Alive(playerBox);
+            if (cardOpen)
+            {
+                playerT -= delta;
+                if (playerT <= 0.0)
+                {
+                    playerT = 0.5;
+                    if (PlayerState() != playerShown)
+                        FillPlayer();
+                }
+            }
+            else if (playerBox != null)
+                playerBox = null;
+            if (Layer != null && Tab == "blocked")
+            {
+                blockedT -= delta;
+                if (blockedT <= 0.0)
+                {
+                    blockedT = 0.5;
+                    if (BlockedKey() != blockedShown)
+                        ShowTab("blocked", true);
+                }
+            }
+            WantDirectory(Layer != null && (Tab == "blocked" || (cardOpen && playerBack == "")));
+        }
+
+        void WantDirectory(bool on)
+        {
+            if (on == dirOn)
+                return;
+            dirOn = on;
+            if (on)
+                Link.StartDirectory("profile");
+            else
+                Link.StopDirectory("profile");
+        }
+
+        UiButton TabButton(string key, string text)
+        {
+            var b = new UiButton { name = "ProfileTab_" + key, text = text, focusable = false };
+            b.style.unityTextAlign = TextAnchor.MiddleLeft;
+            b.CustomMinimumSize = new Vector2(SocialTexts.TAB_W, 64f);
+            b.AddThemeFontOverride("heavy");
+            b.AddThemeFontSizeOverride(25);
+            b.Draw += mgc =>
+            {
+                if (key == Tab)
+                {
+                    UiKit.DrawTabSelected(canvas, b.Size);
+                    canvas.Paint(mgc);
+                }
+            };
+            b.Pressed += () =>
+            {
+                if (key != Tab)
+                {
+                    UiKit.Play("ui_select", -6.0);
+                    ShowTab(key);
+                }
+            };
+            return b;
+        }
+
+        /// <summary>_style_tab: the open tab yellow with dark text and the marks of a selected tab, the others dark.</summary>
+        static void StyleTab(UiButton b, bool on)
+        {
+            Color bg = on ? UiKit.ACCENT : new Color(0f, 0f, 0f, 0.55f);
+            var st = UiKit.Chamfer(bg, 10, on ? 0 : 1, new Color(1f, 1f, 1f, 0.12f), 0f, BR);
+            st.ContentMarginLeft = 24f;
+            var hover = (StyleBoxFlat)st.Duplicate();
+            hover.BgColor = on ? UiColor.Lightened(bg, 0.08f) : new Color(1f, 1f, 1f, 0.1f);
+            foreach (string state in new[] { "normal", "pressed", "hover_pressed" })
+                b.AddThemeStyleboxOverride(state, st);
+            b.AddThemeStyleboxOverride("hover", hover);
+            b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            Color fg = on ? UiKit.INK : UiKit.TEXT;
+            foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
+                b.AddThemeColorOverride(c, fg);
+            b.MarkDirtyRepaint();
+        }
+
+        /// <summary>_show_tab: a tab; again: built anew where it was scrolled to (keepScroll, BLOCKED after a change).</summary>
+        public void ShowTab(string key, bool keepScroll = false)
+        {
+            if (Layer == null)
+                return;
+            float was = scroll.ScrollVertical;
+            Tab = "career";
+            foreach (string[] known in SocialTexts.PROFILE_TABS)
+            {
+                if (known[0] == key)
+                    Tab = key;
+            }
+            foreach (string[] t in SocialTexts.PROFILE_TABS)
+            {
+                if (Layer.Q<UiButton>("ProfileTab_" + t[0]) is UiButton b)
+                    StyleTab(b, t[0] == Tab);
+            }
+            list.Clear();
+            scroll.ScrollVertical = 0f;
+            scrollBack = keepScroll && was > 0f ? was : -1f;
+            switch (Tab)
+            {
+                case "history":
+                    FillHistory();
+                    break;
+                case "namecard":
+                    FillNamecard();
+                    break;
+                case "blocked":
+                    FillBlocked();
+                    break;
+                default:
+                    FillCareer();
+                    break;
+            }
+            UiKit.DragScroll(scroll, list);          // a finger drag on a row scrolls the tab
+        }
+
+        /// <summary>_head_row: a section title with a dim note after it.</summary>
+        static UiBox HeadRow(string title, string note)
+        {
+            var h = SocialKit.HBox(14);
+            h.AddChild(UiKit.Section(title, 21));
+            var n = UiKit.Label(note, 15, UiKit.TEXT_DIM, "bold");
+            n.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsVertical(n, UiLayout.SIZE_FILL);
+            h.AddChild(n);
+            return h;
+        }
+
+        /// <summary>_empty_plate: a plate with a big title and a dim line under it (a tab with nothing to list).</summary>
+        static UiPanel EmptyPlate(string nodeName, string title, string text)
+        {
+            var p = new UiPanel { name = nodeName };
+            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.04f), 10, 1, new Color(1f, 1f, 1f, 0.08f), 24f, BR);
+            st.ContentMarginTop = 26f;
+            st.ContentMarginBottom = 26f;
+            p.AddThemeStyleboxOverride("panel", st);
+            var v = SocialKit.VBox(6);
+            p.Add(v);
+            var t = UiKit.Label(title, 28, UiKit.TEXT, "heavy");
+            t.style.unityTextAlign = TextAnchor.UpperCenter;
+            v.AddChild(t);
+            var l = SocialKit.Wrapped(text, 17, UiKit.TEXT_DIM, "semi", 360f);
+            l.style.unityTextAlign = TextAnchor.UpperCenter;
+            v.AddChild(l);
+            return p;
+        }
+
+        // ---------------------------------------------------------------- CAREER
+
+        void FillCareer()
+        {
+            GDict p = Game.Profile;
+            list.AddChild(HeadRow("TOTALS", "EVERY COUNTED MATCH"));
+            var grid = new UiGrid { name = "Career", Columns = 2, HSeparation = 12, VSeparation = 6 };
+            list.AddChild(grid);
+            foreach (string[] st in SocialTexts.CareerStats(p))
+                grid.AddChild(StatPlate(st[0], st[1], st[2]));
+            list.AddChild(UiKit.Spacer(4f));
+            list.AddChild(HeadRow("BY MODE", "MATCHES, WINS AND KILLS"));
+            foreach (string m in GameState.RECORD_MODES.Keys)
+                list.AddChild(ModePlate(m, SocialTexts.ModeStats(p, m)));
+        }
+
+        static UiPanel StatPlate(string key, string caption, string value)
+        {
+            var plate = new UiPanel();
+            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 6, 0, null, 14f, BR);
+            st.ContentMarginTop = 3f;
+            st.ContentMarginBottom = 3f;
+            plate.AddThemeStyleboxOverride("panel", st);
+            UiLayout.SetSizeFlagsHorizontal(plate, UiLayout.SIZE_EXPAND_FILL);
+            UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 42f));
+            var h = SocialKit.HBox(10);
+            plate.Add(h);
+            var cap = UiKit.Label(caption, 16, UiKit.TEXT_DIM, "bold");
+            UiLayout.SetSizeFlagsHorizontal(cap, UiLayout.SIZE_EXPAND_FILL);
+            cap.style.unityTextAlign = TextAnchor.MiddleLeft;
+            h.AddChild(cap);
+            bool rate = key == "win_rate" || key == "kd" || key == "headshot_rate" || key == "accuracy";
+            var val = UiKit.Label(value, 24, value == "-" ? UiKit.TEXT_DIM : (rate ? UiKit.ACCENT : UiKit.TEXT), "number");
+            val.name = "Career_" + key;
+            val.style.unityTextAlign = TextAnchor.MiddleLeft;
+            h.AddChild(val);
+            return plate;
+        }
+
+        UiPanel ModePlate(string m, GDict n)
+        {
+            var plate = new UiPanel { name = "CareerMode_" + m };
+            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 0, null, 16f, BR);
+            st.ContentMarginTop = 3f;
+            st.ContentMarginBottom = 3f;
+            st.BorderWidthLeft = 4;
+            st.BorderColor = UiKit.AMBER;
+            plate.AddThemeStyleboxOverride("panel", st);
+            var h = SocialKit.HBox(10);
+            plate.Add(h);
+            var title = UiKit.Label(Game.ModeName(m), 25, UiKit.AMBER, "heavy");
+            UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
+            title.style.unityTextAlign = TextAnchor.MiddleLeft;
+            h.AddChild(title);
+            foreach (var (k, word, node) in new[] { ("matches", "MATCHES", "Matches"), ("wins", "WINS", "Wins"), ("kills", "KILLS", "Kills") })
+            {
+                var v = SocialKit.VBox(-4);
+                UiLayout.SetCustomMinimumSize(v, new Vector2(88f, 0f));
+                var num = UiKit.Label(SocialTexts.Thousands(SocialTexts.Num(n.Get(k, 0L), 0)), 24, UiKit.TEXT, "number");
+                num.name = node;
+                num.style.unityTextAlign = TextAnchor.UpperCenter;
+                v.AddChild(num);
+                var cap = UiKit.Label(word, 12, UiKit.TEXT_DIM, "bold");
+                cap.style.unityTextAlign = TextAnchor.UpperCenter;
+                v.AddChild(cap);
+                h.AddChild(v);
+            }
+            return plate;
+        }
+
+        // ---------------------------------------------------------------- HISTORY
+
+        void FillHistory()
+        {
+            var history = SocialTexts.Items(Game.Profile, "history");
+            list.AddChild(HeadRow("LAST MATCHES", GStr.Format("NEWEST FIRST  ·  THE LAST %d", GameState.MAX_HISTORY)));
+            if (history.Count == 0)
+            {
+                list.AddChild(EmptyPlate("HistoryEmpty", "NO MATCHES YET", GStr.Format(
+                    "Your last %d matches show up here: TRAINING GROUND against bots, LONE WOLF online, SOLO, DUO and SQUAD. A match you quit counts as LEFT, a defeat. The target dummy is not counted.",
+                    GameState.MAX_HISTORY)));
+                return;
+            }
+            long now = s.Env.Now();
+            for (int i = 0; i < history.Count; i++)
+                list.AddChild(HistoryRow(history[i] as GDict ?? new GDict(), i, now));
+        }
+
+        /// <summary>_history_row: one HISTORY row (HistoryRow_&lt;n&gt;); against another player it is a button with a "&gt;"
+        /// that opens their card; against the bot a plain plate.</summary>
+        VisualElement HistoryRow(GDict e, int i, long now)
+        {
+            UiBox hb = HistoryContent(e, now);
+            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 0, null, 12f, BR);
+            st.ContentMarginLeft = 0f;
+            st.ContentMarginTop = 0f;
+            st.ContentMarginBottom = 0f;
+            st.ContentMarginRight = 40f;               // every row keeps the ">" room: the columns line up
+            string id = GV.Str(e.Get("id", ""));
+            string rowName = GStr.Format("HistoryRow_%d", i);
+            if (!Game.IsPlayerId(id))
+            {
+                var plate = new UiPanel { name = rowName };
+                plate.AddThemeStyleboxOverride("panel", st);
+                UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 64f));
+                plate.Add(hb);
+                return plate;
+            }
+            var b = new UiButton { name = rowName, focusable = false };
+            b.CustomMinimumSize = new Vector2(0f, 64f);
+            var hover = (StyleBoxFlat)st.Duplicate();
+            hover.BgColor = new Color(1f, 1f, 1f, 0.1f);
+            var down = (StyleBoxFlat)st.Duplicate();
+            down.BgColor = UiColor.WithAlpha(UiKit.ACCENT, 0.25f);
+            b.AddThemeStyleboxOverride("normal", st);
+            b.AddThemeStyleboxOverride("hover", hover);
+            b.AddThemeStyleboxOverride("pressed", down);
+            b.AddThemeStyleboxOverride("hover_pressed", down);
+            b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            UiKit.Anchor(hb, 0f, 0f, 1f, 1f, 0f, 0f, -st.ContentMarginRight, 0f);      // room for the ">"
+            hb.pickingMode = PickingMode.Ignore;
+            hb.Query<VisualElement>().ForEach(n => n.pickingMode = PickingMode.Ignore);   // the touch is the row button's
+            b.Add(hb);
+            b.Draw += mgc =>
+            {
+                Vector2 c = new Vector2(b.Size.x - 20f, b.Size.y * 0.5f);
+                canvas.DrawPolyline(new[] { c + new Vector2(-4f, -8f), c + new Vector2(4f, 0f), c + new Vector2(-4f, 8f) },
+                    b.IsHovered() || b.IsPressed() ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.55f), 2.5f, true);
+                canvas.Paint(mgc);
+            };
+            b.Pressed += () =>
+            {
+                UiKit.Play("ui_click", -4.0);
+                OpenPlayer(id, "");
+            };
+            return b;
+        }
+
+        /// <summary>_history_content: the result slab (word, rounds), VS the opponent, the mode and how long ago, then
+        /// kills, damage and headshots.</summary>
+        UiBox HistoryContent(GDict e, long now)
+        {
+            string r = GV.Str(e.Get("result", "lost"));
+            Color col = SocialTexts.ResultColor(r);
+            var hb = SocialKit.HBox(10);
+            var slab = new UiPanel();
+            var ss = UiKit.Box(UiColor.WithAlpha(col, 0.17f), 0, 0, Color.clear, 12f);
+            ss.BorderWidthLeft = 5;
+            ss.BorderColor = col;
+            ss.ContentMarginTop = 4f;
+            ss.ContentMarginBottom = 4f;
+            slab.AddThemeStyleboxOverride("panel", ss);
+            UiLayout.SetCustomMinimumSize(slab, new Vector2(112f, 0f));
+            var sv = SocialKit.VBox(-5);
+            sv.Alignment = UiBox.AlignmentMode.Center;
+            slab.Add(sv);
+            var word = UiKit.Label(SocialTexts.RESULT_WORDS.TryGetValue(r, out string w) ? w : "DEFEAT", 23, col, "heavy");
+            word.name = "Result";
+            sv.AddChild(word);
+            if (e.Get("left_by_them", false) is bool gone && gone)
+            {
+                // a win because the opponent left: the rounds (often 0 - 2) would read as a loss
+                var left = UiKit.Label("OPPONENT LEFT", 12, UiKit.TEXT_DIM, "heavy");
+                left.name = "OpponentLeft";
+                sv.AddChild(left);
+            }
+            else
+            {
+                var score = UiKit.Label(GStr.Format("%d - %d", SocialTexts.Num(e.Get("score", 0L), 0), SocialTexts.Num(e.Get("enemy_score", 0L), 0)),
+                    20, UiKit.TEXT, "number");
+                score.name = "Score";
+                sv.AddChild(score);
+            }
+            hb.AddChild(slab);
+            var info = SocialKit.VBox(-2);
+            UiLayout.SetSizeFlagsHorizontal(info, UiLayout.SIZE_EXPAND_FILL);
+            info.Alignment = UiBox.AlignmentMode.Center;
+            string[] texts = SocialTexts.HistoryTexts(e, Game);
+            var who = UiKit.Ellipsis(UiKit.Label(texts[0], 21, UiKit.TEXT, "bold"));
+            who.name = "Enemy";
+            info.AddChild(who);
+            string when = SocialTexts.TimeAgo(SocialTexts.Num(e.Get("t", 0L), 0), now);
+            var sub = UiKit.Ellipsis(UiKit.Label(texts[1] + (e.Get("local", false) is bool loc && loc ? " · LOCAL" : "")
+                + (when != "" ? "  ·  " + when : ""), 14, UiKit.TEXT_DIM, "bold"));
+            sub.name = "When";
+            info.AddChild(sub);
+            hb.AddChild(info);
+            foreach (var (k, cap, node) in new[] { ("kills", "KILLS", "Kills"), ("damage", "DAMAGE", "Damage"), ("headshots", "HEADSHOTS", "Headshots") })
+            {
+                var c = SocialKit.VBox(-4);
+                UiLayout.SetCustomMinimumSize(c, new Vector2(66f, 0f));
+                c.Alignment = UiBox.AlignmentMode.Center;
+                var val = UiKit.Label(SocialTexts.Thousands(SocialTexts.Num(e.Get(k, 0L), 0)), 22, UiKit.TEXT, "number");
+                val.name = node;
+                val.style.unityTextAlign = TextAnchor.UpperCenter;
+                c.AddChild(val);
+                var cl = UiKit.Label(cap, 12, UiKit.TEXT_DIM, "bold");
+                cl.style.unityTextAlign = TextAnchor.UpperCenter;
+                c.AddChild(cl);
+                hb.AddChild(c);
+            }
+            return hb;
+        }
+
+        // ---------------------------------------------------------------- NAME CARD
+
+        /// <summary>_fill_namecard: the banners and the pictures in rows that wrap to the page's width.</summary>
+        void FillNamecard()
+        {
+            list.AddChild(HeadRow("BANNER", "THE ART BEHIND YOUR NAME CARD"));
+            var grid = Flow("Banners");
+            list.AddChild(grid);
+            foreach (string id in GameState.BANNERS)
+                grid.Add(BannerChoice(id));
+            list.AddChild(UiKit.Spacer(4f));
+            list.AddChild(HeadRow("PROFILE PICTURE", "THE EMBLEM, ART OR AN OUTFIT"));
+            var row = Flow("Avatars");                // 6 or 8 a row: as wide as the banners' rows
+            list.AddChild(row);
+            foreach (string a in Game.AvatarIds())
+                row.Add(AvatarChoice(a));
+            list.AddChild(SocialKit.Wrapped("Saved at once. Other players see your name card when they tap your name in their ONLINE window.",
+                16, UiKit.TEXT_DIM, "semi", 300f));
+        }
+
+        /// <summary>HFlowContainer with h / v separation 10: children in rows that wrap (each keeps 10 px right and below;
+        /// the row's last 10 px are taken back).</summary>
+        static VisualElement Flow(string name)
+        {
+            var f = new VisualElement { name = name };
+            f.style.flexDirection = FlexDirection.Row;
+            f.style.flexWrap = Wrap.Wrap;
+            f.style.marginRight = -10f;
+            f.style.marginBottom = -10f;
+            f.style.flexShrink = 0f;
+            return f;
+        }
+
+        static void Plain(UiButton b)
+        {
+            b.focusable = false;
+            foreach (string st in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
+                b.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
+        }
+
+        UiButton BannerChoice(string id)
+        {
+            var b = new UiButton { name = "Banner_" + id };
+            Vector2 size = SocialTexts.BANNER_CHOICE;
+            b.CustomMinimumSize = size;
+            b.style.marginRight = 10f;
+            b.style.marginBottom = 10f;
+            Plain(b);
+            Sprite art = SocialKit.BannerArt(id);
+            b.Draw += mgc =>
+            {
+                Vector2 sz = b.Size;
+                DrawCover(art, new Rect(Vector2.zero, sz));
+                canvas.DrawRect(new Rect(0f, sz.y - 22f, sz.x, 22f), new Color(0f, 0f, 0f, 0.62f));
+                if (GV.Str(Game.Profile.Get("banner", "")) == id)
+                {
+                    canvas.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
+                    UiKit.DrawTickCorner(canvas, sz, 30f);
+                }
+                else if (b.IsHovered() || b.IsPressed())
+                    canvas.DrawRect(new Rect(Vector2.one, sz - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.75f), false, 2f);
+                else
+                    canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - Vector2.one), new Color(1f, 1f, 1f, 0.16f), false, 1f);
+                canvas.Paint(mgc);
+            };
+            var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.BannerName(id), 15, UiKit.TEXT, "bold"));
+            title.name = "BannerName";
+            title.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiKit.Anchor(title, 0f, 1f, 1f, 1f, 9f, -22f, -31f, 0f);
+            b.Add(title);
+            b.Pressed += () =>
+            {
+                UiKit.Play("ui_select", -6.0);
+                Game.Profile["banner"] = id;
+                Game.SaveProfile();
+                AfterCardChange();
+            };
+            return b;
+        }
+
+        UiButton AvatarChoice(string avatar)
+        {
+            var b = new UiButton { name = "Avatar_" + avatar };
+            b.CustomMinimumSize = new Vector2(88f, 114f);
+            b.style.marginRight = 10f;
+            b.style.marginBottom = 10f;
+            Plain(b);
+            Sprite art = SocialKit.AvatarArt(avatar, Game);
+            b.Draw += mgc =>
+            {
+                float w = b.Size.x;
+                var tile = new Rect(0f, 0f, w, w);
+                canvas.DrawRect(tile, new Color(0.075f, 0.075f, 0.085f, 0.95f));
+                SocialKit.DrawAvatar(canvas, art, new Rect(4f, 4f, w - 8f, w - 8f));
+                if (GV.Str(Game.Profile.Get("avatar", "")) == avatar)
+                {
+                    canvas.DrawRect(new Rect(new Vector2(1.5f, 1.5f), tile.size - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
+                    UiKit.DrawTickCorner(canvas, tile.size, 26f);
+                }
+                else if (b.IsHovered() || b.IsPressed())
+                    canvas.DrawRect(new Rect(Vector2.one, tile.size - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.75f), false, 2f);
+                else
+                    canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), tile.size - Vector2.one), new Color(1f, 1f, 1f, 0.16f), false, 1f);
+                canvas.Paint(mgc);
+            };
+            var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.AvatarName(avatar), 13, UiKit.TEXT_DIM, "bold"));
+            title.name = "AvatarName";
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            UiKit.Anchor(title, 0f, 1f, 1f, 1f, 0f, -22f, 0f, 0f);
+            b.Add(title);
+            PaintPicked(b);
+            b.Pressed += () =>
+            {
+                UiKit.Play("ui_select", -6.0);
+                Game.Profile["avatar"] = avatar;
+                Game.SaveProfile();
+                AfterCardChange();
+            };
+            return b;
+        }
+
+        /// <summary>A picture's name in the picker: TEXT when it is the one picked, else TEXT_DIM.</summary>
+        void PaintPicked(UiButton b)
+        {
+            if (UiKit.Child(b, "AvatarName") is Label l)
+                l.style.color = b.name == "Avatar_" + GV.Str(Game.Profile.Get("avatar", "")) ? UiKit.TEXT : UiKit.TEXT_DIM;
+        }
+
+        /// <summary>_after_card_change: a banner or picture was picked: the pickers, the name card and the lobby's player
+        /// card follow.</summary>
+        void AfterCardChange()
+        {
+            foreach (string n in new[] { "Banners", "Avatars" })
+            {
+                var box = list != null ? UiKit.Child(list, n) : null;
+                if (box == null)
+                    continue;
+                for (int i = 0; i < box.childCount; i++)
+                {
+                    box[i].MarkDirtyRepaint();
+                    if (box[i] is UiButton b)
+                        PaintPicked(b);
+                }
+            }
+            BuildCard();
+            s.Env.PlayerCardChanged?.Invoke();
+        }
+
+        // ---------------------------------------------------------------- BLOCKED
+
+        void FillBlocked()
+        {
+            var blocked = SocialTexts.Items(Game.Profile, "blocked");
+            blockedShown = BlockedKey();
+            list.AddChild(HeadRow("BLOCKED PLAYERS", GStr.Format("%d OF %d", blocked.Count, GameState.MAX_BLOCKED)));
+            list.AddChild(SocialKit.Wrapped(SocialTexts.BLOCKED_NOTE, 16, UiKit.TEXT_DIM, "semi", 300f));
+            if (blocked.Count == 0)
+            {
+                list.AddChild(EmptyPlate("BlockedEmpty", SocialTexts.NO_BLOCKED, SocialTexts.NO_BLOCKED_TEXT));
+                return;
+            }
+            for (int i = blocked.Count - 1; i >= 0; i--)          // the latest block first
+            {
+                string id = blocked[i] is GDict e ? GV.Str(e.Get("id", "")) : "";
+                string code = SocialTexts.FriendCode(id);
+                var row = SocialKit.HBox(12);
+                row.name = "BlockedRow_" + code;
+                string label = SocialTexts.WhoLabel(id, Game, Link);
+                var nb = SocialKit.PlayerButton(id, label);
+                nb.Pressed += () => OpenPlayer(id, "");
+                row.AddChild(nb);
+                var un = UiKit.Button("UNBLOCK", 19, "light", new Vector2(170f, 56f));
+                un.name = "Unblock_" + code;
+                un.Pressed += () => AskUnblockListed(id, label);
+                row.AddChild(un);
+                list.AddChild(row);
+            }
+        }
+
+        /// <summary>_blocked_key: what BLOCKED shows, in one string: the blocks and the names known for them.</summary>
+        string BlockedKey()
+        {
+            var parts = new List<string>();
+            foreach (object o in SocialTexts.Items(Game.Profile, "blocked"))
+                parts.Add(SocialTexts.WhoLabel(o is GDict e ? GV.Str(e.Get("id", "")) : "", Game, Link));
+            return string.Join("|", parts);
+        }
+
+        void AskUnblockListed(string id, string who)
+        {
+            Dialogs.Confirm("UNBLOCK PLAYER", SocialTexts.UnblockQuestion(who), "UNBLOCK", () =>
+            {
+                Game.Unblock(id);
+                ShowTab("blocked", true);
+            });
+        }
+
+        // ---------------------------------------------------------------- the name card (own)
+
+        bool CardChanged()
+        {
+            GDict p = Game.Profile;
+            return (p.Get("name") as string ?? "") != kName || (p.Get("avatar") as string ?? "") != kAvatar
+                || (p.Get("banner") as string ?? "") != kBanner || (p.Get("signature") as string ?? "") != kSig
+                || (p.Get("bundle") as string ?? "") != kBundle || SocialTexts.Num(p.Get("xp"), 0) != kXp
+                || SocialTexts.Num(p.Get("created"), 0) != kCreated || Link.MyId != kId;
+        }
+
+        void KeepCardKey()
+        {
+            GDict p = Game.Profile;
+            kName = p.Get("name") as string ?? "";
+            kAvatar = p.Get("avatar") as string ?? "";
+            kBanner = p.Get("banner") as string ?? "";
+            kSig = p.Get("signature") as string ?? "";
+            kBundle = p.Get("bundle") as string ?? "";
+            kXp = SocialTexts.Num(p.Get("xp"), 0);
+            kCreated = SocialTexts.Num(p.Get("created"), 0);
+            kId = Link.MyId;
+        }
+
+        /// <summary>_build_card: the name card again (banner head, ID with COPY, signature with EDIT, outfit, since).</summary>
+        void BuildCard()
+        {
+            if (cardBox == null)
+                return;
+            cardBox.Clear();
+            KeepCardKey();
+            GDict p = Game.Profile;
+            cardBox.AddChild(BannerHead(GV.Str(p.Get("name", "")), GV.Str(p.Get("avatar", "")), GV.Str(p.Get("banner", "")), Game.Level(),
+                cardW, Mathf.Round(cardW / 3f), true));
+            var body = new UiPanel();
+            var st = UiKit.Chamfer(new Color(0.085f, 0.08f, 0.075f, 0.97f), 14, 1, new Color(1f, 1f, 1f, 0.08f), 16f, BR);
+            st.ContentMarginTop = 10f;
+            st.ContentMarginBottom = 14f;
+            st.BorderWidthTop = 0;
+            body.AddThemeStyleboxOverride("panel", st);
+            cardBox.AddChild(body);
+            var v = SocialKit.VBox(8);
+            body.Add(v);
+            string myId = Link.MyId;
+            var idRow = SocialKit.HBox(12);
+            v.AddChild(idRow);
+            var idf = Field("PLAYER ID", myId != "" ? "#" + SocialTexts.FriendCode(myId) : "GETTING READY...", 26, "heavy", UiKit.TEXT, "CardId");
+            UiLayout.SetSizeFlagsHorizontal(idf, UiLayout.SIZE_EXPAND_FILL);
+            idRow.AddChild(idf);
+            var copy = UiKit.Button("COPY", 18, "light", new Vector2(124f, 56f));
+            copy.name = "CardCopy";
+            copy.Disabled = myId == "";
+            copy.Pressed += () =>
+            {
+                string full = Link.MyId;
+                if (full != "")
+                {
+                    s.Env.ClipboardSet?.Invoke(full);        // the whole id: a search finds a player by its start
+                    Copied(copy);
+                }
+            };
+            idRow.AddChild(copy);
+            var sigRow = SocialKit.HBox(12);
+            v.AddChild(sigRow);
+            string sig = GV.Str(p.Get("signature", ""));
+            string sigText = sig != "" ? "“" + sig + "”" : "NO SIGNATURE YET";
+            // The line beside EDIT (the card's inner width less EDIT and the gap) shrinks a long signature to fit, as
+            // the name does: other players see it whole on their wider popup.
+            float sigW = cardW - 32f - 56f - 12f;
+            var sf = Field("SIGNATURE", sigText, FitSize(sigText, "semi", 19, 14, sigW - 4f), "semi", sig != "" ? UiKit.TEXT : UiKit.TEXT_DIM,
+                "CardSignature");
+            UiLayout.SetSizeFlagsHorizontal(sf, UiLayout.SIZE_EXPAND_FILL);
+            sigRow.AddChild(sf);
+            var edit = SocialKit.PencilButton();
+            edit.name = "CardEditSignature";
+            edit.Pressed += EditSignature;
+            sigRow.AddChild(edit);
+            string outfit = SocialTexts.OutfitId(GV.Str(p.Get("bundle", "")));
+            v.AddChild(Field("OUTFIT", SocialTexts.OutfitName(outfit), 20, "bold", SocialTexts.OutfitColor(outfit), "CardOutfit"));
+            var since = UiKit.Label(SocialTexts.SinceText(SocialTexts.Num(p.Get("created", 0L), 0), s.Env.Now(), s.Env.Bias()), 15, UiKit.TEXT_DIM, "bold");
+            since.name = "CardSince";
+            v.AddChild(since);
+            cardBox.AddChild(UiKit.Spacer(10f));
+            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card. Your career and history stay on this phone.", 15,
+                UiKit.TEXT_DIM, "semi", cardW));
+        }
+
+        /// <summary>_field: a small caption over a value (the name card's rows); the value label is named `valueName`.</summary>
+        static UiBox Field(string caption, string value, int fontSize, string kind, Color color, string valueName)
+        {
+            var v = SocialKit.VBox(-3);
+            v.Alignment = UiBox.AlignmentMode.Center;
+            v.AddChild(UiKit.Label(caption, 13, UiKit.TEXT_DIM, "bold"));
+            var l = UiKit.Ellipsis(UiKit.Label(value, fontSize, color, kind));
+            l.name = valueName;
+            v.AddChild(l);
+            return v;
+        }
+
+        /// <summary>fit_size: the largest font size from `size` down to `smallest` at which `text` fits `width`.</summary>
+        public static int FitSize(string text, string kind, int size, int smallest, float width)
+        {
+            int fs = size;
+            while (fs > smallest && UiKit.StringWidth(kind, text, fs) > width)
+                fs--;
+            return fs;
+        }
+
+        /// <summary>outfit_thumb: an outfit as its wardrobe picture (PlayerOutfit; its name as the tooltip): the portrait
+        /// on the outfit's colour glow with its colour bar.</summary>
+        public static VisualElement OutfitThumb(string id)
+        {
+            string oid = SocialTexts.OutfitId(id);
+            var t = new VisualElement { name = "PlayerOutfit", tooltip = SocialTexts.OutfitName(oid) };
+            UiLayout.SetCustomMinimumSize(t, new Vector2(66f, 86f));
+            UiLayout.SetMouseFilter(t, UiLayout.MOUSE_FILTER_PASS);
+            Color col = SocialTexts.OutfitColor(oid);
+            Texture2D pic = UiKit.Texture("bundle_" + oid + ".png");
+            var glow = UiKit.RadialGlow(UiColor.WithAlpha(col, 0.55f));
+            t.generateVisualContent += mgc =>
+            {
+                var r = new Rect(Vector2.zero, t.layout.size);
+                canvas.DrawRect(r, new Color(0.075f, 0.072f, 0.07f, 0.97f));
+                canvas.DrawTextureRectRegion(glow.Texture, new Rect(0f, 0f, r.width, r.height - 4f), new Rect(0f, 0f, 1f, 1f), Color.white);
+                if (pic != null)
+                {
+                    float ph = r.height - 8f;
+                    float pw = ph * 0.75f;
+                    canvas.DrawTextureRectRegion(pic, new Rect((r.width - pw) * 0.5f, 2f, pw, ph), new Rect(0f, 0f, 1f, 1f), Color.white);
+                }
+                canvas.DrawRect(new Rect(0f, r.height - 4f, r.width, 4f), col);
+                canvas.DrawRect(r, new Color(1f, 1f, 1f, 0.18f), false, 1f);
+                canvas.Paint(mgc);
+            };
+            return t;
+        }
+
+        /// <summary>_copied: COPY says COPIED for a moment.</summary>
+        static void Copied(UiButton b)
+        {
+            b.text = "COPIED";
+            b.schedule.Execute(() =>
+            {
+                if (b.parent != null)
+                    b.text = "COPY";
+            }).StartingIn((long)(COPIED_S * 1000f));
+        }
+
+        void DrawCover(Sprite art, Rect r)
+        {
+            if (art == null)
+                canvas.DrawRect(r, new Color(0.1f, 0.1f, 0.12f));
+            else
+                Login.DrawCover(canvas, art, r, Color.white);
+        }
+
+        /// <summary>
+        /// _banner_head: the top of a name card: the banner art with the profile picture, the name and the level over its
+        /// darker left part. own: this player's (the picture opens NAME CARD, the name has EDIT, an XP bar to the next
+        /// level); else another player's (FRIEND / BLOCKED chips, and the status line under the level).
+        /// </summary>
+        VisualElement BannerHead(string who, string avatar, string banner, long level, float w, float h, bool own,
+            string status = "", bool online = false, bool friend = false, bool blocked = false)
+        {
+            var head = new VisualElement { name = "CardHead" };
+            UiLayout.SetCustomMinimumSize(head, new Vector2(w, h));
+            head.style.overflow = Overflow.Hidden;                // clip_contents
+            Sprite art = SocialKit.BannerArt(banner);
+            UiLayout.SetMeta(head, "banner", banner);
+            head.generateVisualContent += mgc =>
+            {
+                Vector2 sz = head.layout.size;
+                DrawCover(art, new Rect(Vector2.zero, sz));
+                // the left part darker, so the name reads over any banner (their motifs sit on the right)
+                float x1 = sz.x * 0.46f;
+                float x2 = sz.x * 0.92f;
+                var a = new Color(0f, 0f, 0f, 0.8f);
+                var b = new Color(0f, 0f, 0f, 0.5f);
+                var c = new Color(0f, 0f, 0f, 0f);
+                Quad(0f, x1, sz.y, a, b);
+                canvas.DrawPolygon(quad, quadColors);
+                Quad(x1, x2, sz.y, b, c);
+                canvas.DrawPolygon(quad, quadColors);
+                canvas.DrawRect(new Rect(0f, sz.y - 3f, sz.x, 3f), UiKit.ACCENT);
+                canvas.Paint(mgc);
+            };
+            float avS = h - 36f;
+            Sprite pic = SocialKit.AvatarArt(avatar, Game);
+            VisualElement av;
+            if (own)
+            {
+                var ab = new UiButton();
+                Plain(ab);
+                ab.Pressed += () =>
+                {
+                    UiKit.Play("ui_click", -4.0);
+                    ShowTab("namecard");
+                };
+                var change = UiKit.Label("CHANGE", 14, UiKit.TEXT, "bold");
+                change.name = "AvatarChange";
+                change.style.unityTextAlign = TextAnchor.MiddleCenter;
+                UiKit.Anchor(change, 0f, 1f, 1f, 1f, 3f, -23f, -3f, -3f);
+                ab.Add(change);
+                void Hot() => change.style.color = ab.IsHovered() || ab.IsPressed() ? UiKit.ACCENT : UiKit.TEXT;
+                ab.RegisterCallback<PointerEnterEvent>(_ => Hot());
+                ab.RegisterCallback<PointerLeaveEvent>(_ => Hot());
+                ab.RegisterCallback<PointerDownEvent>(_ => Hot(), TrickleDown.TrickleDown);
+                ab.RegisterCallback<PointerUpEvent>(_ => Hot(), TrickleDown.TrickleDown);
+                ab.RegisterCallback<PointerCaptureOutEvent>(_ => Hot());
+                ab.Draw += mgc =>
+                {
+                    AvatarTile(ab.Size, pic, true, ab.IsHovered() || ab.IsPressed());
+                    canvas.Paint(mgc);
+                };
+                av = ab;
+            }
+            else
+            {
+                av = new VisualElement { pickingMode = PickingMode.Ignore };
+                var plain = av;
+                av.generateVisualContent += mgc =>
+                {
+                    AvatarTile(plain.layout.size, pic, false, false);
+                    canvas.Paint(mgc);
+                };
+            }
+            av.name = "CardAvatar";
+            UiLayout.SetMeta(av, "avatar", avatar);
+            UiKit.Anchor(av, 0f, 0f, 0f, 0f, 16f, 18f, 16f + avS, 18f + avS);
+            head.Add(av);
+            float x = 16f + avS + 16f;
+            float nameW = w - x - (own ? 80f : 16f);
+            var nm = UiKit.Ellipsis(UiKit.Outlined(UiKit.Label(who, FitSize(who, "heavy", own ? 31 : 36, 22, nameW - 8f), UiKit.TEXT, "heavy"),
+                4, new Color(0f, 0f, 0f, 0.55f)));
+            nm.name = "CardName";
+            nm.style.unityTextAlign = TextAnchor.MiddleLeft;
+            float ny = own ? 10f : 14f;
+            UiKit.Anchor(nm, 0f, 0f, 0f, 0f, x, ny, x + nameW, ny + 44f);
+            head.Add(nm);
+            var lvRow = SocialKit.HBox(10);
+            lvRow.pickingMode = PickingMode.Ignore;
+            lvRow.style.position = Position.Absolute;
+            lvRow.style.left = x;
+            lvRow.style.top = own ? 52f : 62f;
+            head.Add(lvRow);
+            if (level > 0)                     // 0: unknown (a card from before v2, or none yet)
+            {
+                var lv = UiKit.Outlined(UiKit.Label(GStr.Format("LV %d", level), 23, UiKit.ACCENT, "heavy"), 3, new Color(0f, 0f, 0f, 0.5f));
+                lv.name = "CardLevel";
+                lvRow.AddChild(lv);
+            }
+            if (own)
+            {
+                var edit = SocialKit.PencilButton();
+                edit.name = "CardEditName";
+                UiKit.Anchor(edit, 0f, 0f, 0f, 0f, w - 12f - 56f, 8f, w - 12f, 64f);
+                edit.Pressed += () => s.Env.EditName?.Invoke();
+                head.Add(edit);
+                long xpNow = SocialTexts.Num(Game.Profile.Get("xp", 0L), 0) % GameState.XP_PER_LEVEL;
+                var xpL = UiKit.Outlined(UiKit.Label(GStr.Format("%d / %d XP", xpNow, GameState.XP_PER_LEVEL), 15, UiKit.TEXT, "bold"), 3,
+                    new Color(0f, 0f, 0f, 0.5f));
+                xpL.name = "CardXpText";
+                xpL.style.unityTextAlign = TextAnchor.MiddleLeft;
+                UiLayout.SetSizeFlagsVertical(xpL, UiLayout.SIZE_FILL);
+                lvRow.AddChild(xpL);
+                var bar = new VisualElement { name = "CardXp", pickingMode = PickingMode.Ignore };
+                UiKit.Anchor(bar, 0f, 0f, 0f, 0f, x, h - 26f, w - 18f, h - 18f);
+                bar.generateVisualContent += mgc =>
+                {
+                    Vector2 bs = bar.layout.size;
+                    canvas.DrawRect(new Rect(Vector2.zero, bs), new Color(1f, 1f, 1f, 0.18f));
+                    canvas.DrawRect(new Rect(0f, 0f, bs.x * (float)Game.LevelProgress(), bs.y), UiKit.ACCENT);
+                    canvas.Paint(mgc);
+                };
+                head.Add(bar);
+                return head;
+            }
+            foreach (var (word, bg, fg, on) in new[] { ("FRIEND", UiKit.ACCENT, UiKit.INK, friend), ("BLOCKED", UiKit.BAD, UiKit.TEXT, blocked) })
+            {
+                if (!on)
+                    continue;
+                var pc = new UiPanel { name = "Chip_" + word };
+                var cs = UiKit.Chamfer(bg, 6, 0, Color.clear, 9f, BR);
+                cs.ContentMarginTop = 1f;
+                cs.ContentMarginBottom = 1f;
+                pc.AddThemeStyleboxOverride("panel", cs);
+                UiLayout.SetSizeFlagsVertical(pc, UiLayout.SIZE_SHRINK_CENTER);
+                pc.Add(UiKit.Label(word, 15, fg, "heavy"));
+                lvRow.AddChild(pc);
+            }
+            var stRow = SocialKit.HBox(8);
+            stRow.pickingMode = PickingMode.Ignore;
+            stRow.style.position = Position.Absolute;
+            stRow.style.left = x;
+            stRow.style.top = 104f;
+            head.Add(stRow);
+            var d = new VisualElement { name = "StatusDot", pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(d, new Vector2(14f, 14f));
+            UiLayout.SetSizeFlagsVertical(d, UiLayout.SIZE_SHRINK_CENTER);
+            Color dc = online ? SocialTexts.ONLINE_GREEN : new Color(0.55f, 0.55f, 0.58f);
+            d.generateVisualContent += mgc =>
+            {
+                canvas.DrawColoredPolygon(dot, dc);
+                canvas.DrawPolyline(dot, new Color(0f, 0f, 0f, 0.5f), 1.5f, true);
+                canvas.Paint(mgc);
+            };
+            stRow.AddChild(d);
+            var stl = UiKit.Outlined(UiKit.Label(status, 19, online ? SocialTexts.ONLINE_GREEN : UiKit.TEXT, "bold"), 3, new Color(0f, 0f, 0f, 0.5f));
+            stl.name = "PlayerStatus";
+            stRow.AddChild(stl);
+            return head;
+        }
+
+        static void Quad(float xa, float xb, float h, Color ca, Color cb)
+        {
+            quad[0] = new Vector2(xa, 0f);
+            quad[1] = new Vector2(xb, 0f);
+            quad[2] = new Vector2(xb, h);
+            quad[3] = new Vector2(xa, h);
+            quadColors[0] = ca;
+            quadColors[1] = cb;
+            quadColors[2] = cb;
+            quadColors[3] = ca;
+        }
+
+        /// <summary>The status dot: a circle of radius 6 round (7, 7), closed (draw_circle's 64 points are more than a
+        /// 14 px dot shows: 32).</summary>
+        static Vector2[] Dot()
+        {
+            const int n = 32;
+            var pts = new Vector2[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float a = Mathf.PI * 2f * i / n;
+                pts[i] = new Vector2(7f + Mathf.Cos(a) * 6f, 7f + Mathf.Sin(a) * 6f);
+            }
+            return pts;
+        }
+
+        /// <summary>_draw_avatar_tile: a profile picture on its tile with an accent frame; this player's own one (a button)
+        /// says CHANGE along its foot (its label).</summary>
+        void AvatarTile(Vector2 sz, Sprite pic, bool button, bool hot)
+        {
+            canvas.DrawRect(new Rect(Vector2.zero, sz), new Color(0.07f, 0.07f, 0.08f, 0.95f));
+            SocialKit.DrawAvatar(canvas, pic, new Rect(new Vector2(3f, 3f), sz - new Vector2(6f, 6f)));
+            if (button)
+                canvas.DrawRect(new Rect(3f, sz.y - 23f, sz.x - 6f, 20f), new Color(0f, 0f, 0f, 0.66f));
+            canvas.DrawRect(new Rect(Vector2.one, sz - new Vector2(2f, 2f)), hot ? Color.white : UiKit.ACCENT, false, 2f);
+        }
+
+        /// <summary>edit_signature: the signature line's editor (the name card's EDIT): up to SIGNATURE_MAX of the name
+        /// characters (Game.clean_text); empty removes it.</summary>
+        public void EditSignature()
+        {
+            UiBox v = Dialogs.OpenModal("SIGNATURE", 680f, true);
+            v.AddChild(SocialKit.Wrapped(GStr.Format("A line under your name on your name card, for every player to see: up to %d letters, digits, spaces and _ - .",
+                GameState.SIGNATURE_MAX), 16, UiKit.TEXT_DIM, "semi", 620f));
+            var le = new UiLineEdit
+            {
+                name = "SignatureEdit",
+                Text = GV.Str(Game.Profile.Get("signature", "")),
+                PlaceholderText = "E.G. ONE MORE ROUND",
+                MaxLength = GameState.SIGNATURE_MAX,
+            };
+            UiLayout.SetCustomMinimumSize(le, new Vector2(0f, 56f));
+            le.AddThemeFontOverride("bold");
+            le.AddThemeFontSizeOverride(24);
+            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, BR));
+            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, BR));
+            le.AddThemeColorOverride("font_color", UiKit.TEXT);
+            le.AddThemeColorOverride("font_placeholder_color", new Color(1f, 1f, 1f, 0.35f));
+            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            v.AddChild(le);
+            var row = SocialKit.HBox(12);
+            row.Alignment = UiBox.AlignmentMode.End;
+            var cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(170f, 56f));
+            cancel.Pressed += Dialogs.CloseModal;
+            var ok = UiKit.Button("OK", 22, "primary", new Vector2(170f, 56f));
+            ok.name = "SignatureOk";
+            Action apply = () =>
+            {
+                Game.Profile["signature"] = Game.CleanText(le.Text, GameState.SIGNATURE_MAX);
+                Game.SaveProfile();
+                Dialogs.CloseModal();
+                BuildCard();
+            };
+            ok.Pressed += apply;
+            le.TextSubmitted += _ => apply();
+            row.AddChild(cancel);
+            row.AddChild(ok);
+            v.AddChild(row);
+            // Focus once the popup is up (the keyboard opens under it), if the field is still there by then.
+            le.schedule.Execute(() =>
+            {
+                if (le.panel != null)
+                {
+                    le.Focus();
+                    le.CaretColumn = le.Text.Length;
+                }
+            }).StartingIn((long)(FOCUS_S * 1000f));
+        }
+
+        // ---------------------------------------------------------------- another player's card
+
+        /// <summary>open_player: another player's card in a popup. backTo: the FRIENDS window's tab it was opened from
+        /// ("online", "friends"), opened again when it closes; "" just closes it (PROFILE stays below).</summary>
+        public void OpenPlayer(string id, string backTo = "")
+        {
+            if (!Game.IsPlayerId(id))
+                return;
+            playerId = id;
+            playerBack = backTo ?? "";
+            playerNote = "";
+            UiBox v = Dialogs.OpenModal("PLAYER CARD", SocialTexts.POPUP_W);
+            Dialogs.OnBack = ClosePlayer;
+            playerBox = SocialKit.VBox(12);
+            playerBox.name = "PlayerCardPopup";
+            v.AddChild(playerBox);
+            FillPlayer();
+        }
+
+        /// <summary>_close_player: the player card's X and back: to the list it came from.</summary>
+        void ClosePlayer()
+        {
+            playerBox = null;
+            if (playerBack != "")
+            {
+                s.Friends.Open(playerBack, true);          // where the list was scrolled to
+                return;
+            }
+            Dialogs.CloseModal();
+            if (Layer != null && Tab == "blocked")
+                ShowTab("blocked", true);
+        }
+
+        /// <summary>_player_state: what the player card shows that can change while it is open.</summary>
+        string PlayerState()
+        {
+            GDict card = Link.Directory.Get(playerId) as GDict ?? new GDict();
+            GDict peer = Link.Peers.Get(playerId) as GDict ?? new GDict();
+            return GV.Str(peer.Get("name", "-")) + "|" + GV.Str(peer.Get("bundle", "-")) + "|" + GV.Str(SocialTexts.Num(card.Get("ts", 0L), 0))
+                + "|" + Game.IsFriend(playerId) + "|" + Link.FriendAsked(playerId) + "|" + Game.IsBlocked(playerId) + "|" + Link.WaitingFor()
+                + "|" + playerNote;
+        }
+
+        void FillPlayer()
+        {
+            if (!Alive(playerBox))
+                return;
+            playerBox.Clear();
+            playerShown = PlayerState();
+            playerT = 0.5;
+            string id = playerId;
+            GDict peer = Link.Peers.Get(id) as GDict ?? new GDict();
+            GDict card = Link.Directory.Get(id) as GDict ?? new GDict();
+            bool online = !peer.IsEmpty();
+            bool blocked = Game.IsBlocked(id);
+            bool friend = Game.IsFriend(id);
+            string who = GV.Str(peer.Get("name", card.Get("name", "")));
+            if (who == "")
+                who = SocialTexts.KnownName(id, Game, Link);
+            if (who == "")
+                who = "PLAYER";
+            string status = "ONLINE NOW";
+            if (!online)
+                status = card.Has("ts") ? SocialTexts.Ago(SocialTexts.Num(card.Get("ts"), 0), s.Env.Now()) : "OFFLINE";
+            float w = SocialTexts.POPUP_W - 52f;
+            playerBox.AddChild(BannerHead(who, GV.Str(card.Get("avatar", GameState.DEFAULT_PROFILE["avatar"])),
+                GV.Str(card.Get("banner", GameState.DEFAULT_PROFILE["banner"])), SocialTexts.Num(card.Get("level", 0L), 0), w, 168f, false,
+                status, online, friend, blocked));
+            var row = SocialKit.HBox(14);
+            playerBox.AddChild(row);
+            var idf = Field("PLAYER ID", "#" + SocialTexts.FriendCode(id), 26, "heavy", UiKit.TEXT, "PlayerId");
+            UiLayout.SetCustomMinimumSize(idf, new Vector2(190f, 0f));
+            row.AddChild(idf);
+            var copy = UiKit.Button("COPY", 18, "light", new Vector2(124f, 56f));
+            copy.name = "PlayerCopy";
+            copy.Pressed += () =>
+            {
+                s.Env.ClipboardSet?.Invoke(id);
+                Copied(copy);
+            };
+            row.AddChild(copy);
+            if (friend && !blocked)
+                row.AddChild(SocialKit.ChatButton(Link, s.Env, id, who, "card:" + playerBack, 124f));
+            row.AddChild(SocialKit.Gap());
+            if (!(peer.IsEmpty() && card.IsEmpty()))           // the outfit only when this phone has seen it
+                row.AddChild(OutfitThumb(GV.Str(peer.Get("bundle", card.Get("bundle", "default")))));
+            string sig = GV.Str(card.Get("signature", ""));
+            string sigText = "“" + sig + "”";
+            if (sig == "")
+                sigText = !card.IsEmpty() ? "NO SIGNATURE YET" : "NO NAME CARD SEEN YET";
+            playerBox.AddChild(Field("SIGNATURE", sigText, 21, "semi", sig != "" ? UiKit.TEXT : UiKit.TEXT_DIM, "PlayerSignature"));
+            UiBox career = SocialKit.CareerBlock(card, w);     // card v3: their CAREER, or that they hide it
+            if (career != null)
+                playerBox.AddChild(career);
+            string note = playerNote;
+            if (note == "" && blocked)
+                note = BLOCKED_LINE;
+            if (note != "")
+            {
+                var nl = SocialKit.Wrapped(note, 17, UiKit.ACCENT, "bold", w);
+                nl.name = "PlayerNote";
+                playerBox.AddChild(nl);
+            }
+            var acts = SocialKit.HBox(12);
+            acts.Alignment = UiBox.AlignmentMode.End;
+            playerBox.AddChild(acts);
+            var blockB = UiKit.Button(blocked ? "UNBLOCK" : "BLOCK", 19, blocked ? "light" : "dark", new Vector2(170f, 56f));
+            blockB.name = "PlayerBlock";
+            blockB.Pressed += () => AskBlock(id, who, blocked);
+            acts.AddChild(blockB);
+            if (blocked)
+                return;
+            UiButton fb;
+            if (friend)
+            {
+                fb = UiKit.Button("REMOVE FRIEND", 19, "dark", new Vector2(220f, 56f));
+                fb.Pressed += () => AskRemove(id, who);
+            }
+            else if (Link.FriendAsked(id))
+            {
+                fb = UiKit.Button("REQUEST SENT", 19, "dark", new Vector2(220f, 56f));
+                fb.Disabled = true;
+            }
+            else
+            {
+                fb = UiKit.Button("ADD FRIEND", 19, "light", new Vector2(220f, 56f));
+                fb.Pressed += () => AddFriend(id);
+            }
+            fb.name = "PlayerFriend";
+            acts.AddChild(fb);
+            if (online)
+            {
+                bool waiting = Link.WaitingFor() != "";
+                var duel = UiKit.Button(waiting ? "CANCEL CHALLENGE" : "DUEL 1 VS 1", 21, waiting ? "light" : "primary", new Vector2(236f, 56f));
+                duel.name = "PlayerDuel";
+                duel.Pressed += () => Duel(id);
+                acts.AddChild(duel);
+            }
+        }
+
+        /// <summary>_duel: DUEL 1 VS 1 on a player card: back to the FRIENDS window, which then shows the challenge waiting
+        /// for an answer (a second tap there or here cancels it).</summary>
+        void Duel(string id)
+        {
+            s.Friends.Open(playerBack != "" ? playerBack : "online", playerBack != "");
+            s.Friends.Challenge(id);
+        }
+
+        void AddFriend(string id)
+        {
+            string back = playerBack;
+            if (!s.Friends.AddFriend(id, () => OpenPlayer(id, back)))
+                return;                  // (a player found by the start of an ID only: asked first, then this card again)
+            playerNote = Link.FriendAsked(id) ? "" : ADD_FAILED;
+            FillPlayer();
+        }
+
+        void AskRemove(string id, string who)
+        {
+            string back = playerBack;
+            Action reopen = () => OpenPlayer(id, back);
+            Dialogs.Confirm("REMOVE FRIEND", SocialTexts.RemoveQuestion(who), "REMOVE", () =>
+            {
+                Game.RemoveFriend(id);
+                reopen();
+            }, reopen, true);
+        }
+
+        /// <summary>_ask_block: BLOCK / UNBLOCK on a player card, asked again. A block hides the player: from a list, back
+        /// to it (they are gone from it); else the card shows UNBLOCK.</summary>
+        void AskBlock(string id, string who, bool unblock)
+        {
+            string backTo = playerBack;
+            Action reopen = () => OpenPlayer(id, backTo);
+            if (unblock)
+            {
+                Dialogs.Confirm("UNBLOCK PLAYER", SocialTexts.UnblockQuestion(who), "UNBLOCK", () =>
+                {
+                    Game.Unblock(id);
+                    reopen();
+                }, reopen);
+                return;
+            }
+            Dialogs.Confirm("BLOCK PLAYER", SocialTexts.BlockQuestion(who, Game, Link), "BLOCK", () =>
+            {
+                Block(id);
+                if (backTo != "")
+                {
+                    s.Friends.Open(backTo, true);
+                    s.Friends.Note(GStr.Format("%s BLOCKED", who));        // they are gone from the list: say why
+                }
+                else
+                    reopen();
+            }, reopen, true);
+        }
+
+        /// <summary>_block: the online part first (Cloud.drop_player: a challenge either way, their room seat and the
+        /// friend request sent to them end), then the profile (Game.block, with the name this phone knows them by).</summary>
+        void Block(string id)
+        {
+            string who = SocialTexts.KnownName(id, Game, Link);
+            Link.DropPlayer(id);
+            Game.Block(id, who);
+        }
+    }
+}

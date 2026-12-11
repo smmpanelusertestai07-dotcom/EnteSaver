@@ -79,7 +79,8 @@ namespace WolfArena.UI.Tests
             FriendsChanged?.Invoke();
         }
 
-        public bool RequestsAllowed() => Allowed;
+        /// <summary>Cloud.requests_allowed: SETTINGS > ONLINE > FRIEND REQUESTS (Allowed: the test's own switch on top).</summary>
+        public bool RequestsAllowed() => Allowed && GV.Truthy(game.Settings.Get("friend_requests", true));
         public bool FriendChangesKept() => Kept;
         public string WaitingFor() => Waiting;
 
@@ -189,6 +190,7 @@ namespace WolfArena.UI.Tests
         public long Now = 1790000000;
         public bool Loading;
         public bool Update;
+        public bool Wardrobe;
         public string Clip = "";
         public readonly List<string> Calls = new List<string>();
         public readonly SocialEnv Env;
@@ -212,6 +214,8 @@ namespace WolfArena.UI.Tests
                 PlayerCardChanged = () => Calls.Add("card"),
                 ViewportWidth = () => 1280f,
                 ShowLobby = on => Calls.Add(on ? "lobby shown" : "lobby hidden"),
+                WardrobeOpen = () => Wardrobe,
+                GroupInviteWaiting = () => Calls.Add("group invite"),
             };
         }
     }
