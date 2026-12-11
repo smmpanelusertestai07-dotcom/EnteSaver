@@ -5,29 +5,127 @@ using UnityEngine.UIElements;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// The coins pages' popup frame: scripts/lobby_dialogs.gd's open_modal, open_page, close_modal, back, confirm and
-    /// notice (on main), as the COINS page, BUY COINS and PAY WITH UPI use them, built under `Host` (the lobby's UI
-    /// layer). One popup or page at a time (`Modal`, node "Modal"); `OnBack` is a popup's own way back (Godot's meta
-    /// "on_back": the header's X and the phone's back go there, else close). The lobby lane's own LobbyDialogs can take
-    /// this frame over later: everything the coins pages open goes through it.
+    /// The popup frame the coins pages open in: scripts/lobby_dialogs.gd's (on main) one popup or page at a time
+    /// (`modal`). Godot has ONE such stack, lobby.dialogs: open_modal first closes what is open (a lobby popup closes a
+    /// coins page and the other way round), back() goes to the open one's own way back (meta "on_back"), and
+    /// lobby_bare reads its modal. So the coins pages code against this, and the lobby's own frame (LobbyDialogs,
+    /// ulane/lobby) is the one they open in once it implements it: CoinsFrame.LobbyFrame. Without it (this branch, the
+    /// tests) CoinsFrame is the frame.
     /// </summary>
-    public sealed class CoinsFrame
+    public interface IPopupFrame
+    {
+        /// <summary>modal: the open popup or page (node "Modal"); null when none is open.</summary>
+        VisualElement Modal { get; }
+
+        /// <summary>meta "on_back": the open popup's own way back (null: back closes it); cleared with the popup.</summary>
+        Action OnBack { get; set; }
+
+        /// <summary>modal_closed: a popup closed (also when another one replaces it).</summary>
+        event Action ModalClosed;
+
+        /// <summary>open_modal: a popup in the reference look (closes the one open first); returns the body's column.
+        /// `top`: at the top of the screen (clear of the keyboard).</summary>
+        UiBox OpenModal(string title, float width = 980f, bool top = false);
+
+        /// <summary>open_page: a full page (closes the one open first); returns its "body", the content column (the
+        /// coins pages have no side tabs).</summary>
+        UiBox OpenPage(string title, bool sideTabs = true);
+
+        /// <summary>close_modal.</summary>
+        void CloseModal();
+
+        /// <summary>back: the X and the phone's back: the popup's own way back when it set one, else close.</summary>
+        void Back();
+    }
+
+    /// <summary>lobby_dialogs.gd's confirm and notice on any IPopupFrame (the popups LobbyDialogs.Confirm and Notice
+    /// make, in the frame the coins pages are in).</summary>
+    public static class PopupFrames
+    {
+        /// <summary>confirm: a yes / no question: CANCEL (and X, back) calls `onCancel`, else just closes; the OK button
+        /// (yellow, red when `danger`) calls `onOk` after closing. Returns the popup's CANCEL (ConfirmCancel).</summary>
+        public static UiButton Confirm(this IPopupFrame frame, string title, string text, string okText, Action onOk, Action onCancel = null,
+            bool danger = false)
+        {
+            UiBox v = frame.OpenModal(title, 680f);
+            var t = UiKit.Label(text, 20, UiKit.TEXT, "semi");
+            t.style.whiteSpace = WhiteSpace.Normal;
+            UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
+            v.AddChild(t);
+            v.AddChild(UiKit.Spacer(4f));
+            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
+            row.Separation = 12;
+            v.AddChild(row);
+            var cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(190f, 56f));
+            cancel.name = "ConfirmCancel";
+            row.AddChild(cancel);
+            var ok = UiKit.Button(okText, 22, danger ? "danger" : "primary", new Vector2(210f, 56f));
+            ok.name = "ConfirmOk";
+            row.AddChild(ok);
+            if (onCancel != null)
+                frame.OnBack = onCancel;
+            cancel.Pressed += frame.Back;
+            ok.Pressed += () =>
+            {
+                frame.CloseModal();
+                onOk?.Invoke();
+            };
+            return cancel;
+        }
+
+        /// <summary>notice: a message with one OK (X and back close it too).</summary>
+        public static void Notice(this IPopupFrame frame, string title, string text)
+        {
+            UiBox v = frame.OpenModal(title, 680f);
+            var t = UiKit.Label(text, 21, UiKit.TEXT, "semi");
+            t.name = "NoticeText";
+            t.style.whiteSpace = WhiteSpace.Normal;
+            UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
+            v.AddChild(t);
+            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
+            v.AddChild(row);
+            var ok = UiKit.Button("OK", 22, "primary", new Vector2(190f, 56f));
+            ok.name = "NoticeOk";
+            ok.Pressed += frame.CloseModal;
+            row.AddChild(ok);
+        }
+    }
+
+    /// <summary>
+    /// The coins lane's own IPopupFrame (lobby_dialogs.gd's open_modal, open_page, close_modal and back, built under
+    /// `Host`, the lobby's UI layer): the frame of a host the lobby does not answer for (CoinsFrame.LobbyFrame).
+    /// </summary>
+    public sealed class CoinsFrame : IPopupFrame
     {
         /// <summary>open_page's side tab column: PAGE_TAB_W of the width.</summary>
         public const float PAGE_TAB_W = 0.16f;
 
-        static CoinsFrame shared;
+        /// <summary>
+        /// The lobby's own frame for a host: one popup stack for the lobby and the coins pages, as Godot's
+        /// lobby.dialogs. Set by the lobby at integration (LobbyDialogs : IPopupFrame, its OnBack made a property and
+        /// `UiBox IPopupFrame.OpenPage(string title, bool sideTabs) => OpenPage(title, sideTabs).body;`):
+        /// `CoinsFrame.LobbyFrame = host => (host as Lobby)?.Dialogs;`. Null (or null for a host): the coins lane's
+        /// own frame there.
+        /// </summary>
+        public static Func<VisualElement, IPopupFrame> LobbyFrame;
 
-        /// <summary>The frame the coins pages open in `host` (one per host: a new host, a new frame).</summary>
-        public static CoinsFrame For(VisualElement host)
+        static CoinsFrame own;
+        static IPopupFrame current;
+
+        /// <summary>The frame the coins pages open in for `host`: the lobby's (LobbyFrame), else the coins lane's own
+        /// (one per host: a new host, a new frame).</summary>
+        public static IPopupFrame For(VisualElement host)
         {
-            if (shared == null || shared.Host != host)
-                shared = new CoinsFrame(host);
-            return shared;
+            IPopupFrame lobby = LobbyFrame?.Invoke(host);
+            if (lobby != null)
+                return current = lobby;
+            if (own == null || own.Host != host)
+                own = new CoinsFrame(host);
+            return current = own;
         }
 
-        /// <summary>The frame now (null before the COINS page was first opened).</summary>
-        public static CoinsFrame Current => shared;
+        /// <summary>The frame the coins pages last opened in (null before the first).</summary>
+        public static IPopupFrame Current => current;
 
         public readonly VisualElement Host;
 
@@ -35,7 +133,7 @@ namespace WolfArena.UI
         public VisualElement Modal { get; private set; }
 
         /// <summary>meta "on_back": the open popup's own way back (null: back closes it).</summary>
-        public Action OnBack;
+        public Action OnBack { get; set; }
 
         /// <summary>modal_closed: a popup closed (also when another one replaces it).</summary>
         public event Action ModalClosed;
@@ -43,13 +141,6 @@ namespace WolfArena.UI
         public CoinsFrame(VisualElement host)
         {
             Host = host;
-        }
-
-        /// <summary>The parts of a page (open_page's Dictionary).</summary>
-        public sealed class Page
-        {
-            public UiBox Tabs, Foot, Body;
-            public Label Title;
         }
 
         /// <summary>open_modal: a popup in the reference look (the light header strip with the title and the X, the
@@ -92,8 +183,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>open_page: a full page (the dark ramp over the lobby, the title at the top right beside the X box);
-        /// `sideTabs` false: no side tabs or foot strip, the body spans the page.</summary>
-        public Page OpenPage(string title, bool sideTabs = true)
+        /// `sideTabs` false: no side tabs or foot strip, the body spans the page. Returns the body.</summary>
+        public UiBox OpenPage(string title, bool sideTabs = true)
         {
             CloseModal();
             Modal = new VisualElement { name = "Modal" };
@@ -154,7 +245,7 @@ namespace WolfArena.UI
             }
             close.BringToFront();                     // (hit-tested before a body that reaches up beside it)
             UiKit.FadeIn(Modal, 0.12f);
-            return new Page { Tabs = tabs, Foot = foot, Body = body, Title = t };
+            return body;
         }
 
         /// <summary>close_modal.</summary>
@@ -180,53 +271,6 @@ namespace WolfArena.UI
                 OnBack();
             else
                 CloseModal();
-        }
-
-        /// <summary>confirm: a yes / no question: CANCEL (and X, back) calls `onCancel`, else just closes; the OK button
-        /// (yellow, red when `danger`) calls `onOk` after closing. Returns the popup's CANCEL (ConfirmCancel).</summary>
-        public UiButton Confirm(string title, string text, string okText, Action onOk, Action onCancel = null, bool danger = false)
-        {
-            UiBox v = OpenModal(title, 680f);
-            var t = UiKit.Label(text, 20, UiKit.TEXT, "semi");
-            t.style.whiteSpace = WhiteSpace.Normal;
-            UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
-            v.AddChild(t);
-            v.AddChild(UiKit.Spacer(4f));
-            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
-            row.Separation = 12;
-            v.AddChild(row);
-            var cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(190f, 56f));
-            cancel.name = "ConfirmCancel";
-            row.AddChild(cancel);
-            var ok = UiKit.Button(okText, 22, danger ? "danger" : "primary", new Vector2(210f, 56f));
-            ok.name = "ConfirmOk";
-            row.AddChild(ok);
-            if (onCancel != null)
-                OnBack = onCancel;
-            cancel.Pressed += Back;
-            ok.Pressed += () =>
-            {
-                CloseModal();
-                onOk?.Invoke();
-            };
-            return cancel;
-        }
-
-        /// <summary>notice: a message with one OK (X and back close it too).</summary>
-        public void Notice(string title, string text)
-        {
-            UiBox v = OpenModal(title, 680f);
-            var t = UiKit.Label(text, 21, UiKit.TEXT, "semi");
-            t.name = "NoticeText";
-            t.style.whiteSpace = WhiteSpace.Normal;
-            UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
-            v.AddChild(t);
-            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
-            v.AddChild(row);
-            var ok = UiKit.Button("OK", 22, "primary", new Vector2(190f, 56f));
-            ok.name = "NoticeOk";
-            ok.Pressed += CloseModal;
-            row.AddChild(ok);
         }
     }
 }

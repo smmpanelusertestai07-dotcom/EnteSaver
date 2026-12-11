@@ -35,11 +35,13 @@ namespace WolfArena.UI
 
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
-        /// <summary>open_page: the COINS page in `host` (UPDATE NEEDED instead when this version is too old).</summary>
-        public static void Open(VisualElement host, string focus = "")
+        /// <summary>open_page: the COINS page in `host`'s frame (CoinsFrame.For: the lobby's own when it has one).</summary>
+        public static void Open(VisualElement host, string focus = "") => Open(CoinsFrame.For(host), focus);
+
+        /// <summary>open_page: the COINS page in `frame` (UPDATE NEEDED instead when this version is too old).</summary>
+        public static void Open(IPopupFrame frame, string focus = "")
         {
             ServerApi api = Api;
-            CoinsFrame frame = CoinsFrame.For(host);
             if (api == null)
                 return;
             if (api.UpdateNeeded())
@@ -48,12 +50,12 @@ namespace WolfArena.UI
                 return;
             }
             PageFocus = focus ?? "";
-            CoinsFrame.Page page = frame.OpenPage(CoinsTexts.PAGE_TITLE, false);
+            UiBox body = frame.OpenPage(CoinsTexts.PAGE_TITLE, false);
             var sc = new UiScroll { name = "CoinsScroll" };
             sc.VerticalScrollMode = UiScroll.ScrollMode.Reserve;      // (the bar's lane kept: nothing moves when it shows)
             UiLayout.SetSizeFlagsVertical(sc, UiLayout.SIZE_EXPAND_FILL);
             UiKit.StyleScroll(sc);
-            page.Body.AddChild(sc);
+            body.AddChild(sc);
             var root = new UiBox(true) { name = "CoinsPage" };
             root.Separation = 12;
             root.style.marginRight = SCROLL_GAP;                      // (scrollbar_h_separation)
@@ -90,10 +92,11 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>The phone's back while a coins page or popup is open (Lobby.dialogs.back): false when none is.</summary>
+        /// <summary>The phone's back while a coins page or popup is open (Lobby.dialogs.back): false when none is. (In
+        /// the lobby's own frame the lobby's back does it.)</summary>
         public static bool Back()
         {
-            CoinsFrame f = CoinsFrame.Current;
+            IPopupFrame f = CoinsFrame.Current;
             if (f == null || f.Modal == null)
                 return false;
             f.Back();
@@ -104,13 +107,13 @@ namespace WolfArena.UI
         /// frame at most, its scroll kept); it goes with the page.</summary>
         sealed class Follow
         {
-            readonly CoinsFrame frame;
+            readonly IPopupFrame frame;
             readonly UiBox col;
             readonly UiScroll scroll;
             bool asked;
             public bool Gone;
 
-            public Follow(CoinsFrame frame, UiBox col, UiScroll scroll)
+            public Follow(IPopupFrame frame, UiBox col, UiScroll scroll)
             {
                 this.frame = frame;
                 this.col = col;
@@ -147,7 +150,7 @@ namespace WolfArena.UI
         /// <summary>_wallets: the two wallets side by side (CoinsTop), the total (CoinsTotal) with TRANSACTIONS
         /// (CoinsTx), the DIAMONDS hint (CoinsWinHint), why the server cannot be used (CoinsOffline) and what it
         /// closed (CoinsClosed).</summary>
-        static void Wallets(CoinsFrame frame, UiBox col)
+        static void Wallets(IPopupFrame frame, UiBox col)
         {
             ServerApi api = Api;
             var row = new UiBox(false) { name = "CoinsTop" };
@@ -187,7 +190,7 @@ namespace WolfArena.UI
 
         /// <summary>A page's or popup's follower goes with it (Godot: a node of the page, connected to the autoload
         /// Server): `stop` runs once, when the frame closes or replaces it, or when it leaves the screen.</summary>
-        internal static void Until(CoinsFrame frame, VisualElement page, Action stop)
+        internal static void Until(IPopupFrame frame, VisualElement page, Action stop)
         {
             bool done = false;
             Action once = null;
@@ -251,7 +254,7 @@ namespace WolfArena.UI
         internal static readonly string[] BR = { "br" };
 
         /// <summary>CoinsTx: TRANSACTIONS, a receipt drawn beside its words.</summary>
-        static UiButton TxButton(CoinsFrame frame)
+        static UiButton TxButton(IPopupFrame frame)
         {
             UiButton tx = DrawnButton("CoinsTx", new Vector2(300f, 64f), (ci, s, b) =>
             {
@@ -283,7 +286,7 @@ namespace WolfArena.UI
         /// ADD COINS: CoinsAddGo, to the packs) or DIAMONDS (CoinsWallet_diamonds: our gem, WINNING, CoinsWinCount,
         /// YOU CAN WITHDRAW THESE, WITHDRAW: CoinsWithdraw). A part the server closed keeps its button, which then
         /// says why (closed_notice).</summary>
-        static UiPanel WalletCard(CoinsFrame frame, UiBox col, bool gem)
+        static UiPanel WalletCard(IPopupFrame frame, UiBox col, bool gem)
         {
             ServerApi api = Api;
             var p = new UiPanel { name = gem ? "CoinsWallet_diamonds" : "CoinsWallet_coins" };
@@ -355,7 +358,7 @@ namespace WolfArena.UI
             go.Pressed += () =>
             {
                 if (Api.ClosedWhy(what) != "")
-                    ClosedNotice(frame, what, () => Open(frame.Host, PageFocus));
+                    ClosedNotice(frame, what, () => Open(frame, PageFocus));
                 else if (gem)
                     CoinsWithdraw.Open(frame);
                 else
@@ -418,7 +421,7 @@ namespace WolfArena.UI
         /// row, more on a second row): a pile of coins, "100 COINS", the price, BUY; a tap makes a UPI order and its
         /// PAY page (CoinsBuy). Switched off (or a maintenance), each BUY is greyed and says NOT AVAILABLE RIGHT NOW
         /// (a tap: why). Under them what the payments' check said (CoinsCheckNote).</summary>
-        static void Packs(CoinsFrame frame, UiBox col)
+        static void Packs(IPopupFrame frame, UiBox col)
         {
             ServerApi api = Api;
             UiBox head = UiKit.Section(CoinsTexts.ADD_HEAD);
@@ -447,7 +450,7 @@ namespace WolfArena.UI
                 b.Pressed += () =>
                 {
                     if (Api.ClosedWhy("buy") != "")
-                        ClosedNotice(frame, "buy", () => Open(frame.Host, PageFocus));
+                        ClosedNotice(frame, "buy", () => Open(frame, PageFocus));
                     else
                         CoinsBuy.Start(frame, id);
                 };
@@ -528,7 +531,7 @@ namespace WolfArena.UI
 
         /// <summary>closed_notice: NOT AVAILABLE RIGHT NOW and why in a popup (ClosedNotice); OK, X and back go to
         /// `back` (the page it was on) when given.</summary>
-        public static void ClosedNotice(CoinsFrame frame, string what, Action back = null)
+        public static void ClosedNotice(IPopupFrame frame, string what, Action back = null)
         {
             string why = Api?.ClosedWhy(what) ?? "";
             UiBox v = frame.OpenModal(ServerApi.CLOSED_TEXT, 680f);
@@ -555,7 +558,7 @@ namespace WolfArena.UI
 
         /// <summary>update_panel: UPDATE NEEDED (UpdateNeeded): what to do, that the coins and diamonds are safe;
         /// UPDATE (UpdateGo) opens the server's link when it sent one, LATER closes.</summary>
-        public static void UpdatePanel(CoinsFrame frame)
+        public static void UpdatePanel(IPopupFrame frame)
         {
             ServerApi api = Api;
             UiBox v = frame.OpenModal(ServerApi.UPDATE_TITLE, 720f);

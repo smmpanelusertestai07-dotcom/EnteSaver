@@ -29,7 +29,7 @@ namespace WolfArena.UI
         /// <summary>not_enough: NOT ENOUGH COINS (NoCoins): what this player has in both wallets (NoCoinsHave) and what
         /// the room asks (`need`: 0 when not known), CANCEL (also X, back: `back`) and ADD COINS (NoCoinsAdd: the COINS
         /// page).</summary>
-        public static void NotEnough(CoinsFrame frame, long need = 0, Action back = null)
+        public static void NotEnough(IPopupFrame frame, long need = 0, Action back = null)
         {
             ServerApi api = Api;
             if (api == null)
@@ -58,7 +58,7 @@ namespace WolfArena.UI
             row.AddChild(cancel);
             UiButton add = UiKit.Button("ADD COINS", 22, "primary", new Vector2(230f, UiKit.TOUCH_MIN));
             add.name = "NoCoinsAdd";
-            add.Pressed += () => CoinsPage.Open(frame.Host);
+            add.Pressed += () => CoinsPage.Open(frame);
             row.AddChild(add);
         }
 
@@ -71,7 +71,7 @@ namespace WolfArena.UI
         /// `back`) or JOIN FOR n (ConfirmOk: `onOk` after it closes). The wallets followed while it is open (FeeFollow):
         /// FeeFill, or NOT ENOUGH COINS once they no longer cover the fee. NOT ENOUGH COINS at once when they do not.
         /// The popup's meta "rooms_live": the list behind it stays live.</summary>
-        public static void ConfirmFee(CoinsFrame frame, GDict card, Action onOk, Action back = null)
+        public static void ConfirmFee(IPopupFrame frame, GDict card, Action onOk, Action back = null)
         {
             ServerApi api = Api;
             if (api == null)
@@ -144,14 +144,14 @@ namespace WolfArena.UI
         /// question.</summary>
         sealed class FeeFollow
         {
-            readonly CoinsFrame frame;
+            readonly IPopupFrame frame;
             readonly VisualElement box;
             readonly GDict card;
             readonly Action back;
             bool asked;
             public bool Gone;
 
-            public FeeFollow(CoinsFrame frame, VisualElement box, GDict card, Action back)
+            public FeeFollow(IPopupFrame frame, VisualElement box, GDict card, Action back)
             {
                 this.frame = frame;
                 this.box = box;
@@ -186,20 +186,25 @@ namespace WolfArena.UI
         /// group, a search or a match): COINS RESTORED that its popup could not say (gone before the answer came, or a
         /// restore whose answer never came: the ledger showed it), then the WELCOME BONUS (once; never while a
         /// restore's outcome is not known: it may give that bonus back). The lobby calls it every frame while it is
-        /// bare; it allocates nothing when there is nothing to say.</summary>
+        /// bare; nothing while the coins' frame has a page or popup open (lobby_bare: the lobby's frame's modal), so
+        /// neither replaces an open COINS, PAY WITH UPI or WITHDRAW page. It allocates nothing when there is nothing
+        /// to say.</summary>
         public static void BareLobby(VisualElement host, bool busy)
         {
             ServerApi api = Api;
             if (api == null || (api.Restored.IsEmpty() && api.BonusDue.IsEmpty()))
                 return;
+            IPopupFrame frame = CoinsFrame.For(host);
+            if (frame.Modal != null)
+                return;                              // (not bare: later, once it closed)
             if (!api.Restored.IsEmpty())
             {
                 if (!busy)
-                    CoinsAccount.ShowRestored(host);
+                    CoinsAccount.ShowRestored(frame);
                 return;
             }
             if (!api.RestorePending() && !busy)
-                ShowBonus(CoinsFrame.For(host));
+                ShowBonus(frame);
         }
 
         static GradientTexture2D bonusGlow;
@@ -208,7 +213,7 @@ namespace WolfArena.UI
         /// <summary>show_bonus: the WELCOME BONUS (WelcomeBonus): a pile of coins (BonusArt), "+10 COINS" (BonusAmount:
         /// the ledger row's amount), what they are for (BonusText), one per player (BonusRule), OK (BonusOk). Shown once:
         /// ServerApi.BonusShown keeps it as seen.</summary>
-        public static void ShowBonus(CoinsFrame frame)
+        public static void ShowBonus(IPopupFrame frame)
         {
             ServerApi api = Api;
             if (api == null)
@@ -258,15 +263,19 @@ namespace WolfArena.UI
         }
 
         /// <summary>PillFx._on_full: SERVER IS FULL (FULL_TITLE, CoinsTexts.FullNote), once a run, when the server
-        /// refused this phone's account (ServerApi.Full). The lobby calls it while it is bare (nothing open over it),
-        /// at its start and on ServerApi.FullChanged. Whether it was shown.</summary>
+        /// refused this phone's account (ServerApi.Full), over the bare lobby only: not while the coins' frame has a
+        /// page or popup open (lobby_bare; then not counted as said). The lobby calls it while it is bare (nothing open
+        /// over it), at its start and on ServerApi.FullChanged. Whether it was shown.</summary>
         public static bool FullNotice(VisualElement host)
         {
             ServerApi api = Api;
             if (api == null || !api.Full || FullTold)
                 return false;
+            IPopupFrame frame = CoinsFrame.For(host);
+            if (frame.Modal != null)
+                return false;
             FullTold = true;
-            CoinsFrame.For(host).Notice(CoinsTexts.FULL_TITLE, CoinsTexts.FullNote(api));
+            frame.Notice(CoinsTexts.FULL_TITLE, CoinsTexts.FullNote(api));
             return true;
         }
     }

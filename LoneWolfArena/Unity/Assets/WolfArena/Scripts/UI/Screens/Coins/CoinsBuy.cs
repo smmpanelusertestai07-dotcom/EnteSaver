@@ -31,14 +31,14 @@ namespace WolfArena.UI
 
         /// <summary>start: a pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not; a
         /// maintenance or adding coins switched off: NOT AVAILABLE RIGHT NOW and why).</summary>
-        public static void Start(CoinsFrame frame, string packId)
+        public static void Start(IPopupFrame frame, string packId)
         {
             ServerApi api = Api;
             if (api == null || api.PackOf(packId).IsEmpty())
                 return;
             UiKit.Play("ui_click", -4.0);
             UiBox v = frame.OpenModal(CoinsTexts.BUY_TITLE, 560f);
-            frame.OnBack = () => CoinsPage.Open(frame.Host);
+            frame.OnBack = () => CoinsPage.Open(frame);
             var row = new UiBox(false);
             row.Separation = 16;
             v.AddChild(row);
@@ -57,7 +57,7 @@ namespace WolfArena.UI
                 if (r.Ok)
                     OpenPay(frame, r.Data);
                 else if (r.Err == "maintenance" || r.Err == "off")
-                    CoinsPage.ClosedNotice(frame, "buy", () => CoinsPage.Open(frame.Host));
+                    CoinsPage.ClosedNotice(frame, "buy", () => CoinsPage.Open(frame));
                 else
                 {
                     l.text = ServerApi.BuyErrText(r.Err);
@@ -106,15 +106,15 @@ namespace WolfArena.UI
 
         /// <summary>open_pay: the PAY WITH UPI page of `order` (ServerApi.CleanOrder's). Built again by STAY and TRY
         /// AGAIN. Returns its PayWatch (stepped every frame while the page is on screen).</summary>
-        public static PayWatch OpenPay(CoinsFrame frame, GDict order)
+        public static PayWatch OpenPay(IPopupFrame frame, GDict order)
         {
             ServerApi api = Api;
-            CoinsFrame.Page page = frame.OpenPage(CoinsTexts.PAY_TITLE, false);
+            UiBox body = frame.OpenPage(CoinsTexts.PAY_TITLE, false);
             frame.OnBack = () => AskLeave(frame, order);
             var root = new UiBox(false) { name = "PayPage", Alignment = UiBox.AlignmentMode.Center };
             root.Separation = 40;
             UiLayout.SetSizeFlagsVertical(root, UiLayout.SIZE_EXPAND_FILL);
-            page.Body.AddChild(root);
+            body.AddChild(root);
             // the white square: the QR and, under it, the price (DOWNLOAD QR saves exactly this square)
             var white = new UiPanel { name = "PayQrCard" };
             white.AddThemeStyleboxOverride("panel", UiKit.Box(Color.white, 10, 0, Color.clear, 18f));
@@ -210,15 +210,15 @@ namespace WolfArena.UI
 
         /// <summary>ask_leave: BACK (the X, the phone's back, PayBack) and CANCEL (PayCancel) only close the PAY page,
         /// never the order (LEAVE_TEXT); STAY (ConfirmCancel): the same page again.</summary>
-        public static void AskLeave(CoinsFrame frame, GDict order, bool cancel = false)
+        public static void AskLeave(IPopupFrame frame, GDict order, bool cancel = false)
         {
             UiButton stay = frame.Confirm(CoinsTexts.LeaveTitle(cancel), CoinsTexts.LEAVE_TEXT, CoinsTexts.LeaveOk(cancel),
-                () => CoinsPage.Open(frame.Host), () => OpenPay(frame, order));
+                () => CoinsPage.Open(frame), () => OpenPay(frame, order));
             UiKit.SetCaption(stay, CoinsTexts.STAY);
         }
 
         /// <summary>show_end: the end of an order on its page: RECEIVED (a tick, DONE), FAILED or EXPIRED (TRY AGAIN).</summary>
-        public static void ShowEnd(CoinsFrame frame, VisualElement page, GDict order, string state)
+        public static void ShowEnd(IPopupFrame frame, VisualElement page, GDict order, string state)
         {
             if (frame.Modal == null || !frame.Modal.Contains(page) || !(page.parent is UiBox host))
                 return;                                  // (is_instance_valid: the page went with its popup)
@@ -265,8 +265,8 @@ namespace WolfArena.UI
             v.AddChild(b);
             if (paid)
             {
-                b.Pressed += () => CoinsPage.Open(frame.Host);
-                frame.OnBack = () => CoinsPage.Open(frame.Host);
+                b.Pressed += () => CoinsPage.Open(frame);
+                frame.OnBack = () => CoinsPage.Open(frame);
             }
             else
             {

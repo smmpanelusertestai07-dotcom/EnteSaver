@@ -49,7 +49,7 @@ namespace WolfArena.UI.Tests
         UiFonts fonts;
         ServerApi api;
         VisualElement host;
-        CoinsFrame frame;
+        IPopupFrame frame;
         string urlWas;
 
         [SetUp]
@@ -73,6 +73,7 @@ namespace WolfArena.UI.Tests
         {
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
             CoinsPage.OpenPaidCustom = null;
+            CoinsFrame.LobbyFrame = null;
             Services.Reset();
             fonts.Dispose();
         }
@@ -279,6 +280,47 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT FAILED"));
             Find<UiButton>("PayAgain").EmitPressed();
             Assert.That(Text("BuyWait"), Is.EqualTo("CREATING ORDER..."));
+        }
+
+        // ------------------------------------------------------------------ one popup stack with the lobby
+
+        /// <summary>lobby_dialogs.gd: the lobby and the coins pages share one frame, lobby.dialogs (open_modal closes
+        /// the one open, back() goes to the open one). Here the lobby's frame (LobbyDialogs at integration) is a
+        /// frame of the same make over a lobby layer of its own, handed over by CoinsFrame.LobbyFrame.</summary>
+        [Test]
+        public void TheLobbysFrameIsTheOneStack()
+        {
+            var lobby = new VisualElement { name = "Lobby" };
+            var dialogs = new CoinsFrame(lobby);
+            CoinsFrame.LobbyFrame = h => h == lobby ? dialogs : null;
+            Assert.That(CoinsFrame.For(lobby), Is.SameAs(dialogs));
+            Assert.That(CoinsFrame.For(host), Is.Not.SameAs(dialogs), "another host: a frame of its own");
+            // a lobby popup open: the COINS page takes its place
+            dialogs.OpenModal("SELECT MODE");
+            VisualElement lobbyPopup = dialogs.Modal;
+            CoinsPage.Open(lobby);
+            Assert.That(lobbyPopup.parent, Is.Null, "the lobby's popup went");
+            Assert.That(dialogs.Modal.Q("CoinsPage"), Is.Not.Null, "the COINS page is the lobby's open one");
+            Assert.That(lobby.Query("Modal").ToList().Count, Is.EqualTo(1), "one at a time");
+            Assert.That(host.Q("Modal"), Is.Null, "nothing in a frame of the coins' own");
+            // the PAY page open, then a lobby popup: the page goes, and its order's watch with it
+            PayWatch watch = CoinsBuy.OpenPay(CoinsFrame.For(lobby), Order());
+            Assert.That(lobby.Q("PayPage"), Is.Not.Null);
+            dialogs.Notice("MATCH CALLED OFF", "The match could not start.");
+            Assert.That(lobby.Q("PayPage"), Is.Null);
+            Assert.That(watch.InTree, Is.False, "a late answer shows nothing");
+            // a coins popup over a lobby popup: it takes its place, and the lobby's back goes to its own way back
+            int backs = 0;
+            CoinsPopups.NotEnough(lobby, 50, () => backs++);
+            Assert.That(lobby.Q("NoCoins"), Is.Not.Null);
+            Assert.That(lobby.Q("NoticeText"), Is.Null, "the lobby's notice went");
+            dialogs.Back();
+            Assert.That(backs, Is.EqualTo(1));
+            // the PAY page's back: the lobby's back asks first (STAY)
+            CoinsBuy.OpenPay(CoinsFrame.For(lobby), Order());
+            dialogs.Back();
+            Assert.That(Caption(lobby.Q<UiButton>("ConfirmCancel")), Is.EqualTo("STAY"));
+            Assert.That(lobby.Query("Modal").ToList().Count, Is.EqualTo(1));
         }
     }
 }

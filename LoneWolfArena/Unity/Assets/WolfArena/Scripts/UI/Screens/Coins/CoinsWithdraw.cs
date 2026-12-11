@@ -52,17 +52,17 @@ namespace WolfArena.UI
 
         /// <summary>open_withdraw: the WITHDRAW page (`upi`: the UPI ID typed before; back: the COINS page on its DIAMONDS
         /// side).</summary>
-        public static void Open(CoinsFrame frame, string upi = "")
+        public static void Open(IPopupFrame frame, string upi = "")
         {
             ServerApi api = Api;
             if (api == null)
                 return;
-            CoinsFrame.Page page = frame.OpenPage(CoinsTexts.WITHDRAW_TITLE, false);
-            frame.OnBack = () => CoinsPage.Open(frame.Host, "win");
+            UiBox body = frame.OpenPage(CoinsTexts.WITHDRAW_TITLE, false);
+            frame.OnBack = () => CoinsPage.Open(frame, "win");
             var root = new UiBox(true) { name = "WithdrawPage" };
             root.Separation = 12;
             UiLayout.SetSizeFlagsVertical(root, UiLayout.SIZE_EXPAND_FILL);
-            page.Body.AddChild(root);
+            body.AddChild(root);
             var top = new UiBox(true) { name = "WithdrawTop" };      // (WithdrawClosed when it is closed: Fill)
             root.AddChild(top);
             var cols = new UiBox(false);
@@ -283,7 +283,7 @@ namespace WolfArena.UI
 
         /// <summary>_send_withdraw: the page again (the UPI ID kept), SENDING... and WITHDRAW greyed until the answer;
         /// then the request's panel, or why not (a maintenance or WITHDRAW switched off: the page says it now).</summary>
-        static void Send(CoinsFrame frame, string upi, long amount)
+        static void Send(IPopupFrame frame, string upi, long amount)
         {
             Open(frame, upi);
             VisualElement m = frame.Modal;
@@ -319,15 +319,15 @@ namespace WolfArena.UI
         /// <summary>withdraw_done: the request went (WithdrawDone): REQUEST SENT, its ID (WithdrawId), the UPI ID
         /// (WithdrawTo), the diamonds and their rupees (WithdrawCoins), its state REQUESTED (WithdrawState), what happens
         /// now; TRANSACTIONS (WithdrawTx: its WITHDRAWALS) and DONE (WithdrawOk: the COINS page).</summary>
-        public static void Done(CoinsFrame frame, string wid, long amount, string upi)
+        public static void Done(IPopupFrame frame, string wid, long amount, string upi)
         {
-            CoinsFrame.Page page = frame.OpenPage(CoinsTexts.WITHDRAW_TITLE, false);
-            frame.OnBack = () => CoinsPage.Open(frame.Host, "win");
+            UiBox body = frame.OpenPage(CoinsTexts.WITHDRAW_TITLE, false);
+            frame.OnBack = () => CoinsPage.Open(frame, "win");
             var p = new UiPanel { name = "WithdrawDone" };
             UiLayout.SetSizeFlagsHorizontal(p, UiLayout.SIZE_SHRINK_CENTER);
             UiLayout.SetSizeFlagsVertical(p, UiLayout.SIZE_EXPAND | UiLayout.SIZE_SHRINK_CENTER);
             p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 14, 2, CoinsDraw.GEM_BLUE, 28f, new[] { "tl", "br" }));
-            page.Body.AddChild(p);
+            body.AddChild(p);
             var v = new UiBox(true);
             v.Separation = 12;
             p.AddChild(v);
@@ -375,7 +375,7 @@ namespace WolfArena.UI
             buttons.AddChild(txb);
             UiButton done = UiKit.Button(CoinsTexts.DONE, 22, "primary", new Vector2(200f, UiKit.TOUCH_MIN));
             done.name = "WithdrawOk";
-            done.Pressed += () => CoinsPage.Open(frame.Host, "win");
+            done.Pressed += () => CoinsPage.Open(frame, "win");
             buttons.AddChild(done);
         }
     }

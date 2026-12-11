@@ -83,7 +83,7 @@ namespace WolfArena.UI.Tests
         ServerApi api;
         AnswerHttp http;
         VisualElement host;
-        CoinsFrame frame;
+        IPopupFrame frame;
         string urlWas;
 
         [SetUp]
@@ -110,6 +110,7 @@ namespace WolfArena.UI.Tests
         public void TearDown()
         {
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
+            CoinsFrame.LobbyFrame = null;
             CoinsTx.Filter = "all";
             CoinsWithdraw.Amount = 0;
             CoinsPopups.FullTold = false;
@@ -596,6 +597,54 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<VisualElement>("WelcomeBonus"), Is.Null);
             CoinsPopups.BareLobby(host, false);
             Assert.That(Find<VisualElement>("WelcomeBonus"), Is.Null, "once");
+        }
+
+        // ------------------------------------------------------------------ only over a bare lobby (lobby_bare)
+
+        [Test]
+        public void TheBonusWaitsForAnOpenPage()
+        {
+            var ledger = new List<object> { new GDict { ["at"] = 1700000000000L, ["d"] = 10L, ["w"] = 0L, ["kind"] = "bonus", ["reason"] = "welcome bonus" } };
+            http.Answer(200, new GDict { ["ok"] = true, ["coins"] = 10L, ["win_coins"] = 0L, ["ledger"] = ledger, ["active"] = "" });
+            api.FetchMe();
+            Assert.That(api.BonusDue.IsEmpty(), Is.False);
+            // the COINS page open (a new install that tapped COINS before /me answered): it stays
+            CoinsPage.Open(host);
+            VisualElement page = frame.Modal;
+            CoinsPopups.BareLobby(host, false);
+            Assert.That(frame.Modal, Is.SameAs(page), "the page stays");
+            Assert.That(Find<VisualElement>("WelcomeBonus"), Is.Null);
+            Assert.That(api.BonusDue.IsEmpty(), Is.False, "still due");
+            // PAY WITH UPI open: the order is still watched
+            GDict order = ServerApi.CleanOrder(new GDict
+            {
+                ["oid"] = "WA0123456789ABCDEF01234567", ["pack"] = GV.Str(((GDict)api.Packs()[0])["id"]), ["coins"] = 100L,
+                ["inr"] = "100.00", ["qr_svg"] = "", ["pay_url"] = "", ["ttl"] = 180L,
+            }, UiTime.TicksMs);
+            PayWatch watch = CoinsBuy.OpenPay(frame, order);
+            CoinsPopups.BareLobby(host, false);
+            Assert.That(Find<VisualElement>("PayPage"), Is.Not.Null);
+            Assert.That(watch.InTree, Is.True);
+            // closed: the bonus now
+            frame.CloseModal();
+            CoinsPopups.BareLobby(host, false);
+            Assert.That(Find<VisualElement>("WelcomeBonus"), Is.Not.Null);
+            Assert.That(api.BonusDue.IsEmpty(), Is.True);
+        }
+
+        [Test]
+        public void ServerFullWaitsForAnOpenPage()
+        {
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "server_full" });
+            api.Hello();
+            Assert.That(api.Full, Is.True);
+            CoinsPage.Open(host);
+            Assert.That(CoinsPopups.FullNotice(host), Is.False, "not over a page");
+            Assert.That(CoinsPopups.FullTold, Is.False, "not said yet");
+            Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null);
+            frame.CloseModal();
+            Assert.That(CoinsPopups.FullNotice(host), Is.True);
+            Assert.That(Text("NoticeText"), Is.EqualTo(CoinsTexts.FullNote(api)));
         }
     }
 }

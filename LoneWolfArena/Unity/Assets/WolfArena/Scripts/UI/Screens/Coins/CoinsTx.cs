@@ -31,17 +31,17 @@ namespace WolfArena.UI
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
         /// <summary>open_tx: the TRANSACTIONS page in the coins' frame (back: the COINS page).</summary>
-        public static void Open(CoinsFrame frame)
+        public static void Open(IPopupFrame frame)
         {
             ServerApi api = Api;
             if (api == null)
                 return;
-            CoinsFrame.Page page = frame.OpenPage(CoinsTexts.TX_TITLE, false);
-            frame.OnBack = () => CoinsPage.Open(frame.Host);
+            UiBox body = frame.OpenPage(CoinsTexts.TX_TITLE, false);
+            frame.OnBack = () => CoinsPage.Open(frame);
             var root = new UiBox(true) { name = "TxPage" };
             root.Separation = 10;
             UiLayout.SetSizeFlagsVertical(root, UiLayout.SIZE_EXPAND_FILL);
-            page.Body.AddChild(root);
+            body.AddChild(root);
             var chips = new UiBox(false) { name = "TxChips" };
             chips.Separation = 10;
             root.AddChild(chips);

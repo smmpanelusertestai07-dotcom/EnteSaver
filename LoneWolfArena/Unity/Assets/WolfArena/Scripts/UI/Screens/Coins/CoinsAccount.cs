@@ -35,7 +35,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>_account: ACCOUNT under the packs (the COINS page's column `col`).</summary>
-        public static void Fill(CoinsFrame frame, UiBox col)
+        public static void Fill(IPopupFrame frame, UiBox col)
         {
             ServerApi api = Api;
             if (api == null)
@@ -81,8 +81,8 @@ namespace WolfArena.UI
                 saved.Pressed += () => frame.Confirm(CoinsTexts.SAVED_TITLE, CoinsTexts.SAVED_TEXT, CoinsTexts.SAVED_OK, () =>
                 {
                     Api?.SavedRecovery();
-                    CoinsPage.Open(frame.Host);
-                }, () => CoinsPage.Open(frame.Host));
+                    CoinsPage.Open(frame);
+                }, () => CoinsPage.Open(frame));
                 top.AddChild(saved);
                 Label why = UiKit.Label(CoinsTexts.RECOVERY_WHY, 14, UiKit.TEXT, "semi");
                 why.style.whiteSpace = WhiteSpace.Normal;
@@ -114,14 +114,14 @@ namespace WolfArena.UI
         /// coins and diamonds move onto this account (the old one closes; a code works once). It stays until the
         /// answer (RESTORING...: the server moves the coins whatever the phone does meanwhile), then COINS RESTORED
         /// (ShowRestored) or why not (CoinsTexts.RestoreError). Back: the COINS page.</summary>
-        public static void RestorePopup(CoinsFrame frame)
+        public static void RestorePopup(IPopupFrame frame)
         {
             ServerApi api = Api;
             if (api == null)
                 return;
             UiBox v = frame.OpenModal(CoinsTexts.RESTORE_TITLE, 680f, true);
             VisualElement modal = frame.Modal;
-            frame.OnBack = () => CoinsPage.Open(frame.Host);
+            frame.OnBack = () => CoinsPage.Open(frame);
             Label t = UiKit.Label(CoinsTexts.RESTORE_TEXT, 18, UiKit.TEXT, "semi");
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
@@ -172,7 +172,7 @@ namespace WolfArena.UI
         /// that the ledger shows later (RestoredReady) says COINS RESTORED here too while the popup is open.</summary>
         sealed class RestoreFollow
         {
-            readonly CoinsFrame frame;
+            readonly IPopupFrame frame;
             readonly VisualElement modal;
             readonly UiLineEdit field;
             readonly Label note;
@@ -181,7 +181,7 @@ namespace WolfArena.UI
             bool sent;
             public bool Gone;
 
-            public RestoreFollow(CoinsFrame frame, VisualElement modal, UiLineEdit field, Label note, UiButton[] locks, UiButton closeX)
+            public RestoreFollow(IPopupFrame frame, VisualElement modal, UiLineEdit field, Label note, UiButton[] locks, UiButton closeX)
             {
                 this.frame = frame;
                 this.modal = modal;
@@ -238,7 +238,7 @@ namespace WolfArena.UI
                 }
                 field.Editable = !on;
                 if (frame.Modal == modal)
-                    frame.OnBack = on ? (Action)Stay : () => CoinsPage.Open(frame.Host);
+                    frame.OnBack = on ? (Action)Stay : () => CoinsPage.Open(frame);
             }
         }
 
@@ -250,7 +250,7 @@ namespace WolfArena.UI
         /// <summary>show_restored: COINS RESTORED (ServerApi.TakeRestored: said once): the coins and diamonds on this
         /// phone now and, when this phone's welcome bonus went back with them, a line that says so. Nothing when there
         /// is nothing to say.</summary>
-        public static void ShowRestored(CoinsFrame frame)
+        public static void ShowRestored(IPopupFrame frame)
         {
             ServerApi api = Api;
             if (api == null)
