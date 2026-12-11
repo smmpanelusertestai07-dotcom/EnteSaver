@@ -670,7 +670,6 @@ namespace WolfArena.UI
         // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
         // its line here.
         VisualElement hudTile;
-        void BuildControls() { }
         void BuildSound() { }
         void BuildHud() { }
         void BuildInformation() { }
@@ -1221,6 +1220,96 @@ namespace WolfArena.UI
             for (int i = 0; i < presetSeg.childCount; i++)
                 ((UiButton)presetSeg[i]).ButtonPressed = i == at;     // set_pressed_no_signal
         }
+
+        // ---------------------------------------------------------------- CONTROLS
+
+        /// <summary>_build_controls: SHOOTING (aim precision, the left fire button, hold fire to scope), QUICK BUTTONS
+        /// (the weapon switch, reload, the reload ring, the free look button), ITEMS (the quick wall) and MOVEMENT
+        /// (the joystick, the run mode), each a preview row: its picture rings the HUD button the row changes, the
+        /// text under it says what the value does.</summary>
+        void BuildControls()
+        {
+            var s = Game.Settings;
+            body.AddChild(UiKit.Section("SHOOTING"));
+            int precision = Clampi(GV.Int(s.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
+            var aimSeg = UiKit.Segmented(PRECISION_NAMES, precision, SetPrecision, 14, 124f);
+            aimSeg.name = "AimPrecision";
+            Prow("aim", "Aim precision", aimSeg, () =>
+            {
+                int v = Clampi(GV.Int(Game.Settings.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
+                return PreviewInfo.Picture("hud.png", "fire_r", "Fire when the crosshair turns red", PRECISION_NAMES[v], PRECISION_NOTES[v]);
+            });
+            var leftFire = UiKit.Segmented(LEFT_FIRE_NAMES, LeftFireAt(), v => Apply("left_fire", LEFT_FIRE_VALUES[v]), 14, 108f);
+            leftFire.name = "LeftFire";
+            Prow("left_fire", "Left fire button", leftFire, () =>
+            {
+                int at = LeftFireAt();
+                return PreviewInfo.Picture("hud.png", "fire_l", "Fire with your left thumb", LEFT_FIRE_NAMES[at], LEFT_FIRE_NOTES[at]);
+            });
+            SwitchProw("hold_fire_scope", "Hold fire to scope", "fire_r", "HOLD to look through the scope",
+                "Sniper rifles: hold FIRE to look through the scope, let go to shoot", "Sniper rifles: FIRE shoots at once, SCOPE aims");
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("QUICK BUTTONS"));
+            SwitchProw("switch_button", "Weapon switch button", "swap", "Swap the gun and the fists",
+                "A SWITCH button beside RELOAD; it shows the weapon it swaps to", "No SWITCH button: tap a slot on the weapon panel");
+            SwitchProw("reload_button", "Reload button", "reload", "TAP to reload",
+                "A RELOAD button beside FIRE (tapping the weapon panel reloads too)", "No RELOAD button: tap the weapon panel to reload");
+            SwitchProw("reload_on_crosshair", "Reload ring", "center", "Reloading",
+                "The reload's progress shows as a ring around the crosshair", "No ring around the crosshair while reloading");
+            Prow("freelook_button", "Free look button", Toggle("freelook_button"), () =>
+                GV.Truthy(Game.Settings.Get("freelook_button"))
+                    ? PreviewInfo.Picture("hud_eye.png", "freelook", "Hold and drag to look around", "ON", FREELOOK_NOTES[1])
+                    : PreviewInfo.Picture("hud.png", "swipe", "Drag the right side to look around", "OFF", FREELOOK_NOTES[0]));
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("ITEMS"));      // (before MOVEMENT, where the reference has its throwables)
+            SwitchProw("wall_quick", "Quick wall", "wall", "TAP to place the wall",
+                "Tap WALL to place it at once; the gun stays in hand", "Tap WALL to take the wall in hand, then FIRE to place it");
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("MOVEMENT"));
+            bool dynamic = GV.Truthy(s.Get("dynamic_joystick"));
+            var joySeg = UiKit.Segmented(JOYSTICK_NAMES, dynamic ? 0 : 1, SetJoystick, 16, 130f);
+            joySeg.name = "Toggle_dynamic_joystick";
+            Prow("joystick", "Joystick", joySeg, () =>
+            {
+                int v = GV.Truthy(Game.Settings.Get("dynamic_joystick")) ? 0 : 1;
+                return PreviewInfo.Picture("hud.png", "joystick", v == 0 ? "Move beyond the ring" : "The stick stays here",
+                    JOYSTICK_NAMES[v], JOYSTICK_NOTES[v]);
+            });
+            int run = Clampi(GV.Int(s.Get("run_mode")), 0, RUN_MODE_NAMES.Count - 1);
+            var runSeg = UiKit.Segmented(RUN_MODE_NAMES, run, SetRunMode, 16, 104f);
+            runSeg.name = "RunMode";
+            Prow("run_mode", "Run mode", runSeg, () =>
+            {
+                int v = Clampi(GV.Int(Game.Settings.Get("run_mode")), 0, RUN_MODE_NAMES.Count - 1);
+                return PreviewInfo.Picture("hud.png", v == 1 ? "joystick" : "sprint", RUN_CALLOUTS[v], RUN_MODE_NAMES[v], RUN_MODE_NOTES[v]);
+            });
+        }
+
+        /// <summary>The run mode row's callout by value (_build_controls' list).</summary>
+        static readonly string[] RUN_CALLOUTS = { "Tap to sprint", "Push past the ring", "Tap, or push past the ring" };
+
+        /// <summary>maxi(LEFT_FIRE_VALUES.find(int(left_fire)), 0): the left fire choice the setting is (OFF for a value
+        /// it has no choice for).</summary>
+        static int LeftFireAt() => Math.Max(LEFT_FIRE_VALUES.IndexOf(GV.Int(Game.Settings.Get("left_fire"))), 0);
+
+        /// <summary>clampi for a setting's int.</summary>
+        static int Clampi(long v, int lo, int hi) => (int)(v < lo ? lo : v > hi ? hi : v);
+
+        /// <summary>_switch_prow: "An OFF / ON row of CONTROLS with its picture: the button `spot` ringed, the text for
+        /// each value."</summary>
+        void SwitchProw(string key, string title, string spot, string callout, string onText, string offText)
+        {
+            Prow(key, title, Toggle(key), () =>
+            {
+                bool on = GV.Truthy(Game.Settings.Get(key));
+                return PreviewInfo.Picture("hud.png", spot, callout, on ? "ON" : "OFF", on ? onText : offText);
+            });
+        }
+
+        /// <summary>_set_run_mode; _set_joystick: "0 DYNAMIC, 1 FIXED"; _set_precision.</summary>
+        void SetRunMode(int v) => Apply("run_mode", (long)v);
+        void SetJoystick(int v) => Apply("dynamic_joystick", v == 0);
+        void SetPrecision(int v) => Apply("aim_precision", (long)v);
 
         // ---------------------------------------------------------------- VIBRATION
 

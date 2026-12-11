@@ -648,6 +648,179 @@ namespace WolfArena.UI.Tests
                 Assert.That(game.Settings[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "DEFAULT: " + k);
             Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "a preset's tap");
             Assert.That(audio.Played, Does.Contain(("ui_click", -8.0)), "a step's tap");
+            p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+            var saved = SavedSettings();
+            foreach (var k in sens)
+                Assert.That(saved[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "saved: " + k);
+            game.Settings["sens_2x"] = 150L;
+            p.ShowTab(1);
+            ((UiButton)p.Q("Sens_sens_2x")[3]).EmitPressed();
+            p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+            Assert.That(SavedSettings()["sens_2x"], Is.EqualTo(151L), "a step is saved a moment later");
+        }
+
+        /// <summary>The settings as the game reads them back from the settings file when it starts again.</summary>
+        GDict SavedSettings()
+        {
+            var back = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            back.LoadAll();
+            Assert.That(back.SettingsReadOnly, Is.False, "the settings file was read");
+            return back.Settings;
+        }
+
+        /// <summary>run_tests.gd's tap on a row (gui_input): a mouse press and the touch the engine doubles it with at
+        /// `from`, both lifted at `to`, sent to `row` on a live panel.</summary>
+        static void RowTap(VisualElement row, Vector2 from, Vector2 to)
+        {
+            foreach (bool down in new[] { true, false })
+            {
+                var at = down ? from : to;
+                var mouse = new Event { type = down ? EventType.MouseDown : EventType.MouseUp, button = 0, mousePosition = at };
+                var finger = new Touch
+                {
+                    fingerId = 0, position = at, phase = down ? TouchPhase.Began : TouchPhase.Ended, tapCount = 1, pressure = 1f,
+                    maximumPossiblePressure = 1f,
+                };
+                if (down)
+                {
+                    SendTo(row, PointerDownEvent.GetPooled(mouse));
+                    SendTo(row, PointerDownEvent.GetPooled(finger, EventModifiers.None));
+                }
+                else
+                {
+                    SendTo(row, PointerUpEvent.GetPooled(mouse));
+                    SendTo(row, PointerUpEvent.GetPooled(finger, EventModifiers.None));
+                }
+            }
+        }
+
+        static void SendTo(VisualElement target, EventBase e)
+        {
+            using (e)
+            {
+                e.target = target;
+                target.SendEvent(e);
+            }
+        }
+
+        // ------------------------------------------------------------------ CONTROLS
+
+        [Test]
+        public void TheControlsPageIsGodots()
+        {
+            var p = Open();
+            p.ShowTab(1);              // make_ui.gd's order: the panel opened, SENSITIVITY, then CONTROLS
+            p.ShowTab(2);
+            AssertPage(p, PageTree("controls 1280x720"), "settings CONTROLS");
+        }
+
+        [Test]
+        public void TheControlsRowsPicturesAreGodots() => AssertPreviews(2);
+
+        [Test]
+        public void TheControlsPicturesAreDrawnAsGodotDrawsThem() => AssertPreviewDraws("CONTROLS", 14);
+
+        /// <summary>run_tests.gd _test_settings_panel on CONTROLS, on a live panel: a finger dragged across a row (the
+        /// list scrolls) leaves the selection, a tap selects the row; the picture and the IN-MATCH sub-tabs; aim
+        /// precision, a switch and the joystick apply at once, select their rows and explain themselves under the
+        /// picture; no vibration or crosshair rows; RESET puts back CONTROLS' settings only. The port's own: every
+        /// row's control applies its setting and the page's changes are saved a moment later.</summary>
+        [Test]
+        public void ControlsApplyAndExplainThemselves()
+        {
+            var host = new GameObject("SettingsHost");
+            try
+            {
+                var p = new SettingsPanel();
+                p.Ready(VIEW);
+                UiRoot.Create(host.transform, fonts).rootVisualElement.Add(p);
+                p.ShowTab(2);
+                Assert.That(p.Hint.text, Is.Empty, "CONTROLS has no hint");
+                Assert.That(UiLayout.IsVisible(p.ResetButton), Is.True);
+                Assert.That(p.Selected, Is.EqualTo("aim"), "the first row selected");
+                var joyRow = p.PreviewRow("joystick");
+                Assert.That(joyRow, Is.SameAs(p.Q("Row_joystick")));
+                Assert.That(joyRow.panel, Is.Not.Null, "the row is on the document's panel");
+                RowTap(joyRow, new Vector2(40f, 30f), new Vector2(40f, 30f + UiKit.SCROLL_DEADZONE * 3));
+                Assert.That(p.Selected, Is.EqualTo("aim"), "a drag across a row scrolls: the selected row and its picture stay");
+                RowTap(joyRow, new Vector2(40f, 30f), new Vector2(43f, 32f));
+                Assert.That(p.Selected, Is.EqualTo("joystick"), "a tap on a row selects it");
+                p.Select("aim");
+                Assert.That(p.Selected == "aim" && UiLayout.IsVisible(p.Pane) && UiLayout.IsVisible(p.SubTabs), Is.True,
+                    "CONTROLS: the preview picture and the IN-MATCH sub-tabs");
+                Seg(p.Q("AimPrecision"), 2).EmitPressed();
+                Assert.That(game.Settings["aim_precision"], Is.EqualTo(2L), "aim precision applies (an int setting)");
+                Assert.That(p.PreviewText.Text, Does.Contain(SettingsPanel.PRECISION_NOTES[2]), "and explains itself under the picture");
+                Assert.That(p.Info().Spot, Is.EqualTo("fire_r"));
+                Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S), "a change starts the short save timer");
+                Seg(p.Q("Toggle_reload_button"), 0).EmitPressed();
+                Assert.That(p.Selected, Is.EqualTo("reload_button"), "a row's control selects the row");
+                Assert.That(game.Settings["reload_button"], Is.EqualTo(false));
+                Assert.That(p.Info().Spot, Is.EqualTo("reload"), "the picture rings its button");
+                Assert.That(p.Info().Value, Is.EqualTo("OFF"), "the text follows the value");
+                game.Settings["reload_button"] = true;
+                var joy = p.Q("Toggle_dynamic_joystick");
+                Assert.That(Seg(joy, 0).text == "DYNAMIC" && Seg(joy, 0).ButtonPressed, Is.True,
+                    "MOVEMENT: the joystick reads DYNAMIC first, picked by default");
+                Seg(joy, 1).EmitPressed();
+                Assert.That(game.Settings["dynamic_joystick"], Is.EqualTo(false));
+                Assert.That(p.PreviewText.Text, Does.Contain(SettingsPanel.JOYSTICK_NOTES[1]), "FIXED keeps the stick in its place");
+                foreach (var r in SettingsPanel.VIBRATION_ROWS)
+                    Assert.That(p.Q("Toggle_" + r.key), Is.Null, "the vibration row " + r.title + " is not on CONTROLS");
+                foreach (var n in new[] { "CrosshairColor", "CrosshairSize", "CrosshairPreview" })
+                    Assert.That(p.Q(n), Is.Null, "CONTROLS: no " + n);
+                Assert.That(p.Q("AimPrecision") != null && p.Q("LeftFire") != null, Is.True, "CONTROLS: aim precision and the left fire button");
+                // the other rows' controls (the port's own): each applies its setting, as the game keeps it
+                Seg(p.Q("LeftFire"), 1).EmitPressed();
+                Assert.That(game.Settings["left_fire"], Is.EqualTo(0L), "ALWAYS is the setting's 0 (LEFT_FIRE_VALUES)");
+                Assert.That(p.Selected, Is.EqualTo("left_fire"));
+                Assert.That(p.Info().Value, Is.EqualTo("ALWAYS"));
+                Seg(p.Q("RunMode"), 1).EmitPressed();
+                Assert.That(game.Settings["run_mode"], Is.EqualTo(1L));
+                Assert.That(p.Info().Spot, Is.EqualTo("joystick"), "DRAG rings the stick");
+                Seg(p.Q("Toggle_freelook_button"), 1).EmitPressed();
+                Assert.That(game.Settings["freelook_button"], Is.EqualTo(true));
+                Assert.That(p.Info().Pic, Is.EqualTo("hud_eye.png"), "the free look button on: the picture with the eye button");
+                foreach (var k in new[] { "hold_fire_scope", "switch_button", "reload_on_crosshair", "wall_quick" })
+                {
+                    Seg(p.Q("Toggle_" + k), 0).EmitPressed();
+                    Assert.That(game.Settings[k], Is.EqualTo(false), k + " OFF");
+                    Assert.That(p.Selected, Is.EqualTo(k), k + "'s row selected");
+                    Assert.That(p.Info().Value, Is.EqualTo("OFF"), k + "'s value under the picture");
+                }
+                Assert.That(changes, Is.EqualTo(0), "CONTROLS' settings are read live");
+                p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
+                var saved = SavedSettings();
+                Assert.That(saved["aim_precision"], Is.EqualTo(2L), "saved: aim precision");
+                Assert.That(saved["left_fire"], Is.EqualTo(0L), "saved: the left fire button");
+                Assert.That(saved["run_mode"], Is.EqualTo(1L), "saved: the run mode");
+                Assert.That(saved["dynamic_joystick"], Is.EqualTo(false), "saved: the joystick");
+                Assert.That(saved["freelook_button"], Is.EqualTo(true), "saved: the free look button");
+                Assert.That(saved["reload_button"], Is.EqualTo(true), "saved: the reload button (set back above)");
+                foreach (var k in new[] { "hold_fire_scope", "switch_button", "reload_on_crosshair", "wall_quick" })
+                    Assert.That(saved[k], Is.EqualTo(false), "saved: " + k);
+                // RESET on CONTROLS: its settings back, not VIBRATION's
+                game.Settings["dynamic_joystick"] = false;
+                game.Settings["left_fire"] = 0L;
+                game.Settings["vibrate_damage"] = true;
+                game.Settings["freelook_button"] = true;
+                p.AskReset();
+                Button(p.Question, "ConfirmOk").EmitPressed();
+                Assert.That(game.Settings["dynamic_joystick"], Is.EqualTo(true), "RESET on CONTROLS: the joystick");
+                Assert.That(game.Settings["aim_precision"], Is.EqualTo(0L), "aim precision");
+                Assert.That(game.Settings["left_fire"], Is.EqualTo(1L), "left fire");
+                Assert.That(game.Settings["freelook_button"], Is.EqualTo(false), "free look");
+                Assert.That(game.Settings["vibrate_damage"], Is.EqualTo(true), "not VIBRATION's rows");
+                foreach (var k in SettingsPanel.TAB_KEYS[2])
+                    Assert.That(game.Settings[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "RESET on CONTROLS: " + k);
+                var aim = p.Q("AimPrecision");
+                Assert.That(Seg(aim, 0).ButtonPressed && !Seg(aim, 2).ButtonPressed, Is.True, "the page shows the defaults again");
+                Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "a choice's tap");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
         }
 
         // ------------------------------------------------------------------ the drawing
