@@ -1,0 +1,200 @@
+// The HUD tests' stand-ins (hud lane): a player that logs what the HUD asks of it (IPlayerControls, IKitView), an arena
+// that tells the HUD what it reads (IArenaView) and logs CHANGE GUN, and a user:// with nothing in it for a GameState
+// whose settings and saved layout the tests fill in.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Game;
+
+namespace WolfArena.UI.Hud.Tests
+{
+    /// The player: logs each call the HUD makes ("SetFiring True", "AddLook 10 -5 fire", ...) and shows what the test
+    /// sets. With NotYet the members the arena lane's Player still lacks throw as its do (NotSupportedException).
+    public class FakeControls : IPlayerControls
+    {
+        public readonly List<string> Log = new List<string>();
+        public bool NotYet;
+        public Vector2 Move;
+        public bool AliveNow = true;
+        public int StanceNow;
+        public bool AdsNow, HealingNow, FiringNow, SprintingNow, HoldFireNow, ReloadingNow;
+        public int CurrentNow;
+        public string[] Kit = { "ar", "fists", "sidearm" };
+        public int AmmoNow = 30, MagNow = 30, ReserveNow = 120, MedkitsNow = 2, ShieldsNow = 1, GrenadesNow = 1;
+        public string ReadyItemNow = "";
+
+        static string N(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+        T Later<T>(string member, T value)
+        {
+            if (NotYet)
+                throw new NotSupportedException("WolfArena: Player." + member + " comes with unity/arena STEP 2c");
+            return value;
+        }
+
+        void Act(string member, string logged)
+        {
+            if (NotYet)
+                throw new NotSupportedException("WolfArena: Player." + member + " comes with unity/arena STEP 2c");
+            Log.Add(logged);
+        }
+
+        public IFighterView Fighter => null;
+
+        public Vector2 MoveDir
+        {
+            get => Move;
+            set => Move = value;
+        }
+
+        public void SetSprint(bool on) => Log.Add("SetSprint " + on);
+        public void AddLook(Vector2 relPx, bool fromFireButton = false) =>
+            Log.Add("AddLook " + N(relPx.x) + " " + N(relPx.y) + (fromFireButton ? " fire" : ""));
+        public void LookBegin() => Log.Add("LookBegin");
+        public void LookEnd() => Log.Add("LookEnd");
+        public void SetFiring(bool on) => Act(nameof(SetFiring), "SetFiring " + on);
+        public void ToggleAds() => Act(nameof(ToggleAds), "ToggleAds");
+        public void DoJump() => Log.Add("DoJump");
+        public void ToggleCrouch()
+        {
+            Log.Add("ToggleCrouch");
+            StanceNow = StanceNow == 1 ? 0 : 1;
+        }
+
+        public void ToggleProne()
+        {
+            Log.Add("ToggleProne");
+            StanceNow = StanceNow == 2 ? 0 : 2;
+        }
+        public void DoReload() => Act(nameof(DoReload), "DoReload");
+        public void SelectWeapon(int index) => Act(nameof(SelectWeapon), "SelectWeapon " + index);
+        public void UseMedkit() => Act(nameof(UseMedkit), "UseMedkit");
+        public void UseShield() => Act(nameof(UseShield), "UseShield");
+        public void UseGrenade() => Act(nameof(UseGrenade), "UseGrenade");
+        public void ForgetAimHold() => Act(nameof(ForgetAimHold), "ForgetAimHold");
+        public void StartFreeLook() => Log.Add("StartFreeLook");
+        public void AddFreeLook(Vector2 relPx) => Log.Add("AddFreeLook " + N(relPx.x) + " " + N(relPx.y));
+        public void EndFreeLook() => Log.Add("EndFreeLook");
+        public bool IsFreeLooking() => false;
+        public void CancelInput() => Log.Add("CancelInput");
+        public bool Alive => AliveNow;
+        public float Hp => Later(nameof(Hp), 200f);
+        public int Ammo => Later(nameof(Ammo), AmmoNow);
+        public int Mag => Later(nameof(Mag), MagNow);
+        public int Reserve => Later(nameof(Reserve), ReserveNow);
+        public bool Infinite => Later(nameof(Infinite), false);
+        public bool Reloading => Later(nameof(Reloading), ReloadingNow);
+        public float ReloadProgress() => Later(nameof(ReloadProgress), 0f);
+        public int Current => Later(nameof(Current), CurrentNow);
+        public string WeaponId(int index) => Later(nameof(WeaponId), index >= 0 && index < Kit.Length ? Kit[index] : "");
+        public int Stance => StanceNow;
+        public bool Sprinting => SprintingNow;
+        public bool Ads => AdsNow;
+        public bool IsScoped() => Later(nameof(IsScoped), false);
+        public string ScopeType() => Later(nameof(ScopeType), "reddot");
+        public bool Healing => HealingNow;
+        public float HealProgress() => Later(nameof(HealProgress), 0f);
+        public int Medkits => Later(nameof(Medkits), MedkitsNow);
+        public int Shields => Later(nameof(Shields), ShieldsNow);
+        public int Grenades => Later(nameof(Grenades), GrenadesNow);
+        public string ReadyItem => ReadyItemNow;
+        public bool CrosshairOnTarget => Later(nameof(CrosshairOnTarget), false);
+        public float CurrentSpread() => Later(nameof(CurrentSpread), 0f);
+        public bool Firing => FiringNow;
+        public bool HoldFire => HoldFireNow;
+        public Camera Camera => null;
+
+        public event Action<IFighterView, float, bool, Vector3, bool> HitLanded
+        {
+            add { }
+            remove { }
+        }
+
+        public event Action<float, Vector3, bool, IFighterView> Damaged
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    /// A player that also shows its kit (IKitView): each slot's rounds and whether the gun is being picked.
+    public sealed class FakeKitControls : FakeControls, IKitView
+    {
+        public int[] AmmoIn = { 30, -1, 17 };
+        public int[] ReserveIn = { 120, -1, 34 };
+        public bool Picking;
+
+        public int KitSize => Kit.Length;
+        public int AmmoOf(int index) => AmmoIn[index];
+        public int ReserveOf(int index) => ReserveIn[index];
+        public bool AwaitingPick => Picking;
+    }
+
+    /// The arena as the HUD reads it: the phase, the round, the target dummy; CHANGE GUN and the pause logged.
+    public sealed class FakeArena : IArenaView
+    {
+        public readonly List<string> Log = new List<string>();
+        public int PhaseNow = 1;
+        public bool PracticeNow;
+        public string Picked = "";
+
+        public int Phase => PhaseNow;
+        public float PrepLeft => 0f;
+        public float TimeLeft => 0f;
+        public float Elapsed => 0f;
+        public float MatchTime => 0f;
+        public int RoundIndex => 1;
+        public int RoundsToWin => 5;
+        public int ScorePlayer => 0;
+        public int ScoreBot => 0;
+        public string PickedWeapon => Picked;
+        public string PickNote => "";
+        public string Mode => "training";
+        public string ModeName => "TRAINING GROUND";
+        public bool Practice => PracticeNow;
+        public bool Online => false;
+        public int Stage() => 1;
+        public float StageLeft() => 0f;
+        public string ZoneState => "stationary";
+        public float ZoneRadius => 0f;
+        public Vector3 ZoneCenter => Vector3.zero;
+        public string ZoneWarning => "";
+        public float ZoneNext() => 0f;
+        public bool InZone(Vector3 pos) => true;
+        public bool QuietStageChange() => false;
+        public IReadOnlyDictionary<int, string> Picks => new Dictionary<int, string>();
+        public IReadOnlyDictionary<string, int> PickCooldowns() => new Dictionary<string, int>();
+        public string PreselectedPick() => "ar";
+        public string LegalPick(string id) => id;
+        public GDict EliminatedBy => new GDict();
+        public string WatchedPlayerId(IFighterView f) => "";
+        public IReadOnlyList<IFighterView> Fighters => Array.Empty<IFighterView>();
+        public IFighterView Player => null;
+        public IFighterView Bot => null;
+        public string MapName => "CARGO CAGE";
+        public Rect MapRect => new Rect(-40f, -40f, 80f, 80f);
+        public Texture MinimapTexture => null;
+        public IReadOnlyList<Rect> Obstacles => Array.Empty<Rect>();
+        public IReadOnlyList<GDict> ScoreboardRows() => Array.Empty<GDict>();
+        public void OpenPause() => Log.Add("OpenPause");
+        public void RecordLeft() => Log.Add("RecordLeft");
+        public void Repick() => Log.Add("Repick");
+    }
+
+    /// user:// with nothing in it (the tests set the GameState's settings and layout themselves).
+    public sealed class NoFiles : IFileStore
+    {
+        public string Root => "";
+        public string Abs(string userPath) => userPath;
+        public bool Exists(string userPath) => false;
+        public string ReadText(string userPath) => null;
+        public byte[] ReadBytes(string userPath) => null;
+        public bool WriteText(string userPath, string text) => false;
+        public bool WriteBytes(string userPath, byte[] data) => false;
+        public bool Rename(string fromUserPath, string toUserPath) => false;
+        public bool Remove(string userPath) => false;
+        public string[] List(string userDirPath) => Array.Empty<string>();
+    }
+}

@@ -15,8 +15,9 @@ scripts/hud.gd 19eeff1 6c947f8
 project.godot 19eeff1 fc3a8b7
   window/size 1280 x 720 with window/stretch mode canvas_items and aspect expand: the canvas touches arrive in,
   CanvasSpace.OfScreen (Scripts/UI/Canvas/TouchSource.cs; Canvas2D's panel scales the same way).
-  input_devices/pointing/emulate_touch_from_mouse=true (a mouse in the Godot editor acts as a finger): not ported,
-  the Unity port is tried on phones and with scripted fingers.
+  input_devices/pointing/emulate_touch_from_mouse=true (a mouse in the Godot editor acts as a finger): the HUD's
+  touch source, Scripts/UI.Hud/PointerTouchSource.cs (hud2): the mouse's left button is one more finger where the
+  screen has no touches.
 scripts/hud_draw.gd 19eeff1 57124ae
   All of it (STEP 1e): Scripts/UI/Canvas/HudDraw.cs, function by function on ICanvas2D (tex, preload_icons,
   weapon_icon_name, weapon_tex, face, text, text_width, parts_width, text_parts, icon, ring, disk, two_tone,
@@ -80,3 +81,45 @@ assets/ui/icons/weapon_sg_lever.png 19eeff1 3154cff
 assets/ui/icons/weapon_sidearm.png 19eeff1 ed20d82
 assets/ui/icons/weapon_smg.png 19eeff1 3154cff
 assets/ui/icons/weapon_sniper.png 19eeff1 3154cff
+# hud2 (the HUD itself, from main 041233d: "<path> 041233d <the file's last commit there>"). Step 1: the layout, its
+# file, the controls and the weapon panel; step 2: the rest of hud.gd's drawing and its layers (hud_panels.gd,
+# hud_team.gd, hud_net.gd, hud_hits.gd), the HUD editor.
+scripts/hud_layout.gd 041233d 035546b
+  All of it: Scripts/Save/HudLayout/HudLayout.cs (VERSION, ORDER, NET, DEFAULTS, MOVED, resolve, current, to_save,
+  unit, size_px, radius, touch_radius, half_extent, raw_center, center, place, weapon_main, weapon_slots,
+  weapon_slot, ping_spot, ping_box, ping_width, minimap_rect, hit_rect; the camera cutout's inset). Its tests:
+  Tests/Save/HudLayoutTests.cs (Goldens/Hud hud_layout_v5, hud_layout_geometry, hud_layout_migrations, made by
+  make_hud.gd running hud_layout.gd; tests/run_tests.gd _test_hud_layout and the layout's halves of _test_hud_look
+  and _test_hud_touch_areas).
+autoload/game.gd 041233d 85611a0
+  hud_layout, save_hud_layout and _ready's read of hud_layout.json: Scripts/Save/GameState.cs (HudLayout,
+  SaveHudLayout, LoadHudLayout; PLAN 2.5 b, c's guards in place of starting fresh: a file that does not read is
+  quarantined and read-only, a newer "_v" read-only, DELETE MY DATA lifts it). Tests/Save/HudLayoutFileTests.cs
+  (Goldens/Save/hud by make_save.gd, Goldens/Hud/from_godot).
+scripts/hud.gd 041233d 65f9cbc
+  Scripts/UI.Hud/HUD.cs: the constants, the state the arena sets and its calls (IHud: bind, show_center,
+  show_round_banner, show_result, result_title, skip_round_banner, show_break, controls_shown, break_step,
+  break_score, open/watch/close_weapon_pick, add_kill_feed, add_team_feed, knock/kill/out_banner, banner_kind,
+  streak_word, confirm_kill, on_screen, score_rect, result_won, weapon_picking), _ready, reload_layout,
+  _update_safe_area and _process. HUD.Touch.cs: _on_down, _widget_at, _nearest_button, button_distance,
+  _button_visible, button_enabled, _press, _on_drag, _fire_center, _on_up, _in_joy_zone, _joy_radius,
+  _start_joystick, _toggle_auto_sprint, _cancel_auto_sprint, _toggle_scoreboard, release_all, _update_movement,
+  _apply_sprint (_input is the TouchRouter's; a mouse acts as a finger, project.godot's emulate_touch_from_mouse:
+  PointerTouchSource.cs). HUD.Draw.cs: _draw's controls half (_glyph, _draw_controls, zoom_label, _draw_button,
+  fire_scale, _draw_cycle_arrows, _draw_joystick, _draw_weapon_panel, ammo_bar, _panel_bar, _fist_tile,
+  _slot_cell, _draw_picking_slots, _can_repick, _infinity). Not yet (step 2): the rest of _draw, the hits and
+  damage numbers (_on_hit_landed, _on_damaged ...; only the settings' "Damage numbers" on/off), reveal, shot_heard,
+  gun_alert, footstep, add_damage_dir, _update_seen, _place_minimap, _board_avoid, the editor. Its tests:
+  Tests/UI.Hud/HudTouchTests.cs, with tests/run_tests.gd _test_hud_close_up's FIRE growth and magazine bar,
+  _test_hud_look's CHANGE GUN, and shots_hud.gd's tap on PRONE.
+scripts/hud_panels.gd 041233d 65f9cbc
+  open_pick, close_pick and the pick's tick (the choice and its timeout): HUD.OpenWeaponPick, WatchWeaponPick,
+  CloseWeaponPick and Process. Its drawing and taps: step 2.
+scripts/weapons.gd 041233d 65f9cbc
+  What the HUD reads (Scripts/UI.Hud/HudKit.cs): each gun's icon, mag, reserve, scope and attachments; GUN, FISTS,
+  SIDE, CYCLE, DEFAULT_PICK, SIDEARM; player.gd sight_of.
+scripts/fighter.gd 041233d 65f9cbc, scripts/weapon_state.gd 041233d 7ecf593
+  next_weapon, can_draw and can_reload as the HUD asks them (Scripts/UI.Hud/HudPlayer.cs), from the player's kit
+  (IKitView: Scripts/Game/Contracts/HudKitContracts.cs, the hud lane's contract for the player to implement) or,
+  until the player gives it, from the weapon in hand. HudPlayer leaves out a Player member that still throws
+  NotSupportedException (logged once) and the HUD goes on without it.

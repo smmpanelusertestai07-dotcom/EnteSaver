@@ -1,0 +1,561 @@
+// HUD's touch controls (hud.gd main: _input, _on_down, _widget_at, _nearest_button, button_distance, _button_visible,
+// button_enabled, _press, _on_drag, _fire_center, _on_up, _in_joy_zone, _start_joystick, the auto sprint,
+// release_all, _update_movement, _apply_sprint). The TouchRouter keeps hud.gd's _touches: each finger's claim is
+// {"kind", "id"} (and FIRE's "start" and "pos": the claim's Start and Position).
+using System;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Game;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Hud
+{
+    public sealed partial class HUD : ITouchHandler
+    {
+        // _touches' kinds
+        public const string KIND_JOY = "joy";
+        public const string KIND_LOOK = "look";
+        public const string KIND_FIRE = "fire";
+        public const string KIND_UI = "ui";
+        public const string KIND_FREE = "free";
+        /// The weapon panel's taps: the main slot, the small slots in SWITCH's order.
+        public const string WEAPONS_MAIN = "weapons:main";
+        static readonly string[] WEAPON_SLOTS = { "weapons:0", "weapons:1", "weapons:2" };
+        const int NoFinger = int.MinValue;     // _joy_touch -1: no finger on the stick (any int is a finger here)
+        const double PRESS_T = 0.16;           // _pressed[id]: a press's highlight
+
+        int joyTouch = NoFinger;
+        GVec2 joyCenter;
+        GVec2 joyVec;                          // the finger from the base in ring radii (can exceed 1)
+        double joyOutT;
+        bool sprintLock;                       // run mode drag / mixed: pushed past the ring
+        bool autoSprint;                       // run mode tap / mixed: the sprint button
+        bool sprintWanted;
+        bool heldFireR, heldFireL;             // _held: the fire buttons held down
+
+        // _pressed: widget id -> seconds of press highlight (a few at a time)
+        string[] pressedIds = new string[8];
+        double[] pressedT = new double[8];
+        int pressedCount;
+
+        /// One frame's fingers (hud.gd's _input for each of them), in `space`: the frame's input phase calls it with the
+        /// screen's, the tests with theirs.
+        public void PollTouches(in CanvasSpace space)
+        {
+            router?.Update(space);
+        }
+
+        // hud.gd _input's guard: the HUD editor, no player, hidden (under the in-match menu or the results).
+        bool Deaf => editorMode || player == null || !visible;
+
+        bool ITouchHandler.TouchDown(int index, Vector2 position, ref TouchClaim claim)
+        {
+            if (Deaf)
+                return false;
+            OnDown(index, G(position), ref claim);
+            return true;
+        }
+
+        void ITouchHandler.TouchDrag(int index, Vector2 position, Vector2 relative, ref TouchClaim claim)
+        {
+            if (!Deaf)
+                OnDrag(G(position), relative, ref claim);
+        }
+
+        void ITouchHandler.TouchUp(int index, bool canceled, TouchClaim claim)
+        {
+            if (!Deaf)
+                OnUp(canceled, claim);
+        }
+
+        // hud.gd _on_down. (The SPECTATING card's ADD FRIEND and the panels' taps come with the team layer and the panels:
+        // they are asked first.)
+        void OnDown(int index, GVec2 pos, ref TouchClaim claim)
+        {
+            GVec2 vs = Vs;
+            claim.Kind = KIND_UI;
+            claim.Id = "";
+            if (matchOver)
+                return;
+            if (ScoreRectG().HasPoint(pos))
+            {
+                ToggleScoreboard();
+                claim.Id = "score";
+                return;
+            }
+            string id = WidgetAt(pos, vs);
+            if (HasTeam && !player.Alive && id != "settings")
+                id = "";                   // out of a team round: the controls are hidden
+            if (id.Length != 0)
+            {
+                Press(id, ref claim);      // (FIRE's claim starts where the finger went down: the router's Start)
+                return;
+            }
+            if (joyTouch == NoFinger && InJoyZone(pos, vs))
+            {
+                StartJoystick(index, pos, vs, ref claim);
+                return;
+            }
+            claim.Kind = KIND_LOOK;
+            player.LookBegin();            // the look follows the finger from where it went down (Player.LOOK)
+        }
+
+        /// Topmost control under the finger ("" = none): as drawn, the round buttons over the weapon panel (the gear
+        /// first, it sits on the panel's corner); overlapping buttons: the closest centre wins.
+        public string WidgetAt(Vector2 pos) => WidgetAt(G(pos), Vs);
+
+        string WidgetAt(GVec2 pos, GVec2 vs)
+        {
+            GDict gear = W("settings");
+            if (pos.DistanceTo(HudLayout.Center(gear, vs)) <= HudLayout.TouchRadius(gear, vs) * 1.15)
+                return "settings";
+            string best = NearestButton(pos, vs, out _);
+            if (best.Length != 0)
+                return best;
+            GDict panel = W("weapons");
+            if (HudLayout.WeaponMain(panel, vs).Grow(4f).HasPoint(pos))
+                return WEAPONS_MAIN;
+            for (int i = 0; i < 3; i++)
+            {
+                if (HudLayout.WeaponSlot(panel, vs, i).Grow(4f).HasPoint(pos))
+                    return WEAPON_SLOTS[i];
+            }
+            return "";
+        }
+
+        /// The visible round button whose centre is nearest to `pos` among those `pos` is a tap on, and the distance in
+        /// touch radii (a tap counts to 1.15); "" and infinity when there is none.
+        string NearestButton(GVec2 pos, GVec2 vs, out double bestD)
+        {
+            string best = "";
+            bestD = double.PositiveInfinity;
+            for (int i = 0; i < HudLayout.ORDER.Count; i++)
+            {
+                string id = HudLayout.ORDER[i];
+                if (HudLayout.Kind(id) != "button" || !ButtonVisible(id))
+                    continue;
+                GDict w = W(id);
+                double r = HudLayout.TouchRadius(w, vs);
+                double d = pos.DistanceTo(HudLayout.Center(w, vs)) / Math.Max(r, 1.0);
+                if (d <= 1.15 && d < bestD)
+                {
+                    best = id;
+                    bestD = d;
+                }
+            }
+            return best;
+        }
+
+        /// How near `pos` is to the centre of the HUD button a tap there would press, in that button's touch radii
+        /// (infinity: no button there, or the controls are hidden). The network layer asks before it takes a tap for
+        /// one of its own buttons: the nearer centre wins (HudNet._input).
+        public float ButtonDistance(Vector2 pos)
+        {
+            if (player == null || matchOver || (HasTeam && !player.Alive))
+                return float.PositiveInfinity;
+            NearestButton(G(pos), Vs, out double d);
+            return (float)d;
+        }
+
+        bool ButtonVisible(string id)
+        {
+            if (editorMode)
+                return true;
+            if (id == "repick")
+                return CanRepick();        // CHANGE GUN: against the target dummy only
+            if (!ButtonEnabled(id, Game))
+                return false;
+            switch (id)
+            {
+                case "sprint":
+                    return SettingInt("run_mode", 2) != 1;
+                case "fire_l":
+                    // setting Left fire button: always, or only while aiming down a sight
+                    return SettingInt("left_fire", 0) == 0 || (player != null && player.Ads);
+            }
+            return true;
+        }
+
+        /// Whether the settings show a button at all (CONTROLS: the left fire button, RELOAD, SWITCH and free look can be
+        /// turned off; the editor still shows and places them, marked OFF). CHANGE GUN is no part of a match's HUD (the
+        /// target dummy only). `game`: the registered GameState's settings when null.
+        public static bool ButtonEnabled(string id, GameState game = null)
+        {
+            game ??= Services.TryGet<GameState>(out var g) ? g : null;
+            switch (id)
+            {
+                case "repick":
+                    return false;
+                case "fire_l":
+                    return (TryGetSetting(game, "left_fire", out object lf) ? GV.Int(lf) : 0L) != LEFT_FIRE_OFF;
+                case "reload":
+                    return !TryGetSetting(game, "reload_button", out object rb) || GV.Truthy(rb);
+                case "swap":
+                    return !TryGetSetting(game, "switch_button", out object sb) || GV.Truthy(sb);
+                case "freelook":
+                    return !TryGetSetting(game, "freelook_button", out object fb) || GV.Truthy(fb);
+            }
+            return true;
+        }
+
+        /// TRAINING GROUND's target dummy lets the gun be changed during the fight (Arena.Repick).
+        bool CanRepick() => !editorMode && arena != null && arena.Practice;
+
+        // hud.gd _press
+        void Press(string id, ref TouchClaim claim)
+        {
+            SetPressed(id);
+            claim.Kind = KIND_UI;
+            claim.Id = id;
+            switch (id)
+            {
+                case "fire_r":
+                case "fire_l":
+                    claim.Kind = KIND_FIRE;
+                    SetHeld(id, true);
+                    CancelAutoSprint();
+                    player.SetFiring(true);
+                    break;
+                case "scope":
+                    CancelAutoSprint();
+                    player.ToggleAds();
+                    break;
+                case "jump":
+                    player.DoJump();
+                    break;
+                case "crouch":
+                    CancelAutoSprint();
+                    player.ToggleCrouch();
+                    break;
+                case "prone":
+                    CancelAutoSprint();
+                    player.ToggleProne();
+                    break;
+                case "sprint":
+                    ToggleAutoSprint();
+                    break;
+                case "medkit":
+                    CancelAutoSprint();
+                    player.UseMedkit();
+                    break;
+                case "wall":
+                    player.UseShield();
+                    break;
+                case "grenade":
+                    player.UseGrenade();
+                    break;
+                case "freelook":
+                    claim.Kind = KIND_FREE;
+                    player.StartFreeLook();
+                    break;
+                case "reload":
+                    if (!HudKit.IsMelee(player.CurrentId))        // grey with the fists out: nothing to reload
+                        player.DoReload();
+                    break;
+                case "swap":
+                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> fists -> gun
+                    break;
+                case "settings":
+                    ReleaseAll();
+                    PausePressed?.Invoke();
+                    break;
+                case WEAPONS_MAIN:
+                    if (!HudKit.IsMelee(player.CurrentId))
+                        player.DoReload();
+                    else
+                        player.SelectWeapon(HudKit.GUN);
+                    break;
+                case "weapons:0":
+                case "weapons:1":
+                case "weapons:2":
+                    // The small slots in SWITCH's order: the gun, the sidearm, the fists.
+                    player.SelectWeapon(HudKit.CYCLE[id[8] - '0']);
+                    break;
+                case "repick":
+                    ReleaseAll();
+                    arena.Repick();
+                    break;
+            }
+        }
+
+        // hud.gd _on_drag (the claim's Position is the finger's place already: FIRE's "pos")
+        void OnDrag(GVec2 pos, Vector2 rel, ref TouchClaim claim)
+        {
+            switch (claim.Kind)
+            {
+                case KIND_JOY:
+                    double jr = JoyRadius(Vs);
+                    joyVec = (pos - joyCenter) / (float)jr;
+                    // Floating stick: the base follows a finger that runs far past the ring.
+                    if (SettingOn("dynamic_joystick", false) && joyVec.Length() > 1.6)
+                    {
+                        joyCenter = pos - joyVec.Normalized() * (float)jr * 1.6f;
+                        joyVec = (pos - joyCenter) / (float)jr;
+                    }
+                    break;
+                case KIND_LOOK:
+                    player.AddLook(rel, false);
+                    break;
+                case KIND_FREE:
+                    player.AddFreeLook(rel);
+                    break;
+                case KIND_FIRE:
+                    if (claim.Id == "fire_r")
+                        player.AddLook(rel, true);
+                    break;
+            }
+        }
+
+        /// A held FIRE button moves with the finger like a joystick knob: in the drag's direction, at most FIRE_TRAVEL x
+        /// its radius from home, and it springs back when it is let go.
+        GVec2 FireCenter(string id, GVec2 home, double r, GVec2 vs)
+        {
+            if (router == null)
+                return home;
+            for (int i = 0; i < router.ClaimCount; i++)
+            {
+                TouchClaim t = router.ClaimAt(i);
+                if (!ReferenceEquals(t.Owner, this) || t.Kind != KIND_FIRE || t.Id != id)
+                    continue;
+                GVec2 c = home + (G(t.Position) - G(t.Start)).LimitLength((float)(r * FIRE_TRAVEL));
+                return new GVec2((float)GMath.Clampf(c.x, r, vs.x - r), (float)GMath.Clampf(c.y, r, vs.y - r));
+            }
+            return home;
+        }
+
+        // hud.gd _on_up. canceled: the system took the touch away (app switch, notification shade), so a held FIRE lets go
+        // without the release shooting (a held sniper scope closes).
+        void OnUp(bool canceled, in TouchClaim t)
+        {
+            switch (t.Kind)
+            {
+                case KIND_JOY:
+                    joyTouch = NoFinger;
+                    joyVec = GVec2.ZERO;
+                    joyOutT = 0.0;
+                    sprintLock = false;
+                    break;
+                case KIND_FREE:
+                    player.EndFreeLook();
+                    break;
+                case KIND_LOOK:
+                    player.LookEnd();
+                    break;
+                case KIND_FIRE:
+                    SetHeld(t.Id, false);
+                    bool still = false;
+                    for (int i = 0; i < router.ClaimCount; i++)
+                    {
+                        TouchClaim o = router.ClaimAt(i);
+                        if (ReferenceEquals(o.Owner, this) && o.Kind == KIND_FIRE)
+                            still = true;
+                    }
+                    if (!still)
+                    {
+                        if (canceled)
+                            player.CancelInput();
+                        else
+                            player.SetFiring(false);
+                    }
+                    break;
+            }
+        }
+
+        bool InJoyZone(GVec2 pos, GVec2 vs)
+        {
+            GDict w = W("joystick");
+            if (SettingOn("dynamic_joystick", false))
+                return pos.x < vs.x * JOY_ZONE_X && pos.y > vs.y * 0.34;
+            return pos.DistanceTo(HudLayout.Center(w, vs)) < HudLayout.Radius(w, vs) * 1.4;
+        }
+
+        double JoyRadius(GVec2 vs) => HudLayout.Radius(W("joystick"), vs);
+
+        void StartJoystick(int index, GVec2 pos, GVec2 vs, ref TouchClaim claim)
+        {
+            double r = JoyRadius(vs);
+            joyTouch = index;
+            if (SettingOn("dynamic_joystick", false))
+                joyCenter = new GVec2((float)GMath.Clampf(pos.x, r + 6.0, Math.Max(vs.x * JOY_ZONE_X, r + 6.0)),
+                    (float)GMath.Clampf(pos.y, vs.y * 0.34 + r * 0.4, vs.y - r - 6.0));
+            else
+                joyCenter = HudLayout.Center(W("joystick"), vs);
+            joyVec = (pos - joyCenter) / (float)r;
+            joyOutT = 0.0;
+            claim.Kind = KIND_JOY;
+            claim.Id = "joystick";
+            if (autoSprint && -joyVec.y < 0.3)
+                CancelAutoSprint();
+        }
+
+        void ToggleAutoSprint()
+        {
+            if (autoSprint)
+            {
+                CancelAutoSprint();
+                return;
+            }
+            if (!player.Alive)
+                return;
+            if (player.Stance == HudPlayer.CROUCH)
+                player.ToggleCrouch();
+            else if (player.Stance == HudPlayer.PRONE)
+                player.ToggleProne();
+            if (player.Ads)
+                player.ToggleAds();
+            autoSprint = true;
+        }
+
+        void CancelAutoSprint()
+        {
+            autoSprint = false;
+        }
+
+        // hud.gd _toggle_scoreboard (the board's drawing and what it keeps clear of come with the panels)
+        void ToggleScoreboard()
+        {
+            if (boardOpen)
+                boardOpen = false;
+            else if (!pickOpen)
+                boardOpen = true;
+        }
+
+        /// hud.gd release_all(): every finger let go (their drags and lifts no longer come), the stick and the sprint
+        /// reset, FIRE let go without a shot (player.cancel_input).
+        public void ReleaseAll()
+        {
+            tipsTime = 0.0;
+            router?.Release(this);
+            heldFireR = false;
+            heldFireL = false;
+            joyTouch = NoFinger;
+            joyVec = GVec2.ZERO;
+            joyOutT = 0.0;
+            sprintLock = false;
+            autoSprint = false;
+            if (player != null)
+            {
+                player.CancelInput();
+                player.MoveDir = Vector2.zero;
+                if (sprintWanted)
+                    player.SetSprint(false);
+            }
+            sprintWanted = false;
+        }
+
+        // hud.gd _update_movement (in _process: after the frame's tick, the next tick moves by it)
+        void UpdateMovement(double delta)
+        {
+            if (matchOver || !player.Alive)
+            {
+                player.MoveDir = Vector2.zero;
+                autoSprint = false;
+                sprintLock = false;
+                ApplySprint(false);
+                return;
+            }
+            var m = GVec2.ZERO;
+            if (joyTouch != NoFinger)
+            {
+                GVec2 v = joyVec.LimitLength(1f);
+                if (v.Length() > 0.12)
+                    m = new GVec2(v.x, -v.y);
+            }
+            long runMode = SettingInt("run_mode", 2);
+            if (joyTouch != NoFinger && runMode != 0)
+            {
+                double push = joyVec.Length();
+                bool forward = -joyVec.y > push * 0.6;
+                joyOutT = push > SPRINT_PUSH && forward ? joyOutT + delta : 0.0;
+                if (joyOutT >= SPRINT_HOLD)
+                    sprintLock = true;
+                if (sprintLock && (push < 0.85 || !forward))
+                    sprintLock = false;
+            }
+            else
+            {
+                sprintLock = false;
+                joyOutT = 0.0;
+            }
+            if (autoSprint)
+            {
+                if (player.Ads || player.Healing || player.Firing || player.Stance != HudPlayer.STAND)
+                    autoSprint = false;
+                else if (m == GVec2.ZERO)
+                    m = new GVec2(0f, 1f);
+                else if (m.y < 0.3)
+                    autoSprint = false;
+            }
+            player.MoveDir = V(m);
+            ApplySprint((sprintLock || autoSprint) && m.y > 0.3);
+        }
+
+        void ApplySprint(bool want)
+        {
+            if (want)
+                player.SetSprint(true);
+            else if (sprintWanted)
+                player.SetSprint(false);
+            sprintWanted = want;
+        }
+
+        /// The stick now (for the tests): held, its base, the finger from it in ring radii, the sprint lock.
+        public bool StickHeld => joyTouch != NoFinger;
+        public Vector2 StickCenter => V(joyCenter);
+        public Vector2 StickVec => V(joyVec);
+        public bool SprintLocked => sprintLock;
+        public bool AutoSprint => autoSprint;
+
+        void SetHeld(string id, bool on)
+        {
+            if (id == "fire_r")
+                heldFireR = on;
+            else if (id == "fire_l")
+                heldFireL = on;
+        }
+
+        bool Held(string id) => id == "fire_r" ? heldFireR : id == "fire_l" && heldFireL;
+
+        void SetPressed(string id)
+        {
+            for (int i = 0; i < pressedCount; i++)
+            {
+                if (pressedIds[i] == id)
+                {
+                    pressedT[i] = PRESS_T;
+                    return;
+                }
+            }
+            if (pressedCount == pressedIds.Length)
+            {
+                Array.Resize(ref pressedIds, pressedCount * 2);
+                Array.Resize(ref pressedT, pressedCount * 2);
+            }
+            pressedIds[pressedCount] = id;
+            pressedT[pressedCount] = PRESS_T;
+            pressedCount++;
+        }
+
+        bool IsPressed(string id)
+        {
+            for (int i = 0; i < pressedCount; i++)
+                if (pressedIds[i] == id)
+                    return true;
+            return false;
+        }
+
+        void TickPressed(double real)
+        {
+            for (int i = pressedCount - 1; i >= 0; i--)
+            {
+                pressedT[i] -= real;
+                if (pressedT[i] > 0.0)
+                    continue;
+                pressedCount--;
+                pressedIds[i] = pressedIds[pressedCount];
+                pressedT[i] = pressedT[pressedCount];
+                pressedIds[pressedCount] = null;
+            }
+        }
+    }
+}
