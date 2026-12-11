@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The qa lane: the engine-free half of the autotest harness's port (Assets/WolfArena/Tests/Tour, the test
+       assembly WolfArena.Tour.Tests in Unity): the verdict on a script test, the SCRIPT ERROR logger, the driver of
+       a tour's coroutines, the tours' lookup and their unit tests. The rest of Tests/Tour needs the engine (Unity
+       compiles and runs it). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>WolfArena.Tour.Tests</AssemblyName>
+    <RootNamespace>WolfArena.Tour.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/AutoTour.Verdict.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/AutoTour.ScriptErrors.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/TourDriver.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/ScriptTour.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/AutoTourUnitTests.cs" />
+    <!-- Tests/Core/CultureFixture.cs (the foundation lane's): the whole test assembly runs under
+         WA_TEST_CULTURE, de-DE in Tools/dotnet_test.sh's second run. -->
+    <Compile Include="$(WolfArenaAssets)Tests/Core/CultureFixture.cs" Link="CultureFixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NUnit 3 (Unity's Test Framework is NUnit 3 too): Assert.That and the classic asserts work in both. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WolfArena.Core/WolfArena.Core.csproj" />
+  </ItemGroup>
+</Project>
