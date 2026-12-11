@@ -187,6 +187,17 @@ func run(at: Node) -> int:
 	var gd: Dictionary = p.gun().def
 	var one_shot := b.hit_points(float(gd.damage) * Weapons.zone_mult(gd, "head") * Weapons.pen_mult(gd, "head"), "head") * int(gd.pellets)
 	var most := 0
+	# Every number the burst makes, each counted once (numbers already up are not the burst's). Shots
+	# land in the physics ticks; the tree's process_frame comes after them and before the HUD ages
+	# and drops numbers in that frame, so none is missed however long a frame of the slow capture
+	# box is.
+	var up0 := hud._dmg_numbers.duplicate()
+	var made: Array[Dictionary] = []
+	var note := func() -> void:
+		for n: Dictionary in hud._dmg_numbers:
+			if not up0.any(func(o: Dictionary) -> bool: return is_same(o, n)) and not made.any(func(o: Dictionary) -> bool: return is_same(o, n)):
+				made.append(n)
+	at.get_tree().process_frame.connect(note)
 	_touch(at, 5, fire_c, true)
 	for i in 9:
 		b.hp = maxf(b.hp, 150.0)      # keep the bot standing for the rest of the tour
@@ -194,11 +205,17 @@ func run(at: Node) -> int:
 		_drag(at, 5, fire_c + Vector2(1, 0), Vector2(1, 0))
 		await at.wait(0.06)
 		most = maxi(most, hud._dmg_numbers.size())
+	at.get_tree().process_frame.disconnect(note)
+	note.call()
+	var burst_hits := int(p.stats.hits) - hits0     # (the hits of the same frames: none of the picture's frame below)
 	await at.shot("hud_06_firing")
-	var burst_hits := int(p.stats.hits) - hits0
-	# A spray shows each hit's own number where it hit (FLOAT, the one style since 1.14), a quick
-	# run side by side in lanes (what each hit really takes is the unit tests' check, Fighter.land_hits).
-	_check(burst_hits <= 1 or most >= 2, "a burst of %d hits shows the hits' own numbers (most at once %d; one shot %d)" % [burst_hits, most, roundi(one_shot)], at)
+	# A spray shows each hit its own number where it hit (FLOAT, the one style since 1.14): every hit
+	# of the burst made one (a shot on the head and the body two), a quick run side by side in lanes
+	# (what each hit really takes is the unit tests' check, Fighter.land_hits). Counted as made, not
+	# as alive at once: how many are up together hangs on the gun's rate, the frame pacing and
+	# FLOAT_MAX, not on whether every hit made one.
+	_check(made.size() >= burst_hits, "a burst of %d hits shows each hit's own number (%d made, most at once %d; one shot %d)"
+		% [burst_hits, made.size(), most, roundi(one_shot)], at)
 	_check(_numbers_near_hit(hud, p, vs), "damage numbers hang by the point they hit", at)
 	_touch(at, 5, fire_c, false)
 	await at.wait(0.3)
