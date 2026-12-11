@@ -16,26 +16,20 @@ namespace WolfArena.Game
     /// and the player in each tick (Godot's tree: the arena, then its children in order). Its brain (bot.gd's _think:
     /// the navigation, the cover, the aim, the shots) comes with STEP 3 (bot_check.gd); its health, hits and items with
     /// the fighter after the guns lane's merge (STEP 2c). Places are the arena's own space, Unity's (the motion state's
-    /// in Godot space).
+    /// in Godot space). The combat lane (unity/combat STEP 1): its fight is FighterBase's (fighter.gd on main
+    /// 041233d): the kit, the HP (endless for the dummy: hits land and show, HP never drops), the hit zones the shots
+    /// meet, the damage and the death; each tick runs its weapon's timers before the movement.
     /// </summary>
     [DefaultExecutionOrder(1)]
-    public sealed class Bot : MonoBehaviour, IFighterView
+    public sealed class Bot : FighterBase, IFighterView
     {
         // The capsule's colour until the character model: map_builder.gd's ORANGE (the HUD's colour of the other side).
         static readonly Color BodyColor = new Color32(0xe2, 0x7a, 0x24, 0xff);
 
-        FighterMotionState motion;
-        MotionWorld world;
         MotionStance shownStance = (MotionStance)(-1);
 
         /// <summary>fighter.gd display_name ("PLAYER" until the arena names it).</summary>
         public string DisplayName { get; set; } = "PLAYER";
-
-        /// <summary>fighter.gd endless_hp: practice: hits land and show their damage, HP never drops (the hits: STEP 2c).</summary>
-        public bool EndlessHp { get; set; }
-
-        /// <summary>fighter.gd hold_fire: the prep: may move, may not shoot or use items.</summary>
-        public bool HoldFire { get; set; }
 
         /// <summary>bot.gd nav_ready: the arena's navigation has baked (arena.gd _on_nav_baked; its brain walks it: STEP 3).</summary>
         public bool NavReady { get; set; }
@@ -75,6 +69,7 @@ namespace WolfArena.Game
             bot.world = world;
             bot.motion = FighterMotion.Spawn(GodotSpace.ToGodot(go.transform.localPosition), 0.0, world);
             bot.Body = FighterCapsule.Add(go.transform, "Greybox bot", BodyColor);
+            bot.InitCombat();
             bot.ShowStance();
             return bot;
         }
@@ -86,6 +81,7 @@ namespace WolfArena.Game
         public void ResetForRound(Vector3 pos, double yaw)
         {
             FighterMotion.ResetForRound(ref motion, GodotSpace.ToGodot(pos), yaw, world);
+            ResetCombat();
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             FaceAim();
             ShowStance();
@@ -113,10 +109,12 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick()
         {
+            CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             FaceAim();
             ShowStance();
+            PlaceHitZones(0.0);
         }
 
         void FaceAim()
@@ -142,7 +140,5 @@ namespace WolfArena.Game
 
         /// <summary>fighter.gd drawn_yaw(): aim_yaw + body_turn (0 for a bot that stands still; its turns: STEP 3).</summary>
         public float DrawnYawGodot => (float)motion.AimYaw;
-
-        public float Hp => throw new NotSupportedException("WolfArena: Bot.Hp comes with unity/arena STEP 2c");
     }
 }

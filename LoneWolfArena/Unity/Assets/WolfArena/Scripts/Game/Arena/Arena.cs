@@ -376,7 +376,7 @@ namespace WolfArena.Game
 
         // _spawn_fighters: the player, named by the profile, at spawn A facing spawn A's yaw (offline: never the guest's
         // end), the bot named "BOT " and one of BOT_NAMES at spawn B facing spawn B's yaw, frozen and holding fire;
-        // against the dummy it is the dummy, with endless HP (the player's too: the hits, STEP 2c); `fighters` holds the
+        // against the dummy it is the dummy, with endless HP (the player's too: unity/combat); `fighters` holds the
         // two. The player's outfit and gun (setup_fighter) come with the guns (STEP 2c), the bot's outfit with the
         // character models (its draw from bot_bundles is made here, so the arena's draws stay Godot's) and its level
         // (bot.gd configure) with STEP 3.
@@ -396,6 +396,7 @@ namespace WolfArena.Game
             {
                 Bot.DisplayName = DUMMY_NAME;
                 Bot.EndlessHp = true;
+                Player.EndlessHp = true;
             }
             Fighters = Array.AsReadOnly(new IFighterView[] { Player, Bot });
         }
@@ -513,7 +514,7 @@ namespace WolfArena.Game
                     if (Practice)
                     {
                         TimeLeft = Elapsed;          // the clock counts the practice time up
-                        // (practice's endless ammo, _refill_practice_ammo, comes with the guns: STEP 2c)
+                        RefillPracticeAmmo();
                     }
                     else
                     {
@@ -525,6 +526,15 @@ namespace WolfArena.Game
                     }
                     break;
             }
+        }
+
+        // _refill_practice_ammo: practice's endless ammo (unity/combat): the gun in hand's reserve full again whenever it
+        // holds less than a magazine.
+        void RefillPracticeAmmo()
+        {
+            WolfArena.Core.Rules.Combat.WeaponState w = Player.Weapon();
+            if (!w.Infinite() && w.Reserve < w.Def.Mag)
+                w.Reserve = w.Def.Reserve;
         }
 
         // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (where stage 2

@@ -312,7 +312,14 @@ namespace WolfArena.Game.Tests
                 "map_builder.gd ORANGE: the other side's colour");
             Golden.Near(renderer.bounds.size, new Vector3(0.72f, 1.8f, 0.72f), 1e-4f, "the standing capsule's size");
             Golden.Near(renderer.bounds.center, arena.Map.SpawnB + new Vector3(0f, 0.9f, 0f), 1e-4f, "standing on the floor");
-            Assert.That(bot.GetComponentsInChildren<Collider>(), Is.Empty, "drawn only: FighterMotion moves it as data");
+            // drawn only, FighterMotion moves it as data: its only colliders are the hit zones the shots ask for (triggers
+            // on Layers.Hitbox: the combat lane's FighterBase)
+            Assert.That(body.GetComponentsInChildren<Collider>(), Is.Empty, "drawn only: FighterMotion moves it as data");
+            foreach (var zone in bot.GetComponentsInChildren<Collider>())
+            {
+                Assert.That(zone.isTrigger, Is.True, zone.name + ": a hit zone, not a body");
+                Assert.That(zone.gameObject.layer, Is.EqualTo(Layers.Hitbox), zone.name);
+            }
         }
 
         [Test]
