@@ -1,0 +1,145 @@
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Game;
+using WolfArena.Game.Online;
+using WolfArena.Game.World;
+using WolfArena.Net;
+using WolfArena.Net.Protocol.Match;
+using WolfArena.Save;
+using WolfArena.Server;
+
+namespace WolfArena.App
+{
+    /// <summary>
+    /// The TeamArenaNet scene's entry (online lane STEP 2; game.gd arena_scene opens scenes/team_arena_net.tscn for an
+    /// online team_match, SceneFlow.GotoArena this scene): it builds the scene in code when the scene loads. The Unity
+    /// port's online team match is played on the match server (design/MATCH_SERVER.txt), not phone to phone as
+    /// team_arena_net.gd played it over the Cloud relay: the world lane's CARGO CAGE (MapBuilder, the map every room of
+    /// protocol 1 plays), an OnlineMatch (Game/Online: the seat from wa-api through the game's ServerApi, then the match
+    /// on it, MatchSession's capsules) of the mode game.gd's team_match asks for (size 2 DUO, 4 SQUAD: OnlineMatch.ModeFor),
+    /// the player's controls (OnlineControls, until the HUD's), and the third-person camera behind the player's own
+    /// fighter at the arena camera's numbers (PlayerCamera: the eyes' height, the shoulder, the distance, the hip FOV;
+    /// without its sweeps against the map), over the map's sky. The map's spawn barriers stand while the room's round is
+    /// in its PREP (the room's own barriers then). BACK (Escape) leaves the match (OnlineMatch.Leave). Once the match is
+    /// over (the room ended it, a KICK, the line lost, or no seat) the scene goes back after OVER_S: game.gd's
+    /// team_match cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TRAINING GROUND), through
+    /// the app's ISceneFlow (none registered, as in the PlayMode tests: the scene stays).
+    /// The services it uses are the app's: ServerApi (its Cloud made first, NetHost.CloudService, when nothing made it:
+    /// the Cloud signs every call), INetFactory and GameState; without ServerApi or INetFactory nothing is asked (a log
+    /// line says so).
+    /// </summary>
+    public sealed class TeamArenaNetEntry : MonoBehaviour
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Reg() => SceneEntry.Register<TeamArenaNetEntry>(SceneNames.TeamArenaNet);
+
+        /// <summary>Seconds the scene stays once the match is over, before it goes back.</summary>
+        public const float OVER_S = 3f;
+
+        Camera view;
+        MapBuilder map;
+        bool barriers = true;
+        float overAt = -1f;
+
+        /// <summary>The match this scene plays (null without the services it needs).</summary>
+        public OnlineMatch Match { get; private set; }
+
+        /// <summary>The player's controls (null with no match).</summary>
+        public OnlineControls Controls { get; private set; }
+
+        /// <summary>The map built.</summary>
+        public IMapBuilder Map => map;
+
+        // In Start, as ArenaEntry: the scene's camera may not be enabled yet in SceneEntry's Awake.
+        void Start()
+        {
+            view = Camera.main;
+            if (view == null)
+                view = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
+            view.clearFlags = CameraClearFlags.Skybox;       // map_builder.gd _build_environment: the map's sky
+            view.fieldOfView = PlayerCamera.FOV_HIP;
+            map = new MapBuilder();
+            map.Build(transform);
+            map.SetBarriers(true);
+            PlaceView(GodotSpace.ToGodot(map.SpawnA), map.SpawnAYaw, 0.0);
+
+            if (!Services.TryGet(out ServerApi api) || !Services.TryGet(out INetFactory net))
+            {
+                Debug.LogWarning("WolfArena: TeamArenaNet: no ServerApi or INetFactory registered: no online match");
+                return;
+            }
+            if (api.Cloud == null)
+                NetHost.CloudService();                     // the Cloud signs ServerApi's calls (the lobby makes it too)
+            Services.TryGet(out GameState game);
+            var go = new GameObject("Online match");
+            go.transform.SetParent(transform, false);
+            Match = go.AddComponent<OnlineMatch>();
+            Match.Done += OnDone;
+            Match.Begin(api, net, OnlineMatch.ModeFor(game?.TeamMatch));
+            Controls = go.AddComponent<OnlineControls>();
+            Controls.Session = Match.Session;
+        }
+
+        void OnDone(OnlineMatch match)
+        {
+            overAt = Time.unscaledTime;
+        }
+
+        void Update()
+        {
+            if (Match == null)
+                return;
+            if (Input.GetKeyDown(KeyCode.Escape))
+                Match.Leave();
+            MatchClient client = Match.Session.Client;
+            bool prep = client != null && client.View.HasRound && client.View.Phase == MatchPhase.Prep;
+            if (prep != barriers)
+            {
+                barriers = prep;
+                map.SetBarriers(prep);
+            }
+            if (overAt >= 0f && Time.unscaledTime - overAt >= OVER_S)
+            {
+                overAt = -1f;
+                GoBack();
+            }
+        }
+
+        void LateUpdate()
+        {
+            MatchClient client = Match != null ? Match.Session.Client : null;
+            if (client == null || !client.Own.Has)
+                return;
+            MatchInputSample wish = Match.Session.Wish;
+            PlaceView(new GVec3((float)client.Own.X, (float)client.Own.Y, (float)client.Own.Z), (float)wish.Yaw, wish.Pitch);
+        }
+
+        // the camera behind feet (Godot space) looking along yaw and pitch (Godot radians): PlayerCamera's rig
+        void PlaceView(GVec3 feet, float yaw, double pitch)
+        {
+            Quaternion turn = Quaternion.Euler(-(float)(pitch * Mathf.Rad2Deg), GodotSpace.YawToUnityDeg(yaw), 0f);
+            Vector3 pivot = GodotSpace.ToUnity(feet) + Vector3.up * (PlayerCamera.CAM_HEIGHT + PlayerCamera.CAM_RAISE)
+                + turn * Vector3.right * PlayerCamera.CAM_SHOULDER;
+            view.transform.SetPositionAndRotation(pivot - turn * Vector3.forward * PlayerCamera.CAM_DIST, turn);
+        }
+
+        // game.gd: team_match cleared when a lobby opens or a 1 vs 1 starts; then the lobby, or the TRAINING GROUND while
+        // the lobby's scene has no entry (never an empty scene)
+        void GoBack()
+        {
+            if (!Services.TryGet(out ISceneFlow flow))
+                return;
+            if (Services.TryGet(out GameState game))
+                game.TeamMatch = new GDict();
+            if (SceneEntry.EntryFor(SceneNames.Lobby) != null)
+                flow.GotoLobby();
+            else
+                flow.GotoArena();
+        }
+
+        void OnDestroy()
+        {
+            map?.Dispose();
+        }
+    }
+}
