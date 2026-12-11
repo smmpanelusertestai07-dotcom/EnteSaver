@@ -76,7 +76,8 @@ namespace WolfArena.App
             go.transform.SetParent(transform, false);
             Match = go.AddComponent<OnlineMatch>();
             Match.Done += OnDone;
-            Match.Begin(api, net, OnlineMatch.ModeFor(game?.TeamMatch));
+            if (!Match.BeginSeated(Searches.TakeSeated(), net))     // matchmake: the seat the lobby's search found, if any
+                Match.Begin(api, net, OnlineMatch.ModeFor(game?.TeamMatch));
             Controls = go.AddComponent<OnlineControls>();
             Controls.Session = Match.Session;
         }

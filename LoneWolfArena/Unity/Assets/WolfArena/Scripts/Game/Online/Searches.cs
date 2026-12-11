@@ -1,0 +1,455 @@
+// matchmake lane: Assets/WolfArena/Scripts/Game/Online/Searches.cs, assembly WolfArena.Game (namespace WolfArena.Game.Online).
+// Every way into an online match asks the match server (design/MATCH_SERVER.txt TICKETS, MATCHMAKING): a ticket search
+// (MatchSearch: wa-api's POST /v1/match/ticket through the game's signed ServerApi) whose seat the lobby hands to the
+// TeamArenaNet scene (Searches.Hand; TeamArenaNetEntry plays it: OnlineMatch.BeginSeated), as game.gd's team_match for
+// an online match (SeatMatch). The Godot game paired its phones through the Cloud relay instead; those phone-to-phone
+// loops stay unported (the owner, 5 Dec): what the player sees of them is ported here (the searches' state and texts)
+// and in Scripts/UI/Screens/Search (the lobby's search side, whose answers ulane/lobby's search tab shows; the DUO /
+// SQUAD popup).
+//   QuickSearch   QUICK MATCH 1 vs 1: scripts/net_match.gd's visible half (start, cancel, stop, _exit_tree, _process,
+//                 status_line) over MatchSearch.Quick(SOLO)
+//   TeamSearch    LONE WOLF DUO / SQUAD of a player in no group: lobby.gd start_group, cloud.gd group_start's solo
+//                 path, _search_begin and group_search_stop (a unit of one searching real players: PLAYERS n/N, no
+//                 bots: design/GROUPS.txt 1)
+//   BotFill       scripts/net_team_match.gd's search (open, start, cancel, stop, _exit_tree, _process, _word and when
+//                 _fill_with_bots comes): this player's team against bots on the phone once FillS passed
+// STEP 2 (groups, duels, rooms, the paid invite) adds the group's accounts, the custom and paid rooms' tickets.
+using System;
+using WolfArena.Core;
+using WolfArena.Net.Protocol;
+using WolfArena.Net.Protocol.Match;
+using WolfArena.Save;
+using WolfArena.Server;
+
+namespace WolfArena.Game.Online
+{
+    /// The searches' shared rules: the modes, the seat handed to the match scene, the texts of a search that ended.
+    public static class Searches
+    {
+        /// A ticket's outfit at most (wa-api's check of the ask: a longer one is a bad ask).
+        public const int OUTFIT_MAX = 64;
+
+        /// What the lobby says when a search ends on these (new texts, the Godot game has no match server: listed for
+        /// the owner). 403 "banned": until when (BannedText); every other error: FailText.
+        public const string BANNED_UNTIL = "YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES UNTIL %s.";
+        public const string BANNED_FOR_GOOD = "YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES ANY MORE.";
+
+        static MatchSearch handed;
+
+        /// The match server's mode for a team size (game.gd's team_size: 1 SOLO, 2 DUO, 4 SQUAD).
+        public static int ModeOf(int size) => size >= 4 ? (int)MatchMode.Squad : size >= 2 ? (int)MatchMode.Duo : (int)MatchMode.Solo;
+
+        /// The team size of a match server mode (SOLO 1, DUO 2, SQUAD 4; BR 1: every player on its own).
+        public static int SizeOf(int mode) => mode == (int)MatchMode.Squad ? 4 : mode == (int)MatchMode.Duo ? 2 : 1;
+
+        /// DUEL CHALLENGES FROM (game.gd settings challenges_from): EVERYONE without a GameState.
+        public static long ChallengesFrom(GameState game) =>
+            game == null ? GameState.CHALLENGES_EVERYONE : GV.Int(game.Settings.Get("challenges_from", GameState.CHALLENGES_EVERYONE));
+
+        /// The outfit a ticket asks with: the player's bundle as the profile may leave the phone (GameState's THE RULE:
+        /// ProfileToShare), "" without one or when it is longer than OUTFIT_MAX.
+        public static string Outfit(GameState game)
+        {
+            string b = game != null ? GV.Str(game.ProfileToShare().Get("bundle", "")) : "";
+            return b.Length <= OUTFIT_MAX ? b : "";
+        }
+
+        /// The search's CONNECTING...: no wait answer yet from the match server in this search, or its last ask failed
+        /// on a passing error (Cloud.status != "online" in the Godot game: the relay not reached).
+        public static bool Connecting(MatchSearch search) => search.Lobby.IsEmpty() || search.Err.Length != 0;
+
+        /// The count-up clock m:ss (net_team_match.gd's timer, lobby_search.gd timer_text: maxi(int(s), 0)).
+        public static string ClockText(double seconds)
+        {
+            long s = Math.Max((long)seconds, 0L);
+            return GStr.Format("%d:%02d", s / 60, s % 60);
+        }
+
+        // ------------------------------------------------------------------------------------- the seat
+
+        /// The lobby's search that has its seat, for the match scene (TakeSeated). One at a time: a later one replaces it.
+        public static void Hand(MatchSearch search) => handed = search;
+
+        /// The seat found in the lobby, once (null: none, or its search no longer seated): the TeamArenaNet scene plays it
+        /// (OnlineMatch.BeginSeated) instead of its own search.
+        public static MatchSearch TakeSeated()
+        {
+            MatchSearch s = handed;
+            handed = null;
+            return s != null && s.State == MatchSearchState.Seated && s.Seat != null ? s : null;
+        }
+
+        /// game.gd team_match for a seat (the online match the lobby loads, LobbyFriends._on_net_session): {size, online,
+        /// mode_id}, so the scene flow opens the TeamArenaNet scene (GameScenes.ArenaScene), the 1 vs 1 too (the match
+        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena).
+        public static GDict SeatMatch(MatchSeat seat)
+        {
+            int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
+            var tm = new GDict();
+            tm["size"] = (long)size;
+            tm["online"] = true;
+            tm["mode_id"] = size >= 4 ? "squad" : size == 2 ? "duo" : "solo";
+            return tm;
+        }
+
+        // ------------------------------------------------------------------------------------- the texts
+
+        /// What a search that ended on `err` says (not "version": UPDATE NEEDED; not "banned": BannedText): no answer
+        /// SERVER NOT REACHABLE, no match host NOT AVAILABLE RIGHT NOW, the matchmaker full SERVER IS FULL, the rest as
+        /// the server's errors read (ServerApi.ErrText).
+        public static string FailText(string err)
+        {
+            switch (err)
+            {
+                case "net":
+                    return ServerApi.NO_ANSWER;
+                case "match_off":
+                    return ServerApi.CLOSED_TEXT;
+                case "full":
+                    return ServerApi.ERR_TEXT["server_full"];
+                default:
+                    return ServerApi.ErrText(err);
+            }
+        }
+
+        /// 403 "banned": until when (unix s, India's clock as the coins pages show times), or for good (0).
+        public static string BannedText(long untilS) =>
+            untilS <= 0 ? BANNED_FOR_GOOD : GStr.Format(BANNED_UNTIL, ServerApi.IstText(untilS * 1000));
+
+        /// team_arena.gd offline_match: "A team match on this phone only, as Game.team_match: TRAINING GROUND DUO /
+        /// SQUAD, or a player whose DUO / SQUAD search found nobody (TeamMatch). The player in slot 0, bots in every
+        /// other slot (team 0 = slots 0..n-1), each bot at level `diff`; a bot's empty name and outfit are picked by the
+        /// arena." TODO(lobby): ulane/lobby's LobbyRules.OfflineMatch is the same rule; one goes at the merge.
+        public static GDict OfflineMatch(int playersATeam, string modeId, int diff, string myName, string myBundle)
+        {
+            var roster = new System.Collections.Generic.List<object>();
+            for (int i = 0; i < playersATeam * 2; i++)
+            {
+                bool me = i == 0;
+                var e = new GDict();
+                e["slot"] = (long)i;
+                e["id"] = "";
+                e["name"] = me ? myName ?? "" : "";
+                e["bundle"] = me ? myBundle ?? "" : "";
+                e["team"] = i < playersATeam ? 0L : 1L;
+                e["bot"] = !me;
+                e["diff"] = (long)Math.Max(0, Math.Min(2, diff));
+                roster.Add(e);
+            }
+            var tm = new GDict();
+            tm["size"] = (long)playersATeam;
+            tm["online"] = false;
+            tm["coop"] = false;
+            tm["mode_id"] = modeId;
+            tm["my_slot"] = 0L;
+            tm["host"] = true;
+            tm["roster"] = roster;
+            return tm;
+        }
+
+        /// Tests: no seat handed.
+        public static void ResetForTests() => handed = null;
+    }
+
+    /// QUICK MATCH 1 vs 1 (scripts/net_match.gd, the half the player sees) on the match server: START in LONE WOLF SOLO
+    /// searches until a seat comes (Found: the lobby loads the match) or CANCEL. The Godot search never gave up by
+    /// itself; the match server's ends on a hard error (Failed: the lobby says why; MatchSearch's GIVE_UP_S for no
+    /// answer at all). No opponent is known before the seat (the room's ROSTER names him), so status_line's OPPONENT
+    /// FOUND has no moment here: the seat loads the match at once.
+    public sealed class QuickSearch
+    {
+        /// net_match.gd start's notice when DUEL CHALLENGES FROM is NOBODY.
+        public const string TITLE = "QUICK MATCH";
+        public const string NOBODY_TEXT = "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.";
+        public const string CONNECTING = "CONNECTING...";
+
+        public QuickSearch(MatchSearch search)
+        {
+            Search = search ?? throw new ArgumentNullException(nameof(search));
+            Search.Seated += OnSeated;
+            Search.Failed += OnFailed;
+        }
+
+        public MatchSearch Search { get; }
+        /// searching: true from START to the seat, CANCEL or the end.
+        public bool Searching { get; private set; }
+        /// elapsed: the seconds searched (the search tab shows them).
+        public double Elapsed { get; private set; }
+
+        /// A seat came: the lobby loads the match (the seat is kept: nothing is left on the server).
+        public event Action<QuickSearch> Found;
+        /// The search ended without a seat (Search.Err says why).
+        public event Action<QuickSearch> Failed;
+
+        /// start: "" when the search runs (a new one, or the one running goes on), else NOBODY_TEXT (DUEL CHALLENGES FROM
+        /// is NOBODY: no search, a running one stopped).
+        public string Start(GameState game)
+        {
+            if (Searches.ChallengesFrom(game) == GameState.CHALLENGES_NOBODY)
+            {
+                Stop();
+                return NOBODY_TEXT;
+            }
+            if (Searching)
+                return "";
+            Searching = true;
+            Elapsed = 0.0;
+            Search.Quick((int)MatchMode.Solo, MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game));
+            return "";
+        }
+
+        /// cancel: the search tab's X, back: the search stops.
+        public void Cancel() => Stop();
+
+        /// stop: out of the match server's queue ({leave: true}).
+        public void Stop()
+        {
+            if (Searching)
+                Search.Leave();
+            Searching = false;
+        }
+
+        /// _exit_tree: the lobby went, a search still running stops.
+        public void ExitTree()
+        {
+            if (Searching)
+                Stop();
+        }
+
+        /// _process: the time searched, the search's next ask.
+        public void Process(double delta)
+        {
+            if (!Searching)
+                return;
+            Elapsed += delta;
+            Search.Process(delta);
+        }
+
+        /// status_line: CONNECTING... while the match server has not answered the search, else "" (the tab's estimate
+        /// / STILL SEARCHING...).
+        public string StatusLine() => Searching && Searches.Connecting(Search) ? CONNECTING : "";
+
+        void OnSeated(MatchSeat seat)
+        {
+            if (!Searching)
+                return;
+            Searching = false;
+            Found?.Invoke(this);
+        }
+
+        void OnFailed(string err)
+        {
+            if (!Searching)
+                return;
+            Searching = false;
+            Failed?.Invoke(this);
+        }
+    }
+
+    /// LONE WOLF DUO / SQUAD of a player in no group (lobby.gd start_group, cloud.gd group_start for a unit of one): the
+    /// search for real players, PLAYERS n/N in the search tab (no popup, no timer of its own, no bots: design/GROUPS.txt
+    /// 1), until a seat (Found) or CANCEL (group_search_stop). Needed is the match's humans (2 x size); Found the players
+    /// the match server counts waiting for the mode (MATCHMAKING's "waiting"), this one at least, Needed at most (cloud.gd
+    /// counted the searching units heard).
+    public sealed class TeamSearch
+    {
+        /// group_start's refusals a player in no group can meet.
+        public const string PICK_TEXT = "PICK DUO OR SQUAD";
+        public const string STARTING_TEXT = "A MATCH IS ALREADY STARTING";
+
+        public TeamSearch(MatchSearch search)
+        {
+            Search = search ?? throw new ArgumentNullException(nameof(search));
+            Search.Seated += OnSeated;
+            Search.Failed += OnFailed;
+        }
+
+        public MatchSearch Search { get; }
+        /// The team size searched for (2 DUO, 4 SQUAD).
+        public int Size { get; private set; }
+        /// search_found / search_needed (needed 0: no search).
+        public long Found { get; private set; }
+        public long Needed { get; private set; }
+        public bool Searching => Needed > 0;
+
+        public event Action<TeamSearch> Seated;
+        public event Action<TeamSearch> Failed;
+
+        /// group_start(size) for a player in no group: "" when the search began (a running one starts again, as
+        /// _search_begin does), else the notice's text. `matchStarting`: Cloud's in_session or session_multi.
+        public string Start(GameState game, int size, bool matchStarting)
+        {
+            if (size == 1)
+                return "";
+            if (size != 2 && size != 4)
+                return PICK_TEXT;
+            if (matchStarting)
+                return STARTING_TEXT;
+            Size = size;
+            Needed = 2L * size;
+            Found = 1;
+            Search.Quick(Searches.ModeOf(size), MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game));
+            return "";
+        }
+
+        /// group_search_stop: CANCEL of the search (out of the queue).
+        public void Stop()
+        {
+            if (Needed > 0)
+                Search.Leave();
+            Needed = 0;
+            Found = 0;
+        }
+
+        /// The search's next ask and its count (Cloud._process's part).
+        public void Process(double delta)
+        {
+            if (Needed == 0)
+                return;
+            Search.Process(delta);
+            object w = Search.Lobby.Get("waiting");
+            if (w is long || w is double)
+                Found = Math.Min(Math.Max(WholeOf(w), 1L), Needed);
+        }
+
+        // a JSON number as a whole count (GodotJson: a long for an integer literal, a double else)
+        static long WholeOf(object v)
+        {
+            if (v is long n)
+                return n;
+            double d = (double)v;
+            return double.IsNaN(d) ? 0L : (long)Math.Max(Math.Min(d, 1e9), -1e9);
+        }
+
+        void OnSeated(MatchSeat seat)
+        {
+            if (Needed == 0)
+                return;
+            Needed = 0;
+            Found = 0;
+            Seated?.Invoke(this);
+        }
+
+        void OnFailed(string err)
+        {
+            if (Needed == 0)
+                return;
+            Needed = 0;
+            Found = 0;
+            Failed?.Invoke(this);
+        }
+    }
+
+    /// scripts/net_team_match.gd's search (class_name TeamMatch) on the match server: DUO / SQUAD searching another
+    /// player for FillS (NetTeamMatch: 25 s, LW_FILL_S in test runs); nobody in that time, this player's team plays
+    /// against bots on the phone (Fill: the popup loads TeamArena's offline match, its loading card saying NO PLAYER
+    /// FOUND: YOUR TEAM VS BOTS). A seat in time: Found (the lobby loads the online match). Its popup is
+    /// UI/Screens/Search/TeamMatchPopup.cs. On the Godot game's main the lobby's START no longer opens it (start_group:
+    /// the search for real players, TeamSearch); kept as net_team_match.gd has it.
+    public sealed class BotFill
+    {
+        public BotFill(MatchSearch search)
+        {
+            Search = search ?? throw new ArgumentNullException(nameof(search));
+            Search.Seated += OnSeated;
+            Search.Failed += OnFailed;
+        }
+
+        public MatchSearch Search { get; }
+        public int Size { get; private set; } = 2;
+        public bool Searching { get; private set; }
+        public double Elapsed { get; private set; }
+        /// fill_s() as the search began (the environment is read once a search, never each frame).
+        public double FillS { get; private set; } = NetTeamMatch.FILL_S;
+        /// The seconds left before the bots: maxf(fill_s() - elapsed, 0).
+        public double Left => Math.Max(FillS - Elapsed, 0.0);
+
+        public event Action<BotFill> Found;
+        public event Action<BotFill> Fill;
+        public event Action<BotFill> Failed;
+
+        /// _word: DUO for 2, SQUAD else.
+        public static string Word(int size) => size == 2 ? "DUO" : "SQUAD";
+
+        /// start's _end text when DUEL CHALLENGES FROM is NOBODY.
+        public static string NobodyText(int size) => GStr.Format(
+            "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU. TRAINING GROUND PLAYS %s AGAINST BOTS.", Word(size));
+
+        /// open and start: a search of another size stops first; "" when the search runs (or goes on), else why not
+        /// (NobodyText: the popup ends with it).
+        public string Start(GameState game, int size)
+        {
+            if (Searching && Size != size)
+                Stop();
+            Size = size;
+            if (Searches.ChallengesFrom(game) == GameState.CHALLENGES_NOBODY)
+            {
+                Stop();
+                return NobodyText(size);
+            }
+            if (Searching)
+                return "";
+            Searching = true;
+            Elapsed = 0.0;
+            FillS = NetTeamMatch.FillS();
+            Search.Quick(Searches.ModeOf(size), MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game));
+            return "";
+        }
+
+        /// stop: out of the queue.
+        public void Stop()
+        {
+            if (Searching)
+                Search.Leave();
+            Searching = false;
+        }
+
+        /// _exit_tree.
+        public void ExitTree()
+        {
+            if (Searching)
+                Stop();
+        }
+
+        /// _process: the time, the next ask; nobody in time (and no ask out that may bring a seat: "a pairing under way
+        /// is let finish"), the search stops and Fill (_fill_with_bots).
+        public void Process(double delta)
+        {
+            if (!Searching)
+                return;
+            Elapsed += delta;
+            Search.Process(delta);
+            if (Searching && Left <= 0.0 && Search.State != MatchSearchState.Asking)
+            {
+                Stop();
+                Fill?.Invoke(this);
+            }
+        }
+
+        /// The popup's TeamStatus line: CONNECTING... or SEARCHING... (PLAYER FOUND has no moment: a seat loads the match).
+        public string StatusText() => Searches.Connecting(Search) ? QuickSearch.CONNECTING : "SEARCHING...";
+
+        /// TeamFill: "BOTS IN m:ss" of the seconds left, rounded up.
+        public static string FillText(double left)
+        {
+            long s = (long)Math.Ceiling(Math.Max(left, 0.0));
+            return GStr.Format("BOTS IN %d:%02d", s / 60, s % 60);
+        }
+
+        void OnSeated(MatchSeat seat)
+        {
+            if (!Searching)
+                return;
+            Searching = false;
+            Found?.Invoke(this);
+        }
+
+        void OnFailed(string err)
+        {
+            if (!Searching)
+                return;
+            Searching = false;
+            Failed?.Invoke(this);
+        }
+    }
+}
