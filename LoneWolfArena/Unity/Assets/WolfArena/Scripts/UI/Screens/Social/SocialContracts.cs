@@ -1,0 +1,185 @@
+// Social lane: the seams of the lobby's social screens. ISocialLink is the online service as the FRIENDS window,
+// PROFILE's player cards and the social panel use it (the game's Cloud through CloudSocialLink; tests a fake);
+// SocialEnv is the lobby's side (its clock, clipboard, name editor, chat panel, group, rooms and update panel);
+// ISocialDialogs is the lobby's popup layer (lobby_dialogs.gd open_modal / open_page / confirm / notice), which the
+// lobby lane's LobbyDialogs gives through a thin adapter (SocialDialogs is the stand-alone one). The screens
+// themselves (SocialFriends, SocialProfile, SocialPanel) are put together by SocialLobby.
+using System;
+using System.Collections.Generic;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+
+namespace WolfArena.UI
+{
+    /// <summary>The online service (scripts/cloud.gd) as the social screens use it.</summary>
+    public interface ISocialLink
+    {
+        /// <summary>Cloud.my_id: this phone's player id ("" until its key exists).</summary>
+        string MyId { get; }
+
+        /// <summary>Cloud.status: "preparing", "connecting", "online" or "offline".</summary>
+        string Status { get; }
+
+        /// <summary>Cloud.relay_refused: why the relay said no ("" none).</summary>
+        string RelayRefused { get; }
+
+        /// <summary>Cloud.peers: players online now, id -> {"name", "bundle", "pk", "seen", "im"}.</summary>
+        GDict Peers { get; }
+
+        /// <summary>Cloud.directory: player cards, id -> {"name", "bundle", "avatar", "banner", "level", "signature",
+        /// "career", "ts", "v"}.</summary>
+        GDict Directory { get; }
+
+        /// <summary>Cloud.friend_requests: the profile's friend_in, id -> {"name", "t"}.</summary>
+        GDict FriendRequests { get; }
+
+        /// <summary>Cloud.opponent: the player a challenge waits for or the match is against ({"id", "name", ...}).</summary>
+        GDict Opponent { get; }
+
+        string OfflineLine();
+        void StartLobby();
+        void StartDirectory(string by);
+        void StopDirectory(string by);
+        bool PeerInMatch(string id);
+        bool FriendAsked(string id);
+        bool RequestFriend(string id);
+        void AnswerFriend(string id, bool accept);
+
+        /// <summary>Cloud.requests_allowed: the FRIEND REQUESTS switch (SETTINGS, ONLINE).</summary>
+        bool RequestsAllowed();
+
+        /// <summary>Cloud.friend_changes_kept: false while the profile is read-only (its changes would be lost).</summary>
+        bool FriendChangesKept();
+
+        string WaitingFor();
+        bool Invite(string id);
+        void CancelInvite();
+        bool HasInvite();
+        GDict InviteFrom();
+        void Answer(bool accept);
+        void DropPlayer(string id);
+        bool InRoom();
+        bool InGroup();
+        bool IsGroupLeader();
+
+        /// <summary>LobbyTeam.members()'s ids (the group's players; empty out of a group).</summary>
+        List<string> GroupMemberIds();
+
+        /// <summary>LobbyTeam.group_max(): Cloud.GROUP_MAX.</summary>
+        int GroupMax { get; }
+
+        /// <summary>NetChat.unread(id), unread_total(), unread_key(): what the CHAT buttons and the badge count.</summary>
+        long Unread(string id);
+        long UnreadTotal();
+        string UnreadKey();
+
+        /// <summary>NetChat.messages(id): [ts, mine, text] per message, oldest first.</summary>
+        List<object> Messages(string id);
+
+        event Action PeersChanged;
+        event Action FriendsChanged;
+        event Action DirectoryChanged;
+        event Action GroupChanged;
+        event Action InviteCancelled;
+        event Action<string> Invited;
+        event Action<string> InviteFailed;
+        event Action<bool, string> InviteAnswered;
+        event Action<string> FriendChatChanged;
+    }
+
+    /// <summary>The lobby's side of the social screens (what lobby.gd gives them). Every member may stay null: the
+    /// screens then do without (no clipboard, no chat panel...).</summary>
+    public sealed class SocialEnv
+    {
+        /// <summary>Time.get_unix_time_from_system(), whole seconds.</summary>
+        public Func<long> UnixNow;
+
+        /// <summary>The phone's time zone (seconds east of UTC) for PLAYING SINCE.</summary>
+        public Func<long> TzBiasS;
+
+        /// <summary>DisplayServer.clipboard_set.</summary>
+        public Action<string> ClipboardSet;
+
+        /// <summary>lobby.start_btn.disabled: a match loads (no popups, no notices then).</summary>
+        public Func<bool> MatchLoading;
+
+        /// <summary>Server.update_needed(): a version the server no longer takes challenges nobody.</summary>
+        public Func<bool> UpdateNeeded;
+
+        /// <summary>LobbyCoins.update_panel(lobby): UPDATE NEEDED.</summary>
+        public Action ShowUpdatePanel;
+
+        /// <summary>The lobby's name editor (the name card's EDIT).</summary>
+        public Action EditName;
+
+        /// <summary>LobbyNet.open(lobby, id, who, back): a friend's chat ("friends": back to the FRIENDS tab,
+        /// "card:&lt;tab&gt;": back to their player card, "": just close).</summary>
+        public Action<string, string, string> OpenChat;
+
+        /// <summary>lobby_friends.gd open(kind) for the kinds this lane does not build: "rooms", "room", "local".</summary>
+        public Action<string> OpenOther;
+
+        /// <summary>lobby.team.ask_friend(id, who): the social panel's "+" (a GROUP INVITE).</summary>
+        public Action<string, string> AskFriendToGroup;
+
+        /// <summary>LobbySocial.open_pad: the social panel's GROUP CODE keypad.</summary>
+        public Action OpenGroupCode;
+
+        /// <summary>_on_modal_closed's group part: a GROUP INVITE that waited behind a popup shows now (when one waits).</summary>
+        public Action GroupInviteWaiting;
+
+        /// <summary>lobby.team.on_answered(accepted, who): a challenge this phone sent was answered.</summary>
+        public Action<bool, string> InviteAnswered;
+
+        /// <summary>The lobby's player card (picture, name, level) after a NAME CARD change.</summary>
+        public Action PlayerCardChanged;
+
+        /// <summary>The viewport's width (PROFILE's name card is 0.3 of it, 384 to 460 px).</summary>
+        public Func<float> ViewportWidth;
+
+        /// <summary>The lobby's own controls while PROFILE covers them (false: hidden).</summary>
+        public Action<bool> ShowLobby;
+
+        /// <summary>lobby.wardrobe != null: the WARDROBE is open (the social arrow hides).</summary>
+        public Func<bool> WardrobeOpen;
+
+        public long Now() => UnixNow != null ? UnixNow() : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        public long Bias() => TzBiasS != null ? TzBiasS() : SocialTexts.LocalBiasS();
+        public bool Loading() => MatchLoading != null && MatchLoading();
+        public bool NeedsUpdate() => UpdateNeeded != null && UpdateNeeded();
+    }
+
+    /// <summary>open_page's parts: the side tabs, the foot strip under them, the content column and the title.</summary>
+    public sealed class SocialPage
+    {
+        public UiBox tabs, foot, body;
+        public Label title;
+    }
+
+    /// <summary>The lobby's popup layer (lobby_dialogs.gd) as the social screens use it: one popup or page at a time.</summary>
+    public interface ISocialDialogs
+    {
+        /// <summary>The element the layers and notices go in (the lobby's UI root).</summary>
+        VisualElement Root { get; }
+
+        /// <summary>The open popup or page; null when none is open.</summary>
+        VisualElement Modal { get; }
+
+        /// <summary>The open popup's own way back (meta "on_back"): its X and Android back call it instead of closing.</summary>
+        Action OnBack { get; set; }
+
+        /// <summary>modal_closed: a popup closed (also when another one replaces it).</summary>
+        event Action ModalClosed;
+
+        UiBox OpenModal(string title, float width = 980f, bool top = false);
+
+        /// <summary>LobbyDialogs.Host: a layer the caller builds whole (the social panel), shown as the open popup (one
+        /// at a time, touches stop there); `back` is its own way back (null: it closes). Returns the modal.</summary>
+        VisualElement Host(VisualElement page, Action back = null);
+        SocialPage OpenPage(string title, bool sideTabs = true);
+        void CloseModal();
+        void Back();
+        void Confirm(string title, string text, string okText, Action onOk, Action onCancel = null, bool danger = false);
+        void Notice(string title, string text);
+    }
+}

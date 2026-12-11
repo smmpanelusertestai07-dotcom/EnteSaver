@@ -27,10 +27,7 @@
 // The C# differences: Godot's int() of a "v" that is null, an array or a dictionary is a script error in the middle of
 // the check (try_resume never answers); here that file does not read (its version is wrong). The role is read where
 // Godot reads it (the Unity Editor and dotnet, never a player build).
-// CATCH-UP social: multi_from_file asks NetGroup.roster_from (net_group.gd: the social lane's NetGroup, STEP 1c, not on
-// this branch yet), a stub at the end of Cloud.cs that throws until then: a file with an all-human match's "multi" part
-// of the form that reaches it cannot be checked before that merge (no caller in the game yet: the lobby's try_resume
-// comes with the lobby's port). CATCH-UP data: Game.record_match is GameState.RecordMatch, the data lane's (it throws on
+// multi_from_file asks NetGroup.roster_from (net_group.gd: the social lane's NetGroup). CATCH-UP data: Game.record_match is GameState.RecordMatch, the data lane's (it throws on
 // this branch until its merge).
 using System;
 using System.Collections.Generic;
@@ -146,7 +143,7 @@ namespace WolfArena.Net.Protocol
             object size = m.Get("size");
             if (!GV.IsNum(size) || !(m.Get("host") is string host) || !(m.Get("seqs") is GDict seqsIn))
                 return new GDict();
-            List<object> roster = NetGroupRosterFrom(m.Get("roster"), GV.Int(size));
+            List<object> roster = NetGroup.RosterFrom(m.Get("roster"), GV.Int(size));
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (object e in roster)
                 ids.Add(GV.Str(((GDict)e).Get("id")));

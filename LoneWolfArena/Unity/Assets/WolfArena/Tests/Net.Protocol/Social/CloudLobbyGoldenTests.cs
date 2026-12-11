@@ -51,7 +51,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
             { "career_summary", nameof(CloudCardsGoldenTests) }, { "career_text", nameof(CloudCardsGoldenTests) },
             { "career_from", nameof(CloudCardsGoldenTests) }, { "card_key", nameof(CloudCardsGoldenTests) },
             { "card_json", nameof(CloudCardsGoldenTests) },
-            { "rules_from", nameof(CloudRoomsGoldenTests) },
+            { "rules_from", nameof(CloudRoomsGoldenTests) }, { "room_answer_text", nameof(CloudRoomsGoldenTests) },
+            { "answer_counter", nameof(CloudRoomsGoldenTests) }, { "room_ctl_text", nameof(CloudRoomsGoldenTests) },
+            { "group_invite_text", nameof(CloudGroupsGoldenTests) }, { "group_invite_signs", nameof(CloudGroupsGoldenTests) },
+            { "group_msg_text", nameof(CloudGroupsGoldenTests) }, { "my_look", nameof(CloudGroupsGoldenTests) },
+            { "look_from", nameof(CloudGroupsGoldenTests) }, { "code_topic", nameof(CloudGroupsGoldenTests) },
+            { "is_group_code", nameof(CloudGroupsGoldenTests) }, { "code_display", nameof(CloudGroupsGoldenTests) },
         };
 
         /// The functions of cloud_social.txt not ported yet: what each waits for. The step that ports one moves it to
@@ -59,21 +64,10 @@ namespace WolfArena.Net.Protocol.Tests.Social
         static readonly Dictionary<string, string> WAITING = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "seek_text", "the QUICK MATCH search (cloud.gd 2198), which the match server's matchmaker replaces: not ported (OWNER CHANGE)" },
-            { "room_answer_text", "STEP 3, Cloud.Rooms.cs (cloud.gd 3885)" },
-            { "answer_counter", "STEP 3, Cloud.Rooms.cs (cloud.gd 3892)" },
-            { "room_ctl_text", "STEP 3, Cloud.Rooms.cs (cloud.gd 3900)" },
-            { "group_invite_text", "STEP 3, Cloud.Groups.cs (cloud.gd 5448)" },
-            { "group_invite_signs", "STEP 3, Cloud.Groups.cs (cloud.gd 5453)" },
-            { "code_topic", "STEP 3, Cloud.GroupCode.cs (cloud.gd 5744)" },
-            { "is_group_code", "STEP 3, Cloud.GroupCode.cs (cloud.gd 5749)" },
-            { "code_display", "STEP 3, Cloud.GroupCode.cs (cloud.gd 5759)" },
-            { "gseek_text", "STEP 3, Cloud.Seek.cs (cloud.gd 6122: gseek, the matchmaking the match server may replace)" },
-            { "gmatch_text", "STEP 3, Cloud.Seek.cs (cloud.gd 6349: gmatch, the matchmaking the match server may replace)" },
-            { "group_msg_text", "STEP 3, Cloud.Seek.cs (cloud.gd 6475: the group room's messages)" },
-            { "my_look", "STEP 3, Cloud.Seek.cs (cloud.gd 6508: a group room seat's look, from ProfileToShare)" },
-            { "look_from", "STEP 3, Cloud.Seek.cs (cloud.gd 6517)" },
-            { "mk_text", "STEP 3, Cloud.Multi.cs (cloud.gd 7084: the all-human match, which the match server may replace)" },
-            { "mk_body", "STEP 3, Cloud.Multi.cs (cloud.gd 7090)" },
+            { "gseek_text", "gseek, the groups' matchmaking on the relay (cloud.gd's group search), which the match server replaces: not ported (OWNER CHANGE)" },
+            { "gmatch_text", "gmatch, the groups' matchmaking on the relay, which the match server replaces: not ported (OWNER CHANGE)" },
+            { "mk_text", "the all-human match on the relay (_multi_enter), which the match server replaces: not ported (OWNER CHANGE)" },
+            { "mk_body", "the all-human match on the relay (_multi_enter), which the match server replaces: not ported (OWNER CHANGE)" },
         };
 
         /// Every function cloud_social.txt has cases of is checked by a golden suite or waits for something named in

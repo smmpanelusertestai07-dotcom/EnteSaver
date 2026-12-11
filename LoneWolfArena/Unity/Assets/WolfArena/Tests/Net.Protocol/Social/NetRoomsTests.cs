@@ -1,7 +1,8 @@
 // Social lane: Assets/WolfArena/Tests/Net.Protocol/Social/NetRoomsTests.cs (NUnit; dotnet and Unity).
 // NetRooms (scripts/net_rooms.gd at the pin 19eeff1) against Goldens/Social/net_rooms.txt and signed.txt, which the
 // real Godot 4.7.2 made from the game's own net_rooms.gd (Goldens/Social/make_social.gd): every static of
-// net_rooms.gd but my_fields (it waits for Cloud.Rooms.cs, STEP 3), the card texts Godot signed with a real key, and
+// net_rooms.gd (my_fields over a Cloud in each state the golden names, since Cloud.Rooms.cs), the card texts Godot
+// signed with a real key, and
 // NetRooms.check on 67 signed cards (names cleaned and the full rules parsed by the foundation lane's RoomRules).
 // tests/menus_unit.gd's list checks are in NetRoomsListTests.cs.
 using System;
@@ -10,6 +11,8 @@ using System.Reflection;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
+using WolfArena.Net.Protocol.Tests.Relay;
+using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
@@ -19,14 +22,10 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         /// The functions of net_rooms.txt the port does not run yet, each with what it waits for: the
         /// list shrinks as NetRooms grows, and a function new in the golden fails here until it is placed.
-        static readonly Dictionary<string, string> WAITING = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["my_fields"] = "Cloud.Rooms.cs (social, STEP 3): this phone's own room as Cloud keeps it (room_code, room_pin, room_public, "
-                + "room_rules, room_again, group, in_room(), in_match_now())",
-        };
+        static readonly Dictionary<string, string> WAITING = new Dictionary<string, string>(StringComparer.Ordinal);
 
         static readonly string[] PORTED = { "const", "_whole", "fresh", "_in_window", "gone_text", "card_text", "ext_text", "card_json",
-            "gone_json", "shown", "is_full", "joinable", "rank_of", "summary" };
+            "gone_json", "shown", "is_full", "joinable", "rank_of", "summary", "my_fields" };
 
         const string SIGNED = "signed.txt";
 
@@ -48,7 +47,10 @@ namespace WolfArena.Net.Protocol.Tests.Social
             {
                 string head = SocialGolden.Head(file);
                 Assert.That(head, Does.StartWith("# Wolf Arena social goldens: "), file);
-                Assert.That(head, Does.Contain(" at the Godot pin " + SocialGolden.PIN + ", "), file + " names the pin");
+                if (SocialGolden.MAIN_MADE.Contains(file))
+                    Assert.That(head, Does.Contain(" on main " + SocialGolden.MAIN + ", "), file + " names the main it was made at");
+                else
+                    Assert.That(head, Does.Contain(" at the Godot pin " + SocialGolden.PIN + ", "), file + " names the pin");
                 Assert.That(head, Does.Contain("(Godot 4.7.2-stable"), file + " was made by Godot 4.7.2");
                 Assert.That(SocialGolden.Cases(file), Is.Not.Empty, file);      // (and every line of it reads)
             }
@@ -198,6 +200,49 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 return Placeholders(text, signs, TestKeys.Pem(key));
             });
             Assert.That(n, Is.EqualTo(7));
+        }
+
+        /// my_fields: args [the profile's name, the Cloud's state (null: no Cloud)]: make_social.gd _my_fields sets each
+        /// key on a Cloud made there, "in_room" as its _grp's keys (a group room id or none), over a new install's
+        /// profile with that name.
+        [Test]
+        public void MyFields()
+        {
+            Services.Reset();
+            CarryOver.ResetForTests();
+            try
+            {
+                int n = SocialGolden.Check(FILE, "my_fields", c =>
+                {
+                    if (c.Args[1] == null)
+                        return SocialGolden.FromGodot(NetRooms.MyFields(null));
+                    var clock = new FakeClock { TicksUs = 1000L * 1000 * 1000 };
+                    var log = new RecordingLog();
+                    var files = new MemoryFileStore();
+                    var game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+                    game.LoadAll();
+                    game.Profile["name"] = c.Args[0];
+                    var cloud = new Cloud(new FakeNetFactory(), clock, files, game, new FakeServerLink(), log);
+                    var st = (GDict)SocialGolden.ToGodot(c.Args[1]);
+                    cloud.RoomCode = (string)st["room_code"];
+                    cloud.RoomPin = (string)st["room_pin"];
+                    cloud.RoomPublic = (bool)st["room_public"];
+                    cloud.RoomRules = (GDict)st["room_rules"];
+                    cloud.RoomAgain = (GDict)st["room_again"];
+                    cloud.Group = (GDict)st["group"];
+                    cloud.MyId = (string)st["my_id"];
+                    cloud.InSession = (bool)st["in_session"];
+                    cloud.SessionMulti = (bool)st["session_multi"];
+                    cloud.Grp = (bool)st["in_room"] ? new GDict { { "gid", "00112233445566778899aabbccddeeff" } } : new GDict();
+                    return SocialGolden.FromGodot(NetRooms.MyFields(cloud));
+                });
+                Assert.That(n, Is.EqualTo(24));
+            }
+            finally
+            {
+                Services.Reset();
+                CarryOver.ResetForTests();
+            }
         }
 
         [Test]

@@ -33,9 +33,8 @@
 //   empty digest, as Godot's hmac_digest gives ("" for an empty key), which a "mac" of "" matches, as in Godot. No
 //   invite this code keeps is without its key: _outgoing, _incoming and the room's _mac (while _accept_ms waits) hold
 //   the 32 bytes of their room's keys.
-// - The calls of later steps (the group invite's answer, leaving and REMOVE in a group, the custom room's close and
-//   join: Cloud.Groups.cs and Cloud.Rooms.cs, STEP 3) are the calls not ported yet at the end of this file: each does
-//   nothing until the step that ports it deletes its line here. end_session is the relay lane's (Cloud.cs: STEP 3b).
+// - The group invite's answer, leaving and REMOVE in a group, the custom room's close and join are Cloud.Groups.cs's
+//   and Cloud.Rooms.cs's. end_session is the relay lane's (Cloud.cs: STEP 3b).
 // PER FRAME: nothing here runs every frame (TickInvites, the relay lane's, calls CancelInvite only when a challenge
 // times out).
 using System;
@@ -415,18 +414,5 @@ namespace WolfArena.Net.Protocol
             Mac = Array.Empty<byte>();
             Opponent = new GDict();
         }
-
-        // ---------------------------------------------------------------- the calls not ported yet
-
-        // What DELETE MY DATA and drop_player hand to the sections of later steps: each does nothing until the step
-        // that ports it deletes its line here. A lane that needs one of them calls this one (no second stub: CS0111).
-        // social STEP 3, Cloud.Groups.cs:
-        public void AnswerGroupInvite(bool accept) { }                           // answer_group_invite
-        public void LeaveGroup() { }                                             // leave_group
-        public bool IsGroupLeader() => false;                                    // is_group_leader
-        public void KickFromGroup(string id) { }                                 // kick_from_group
-        // social STEP 3, Cloud.Rooms.cs:
-        public void CloseRoom() { }                                              // close_room
-        public void LeaveJoin() { }                                              // leave_join
     }
 }

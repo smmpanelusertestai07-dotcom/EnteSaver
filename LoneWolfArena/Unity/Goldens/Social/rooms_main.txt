@@ -1,0 +1,108 @@
+# Wolf Arena social goldens: scripts/cloud.gd's custom rooms on the wire, on main 25416e0, made by Goldens/Social/make_rooms.gd (Godot 4.7.2-stable (official)).
+# A case a line: <fn> TAB <args JSON> TAB <out JSON>; a number without ".", "e" or "E" is an int (long), any other a float (double), with every digit.
+# Dictionaries keep Godot's order; INF is spelled 1e99999. A payload is the text cloud.gd hands the relay (JSON.stringify: keys sorted). See make_rooms.gd for how each case is made.
+# const(script, name): the rooms protocol's versions and timings on main
+const	["cloud.gd","ROOT"]	"lonewolfarena/v1"
+const	["net_rooms.gd","SIGNS"]	3
+const	["room_rules.gd","TEXT_V"]	1
+const	["weapons.gd","NUMBERS_V"]	2
+const	["cloud.gd","JOIN_TIMEOUT_MS"]	15000
+const	["cloud.gd","ANSWER_WAIT_MS"]	1200
+const	["cloud.gd","ROOM_SIGNED"]	["groster","gkick","gend","gstart"]
+const	["cloud.gd","REJOIN_TIMEOUT_MS"]	60000
+const	["cloud.gd","HELD_GAP_MS"]	20000
+const	["cloud.gd","AWAY_ASKERS"]	16
+const	["cloud.gd","AWAY_NEW"]	4
+const	["cloud.gd","ROOM_RULES"]	{"rounds":5,"ammo":false,"walls":false,"frags":false}
+const	["cloud.gd","GROUP_MAX"]	4
+const	["cloud.gd","GROUP_BEAT_S"]	3.0
+const	["cloud.gd","GROUP_TIMEOUT_MS"]	12000
+const	["cloud.gd","GROUP_SLOW_BEAT_S"]	10.0
+const	["cloud.gd","GROUP_SLOW_TIMEOUT_MS"]	35000
+const	["cloud.gd","GROUP_RATE"]	6.0
+const	["cloud.gd","GROUP_JOIN_S"]	1.0
+# room_key(code, pin): the password's key (_room_key), in hex
+room_key	["123456","4321"]	"0cb4d462270d49b2675ea1544616e6f18709315e0c39278c3f0bbbdda841b308"
+room_key	["123456",""]	"7d26755e033d00e09816808935eec9e3234a39b6710ce5deb32f89481e33bf9b"
+room_key	["000000","0"]	"bda0ea8ce30e6fa159480f87ca6f0e1745a1cef48ddab84cc7121bffed795004"
+room_key	["999999","12345678901234567890"]	"93e46a255fa9caf89975cb932bd4ed03a2328e4c23e654784223897f52746fc6"
+room_key	["654321","4321"]	"2cd32a2ba99f24b3a0c87883d16546253adc8ae470efad5676c8beee47a7ae04"
+room_key	["123456","43210"]	"4f1704dccd436a719f79101d132651bcd35185541075c18988982110f2661866"
+# room_tag(key hex, what, sender): _room_tag; an empty key as Godot's HMAC answers it
+room_tag	["0cb4d462270d49b2675ea1544616e6f18709315e0c39278c3f0bbbdda841b308","ask","fedcba9876543210fedcba9876543210"]	"b2ba695e0dadebcc7e2034d8b5e1084103fbe3a8996c8f6a28a8d2cc52c69335"
+room_tag	["0cb4d462270d49b2675ea1544616e6f18709315e0c39278c3f0bbbdda841b308","rinQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==","0123456789abcdef0123456789abcdef"]	"c2808a597f8e62bf41a6dbfcb27e378c7c8637b174c6db1de4e29661ed09a00a"
+room_tag	["0cb4d462270d49b2675ea1544616e6f18709315e0c39278c3f0bbbdda841b308","inv","0123456789abcdef0123456789abcdef"]	"2201658c657ea9c151804ae96cee055e1d65a9459d8c3e95cc82b0148ce1154e"
+room_tag	["0cb4d462270d49b2675ea1544616e6f18709315e0c39278c3f0bbbdda841b308","rules[1,5,false]","0123456789abcdef0123456789abcdef"]	"c18d2a36bc5475f01ff61f59d730b52a6277f3dec10f4a3d1e62c0fd8fe5b0fb"
+room_tag	["0cb4d462270d49b2675ea1544616e6f18709315e0c39278c3f0bbbdda841b308","",""]	""
+room_tag	["","ask","fedcba9876543210fedcba9876543210"]	""
+# room_answer_text(kind, code, to, an, full, sec, hn, wv): what a host signs in its answer (main: wv)
+room_answer_text	["rin","123456","fedcba9876543210fedcba9876543210","0a1b2c3d",false,"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",7,2]	"ra|rin|123456|fedcba9876543210fedcba9876543210|0a1b2c3d|0|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|hn7|wv2"
+room_answer_text	["rin","123456","fedcba9876543210fedcba9876543210","0a1b2c3d",false,"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",-1,2]	"ra|rin|123456|fedcba9876543210fedcba9876543210|0a1b2c3d|0|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|wv2"
+room_answer_text	["rno","123456","fedcba9876543210fedcba9876543210","0a1b2c3d",true,"",-1,2]	"ra|rno|123456|fedcba9876543210fedcba9876543210|0a1b2c3d|1||wv2"
+room_answer_text	["rno","123456","fedcba9876543210fedcba9876543210","0a1b2c3d",false,"",-1,-1]	"ra|rno|123456|fedcba9876543210fedcba9876543210|0a1b2c3d|0|"
+room_answer_text	["rwait","654321","0123456789abcdef0123456789abcdef","ffffffffffffffff",false,"",-1,-1]	"ra|rwait|654321|0123456789abcdef0123456789abcdef|ffffffffffffffff|0|"
+room_answer_text	["rend","654321","0123456789abcdef0123456789abcdef","",false,"",-1,0]	"ra|rend|654321|0123456789abcdef0123456789abcdef||0||wv0"
+room_answer_text	["rin","123456","fedcba9876543210fedcba9876543210","0a1b2c3d",false,"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==",0,9007199254740993]	"ra|rin|123456|fedcba9876543210fedcba9876543210|0a1b2c3d|0|QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/w==|hn0|wv9007199254740993"
+# same_numbers(d) and answer_other_numbers(d): a handshake's or an answer's gun numbers, d off the wire
+same_numbers	[{}]	false
+answer_other_numbers	[{}]	false
+same_numbers	[{"wv":2.0}]	true
+answer_other_numbers	[{"wv":2.0}]	false
+same_numbers	[{"wv":3.0}]	false
+answer_other_numbers	[{"wv":3.0}]	true
+same_numbers	[{"wv":"2"}]	false
+answer_other_numbers	[{"wv":"2"}]	true
+same_numbers	[{"wv":2.5}]	true
+answer_other_numbers	[{"wv":2.5}]	false
+same_numbers	[{"wv":null}]	false
+answer_other_numbers	[{"wv":null}]	true
+same_numbers	[{"wv":true}]	false
+answer_other_numbers	[{"wv":true}]	true
+same_numbers	[{"wv":-2.0}]	false
+answer_other_numbers	[{"wv":-2.0}]	true
+same_numbers	[{"wv":0.0}]	false
+answer_other_numbers	[{"wv":0.0}]	true
+same_numbers	[{"t":"rin"}]	false
+answer_other_numbers	[{"t":"rin"}]	true
+same_numbers	[{"t":"rin","wv":2.0}]	true
+answer_other_numbers	[{"t":"rin","wv":2.0}]	false
+same_numbers	[{"t":"rin","wv":3.0}]	false
+answer_other_numbers	[{"t":"rin","wv":3.0}]	true
+same_numbers	[{"t":"rno"}]	false
+answer_other_numbers	[{"t":"rno"}]	false
+same_numbers	[{"t":"rno","wv":2.0}]	true
+answer_other_numbers	[{"t":"rno","wv":2.0}]	false
+same_numbers	[{"t":"rno","wv":3.0}]	false
+answer_other_numbers	[{"t":"rno","wv":3.0}]	true
+same_numbers	[{"t":"rno","full":true,"wv":1.0}]	false
+answer_other_numbers	[{"t":"rno","full":true,"wv":1.0}]	true
+same_numbers	[{"t":"rwait","wv":2.0}]	true
+answer_other_numbers	[{"t":"rwait","wv":2.0}]	false
+same_numbers	[{"t":"rend","wv":"x"}]	false
+answer_other_numbers	[{"t":"rend","wv":"x"}]	true
+# answer_wv(msg, says_wv): a host's answer with its gun numbers when its asker said its own
+answer_wv	[{"t":"rno","from":"0123456789abcdef0123456789abcdef","code":"123456"},true]	{"t":"rno","from":"0123456789abcdef0123456789abcdef","code":"123456","wv":2}
+answer_wv	[{"t":"rno","from":"0123456789abcdef0123456789abcdef","code":"123456"},false]	{"t":"rno","from":"0123456789abcdef0123456789abcdef","code":"123456"}
+answer_wv	[{"t":"rin","from":"0123456789abcdef0123456789abcdef","code":"123456","wv":7},true]	{"t":"rin","from":"0123456789abcdef0123456789abcdef","code":"123456","wv":2}
+answer_wv	[{},true]	{"wv":2}
+# ask(my_id, pk, name, bundle, code, pin, an): the ask _tick_room publishes on the room's topic
+ask	["fedcba9876543210fedcba9876543210","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","SWIFTWOLF42","default","123456","4321","0a1b2c3d4e5f6071"]	["lonewolfarena/v1/c/123456","{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"fedcba9876543210fedcba9876543210\",\"hv\":1,\"mac\":\"b2ba695e0dadebcc7e2034d8b5e1084103fbe3a8996c8f6a28a8d2cc52c69335\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]
+ask	["fedcba9876543210fedcba9876543210","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","JOINER","neon","654321","","ffffffffffffffff"]	["lonewolfarena/v1/c/654321","{\"an\":\"ffffffffffffffff\",\"bundle\":\"neon\",\"from\":\"fedcba9876543210fedcba9876543210\",\"hv\":1,\"mac\":\"ebf315c8f02128912f6ccad27be43f4be2b4f834e3dbe4852323673fcf493ccd\",\"name\":\"JOINER\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]
+ask	["0123456789abcdef0123456789abcdef","","","default","000000","0",""]	["lonewolfarena/v1/c/000000","{\"an\":\"\",\"bundle\":\"default\",\"from\":\"0123456789abcdef0123456789abcdef\",\"hv\":1,\"mac\":\"84bee847d9a81c28f0fcc674765c3f8aa511bd3c9d7865aef4e92d6f5ad7953f\",\"name\":\"\",\"pk\":\"\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]
+ask	["0123456789abcdef0123456789abcdef","-----BEGIN PUBLIC KEY-----\nNOT/A+REAL=KEY\n-----END PUBLIC KEY-----\n","NAME \"Q\" \\ /","default","999999","12345678","0123456789abcdef"]	["lonewolfarena/v1/c/999999","{\"an\":\"0123456789abcdef\",\"bundle\":\"default\",\"from\":\"0123456789abcdef0123456789abcdef\",\"hv\":1,\"mac\":\"dc4fbde7306a3b806e65c2c416bd55c9c17aa12eddb97787f8903221aff8fa39\",\"name\":\"NAME \\\"Q\\\" \\\\ /\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]
+# answer(host, ask payload): what a host's _on_room_ask publishes (signed: sig "<signs: TEXT>", pk "<pk>"), null when nothing
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rin|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|0||wv2>\",\"t\":\"rin\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"3dd3717955737ace823aa58438a6a4fe007abd48d4368bbec33d9cc4f4a79702\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rno|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|0||wv2>\",\"t\":\"rno\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":3}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"full\":true,\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rno|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|1||wv2>\",\"t\":\"rno\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\"}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"full\":true,\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rno|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|1|>\",\"t\":\"rno\"}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"t\":\"ask\"}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"full\":true,\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rno|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|1|>\",\"t\":\"rno\"}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"t\":\"rin\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"not hex\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"t\":\"rin\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"josé the 3rd\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rin|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|0||wv2>\",\"t\":\"rin\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"not a bundle\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rin|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|0||wv2>\",\"t\":\"rin\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"fedcba9876543210fedcba9876543210\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	null
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"asks\",\"wv\":2}"]	null
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":["04e3a8997d609b077ac7001d7d64e970"],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	null
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{"id":"fedcba9876543210fedcba9876543210","name":"OTHER"}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	null
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"4321","rules":{},"kicked":[],"guest":{"id":"04e3a8997d609b077ac7001d7d64e970","name":"SWIFTWOLF42"}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"5139f6457adb8eb233c037d3dfdbbe99ee4710fd0209bb2e627dc9429386e1bf\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rin|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|0||wv2>\",\"t\":\"rin\",\"wv\":2}"]
+answer	[{"id":"0123456789abcdef0123456789abcdef","code":"123456","pin":"","rules":{},"kicked":[],"guest":{}},"{\"an\":\"0a1b2c3d4e5f6071\",\"bundle\":\"default\",\"from\":\"04e3a8997d609b077ac7001d7d64e970\",\"hv\":1,\"mac\":\"d6da74cdbef8e81c602d631dde94674950e904fd0b6ae86be76961481a2ab9ac\",\"name\":\"SWIFTWOLF42\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nNOT/A+REAL=KEY\\n-----END PUBLIC KEY-----\\n\",\"rv\":1,\"t\":\"ask\",\"wv\":2}"]	["lonewolfarena/v1/u/04e3a8997d609b077ac7001d7d64e970","{\"an\":\"0a1b2c3d4e5f6071\",\"code\":\"123456\",\"from\":\"0123456789abcdef0123456789abcdef\",\"pk\":\"<pk>\",\"sig\":\"<signs: ra|rin|123456|04e3a8997d609b077ac7001d7d64e970|0a1b2c3d4e5f6071|0||wv2>\",\"t\":\"rin\",\"wv\":2}"]
