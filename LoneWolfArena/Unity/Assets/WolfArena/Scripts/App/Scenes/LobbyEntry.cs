@@ -1,6 +1,9 @@
+using System;
+using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
 
@@ -29,7 +32,12 @@ namespace WolfArena.App
         /// <summary>The lobby's 3D stage.</summary>
         public LobbyStage Stage { get; private set; }
 
+        /// <summary>lobby.gd STAGE_QUALITY's 3D scale per graphics level (LOW 0.85, else 1.0: "the stage [...] is a little
+        /// lighter than the arena, so each level gets a bit more than in a match").</summary>
+        public static readonly ReadOnlyCollection<float> STAGE_SCALE_3D = Array.AsReadOnly(new[] { 0.85f, 1f, 1f, 1f });
+
         GameState watched;          // the GameState whose settings_changed the stage follows
+        (int level, bool effects)? qualityOn;      // the graphics level and VISUAL EFFECTS ApplyQuality last set
         int dragId = NONE;          // the touch (or the mouse: MOUSE) that turns the hero, NONE when none
         Vector2 dragLast;
 
@@ -51,6 +59,7 @@ namespace WolfArena.App
                 game.SettingsChanged += ApplyQuality;        // lobby.gd: settings_changed -> _apply_quality
             }
             Stage = LobbyStage.Build(transform, camera, bundle, Graphics(), Effects());
+            ApplyQuality();
             Document = UiRoot.Create(this);
             View = new Lobby();
             Document.rootVisualElement.Add(View);
@@ -83,8 +92,28 @@ namespace WolfArena.App
 
         static bool Effects() => GV.Truthy(Game.Arena.Setting("visual_effects"));
 
-        /// <summary>lobby.gd _apply_quality on settings_changed: the stage's part of it (LobbyStage.SetQuality).</summary>
-        void ApplyQuality() => Stage?.SetQuality(Graphics(), Effects());
+        /// <summary>
+        /// lobby.gd _apply_quality (at the start and on settings_changed), when the graphics level or VISUAL EFFECTS
+        /// changed (another save leaves the governor's measurements alone, as Arena.ApplyGraphics): the level's Unity
+        /// quality level (its URP asset: its MSAA), the stage's 3D scale (STAGE_SCALE_3D as GraphicsLevels.Scale3D),
+        /// the motes (LobbyStage.SetQuality), then PerfGovernor.Attach with no dynamic resolution: "The stage's
+        /// PerfGovernor only measures the phone for AUTO graphics". Not here: the stage's own MSAA steps (MEDIUM 2x,
+        /// EXTREME 4x) and FXAA at LOW (URP's camera data: this assembly has no URP reference), the glow and the key
+        /// light's shadow (LobbyStage.BuildLights).
+        /// </summary>
+        void ApplyQuality()
+        {
+            int g = Mathf.Clamp(Graphics(), 0, STAGE_SCALE_3D.Count - 1);
+            bool effects = Effects();
+            if (qualityOn.HasValue && qualityOn.Value.level == g && qualityOn.Value.effects == effects)
+                return;
+            qualityOn = (g, effects);
+            QualitySettings.SetQualityLevel(g, true);
+            float scale = STAGE_SCALE_3D[g];
+            GraphicsLevels.Scale3D = scale;
+            Stage?.SetQuality(g, effects);
+            PerfGovernor.Attach(gameObject, scale, false);
+        }
 
         /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone) with nothing open over the lobby
         /// (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts; the mouse does the same in

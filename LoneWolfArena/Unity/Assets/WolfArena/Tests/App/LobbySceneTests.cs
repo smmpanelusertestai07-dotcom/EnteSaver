@@ -43,6 +43,7 @@ namespace WolfArena.App.Tests
             Pump.ResetForTests();
             LobbyStage.NewHero = null;
             LobbyStage.HeroYaw = LobbyStage.MODEL_YAW;
+            Game.World.GraphicsLevels.Scale3D = 1f;
         }
 
         [SetUp]
@@ -121,6 +122,15 @@ namespace WolfArena.App.Tests
             Assert.That(entry.View.StartButton, Is.Not.Null);
             Assert.That(entry.View.ModeCard, Is.Not.Null);
             Assert.That(entry.View.ModeName.text, Is.EqualTo(GameState.MODE_NAMES[GameState.DEFAULT_MODE]), "no profile: the default mode");
+
+            // lobby.gd _apply_quality: the level's quality and 3D scale, and a PerfGovernor that only measures (AUTO)
+            int g = Mathf.Clamp((int)GV.Int(Game.Arena.Setting("graphics")), 0, 3);
+            Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(g));
+            Assert.That(Game.World.GraphicsLevels.Scale3D, Is.EqualTo(LobbyEntry.STAGE_SCALE_3D[g]));
+            Assert.That(LobbyEntry.STAGE_SCALE_3D, Is.EqualTo(new[] { 0.85f, 1f, 1f, 1f }), "STAGE_QUALITY's scales");
+            var governor = entry.transform.Find("PerfGovernor");
+            Assert.That(governor, Is.Not.Null, "PerfGovernor.attach(self, scale, false)");
+            Assert.That(governor.GetComponent<Game.World.PerfGovernor>().Dynamic, Is.False, "no dynamic resolution in the lobby");
 
             for (int i = 0; i < 5; i++)
                 yield return null;
