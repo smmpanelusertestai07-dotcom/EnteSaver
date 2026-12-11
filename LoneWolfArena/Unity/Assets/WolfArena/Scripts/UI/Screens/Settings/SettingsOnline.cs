@@ -17,16 +17,18 @@ namespace WolfArena.UI
     ///    PAID CHALLENGE INVITES ON / OFF (other hosts' INVITE ALL ONLINE of a paid custom room: off, none pops up;
     ///    LobbyCoins, the invite's MUTE) and OUT OF A MATCH vibration ON / OFF (a buzz when a challenge or a friend
     ///    request reaches the lobby);
-    ///  - DIRECT CONNECTION ON / OFF (NetDirect, last on the tab): the match state goes straight to the other phone
-    ///    (faster), which shows each phone's IP address to the other; OFF never sends an address and plays through the
-    ///    relay only.
+    ///  - DIRECT CONNECTION ON / OFF (NetDirect, Godot's last row, CONNECTION): the match state goes straight to the
+    ///    other phone; NOT in the port's tab (below).
     /// Every row is a change on the panel (SettingsPanel.Apply: at once, saved a moment later); the panel's RESET puts
     /// the eight back (TAB_KEYS[4]). The column leaves the tab out while a match runs (LOBBY_ONLY): its switches act
     /// from the next match on.
-    /// The rows and words are Godot's. The port has no direct path (NetDirect is not ported: OWNER CHANGE 5 Dec 22:40,
-    /// online matches go to the match server), so nothing reads direct_connect: once the match client is in, DIRECT
-    /// CONNECTION's row and note wait for the owner's word, as the Privacy Notice's DIRECT CONNECTION part does
-    /// (OWNER_2240_SERVER). The hint and the CHAT notes speak of chat and voice, which stay end-to-end.
+    /// The rows and words are Godot's but one. The owner's rule (OWNER CHANGE 5 Dec 22:40: online matches go through
+    /// the match server; NetDirect is not ported) leaves DIRECT CONNECTION's row out (_build_direct: the CONNECTION
+    /// section and "Direct connection"): the port has no direct path, so the switch would change nothing and its note
+    /// would promise what the game never does. direct_connect stays a setting as Godot's (GameState reads, checks and
+    /// saves it with the others, and RESET still puts TAB_KEYS[4]'s eight back), so an old save keeps its choice and
+    /// nothing reads it. The Privacy Notice's DIRECT CONNECTION part waits for the owner's word (OWNER_2240_SERVER). The
+    /// hint and the CHAT notes speak of chat and voice, which stay end-to-end.
     /// </summary>
     public static class SettingsOnline
     {
@@ -42,7 +44,7 @@ namespace WolfArena.UI
         /// <summary>build(panel): the tab's rows into the panel's body, top to bottom: CHAT (Chat in matches, Friends chat:
         /// OFF / FRIENDS ONLY, "Toggle_friend_chat"), PROFILE (Show my career), WHO CAN REACH YOU (Duel challenges from:
         /// EVERYONE / FRIENDS ONLY / NOBODY, "Toggle_challenges_from"; Friend requests; Paid challenge invites;
-        /// Vibration out of a match), the hint, then CONNECTION (_build_direct).</summary>
+        /// Vibration out of a match), then the hint (no CONNECTION: the owner's rule above).</summary>
         public static void Build(SettingsPanel panel)
         {
             var body = panel.Body;
@@ -69,16 +71,6 @@ namespace WolfArena.UI
             body.AddChild(panel.Plate("Vibration out of a match", panel.Toggle("vibration"),
                 "A buzz when a duel challenge or a friend request comes in while you are in the lobby"));
             panel.Hint.text = HINT;
-            BuildDirect(panel);
-        }
-
-        /// <summary>_build_direct: "DIRECT CONNECTION (NetDirect): the last row of the tab."</summary>
-        static void BuildDirect(SettingsPanel panel)
-        {
-            var body = panel.Body;
-            body.AddChild(UiKit.Section("CONNECTION"));
-            body.AddChild(panel.Plate("Direct connection", panel.Toggle("direct_connect"),
-                "Faster matches: the two phones talk directly, so your opponent's game learns your IP address. OFF: relay only"));
         }
     }
 }

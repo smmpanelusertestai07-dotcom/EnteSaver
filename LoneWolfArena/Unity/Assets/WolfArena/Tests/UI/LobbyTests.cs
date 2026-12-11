@@ -1100,6 +1100,48 @@ namespace WolfArena.UI.Tests
             Assert.That(strip.Q<Label>("ClosedWhy").parent.style.flexBasis.value.value, Is.EqualTo(0f));
         }
 
+        // ------------------------------------------------------------------ one popup stack with the coins pages
+
+        /// <summary>
+        /// The integration (unity/integrate): LobbyDialogs is the coins lane's IPopupFrame, so with the app's hook
+        /// (IntegrationHooks: CoinsFrame.LobbyFrame) the coins pages and popups open in the lobby's own stack, one at a
+        /// time, and the lobby's back goes to the open one's way back (Godot's one lobby.dialogs).
+        /// </summary>
+        [Test]
+        public void TheCoinsPagesAndPopupsOpenInTheLobbysOwnStack()
+        {
+            var view = Make();
+            Services.Register<ServerApi>(new ServerApi(null, clock, files, game, log));
+            CoinsFrame.LobbyFrame = h => (h as Lobby)?.Dialogs;          // (IntegrationHooks.InstallPopups)
+            try
+            {
+                IPopupFrame frame = CoinsFrame.For(view);
+                Assert.That(frame, Is.SameAs(view.Dialogs), "the lobby's own frame");
+                view.Dialogs.OpenModal("SELECT MODE");
+                VisualElement lobbyPopup = view.Dialogs.Modal;
+                int closed = 0;
+                frame.ModalClosed += () => closed++;
+                UiBox body = frame.OpenPage("COINS", false);
+                Assert.That(lobbyPopup.parent, Is.Null, "the lobby's popup went: one at a time");
+                Assert.That(closed, Is.EqualTo(1), "modal_closed");
+                Assert.That(body.name, Is.EqualTo("PageBody"), "open_page's body, the content column");
+                Assert.That(view.Q("PageBody"), Is.SameAs(body), "in the lobby's page");
+                int backs = 0;
+                CoinsPopups.NotEnough(view, 50, () => backs++);
+                Assert.That(view.Q("NoCoins"), Is.Not.Null, "a coins popup takes the page's place");
+                Assert.That(view.Q("PageBody"), Is.Null);
+                Assert.That(view.Query("Modal").ToList().Count, Is.EqualTo(1));
+                view.Dialogs.Back();
+                Assert.That(backs, Is.EqualTo(1), "the lobby's back: the popup's own way back");
+                frame.CloseModal();
+                Assert.That(view.Dialogs.Modal, Is.Null);
+            }
+            finally
+            {
+                CoinsFrame.LobbyFrame = null;
+            }
+        }
+
         // ------------------------------------------------------------------ back and quit
 
         [Test]
