@@ -351,6 +351,305 @@ namespace WolfArena.UI.Tests
             ScreenTree.AssertNode(p.Sheet, Golden.Obj(G()["sheet"]), "the Privacy Notice over the panel");
         }
 
+        /// <summary>make_ui.gd's page_trees: what a page builds (_page_parts: the rows' scroll box, the preview pane,
+        /// the hint and RESET), on the panel as it opens (HUD), then on each page in turn.</summary>
+        static Dictionary<string, object> PageTree(string name) => Golden.Obj(Golden.Obj(G()["page_trees"])[name]);
+
+        static void AssertPage(SettingsPanel p, Dictionary<string, object> page, string what)
+        {
+            Assert.That(page.Keys, Is.EquivalentTo(new[] { "scroll", "pane", "hint", "reset" }), what + ": the parts");
+            ScreenTree.AssertNode(p.Scroll, Golden.Obj(page["scroll"]), what + " rows");
+            ScreenTree.AssertNode(p.Pane, Golden.Obj(page["pane"]), what + " picture");
+            ScreenTree.AssertNode(p.Hint, Golden.Obj(page["hint"]), what + " hint");
+            ScreenTree.AssertNode(p.ResetButton, Golden.Obj(page["reset"]), what + " RESET");
+        }
+
+        [Test]
+        public void TheSensitivityPageIsGodots()
+        {
+            var p = Open();
+            p.ShowTab(1);
+            AssertPage(p, PageTree("sensitivity 1280x720"), "settings SENSITIVITY");
+        }
+
+        // ------------------------------------------------------------------ the preview pages' picture and text
+
+        /// <summary>make_ui.gd PREVIEW_ROW_KEYS: the setting of a preview row named otherwise.</summary>
+        static readonly Dictionary<string, string> PREVIEW_ROW_KEYS = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "aim", "aim_precision" }, { "joystick", "dynamic_joystick" },
+        };
+
+        /// <summary>A golden setting's value as the game keeps it (a JSON number: an int setting's long).</summary>
+        static object SettingValue(object v) => v is double d ? (object)(long)d : v;
+
+        /// <summary>preview_info()'s dictionary: each field Godot's has, and none it has not.</summary>
+        static void AssertInfo(SettingsPanel.PreviewInfo inf, Dictionary<string, object> g, string what)
+        {
+            Assert.That(inf, Is.Not.Null, what + ": a row is selected");
+            var port = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "pic", inf.Pic }, { "spot", inf.Spot }, { "callout", inf.Callout }, { "value", inf.Value }, { "text", inf.Text },
+            };
+            foreach (var k in g.Keys)
+                Assert.That(port.ContainsKey(k), Is.True, what + ": Godot's " + k + " is a field of the port's");
+            foreach (var pair in port)
+            {
+                if (g.TryGetValue(pair.Key, out var v))
+                    Assert.That(pair.Value, Is.EqualTo((string)v), what + " " + pair.Key);
+                else
+                    Assert.That(pair.Value, Is.Null, what + ": Godot's has no " + pair.Key);
+            }
+        }
+
+        /// <summary>The opacity a row is drawn with (its modulate.a).</summary>
+        static float Alpha(VisualElement e) => e.style.opacity.keyword == StyleKeyword.Undefined ? e.style.opacity.value : 1f;
+
+        /// <summary>make_ui.gd's preview cases of `page` (a fresh panel, the page opened over the settings a new
+        /// install has): its rows in order, the one selected, each row's alpha, and for each value of each row's
+        /// setting (the row selected, as a tap on it does) the picture's info and the text under it.</summary>
+        void AssertPreviews(int page)
+        {
+            var gold = Golden.Obj(Golden.Obj(G()["preview"])[SettingsPanel.TABS[page]]);
+            string what = SettingsPanel.TABS[page];
+            var p = Open();
+            p.ShowTab(page);
+            AssertStrings(p.PreviewRows, gold["rows"], what + " rows");
+            Assert.That(p.Selected, Is.EqualTo((string)gold["selected"]), what + ": the first row selected");
+            var alpha = Golden.Obj(gold["row_alpha"]);
+            Assert.That(alpha.Count, Is.EqualTo(p.PreviewRows.Count), what + " row_alpha");
+            foreach (var pair in alpha)
+                Assert.That(Alpha(p.PreviewRow(pair.Key)), Is.EqualTo(Golden.F(pair.Value)).Within(1e-6f), what + " " + pair.Key + "'s alpha");
+            var cases = Golden.Obj(gold["cases"]);
+            Assert.That(cases.Keys, Is.EquivalentTo(p.PreviewRows), what + ": a case for each row");
+            foreach (var pair in cases)
+            {
+                string id = pair.Key;
+                string key = PREVIEW_ROW_KEYS.TryGetValue(id, out var k) ? k : id;
+                object fresh = game.Settings[key];
+                foreach (var c in Golden.List(pair.Value))
+                {
+                    var cg = Golden.Obj(c);
+                    game.Settings[key] = SettingValue(cg["value"]);
+                    p.Select(id);
+                    string at = what + " " + id + " = " + cg["value"];
+                    Assert.That(p.Selected, Is.EqualTo(id), at);
+                    AssertInfo(p.Info(), Golden.Obj(cg["info"]), at);
+                    Assert.That(p.PreviewText.Text, Is.EqualTo((string)cg["desc"]), at + ": the text under the picture");
+                    Assert.That(cg["outline_view"], Is.Null, at + ": no 3D view");
+                }
+                game.Settings[key] = fresh;
+            }
+        }
+
+        /// <summary>The widths of the strings the preview drew in Godot (preview_draws' widths: [font, size, text,
+        /// width]): the callouts' bands and places follow them.</summary>
+        sealed class GodotWidths : ITextMetrics
+        {
+            readonly Dictionary<string, float> widths = new Dictionary<string, float>(StringComparer.Ordinal);
+
+            public GodotWidths(object gold)
+            {
+                foreach (var w in Golden.List(gold))
+                {
+                    var e = Golden.List(w);
+                    widths[Key((string)e[0], Golden.I(e[1]), (string)e[2])] = Golden.F(e[3]);
+                }
+            }
+
+            static string Key(string kind, int size, string text) => kind + "|" + size.ToString(CultureInfo.InvariantCulture) + "|" + text;
+
+            public float StringWidth(string fontKind, string text, int fontSize)
+            {
+                Assert.That(widths.TryGetValue(Key(fontKind, fontSize, text), out var w), Is.True,
+                    "Godot measured " + fontKind + " " + fontSize + " \"" + text + "\"");
+                return w;
+            }
+
+            public float Ascent(string fontKind, int fontSize) => UiKit.Ascent(fontKind, fontSize);
+            public float Descent(string fontKind, int fontSize) => UiKit.Descent(fontKind, fontSize);
+        }
+
+        /// <summary>The recorded calls are the golden ones, call for call (CanvasGolden.Mismatch: numbers within
+        /// `tolerance` px).</summary>
+        static void AssertCalls(IReadOnlyList<CanvasCall> calls, IReadOnlyList<Dictionary<string, object>> gold, string what, float tolerance = 2e-3f)
+        {
+            int n = Math.Min(calls.Count, gold.Count);
+            for (int i = 0; i < n; i++)
+            {
+                string why = CanvasGolden.Mismatch(calls[i], gold[i], tolerance);
+                Assert.That(why, Is.Null, what + " call " + i + ": " + why);
+            }
+            Assert.That(calls.Count, Is.EqualTo(gold.Count), what + ": the draw calls");
+        }
+
+        /// <summary>make_ui.gd's preview_draws of `page`: for each case (the settings over a new install's, the page
+        /// opened, the row selected) _draw_preview on a recorder the pane's size, call for call.</summary>
+        void AssertPreviewDraws(string page, int expected)
+        {
+            var draws = Golden.Obj(G()["preview_draws"]);
+            var metrics = new GodotWidths(draws["widths"]);
+            int done = 0;
+            foreach (var c in CanvasGolden.Cases(draws))
+            {
+                if ((string)c["page"] != page)
+                    continue;
+                FreshSettings(game);
+                foreach (var pair in Golden.Obj(c["settings"]))
+                    game.Settings[pair.Key] = SettingValue(pair.Value);
+                var p = Open();
+                p.ShowTab(SettingsPanel.TABS.IndexOf(page));
+                p.Select((string)c["row"]);
+                string what = page + " " + c["row"] + " " + Json(c["settings"]);
+                Assert.That(p.Selected, Is.EqualTo((string)c["row"]), what);
+                var size = Golden.List(c["size"]);
+                var pane = new Vector2(Golden.F(size[0]), Golden.F(size[1]));
+                Assert.That(p.Pane.style.width.value.value, Is.EqualTo(pane.x).Within(1e-3f), what + ": the pane's width");
+                Assert.That(p.Pane.style.height.value.value, Is.EqualTo(pane.y).Within(1e-3f), what + ": the pane's height");
+                Assert.That(SettingsPanel.PicH(pane), Is.EqualTo(Golden.F(c["pic_h"])).Within(1e-3f), what + " _pic_h");
+                Assert.That(Golden.Num(c["live_t"]), Is.EqualTo(0.0), what + ": no live preview");
+                var rec = new RecordingCanvas(metrics) { Size = pane };
+                p.DrawPreview(rec);
+                AssertCalls(rec.Calls, CanvasGolden.Calls(c), what);
+                done++;
+            }
+            Assert.That(done, Is.EqualTo(expected), page + ": every drawing the golden has");
+        }
+
+        static string Json(object settings)
+        {
+            var parts = new List<string>();
+            foreach (var pair in Golden.Obj(settings))
+                parts.Add(pair.Key + ": " + Convert.ToString(pair.Value, CultureInfo.InvariantCulture));
+            return "{" + string.Join(", ", parts) + "}";
+        }
+
+        // ------------------------------------------------------------------ SENSITIVITY
+
+        [Test]
+        public void TheSensitivityRowsPicturesAreGodots()
+        {
+            AssertPreviews(1);
+            // Free Look with the free look button on: not dimmed, its own picture and note
+            var g = Golden.Obj(Golden.Obj(G()["preview"])["SENSITIVITY with the free look button on"]);
+            game.Settings["freelook_button"] = true;
+            var p = Open();
+            p.ShowTab(1);
+            p.Select((string)g["row"]);
+            Assert.That(Alpha(p.PreviewRow("sens_freelook")), Is.EqualTo(Golden.F(g["row_alpha"])), "the button on: Free Look not dimmed");
+            AssertInfo(p.Info(), Golden.Obj(g["info"]), "Free Look with the button");
+            Assert.That(p.PreviewText.Text, Is.EqualTo((string)g["desc"]));
+        }
+
+        [Test]
+        public void TheSensitivityPicturesAreDrawnAsGodotDrawsThem() => AssertPreviewDraws("SENSITIVITY", 6);
+
+        /// <summary>guns_with_sight and the pickable guns' names and sights it reads (pages_context): 2x Scope's
+        /// note names GROZA and SKS.</summary>
+        [Test]
+        public void TheGunsWithASightAreGodots()
+        {
+            var ctx = Golden.Obj(G()["pages_context"]);
+            var guns = Golden.List(ctx["guns"]);
+            Assert.That(guns.Count, Is.EqualTo(WolfArena.Core.Rules.SaveTables.PICKABLE.Count), "every pickable gun");
+            Assert.That(SettingsPanel.GUNS.Count, Is.EqualTo(guns.Count), "the port's table: the pickable guns");
+            for (int i = 0; i < guns.Count; i++)
+            {
+                var gun = Golden.List(guns[i]);
+                string id = (string)gun[0];
+                Assert.That(WolfArena.Core.Rules.SaveTables.PICKABLE[i], Is.EqualTo(id), "Weapons.PICKABLE " + i);
+                Assert.That(SettingsPanel.GUNS[id].name, Is.EqualTo((string)gun[1]), id + "'s name");
+                Assert.That(SettingsPanel.GUNS[id].sight, Is.EqualTo((string)gun[2]), id + "'s sight");
+            }
+            var with = Golden.Obj(ctx["guns_with_sight"]);
+            Assert.That(with.Keys, Is.EquivalentTo(new[] { "2x", "none", "reddot", "sniper" }));
+            foreach (var pair in with)
+                AssertStrings(SettingsPanel.GunsWithSight(pair.Key), pair.Value, "guns_with_sight " + pair.Key);
+            Assert.That(SettingsPanel.GunsWithSight("8x"), Is.Empty, "no gun aims through a sight it does not have");
+        }
+
+        /// <summary>run_tests.gd _test_settings_panel on SENSITIVITY: RESET asks first; the presets; a slider moved off
+        /// a preset applies at once, selects its row and is saved a moment later; Free Look dimmed while the free
+        /// look button is off; the sliders stepped back to HIGH's numbers light HIGH.</summary>
+        [Test]
+        public void SensitivityAppliesPresetsAndSliders()
+        {
+            var sens = SettingsPanel.TAB_KEYS[1];
+            var high = SettingsPanel.SENS_PRESETS["HIGH"];
+            var p = Open();
+            p.ShowTab(1);
+            Assert.That(p.Hint.text, Is.EqualTo(SettingsPanel.SENSITIVITY_HINT));
+            Assert.That(UiLayout.IsVisible(p.Pane) && UiLayout.IsVisible(p.ResetButton) && UiLayout.IsVisible(p.SubTabs), Is.True,
+                "SENSITIVITY: the picture, RESET, the IN-MATCH sub-tabs");
+            var preset = p.Q("SensPreset");
+            Assert.That(Seg(preset, 0).ButtonPressed && !Seg(preset, 1).ButtonPressed, Is.True, "the defaults are DEFAULT");
+            Assert.That(SettingsPanel.PresetIndex(), Is.EqualTo(0));
+            foreach (var k in sens) game.Settings[k] = 37L;
+            p.AskReset();
+            Assert.That(p.Question, Is.Not.Null, "RESET asks first");
+            Assert.That(GV.Int(game.Settings["sens_general"]), Is.EqualTo(37), "and changes nothing yet");
+            Button(p.Question, "ConfirmCancel").EmitPressed();
+            Assert.That(p.Question, Is.Null);
+            Assert.That(GV.Int(game.Settings["sens_general"]), Is.EqualTo(37), "CANCEL keeps the settings");
+            p.AskReset();
+            Button(p.Question, "ConfirmOk").EmitPressed();
+            Assert.That(p.Question, Is.Null);
+            foreach (var k in sens)
+                Assert.That(game.Settings[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "a confirmed RESET on SENSITIVITY restores " + k);
+            Assert.That(changes, Is.EqualTo(0), "the sensitivities are read live");
+            p.ApplyPreset(1);
+            Assert.That(SettingsPanel.PresetIndex(), Is.EqualTo(1), "the HIGH preset applies all five");
+            foreach (var k in sens)
+                Assert.That(GV.Int(game.Settings[k]), Is.EqualTo(high[k]), "HIGH's " + k);
+            var preset2 = p.Q("SensPreset");
+            Assert.That(!Seg(preset2, 0).ButtonPressed && Seg(preset2, 1).ButtonPressed, Is.True, "HIGH lit");
+            var row = p.Q("Sens_sens_freelook");
+            var slider = (UiSlider)UiLayout.GetMeta(row, "slider");
+            Assert.That((long)slider.Value, Is.EqualTo(high["sens_freelook"]), "the preset moves the sliders");
+            Assert.That(((Label)row[0]).text, Is.EqualTo(high["sens_freelook"].ToString(CultureInfo.InvariantCulture)), "and their numbers");
+            Assert.That(slider.MinValue == 0.0 && slider.MaxValue == 200.0, Is.True, "0-200");
+            p.SaveSoon();
+            p.Process(1.0);                    // (written)
+            slider.Value = 50;
+            Assert.That(GV.Int(game.Settings["sens_freelook"]), Is.EqualTo(50), "a slider moved off the preset applies at once");
+            Assert.That(game.Settings["sens_freelook"], Is.TypeOf<long>(), "an int setting");
+            Assert.That(SettingsPanel.PresetIndex(), Is.EqualTo(-1));
+            Assert.That(!Seg(preset2, 0).ButtonPressed && !Seg(preset2, 1).ButtonPressed, Is.True, "no preset lit");
+            Assert.That(((Label)row[0]).text, Is.EqualTo("50"), "the row shows the number");
+            Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S), "a change starts the short save timer");
+            Assert.That(GV.Truthy(game.Settings["freelook_button"]), Is.False);
+            Assert.That(Alpha(p.PreviewRow("sens_freelook")), Is.LessThan(0.9f), "Free Look is dimmed while the free look button is off");
+            Assert.That(p.Selected, Is.EqualTo("sens_freelook"), "moving a slider selects its row (the preview follows)");
+            Assert.That(UiLayout.IsVisible(p.Pane), Is.True);
+            Assert.That(p.PreviewText.Text, Is.EqualTo(SettingsPanel.FREELOOK_OFF_NOTE), "its note under the picture");
+            // Stepped back to the preset's numbers, the sliders are that preset again.
+            foreach (var k in sens)
+            {
+                var sl = (UiSlider)UiLayout.GetMeta(p.Q("Sens_" + k), "slider");
+                sl.Value = high[k] - 1;
+                sl.Value = high[k];
+            }
+            Assert.That(SettingsPanel.PresetIndex(), Is.EqualTo(1), "sliders stepped back to HIGH's numbers light HIGH");
+            foreach (var k in sens)
+                Assert.That(GV.Int(game.Settings[k]), Is.EqualTo(high[k]), "and store its values: " + k);
+            Assert.That(Seg(preset2, 1).ButtonPressed, Is.True);
+            // the steppers' buttons: one step, within 0-200
+            var general = p.Q("Sens_sens_general");
+            ((UiButton)general[3]).EmitPressed();
+            Assert.That(GV.Int(game.Settings["sens_general"]), Is.EqualTo(high["sens_general"] + 1), "+ adds one");
+            Assert.That(p.Selected, Is.EqualTo("sens_general"), "a stepper's button selects its row");
+            game.Settings["sens_general"] = 0L;
+            p.ShowTab(1);
+            ((UiButton)p.Q("Sens_sens_general")[1]).EmitPressed();
+            Assert.That(GV.Int(game.Settings["sens_general"]), Is.EqualTo(0), "- stops at 0");
+            // DEFAULT pressed: the defaults again
+            Seg(p.Q("SensPreset"), 0).EmitPressed();
+            foreach (var k in sens)
+                Assert.That(game.Settings[k], Is.EqualTo(GameState.DEFAULT_SETTINGS[k]), "DEFAULT: " + k);
+            Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "a preset's tap");
+            Assert.That(audio.Played, Does.Contain(("ui_click", -8.0)), "a step's tap");
+        }
+
         // ------------------------------------------------------------------ the drawing
 
         static List<Vector2> Points(object o)

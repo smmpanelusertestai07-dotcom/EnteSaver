@@ -22,9 +22,10 @@ namespace WolfArena.UI
     /// The first of the three commits ported the panel itself (the column, the header, the sub-tab bar, RESET and its
     /// question, the hint, the questions, the pages over it, back, closing, the save a moment after each change and
     /// when the app goes to the background) with every page's constants, and the pages DISPLAY (graphics AUTO / LOW
-    /// .. EXTREME with its picture tiles, frame rate, visual effects, the minimap) and VIBRATION; the second
-    /// (SettingsPanel.Pages.cs, SettingsPanel.Preview.cs) the pages SENSITIVITY, CONTROLS, INFORMATION, HIT FEEDBACK
-    /// (with the preview picture and its text, for the selected row), HUD and SOUND. ONLINE and ACCOUNT
+    /// .. EXTREME with its picture tiles, frame rate, visual effects, the minimap) and VIBRATION; the second, a page a
+    /// commit, the pages SENSITIVITY (the presets DEFAULT / HIGH and a 0-200 stepper a sensitivity), CONTROLS,
+    /// INFORMATION (the preview pages: SettingsPanel.Preview.cs draws the picture and its text for the selected row),
+    /// HUD and SOUND. ONLINE and ACCOUNT
     /// (settings_online.gd, settings_account.gd) come with the third: until then they open empty. HOW TO PLAY's page is
     /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
     /// (HudQuestion, not ported yet): the port asks with the panel's own question there too. The owner builds it
@@ -238,9 +239,10 @@ namespace WolfArena.UI
         public const float FADE_S = 0.18f;
         public const float SHEET_FADE_S = 0.15f;
 
-        /// <summary>DISPLAY's hint, VIBRATION's.</summary>
+        /// <summary>The pages' hints along the bottom: DISPLAY's, VIBRATION's, SENSITIVITY's.</summary>
         public const string DISPLAY_HINT = "In a match the 3D view draws a little smaller while frames run slow; the HUD stays sharp.";
         public const string VIBRATION_HINT = "Each switch buzzes once when you turn it on.";
+        public const string SENSITIVITY_HINT = "0-200. Higher turns faster for the same swipe.";
 
         /// <summary>Visual effects' note (DISPLAY).</summary>
         public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from High graphics; off helps weak phones";
@@ -280,6 +282,8 @@ namespace WolfArena.UI
         UiRichText desc;
         VisualElement footer;
         Label carryOverNote;
+        readonly Dictionary<string, UiBox> sensRows = new Dictionary<string, UiBox>(StringComparer.Ordinal);   // SENSITIVITY's steppers by setting
+        UiBox presetSeg;                 // SENSITIVITY's DEFAULT / HIGH ("SensPreset")
         Vector2 viewport;
         double saveLeft = -1.0;          // the SaveSoon timer: seconds left, < 0 stopped
         GameState followed;              // whose SettingsChanged the panel follows (null: none)
@@ -665,10 +669,7 @@ namespace WolfArena.UI
         // ---- Not ported yet: the ui lane's settings panel part 2 (WIP 8a43533) opens these pages but stopped before
         // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
         // its line here.
-        readonly List<VisualElement> sensRows = new List<VisualElement>();
         VisualElement hudTile;
-        VisualElement presetSeg;
-        void BuildSensitivity() { }
         void BuildControls() { }
         void BuildSound() { }
         void BuildHud() { }
@@ -1085,6 +1086,140 @@ namespace WolfArena.UI
         {
             var v = row[0][0];
             return v[v.childCount - 1] as Label;
+        }
+
+        // ---------------------------------------------------------------- SENSITIVITY
+
+        /// <summary>_build_sensitivity: the section SENSITIVITY with the presets DEFAULT / HIGH beside it ("SensPreset":
+        /// the one the rows match pressed, none after a row moved off it), then a stepper row for each of SENS_ROWS
+        /// (0-200, "Sens_&lt;key&gt;"); 2x Scope's note names the guns with that sight.</summary>
+        void BuildSensitivity()
+        {
+            var head = new UiBox(false);
+            head.Separation = 12;
+            var sec = UiKit.Section("SENSITIVITY");
+            UiLayout.SetSizeFlagsHorizontal(sec, UiLayout.SIZE_EXPAND_FILL);
+            head.AddChild(sec);
+            presetSeg = UiKit.Segmented(PRESET_NAMES, PresetIndex(), ApplyPreset, 16, 104f);
+            presetSeg.name = "SensPreset";
+            DarkSegments(presetSeg);
+            head.AddChild(presetSeg);
+            body.AddChild(head);
+            foreach (var r in SENS_ROWS)
+            {
+                string note = r.note;
+                if (r.key == "sens_2x")
+                    note += " (" + string.Join(", ", GunsWithSight("2x")) + ")";
+                SensRow(r.title, r.key, note);
+            }
+            hint.text = SENSITIVITY_HINT;
+        }
+
+        /// <summary>
+        /// The pickable guns (Weapons.PICKABLE: SaveTables.PICKABLE) by id: Weapons.DEFS[id].name and the sight
+        /// Player.sight_of gives that gun, as Godot read them for the golden (pages_context "guns"). CATCH-UP guns
+        /// (PLAN 0.2): weapons.gd's DEFS are not ported yet (foundation STEP 2d ports them with Player.sight_of); then
+        /// GunsWithSight reads Weapons.DEFS and this table goes.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, (string name, string sight)> GUNS =
+            new Dictionary<string, (string name, string sight)>(StringComparer.Ordinal)
+            {
+                { "ar", ("M4A1", "reddot") }, { "smg", ("MP40", "reddot") }, { "lever", ("M1887", "none") }, { "sg", ("M1014", "none") },
+                { "pistol", ("BRUTE .50", "reddot") }, { "sniper", ("FALCON SR", "sniper") }, { "ak", ("AK47", "reddot") },
+                { "groza", ("GROZA", "2x") }, { "bizon", ("BIZON", "reddot") }, { "m1917", ("M1917", "reddot") }, { "sks", ("SKS", "2x") },
+                { "kar98k", ("KAR98K", "sniper") },
+            };
+
+        /// <summary>guns_with_sight: "The pickable guns' names that aim through `sight` (Player.sight_of)", in
+        /// Weapons.PICKABLE's order.</summary>
+        public static List<string> GunsWithSight(string sight)
+        {
+            var names = new List<string>();
+            foreach (var id in WolfArena.Core.Rules.SaveTables.PICKABLE)
+                if (GUNS.TryGetValue(id, out var gun) && gun.sight == sight)
+                    names.Add(gun.name);
+            return names;
+        }
+
+        /// <summary>_sens_row: a preview row with the setting's stepper (0-200, its slider 150 px at the least); the
+        /// picture rings the button the row turns with (the right side's drag for General, SCOPE for the scopes, the
+        /// eye button for Free Look). "Free look turns only with the eye button: without it the number changes
+        /// nothing (it stays settable), the row is dimmed and its note says where the button is."</summary>
+        void SensRow(string title, string key, string note)
+        {
+            var st = UiKit.Stepper(GV.Int(Game.Settings.Get(key)), 0, 200, v =>
+            {
+                Apply(key, (long)v);
+                RefreshPreset();
+            });
+            st.name = "Sens_" + key;
+            var slider = (UiSlider)UiLayout.GetMeta(st, "slider");
+            slider.CustomMinimumSize = new Vector2(150f, slider.CustomMinimumSize.y);
+            sensRows[key] = st;
+            string spot = "swipe";
+            string pic = "hud.png";
+            string callout = "Drag here to turn";
+            if (key == "sens_freelook")
+            {
+                spot = "freelook";
+                pic = "hud_eye.png";
+                callout = "Hold and drag to look around";
+            }
+            else if (key != "sens_general")
+            {
+                spot = "scope";
+                callout = "Aim, then drag to turn";
+            }
+            bool idle = key == "sens_freelook" && !GV.Truthy(Game.Settings.Get("freelook_button"));
+            if (idle)
+                note = FREELOOK_OFF_NOTE;
+            var row = Prow(key, title, st, () => PreviewInfo.Picture(pic, spot, callout, "", note));
+            if (idle)
+                row.style.opacity = 0.55f;          // modulate.a
+        }
+
+        /// <summary>_preset_index: "The preset the sensitivities match, or -1."</summary>
+        public static int PresetIndex()
+        {
+            var s = Game.Settings;
+            for (int i = 0; i < PRESET_NAMES.Count; i++)
+            {
+                bool same = true;
+                foreach (var pair in SENS_PRESETS[PRESET_NAMES[i]])
+                    if (GV.Int(s.Get(pair.Key)) != pair.Value)
+                        same = false;
+                if (same)
+                    return i;
+            }
+            return -1;
+        }
+
+        /// <summary>_apply_preset: preset `i` (PRESET_NAMES) applied, each of its settings as a change on the panel;
+        /// the rows show the numbers (their sliders moved without a signal).</summary>
+        public void ApplyPreset(int i)
+        {
+            foreach (var pair in SENS_PRESETS[PRESET_NAMES[i]])
+            {
+                Apply(pair.Key, pair.Value);
+                if (sensRows.TryGetValue(pair.Key, out var st))
+                {
+                    long shown = pair.Value;
+                    ((UiSlider)UiLayout.GetMeta(st, "slider")).SetValueNoSignal(shown);
+                    ((Label)st[0]).text = shown.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+            RefreshPreset();
+        }
+
+        /// <summary>_refresh_preset: "The preset buttons show which preset the sliders match (none after a slider
+        /// moved off it)."</summary>
+        void RefreshPreset()
+        {
+            if (presetSeg == null)
+                return;
+            int at = PresetIndex();
+            for (int i = 0; i < presetSeg.childCount; i++)
+                ((UiButton)presetSeg[i]).ButtonPressed = i == at;     // set_pressed_no_signal
         }
 
         // ---------------------------------------------------------------- VIBRATION

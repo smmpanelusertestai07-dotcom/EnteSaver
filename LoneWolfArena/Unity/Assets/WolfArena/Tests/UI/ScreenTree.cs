@@ -451,7 +451,10 @@ namespace WolfArena.UI.Tests
                     continue;
                 switch (cls + " " + pair.Key)
                 {
-                    case "Control modulate": AssertModulate(e, pair.Value, at); break;
+                    case "Control modulate":
+                    case "PanelContainer modulate":     // (the settings' Free Look row, dimmed while it does nothing)
+                        AssertModulate(e, pair.Value, at);
+                        break;
                     case "Control process_mode":
                         // PROCESS_MODE_ALWAYS (the settings panel works while a match is paused): the port's screens
                         // are stepped by their owner (Process), never paused with the tree
