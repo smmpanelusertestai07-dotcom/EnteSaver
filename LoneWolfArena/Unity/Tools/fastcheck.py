@@ -15,7 +15,8 @@ from Assets only, each line once (Assets/...cs(12,5): error CS0103: ...), then t
     fastcheck: N errors, M warnings, K assemblies, T s
 EXIT CODES: 0 no error and no warning | 1 errors or warnings | 2 usage | 3 cannot check (a setup problem, or a
 project fastcheck does not model: the message says what to do, mostly `uwrun compile <worktree>` once).
-No Unity Editor starts, no slot is taken, no licence is used: about 20 s for the whole project on 4 cores.
+No Unity Editor starts, no slot is taken, no licence is used: about 10 s for the whole project on 4 cores
+(25 s the first time on a machine: the slots read into the cache, the compiler worker built).
 The real Unity compile still runs at the integration pass (uwrun compile, the tests, the APK).
 
 THE COMPILER is the Editor install's own Roslyn (Data/DotNetSdkRoslyn/csc.dll) on the Editor's own .NET
