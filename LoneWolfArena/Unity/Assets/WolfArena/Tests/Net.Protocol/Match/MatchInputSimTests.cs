@@ -253,13 +253,34 @@ namespace WolfArena.Net.Protocol.Tests.Match
             SameTicks("1v1, the line frozen 500 ms", m);
         }
 
+        /// Just after the first frame from 20 s on that leaves a tick waiting for the rest of its INPUT with a press on
+        /// it, in the match of `seed` that APausedApp plays: found on a twin played without the pause (the two are the
+        /// same until it), so that the case does not hang on where the seed's frames and presses fall.
+        static double JustAfterATickWaitsWithAPress(ulong seed)
+        {
+            double at = double.NaN;
+            Play(new SimMatch(seed, 2, 40, 40, 10), at20s: x =>
+            {
+                MatchInputPacker k = x.Phone.Packer;
+                while (k.Waiting == 0 || k.PressesOnWaitingTicks == 0)
+                {
+                    if (x.Loop.Now > 30000) throw new InvalidOperationException("no tick waited with a press in 10 s");
+                    x.RunUntil(x.Loop.Now + 1);
+                }
+                // that frame ran in the last millisecond; the next comes a frame (16.7 +- 1 ms) after it
+                at = x.Loop.Now + 0.5;
+            }, pressEveryMs: 100);
+            return at;
+        }
+
         [Test]
         public void APausedApp()
         {
-            // (seed 59: the app stops with a tick waiting for its INPUT, and a press on it)
+            // the app stops for 3 s with a tick waiting for its INPUT, and a press on it
+            double from = JustAfterATickWaitsWithAPress(59);
             SimMatch m = new SimMatch(59, 2, 40, 40, 10);
-            m.Phone.PauseFrom = 20000;
-            m.Phone.PauseUntil = 23000;
+            m.Phone.PauseFrom = from;
+            m.Phone.PauseUntil = from + 3000;
             Play(m, pressEveryMs: 100);
             (long made, long stepped) = Account("1v1, the app paused 3 s", m);
             SimRoom r = m.Room;
@@ -272,7 +293,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // the room keeps no press that late
             Assert.That(r.PressesLateLost, Is.EqualTo(1));
             Assert.That(stepped + r.PressesLateLost, Is.EqualTo(made));
-            Assert.That(MadeBetween(m, 19900, 20000), Is.AtLeast(1), "it was pressed just before the pause");
+            Assert.That(MadeBetween(m, from - 100, from), Is.AtLeast(1), "it was pressed just before the pause");
             SameTicks("1v1, the app paused 3 s", m);
         }
 
