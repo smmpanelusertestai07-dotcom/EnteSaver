@@ -1,11 +1,12 @@
-// HUD's drawing (hud.gd main: _draw as far as the controls go, _draw_controls, zoom_label, _draw_button, fire_scale,
-// _draw_cycle_arrows, _draw_joystick, _draw_weapon_panel, ammo_bar, _panel_bar, _fist_tile, _slot_cell,
-// _draw_picking_slots, _infinity) on the HUD's Canvas2D, with HudDraw's button language. Per frame nothing is
-// allocated (the numbers' texts are made once).
+// HUD's drawing (hud.gd main: _draw, _draw_controls, zoom_label, _draw_button, fire_scale, _draw_cycle_arrows,
+// _draw_joystick, _draw_weapon_panel, ammo_bar, _panel_bar, _fist_tile, _slot_cell, _draw_picking_slots, _infinity)
+// on the HUD's Canvas2D, with HudDraw's button language; the info widgets in HUD.Info.cs and HUD.Bands.cs. Per frame
+// nothing is allocated (the numbers' texts are made once).
 using System;
 using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Hud
@@ -22,10 +23,10 @@ namespace WolfArena.UI.Hud
         static readonly string[] Slashes = new string[1000];
         static readonly string[] PickingDots = { "Picking.", "Picking..", "Picking..." };
 
-        /// hud.gd _draw on `ci` (the HUD's canvas at each repaint; a test's RecordingCanvas), as far as the controls go.
-        /// (The crosshair, the scope, the hit feedback, the kill X and the damage numbers under them, and over them the
-        /// HP block, the kill feed, the score bar, the zone, the prep, the break, the result, the banners, the cards,
-        /// the centre text and the tips come with the next step.)
+        /// hud.gd _draw on `ci` (the HUD's canvas at each repaint; a test's RecordingCanvas): the feedback and the
+        /// crosshair under the controls, the HP block, the kill feed, the score bar, the zone, the prep, the break, the
+        /// result, the banners, the cards, the centre text and the tips over them. (The minimap draws on its own
+        /// element over the HUD, as Godot's child control.)
         public void DrawOn(ICanvas2D ci)
         {
             GVec2 vs = Vs;
@@ -33,6 +34,29 @@ namespace WolfArena.UI.Hud
                 return;                    // _draw_editor: the HUD editor's own drawing comes with the editor
             if (player == null)
                 return;
+            Vector2 v = size;
+            double u = HudLayout.Unit(vs);
+            Vector2 c = v * 0.5f;
+            bool alive = player.Alive && !matchOver;
+            bool scoped = alive && player.IsScoped();
+            DrawVignette(ci, v);
+            if (scoped)
+                DrawScope(ci, c, v);
+            DrawDamageDirs(ci, c, u);
+            // (_draw_away: an online match's RECONNECTING lines, with the online layer)
+            if (alive)
+            {
+                if (player.ReadyItem != "")
+                    DrawItemAim(ci, c, u);
+                else if (!scoped && !player.IsFreeLooking())
+                    DrawCrosshair(ci, c, u);
+                else
+                    ringR = 0.02 * u;
+                DrawHitMarker(ci, c, u);
+                DrawHeal(ci, c, u);
+            }
+            DrawKillX(ci, u);
+            DrawDamageNumbers(ci, u);
             if (ControlsShown())
             {
                 // The panel first: a button the player put over it stays in sight (and takes the taps there, see
@@ -44,6 +68,25 @@ namespace WolfArena.UI.Hud
                 }
                 DrawButton(ci, "settings", vs);
             }
+            if (HpSubject(out IFighterView other))
+                DrawHpBlock(ci, v, u, other);      // (out of the round: no HP 0/200; spectating: the watched fighter's)
+            DrawKillFeed(ci, v, u);
+            DrawNoiseCue(ci, v, u);
+            DrawScoreBar(ci, v, u);
+            if (HasTeam)
+                DrawZoneStrip(ci, v);          // (DUO / SQUAD only: the 1 vs 1's minimap has no zone strip)
+            DrawZoneBanner(ci, v, u);
+            DrawPrep(ci, v, u);
+            DrawBreak(ci, v, u);
+            DrawMatchResult(ci, v, u);
+            DrawRoundBanner(ci, v, u);
+            DrawKillBanner(ci, v, u);
+            DrawSpectating(ci, v, u);
+            DrawEliminatedBy(ci, v, u);
+            DrawCenterText(ci, v, u);
+            DrawTips(ci, v, u);
+            if (SettingOn("show_fps", false))
+                DrawFps(ci, v, u);
         }
 
         Texture2D Glyph(string id) =>

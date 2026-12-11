@@ -1,6 +1,6 @@
-// The HUD tests' stand-ins (hud lane): a player that logs what the HUD asks of it (IPlayerControls, IKitView), an arena
-// that tells the HUD what it reads (IArenaView) and logs CHANGE GUN, and a user:// with nothing in it for a GameState
-// whose settings and saved layout the tests fill in.
+// The HUD tests' stand-ins (hud lane): a player that logs what the HUD asks of it (IPlayerControls, IKitView) and
+// raises its hits and damage, a fighter, an arena that tells the HUD what it reads (IArenaView) and logs CHANGE GUN,
+// and a user:// with nothing in it for a GameState whose settings and saved layout the tests fill in.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -24,6 +24,7 @@ namespace WolfArena.UI.Hud.Tests
         public string[] Kit = { "ar", "fists", "sidearm" };
         public int AmmoNow = 30, MagNow = 30, ReserveNow = 120, MedkitsNow = 2, ShieldsNow = 1, GrenadesNow = 1;
         public string ReadyItemNow = "";
+        public float HpNow = 200f;
 
         static string N(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -80,7 +81,7 @@ namespace WolfArena.UI.Hud.Tests
         public bool IsFreeLooking() => false;
         public void CancelInput() => Log.Add("CancelInput");
         public bool Alive => AliveNow;
-        public float Hp => Later(nameof(Hp), 200f);
+        public float Hp => Later(nameof(Hp), HpNow);
         public int Ammo => Later(nameof(Ammo), AmmoNow);
         public int Mag => Later(nameof(Mag), MagNow);
         public int Reserve => Later(nameof(Reserve), ReserveNow);
@@ -106,17 +107,34 @@ namespace WolfArena.UI.Hud.Tests
         public bool HoldFire => HoldFireNow;
         public Camera Camera => null;
 
-        public event Action<IFighterView, float, bool, Vector3, bool> HitLanded
-        {
-            add { }
-            remove { }
-        }
+        public event Action<IFighterView, float, bool, Vector3, bool> HitLanded;
+        public event Action<float, Vector3, bool, IFighterView> Damaged;
 
-        public event Action<float, Vector3, bool, IFighterView> Damaged
-        {
-            add { }
-            remove { }
-        }
+        /// The player's hit_landed, as the combat lane's Player raises it.
+        public void Hit(IFighterView target, float amount, bool headshot, Vector3 pos, bool killed) =>
+            HitLanded?.Invoke(target, amount, headshot, pos, killed);
+
+        /// The player's damaged.
+        public void Hurt(float amount, Vector3 fromPos, bool headshot, IFighterView attacker) =>
+            Damaged?.Invoke(amount, fromPos, headshot, attacker);
+    }
+
+    /// A fighter as the HUD reads it (IFighterView): a name, alive, its HP, where it stands.
+    public sealed class FakeFighter : IFighterView
+    {
+        public string Name = "BOT REX";
+        public bool AliveNow = true;
+        public float HpNow = 200f;
+        public Vector3 At;
+
+        public string DisplayName => Name;
+        public bool IsPlayer => false;
+        public bool Alive => AliveNow;
+        public float Hp => HpNow;
+        public int Team => -1;
+        public string PlayerId => "";
+        public Vector3 Position => At;
+        public float DrawnYawGodot => 0f;
     }
 
     /// A player that also shows its kit (IKitView): each slot's rounds and whether the gun is being picked.
@@ -139,24 +157,30 @@ namespace WolfArena.UI.Hud.Tests
         public int PhaseNow = 1;
         public bool PracticeNow;
         public string Picked = "";
+        public float PrepLeftNow, StageLeftNow;
+        public int ScorePlayerNow, ScoreBotNow;
+        public string PickNoteNow = "";
+        public IFighterView BotNow;
+        public GDict EliminatedByNow = new GDict();
+        public readonly List<IFighterView> FightersNow = new List<IFighterView>();
 
         public int Phase => PhaseNow;
-        public float PrepLeft => 0f;
+        public float PrepLeft => PrepLeftNow;
         public float TimeLeft => 0f;
         public float Elapsed => 0f;
         public float MatchTime => 0f;
         public int RoundIndex => 1;
         public int RoundsToWin => 5;
-        public int ScorePlayer => 0;
-        public int ScoreBot => 0;
+        public int ScorePlayer => ScorePlayerNow;
+        public int ScoreBot => ScoreBotNow;
         public string PickedWeapon => Picked;
-        public string PickNote => "";
+        public string PickNote => PickNoteNow;
         public string Mode => "training";
         public string ModeName => "TRAINING GROUND";
         public bool Practice => PracticeNow;
         public bool Online => false;
         public int Stage() => 1;
-        public float StageLeft() => 0f;
+        public float StageLeft() => StageLeftNow;
         public string ZoneState => "stationary";
         public float ZoneRadius => 0f;
         public Vector3 ZoneCenter => Vector3.zero;
@@ -168,11 +192,11 @@ namespace WolfArena.UI.Hud.Tests
         public IReadOnlyDictionary<string, int> PickCooldowns() => new Dictionary<string, int>();
         public string PreselectedPick() => "ar";
         public string LegalPick(string id) => id;
-        public GDict EliminatedBy => new GDict();
+        public GDict EliminatedBy => EliminatedByNow;
         public string WatchedPlayerId(IFighterView f) => "";
-        public IReadOnlyList<IFighterView> Fighters => Array.Empty<IFighterView>();
+        public IReadOnlyList<IFighterView> Fighters => FightersNow;
         public IFighterView Player => null;
-        public IFighterView Bot => null;
+        public IFighterView Bot => BotNow;
         public string MapName => "CARGO CAGE";
         public Rect MapRect => new Rect(-40f, -40f, 80f, 80f);
         public Texture MinimapTexture => null;

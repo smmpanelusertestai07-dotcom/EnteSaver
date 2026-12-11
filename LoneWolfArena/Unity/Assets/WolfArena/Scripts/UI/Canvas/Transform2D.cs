@@ -35,6 +35,22 @@ namespace WolfArena.UI
         /// Godot's basis_xform: a direction, without the origin.
         public Vector2 BasisXform(Vector2 v) => new Vector2(X.x * v.x + Y.x * v.y, X.y * v.x + Y.y * v.y);
 
+        /// Godot's a * b: `b` first, then `a` (the columns through a's basis, b's origin through a).
+        public static Transform2D operator *(Transform2D a, Transform2D b) =>
+            new Transform2D(a.BasisXform(b.X), a.BasisXform(b.Y), a.Xform(b.Origin));
+
+        /// Godot's affine_inverse(): the transform back (the basis inverted through its determinant, the origin
+        /// through the inverted basis).
+        public Transform2D AffineInverse()
+        {
+            float det = X.x * Y.y - X.y * Y.x;
+            float idet = 1.0f / det;
+            var x = new Vector2(Y.y * idet, X.y * -idet);
+            var y = new Vector2(Y.x * -idet, X.x * idet);
+            var basis = new Transform2D(x, y, Vector2.zero);
+            return new Transform2D(x, y, basis.BasisXform(-Origin));
+        }
+
         /// Exactly equal (Unity's Vector2 == is approximate; Equals is not).
         public bool Equals(Transform2D o) => X.Equals(o.X) && Y.Equals(o.Y) && Origin.Equals(o.Origin);
         public override bool Equals(object obj) => obj is Transform2D t && Equals(t);

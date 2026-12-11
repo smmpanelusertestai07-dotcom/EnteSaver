@@ -20,35 +20,35 @@ namespace WolfArena.UI.Hud
         public const string SIDEARM = "sidearm";
         public const string FISTS_ID = "fists";
 
-        /// id -> {"icon", "mag", "reserve", "scope", "attach"} (weapons.gd DEFS, with of "attach" only the SCOPE 2X the
-        /// HUD reads; the fists: "melee" true, mag and reserve -1).
+        /// id -> {"icon", "mag", "reserve", "scope", "crosshair", "attach"} (weapons.gd DEFS, with of "attach" only the
+        /// SCOPE 2X the HUD reads; the fists: "melee" true, mag and reserve -1).
         static readonly GDict Defs = Make();
 
         static GDict Make()
         {
             var d = new GDict();
-            void Gun(string id, string icon, long mag, long reserve, string scope, bool scope2x = false) =>
+            void Gun(string id, string icon, long mag, long reserve, string scope, string crosshair, bool scope2x = false) =>
                 d[id] = new GDict
                 {
-                    ["icon"] = icon, ["mag"] = mag, ["reserve"] = reserve, ["scope"] = scope,
+                    ["icon"] = icon, ["mag"] = mag, ["reserve"] = reserve, ["scope"] = scope, ["crosshair"] = crosshair,
                     ["attach"] = scope2x ? new List<object> { "SCOPE 2X" } : new List<object>(),
                 };
-            Gun("ar", "weapon_ar", 30, 120, "reddot");
-            Gun("smg", "weapon_smg", 20, 100, "reddot");
-            Gun("lever", "weapon_lever", 2, 24, "none");
-            Gun("sg", "weapon_sg", 6, 30, "none");
-            Gun("pistol", "weapon_pistol", 7, 21, "reddot");
-            Gun("sniper", "weapon_sniper", 7, 21, "sniper");
-            Gun("ak", "weapon_ak", 30, 120, "reddot");
-            Gun("groza", "weapon_groza", 30, 120, "reddot", true);
-            Gun("bizon", "weapon_bizon", 25, 100, "reddot");
-            Gun("m1917", "weapon_m1917", 12, 36, "reddot");
-            Gun("sks", "weapon_sks", 10, 40, "reddot", true);
-            Gun("kar98k", "weapon_kar98k", 5, 20, "sniper");
-            Gun(SIDEARM, "weapon_sidearm", 17, 34, "reddot");
+            Gun("ar", "weapon_ar", 30, 120, "reddot", "ring");
+            Gun("smg", "weapon_smg", 20, 100, "reddot", "ring");
+            Gun("lever", "weapon_lever", 2, 24, "none", "wide");
+            Gun("sg", "weapon_sg", 6, 30, "none", "wide");
+            Gun("pistol", "weapon_pistol", 7, 21, "reddot", "ring");
+            Gun("sniper", "weapon_sniper", 7, 21, "sniper", "dot");
+            Gun("ak", "weapon_ak", 30, 120, "reddot", "ring");
+            Gun("groza", "weapon_groza", 30, 120, "reddot", "ring", true);
+            Gun("bizon", "weapon_bizon", 25, 100, "reddot", "ring");
+            Gun("m1917", "weapon_m1917", 12, 36, "reddot", "ring");
+            Gun("sks", "weapon_sks", 10, 40, "reddot", "ring", true);
+            Gun("kar98k", "weapon_kar98k", 5, 20, "sniper", "dot");
+            Gun(SIDEARM, "weapon_sidearm", 17, 34, "reddot", "ring");
             d[FISTS_ID] = new GDict
             {
-                ["icon"] = "v_fist", ["mag"] = -1L, ["reserve"] = -1L, ["scope"] = "none", ["melee"] = true,
+                ["icon"] = "v_fist", ["mag"] = -1L, ["reserve"] = -1L, ["scope"] = "none", ["crosshair"] = "dot", ["melee"] = true,
                 ["attach"] = new List<object>(),
             };
             return d;
@@ -66,6 +66,9 @@ namespace WolfArena.UI.Hud
         public static int Mag(string id) => (int)GV.Int(Def(id)["mag"]);
 
         public static int Reserve(string id) => (int)GV.Int(Def(id)["reserve"]);
+
+        /// def.get("crosshair", "ring"): the crosshair the weapon is aimed with ("ring", "wide" or "dot").
+        public static string Crosshair(string id) => GV.Str(Def(id).Get("crosshair", "ring"));
 
         /// Player.sight_of(def): the sight the weapon aims through: "sniper", "2x" (a red-dot gun with a SCOPE 2X),
         /// "reddot" or "none" (iron sights, the fists).

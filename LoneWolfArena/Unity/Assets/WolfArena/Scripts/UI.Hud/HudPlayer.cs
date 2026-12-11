@@ -6,7 +6,9 @@
 // The stick, the look and the stance work meanwhile. Only NotSupportedException is taken so: any other error goes on
 // as it would from the player. Per frame nothing is allocated.
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Game;
 
 namespace WolfArena.UI.Hud
@@ -21,7 +23,8 @@ namespace WolfArena.UI.Hud
             IsFreeLooking, CancelInput, Alive, Hp, Ammo, Mag, Reserve, Infinite, Reloading, ReloadProgress, Current,
             WeaponId, Stance, Sprinting, Ads, IsScoped, ScopeType, Healing, HealProgress, Medkits, Shields, Grenades,
             ReadyItem, CrosshairOnTarget, CurrentSpread, Firing, HoldFire, Camera, KitSize, AmmoOf, ReserveOf,
-            AwaitingPick,
+            AwaitingPick, HpMax, HealLeft, HeadPosition, ChestPosition, SpectatingNow, KitAtDeath, LastShotTime, CanSee,
+            GrenadeArc, ArcNormal, AimYaw,
         }
 
         /// Fighter.Stance
@@ -30,15 +33,36 @@ namespace WolfArena.UI.Hud
         public const int PRONE = 2;
         /// Fighter.MAX_HP
         public const float MAX_HP = 200f;
+        /// fighter.gd: a medkit heals HEAL_AMOUNT at HEAL_RATE HP/s after its wind-up.
+        public const float HEAL_RATE = 25f;
+        public const float HEAL_AMOUNT = 75f;
 
         readonly IPlayerControls p;
         readonly IKitView kit;
+        readonly IHudFighterView body;
+        readonly IHudPlayerView view;
+        readonly Player concrete;
         ulong missing;
 
         public HudPlayer(IPlayerControls controls)
         {
             p = controls ?? throw new ArgumentNullException(nameof(controls));
             kit = controls as IKitView;
+            body = controls as IHudFighterView ?? SafeFighter(controls) as IHudFighterView;
+            view = controls as IHudPlayerView;
+            concrete = controls as Player;
+        }
+
+        static IFighterView SafeFighter(IPlayerControls c)
+        {
+            try
+            {
+                return c.Fighter;
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
         }
 
         /// The player bound.
@@ -301,6 +325,88 @@ namespace WolfArena.UI.Hud
         /// weapon_state.gd can_reload() of the weapon in hand.
         public bool CanReload() => !Infinite && !Reloading && Ammo < Mag && Reserve > 0;
 
+        // ------------------------------------------------------------------ the fighter and the player (IHudFighterView,
+        // IHudPlayerView): what the HP block, the hits, the minimap and the cards read
+
+        /// The player as a fighter (player.fighter: the player itself).
+        public IFighterView Fighter => SafeFighter(p);
+
+        /// Where the player's feet are (global_position), Unity space.
+        public Vector3 Position => Fighter?.Position ?? Vector3.zero;
+
+        /// hp_max (Fighter.MAX_HP while the player does not tell).
+        public float HpMax => body != null ? ReadOf(M.HpMax, body, b => b.HpMax, MAX_HP) : MAX_HP;
+
+        /// heal_left (0 while the player does not tell).
+        public float HealLeft => body != null ? ReadOf(M.HealLeft, body, b => b.HealLeft, 0f) : 0f;
+
+        /// chest_position() (a standing fighter's chest over the feet while the player does not tell).
+        public Vector3 ChestPosition =>
+            body != null ? ReadOf(M.ChestPosition, body, b => b.ChestPosition, HudFighters.ChestOf(Position)) : HudFighters.ChestOf(Position);
+
+        /// aim_yaw (Godot radians): Player.AimYaw, else the view's, else the yaw the body is drawn at.
+        public double AimYaw
+        {
+            get
+            {
+                if (concrete != null)
+                    return concrete.AimYaw;
+                float drawn = Fighter?.DrawnYawGodot ?? 0f;
+                return body != null ? ReadOf(M.AimYaw, body, b => b.AimYawGodot, drawn) : drawn;
+            }
+        }
+
+        /// spectating_now() (null while the player does not tell).
+        public IFighterView SpectatingNow() => view != null ? ReadOf(M.SpectatingNow, view, v => v.SpectatingNow(), null) : null;
+
+        /// kit_at_death ({} while the player does not tell).
+        public GDict KitAtDeath => (view != null ? ReadOf(M.KitAtDeath, view, v => v.KitAtDeath, null) : null) ?? NoKit;
+
+        static readonly GDict NoKit = new GDict();
+
+        /// last_shot_time (-99, never, while the player does not tell).
+        public double LastShotTime => view != null ? ReadOf(M.LastShotTime, view, v => v.LastShotTime, -99.0) : -99.0;
+
+        /// can_see(point): true while the player does not tell (the HUD then asks only in front of the camera).
+        public bool CanSee(Vector3 point)
+        {
+            if (view == null || !Has(M.CanSee))
+                return true;
+            try
+            {
+                return view.CanSee(point);
+            }
+            catch (NotSupportedException e)
+            {
+                Lose(M.CanSee, e);
+                return true;
+            }
+        }
+
+        /// grenade_arc() (empty while the player does not tell).
+        public Vector3[] GrenadeArc() => (view != null ? ReadOf(M.GrenadeArc, view, v => v.GrenadeArc(), null) : null) ?? NoArc;
+
+        static readonly Vector3[] NoArc = new Vector3[0];
+
+        /// arc_normal (up while the player does not tell).
+        public Vector3 ArcNormal => view != null ? ReadOf(M.ArcNormal, view, v => v.ArcNormal, Vector3.up) : Vector3.up;
+
+        T ReadOf<TView, T>(M m, TView v, Func<TView, T> read, T fallback)
+        {
+            if (Has(m))
+            {
+                try
+                {
+                    return read(v);
+                }
+                catch (NotSupportedException e)
+                {
+                    Lose(m, e);
+                }
+            }
+            return fallback;
+        }
+
         // ------------------------------------------------------------------ the kit (IKitView)
 
         /// weapons.size() (the whole loadout while the player does not tell).
@@ -360,6 +466,79 @@ namespace WolfArena.UI.Hud
                     return i;
             }
             return current;
+        }
+    }
+}
+
+namespace WolfArena.UI.Hud
+{
+    /// What the HUD reads of any fighter (the bot, a remote player, the one watched), safe from the members whose Godot
+    /// code comes later: a member that throws NotSupportedException for a kind of fighter is not asked of that kind again
+    /// (logged once), and its stand-in is used, as HudPlayer does for the player. Per frame nothing is allocated.
+    public static class HudFighters
+    {
+        /// A standing fighter's hit boxes over its feet (fighter.gd's skeleton at rest): what the HUD uses while a
+        /// fighter does not tell (IHudFighterView).
+        public const float HEAD_Y = 1.62f;
+        public const float CHEST_Y = 1.28f;
+
+        static readonly HashSet<Type> NoHp = new HashSet<Type>();
+
+        public static Vector3 HeadOf(Vector3 feet) => feet + Vector3.up * HEAD_Y;
+
+        public static Vector3 ChestOf(Vector3 feet) => feet + Vector3.up * CHEST_Y;
+
+        /// hp (hp_max while the fighter does not tell).
+        public static float Hp(IFighterView f)
+        {
+            if (f == null)
+                return 0f;
+            Type t = f.GetType();
+            if (!NoHp.Contains(t))
+            {
+                try
+                {
+                    return f.Hp;
+                }
+                catch (NotSupportedException e)
+                {
+                    NoHp.Add(t);
+                    Debug.Log("WolfArena: the HUD goes without " + t.Name + ".Hp for now (" + e.Message + ")");
+                }
+            }
+            return HpMax(f);
+        }
+
+        /// hp_max (Fighter.MAX_HP while the fighter does not tell).
+        public static float HpMax(IFighterView f) => f is IHudFighterView h ? h.HpMax : HudPlayer.MAX_HP;
+
+        /// healing (false while the fighter does not tell).
+        public static bool Healing(IFighterView f) => f is IHudFighterView h && h.Healing;
+
+        /// heal_left (0 while the fighter does not tell).
+        public static float HealLeft(IFighterView f) => f is IHudFighterView h ? h.HealLeft : 0f;
+
+        /// head_position()
+        public static Vector3 Head(IFighterView f) => f is IHudFighterView h ? h.HeadPosition : HeadOf(f.Position);
+
+        /// chest_position()
+        public static Vector3 Chest(IFighterView f) => f is IHudFighterView h ? h.ChestPosition : ChestOf(f.Position);
+
+        /// aim_yaw (Godot radians; the drawn yaw while the fighter does not tell)
+        public static double AimYaw(IFighterView f) => f is IHudFighterView h ? h.AimYawGodot : f.DrawnYawGodot;
+
+        /// Where a footstep's footprint points, Godot X / Z, unit length: the fighter's velocity on the ground
+        /// (footstep(): Vector2.UP below 0.1 m/s); while the fighter does not tell its velocity, where it looks.
+        public static GVec2 StepDir(IFighterView f)
+        {
+            if (f is IHudFighterView h)
+            {
+                Vector3 v = h.Velocity;
+                var g = new GVec2(v.x, -v.z);
+                return g.Length() > 0.1f ? g.Normalized() : GVec2.UP;
+            }
+            double yaw = f.DrawnYawGodot;
+            return new GVec2((float)-Math.Sin(yaw), (float)-Math.Cos(yaw));
         }
     }
 }
