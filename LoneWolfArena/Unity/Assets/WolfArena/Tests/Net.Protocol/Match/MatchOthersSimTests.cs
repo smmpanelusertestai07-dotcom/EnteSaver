@@ -187,13 +187,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
             SimRoom room = m.Room;
             SimPhone phone = m.Phone;
             // the view the room hears: the phone's render time when it sampled the INPUT's first tick (to 1/256), and
-            // how far back it is from the tick before the step against how far back the room believes one
-            var firsts = new HashSet<long>(phone.SentFirst);
+            // how far back it is from the tick before the step against how far back the room believes one. Only the
+            // first tick of the INPUT the room took carries a view of its own: the room gives tick i of an INPUT its
+            // view + i, and a seq that led an INPUT the room dropped as early may come again as a later tick of another
+            // (the early rebase gives it again, in INPUTs that may start a seq before)
             double sumLag = 0, sumMeasure = 0;
             for (int i = 0; i < room.ViewOf.Count; i++)
             {
                 long seq = room.ViewSeq[i];
-                if (firsts.Contains(seq) && phone.Sampled.TryGetValue(seq, out MatchInputSample sample) && !double.IsNaN(sample.ViewTick))
+                if (room.ViewLed[i] && phone.Sampled.TryGetValue(seq, out MatchInputSample sample) && !double.IsNaN(sample.ViewTick))
                 {
                     res.HeardChecked++;
                     res.WorstHeard = Math.Max(res.WorstHeard, Math.Abs(room.ViewOf[i] - sample.ViewTick));
