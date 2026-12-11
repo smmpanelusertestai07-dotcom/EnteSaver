@@ -168,6 +168,19 @@ namespace WolfArena.EditorTools.Tests
             Assert.Throws<FileNotFoundException>(PostGenerate);
         }
 
+        [Test]
+        public void RemovingThemFailsTheBuildWithoutAManifest()
+        {
+            File.Delete(LauncherManifest);
+            Assert.Throws<FileNotFoundException>(() => AndroidManifestSetup.RemoveNotAsked(LauncherManifest));
+            const string notAManifest =
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<application xmlns:android=\"http://schemas.android.com/apk/res/android\" android:label=\"@string/app_name\" />\n";
+            File.WriteAllText(LauncherManifest, notAManifest);
+            Assert.Throws<InvalidDataException>(() => AndroidManifestSetup.RemoveNotAsked(LauncherManifest));
+            Assert.That(File.ReadAllText(LauncherManifest), Is.EqualTo(notAManifest), "the file is left as it was");
+        }
+
         static XmlDocument Load(string path)
         {
             var doc = new XmlDocument();
