@@ -162,6 +162,10 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
   in the notice as the Godot game does.
 
+Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
+  Made for this game with the scripts in the Godot game's source (tools/props): ours. Copied unchanged from
+  the Godot game (assets/props/weapon_*.glb).
+
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
 so that the Unity game computes what the Godot game computes; compiled into the game's code (libil2cpp.so)
   MIT licence. Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
