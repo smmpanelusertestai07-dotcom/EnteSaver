@@ -1,7 +1,8 @@
 extends RefCounted
 ## Unit tests of the 1 vs 1 match feedback (round 8): the ELIMINATED BY card against the HP block,
 ## whose HP the block shows, damage-number bursts, the minimap's view, the two-line kill feed, the
-## quick wall and the settings migration v8. Run from tests/run_tests.gd (which counts the checks).
+## quick wall, the settings migration v8 and the hit effects (bursts). Run from tests/run_tests.gd
+## (which counts the checks).
 
 var t: Node
 
@@ -20,6 +21,7 @@ static func run(runner: Node) -> void:
 	me._test_zoom_label()
 	me._test_gun_alert()
 	me._test_impact_kind()
+	me._test_burst_placed()
 	me._test_outline_meshes()
 
 
@@ -252,6 +254,30 @@ func _test_impact_kind() -> void:
 	for f: String in ["weapon_draw", "punch_swish", "punch_hit", "dry_click", "bullet_whiz", "impact_metal", "impact_wood",
 			"impact_concrete", "grunt_1", "grunt_2", "grunt_3"]:
 		_check(ResourceLoader.exists("res://assets/audio/%s.wav" % f), "the sound %s ships" % f)
+
+
+## A particle burst emits only where it is put. A CPUParticles3D that enters the tree emitting
+## spawns its one-shot burst there and then, where it stands: added before it was placed, every
+## burst flashed at the world origin. (A headless run draws no particles: the check is on the
+## burst as it enters the tree, emitting or not and where.)
+func _test_burst_placed() -> void:
+	var root := Node3D.new()
+	t.add_child(root)
+	var at := Vector3(40.0, 3.0, -25.0)
+	var entered: Array = []           # [emitting, where] of each burst as it entered the tree
+	root.child_entered_tree.connect(func(n: Node) -> void:
+		if n is CPUParticles3D:
+			entered.append([(n as CPUParticles3D).emitting, (n as Node3D).global_position]))
+	Effects._burst(root, at, Vector3.UP, Color.WHITE, 8, 3.5, 0.03, 0.25)
+	var p := root.get_child(root.get_child_count() - 1) as CPUParticles3D
+	var ok_in := false
+	if entered.size() == 1:
+		var was_emitting: bool = entered[0][0]
+		var where: Vector3 = entered[0][1]
+		ok_in = not was_emitting or where.is_equal_approx(at)
+	_check(ok_in and p.emitting and p.global_position.is_equal_approx(at),
+		"a burst emits only where it is put (as it entered the tree: %s; then emitting %s at %s)" % [entered, p.emitting, p.global_position])
+	root.free()
 
 
 ## ENEMY OUTLINE: only the outer silhouette (skin and outfit) gets the hull; the eyes, brows,

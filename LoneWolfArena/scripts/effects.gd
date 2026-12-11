@@ -158,6 +158,9 @@ static func _burst(parent: Node, pos: Vector3, normal: Vector3, color: Color, am
 	p.scale_amount_max = 1.2
 	p.particle_flag_align_y = true
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Not emitting until it stands at pos: a CPUParticles3D that enters the tree emitting spawns its
+	# one-shot burst at once where it is then (the world origin), and those particles stay there.
+	p.emitting = false
 	parent.add_child(p)
 	p.global_position = pos
 	p.emitting = true
