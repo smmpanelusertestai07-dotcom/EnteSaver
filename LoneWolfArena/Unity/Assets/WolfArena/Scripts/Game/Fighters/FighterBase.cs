@@ -45,7 +45,7 @@ namespace WolfArena.Game
     /// gun, the fists, the sidearm), the HP, the items, the hit zones and the shots. Places are Unity space; the shots'
     /// spread is drawn in Godot space (Weapons.SpreadDir) from the fighter's own generator, as Godot's.
     /// </summary>
-    public abstract class FighterBase : MonoBehaviour
+    public abstract partial class FighterBase : MonoBehaviour
     {
         protected FighterMotionState motion;
         protected MotionWorld world;
@@ -338,7 +338,7 @@ namespace WolfArena.Game
         /// left; endless_hp: shown, not taken). At 0 the fighter dies (the team modes' knock comes with the teams).
         /// `fromPos` is Unity space.
         /// </summary>
-        public double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
+        public virtual double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
         {
             if (!motion.Alive || RoundOver)
                 return 0.0;
