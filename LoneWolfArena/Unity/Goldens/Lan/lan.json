@@ -1,0 +1,1439 @@
+{
+	"beacons": [
+		[
+			"plain",
+			"WIFI WOLF",
+			"default",
+			47791,
+			"00112233445566778899aabbccddeeff",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d"
+		],
+		[
+			"unicode",
+			"ÉLAN ✓ WOLF",
+			"neon",
+			47792,
+			"ffeeddccbbaa99887766554433221100",
+			"7b2262756e646c65223a226e656f6e222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a22c3894c414e20e29c9320574f4c46222c226e6f6e6365223a226666656564646363626261613939383837373636353534343333323231313030222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739322c2274223a22686f7374227d"
+		],
+		[
+			"empty_name",
+			"",
+			"wolf",
+			65535,
+			"00112233445566778899aabbccddeeff",
+			"7b2262756e646c65223a22776f6c66222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a22222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a36353533352c2274223a22686f7374227d"
+		]
+	],
+	"check_pair": [
+		{
+			"answer": {
+				"keys": [
+					"86a04bd012ba6620edd9d52231a8ace72a827c8d260335e973849c6755d2ebd4",
+					"7c3c7799726755c7a8508281c92337f04b1d3b78b5cbef708fdbd683991c520a"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "default",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "GUEST"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "right_code",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"ZUCpen8OWdM8j4/aFh4/3hIOI9kEkf+xlrNcqmhqNWOpW5WyJ8b6JaZ/Mp7rH0jpcNmxLVWuJaX9ZcWvhTbj7SFMGcJc2s5RTAsLOOkri75GSc3Bgs1IRq9XCwWG4m/lN+PAdqDBL48JtQ47NSg9WSsu7GkrNox4JIzlyOOtrvnGTRxf+IMpgciQtWhlgjhwBHz4XbfNghzT2LnudKyTX6KHGa50Ywj29o583NN7cHE+aobfFedDzJ4CXKeQs281i9IU31wP+aUZQgNqMN33hedf9m0E5UM1vbU++UJcIyXyJVxZR/yHuAefpe34Z9uvBwt3BNxMkZus2pTV8lDUtw==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"jjn2HCzeMujandRryXKEKNe44brzpVnjhLO2OcKaW7Eipk/qdioSRukpnIBPjpeUPerZ1+6eI0HP3JcSfT67owQPoK/wIr4qmNa/xCthXUX+4T4WdL02TQEZe1Ev+aUXonI7Yu4B3AepiyLWTrXGKyXpipUzNOvXvMQgm/xPynJBsWUw1j0R5YcTqzNRJ5ZoqagXsPEaqqEFzdbFG6HSCIDewZqcEbxivtDBTVh3L1h0LMGa5Ao+Bx0hxsvkE1y1HbwhxWtwT0QtpT2V3M2ts16N7aHIUljIzeeniNhuRcXB809UAKT7jxejyIBmfaF//YUteA7iPKxUpFjULgI2mA==\",\"t\":\"pair\",\"tag\":\"d09ea3e278b03da8048ada14809efd87c571c6f669fe4cebd71368a2bc613ebf\"}",
+			"name": "wrong_code",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"BOSS\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "changed_name",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"neon\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "changed_bundle",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"QciF07J85m8pcvTkXW2K0MSbx3FIjyYzlMKEQzi7vMfcFJ8KEQfPpknnBA7v/fI1hCrzmLhPFh/FL4s/6bhlnGf+bGStXdDVCYcCUGapkFSfJ1Xdnoel8nz3QzYMV7kz6ydE0uE3pxgSzAbsen+VEC2f+U+gIBG4y5hOm8G7bp8+0ZnV83q01RUaTJCEQw0j7bU6HnAhzOKgQfGDeDB43pJDKTQFcpV/8dyREHHyV0H0mHxx+VJGT5KVN0D6AJfAw+0CR07zTUBZnP/UEpYKiUouGrFPMM1CKr2rMev/vJI60SC1yG3rDSVuyoMMLjqrtpwvm3j+5Q7/yXemKhBsGg==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "changed_box",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00000000000000000000000000000000\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "changed_nonce",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"0123456789abcdef0123456789abcdef\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "another_id",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"FGxQ3ut7gaIcsod7DPHS2x/hZ9nnL2l8iKtGfcZyFwwIcKKTt6oXI6ZXD4V/QWw8sYiS9cuINArilirTV+zYWG61yum910UauoaxEg1FHCAOFlr+ToxNQEwpXqALKZDBubom0xGvDMRYfKhoZzj+94t2qnhcqzGssQ6F/CwLaX3mOkbbcF/2oYo77qtt0Hf2bWKTVLV68U/rF4hoGEVKpETKgCdbcldi8W0wv/difYuP0emJ3Of2cvgyDLifKtA4O+kMB7ypG02Y3AB3pTprYWXbutiMf0qraV/djBOu1uHWX6doI5wBfblN8axs69ICbnAqAj9rVh9pvLeY8RPFnQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "resigned",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"zz\"}",
+			"name": "junk_tag",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"t\":\"pair\"}",
+			"name": "junk_message",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "busy"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [
+					"2f371f5f616ee02de6b2186c93a17ece"
+				],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "blocked",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "busy"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "join",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "not_host",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "busy"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "no_role",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "busy"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "lan",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "paired",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "busy"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": true,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "in_session",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":2,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "protocol_2",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"keys": [
+					"86a04bd012ba6620edd9d52231a8ace72a827c8d260335e973849c6755d2ebd4",
+					"7c3c7799726755c7a8508281c92337f04b1d3b78b5cbef708fdbd683991c520a"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "default",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "GUEST"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3.2,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "protocol_float",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":\"3\",\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "protocol_text",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"hello\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "not_pair",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "t_missing",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "field_too_long",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":5,\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "field_number",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}",
+			"name": "tag_not_hex",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"keys": [
+					"86a04bd012ba6620edd9d52231a8ace72a827c8d260335e973849c6755d2ebd4",
+					"7c3c7799726755c7a8508281c92337f04b1d3b78b5cbef708fdbd683991c520a"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "default",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "GUEST"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"C2746CB262194393783441AFFE5CAE294BF2E61D4BF1C21D04870BEC2E28BC53\"}",
+			"name": "tag_capitals",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc\"}",
+			"name": "tag_short",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "sig_too_long",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "sig_empty",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"mRb4UbjkJ35Qn31kvEtKczVXVfDPaF0AKXMliRg7kTB5DkyqSsYOtFBZO3l4InRqN+oK/cEoXpgKfKcv6v9v+FcVOoDdN9gTaa865iIa7gErwuxag/+QCrUL9mO4LaWIqwAI22I2jm3fhzidis/isWI+V3u/Y+UnOf0GslAybeZZwndAnGEMTM6GixZ+fiyLs/kSsadeDt2FUuiOil3/jA1PqRPUEuth+2qH3b1cutrP3RhtuVwlRdiaeGTlhJuCMNlFZtbj5N+4Plb4BPRrdNEpQX0aDELLd0VotiblBn84I5C4LcpDoi7vhjcmusCxmu82gKx5ZOjpkTXIQHpCqA==\",\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"f2gbGmevkmeU8Cm6uDWa6lIzZ8xMb/PWXATd19KPtklCVpaKDq+ZFV8iwsSbx3a+q9NItolZlN1mylMVmAhk+nPCR63SzBQYJa6yNLTq0UZ5qdxw4R8gXjf5P+Ub9CLYN14JvsCgosp/rfit3MsWkjPwMCkilFKpn7xeANvXRthQUcLCfe6XOpmLEUbYYQ6jFTmEr7CGSow+jTCRt5GSpS3abr/jG8fJmcP4jSu/T3ur8AoXNnt3LpzORuQV0o54rpmMGv2i/i9gIXSZZSy1pk5tjUnuTpdM8n4y1329wwIlw+jx+FFxG3t4SvhZ6xeYjk7iaS/W0X19MC2GWxpYag==\",\"t\":\"pair\",\"tag\":\"e80b29fb108d5ed94fdff16f009ce3959f2a21c064852c77f62ee230fe7b82df\"}",
+			"name": "own_id",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"keys": [
+					"2d0a16ba8cdaecea08586ec5b3d2a485475fc7afa6535902dfb1dbfd21fd09a2",
+					"1e664034ea5568ec205a3a6bf90600db5b78711cba1578bbba55690fb7f415bc"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "default",
+					"id": "811bb5beb0e3e33f540c5d555018b50d",
+					"name": "GUEST"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"JqEV5eLTWs8zKOfs7Zn7Lf5HVP3R+HYcTFMmrqoWG+xjtxc0r9+Fvr+2EcuxdbBNKAJnjk8gcBuLapWBqJ2jJejP2xNoumOUUj0+WOEYvyuW4acqtKyS3kLHB0nn8dr91B4OsD7oAbRL+P1MY8vsJuFjUZ+0xPjKfIS5319KNWUzf1e8/gO+OtME1vDMoc2b6aRkJ9pEA74vmAAUWumHtFLf8P3WGiySskfjvOW6PlNOZV1IsLus+I0zA1FMctzr1Hl65U/pSBP2Y/2k+BLtwdUIN5fFx75KbrwpWc3Ev5ZB2Ja26veYkHj8tWqCFG5WOcw+5UwQdVHMP2VwX0tEHA==\",\"bundle\":\"default\",\"id\":\"811bb5beb0e3e33f540c5d555018b50d\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp75RYe4iWbA+BCP6h8Ip\\nUQ4U2QuTw15E4HjcV7QTkPEv/E1n4sy3Y9rzjIKhvrWN+hmZUIszKuZJeImghBPd\\ncJFfBrxXy3D6ONC3LNciUGpStf0ukYrNoWcaqXo7H7MzqJtiaxm2IXh9amW4Tw1+\\nSmqzDqrPglybg6P7SMEiKMU0T+lXrShcerfOpMLwdL3NzcT+ZtkvMY7Y5bXjSm1J\\n3xZPah65BD6AFg1UA/5nHErMje5JStK7HA9ufJBnLJhMfXb7J/s/29UDS/lYcEdL\\nzFwL4NrP0XfJqaduNOMRYkvRj2llPAMGr0ZjiITCkhgnuYsE269KBXxN9TP4PFO5\\nxQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"byVEfG62xXjlblNWlF8rdzZ/HGOqBqiE8dXyzCUy1IbfAx50wxFu7P0MpJ/lkEnbzKPFmGKMZKMJ+ib8cWLGr2B2V815evLX9vZ2GdkR0w1+RXwpOPGx88UOjCib0E9CZjGmNqgxSnaeWJuu+vGIApIHbcvAbkwm7JeiFl9yVo1WgVmJiNB4blOVd9DNl6PZDu8ikFasr16h4EoQiJ1clN9kAn1uyjA+7HpO3hRrGxR6io60bpsiAWMRv7GhK7KGsAd2xf3U39xaz7zrB62tvtxSeshKv/KI0F/ebPcT6X0egSUQcUKzUlj7AAsfzUmlPgw1YgNJTc73PyjFHMbhSw==\",\"t\":\"pair\",\"tag\":\"58b4641f69f7a665f30df6c6f8fb57ec6284c845a7fc68f4edfb573779915355\"}",
+			"name": "third_phone",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"qQatGVNVW2ckBd7YEUf7A4BZ8lLW812BT6w68JsA1AUdy2bIDdjQLby1j9//IMDRAuqML0FMW7Kvtp1Eqqfjsh0oLkHiscXBep2nrEOwHI8Z0RynF8mwMAvUxzR1Yx+LR7p4mhXb44O7wlFlM+cLerA6jZYjFp4FCP+U7aIS8gFStnVVCD5vQf0XsPFQTDtRqKRLa3xAzbb1ZplLNhb3CXmX8YZTrItFL6dd2SxZVpBLv2Y2KKJouCkAe6uUIWslUZZ4sbH6gUJXpVJuDolqXst38+2/oeKw41+WZdgeyZpgrkQ7dZMJV5ngAr1x9YlYCxJo+UsS7e7zdnzdPWxCsA==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"fEu6BqTIx/9CpirDmlZU2Xm2wExgs/VetSpNjuMjrqjeFgGLA+h1HuZHY3COCCrfqafFCzis5Pr41dilr7fcsG0LlNPSLgE0tczqvMhbnVjioqsVzlhp0SEkKTlx8pkLDA3vShhmzC9zg2HFRrcL9UQCofJe4aprFgtiIRyYzfO9TU6mXIaUYvLN6OxZcGnAwWHTwW52D3RN1fBGQRrcGJ9vREkmHNXP1OGPXrXQMykk30fL+zLi/Jfu8ZJwPiUFalU7zvaYLk6/46nL6LleH0wqnamOKqLdNfXQgQTFPBuNzx98ybVfpZN2si/oV/Z9k8RVCH5e2V5E3HVgUIm0cQ==\",\"t\":\"pair\",\"tag\":\"562ae7b18c09fe10bbdaa51e10b49d3e6bccdac7743ee704c6ed43b3e22d0382\"}",
+			"name": "short_secret",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "bad"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"!!!\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"RoQ2OXhuP9eXhG1LfCCWU7KtkKpN5x0E/nqFG7r3DFMFtRGSgwcdf39xOfBJ7F9Wff1y0+wvQUzjr8K7GzBDQ93tsnJmPOhHOMaaxcmAR+ial9xsuA+vwYwnbyyORY7W8QDXUMxrn7jZORohhc/TGyhhII1yMRWJr6VXoyr6IzCcq7JpwJWJxE2XaXeeR8XMVjdaZ1KDa54kJ4dnXJparAOLRVpbcVjcqe9WA38wPioFUYzzOvYmR1AerYSGEchaTv/ArTpewFQAwyqe/55nCFO3D4xUqnRn1qXgWCXmX/GqH0K9Nl+eSLTVmnjVj//7FRJGn33l/KLagQS0uu+RVQ==\",\"t\":\"pair\",\"tag\":\"46d8ed75aaeb561500541a793e1978d4486ddeebfcb601009ec20e9ee2807884\"}",
+			"name": "box_not_base64",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "ffeeddccbbaa99887766554433221100",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "old_nonce",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4822",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"D5OC2uvlnJLD5uBioC64IrLMULTewrEZBqofyfZ9vWZaSG0N5eMjVeO184jnCnO5WbEG5mkub27QOZOqUCpjwhqOOlwmm9Io/FbEhHIIFztNhykTc6B2TwQ2oj85dIsDIBvwNkVdZtMiuoeoIN0oOPCWGmGs7ySI/ZHF1Kzn+Q5kTbaTP7/6VLuVQkWxBmhpII3aUfzbKngTLuj+670pTHyq5sz8w2tpA0nhmpUx2OYTMHoUeE6ZEh1ozMnncw/W918U9O9f0rXUnJhyZyDOMvD+rq9SWkTDsw/OxwzGJ7KkNi0Uyd6MRMh1fCYDXlkHs9r3Nf2R/AirRM9Q9JlJ0A==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"JM/s2B2r+bNmHsgjwEoryCTi0QqsQWY9N6WpqMS2jcmC8h7HMUO8b874jFVV1/bMKm3yLDlp9uC3BsSGkS6EeZPL7SGK1csKbRS38xRcc8nz1TXsdrn3h1AgHtA4Cepfpi42uR/vQsTyxyrRY4svyYXsmqw252CtnMa6q/jUZApW9V57sGszUcTnSTZmxCMnLCmgbgzfRM/GOn815mEACfrHoG/+JLRw0+vd8TnLmR49MVpQalR7q0j7VAhLOewNgdy3dPtlPST7cqm+Of0ku6y5cZAMoyDiR9uXcoZblzOZpjWmd0kR3seWEwDPych6XdkSDhDHm6LgjH7GZhG3ZQ==\",\"t\":\"pair\",\"tag\":\"c2746cb262194393783441affe5cae294bf2e61d4bf1c21d04870bec2e28bc53\"}",
+			"name": "other_code",
+			"tries": 1
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": true,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 4
+			},
+			"message": "{\"box\":\"JrtuSY06kjGk3v8TE8R4OAMUUKfRmyVAlBt7qXyScu40A+5z//AvNX7AVkwE0Plg5bX1o/xsxOrzpfKxYuGC5+GTQgKFMyJs6+FER82tT75LTLUJeLbMyAOUj/Vrdr/i+eSjKTLAHeCC7xCfF9Rm+12SCyBHABDKZW1n375+56g991/V7XkfqfZgaHylR886iItvdzX/F7t2PEJxTN8gdOwBmUsgINfB8Na+gYbkaltoNK9/m4ezNqdrwMs1hyPAAkOahk0iRzo9JR/3t493L+0xraIqTXqzAvxfTarV2lMRWFRiyHLEErbSvQ5Zhtx1NFTfEOJpyYv0ni+dEDBGvw==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"MUOLXAuVVCPabaDWBE/5emrorgqlfkR6AYcOqB2oAKShc2+vUYUC2QcA5sy7KNHCzurMvzbbxTnPORVPUxsex6HXS6ukrrpg7PxRT7fQ/X+pb/lnBkXn+JMRis0ruqQDPFtu43FbYp/rCE0ezs+POQyNiytCNX+dvK8ycw45jEKnAR0aqyp/Z4ZQXcYVhvzRWYIhOFnbRHhNOijK1L/HjclqtPPj3XoU5V4pyiKRM58AkiHMQuGGTt+omooyblcoAxcGCfozKEAds4IUL0ncHcZb6EW0gDUQjzBwKyYrqZwUYTquDa0FNXH2S0zpFygKPBqqE9SDkgSldfkyzd+8yw==\",\"t\":\"pair\",\"tag\":\"2f61e4e15c2485ed07b1fdeb47e8b81a11428dc3bf151e8101239e40223a3011\"}",
+			"name": "fifth_wrong",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"ok": false,
+				"why": "code"
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 3
+			},
+			"message": "{\"box\":\"YZHciZLGJjsWDPcq9p4t2JQNCfK1VhIa1DBTA7uR9S+j8ZfHuTw1JSOo8gWkh4RyQ2vflHKPILMSebNuTSleGs5FWne+rfejExZ0/TGb6TZSV53csL2VREMNsjnmGySMivZ/iZHrRniFUlJZVoXTXnvcbjg8P9on5VfURuEY/EZEIo3ZpOOqg4xs2xisdjEFx+YPCv5maQv1TnIB5AAehE7/07GAR7mMsMqeVOegx07bwDhb5mssdGnMDQOmIDAuPHSpOlPtYMRA9QF8842KufSbxCtEo4jihMPvOZlwLLYldtATksPmSenqtnqkTgWGPTALXB8JeDhb9iJBJ53Hkg==\",\"bundle\":\"default\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"RYS2tDyCBgTsBYBT2Wk4wF+LXr8QFScdcbPbRUWEHsB046oUe27ReOvdMj7VuJjvDMUax0cRmw1F/BwYxar9P+2TIkYPHPmCx+ID7cZSxwrVcxVYdn+PIwBK9vreEK+lMWPPQlmBPKnEF24gFJnNmVkRAhTwReIzVnDr+UmHSrjR/IMjTtSqlbAZTgMr0B52L0Ank8YnJNuAht4RLJWspJX/sJL42ID6yUmq8KJNBnRag40VqJvqvmlez5lcAebWqon2C3xnQFU+FnSu9fn57lcFeqz63A9zCE0hiNY6OAcGqzspS2HDD5IZjf/+JlKJYyY+iadSfAudoQ8d4bQWZQ==\",\"t\":\"pair\",\"tag\":\"96833da212ea0a26fbe7b713a7af91a7e0866fc9588f2f49008d535a2a495711\"}",
+			"name": "fourth_wrong",
+			"tries": 4
+		},
+		{
+			"answer": {
+				"keys": [
+					"53489efccd6eb6f246d489e528632db4d229d985b9dcdaf987dba2e32d763775",
+					"6ecc9616e90bec42a14b89bf1d6882593700964fc0384103159f71f6ecc65c4a"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "desert",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "JOSE BWOLFB"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"pFNnWKZLdjcR+H6Z83A42EsMtVKpXMfyiV3nfoKu7+XxnMn3Q6wQKiFwdD3ctCrklGDlfl4xfWEbrg7DUvxFrA5hGGPmr7PZBSgMn+teLVscnIZ3MEeLAyvYJWMniGWsZkxSWImDGvf4Lvt2u4fbbgqFP7c0dWlUdk8rm84Synvx0cktu6hG8nW6qEam4cMu+v6rYW3Wjk40jy9gE68c4n/WI7JEHXdQV/VInWwXLKgvHImcc3fyAKEr2qzWYqdnZUAyCfoZ+WCwbxGbie1RLb3OrjbeXrTvLewMbXTmZqxEXWM25mjyWQhily3po8RX8qaIyyxuU1/vs1BPF7TQcQ==\",\"bundle\":\"desert\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"  josé <b>wolf</b> ✓\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"dIh/pqHqsG0yDio69aGmz1tol8FGF94wYtv/k9sJao6E+FwY00aFkMWuoMYNqfxjDlqtAl7zAzqq4NLZZjMnPM79tjZCV+D1HGq/EM697S0vfLuuhn+xN+Z/cZh58r22O01MxWF88AcVrqfAlS8bzRj7BEShseLqiHZHPnK38u/BEs8m6sD/3xKZvxhVPzPqaqWxzi7WcbxBaaL/x5vTXXh/gVs+7DTTYYeDwRSyQMuY5VlyXNRdG4O0IT2oarEM5hcMvb8SxV4Oi1NegfgnkNuuLIwbfMRtRAaujmuwLVUOUCvPoDHJxVgAKu1o/Nrju/mRxy/Qxkx0YNAWcRHSfQ==\",\"t\":\"pair\",\"tag\":\"3fc27abff9a2cf99c384d84cf6cc24dbe3b7be2b7ee79071f97ba425b62d01b4\"}",
+			"name": "name_cleaned",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"keys": [
+					"17d47ab6f33de9d88c618c3f9b822e5eb6e9ab445fd741011e4e4fba0ffb666c",
+					"62e6cd98dcb12c21b6558cb03c5dadbb7c7a5c7e7e74ef13b2b4cb4aee8e7c90"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "royal",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "PLAYER"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"UBgPTDMt1sq2opaW/drnaVdlW1TMjfPDiGHbUpVDAoIKhmHFamYYep0+UkVWMWE98YJ1k9NnT73YFtjAxc+2IcGL9/b67I+LRzNge9rPTjULM44N3Iihf/ebR2k0P+nW8PvolM+OYJcDMw+Lbv7DLsS5psB7gl/2TqngBPRf4vYEGxRRrSgh67Dz8BPbuH7oVbAtxKNw9KBbEWn2yNg7mOiMG7SYN9Tc/39hCvP/2ymXUbTJUKOWrQ4QxyYrzSYd6jcimE3cylVLtnjqZ3rEKtKBHw18NOVnfW/E6yy8PfiZQJjYIza8Y61tAhmWNJTlVR3zCCHpfeJzN+Pg92txmQ==\",\"bundle\":\"royal\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"EF0AyZF2nGmwPSjW0v2gPaLF3nyc9lghHT2b6IRuE8RbNEH8n+KuHSs4rr9OCc7Q6o5nD0ZdYnl4xeps9u8x8NnaV06pYDyQBOz/bCvfzjtJCjG7kkATR/wmSn9D3+my7GbC54hiZmDIOKHVU/DZTQkIoaroze2NP+HKOgnV6g6D4dy2GE0K9ncOLSIWoqYy4TieEAqAVjRzgBcaKh1nlEjdsUpMOPy30CrVISUMmJT0xJDC/xRK1YPMFXMndr1qSVRhuaHxxddvGH1zvNzGQt8qNdU0oRepwYfeHscrbsuB2ZHtmp/poyy+7/LsLxaOjE8Wfz5SUcEwPt9O6624Uw==\",\"t\":\"pair\",\"tag\":\"7d314409bd0d64610faa613b36a63bcef7256abad3d0a00253c63d34d8e72bef\"}",
+			"name": "name_empty",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"keys": [
+					"80d45d8318365a45c36d33f05f3a7355ed979ef9e9c6e054d9f4e42f7e7118d0",
+					"2fd0dd6e8e6030c8685af1401edaebb07777fc0cca8339b425f8a3b454b10a07"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "shadow",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "PLAYER"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"bQu+gLaG5855bRoTsjopukrIr8bDo8zm4KZxYZ9DEuYvsLTfEKuyju43H3GLFTcmqLsGaAf6alOwjmCHxjsKAnX/PdsVXeathPeOg9qw4tN71goHH48XHlO8VlYdReHSfdOlQMId+Yos3uxo4kvjROA3QykD4D7Px3CPv+1h0SP7cNnvJ6CnVQp3P4hf5QIBAJRoSYJN3OSUmTgrClqGepfOCbyTIeg6F5RVnefvWpibneKikfXOippXtJqi08Djosv42QIqdRiGuq0aoKcyTYZWJqPkDIaRM6s5BDXpg1Y+wXANC4ix8UcaepTdhPUpT4Axp/q3J2/dXrR+HQjOtg==\",\"bundle\":\"shadow\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"✓✓\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"UwwcyJVIDFhdSY/qjhdPtfEeuqvd9wWV43J14OTJBua7tentWaTWu0UpW67Fwdv3uyu1URSt8vhGNZIluT3FCHBO+QTwrjPGj4XZZ/Cl2xYLAPVVEOhrxgYIaiqsxgcYNTGmBuLDYUqwgWy1jfdY7vBO05XIYejb2seJkC4F/6epDrK1P17VMBQ0vqaNNDOHGS/gnONugjZnvBA/7DHYYY1Of0PwzyN6t7ApEmKzQ3swemR6yYaSz+HJMuHDUF/5uxMdAsFZO4IMH+z4IemWNqg5ZOcrz6FOWD+F/H3hBIFxHNGHCXcmDhTO8LJ8d2SPJi+B9fm8QY5ddshuSYD8Tw==\",\"t\":\"pair\",\"tag\":\"a21c2c87fb4ed2fbac5feb3e242ced820bc561a1d8153a6834cfeadfc8416805\"}",
+			"name": "name_symbols",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"keys": [
+					"c4b7b86e1cbdd48e2c54f73d6e9de8bc8bf3c0a3c71555213698881739b49937",
+					"4c84345c042b152cf4603a476ea0dfd60f99fcf3554a9f0fe2f15ee4b32f95eb"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "default",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "GUEST"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"fuGStC0AONY4vENSAHa6rfUApliCLpp1OB4Wh+vX2o+eQYtuiCKB2R66Eci3NlHpLVN1vScjj/C36YBviSFppyHB3F53fmXRqRMTyyGfKPPQOHn/QM+8j5fPbsBWB9okUc2EH31MdlvciWwbyEC4pRj6WuSpY8Gkl+CQcNqUmq44D0b1kFMl8f3ZksqrE42Q28uLKojCEE3DrhvPEpqVWoArJyadPNRJ1pwSV2fWaM+kEWZvRbCyXQ1ZKfNw2UaaYYs8K9o6GNOnEsI/4o5ZL8uag0p4tAQj4IP838BqUfBWduXzaBN3NZ3JIiSIy2p1XE4rAxDqa+ih+Qiq3ngk7w==\",\"bundle\":\"no such outfit\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"OVox6kNby7/kUypyvdl+3+/blPS4GNH6sz+ObTEklEpGQnOJpEnv7qv9aHzW3293hL2h4GroI+y74Gt2y093owHEqw/A54T33PspNphU5dE8kZ/I5Vb3cBNNhJUJmd4NmER4vRoOxxmjXX+6GWeZppEUXLKh39M2afF6YkU9GUyE8TYuPK9ERTDMgCWZOYM1xZslwBu35L3ee4sfTcyJlP5i/DKLAftic+X4XIFV0YEy62Jdf0QvBzj/0vRP5KzT/47IbbnA8bOu+bJuouNKQUL6ued2JRvgC1ZhJIrIOPjeYcNWjXdq2S4AfOLme7tViwXJd7/1zfcg2dwwuA4+Jw==\",\"t\":\"pair\",\"tag\":\"54387c4912f9aa0a532a26977c8c88ce4ebbb9028125e2d4d4dcc0b2562a92c6\"}",
+			"name": "outfit_unknown",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"keys": [
+					"298f23db9cd72ef7d9047fbf5ba43cc3397b0a895eebf4252bc202e6a75a0741",
+					"cb9990392bfd3d221301fc60620f1cc4bc0eb4ecd71918b8e31e43ea121486c4"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "blaze",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "GUEST"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"E/d9yqeKqdfsSyWYAFbcVvbbI8jbTSx9TPj2Ay+WATHSrL2kJ3VCTWRCUc1s/dqVzbK+h//pW48J9526AZ9yKEQcZTdZi6JFrkTTxoSMuVds9v3KlGwnq00uO0YNKE2l68rECNCjzGRsizNzXF/1B1HWUMuNscjUmQMmc+Sr6D//9F6+ajyqgeLhShV67Nb1nX96GVf8YTwcaRcEUhbQsvbL7omfzRyejg5thlhI8PPv4GdBBsqpA1m5dJBW5eiKz36mz9hQfuXzgwTg0FQjSiLER8ydktGvKkKKoTMmh/sOHIn8zFE71oRXBsaibDu0uAxf/e+0pU6U7PIWfkXIXQ==\",\"bundle\":\"blaze\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"FFLd7Zzr8yL64B1I/tvuVI58nKwVfoUnWlBNy8Yvce4FtAP9cYWRfbW+5GYEwvPZrDctE7uiCPctTeMZs5kjYcqxpG/V4bPL67P0D/uxGfPDjCC7Yz7H5S8X6SeWuNnKXH4SG28DOoi77hFrHr5s232Izql2MCNLZkYV9GJTWjCVlA/9KXOuTdnSjlRnkjCuaVoKR11KzvBlDx85D81aNig2AKWDRnOvh+O08kXCi4CoEGnd/3D9LPTwj7PVs1oJQznSCPe6N202/A3cbxTwTLJUMyoucJHGoRjYnDEUy9JFFH8yVw9UIC+Z0oUdQxJ2Lp2rJKmyVYIjpwI4WTYnvA==\",\"t\":\"pair\",\"tag\":\"2e8cce4acfcb9ce807a24134f2405a47900f3a1309f9fe413d88ed4dba99bded\"}",
+			"name": "outfit_blaze",
+			"tries": 0
+		},
+		{
+			"answer": {
+				"keys": [
+					"98e3baf328c5680d0138551a62d5e4f8d1eff10ad3fce7c3f6dea6cb4352ec39",
+					"7c79023c02ae65ac37e1293ca4a235945c2a5c0cc1037ed51081aabd5aa17669"
+				],
+				"ok": true,
+				"who": {
+					"bundle": "default",
+					"id": "2f371f5f616ee02de6b2186c93a17ece",
+					"name": "GUEST"
+				}
+			},
+			"code_changed": false,
+			"host": {
+				"blocked": [],
+				"code": "4821",
+				"in_session": false,
+				"nonce": "00112233445566778899aabbccddeeff",
+				"role": "host",
+				"room": "",
+				"tries": 0
+			},
+			"message": "{\"box\":\"dzNe0euC4n3ECbwggJ/KlFKiimSJY51e4RWEB7Xya567TsIeTgCxnTwcXBneL4ecLS2ZxrkQsx8mdSoSsocmO/R8+9tTWi2KWqmPUkP7X1l+p//rEt5c1y8Mi9+t98NSulb3RzMdpYlo2bPR3o31oHOOEcVAqpbGnK7Qv6ps+rd/d5ov6ZRvi85Y4Kw0OjvlsydyIlOCgEG2bylGWsoc+VXnYYxFO42gtjTk8wmkrNzvOFNTaRucM63IonSSVYxcIOFRlz9S/dEZPYqUdp4iTtEq10vjxsR0/4bC3XX9/MGeIWRM7Zbhcv3cE7iFiBz8lfHH8JJdCTz7gvEANWx5/g==\",\"bundle\":\"neonxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"id\":\"2f371f5f616ee02de6b2186c93a17ece\",\"lw\":3,\"name\":\"GUEST\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnoL8BSrH0s2wbJIsQHDv\\nUUfOiqmmsAfodr5HQXGXaOqb0UuWqNCQRMEZZpn0n+NWHG6zQE4pMEAsamDvLHL4\\nFCjCpLbxAR2PXxS6KaWkzx7f1gz9iHyxDpKI0IzHnADxMDdBNuT7/3IPs5+Ex8bi\\n1KHK7kwSIFI+/M0lakFUx1hzjDfRXMLGTSA3j0pXFMDN0NlKCFef9IqWBm0pb4Xu\\n/hLLu56M4JbUQspyoKNHJCR4UrK0Er869Wdu4EAP+AjeN6pj68LFPztr4yqb8z5H\\nWsLEDmOtVus0hQzrPe/oQGmT/rJ3dhE9Nk+5xw92cfQJI6Mbjccuth3bM9XGhaIc\\nMQIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"sig\":\"km51vNhFOI76PB4AbIns/LHAGVfEczIZ0HDtshsrC2vphpBrbf2b9tf36XP31GKHzJYJL2DQckzV/vki/4t0/EAfHbUlXdwCe+BpD8yEwcTdDhkZLY5zUffUnMexfF/MxLYRbaivJ5C9ot/yKhPEaiu5FRHh4uhIdvztDmNRTIO1JoOR4VAIZJKHJt4zau2lNPzugfpoZ+MvZ+xOHHZuU3RHP/ROE/fSyDtOtaM4uWACo6P0XwnFPjHx7q48XcrMGs64C04ebFc5tq5VY4iFO+PHwsh2qKOJUQ96sxmPYB5QZkYshA3BHkGQnRAsUrWj9/rkCL03FdYkoxFlQ0FSmw==\",\"t\":\"pair\",\"tag\":\"9c32f49a64bb9e6e496501aef76e70467909e06e5ef16104478a22490d92ce62\"}",
+			"name": "outfit_long",
+			"tries": 0
+		}
+	],
+	"constants": {
+		"CODE_DIGITS": 4,
+		"Cloud.AWAY_GRACE_MS": 90000,
+		"Cloud.AWAY_MS": 6500,
+		"Cloud.MAX_MESSAGE": 4096,
+		"Cloud.SELF_GRACE_MS": 88500,
+		"Cloud.SILENCE_MS": 8000,
+		"DISCOVERY_PORT": 47790,
+		"GAME_PORT": 47791,
+		"HOST_TIMEOUT_MS": 4500,
+		"MAX_DATAGRAM": 1400,
+		"MAX_HOSTS": 16,
+		"MAX_PENDING": 4,
+		"MAX_TRIES": 5,
+		"PAIR_WAIT_MS": 5000,
+		"PROTOCOL": 3,
+		"STRETCH": 2000
+	},
+	"frames": [
+		[
+			"{\"t\":\"ok\"}",
+			"000a7b2274223a226f6b227d"
+		],
+		[
+			"{\"t\":\"no\",\"why\":\"code\"}",
+			"00177b2274223a226e6f222c22776879223a22636f6465227d"
+		],
+		[
+			"{\"t\":\"no\",\"why\":\"busy\"}",
+			"00177b2274223a226e6f222c22776879223a2262757379227d"
+		],
+		[
+			"{\"t\":\"no\",\"why\":\"bad\"}",
+			"00167b2274223a226e6f222c22776879223a22626164227d"
+		],
+		[
+			"{\"t\":\"no\",\"why\":\"ünïcode ✓ 🐺 \\\"q\\\" \\\\ \\n\"}",
+			"00317b2274223a226e6f222c22776879223a22c3bc6ec3af636f646520e29c9320f09f90ba205c22715c22205c5c205c6e227d"
+		],
+		[
+			"{\"t\":\"no\",\"why\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+			"013f7b2274223a226e6f222c22776879223a22787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878227d"
+		],
+		[
+			"{}",
+			"00027b7d"
+		],
+		[
+			"{\"list\":[true,null,\"3\",0.25],\"n\":1.5,\"nested\":{\"a\":{},\"b\":false},\"t\":\"no\",\"w\":2.0}",
+			"00527b226c697374223a5b747275652c6e756c6c2c2233222c302e32355d2c226e223a312e352c226e6573746564223a7b2261223a7b7d2c2262223a66616c73657d2c2274223a226e6f222c2277223a322e307d"
+		]
+	],
+	"godot": "4.7.2-stable (official)",
+	"is_seek": [
+		[
+			"seek",
+			"7b226964223a22736f6d656f6e65222c226c77223a332c2274223a227365656b227d",
+			true
+		],
+		[
+			"own",
+			"7b226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c2274223a227365656b227d",
+			false
+		],
+		[
+			"protocol_1",
+			"7b226964223a22736f6d656f6e65222c226c77223a312c2274223a227365656b227d",
+			false
+		],
+		[
+			"brace_only",
+			"7b",
+			false
+		],
+		[
+			"empty",
+			"",
+			false
+		],
+		[
+			"id_missing",
+			"7b226c77223a332c2274223a227365656b227d",
+			true
+		],
+		[
+			"t_missing",
+			"7b226964223a22736f6d656f6e65222c226c77223a337d",
+			false
+		],
+		[
+			"t_host",
+			"7b226964223a22736f6d656f6e65222c226c77223a332c2274223a22686f7374227d",
+			false
+		],
+		[
+			"lw_text",
+			"7b226964223a22736f6d656f6e65222c226c77223a2233222c2274223a227365656b227d",
+			false
+		],
+		[
+			"lw_float",
+			"7b226964223a22736f6d656f6e65222c226c77223a332e352c2274223a227365656b227d",
+			true
+		],
+		[
+			"lw_missing",
+			"7b226964223a22736f6d656f6e65222c2274223a227365656b227d",
+			false
+		],
+		[
+			"size_256",
+			"7b226964223a22736f6d656f6e65222c226c77223a332c22706164223a22585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c2274223a227365656b227d",
+			true
+		],
+		[
+			"size_257",
+			"7b226964223a22736f6d656f6e65222c226c77223a332c22706164223a2258585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c2274223a227365656b227d",
+			false
+		],
+		[
+			"array",
+			"5b335d",
+			false
+		],
+		[
+			"host_beacon",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			false
+		],
+		[
+			"guest_id",
+			"7b226964223a223266333731663566363136656530326465366232313836633933613137656365222c226c77223a332c2274223a227365656b227d",
+			true
+		]
+	],
+	"keys": {
+		"guest": "key2_private",
+		"guest_id": "2f371f5f616ee02de6b2186c93a17ece",
+		"host": "key1_private",
+		"host_id": "ccc401e0ffca118d999b40d6c7028c6b",
+		"third": "key3_private",
+		"third_id": "811bb5beb0e3e33f540c5d555018b50d"
+	},
+	"main": "b2353d6",
+	"overrides": {
+		"direct_allowed": false,
+		"grace_ms": 8000,
+		"link_tag": "LOCAL",
+		"resume_allowed": false,
+		"self_grace_ms": 6500
+	},
+	"pair_text": [
+		[
+			"2f371f5f616ee02de6b2186c93a17ece",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"Ym94",
+			"00112233445566778899aabbccddeeff",
+			"GUEST",
+			"default",
+			"lanpair|2f371f5f616ee02de6b2186c93a17ece|ccc401e0ffca118d999b40d6c7028c6b|Ym94|00112233445566778899aabbccddeeff|GUEST|default"
+		],
+		[
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"lanpair||||||"
+		],
+		[
+			"a|b",
+			"c",
+			"d=",
+			"e",
+			"ÉLAN WOLF ✓ 🐺",
+			"neon",
+			"lanpair|a|b|c|d=|e|ÉLAN WOLF ✓ 🐺|neon"
+		]
+	],
+	"pairing_key": [
+		[
+			"4821",
+			"00112233445566778899aabbccddeeff",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"b3837519adcd337e2c7e0b624babb44bfaff7cb4a1fddf0a27b0e6f906f3310f"
+		],
+		[
+			"0000",
+			"00112233445566778899aabbccddeeff",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"6dddf4f28e8a0ec5c449bda613676a756421f2873813f74a50acc48b75b75ee7"
+		],
+		[
+			"9999",
+			"ffeeddccbbaa99887766554433221100",
+			"2f371f5f616ee02de6b2186c93a17ece",
+			"ff7c1b5a6f88646c7315329b1bbc89f2abc619fd88f0e0ed9b7f5d47ab21179d"
+		],
+		[
+			"",
+			"00112233445566778899aabbccddeeff",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"5820f4bf8e41f5883170aa3058699156dd4eb1be01d15950b22f5da0e6ab64ca"
+		],
+		[
+			"12345",
+			"00112233445566778899aabbccddeeff",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"f7127d7cf0b9b74cb576e03f48f523296ce481cfaa3d79539f4fa02a15c6012a"
+		],
+		[
+			"١٢٣٤",
+			"00112233445566778899aabbccddeeff",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"d62b95f2e6445318a1e83fbc146faf5fbc1662e643347c204e710d556ad34f81"
+		],
+		[
+			"4821",
+			"éééééééééééééééééééééééééééééééé",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"fa60a0a565679082be62e6f64a2fa078bddcd474c0cf29552c35916f95999cc8"
+		],
+		[
+			"4821",
+			"00112233445566778899aabbccddeeff",
+			"",
+			"b67a35ddd2a647627c20e230203947b410373bdc0412f49046db25b433abe8f7"
+		],
+		[
+			"4821",
+			"00112233445566778899aabbccddeeff",
+			"0123456789abcdef0123456789abcdef",
+			"77810d077942359061ac3a361bac5b3f01cb21a859a460a5dff206545cd1009a"
+		],
+		[
+			"4822",
+			"00112233445566778899aabbccddeeff",
+			"ccc401e0ffca118d999b40d6c7028c6b",
+			"0fab78d7d8353d56ccef4b79c66a6467fb71c3bc8af0512a746142d0f9e77ac6"
+		]
+	],
+	"read_beacon": [
+		[
+			"ok",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"another_id",
+			"7b2262756e646c65223a2264656661756c74222c226964223a223031323334353637383961626364656630313233343536373839616263646566222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"another_protocol",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a342c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"protocol_2",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a322c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"port_80",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a38302c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"port_text",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a223437373931222c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"short_nonce",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a22616263222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"key_too_long",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a2258585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"seek_not_beacon",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a227365656b227d",
+			"{}"
+		],
+		[
+			"odd_name_outfit",
+			"7b2262756e646c65223a226e6f2073756368206f7574666974222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a223c623e577c4f5c6e4c463c2f623e222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"BWOLFB\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"oversized",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706164223a225858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"junk_bytes",
+			"010203",
+			"{}"
+		],
+		[
+			"array",
+			"5b312c20325d",
+			"{}"
+		],
+		[
+			"brace_only",
+			"7b",
+			"{}"
+		],
+		[
+			"empty",
+			"",
+			"{}"
+		],
+		[
+			"lw_float",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332e392c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"lw_text",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a2233222c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"lw_infinite",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a316539393939392c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"lw_missing",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"port_1024",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a313032342c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":1024}"
+		],
+		[
+			"port_1023",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a313032332c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"port_65535",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a36353533352c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":65535}"
+		],
+		[
+			"port_65536",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a36353533362c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"port_float",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312e372c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"port_negative",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a2d34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"port_missing",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"name_empty",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a22222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"PLAYER\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"name_long",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a224142434445464748494a4142434445464748494a4142434445464748494a4142434445464748494a4142434445464748494a4142434445464748494a4142434445464748494a4142434445464748494a4142434445464748494a4142434445464748494a222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"ABCDEFGHIJABCD\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"name_accents",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a2220206a6f73c3a9206dc3bc6c6c657220c39f2020222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"JOSE MULLER SS\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"name_only_symbols",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a22e29c93f09f90ba3c3e7c222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"PLAYER\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"name_number",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a34322c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"name_missing",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"bundle_neon",
+			"7b2262756e646c65223a226e656f6e222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"neon\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"bundle_blaze",
+			"7b2262756e646c65223a22626c617a65222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"blaze\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"bundle_long",
+			"7b2262756e646c65223a2264656661756c7478787878787878787878787878787878787878787878787878787878787878787878787878787878222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"bundle_capitals",
+			"7b2262756e646c65223a224e454f4e222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"bundle_null",
+			"7b2262756e646c65223a6e756c6c2c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"id_capitals",
+			"7b2262756e646c65223a2264656661756c74222c226964223a224343433430314530464643413131384439393942343044364337303238433642222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"key_1200",
+			"7b2262756e646c65223a2264656661756c74222c226964223a223064383934353566313432336364393133613865626162336538323533616137222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a22585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"0d89455f1423cd913a8ebab3e8253aa7\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"port\":47791}"
+		],
+		[
+			"key_1201",
+			"7b2262756e646c65223a2264656661756c74222c226964223a223563613464616336356234646334353066353462663838373734663933613131222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a2258585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"nonce_unicode",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a22c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"éééééééééééééééééééééééééééééééé\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"nonce_33",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a22616161616161616161616161616161616161616161616161616161616161616161222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"nonce_number",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a31323334353637383930313233343536373136382e302c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"t_missing",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739317d",
+			"{}"
+		],
+		[
+			"leading_space",
+			"207b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"bom",
+			"efbbbf7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"trailing_garbage",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d78",
+			"{}"
+		],
+		[
+			"trailing_space",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d200a",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"extra_fields",
+			"7b2262756e646c65223a2264656661756c74222c226578747261223a5b312c7b2278223a327d5d2c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374222c227a7a223a6e756c6c7d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"size_1400",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706164223a225858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"WIFI WOLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"size_1401",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706164223a22585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		],
+		[
+			"bad_utf8_name",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a2257ffc3204f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746725a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{\"bundle\":\"default\",\"id\":\"ccc401e0ffca118d999b40d6c7028c6b\",\"name\":\"W OLF\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"pk\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArO4WZi0o7xiEyXKq+wkt\\n7qCGJgMifEFtXS2welnBL0hZXHx90iBNfm8qOd7lTqbiDnS3JucO7qjjZCK7WuNz\\nl/lBoARuF2BqzwFrZfd6h7gntgsFQxkSaOfpYdylHb5/nGmtW55vqUQ5JFn+5620\\nSlnIG83luA3RJ6oH6NbHUXyRNZbBh/olbDHRC8zzoSyRqQk0e5LcI+fwQqqszngM\\noWZowbRaxDEkfejknyu0myZdAAg94O2nzKstQiT5n4i9vjNW7nY8K9yxDpzfytVg\\nhi9HWdeWzcrKb1c+U8bcckotfrAvIITzysY9rsHyScORWKXzFF/z8zbqvOWPYofD\\nZwIDAQAB\\n-----END PUBLIC KEY-----\\n\",\"port\":47791}"
+		],
+		[
+			"nul_inside",
+			"7b2262756e646c65223a2264656661756c74222c226964223a226363633430316530666663613131386439393962343064366337303238633662222c226c77223a332c226e616d65223a225749464920574f4c46222c226e6f6e6365223a223030313132323333343435353636373738383939616162626363646465656666222c22706b223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b4341514541724f34575a69306f3778694579584b712b776b745c6e377143474a674d696645467458533277656c6e424c30685a584878393069424e666d38714f64376c54716269446e53334a75634f37716a6a5a434b3757754e7a5c6e6c2f6c426f415275463242717a7746005a6664366837676e7467734651786b53614f66705964796c4862352f6e476d7457353576715551354a466e2b353632305c6e536c6e494738336c754133524a366f48364e6248555879524e5a6242682f6f6c6244485243387a7a6f53795271516b3065354c63492b6677517171737a6e674d5c6e6f575a6f776252617844456b66656a6b6e7975306d795a6441416739344f326e7a4b7374516954356e346939766a4e57376e59384b39797844707a66797456675c6e68693948576465577a63724b6231632b55386263636b6f74667241764949547a797359397273487953634f52574b587a46462f7a387a6271764f5750596f66445c6e5a774944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e222c22706f7274223a34373739312c2274223a22686f7374227d",
+			"{}"
+		]
+	],
+	"room_keys": [
+		[
+			"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+			"b3837519adcd337e2c7e0b624babb44bfaff7cb4a1fddf0a27b0e6f906f3310f",
+			"31c9743a490cee6c2007306d1c95f3bca413135a40bf29b59d5d7292bae72b75",
+			"83cea0e22670bb455c3c19d345164aded779c9bffe6888bd8d96bf8022b56a9d"
+		],
+		[
+			"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+			"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+			"a902e6fb5b7461ce5278e19f51321e413efd489fd21c90d6c41ed2559c5de493",
+			"5675f49d2fbd8466bae866ac597d447d2c65d262af6191ed8d289e9f18f9bcda"
+		],
+		[
+			"",
+			"b3837519adcd337e2c7e0b624babb44bfaff7cb4a1fddf0a27b0e6f906f3310f",
+			"8078a5695aa1493a8c6bb58239fd1d4136aaddcae57df7fc7f35b74bc9565a67",
+			"feb3dc330b16049e04234c6f01f1edd0334945509b0c9fed9e8ca2fe02913652"
+		],
+		[
+			"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+			"07",
+			"fb52660ecae5cad0a1f77773aee05b973b0a69a04001b2ff55465f630192ff36",
+			"6ccb5fd236494b5a1849e8feb0ab533fdea6381e0afb6b2a1b49875b53008c44"
+		],
+		[
+			"ffffffffffffffffffffffffffffffff",
+			"b3837519adcd337e2c7e0b624babb44bfaff7cb4a1fddf0a27b0e6f906f3310f",
+			"0e909fcf8ce02d65a6f662136131d557c2ec97a64475cf6236ceabebf4baec65",
+			"8832c69a5d855bd19f9de9691a93574af05abd08f33f9116093bb20101a8bb8e"
+		]
+	],
+	"sources": {
+		"autoload/game.gd": "85611a0",
+		"scripts/character_model.gd": "f706aaf",
+		"scripts/cloud.gd": "65f9cbc",
+		"scripts/lan.gd": "65f9cbc",
+		"tests/lan_unit_check.gd": "65f9cbc"
+	}
+}

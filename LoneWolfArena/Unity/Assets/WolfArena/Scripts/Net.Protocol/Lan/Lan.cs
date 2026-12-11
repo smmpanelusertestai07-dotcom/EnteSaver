@@ -1,0 +1,262 @@
+// The lan lane, STEP 1: Assets/WolfArena/Scripts/Net.Protocol/Lan/Lan.cs, ported from scripts/lan.gd on main b2353d6
+// (the file's last commit 65f9cbc; Tools/ported_from/lan.txt): PLAY WITHOUT INTERNET's signals, constants and vars
+// (in lan.gd's order), the identity (_identity), the pairing code (new_code, _new_code), getting_ready, paired_with,
+// the discovery packets (beacon, read_beacon, is_seek, _number) and what the local match changes of Cloud's rules
+// (grace_ms, resume_allowed, self_grace_ms, direct_allowed, link_tag). The pairing (pairing_key, pair_text, room_keys,
+// pair_message, check_pair) and the frames (_frame_to): LanPairing.cs. STEP 2 ports the sockets and the match room
+// (host, seek, stop, _open_udp ... _poll_tcp, _on_frame, _room_send, _leave_room, _process, _multicast_lock) over
+// LanSockets.cs, and Cloud's match room into Cloud.MatchRoom.cs. Held to Godot's answers by LanGoldenTests
+// (Goldens/Lan/lan.json, made by Goldens/Lan/make_lan.gd from the game's own lan.gd) and to tests/lan_unit_check.gd by
+// LanUnitTests (Tests/Net.Protocol/Lan).
+// THE C# DIFFERENCES:
+//   - In Godot Lan extends Cloud. Unity's Cloud is sealed: a Lan holds its own Cloud (Lan.Cloud, made with the Lan's
+//     services; Godot's Lan.new() is a second Cloud node beside Game.cloud): the key, the player id, the room and the
+//     session lan.gd reads of itself are that Cloud's (Cloud.Key, MyId, Room, InSession, ...). What lan.gd overrides of
+//     Cloud is the Lan's own methods here; STEP 2's transport seam (IRoomTransport) hands them to that Cloud.
+//   - Game.cloud_service() (the online Cloud whose key the Lan uses: _identity) is the function the Lan is made with
+//     (App's LanHooks: NetHost.CloudService); Game.profile, Game.clean_name and Game.is_blocked are the GameState's
+//     (Profile, CleanName, IsBlocked); CharacterModel.bundle_info(id).id is SaveTables.BundleInfoId. read_beacon is
+//     static in Godot and reads the Game autoload: here it is given the GameState.
+//   - A beacon or a seek whose "t" (or a seek's "id") is a number, a bool, an array or a dictionary: Godot's == or !=
+//     with a String is a script error for those ("Invalid operands 'float' and 'String' in operator '!='"), which stops
+//     the function in the game's debug builds, so the packet is not taken; here it is not taken either (a type check).
+//   - The node's _ready (status "offline"; its name and process mode are the node's) is Ready(), which App calls once
+//     when it makes the Lan, as NetHost calls Cloud.Ready().
+using System;
+using System.Collections.Generic;
+using WolfArena.Core;
+using WolfArena.Core.Crypto;
+using WolfArena.Core.Rules;
+using WolfArena.Save;
+
+namespace WolfArena.Net.Protocol
+{
+    /// PLAY WITHOUT INTERNET: LONE WOLF 1 vs 1 between two phones on the same Wi-Fi, or on one phone's hotspot that the
+    /// other joins (mobile data can stay off). Nothing leaves the local network and there is no server: the HOST phone
+    /// listens, the JOIN phone connects to it. Lives under Game (Game.lan_service()), so the session outlives the scene
+    /// change into the arena.
+    ///
+    /// It is a Cloud whose room runs over the local network instead of the relay: the arena reaches it as Game.session,
+    /// and everything a match does (state 20 a second, events, the room ping, chat, voice, the limits on what the other
+    /// phone may send, the keep-alive while a match loads, silence = "left", away = "connection lost") is Cloud's own
+    /// code. Only finding the other phone, pairing and the transport are here.
+    ///
+    /// Finding: HOST opens a TCP port and says so on UDP port DISCOVERY_PORT once a second (broadcast: {lw, t "host",
+    /// id, name, outfit, public key, port, nonce}); JOIN listens there, asks too ("seek", which a host answers straight
+    /// back) and lists the hosts it hears (read_beacon checks each).
+    /// Pairing: the host shows a PAIRING CODE (CODE_DIGITS digits). The guest picks the host, types the code and
+    /// connects: its "pair" message carries a fresh 32-byte secret encrypted with the host's public key (RSA), its own
+    /// public key and a signature with it (its id is the hash of that key, as online), and an HMAC tag with a key
+    /// stretched from the code (pairing_key). The host refuses a wrong code (after MAX_TRIES wrong ones it shows a new
+    /// code), a bad signature or id, an old nonce and a blocked player, then decrypts the secret. Both make the room's
+    /// AES-256 and HMAC keys from the secret and the code (room_keys): from then on every message is a Cloud room
+    /// message (AES-256-CBC + HMAC-SHA256, a counter against replays), one frame on the TCP connection (2-byte length,
+    /// then the bytes; TCP keeps them in order, as the relay does). Others on the same Wi-Fi see the hosts' names and
+    /// outfits, never a match.
+    /// A phone whose Wi-Fi address went away in a match ends it as "connection lost" (it is the one that dropped out);
+    /// a closed connection is the other phone leaving.
+    public sealed partial class Lan
+    {
+        // ---------------------------------------------------------------- the signals (lan.gd 30-32)
+
+        // CS0067 (an event never raised) until STEP 2 ports the functions that raise them.
+#pragma warning disable CS0067
+        public event Action HostsChanged;   // hosts_changed: the JOIN list changed
+        public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "gone"
+#pragma warning restore CS0067
+        public event Action CodeChanged;   // code_changed: the host shows a new pairing code
+
+        // ---------------------------------------------------------------- the consts and vars (lan.gd 34-70, in its order)
+
+        public const long DISCOVERY_PORT = 47790;
+        public const long GAME_PORT = 47791;
+        /// 3: the gun numbers of Weapons.NUMBERS_V 2 (a protocol 2 phone, up to 1.13.0, has the numbers before: the two
+        /// never see each other, see Cloud.same_numbers).
+        public const long PROTOCOL = 3;
+        public const long CODE_DIGITS = 4;
+        public const long MAX_TRIES = 5;   // wrong codes before the host shows a new one
+        public const long HOST_TIMEOUT_MS = 4500;   // a host not heard this long leaves the JOIN list
+        public const long PAIR_WAIT_MS = 5000;   // a connection that has not paired by then is closed
+        public const long MAX_DATAGRAM = 1400;
+        public const long MAX_HOSTS = 16;
+        public const long MAX_PENDING = 4;
+        public const long STRETCH = 2000;   // HMAC rounds from the code to the pairing key
+
+        public string Role = "";   // "", "host" (HOST: shows the code) or "join" (JOIN: lists the hosts)
+        public string Code = "";   // the pairing code this phone shows as the host
+        public GDict Hosts = new GDict();   // JOIN: id -> {"name", "bundle", "pk", "ip", "port", "nonce", "seen"}
+        /// Ports hellos go to and the one this phone listens on (tests run two copies on one machine).
+        public List<long> DestPorts = new List<long> { DISCOVERY_PORT };   // dest_ports (Array[int])
+        public long ListenPort = DISCOVERY_PORT;
+        public long GamePort = GAME_PORT;
+        internal IUdpPeer Udp = null;   // (_udp)
+        internal ITcpServer Server = null;   // (_server)
+        internal long ServerPort = 0;   // (_server_port)
+        internal ITcpPeer Tcp = null;   // (_tcp) the connection to the other phone (pairing, then the match)
+        internal byte[] Rxb = Array.Empty<byte>();   // (_rxb)
+        internal List<byte[]> OutQ = new List<byte[]>();   // (_outq) frames waiting for the connection to open
+        internal List<LanPending> Pending = new List<LanPending>();   // (_pending) HOST: connections that have not paired yet
+        internal string Nonce = "";   // (_nonce)
+        internal long Tries = 0;   // (_tries)
+        internal double BeaconT = 0.0;   // (_beacon_t)
+        internal IMulticastLock Mlock = null;   // (_mlock)
+        internal string MyIp = "";   // (_my_ip) this phone's local address in the match
+        internal string PeerIp = "";   // (_peer_ip) the other phone's
+        internal double IpT = 0.0;   // (_ip_t)
+        internal string Want = "";   // (_want) HOST or JOIN tapped before this phone's key was ready
+        internal bool Ok = false;   // (_ok) the host took this phone's pairing (it says "ok")
+
+        // ---------------------------------------------------------------- the Cloud it is, and its services
+
+        /// The Cloud this Lan is (Godot: Lan extends Cloud): its key, player id, room, session and match traffic.
+        public Cloud Cloud { get; }
+
+        // What lan.gd reaches as Godot's own: the sockets and the phone (net), the Game autoload's profile, names and
+        // blocks (game), Game.cloud_service() (online).
+        internal readonly ILanNet net;
+        internal readonly GameState game;
+        readonly Func<Cloud> online;
+
+        /// Lan.new(): every var at its first value; nothing is opened until HOST or JOIN. `net` makes the sockets
+        /// (STEP 2), `online` gives Game.cloud_service() (the online Cloud, whose key this phone uses here too; null:
+        /// none, as in tests that give the Lan its key themselves). The other services make the Lan's own Cloud.
+        public Lan(ILanNet net, IClock clock, IFileStore files, GameState game, IServerLink server, ILog log, Func<Cloud> online)
+        {
+            this.net = net;
+            this.game = game ?? throw new ArgumentNullException(nameof(game));
+            this.online = online;
+            Cloud = new Cloud(null, clock, files, game, server, log);
+        }
+
+        /// (_ready) The node enters the tree (Game.lan_service()): offline until a pairing connects.
+        public void Ready() => Cloud.Status = "offline";
+
+        /// (_identity) The player id and key are the ones the online mode uses (made once, kept on the phone).
+        internal bool Identity()
+        {
+            if (Cloud.Key == null)
+            {
+                Cloud cloud = online?.Invoke();
+                if (cloud != null)
+                {
+                    cloud.PrepareIdentity();
+                    if (cloud.Key != null)
+                        Cloud.UseKey(cloud.Key);
+                }
+            }
+            return Cloud.Key != null;
+        }
+
+        // ---------------------------------------------------------------- HOST / JOIN (lan.gd 89-162, 416-423)
+
+        /// (_new_code) The host shows a new pairing code: a new nonce with it (a pairing message made for the old one is
+        /// refused), the wrong tries counted again.
+        internal void ShowNewCode()
+        {
+            Code = NewCode();
+            Nonce = GStr.HexEncode(GCrypto.GenerateRandomBytes(16));
+            Tries = 0;
+            CodeChanged?.Invoke();
+        }
+
+        /// CODE_DIGITS random digits (from the cryptographic generator).
+        public static string NewCode()
+        {
+            byte[] b = GCrypto.GenerateRandomBytes(4);
+            long n = ((long)b[0] << 24 | (long)b[1] << 16 | (long)b[2] << 8 | b[3]) % CodeRange;
+            return GStr.PadZeros(GV.Str(n), (int)CODE_DIGITS);
+        }
+
+        /// int(pow(10, CODE_DIGITS))
+        static readonly long CodeRange = (long)Math.Pow(10, CODE_DIGITS);
+
+        /// HOST or JOIN waits for this phone's key (made once, a few seconds on a first run).
+        public bool GettingReady() => Want != "";
+
+        /// Who this phone is pairing with or plays ("" when nobody).
+        public string PairedWith() => Cloud.Room != "" ? GV.Str(Cloud.Opponent.Get("name", "")) : "";
+
+        // ---------------------------------------------------------------- discovery packets (lan.gd 207-248)
+
+        /// The host's beacon (broadcast once a second, and the answer to a seek).
+        public GDict Beacon() => new GDict
+        {
+            ["lw"] = PROTOCOL, ["t"] = "host", ["id"] = Cloud.MyId, ["name"] = GV.Str(game.Profile["name"]),
+            ["bundle"] = GV.Str(game.Profile["bundle"]), ["pk"] = Cloud.PkPem, ["port"] = ServerPort, ["nonce"] = Nonce,
+        };
+
+        /// A host's beacon from the network, checked: {} unless every field is right (the id is the hash of the key it
+        /// carries, the name is cleaned, the outfit known, the port a real one).
+        /// [C#: static in Godot, reading the Game autoload: here `game` cleans the name.]
+        public static GDict ReadBeacon(byte[] pkt, GameState game)
+        {
+            if (pkt == null || pkt.Length > MAX_DATAGRAM || pkt.Length == 0 || pkt[0] != 0x7B)
+                return new GDict();
+            if (!(GodotJson.ParseString(GStr.FromUtf8(pkt)) is GDict d))
+                return new GDict();
+            // (a "t" that is no String and not null: Godot's != is a script error there; the beacon is not taken)
+            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != PROTOCOL || !(d.Get("t") is string t) || t != "host")
+                return new GDict();
+            foreach (string k in BeaconTexts)
+            {
+                if (!(d.Get(k) is string))
+                    return new GDict();
+            }
+            string pk = (string)d["pk"];
+            if (GStr.Length(pk) > 1200 || (string)d["id"] != GStr.Left(GStr.Sha256Text(pk), 32) || GStr.Length((string)d["nonce"]) != 32)
+                return new GDict();
+            if (!Number(d.Get("port")) || GV.Int(d["port"]) < 1024 || GV.Int(d["port"]) > 65535)
+                return new GDict();
+            string who = game.CleanName(GStr.Left((string)d["name"], 64));
+            return new GDict
+            {
+                ["id"] = (string)d["id"], ["name"] = who != "" ? who : "PLAYER", ["pk"] = pk, ["port"] = GV.Int(d["port"]),
+                ["nonce"] = (string)d["nonce"], ["bundle"] = SaveTables.BundleInfoId(GStr.Left((string)d["bundle"], 32)),
+            };
+        }
+
+        static readonly string[] BeaconTexts = { "id", "name", "bundle", "pk", "nonce" };
+
+        /// A guest's question "who hosts here?" (answered with the beacon, straight to the asker).
+        public bool IsSeek(byte[] pkt)
+        {
+            if (pkt == null || pkt.Length > 256 || pkt.Length == 0 || pkt[0] != 0x7B)
+                return false;
+            if (!(GodotJson.ParseString(GStr.FromUtf8(pkt)) is GDict d) || !Number(d.Get("lw")) || GV.Int(d["lw"]) != PROTOCOL)
+                return false;
+            // (null == "seek" is false and null != my_id true, as in Godot; another type than String: Godot's script
+            // error, the seek is not answered)
+            if (!(d.Get("t") is string t) || t != "seek")
+                return false;
+            object id = d.Get("id");
+            return id == null || id is string s && s != Cloud.MyId;
+        }
+
+        /// (_number) An int or a float, finite (what JSON gives a number as).
+        internal static bool Number(object v)
+        {
+            if (!GV.IsNum(v))
+                return false;
+            double f = GV.Float(v);
+            return !double.IsNaN(f) && !double.IsInfinity(f);
+        }
+
+        // ---------------------------------------------------------------- what the local match changes of Cloud (lan.gd 607-666)
+
+        /// The local match keeps the old waits: a silent other phone has left after SILENCE_MS (its socket goes too),
+        /// and this phone away AWAY_MS has dropped out (Cloud's relay grace is for the relay).
+        public long GraceMs() => Cloud.SILENCE_MS;
+
+        /// PLAY WITHOUT INTERNET keeps no session file: a closed app cannot come back to its match.
+        public bool ResumeAllowed() => false;
+
+        public long SelfGraceMs() => Cloud.AWAY_MS;
+
+        /// A local-network session already runs straight between the two phones: it never asks a STUN server or sends an
+        /// address (NetDirect stays off).
+        public bool DirectAllowed() => false;
+
+        /// The match HUD's tag under the ping: the match goes over the local network.
+        public string LinkTag() => "LOCAL";
+    }
+}
