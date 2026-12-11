@@ -1144,9 +1144,30 @@ namespace WolfArena.UI.Tests
             p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
             var saved = SavedSettings();
             Assert.That(saved["kill_badges"], Is.EqualTo(false), "the change saved");
+            // The file the panel wrote, read as it is (the settings read back hold every key of the defaults whatever the
+            // file has): settings v11 (GameState.SETTINGS_VERSION) still knows the removed settings, so the file keeps each
+            // as the old file had it; the data lane's v12 drops them all (game.gd 1.14 _migrate_settings erases REMOVED_V12).
+            var file = CarryOver.ReadJson(files, clock, log, GameState.SETTINGS_PATH, out bool unreadable, out string readFrom);
+            Assert.That(!unreadable && readFrom == GameState.SETTINGS_PATH, Is.True, "the panel's settings file reads");
+            int version = GameState.SETTINGS_VERSION;       // (a variable: neither branch is dead code to the compiler)
+            int removed = 0;
             foreach (var pair in old)
-                if (Array.IndexOf(REMOVED_V12, pair.Key) >= 0 && saved.Has(pair.Key))
-                    Assert.That(saved[pair.Key], Is.EqualTo(pair.Value), "the panel leaves " + pair.Key + " as the file had it");
+            {
+                if (Array.IndexOf(REMOVED_V12, pair.Key) < 0)
+                    continue;
+                removed++;
+                if (version < 12)
+                {
+                    Assert.That(file.Has(pair.Key), Is.True, "settings v11: the file keeps " + pair.Key);
+                    Assert.That(file[pair.Key], Is.EqualTo(pair.Value), "the panel leaves " + pair.Key + " as the file had it");
+                    Assert.That(saved[pair.Key], Is.EqualTo(pair.Value), pair.Key + " read back as the file had it");
+                }
+                else
+                {
+                    Assert.That(file.Has(pair.Key) || saved.Has(pair.Key), Is.False, "settings v12 drops " + pair.Key);
+                }
+            }
+            Assert.That(removed, Is.EqualTo(old.Count - 1), "every hit setting of the file but damage_numbers is a removed one");
         }
 
         // ------------------------------------------------------------------ SOUND
