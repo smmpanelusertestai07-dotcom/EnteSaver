@@ -35,12 +35,55 @@ server/pay/migrations that is in no list, or in two)
           d1_migrations_pay) go into the run's manifest instead.
   APPEND  ledger, admin_log, pay_events, gifts: tables whose rows are only ever inserted (a test
           reads every statement of server/ and fails on an UPDATE, DELETE, REPLACE or upsert of
-          them). Copied as increments: each run only the rows past the last good run's.
+          them). Copied as increments: each run only the rows past the mark (the highest rowid a
+          good run copied, and that row as it was). When the row at the mark is gone or not the
+          same any more (another database behind DB, one restored from an older run, a column
+          added), the run copies that table from its first row: a new base.
   FULL    every other table, a table no list knows yet too: copied whole every run.
   The money tables first: accounts, ledger, challenges, entries, pay_orders, withdrawals,
   pay_events, gifts, restores, config, match_paid, match_seats.
   A new table in a migration (of this lane's or any other) fails the list test until it is put in a
   list: decide SKIP, APPEND (only when nothing ever changes its rows) or FULL.
+
+HOW A RUN COPIES (src/snapshot.js has every query)
+  All the rows a run copies are read in ONE batch of the money database, so in one read transaction:
+  a consistent copy. SQLite builds each part's JSON ([[c1, ..., ck], ...] in rowid order); the Worker
+  hands the strings on to wolf-arena-backup without parsing them. A part holds `step` rows of one
+  table, step = floor(PART_BYTES / the table's longest row as JSON), 1 to STEP_MAX. Then ONE batch of
+  wolf-arena-backup writes the parts, the APPEND marks, the run row 'ok' or 'partial' with its
+  manifest, and the pruning: the FULL parts of good runs older than the newest KEEP_GOOD (APPEND parts
+  and good run rows are kept: a restore needs every increment), the rows of runs that failed, were
+  too big or were killed, after KEEP_BAD_DAYS. A run is 8 queries (5 on wolf-arena, 3 on
+  wolf-arena-backup) of the 50 one invocation may make. Rows added while a run reads are in the copy
+  when fewer than `step`; more fail the run (the next night tries again).
+
+SIZE (public constants of src/snapshot.js)
+    BACKUP_MAX_BYTES  1000000  JSON bytes one run copies at most
+    PART_BYTES         900000  a part at most (D1: a value at most 2,000,000 bytes)
+    ROW_MAX           1900000  a row's JSON longer than this cannot be copied
+    STEP_MAX             5000  rows in one part at most
+    PARTS_MAX             250  parts of one run at most (one long row among short ones: small steps)
+    KEEP_GOOD               8  good runs whose FULL parts are kept
+    KEEP_BAD_DAYS          30  days a failed, too big or killed run is kept
+  Every byte a run copies passes through the Worker inside its CPU time (Free: 10 ms for a cron
+  invocation; going over ends the whole invocation). Measured locally: about 5 ms of CPU per MB
+  moved, so about 2 MB fit; BACKUP_MAX_BYTES is half of that. Each run row keeps its bytes and its
+  took_ms, and HOME shows them for the live runs.
+  - The money tables alone over a limit: 'too_big', nothing kept (HOME red). Workers Paid lets the
+    CPU limit go up (limits.cpu_ms in wrangler.toml) and BACKUP_MAX_BYTES with it; the owner decides.
+  - Only other tables over: 'partial', the money tables kept, the others named in the manifest's
+    skipped_size (HOME amber).
+
+MANIFEST (backup_runs.manifest, JSON)
+  tables          {"<name>": {"kind": "full" | "append", "cols": [...], "rows": n, "bytes": n,
+                  "from": rowid, "to": rowid}} in the order of the parts (money first). from and to
+                  only for APPEND tables: this run's parts hold the rows past `from` up to `to`;
+                  from 0 is a new base (every row).
+  skipped         the SKIP tables the money database has
+  skipped_size    the tables left out for size ('partial')
+  migrations      d1_migrations' names in order (the money database's schema); migrations_pay:
+                  d1_migrations_pay's (wa-pay's pay_events)
+  schema          [[type, name, sql], ...]: the CREATE sql of every copied table and of its indexes
 
 DEPLOY (only on the owner's go; from server/backup; needs a Cloudflare login: npx wrangler login)
   1. npx wrangler d1 create wolf-arena-backup

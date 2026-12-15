@@ -7,13 +7,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, test } from 'node:test';
 import { APPEND, FULL, MONEY, SKIP, SKIP_PREFIXES, kindOf, planOf, startRun } from '../src/snapshot.js';
 import worker from '../src/index.js';
-import { MONEY_MIGRATIONS, PAY_MIGRATIONS, READ_ONLY, backupDb, backupEnv, cronAt, cronTime, moneyDb, rowsOf } from './helpers.mjs';
+import { MONEY_MIGRATIONS, PAY_MIGRATIONS, READ_ONLY, backupDb, backupEnv, cronAt, cronTime, rowsOf, seed } from './helpers.mjs';
 
 const SERVER = new URL('../../', import.meta.url);
 const runs = (env) => rowsOf(env.BACKUP, 'SELECT run, day, state, error FROM backup_runs ORDER BY run');
 // a run row as an earlier night left it
 const pastRun = (env, day, state) =>
   env.BACKUP.db.prepare('INSERT INTO backup_runs (day, started, state) VALUES (?, 0, ?)').run(day, state);
+// the run startRun starts, without the APPEND marks it also reads
+const startOf = async (db, ms) => {
+  const got = await startRun(db, ms);
+  return got && { run: got.run, day: got.day };
+};
 
 describe('wrangler.toml and fetch', () => {
   const toml = readFileSync(new URL('backup/wrangler.toml', SERVER), 'utf8');
@@ -64,19 +69,19 @@ describe('when a run starts', () => {
     }
     for (const state of ['started', 'ok', 'partial', 'failed', 'too_big']) {
       env.BACKUP.db.prepare('UPDATE backup_runs SET state = ?').run(state);
-      assert.equal(await startRun(env.BACKUP, cronTime(2026, 12, 15) + 120000), null, state);
+      assert.equal(await startOf(env.BACKUP, cronTime(2026, 12, 15) + 120000), null, state);
     }
     // the next IST day starts at 18:30 UTC
-    assert.deepEqual(await startRun(env.BACKUP, Date.UTC(2026, 11, 16, 18, 30)), { run: 2, day: '2026-12-17' });
+    assert.deepEqual(await startOf(env.BACKUP, Date.UTC(2026, 11, 16, 18, 30)), { run: 2, day: '2026-12-17' });
   });
 
   test('the week: Sunday in IST (the cron of Saturday, 21:23 UTC) runs; Monday to Saturday after a good Sunday run do not', async () => {
     const env = { BACKUP: backupDb() };
     pastRun(env, '2026-12-19', 'ok');
-    assert.deepEqual(await startRun(env.BACKUP, cronTime(2026, 12, 19)), { run: 2, day: '2026-12-20' });
+    assert.deepEqual(await startOf(env.BACKUP, cronTime(2026, 12, 19)), { run: 2, day: '2026-12-20' });
     env.BACKUP.db.exec("UPDATE backup_runs SET state = 'ok'");
-    for (let d = 20; d <= 25; d++) assert.equal(await startRun(env.BACKUP, cronTime(2026, 12, d)), null, `${d + 1} Dec`);
-    assert.deepEqual(await startRun(env.BACKUP, cronTime(2026, 12, 26)), { run: 3, day: '2026-12-27' });
+    for (let d = 20; d <= 25; d++) assert.equal(await startOf(env.BACKUP, cronTime(2026, 12, d)), null, `${d + 1} Dec`);
+    assert.deepEqual(await startOf(env.BACKUP, cronTime(2026, 12, 26)), { run: 3, day: '2026-12-27' });
   });
 
   test('a catch-up run on any day once no good run is newer than 7 days ("partial" is good; failed, too_big and started are not)', async () => {
@@ -94,7 +99,7 @@ describe('when a run starts', () => {
     for (const [before, d, want] of cases) {
       const env = { BACKUP: backupDb() };
       for (const [day, state] of before) pastRun(env, day, state);
-      const got = await startRun(env.BACKUP, cronTime(2026, 12, d));
+      const got = await startOf(env.BACKUP, cronTime(2026, 12, d));
       assert.equal(got !== null, want, `${JSON.stringify(before)} then ${d + 1} Dec`);
     }
   });
@@ -103,7 +108,7 @@ describe('when a run starts', () => {
     const env = { BACKUP: backupDb() };
     pastRun(env, '2026-12-13', 'ok');
     pastRun(env, '2026-12-20', 'started');
-    assert.deepEqual(await startRun(env.BACKUP, cronTime(2026, 12, 20)), { run: 3, day: '2026-12-21' });
+    assert.deepEqual(await startOf(env.BACKUP, cronTime(2026, 12, 20)), { run: 3, day: '2026-12-21' });
   });
 });
 
@@ -161,8 +166,10 @@ describe('the run row', () => {
 
   test('the money database only ever gets SELECTs (PRAGMA table_info aside)', async () => {
     const env = backupEnv();
+    seed(env.DB, 0, 30);
     await cronAt(env, cronTime(2026, 12, 19));
-    assert.ok(env.DB.asked.length > 0);
+    assert.equal(rowsOf(env.BACKUP, 'SELECT state FROM backup_runs')[0].state, 'ok');
+    assert.ok(env.DB.asked.length > 50, `${env.DB.asked.length} statements`);
     for (const { sql } of env.DB.asked) assert.match(sql, READ_ONLY, sql);
     // and the proxy refuses anything else
     assert.throws(() => env.DB.prepare('DELETE FROM ledger'), /refused by the test's proxy/);
@@ -187,12 +194,16 @@ describe('the three lists of tables', () => {
     assert.equal(new Set(MONEY).size, MONEY.length);
   });
 
-  test('every copied table can be copied as JSON rows and restored by plain INSERTs: no BLOB column, no WITHOUT ROWID, no foreign key, trigger or view', () => {
+  test('every copied table can be copied as JSON rows by rowid and restored by plain INSERTs: no BLOB column, no WITHOUT ROWID, no column that hides the rowid, no foreign key, trigger or view', () => {
     assert.deepEqual(master.filter((r) => r.type === 'trigger' || r.type === 'view').map((r) => r.name), []);
     for (const t of tables.filter((n) => kindOf(n) !== 'skip')) {
       const sql = master.find((r) => r.name === t).sql;
       assert.doesNotMatch(sql, /WITHOUT\s+ROWID|REFERENCES/i, t);
-      for (const c of db.prepare(`PRAGMA table_info("${t}")`).all()) assert.doesNotMatch(c.type, /BLOB/i, `${t}.${c.name}`);
+      for (const c of db.prepare(`PRAGMA table_info("${t}")`).all()) {
+        assert.doesNotMatch(c.type, /BLOB/i, `${t}.${c.name}`);
+        // (the copy says rowid, which a column of that name would hide; pay_orders.oid hides only oid)
+        assert.doesNotMatch(c.name, /^(rowid|_wa_backup_rowid_)$/i, `${t}.${c.name}`);
+      }
     }
   });
 

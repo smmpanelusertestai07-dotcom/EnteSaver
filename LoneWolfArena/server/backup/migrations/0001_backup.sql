@@ -14,10 +14,11 @@ CREATE TABLE backup_runs (
                                          -- ok: every table copied; partial: the money tables copied,
                                          -- others left out for size (manifest skipped_size);
                                          -- failed: an error (error says which, never data);
-                                         -- too_big: the money tables alone over BACKUP_MAX_BYTES
+                                         -- too_big: the money tables alone too big for one run
+                                         -- (src/snapshot.js SIZE); nothing kept
   tables INTEGER NOT NULL DEFAULT 0,     -- tables copied
   rows INTEGER NOT NULL DEFAULT 0,       -- rows copied by this run (an APPEND table: its new rows)
-  bytes INTEGER NOT NULL DEFAULT 0,      -- bytes of JSON copied by this run
+  bytes INTEGER NOT NULL DEFAULT 0,      -- characters of JSON copied by this run
   schema_v TEXT NOT NULL DEFAULT '',     -- the money database's last migration and wa-pay's
   took_ms INTEGER NOT NULL DEFAULT 0,
   error TEXT NOT NULL DEFAULT '',
@@ -33,17 +34,18 @@ CREATE TABLE backup_parts (
   kind TEXT NOT NULL DEFAULT 'full' CHECK (kind IN ('full', 'append')),
                                          -- full: a whole table's rows (kept with the newest 8 good
                                          -- runs); append: an APPEND table's new rows (kept for good)
-  lo INTEGER NOT NULL,                   -- the first rowid of its range
+  lo INTEGER NOT NULL,                   -- the rowid of its first row
   rows INTEGER NOT NULL,
   data TEXT NOT NULL,                    -- JSON [[c1, ..., ck], ...]
   PRIMARY KEY (run, part)
 );
 
--- Per APPEND table, the highest rowid a good run has copied (the next run copies past it) and the
--- table's CREATE sql then: another sql (a column added, the table made again) starts it over from
--- rowid 0, as a new base. (Pointing wa-backup at another database: DELETE FROM backup_marks first.)
+-- Per APPEND table, the highest rowid a good run has copied (the next run copies past it) and that
+-- row's JSON then. When the row at hi is gone or not the same any more (another database behind DB,
+-- one restored from an older run, a column added), the next run copies the table from its first
+-- row: a new base.
 CREATE TABLE backup_marks (
   tbl TEXT PRIMARY KEY,
   hi INTEGER NOT NULL,
-  sql TEXT NOT NULL DEFAULT ''
+  last TEXT NOT NULL DEFAULT ''
 );

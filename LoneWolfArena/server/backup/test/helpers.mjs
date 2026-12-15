@@ -53,9 +53,18 @@ export function moneyDb(o = {}) {
   return recording(db, READ_ONLY);
 }
 
+// wa-backup's own database. Like D1, every result of a batch says the database's size after it
+// (meta.size_after).
 export function backupDb() {
   const db = new D1Shim();
   for (const f of BACKUP_MIGRATIONS) db.db.exec(sqlOf('backup/migrations/', f));
+  const batch = db.batch.bind(db);
+  db.batch = async (list) => {
+    const out = await batch(list);
+    const { size } = db.db.prepare('SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()').get();
+    for (const r of out) r.meta = { ...r.meta, size_after: Number(size) };
+    return out;
+  };
   return recording(db);
 }
 
@@ -84,3 +93,62 @@ export async function cronAt(env, ms) {
 
 // 21:23 UTC of a day (the cron's time): 02:53 IST of the next day.
 export const cronTime = (y, m, d) => Date.UTC(y, m - 1, d, 21, 23, 0);
+
+// ---- rows for the money database -----------------------------------------------------------------
+// seed(db, from, n): rows i = from .. from + n - 1 in every table of the money database (but
+// SQLite's, D1's and the migrations tables), each value made from its column and i within the
+// table's CHECKs: texts with quotes, a backslash, Devanagari, an emoji, line breaks, U+2028 and
+// U+2029, '' and NULL where a column takes it; 0, negative numbers and REALs. An INTEGER PRIMARY KEY
+// is left to SQLite (the next rowid), like the Workers do.
+const TEXTS = ['plain', 'it\'s "quoted"', 'back\\slash', '\u0928\u092e\u0938\u094d\u0924\u0947', '\u{1F600} emoji', 'line\nbreak\ttab', '\u2028\u2029', '', '%_ like'];
+const pick = (list, i) => list[i % list.length];
+const LEDGER_KINDS = ['start', 'daily', 'fee', 'refund', 'prize', 'recover_out', 'recover_in', 'admin', 'buy', 'test', 'withdraw', 'bonus', 'gift', 'admin_bonus', 'withdraw_back', 'writeoff'];
+const CHECKED = {
+  accounts: (i) => ({ closed: i % 2, blocked: (i >> 1) % 2 }),
+  challenges: (i) => {
+    const size = pick([1, 2, 4], i);
+    return { size, total: 2 * size, public: i % 2, pw: (i >> 1) % 2, state: pick(['open', 'started', 'done', 'refunded'], i) };
+  },
+  entries: (i) => ({ st: pick(['paid', 'left', 'in', 'won', 'lost', 'refunded'], i), team: (i % 3) - 1, vote: i % 4 === 0 ? null : (i % 3) - 1, cheat: i % 2, held: (i >> 1) % 2 }),
+  withdrawals: (i) => ({ state: pick(['requested', 'paid', 'rejected'], i), auto_return: i % 2 }),
+  ledger: (i) => ({ kind: pick(LEDGER_KINDS, i), d: i % 2 ? -5 * i : 7 * i, w: -i }),
+  admin_users: (i) => ({ iter: 10000 + i }),
+  match_results: (i) => ({ host: pick(['cf', 'node'], i) }),
+  match_trust: (i) => ({ t: i + 0.25, k: i / 8, low: i % 2 }),
+  match_actions: (i) => ({ reason: pick(['BAD_MESSAGE', 'TOO_BIG', 'FLOOD', 'IMPOSSIBLE', 'AIM'], i), lifted: i % 2 }),
+  match_paid: (i) => ({ host: pick(['cf', 'node'], i), verdict: i % 4 === 0 ? null : (i % 3) - 1 }),
+  pay_orders: (i) => ({ state: pick(['pending', 'paid', 'failed', 'orphan', 'upi_refunded'], i), return_credit: i % 2 }),
+};
+
+export function rowOf(db, table, i) {
+  const row = {};
+  for (const c of db.db.prepare(`PRAGMA table_info("${table}")`).all()) {
+    if (c.pk && /^INTEGER$/i.test(c.type) && db.db.prepare(`SELECT count(*) AS n FROM pragma_table_info('${table}') WHERE pk > 0`).get().n === 1) continue;
+    if (!c.notnull && !c.pk && i % 5 === 0) row[c.name] = null;
+    else if (/INT/i.test(c.type)) row[c.name] = c.name === 'at' ? 1800000000000 + i : i + 1;
+    else if (/REAL/i.test(c.type)) row[c.name] = i + 0.5;
+    else row[c.name] = `${pick(TEXTS, i)} ${table} ${c.name} ${i}`;
+  }
+  return { ...row, ...(CHECKED[table] ? CHECKED[table](i) : {}) };
+}
+
+export function insertRow(db, table, row) {
+  const cols = Object.keys(row);
+  db.db.prepare(`INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...Object.values(row));
+}
+
+export function seed(db, from, n, tables = null) {
+  const all = db.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid").all().map((r) => r.name);
+  const names = tables || all.filter((t) => !/^(sqlite_|d1_|_cf_)/.test(t));
+  for (const t of names) for (let i = from; i < from + n; i++) insertRow(db, t, rowOf(db, t, i));
+}
+
+// A table's rows as JSON arrays of its columns, in rowid order (what a backup part holds).
+export function tableRows(db, table) {
+  const cols = db.db.prepare(`PRAGMA table_info("${table}")`).all().map((c) => `"${c.name}"`);
+  return db.db.prepare(`SELECT json_array(${cols.join(', ')}) AS j FROM "${table}" ORDER BY rowid`).all().map((r) => JSON.parse(r.j));
+}
+
+// The parts of a run, in order: [{part, tbl, kind, lo, rows, data (parsed)}].
+export const partsOf = (env, run) =>
+  rowsOf(env.BACKUP, 'SELECT part, tbl, kind, lo, rows, data FROM backup_parts WHERE run = ? ORDER BY part', run).map((p) => ({ ...p, data: JSON.parse(p.data) }));
