@@ -7,8 +7,27 @@
 // deletes it either way); 400 "bad"; 413 "big"; 404 "route"; 405 "method"; 503 "off" while the
 // Worker secret DIAG_IP_KEY or the database is missing (fails closed: the phone keeps the report)
 // and 500 "server": both with retry_h, the hours the phone waits at least before it sends again.
-import { HttpError, fail, parseJson, readBody } from '../../src/http.js';
-import { isInt } from '../../src/util.js';
+//
+// THE STORE (README.txt CAPS): a kept report costs two D1 queries and at most 15 rows written
+// (index rows and sqlite_sequence counted); a refused one its first query and no row.
+//   1. one batch, the two counters, both or neither: the address's row diag_ips (k, day, n) and the
+//      day's row diag_days (day, n) each gain 1, unless the day has reached day_max or the address
+//      ip_day. O(1): one row each, never a sum over addresses. The address's row also takes the
+//      request's random tag, and the day's counter moves only where its address's row holds that
+//      tag, so the two move in the same batch or not at all: requests of one address sent at the
+//      same moment cannot use up the day between them. Once the day is full this isolate remembers
+//      it until the IST day ends (fullDay): later requests that day get {kept: false} with no D1
+//      query at all.
+//      k = hex(HMAC-SHA256(DIAG_IP_KEY, "wa-diag/ip-day/v1|" + IST date + "|" + address)), the
+//      address an IPv4 one as it is and an IPv6 one cut to its /64 (one phone, or one sender, holds
+//      a whole /64). No address is stored, and another day gives an unrelated k.
+//   2. one batch: the group (crash_groups: total, last seen, the highest versionCode; a FIXED group
+//      reported from its fixed_in or a later versionCode is NEW again with back = 1), the day's
+//      count per versionCode (crash_hits) and a sample (crash_samples) when the group has fewer than
+//      `samples` and none in the last sample_gap_h hours.
+// Many phones behind one carrier's IPv4 address share its ip_day, so the counts are lower bounds.
+import { HttpError, fail, ok, parseJson, readBody } from '../../src/http.js';
+import { b64decode, isInt, istDate, toHex, utf8 } from '../../src/util.js';
 import { cut, scrub, scrubCode } from './scrub.js';
 
 export const DIAG_PATH = '/v1/diag';
@@ -16,6 +35,21 @@ export const DIAG_BODY = 8192; // bytes of one report
 export const RETRY_H = 24; // a 5xx tells the phone to wait this many hours at least
 
 export const KINDS = Object.freeze(['exception', 'crash', 'native', 'anr', 'oom', 'killed', 'start_fail']);
+
+// THE CAPS' code defaults (public: a phone meets them as a plain {kept: false}). The optional Worker
+// secret DIAG_RULES (JSON with any of these keys) replaces them, each key on its own: a value that is
+// not an integer in its range keeps the default.
+//   ip_day        reports kept per address (IPv6: per /64) and IST day
+//   day_max       reports kept per IST day for the whole game (0: none kept)
+//   samples       whole reports kept per group (crash_samples)
+//   sample_gap_h  hours at least between two samples of a group
+export const RULES = Object.freeze({ ip_day: 10, day_max: 1000, samples: 5, sample_gap_h: 24 });
+export const RULE_RANGES = Object.freeze({ ip_day: [0, 1000], day_max: [0, 100000], samples: [0, 50], sample_gap_h: [0, 720] });
+
+const HOUR = 3600000;
+const LABEL = 'wa-diag/ip-day/v1';
+// DIAG_IP_KEY: 32 bytes in base64, 43 characters and the padding "=" (or none); URL-safe too
+const KEY_RE = /^[A-Za-z0-9+/_-]{43}=?$/;
 
 const VER_RE = /^\d{1,3}(?:\.\d{1,3}){1,3}$/;
 const MODEL_RE = /^[A-Za-z0-9 ._()+-]*$/;
@@ -104,9 +138,180 @@ export async function handle(req, env, now) {
   }
 }
 
-// (the store, its caps and the address key come next: until then a good report is checked and
-// refused like one sent while the store is off, so the phone keeps it)
-async function diag(req) {
-  reportOf(parseJson(await readBody(req, DIAG_BODY)));
-  throw new HttpError(503, 'off');
+// ---- the isolate's memory (forgetIsolate() empties it: tests) ---------------------------------
+let fullDay = ''; // the IST day this isolate found day_max reached: until it ends, no D1 query
+let keyCache = null; // {text, key, why}: the HMAC key imported from that DIAG_IP_KEY text
+let rulesCache = null; // {text, rules}
+const warned = new Set(); // what the log has said once already
+
+export function forgetIsolate() {
+  fullDay = '';
+  keyCache = null;
+  rulesCache = null;
+  warned.clear();
+}
+
+function warnOnce(line) {
+  if (warned.has(line)) return;
+  warned.add(line);
+  console.warn(line);
+}
+
+// The caps: RULES, with the keys of the secret DIAG_RULES that are integers in their ranges.
+export function rulesOf(env) {
+  const text = env?.DIAG_RULES;
+  if (rulesCache && rulesCache.text === text) return rulesCache.rules;
+  const rules = { ...RULES };
+  if (text !== undefined && text !== null && String(text).trim() !== '') {
+    let v = null;
+    try {
+      v = JSON.parse(String(text));
+    } catch {
+      v = null;
+    }
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+      warnOnce('wa-diag: DIAG_RULES is not a JSON object: the code defaults apply');
+    } else {
+      for (const [k, [lo, hi]] of Object.entries(RULE_RANGES)) {
+        if (v[k] === undefined) continue;
+        // (the key's name only: a value of the secret never reaches the log)
+        if (isInt(v[k], lo, hi)) rules[k] = v[k];
+        else warnOnce(`wa-diag: DIAG_RULES.${k} is not an integer from ${lo} to ${hi}: its default applies`);
+      }
+    }
+  }
+  rulesCache = { text, rules: Object.freeze(rules) };
+  return rulesCache.rules;
+}
+
+// The HMAC key of env.DIAG_IP_KEY, or why there is none.
+async function keyOf(env) {
+  const text = env?.DIAG_IP_KEY;
+  if (keyCache && keyCache.text === text) return keyCache;
+  const t = String(text ?? '').trim();
+  let key = null;
+  let why = t ? 'DIAG_IP_KEY is not 32 bytes in base64' : 'DIAG_IP_KEY is not set';
+  if (KEY_RE.test(t)) {
+    const raw = b64decode(`${t.replace(/=$/, '').replaceAll('-', '+').replaceAll('_', '/')}=`);
+    if (raw && raw.length === 32) {
+      key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      why = '';
+    }
+  }
+  keyCache = { text, key, why };
+  return keyCache;
+}
+
+// The 8 groups of an IPv6 address as numbers, or null.
+function v6Groups(text) {
+  let s = text;
+  const zone = s.indexOf('%');
+  if (zone >= 0) s = s.slice(0, zone);
+  let tail = [];
+  const m = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (m) {
+    const o = m.slice(2, 6).map(Number);
+    if (o.some((x) => x > 255)) return null;
+    tail = [o[0] * 256 + o[1], o[2] * 256 + o[3]];
+    s = m[1].endsWith('::') ? m[1] : m[1].slice(0, -1);
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const groups = (h) => (h === '' ? [] : h.split(':'));
+  const head = groups(halves[0]);
+  const back = halves.length === 2 ? groups(halves[1]) : [];
+  if (![...head, ...back].every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  const nums = (a) => a.map((g) => parseInt(g, 16));
+  const have = head.length + back.length + tail.length;
+  if (halves.length === 1) return have === 8 ? [...nums(head), ...tail] : null;
+  if (have > 7) return null;
+  return [...nums(head), ...Array(8 - have).fill(0), ...nums(back), ...tail];
+}
+
+// The address a day key counts: an IPv4 one as it is; an IPv6 one by its /64 (the first four groups
+// of the expanded address), and one that maps an IPv4 address (::ffff:a.b.c.d) as that IPv4 one.
+// Anything else (never from Cloudflare) as it is, cut to 64 characters.
+export function addressOf(ip) {
+  const s = String(ip ?? '').trim().toLowerCase();
+  if (!s.includes(':')) return s.slice(0, 64);
+  const g = v6Groups(s);
+  if (!g) return s.slice(0, 64);
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
+    return `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`;
+  }
+  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+}
+
+// A request's random tag: an integer below 2^53.
+function tagOf() {
+  const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
+  return (hi & 0x1fffff) * 0x100000000 + lo;
+}
+
+// k of an address on the IST day `day` (64 hex).
+async function dayKey(key, day, ip) {
+  return toHex(await crypto.subtle.sign('HMAC', key, utf8(`${LABEL}|${day}|${addressOf(ip)}`)));
+}
+
+// (query 1) the two counters: the day's row; the address's row, taking the request's tag, while the
+// day is under day_max and the address under ip_day; the day's counter where that tag is; the day's
+// count (to tell a full day from an address at its cap)
+const DAY_ROW = 'INSERT INTO diag_days (day, n) VALUES (?1, 0) ON CONFLICT (day) DO NOTHING';
+const IP_SLOT =
+  'INSERT INTO diag_ips (k, day, n, tag) SELECT ?1, ?2, 1, ?5 FROM diag_days WHERE day = ?2 AND n < ?3 AND ?4 > 0 ' +
+  'ON CONFLICT (k) DO UPDATE SET n = diag_ips.n + 1, tag = excluded.tag WHERE diag_ips.n < ?4';
+const DAY_SLOT = 'UPDATE diag_days SET n = n + 1 WHERE day = ?2 AND n < ?3 AND (SELECT tag FROM diag_ips WHERE k = ?1) = ?5 RETURNING n';
+const DAY_NOW = 'SELECT n FROM diag_days WHERE day = ?1';
+// (query 2) the group, its count of the day and versionCode, a sample
+const GROUP_ROW =
+  'INSERT INTO crash_groups (hash, kind, type, top, first_at, last_at, total, first_code, last_code) ' +
+  'VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?7) ON CONFLICT (hash) DO UPDATE SET ' +
+  'total = total + excluded.total, last_at = max(last_at, excluded.last_at), ' +
+  'last_code = max(last_code, excluded.last_code), ' +
+  "back = CASE WHEN state = 'fixed' AND excluded.last_code >= fixed_in THEN 1 ELSE back END, " +
+  "state = CASE WHEN state = 'fixed' AND excluded.last_code >= fixed_in THEN 'new' ELSE state END";
+const HIT_ROW =
+  'INSERT INTO crash_hits (hash, day, code, n) VALUES (?1, ?2, ?3, ?4) ' +
+  'ON CONFLICT (hash, day, code) DO UPDATE SET n = n + excluded.n';
+const SAMPLE_ROW =
+  'INSERT INTO crash_samples (hash, at, got, code, ver, os, api, model, gfx, mem, scene, frames, log, reason) ' +
+  'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 ' +
+  'WHERE (SELECT count(*) FROM crash_samples WHERE hash = ?1) < ?15 ' +
+  'AND NOT EXISTS (SELECT 1 FROM crash_samples WHERE hash = ?1 AND got > ?3 - ?16)';
+
+async function diag(req, env, now) {
+  const r = reportOf(parseJson(await readBody(req, DIAG_BODY)));
+  const { key, why } = await keyOf(env);
+  if (!key || !env.DIAG) {
+    // (fails closed: without the key the caps cannot count, so nothing is stored; the phone keeps it)
+    warnOnce(`wa-diag: ${key ? 'the D1 binding DIAG is missing' : why}: every report is refused with 503 until it is (README.txt DEPLOY)`);
+    throw new HttpError(503, 'off');
+  }
+  const day = istDate(now);
+  if (fullDay === day) return ok({ kept: false }, now);
+  const rules = rulesOf(env);
+  const db = env.DIAG;
+  const k = await dayKey(key, day, req.headers.get('cf-connecting-ip'));
+
+  const tag = tagOf();
+  const [, , slot, count] = await db.batch([
+    db.prepare(DAY_ROW).bind(day),
+    db.prepare(IP_SLOT).bind(k, day, rules.day_max, rules.ip_day, tag),
+    db.prepare(DAY_SLOT).bind(k, day, rules.day_max, rules.ip_day, tag),
+    db.prepare(DAY_NOW).bind(day),
+  ]);
+  if (slot.results.length === 0) {
+    if (Number(count.results[0]?.n ?? 0) >= rules.day_max) fullDay = day;
+    return ok({ kept: false }, now);
+  }
+
+  await db.batch([
+    db.prepare(GROUP_ROW).bind(r.hash, r.kind, r.type, r.top, now, r.count, r.code),
+    db.prepare(HIT_ROW).bind(r.hash, day, r.code, r.count),
+    db.prepare(SAMPLE_ROW).bind(
+      r.hash, r.at, now, r.code, r.ver, r.os, r.api, r.model, r.gfx, r.mem, r.scene,
+      JSON.stringify(r.frames), JSON.stringify(r.log), r.reason, rules.samples, rules.sample_gap_h * HOUR,
+    ),
+  ]);
+  return ok({ kept: true }, now);
 }

@@ -61,7 +61,9 @@ CREATE INDEX crash_samples_got ON crash_samples (got);
 CREATE TABLE diag_ips (
   k TEXT PRIMARY KEY,                    -- 64 hex
   day TEXT NOT NULL,                     -- its IST day (the prune deletes the rows before yesterday)
-  n INTEGER NOT NULL
+  n INTEGER NOT NULL,
+  tag INTEGER NOT NULL DEFAULT 0         -- the random tag of the request it counted last (src/diag.js: the
+                                         -- day's counter moves in the same batch or not at all)
 );
 
 -- The whole game's cap: reports counted per IST day (at most DIAG_RULES day_max are kept).
