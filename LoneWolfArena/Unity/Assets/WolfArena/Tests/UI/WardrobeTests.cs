@@ -1,0 +1,563 @@
+// Wardrobe lane: WARDROBE (scripts/lobby_wardrobe.gd on main, 63d87e2) as a player uses it on the lobby. WARDROBE
+// opens it as the lobby's page (LobbyHooks.OpenWardrobe) with the camera on its way to the wardrobe's view and the
+// lobby's own controls hidden; a card puts its outfit on the hero and its name on the tag; EQUIP saves the shown item
+// and turns into a grey EQUIPPED; the poses play on the hero; leaving (the X, BACK, Android back, close_layers, a popup
+// in its place) puts back what was not equipped and the camera on the main view. The items' drawing is checked call
+// for call on a recording canvas. The hero and the camera are a recording stage here (the App's LobbyWardrobeStage is
+// WardrobeSceneTests', PlayMode).
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Game.World;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Tests
+{
+    public class WardrobeTests
+    {
+        static readonly Vector2 VIEW = new Vector2(1280f, 720f);
+
+        UiFonts fonts;
+        FakeAudio audio;
+        FakeLog log;
+        FakeClock clock;
+        FakeFiles files;
+        FakeSceneFlow flow;
+        GameState game;
+        RecordingStage stage;
+
+        /// <summary>The lobby's stage as WARDROBE uses it (IWardrobeStage): what it was asked, in order. Worn null: no
+        /// hero on the stage.</summary>
+        sealed class RecordingStage : IWardrobeStage
+        {
+            public readonly List<string> Calls = new List<string>();
+            public string Worn { get; set; } = "default";
+
+            public void Wear(string bundleId)
+            {
+                Calls.Add("wear:" + bundleId);
+                if (Worn != null)
+                    Worn = bundleId;
+            }
+
+            public void SetPoseChoice(string clip) => Calls.Add("pose:" + clip);
+            public void PlayLobby(bool cheer) => Calls.Add("lobby:" + (cheer ? "cheer" : "quiet"));
+            public void PlayVictory(string clip) => Calls.Add("victory:" + clip);
+
+            public bool PlayClip(string clip, double blend)
+            {
+                Calls.Add("clip:" + clip + "@" + blend.ToString(CultureInfo.InvariantCulture));
+                return true;
+            }
+
+            public void MoveCamera(bool wardrobe) => Calls.Add("camera:" + (wardrobe ? "wardrobe" : "main"));
+        }
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            // (LobbyTests' services: a new install's settings and a player who has a name)
+            Services.Reset();
+            LobbyHooks.ResetForTests();
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            CarryOver.ResetForTests();
+            fonts = new UiFonts();
+            audio = new FakeAudio();
+            log = new FakeLog();
+            clock = new FakeClock { Ms = 1000 };
+            files = new FakeFiles();
+            flow = new FakeSceneFlow();
+            game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            foreach (var pair in GameState.DEFAULT_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            foreach (var pair in GameState.FIXED_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            var profile = GameState.DefaultProfile();
+            profile["name"] = "NEO WOLF 7";
+            profile["name_set"] = true;
+            game.Profile = profile;
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(audio);
+            Services.Register<ILog>(log);
+            Services.Register<IClock>(clock);
+            Services.Register<GameState>(game);
+            Services.Register<ISceneFlow>(flow);
+            Services.Register<AutoGraphics>(new AutoGraphics(game, null, () => 1) { Autotest = "unit" });
+            GameMarks.ResetForTests();
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            Loading.TopicForTest = "rounds";
+            // the hook as App/WardrobeHooks.cs sets it, on a recording stage (the scene's is the App's)
+            stage = new RecordingStage();
+            LobbyHooks.OpenWardrobe = lobby =>
+            {
+                var w = Wardrobe.Of(lobby);
+                w.Stage = stage;
+                w.Open();
+            };
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            Loading.TopicForTest = "";
+            LobbyHooks.ResetForTests();
+            GameMarks.ResetForTests();
+            CarryOver.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        static Lobby Make()
+        {
+            var view = new Lobby();
+            view.Ready(VIEW);
+            return view;
+        }
+
+        /// <summary>The lobby, and WARDROBE opened from its bottom bar.</summary>
+        static (Lobby view, Wardrobe w) Open()
+        {
+            var view = Make();
+            view.BottomBar.Q<UiButton>("BundlesButton").EmitPressed();
+            var w = Wardrobe.Find(view);
+            Assert.That(w, Is.Not.Null, "lobby.wardrobe_ui");
+            Assert.That(w.IsOpen, Is.True);
+            return (view, w);
+        }
+
+        static UiButton Item(Wardrobe w, string name)
+        {
+            foreach (var b in w.Items)
+                if (string.Equals(b.name, name, StringComparison.Ordinal))
+                    return b;
+            Assert.Fail("no item " + name);
+            return null;
+        }
+
+        static List<string> Names(Wardrobe w)
+        {
+            var names = new List<string>();
+            foreach (var b in w.Items)
+                names.Add(b.name);
+            return names;
+        }
+
+        static string Caption(UiButton b) => ((Label)UiKit.Child(b, "Caption")).text;
+
+        static void AssertShown(Wardrobe w, string title, string line, bool equipped, string why)
+        {
+            Assert.That(w.InfoName.text, Is.EqualTo(title), why + ": the info strip's name");
+            Assert.That(w.InfoDesc.text, Is.EqualTo(line), why + ": its line");
+            Assert.That(w.InfoState.text, Is.EqualTo(equipped ? "EQUIPPED" : ""), why + ": its mark");
+            Assert.That(w.Tag.text, Is.EqualTo(title), why + ": the tag by the hero");
+            var equip = w.EquipButton;
+            Assert.That(Caption(equip), Is.EqualTo(equipped ? "EQUIPPED" : "EQUIP"), why + ": EQUIP");
+            Assert.That(equip.Disabled, Is.EqualTo(equipped), why + ": a grey EQUIPPED does nothing");
+            Assert.That(equip.HeroStyle, Is.EqualTo(equipped ? "dark" : "primary"), why);
+            Assert.That(((Label)UiKit.Child(equip, "Caption")).style.color.value, Is.EqualTo(equipped ? UiKit.TEXT_DIM : UiKit.INK), why);
+        }
+
+        bool Saved(string key, string value)
+        {
+            var text = files.ReadText(GameState.PROFILE_PATH);
+            return text != null && GodotJson.ParseString(text) is GDict d && Equals(d.Get(key), value);
+        }
+
+        // ------------------------------------------------------------------ open
+
+        [Test]
+        public void WardrobeOpensAsTheLobbysPageWithWhatIsEquippedShown()
+        {
+            var (view, w) = Open();
+            Assert.That(Wardrobe.Of(view), Is.SameAs(w), "one per lobby");
+            var layer = w.Layer;
+            Assert.That(layer.name, Is.EqualTo("Wardrobe"));
+            Assert.That(view.Dialogs.Modal, Is.Not.Null);
+            Assert.That(layer.parent, Is.SameAs(view.Dialogs.Modal), "the lobby's page (LobbyDialogs.Host, as Lobby.Bare says)");
+            Assert.That(view.Bare(), Is.False);
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.False, "the lobby's own controls hidden");
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:wardrobe" }), "the camera on its way to the wardrobe's view, the hero as he was");
+            Assert.That(layer.Q<Label>("PageTitle").text, Is.EqualTo("WARDROBE"));
+            Assert.That(layer.Q<UiButton>("WardrobeClose"), Is.Not.Null, "the page frame's X");
+            bool note = false;
+            layer.Query<Label>().ForEach(l => note |= string.Equals(l.text, "EVERYTHING IS FREE AND UNLOCKED", StringComparison.Ordinal));
+            Assert.That(note, Is.True, "the note top left");
+            Assert.That(layer.Q<UiButton>("BackButton").text, Is.EqualTo("BACK"));
+            Assert.That(layer.Q<UiButton>("EquipButton"), Is.SameAs(w.EquipButton));
+            Assert.That(layer.Q<Label>("WardrobeTag"), Is.SameAs(w.Tag));
+            // the categories down the left, OUTFIT open
+            var tabs = layer.Q("WardTabs");
+            Assert.That(tabs.childCount, Is.EqualTo(3));
+            for (int i = 0; i < 3; i++)
+            {
+                var tab = (UiButton)tabs[i];
+                Assert.That(tab.name, Is.EqualTo("WardTab_" + WardrobeRules.KINDS[i].kind));
+                Assert.That(tab.text, Is.EqualTo(WardrobeRules.KINDS[i].caption));
+                Assert.That(UiLayout.GetMeta(tab, "on"), Is.EqualTo(i == 0), tab.name);
+            }
+            Assert.That(w.Kind, Is.EqualTo("outfit"));
+            // every outfit in the game's order, the equipped one shown
+            var cards = new List<string>();
+            foreach (var id in CharacterBundles.Ids)
+                cards.Add("Bundle_" + id);
+            Assert.That(Names(w), Is.EqualTo(cards));
+            foreach (var b in w.Items)
+            {
+                Assert.That(b.ButtonPressed, Is.EqualTo(b.name == "Bundle_default"), b.name + ": the shown one is pressed");
+                Assert.That(b.CustomMinimumSize, Is.EqualTo(WardrobeRules.CARD_SIZE));
+                Assert.That(b.ToggleMode, Is.True);
+                Assert.That(view.CanvasOf(b), Is.Not.Null, b.name + ": drawn (Lobby.DrawnButton)");
+                Assert.That(view.CanvasOf(b).name, Is.EqualTo(b.name + "Draw"));
+            }
+            Assert.That(Item(w, "Bundle_phantom").Q<Label>().text, Is.EqualTo("VOID PHANTOM"), "its name on the strip");
+            Assert.That(w.PreviewBundle, Is.EqualTo("default"));
+            AssertShown(w, "ROOKIE", "The classic starter look.", true, "the equipped outfit");
+            Assert.That(w.Tag.BorderColor, Is.EqualTo(WardrobeRules.OutfitColor("default")), "the tag's edge in the outfit's colour");
+            Assert.That(w.DragAllowed(), Is.True, "a drag right of the items turns the hero");
+            w.Open();
+            Assert.That(w.Layer, Is.SameAs(layer), "open once");
+            Assert.That(stage.Calls.Count, Is.EqualTo(1));
+        }
+
+        // ------------------------------------------------------------------ outfits
+
+        [Test]
+        public void ACardPutsTheOutfitOnTheHeroAndEquipSavesIt()
+        {
+            var (view, w) = Open();
+            stage.Calls.Clear();
+            audio.Played.Clear();
+            var blaze = Item(w, "Bundle_blaze");
+            blaze.EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:blaze" }), "lobby.wear(id): on the hero at once");
+            Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)));
+            Assert.That(w.PreviewBundle, Is.EqualTo("blaze"));
+            Assert.That(blaze.ButtonPressed, Is.True);
+            Assert.That(Item(w, "Bundle_default").ButtonPressed, Is.False, "one shown at a time (the button group)");
+            AssertShown(w, "BLAZE RUNNER", "White hood, orange fire. Always first in.", false, "a card not equipped");
+            Assert.That(w.Tag.BorderColor, Is.EqualTo(WardrobeRules.OutfitColor("blaze")));
+            Assert.That(game.Profile["bundle"], Is.EqualTo("default"), "nothing saved before EQUIP");
+            blaze.EmitPressed();
+            Assert.That(blaze.ButtonPressed, Is.True, "a shown card stays pressed");
+            files.Remove(GameState.PROFILE_PATH);
+            stage.Calls.Clear();
+            w.EquipButton.EmitPressed();
+            Assert.That(game.Profile["bundle"], Is.EqualTo("blaze"), "Game.profile.bundle");
+            Assert.That(Saved("bundle", "blaze"), Is.True, "Game.save_profile()");
+            AssertShown(w, "BLAZE RUNNER", "White hood, orange fire. Always first in.", true, "EQUIP");
+            Assert.That(stage.Calls, Is.Empty, "it stays on");
+            // leaving keeps it on: the lobby's own pose again, the camera back
+            view.Dialogs.Modal.Q<UiButton>("BackButton").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:lobby_stance", "lobby:cheer", "camera:main" }));
+            Assert.That(w.IsOpen, Is.False);
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(view.Bare(), Is.True);
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True, "the lobby's controls back");
+            Assert.That(w.PreviewBundle, Is.EqualTo("blaze"));
+            // open again: the equipped outfit shown
+            view.OpenWardrobe();
+            Assert.That(w.IsOpen, Is.True);
+            Assert.That(Item(w, "Bundle_blaze").ButtonPressed, Is.True);
+            Assert.That(Item(w, "Bundle_default").ButtonPressed, Is.False);
+            AssertShown(w, "BLAZE RUNNER", "White hood, orange fire. Always first in.", true, "open again");
+        }
+
+        [Test]
+        public void LeavingWithoutEquipPutsTheSavedOutfitBack()
+        {
+            game.Profile["lobby_pose"] = "lobby_hip";
+            var (view, w) = Open();
+            Item(w, "Bundle_neon").EmitPressed();
+            Assert.That(stage.Worn, Is.EqualTo("neon"));
+            files.Remove(GameState.PROFILE_PATH);
+            stage.Calls.Clear();
+            view.Dialogs.Modal.Q<UiButton>("WardrobeClose").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_hip", "lobby:cheer", "camera:main" }),
+                "the saved outfit back, the lobby's own pose (lobby_pose_clip of the saved one), the lobby's loop, the main view");
+            Assert.That(w.IsOpen, Is.False);
+            Assert.That(w.PreviewBundle, Is.EqualTo("default"));
+            Assert.That(game.Profile["bundle"], Is.EqualTo("default"));
+            Assert.That(files.Exists(GameState.PROFILE_PATH), Is.False, "nothing saved");
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
+            // BACK the same
+            view.OpenWardrobe();
+            Item(w, "Bundle_strike").EmitPressed();
+            stage.Calls.Clear();
+            view.Dialogs.Modal.Q<UiButton>("BackButton").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_hip", "lobby:cheer", "camera:main" }));
+            Assert.That(view.Dialogs.Modal, Is.Null);
+        }
+
+        // ------------------------------------------------------------------ poses
+
+        [Test]
+        public void TheLobbyPosesPlayOnTheHeroAndEquipMakesOneHisOwn()
+        {
+            var (view, w) = Open();
+            var outfit = w.Items[0];
+            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            Assert.That(w.Kind, Is.EqualTo("lobby"));
+            var tabs = view.Dialogs.Modal.Q("WardTabs");
+            for (int i = 0; i < 3; i++)
+                Assert.That(UiLayout.GetMeta(tabs[i], "on"), Is.EqualTo(i == 1), tabs[i].name + ": the open category marked");
+            Assert.That(Names(w), Is.EqualTo(new[] { "Pose_stance", "Pose_random", "Pose_lobby_hip", "Pose_lobby_shift", "Pose_lobby_look" }));
+            Assert.That(view.CanvasOf(outfit), Is.Null, "the cards' drawing let go with them");
+            foreach (var b in w.Items)
+            {
+                Assert.That(b.CustomMinimumSize, Is.EqualTo(WardrobeRules.POSE_SIZE));
+                Assert.That(b.ButtonPressed, Is.EqualTo(b.name == "Pose_stance"), b.name);
+            }
+            AssertShown(w, "STAND TALL", "Tall and calm, eyes front.", true, "the game's own pose equipped");
+            Assert.That(w.Tag.BorderColor, Is.EqualTo(UiKit.ACCENT), "a pose's tag edge is yellow");
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:wardrobe" }), "a category alone plays nothing");
+            stage.Calls.Clear();
+            Item(w, "Pose_lobby_hip").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:lobby_hip", "lobby:cheer", "clip:lobby_hip@0.3" }),
+                "as the lobby would play it, the gesture at once");
+            Assert.That(w.Previewed("lobby"), Is.EqualTo("lobby_hip"));
+            AssertShown(w, "HAND ON HIP", "A hand on the hip.", false, "a gesture");
+            stage.Calls.Clear();
+            Item(w, "Pose_random").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:", "lobby:cheer" }), "RANDOM: a gesture now and then (pose_choice \"\")");
+            AssertShown(w, "RANDOM", "A new gesture now and then.", false, "RANDOM");
+            stage.Calls.Clear();
+            files.Remove(GameState.PROFILE_PATH);
+            w.EquipButton.EmitPressed();
+            Assert.That(game.Profile["lobby_pose"], Is.EqualTo("random"));
+            Assert.That(Saved("lobby_pose", "random"), Is.True);
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:" }), "the hero's pose_choice from now on");
+            AssertShown(w, "RANDOM", "A new gesture now and then.", true, "EQUIP");
+            Item(w, "Pose_stance").EmitPressed();
+            stage.Calls.Clear();
+            view.GoBack();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:", "lobby:cheer", "camera:main" }), "the equipped RANDOM back");
+            Assert.That(w.Kind, Is.EqualTo("outfit"), "OUTFIT open next time");
+            view.OpenWardrobe();
+            Assert.That(w.Kind, Is.EqualTo("outfit"));
+            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            Assert.That(Item(w, "Pose_random").ButtonPressed, Is.True, "the equipped pose shown");
+        }
+
+        [Test]
+        public void TheVictoryPosesPlayTheResultsPose()
+        {
+            var (view, w) = Open();
+            view.Dialogs.Modal.Q<UiButton>("WardTab_victory").EmitPressed();
+            Assert.That(Names(w), Is.EqualTo(new[] { "Pose_random", "Pose_victory", "Pose_victory_pose" }));
+            AssertShown(w, "THE GAME'S CHOICE", "The results pick the pose.", true, "the game's choice equipped");
+            stage.Calls.Clear();
+            Item(w, "Pose_random").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "victory:victory_pose" }), "\"\": the results' cheer");
+            stage.Calls.Clear();
+            Item(w, "Pose_victory").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "victory:victory" }));
+            AssertShown(w, "CHEER", "Both arms up after a win.", false, "CHEER");
+            stage.Calls.Clear();
+            w.EquipButton.EmitPressed();
+            Assert.That(game.Profile["victory_pose"], Is.EqualTo("victory"));
+            Assert.That(Saved("victory_pose", "victory"), Is.True);
+            Assert.That(stage.Calls, Is.Empty, "the lobby's pose stays");
+            AssertShown(w, "CHEER", "Both arms up after a win.", true, "EQUIP");
+            view.Dialogs.Modal.Q<UiButton>("WardTab_outfit").EmitPressed();
+            Assert.That(w.Items.Count, Is.EqualTo(CharacterBundles.Ids.Length));
+            AssertShown(w, "ROOKIE", "The classic starter look.", true, "back on OUTFIT");
+        }
+
+        // ------------------------------------------------------------------ the ways out
+
+        [Test]
+        public void AndroidBackCloseLayersAndAPopupInItsPlaceCloseIt()
+        {
+            var (view, w) = Open();
+            Item(w, "Bundle_neon").EmitPressed();
+            stage.Calls.Clear();
+            view.GoBack();
+            Assert.That(w.IsOpen, Is.False, "Android back: the page's way back (leave)");
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_stance", "lobby:cheer", "camera:main" }));
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
+            // close_layers (a match was found)
+            view.OpenWardrobe();
+            Item(w, "Bundle_royal").EmitPressed();
+            stage.Calls.Clear();
+            view.CloseLayers();
+            Assert.That(w.IsOpen, Is.False, "close_layers");
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_stance", "lobby:cheer", "camera:main" }));
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
+            // a popup the lobby opens in its place (Godot keeps WARDROBE under it: here it closes as by BACK)
+            view.OpenWardrobe();
+            var layer = w.Layer;
+            stage.Calls.Clear();
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            Assert.That(w.IsOpen, Is.False);
+            Assert.That(layer.panel, Is.Null, "the layer gone");
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "the popup");
+            Assert.That(view.Dialogs.Modal.Q("Wardrobe"), Is.Null);
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:lobby_stance", "lobby:cheer", "camera:main" }));
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
+            view.Dialogs.CloseModal();
+            Assert.That(stage.Calls.Count, Is.EqualTo(3), "closed once");
+        }
+
+        [Test]
+        public void ADragTurnsTheHeroOnlyWithNothingOverThePage()
+        {
+            var (view, w) = Open();
+            Assert.That(w.DragAllowed(), Is.True);
+            view.SettingsButton.EmitPressed();
+            Assert.That(view.FindSettings(), Is.Not.Null);
+            Assert.That(w.IsOpen, Is.True, "SETTINGS over it");
+            Assert.That(w.DragAllowed(), Is.False, "SETTINGS over the page");
+            view.FindSettings().RemoveFromHierarchy();
+            Assert.That(w.DragAllowed(), Is.True);
+            w.Close();
+            Assert.That(w.DragAllowed(), Is.False, "closed");
+        }
+
+        [Test]
+        public void WithNoHeroOrNoStageNothingBreaks()
+        {
+            // no model on the stage (lobby.model == null): the poses play nothing and leaving puts nothing back
+            stage.Worn = null;
+            var (view, w) = Open();
+            Item(w, "Bundle_neon").EmitPressed();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:wardrobe", "wear:neon" }), "lobby.wear: its own check");
+            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            Item(w, "Pose_lobby_look").EmitPressed();
+            view.Dialogs.Modal.Q<UiButton>("WardTab_victory").EmitPressed();
+            Item(w, "Pose_victory").EmitPressed();
+            stage.Calls.Clear();
+            view.GoBack();
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:main" }));
+            // no stage at all (a lobby with no scene: WardrobeHooks.Open finds no LobbyEntry)
+            LobbyHooks.OpenWardrobe = lobby => Wardrobe.Of(lobby).Open();
+            w.Stage = null;
+            view.OpenWardrobe();
+            Assert.That(w.IsOpen, Is.True);
+            Item(w, "Bundle_wolf").EmitPressed();
+            w.EquipButton.EmitPressed();
+            Assert.That(game.Profile["bundle"], Is.EqualTo("wolf"));
+            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            Item(w, "Pose_lobby_shift").EmitPressed();
+            w.EquipButton.EmitPressed();
+            Assert.That(game.Profile["lobby_pose"], Is.EqualTo("lobby_shift"));
+            w.Process();
+            view.GoBack();
+            Assert.That(w.IsOpen, Is.False);
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:main" }), "the stage it no longer has is left alone");
+            Assert.That(Wardrobe.Find(Make()), Is.Null, "a lobby whose WARDROBE never opened");
+            Assert.That(Wardrobe.Find(null), Is.Null);
+            // no profile (no GameState): nothing equipped
+            Services.Reset();
+            Assert.That(Wardrobe.Equipped("outfit"), Is.EqualTo(""));
+            Assert.That(Wardrobe.Equipped("lobby"), Is.EqualTo(""));
+        }
+
+        // ------------------------------------------------------------------ the drawing
+
+        static Texture2D Tex(string name) => new Texture2D(4, 4) { name = name };
+
+        static void AssertOps(RecordingCanvas ci, params string[] ops)
+        {
+            var got = new List<string>();
+            foreach (var c in ci.Calls)
+                got.Add(c.Op);
+            Assert.That(got, Is.EqualTo(ops));
+        }
+
+        [Test]
+        public void ACardIsDrawnAsLobbyWardrobesBundleCard()
+        {
+            var portrait = Tex("portrait");
+            var glow = Tex("glow");
+            var pool = Tex("pool");
+            try
+            {
+                Color rc = WardrobeRules.OutfitColor("blaze");
+                var s = WardrobeRules.CARD_SIZE;
+                var ci = new RecordingCanvas { Size = s };
+                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, true, true, false);
+                AssertOps(ci, "draw_rect", "draw_texture_rect", "draw_texture_rect", "draw_rect", "draw_texture_rect", "draw_rect", "draw_rect",
+                    "draw_rect", "draw_colored_polygon", "draw_polyline");
+                var c = ci.Calls;
+                Assert.That(c[0]["rect"], Is.EqualTo(new Rect(Vector2.zero, s)));
+                Assert.That(c[0]["color"], Is.EqualTo(WardrobeRules.ITEM_BG));
+                Assert.That(c[1]["texture"], Is.SameAs(glow));
+                Assert.That(c[1]["rect"], Is.EqualTo(new Rect(0f, 0f, s.x, s.y - 46f)), "the glow inside the card, over the strip");
+                Assert.That(c[2]["texture"], Is.SameAs(pool));
+                Assert.That(c[2]["rect"], Is.EqualTo(new Rect(s.x * 0.12f, s.y * 0.62f, s.x * 0.76f, s.y * 0.2f)), "the pool at the feet");
+                Assert.That(c[3]["rect"], Is.EqualTo(new Rect(0f, 0f, s.x, s.y * 0.5f)));
+                Assert.That(c[3]["color"], Is.EqualTo(new Color(1f, 1f, 1f, 0.02f)));
+                Assert.That(c[4]["texture"], Is.SameAs(portrait));
+                Assert.That(c[4]["rect"], Is.EqualTo(new Rect(22.5f, 8f, 123f, 164f)), "3:4, 58 px shorter than the card, centred");
+                Assert.That(c[5]["rect"], Is.EqualTo(new Rect(0f, 170f, 168f, 48f)));
+                Assert.That(c[5]["color"], Is.EqualTo(new Color(0f, 0f, 0f, 0.6f)), "the name strip");
+                Assert.That(c[6]["rect"], Is.EqualTo(new Rect(0f, 217f, 168f, 5f)));
+                Assert.That(c[6]["color"], Is.EqualTo(rc), "the outfit's colour bar");
+                Assert.That(c[7]["rect"], Is.EqualTo(new Rect(1.5f, 1.5f, 165f, 219f)));
+                Assert.That((c[7]["color"], c[7]["filled"], c[7]["width"]), Is.EqualTo(((object)UiKit.ACCENT, (object)false, (object)3f)), "equipped: yellow");
+                Assert.That(c[8]["points"], Is.EqualTo(new[] { new Vector2(168f, 183f), new Vector2(168f, 217f), new Vector2(134f, 217f) }),
+                    "the tick on the bar's corner, 34");
+                // shown, hovered, neither (never over an equipped card)
+                ci.Clear();
+                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, false, true, true);
+                Assert.That(ci.Calls.Count, Is.EqualTo(8));
+                Assert.That(ci.Calls[7]["rect"], Is.EqualTo(new Rect(1.5f, 1.5f, 165f, 219f)));
+                Assert.That(ci.Calls[7]["color"], Is.EqualTo(new Color(1f, 1f, 1f, 0.95f)), "shown: white");
+                ci.Clear();
+                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, false, false, true);
+                Assert.That(ci.Calls[7]["rect"], Is.EqualTo(new Rect(1f, 1f, 166f, 220f)));
+                Assert.That((ci.Calls[7]["color"], ci.Calls[7]["width"]), Is.EqualTo(((object)new Color(1f, 1f, 1f, 0.5f), (object)2f)), "hovered");
+                ci.Clear();
+                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, false, false, false);
+                Assert.That(ci.Calls[7]["rect"], Is.EqualTo(new Rect(0.5f, 0.5f, 167f, 221f)));
+                Assert.That((ci.Calls[7]["color"], ci.Calls[7]["width"]), Is.EqualTo(((object)new Color(1f, 1f, 1f, 0.1f), (object)1f)), "a faint edge");
+                ci.Clear();
+                Wardrobe.DrawCard(ci, rc, null, glow, pool, false, false, false);
+                AssertOps(ci, "draw_rect", "draw_texture_rect", "draw_texture_rect", "draw_rect", "draw_rect", "draw_rect", "draw_rect");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(portrait);
+                UnityEngine.Object.DestroyImmediate(glow);
+                UnityEngine.Object.DestroyImmediate(pool);
+            }
+        }
+
+        [Test]
+        public void APoseTileIsDrawnAsLobbyWardrobesPoseTile()
+        {
+            var s = WardrobeRules.POSE_SIZE;
+            var ci = new RecordingCanvas { Size = s };
+            Wardrobe.DrawTile(ci, "STAND TALL", "Tall and calm, eyes front.", true, false);
+            AssertOps(ci, "draw_colored_polygon", "draw_string", "draw_string", "draw_rect", "draw_colored_polygon", "draw_polyline");
+            var c = ci.Calls;
+            Assert.That(c[0]["color"], Is.EqualTo(WardrobeRules.ITEM_BG));
+            Assert.That(c[0]["points"], Is.EqualTo(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, new[] { "br" })), "its bottom-right corner cut");
+            Assert.That((c[1]["text"], c[1]["font_size"], c[1]["pos"], c[1]["modulate"]),
+                Is.EqualTo(((object)"STAND TALL", (object)22, (object)new Vector2(16f, 30f), (object)UiKit.TEXT)));
+            Assert.That((c[2]["text"], c[2]["font_size"], c[2]["pos"], c[2]["modulate"]),
+                Is.EqualTo(((object)"Tall and calm, eyes front.", (object)14, (object)new Vector2(16f, 62f), (object)UiKit.TEXT_DIM)));
+            Assert.That(c[3]["rect"], Is.EqualTo(new Rect(1.5f, 1.5f, 255f, 93f)));
+            Assert.That((c[3]["color"], c[3]["filled"], c[3]["width"]), Is.EqualTo(((object)UiKit.ACCENT, (object)false, (object)3f)), "equipped: yellow");
+            Assert.That(c[4]["points"], Is.EqualTo(new[] { new Vector2(258f, 66f), new Vector2(258f, 96f), new Vector2(228f, 96f) }), "the tick, 30");
+            ci.Clear();
+            Wardrobe.DrawTile(ci, "CHEER", "Both arms up after a win.", false, true);
+            Assert.That(ci.Calls.Count, Is.EqualTo(4));
+            Assert.That(ci.Calls[3]["color"], Is.EqualTo(new Color(1f, 1f, 1f, 0.95f)), "shown: white");
+            ci.Clear();
+            Wardrobe.DrawTile(ci, "LOBBY_DANCE", "", false, false);
+            AssertOps(ci, "draw_colored_polygon", "draw_string", "draw_rect");
+            Assert.That(ci.Calls[2]["rect"], Is.EqualTo(new Rect(0.5f, 0.5f, 257f, 95f)));
+            Assert.That((ci.Calls[2]["color"], ci.Calls[2]["width"]), Is.EqualTo(((object)new Color(1f, 1f, 1f, 0.1f), (object)1f)), "a faint edge");
+        }
+    }
+}
