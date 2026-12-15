@@ -1,6 +1,6 @@
 // Signed calls, hello / accounts, daily coins, the rate and per-IP limits, input limits.
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
 import { MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE, RATE_WINDOW, SEEN_STEP } from '../src/config.js';
@@ -14,6 +14,7 @@ import {
   call,
   clock,
   get,
+  give,
   hello,
   ipDayOf,
   makeEnv,
@@ -30,7 +31,7 @@ import {
 
 before(async () => {
   clock.set(T0);
-  await makeKeys(40);
+  await makeKeys(64);
 });
 after(() => clock.restore());
 
@@ -651,4 +652,203 @@ test('the signature check is the game\'s: PKCS#1 v1.5 over SHA-256 of the UTF-8 
   assert.equal(res.status, 200);
   assert.equal(sig.length, 344);
   void SEC;
+});
+
+describe('recovery codes', () => {
+  const newKey = () => randomBytes(32).toString('base64');
+  const keyedForm = (key, code) => createHmac('sha256', Buffer.from(key, 'base64')).update(`wolf-arena/rec/v2|${code.replaceAll('-', '')}`).digest('hex');
+  const plainForm = (code) => sha256(code.replaceAll('-', ''));
+  const kept = (env, p) => q1(env, 'SELECT rec_hash FROM accounts WHERE id = ?', p.id).rec_hash;
+  const coinsOf = (env, p) => q1(env, 'SELECT coins FROM accounts WHERE id = ?', p.id).coins;
+  const restore = (env, p, code) => post(env, p, '/v1/recover', { code });
+  const renew = (env, p) => post(env, p, '/v1/recovery/new', {});
+  const lines = (m) => m.mock.calls.map((c) => c.arguments.join(' '));
+  const UNAVAILABLE = 'wa-api: a keyed recovery form is unavailable (REC_KEY is not usable): a code kept with it cannot be found';
+  const PLAIN = 'wa-api: recovery_keyed is on but REC_KEY is not usable: new recovery codes are kept in the plain form';
+
+  // A new account (from its own address) with the recovery code its hello gave.
+  async function fresh(env, name, ip) {
+    const p = new Player(name, { ip });
+    const h = await hello(env, p);
+    assert.equal(h.status, 200, JSON.stringify(h.body));
+    assert.match(h.body.recovery, CODE_RE);
+    p.code = h.body.recovery;
+    return p;
+  }
+
+  test('recovery/new: a fresh code restores, the old one no longer does', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const a = await fresh(env, 'RN-A', '192.0.2.101');
+    const b = await fresh(env, 'RN-B', '192.0.2.102');
+    const c = await fresh(env, 'RN-C', '192.0.2.103');
+    give(env, a, 50, 30);
+    const r = await renew(env, a);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(Object.keys(r.body), ['ok', 'recovery', 'now']);
+    assert.match(r.body.recovery, CODE_RE);
+    assert.notEqual(r.body.recovery, a.code);
+    assert.equal(kept(env, a), plainForm(r.body.recovery));
+    assert.deepEqual([(await restore(env, b, a.code)).status, (await restore(env, b, a.code)).body.err], [404, 'code'], 'the old code');
+    const [had, moving] = [coinsOf(env, c), coinsOf(env, a)];
+    const moved = await restore(env, c, r.body.recovery);
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.deepEqual([moved.body.coins, moved.body.win_coins], [had + moving, 30]);
+    assert.deepEqual(q1(env, 'SELECT coins, closed, moved_to FROM accounts WHERE id = ?', a.id), { coins: 0, closed: 1, moved_to: c.id });
+    assert.equal((await renew(env, a)).body.err, 'closed', 'a closed account gets no code');
+    // the call is closed with the money calls (maintenance) only
+    setCfg(env, 'maintenance', 'Back soon.');
+    assert.deepEqual([(await renew(env, b)).status, (await renew(env, b)).body.err], [503, 'maintenance']);
+    setCfg(env, 'maintenance', '');
+    setCfg(env, 'features', { paid: false, buy: false, withdraw: false, gift: false });
+    assert.equal((await renew(env, b)).status, 200);
+    audit(env);
+  });
+
+  test('codes are stored keyed when recovery_keyed is on (no plain hash in the row)', async () => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    const before = await fresh(env, 'RK-0', '192.0.2.110');
+    assert.equal(kept(env, before), plainForm(before.code), 'off (the default): plain, REC_KEY or not');
+    setCfg(env, 'recovery_keyed', true);
+    const a = await fresh(env, 'RK-A', '192.0.2.111');
+    assert.equal(kept(env, a), keyedForm(key, a.code));
+    const r = await renew(env, a);
+    assert.equal(kept(env, a), keyedForm(key, r.body.recovery), 'a renewed code too');
+    assert.deepEqual(q(env, 'SELECT id FROM accounts WHERE rec_hash IN (?, ?)', plainForm(a.code), plainForm(r.body.recovery)), []);
+    assert.equal(kept(env, before), plainForm(before.code), 'a code kept before is never hashed again');
+    setCfg(env, 'recovery_keyed', false);
+    const b = await fresh(env, 'RK-B', '192.0.2.112');
+    assert.equal(kept(env, b), plainForm(b.code), 'off again: new codes plain');
+    assert.equal(kept(env, a), keyedForm(key, r.body.recovery));
+  });
+
+  test('a keyed code restores (coins moved, recover_in row, old account closed)', async () => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RKR-OLD', '192.0.2.120');
+    const b = await fresh(env, 'RKR-B', '192.0.2.121');
+    give(env, old, 40, 60);
+    const [had, moving] = [coinsOf(env, b), coinsOf(env, old)];
+    const r = await restore(env, b, old.code.toLowerCase().replaceAll('-', ' '));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.coins, r.body.win_coins], [had + moving, 60]);
+    assert.deepEqual(q1(env, 'SELECT coins, win_coins, closed, moved_to, rec_hash FROM accounts WHERE id = ?', old.id), {
+      coins: 0, win_coins: 0, closed: 1, moved_to: b.id, rec_hash: null,
+    });
+    assert.deepEqual(q(env, "SELECT pid, d, w, ref FROM ledger WHERE kind = 'recover_in'"), [{ pid: b.id, d: moving, w: 60, ref: old.id }]);
+    assert.equal((await restore(env, b, old.code)).body.err, 'code', 'a code works once');
+    assert.equal((await restore(env, old, b.code)).body.err, 'closed');
+    audit(env);
+  });
+
+  test('a keyed code used twice at once restores once', async () => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RK2-OLD', '192.0.2.130');
+    const b = await fresh(env, 'RK2-B', '192.0.2.131');
+    const c = await fresh(env, 'RK2-C', '192.0.2.132');
+    const [had, moving] = [coinsOf(env, b), coinsOf(env, old)];
+    assert.equal(coinsOf(env, c), had);
+    // both find the code before either moves the coins
+    const batch = env.DB.batch.bind(env.DB);
+    const held = [];
+    env.DB.batch = (list) =>
+      new Promise((resolve, reject) => {
+        held.push(() => batch(list).then(resolve, reject));
+        if (held.length === 2) for (const go of held.splice(0)) go();
+      });
+    const out = await Promise.all([b, c].map((p) => restore(env, p, old.code)));
+    env.DB.batch = batch;
+    assert.deepEqual(out.map((o) => `${o.status} ${o.body.err ?? ''}`).sort(), ['200 ', '404 code']);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'recover_in'").n, 1);
+    assert.deepEqual([b, c].map((p) => coinsOf(env, p)).sort((x, y) => x - y), [had, had + moving]);
+    audit(env);
+  });
+
+  test('a code stored in the plain form still restores after keyed codes are on', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const old = await fresh(env, 'RKP-OLD', '192.0.2.140');
+    assert.equal(kept(env, old), plainForm(old.code));
+    const key = newKey();
+    env.REC_KEY = key;
+    setCfg(env, 'recovery_keyed', true);
+    const b = await fresh(env, 'RKP-B', '192.0.2.141');
+    assert.equal(kept(env, b), keyedForm(key, b.code), 'new codes are keyed now');
+    const moving = coinsOf(env, old);
+    const r = await restore(env, b, old.code);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(q1(env, 'SELECT closed, moved_to FROM accounts WHERE id = ?', old.id), { closed: 1, moved_to: b.id });
+    assert.equal(q1(env, "SELECT d FROM ledger WHERE kind = 'recover_in' AND pid = ?", b.id).d, moving);
+    audit(env);
+  });
+
+  test('a code stored with REC_KEY_OLD still restores', async () => {
+    clock.set(T0);
+    const [first, next] = [newKey(), newKey()];
+    const env = makeEnv({ REC_KEY: first });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RKO-OLD', '192.0.2.150');
+    assert.equal(kept(env, old), keyedForm(first, old.code));
+    // the key that had to change is looked up as REC_KEY_OLD; new codes are kept with the new one
+    env.REC_KEY_OLD = first;
+    env.REC_KEY = next;
+    const b = await fresh(env, 'RKO-B', '192.0.2.151');
+    assert.equal(kept(env, b), keyedForm(next, b.code), 'never with REC_KEY_OLD');
+    assert.equal((await restore(env, b, old.code)).status, 200);
+    assert.equal(q1(env, 'SELECT closed FROM accounts WHERE id = ?', old.id).closed, 1);
+    const c = await fresh(env, 'RKO-C', '192.0.2.152');
+    assert.equal((await restore(env, c, b.code)).status, 200, 'and a code kept with the new key');
+    audit(env);
+  });
+
+  test('keyed code with REC_KEY gone: 404 code and one console line', async (t) => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RKG-OLD', '192.0.2.160');
+    const b = await fresh(env, 'RKG-B', '192.0.2.161');
+    delete env.REC_KEY;
+    const warn = t.mock.method(console, 'warn', () => {});
+    for (let i = 0; i < 3; i++) {
+      const r = await restore(env, b, old.code);
+      assert.deepEqual([r.status, r.body.err], [404, 'code']);
+    }
+    assert.deepEqual(lines(warn), [UNAVAILABLE], 'once');
+    for (const secret of [key, old.code, old.code.replaceAll('-', ''), kept(env, old)]) assert.ok(!lines(warn).join('\n').includes(secret));
+    assert.equal(q1(env, 'SELECT closed FROM accounts WHERE id = ?', old.id).closed, 0, 'nothing moved');
+    env.REC_KEY = key;
+    assert.equal((await restore(env, b, old.code)).status, 200, 'the key back: the code restores');
+    audit(env);
+  });
+
+  test('without REC_KEY the plain form is used and nothing fails', async (t) => {
+    clock.set(T0);
+    const env = makeEnv();
+    setCfg(env, 'recovery_keyed', true);
+    const warn = t.mock.method(console, 'warn', () => {});
+    const old = await fresh(env, 'RKN-OLD', '192.0.2.170');
+    const b = await fresh(env, 'RKN-B', '192.0.2.171');
+    assert.deepEqual([kept(env, old), kept(env, b)], [plainForm(old.code), plainForm(b.code)]);
+    const r = await renew(env, old);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(kept(env, old), plainForm(r.body.recovery));
+    assert.equal((await restore(env, b, r.body.recovery)).status, 200);
+    assert.deepEqual(lines(warn), [PLAIN], 'said once');
+    // a REC_KEY that is not 32 bytes in base64 counts as not set
+    const bad = makeEnv({ REC_KEY: 'c2hvcnQ=' });
+    setCfg(bad, 'recovery_keyed', true);
+    const c = await fresh(bad, 'RKN-C', '192.0.2.172');
+    assert.equal(kept(bad, c), plainForm(c.code));
+    assert.deepEqual(lines(warn).slice(1), ['wa-api: REC_KEY is not 32 bytes in base64: no recovery code is kept or looked up with it', PLAIN]);
+    assert.ok(!lines(warn).join('\n').includes('c2hvcnQ'));
+    audit(env);
+  });
 });

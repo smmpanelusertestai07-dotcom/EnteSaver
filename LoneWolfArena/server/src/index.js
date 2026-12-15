@@ -9,6 +9,7 @@ import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket } from './match.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
+import { recoveryNew } from './accounts.js';
 import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
 import { EMPTY_SHA256, sha256Hex } from './util.js';
@@ -33,6 +34,7 @@ const ROUTES = new Map([
   ['/v1/t/open', ['GET', openList]],
   ['/v1/t/create', ['POST', create, 'paid']],
   ['/v1/recover', ['POST', recover, 'money']],
+  ['/v1/recovery/new', ['POST', recoveryNew, 'money']],
   ['/v1/buy', ['POST', buy, 'buy']],
   ['/v1/pay/done', ['GET', done]],
   ['/v1/tx', ['GET', tx]],
