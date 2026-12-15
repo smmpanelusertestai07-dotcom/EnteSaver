@@ -6,20 +6,22 @@ import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
 import { creditOnReturn } from './pay.js';
-import { cfgOf } from './settings.js';
+import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
 import { cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
 
-// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting as it is
-// now (settings.js: at most one database read every SETTINGS_TTL per isolate); fees = cfg.fees.
+// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting but
+// settings.js HIDDEN as it is now (settings.js: at most one database read every SETTINGS_TTL per
+// isolate); fees = cfg.fees.
 export async function status(cx) {
   const cfg = await cfgOf(cx);
-  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg }, cx.now);
+  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg: publicCfg(cfg) }, cx.now);
 }
 
-// POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, bought, fresh, recovery, daily, bonus}:
-// signed with the key in the body (the id must be the start of its hash); creates the account on
-// first sight. bonus: the welcome bonus this call gave (only the call that made the account).
+// POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, bought, fresh, recovery, daily, bonus,
+// update_url}: signed with the key in the body (the id must be the start of its hash); creates the
+// account on first sight. bonus: the welcome bonus this call gave (only the call that made the
+// account). update_url: the runtime setting (a link on the download site, or ""), also in /v1/status.
 // bought: the BOUGHT total in whole rupees (src/withdraw.js; also in me, lobby, recover, withdraw
 // and an order's state). coins and bought of the call that makes an account again after an admin
 // DELETE include the orders of that id paid while it was deleted (createAccount).
@@ -56,8 +58,9 @@ export async function hello(cx) {
     db.prepare('SELECT coins, win_coins, bought_paise FROM accounts WHERE id = ?1').bind(id),
   ]);
   const a = r[3].results[0];
+  const { update_url } = await cfgOf(cx);
   return ok(
-    { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0 },
+    { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0, update_url },
     now
   );
 }
@@ -125,7 +128,7 @@ async function createAccount(cx, h, pk, name, ver) {
     throw n.n >= cap ? new HttpError(403, 'server_full') : new HttpError(429, 'accounts');
   }
   const a = r.at(-1).results[0];
-  return ok({ id: h.id, coins: a.coins, win_coins: 0, bought: rupeesOf(a.bought_paise), fresh: true, recovery, daily: 0, bonus }, now);
+  return ok({ id: h.id, coins: a.coins, win_coins: 0, bought: rupeesOf(a.bought_paise), fresh: true, recovery, daily: 0, bonus, update_url: cfg.update_url }, now);
 }
 
 const LEDGER_SQL = 'SELECT d, w, kind, ref, at, bal FROM ledger WHERE pid = ?1 ORDER BY n DESC LIMIT ?2';

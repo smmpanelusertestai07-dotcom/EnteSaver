@@ -2456,8 +2456,9 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass']],
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
+    ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
@@ -2513,8 +2514,37 @@
       what: 'Phones with an older game (its version code) are asked to update. 0: no minimum.',
       old: `${OLD} do not read it, so they are never asked.`,
     },
-    update_url: { title: 'UPDATE LINK', type: 'url', max: 200, what: 'Where an old game gets the update: an https address. Empty: none.', empty: 'Empty: no link', old: `${OLD} do not read it.` },
+    update_url: {
+      title: 'UPDATE LINK',
+      type: 'url',
+      max: 200,
+      what: 'Where an old game gets the update: an https address. Only a link on the download site is taken.',
+      empty: 'Empty: no link',
+      old: `${OLD} do not read it.`,
+    },
     chat_keep_h: { title: 'CHAT KEPT FOR', type: 'int', min: 1, max: 168, unit: 'hours', what: 'How long chat messages are kept: 1 to 168 hours. Applied within an hour.', old: SERVER_SIDE },
+    withdraw_restore_wait_h: {
+      title: 'WAIT AFTER RESTORE',
+      type: 'int',
+      min: 0,
+      max: 720,
+      unit: 'hours',
+      zero: 'no wait',
+      what: 'Withdrawals of an account wait this long after RESTORE COINS brought coins into it. 0: no wait.',
+      old: SERVER_SIDE,
+    },
+    recovery_keyed: {
+      title: 'KEYED RECOVERY CODES',
+      type: 'flag',
+      what: 'New and renewed recovery codes are stored with the key REC_KEY. Keep a copy: it can never change.',
+      old: SERVER_SIDE,
+    },
+    room_pass: {
+      title: 'ROOM PASS',
+      type: 'flag',
+      what: 'Links to Cloudflare match rooms carry a pass. Turn it on only once wa-match takes it.',
+      old: SERVER_SIDE,
+    },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
 
@@ -2526,6 +2556,7 @@
     if (Array.isArray(v)) return v.map(num).join(', ');
     if (typeof v === 'number') return v === 0 && SET[key] && SET[key].zero ? `0 (${SET[key].zero})` : num(v);
     if (typeof v === 'string') return v === '' ? '(empty)' : v;
+    if (typeof v === 'boolean') return v ? 'ON' : 'OFF';
     return JSON.stringify(v);
   }
 
@@ -2536,6 +2567,7 @@
     if (m.type === 'packs' && Array.isArray(v)) return h('div.pills', null, v.map((p) => pill(p.id, { sub: `${num(p.coins)} coins · ${rupees(p.inr)}` })));
     if (m.type === 'list' && Array.isArray(v)) return h('div.pills', null, v.map((n) => h('span.pill', null, icon(m.unit), h('b', { text: num(n) }))));
     if (m.type === 'int') return h('div.set-num', null, num(v), m.unit ? h('small', { text: ` ${m.unit}` }) : null, v === 0 && m.zero ? h('small', { text: ` · ${m.zero}` }) : null);
+    if (m.type === 'flag') return h('div.pills', null, pill(v === true ? 'ON' : 'OFF', { off: v !== true, ico: v === true ? 'check' : 'x' }));
     return h('div.set-text', { text: settingPlain(key, v) });
   }
 
@@ -2646,6 +2678,10 @@
           return ns.sort((x, y) => x - y);
         },
       };
+    }
+    if (m.type === 'flag') {
+      const r = switchRow(m.title, '', v === true);
+      return { field: group('SWITCH', h('div', null, r.el)), read: () => r.input.checked };
     }
     if (m.type === 'features') {
       const rows = FEATURES.map(([k, t, sub]) => [k, switchRow(t, sub, v[k] !== false)]);

@@ -22,6 +22,7 @@ import {
   q,
   q1,
   send,
+  setCfg,
   sha256,
   signedRequest,
   sweep,
@@ -132,6 +133,22 @@ describe('hello', () => {
     assert.deepEqual([again.body.fresh, again.body.recovery, again.body.coins, again.body.daily], [false, '', 200, 0]);
     assert.equal(q1(env, 'SELECT name FROM accounts WHERE id = ?', p.id).name, 'BRAVO');
     audit(env);
+  });
+
+  test('hello carries update_url', async () => {
+    // (the runtime setting, as /v1/status has it: "" for none, else a link on the download site)
+    const env = makeEnv();
+    const keys = ['id', 'coins', 'win_coins', 'bought', 'fresh', 'recovery', 'daily', 'bonus', 'update_url'];
+    const [p, p2] = [new Player('UPD1', { ip: '203.0.113.71' }), new Player('UPD2', { ip: '203.0.113.73' })];
+    const first = await hello(env, p);
+    assert.deepEqual([first.status, Object.keys(first.body).filter((k) => k !== 'ok' && k !== 'now'), first.body.update_url], [200, keys, '']);
+    const link = 'https://wa-dl.wolfarena.workers.dev/abc123/';
+    setCfg(env, 'update_url', link);
+    const again = await hello(env, p);
+    assert.deepEqual([again.status, Object.keys(again.body).filter((k) => k !== 'ok' && k !== 'now'), again.body.update_url], [200, keys, link]);
+    const made = await hello(env, p2);
+    assert.deepEqual([made.status, made.body.fresh, made.body.update_url], [200, true, link], 'the hello that makes an account too');
+    assert.equal((await send(env, new Request('http://wa.test/v1/status'))).body.cfg.update_url, link, 'and /v1/status still');
   });
 
   test('recovery codes are 12 letters without I or O, all different', async () => {
