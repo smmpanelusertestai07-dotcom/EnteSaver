@@ -10,10 +10,12 @@
 //   RematchWanted       false; RematchTheyTake true
 //   Together            PLAY AGAIN TOGETHER: the player came in with a group that searches together again. TODO(matchmake):
 //                       the group's search (matchmake's TeamSearch) is not in yet: false, PLAY AGAIN alone.
-//   ModeOf(team_match)  the mode PLAY AGAIN searches: a 1 vs 1 (team_match size 1) SOLO, else OnlineMatch.ModeFor (DUO,
-//                       SQUAD). OnlineMatch.ModeFor itself is the online lane's (its file only gained `partial` here):
-//                       TODO(matchmake): its entry line (Searches.ModeFor) asks SOLO for size 1 the same way; until it is
-//                       in, TeamArenaNetEntry searches a DUO for it.
+//   ModeOf(team_match)  the mode of game.gd's team_match on the server: a 1 vs 1 (team_match size 1) SOLO, else
+//                       OnlineMatch.ModeFor (DUO, SQUAD), for a match begun by hand (the tests). The scene's own search,
+//                       the first one and PLAY AGAIN's (the scene again), is TeamArenaNetEntry's line, the online lane's
+//                       with OnlineMatch.ModeFor (its file only gained `partial` here): TODO(matchmake): matchmake's line
+//                       (Searches.ModeFor) asks SOLO for size 1 the same way; until it is in, the entry searches a DUO for
+//                       it (TeamArenaNetEndTests' SOLO through the entry is Ignored until then).
 // The results screen takes it with ResultsScreen.TakeServerRematch (the app's OnlineScreens): PLAY AGAIN in the place
 // the screen keeps for it.
 using System;

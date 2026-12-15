@@ -14,7 +14,9 @@
 // - the line lost (the socket closed here without LEAVE) and back on the seat's ticket: the room's WELCOME on the new
 //   socket, the same slot, the match on, the HUD's RECONNECTING... meanwhile;
 // - a SOLO (the 1 vs 1 on the server, its match made here: TeamArenaNetEntry searches a DUO for team_match size 1 until
-//   matchmake's ModeFor): its forfeit RESULT recorded as the 1 vs 1 ("lonewolf"), the results' own PLAY AGAIN.
+//   matchmake's ModeFor): its forfeit RESULT recorded as the 1 vs 1 ("lonewolf"), the results' own PLAY AGAIN; the same
+//   through the entry, PLAY AGAIN searching a SOLO again (Ignored while the entry searches another mode for size 1:
+//   TODO(matchmake), its Searches.ModeFor line).
 // The stack runs beside the test run (TeamArenaNetSceneTests' head says how), from the worktree's LoneWolfArena/Unity:
 //   node Goldens/Match/local_match.mjs 47850 0
 // Ignored when nothing listens on 127.0.0.1:47850. Nothing here talks to anything but 127.0.0.1 (LW_SERVER_URL, set for
@@ -515,6 +517,53 @@ namespace WolfArena.App.Tests
             Assert.That(h.Get("mode"), Is.EqualTo("lonewolf"), "recorded as the 1 vs 1");
             Assert.That(h.Get("left_by_them"), Is.EqualTo(true));
             match.Quit();
+            yield return For(0.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator ASoloThroughTheEntryPlaysToItsResultsAndPlayAgainSearchesASoloAgain()
+        {
+            TheStack();
+            TheApp();
+            game.TeamMatch = new GDict { { "size", 1L }, { "online", true }, { "mode_id", "solo" } };
+            flow.GotoArena();
+            TeamArenaNetEntry entry = null;
+            yield return Until(() => (entry = Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && entry.Match != null,
+                () => "TeamArenaNetEntry begins the online match");
+            OnlineMatch match = entry.Match;
+            if (match.Mode != (int)MatchMode.Solo)
+            {
+                flow.Loads = false;
+                match.Quit();
+                Assert.Ignore("TODO(matchmake): the entry searches " + (MatchMode)match.Mode + " for team_match size 1; a SOLO once "
+                    + "its line takes the mode from matchmake's Searches.ModeFor");
+            }
+            var screens = match.GetComponent<OnlineScreens>();
+            var arena = match.GetComponent<OnlineArenaView>();
+            yield return Seated(match, (int)MatchMode.Solo, 1);
+            MatchView v = match.Session.Client.View;
+            Assert.That(v.Mode, Is.EqualTo(MatchMode.Solo));
+            Assert.That(arena.Mode, Is.EqualTo("lonewolf"), "the 1 vs 1's mode");
+            yield return TheFirstFight(match);
+
+            TheOtherSideLeaves(match);
+            yield return Until(() => screens.ResultsView != null, () => "the results after the opponent left (" + match.State + ")", 15f);
+            Assert.That(v.End.Reason, Is.EqualTo(ResultReason.OtherSideLeft));
+            Assert.That(hud.Words, Has.Member("ShowCenter OPPONENT LEFT|YOU WIN"));
+            ResultsScreen results = screens.ResultsView;
+            Assert.That(results.PlayAgainButton, Is.Not.Null, "the 1 vs 1 results' own PLAY AGAIN");
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(((GDict)History()[0]).Get("mode"), Is.EqualTo("lonewolf"), "recorded as the 1 vs 1");
+
+            // PLAY AGAIN: the scene again, a SOLO again (game.gd's team_match kept)
+            results.PlayAgainButton.EmitPressed();
+            TeamArenaNetEntry next = null;
+            yield return Until(() => (next = Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && next != entry && next.Match != null,
+                () => "PLAY AGAIN loads the next match");
+            Assert.That(next.Match.Mode, Is.EqualTo((int)MatchMode.Solo), "a SOLO again");
+            Assert.That(GV.Int(game.TeamMatch.Get("size", 0L)), Is.EqualTo(1L));
+            flow.Loads = false;
+            next.Match.Leave();
             yield return For(0.5f);
         }
     }
