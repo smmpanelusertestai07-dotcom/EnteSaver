@@ -17,6 +17,10 @@ extends Node
 ## - lying, the aim swung back over the own legs (the lying body turns slower than the aim), QUICK
 ##   WALL: it stands past the legs and the player is never in it nor moved by it; with the stage's
 ##   wall too near behind the legs for one, none (and none spent);
+## - lying, the aim swung back over the own legs and the trigger held: no shot until the lying body
+##   has turned to within Fighter.PRONE_FIRE_CONE of the aim, the gun turned toward it as far as
+##   that; then every shot with the gun along the aim, its muzzle out in front; with two fighters at
+##   the legs' sides (no room to turn) no shot at all;
 ## - the player walks into the training dummy, a bot and the other phone's fighter (a RemoteFighter
 ##   put where its states say), standing, crouched and prone, head on and off centre, and into the
 ##   dummy lying prone: no overlap after any tick, never through (head on it stops on its side);
@@ -147,6 +151,8 @@ func run(autotest: Node) -> int:
 		await _knocked_in_corners()
 	if _part("wall"):
 		await _own_wall()
+	if _part("fire"):
+		await _prone_fire()
 	still_bot.queue_free()
 	await _tick(3)
 	if _part("bodies"):
@@ -678,6 +684,82 @@ func _own_wall() -> void:
 	var went := start.distance_to(p.global_position)
 	_end(down and not put and walls == 0 and p.shields == 3 and went < 0.002,
 		", lying %s, a wall %s (%d), %d left, the player moved %.4f m" % [str(down), str(put), walls, p.shields, went])
+
+
+# ---------------------------------------------------------------- firing lying
+
+## Lying along 0, the aim swung back over the legs (PI) and the trigger held: no shot while the
+## lying body is more than Fighter.PRONE_FIRE_CONE off the aim (it turns over at PRONE_TURN_RATE: 44
+## ticks to within it), the gun never more than the cone off the body; then shots, each with the gun
+## along the aim and its muzzle out in front along it. With two fighters standing at the legs' sides
+## the lying body cannot turn: no shot at all, held or tapped.
+func _prone_fire() -> void:
+	var lying: bool = await _lie_down(Vector3(45, 0, 10), 0.0)
+	_begin("firing lying along 0, the aim swung back over the legs")
+	var ammo := p.weapon().ammo
+	var seen := [int(p.stats.shots)]         # the shots so far (arrays: the lambda shares them)
+	var first := [-1, 0.0]                   # [the first shot's tick, the body off the aim then]
+	var worst := [0.0, 0.0, 9.0]             # [the gun off the body before it, the gun off the aim at a shot, the least muzzle out along it]
+	var early := [0]                         # ticks a round was gone before the first shot
+	p.aim_yaw = PI
+	p.aim_pitch = 0.0
+	p.set_firing(true)
+	var watch := func(i: int) -> void:
+		var fwd := Vector3(-sin(p.aim_yaw), 0.0, -cos(p.aim_yaw))
+		var gun := _gun_yaw(p)
+		if int(p.stats.shots) > int(seen[0]):
+			seen[0] = int(p.stats.shots)
+			if int(first[0]) < 0:
+				first[0] = i
+				first[1] = absf(wrapf(p.prone_yaw - p.aim_yaw, -PI, PI))
+			worst[1] = maxf(float(worst[1]), absf(wrapf(gun - p.aim_yaw, -PI, PI)))
+			worst[2] = minf(float(worst[2]), (p.model.muzzle_position() - p.global_position).dot(fwd))
+		elif int(first[0]) < 0:
+			worst[0] = maxf(float(worst[0]), absf(wrapf(gun - p.prone_yaw, -PI, PI)))
+			if p.weapon().ammo != ammo:
+				early[0] = int(early[0]) + 1
+	await _run(90, [p], watch)
+	p.set_firing(false)
+	var want := ceili((PI - Fighter.PRONE_FIRE_CONE) / Fighter.PRONE_TURN_RATE * 60.0)
+	var turn_tick := Fighter.PRONE_TURN_RATE / 60.0          # (the drawn body and the gun follow the turn within a tick)
+	_end(lying and int(first[0]) >= want - 1 and int(first[0]) <= want + 3 and float(first[1]) <= Fighter.PRONE_FIRE_CONE + turn_tick + 0.01
+			and int(early[0]) == 0 and float(worst[0]) <= Fighter.PRONE_FIRE_CONE + turn_tick + 0.01 and float(worst[1]) < 0.03
+			and float(worst[2]) > 0.3,
+		", lying %s, the first shot at tick %d (the body within the cone after %d), the body %.2f rad off the aim then; before it the gun at most %.2f rad off the body; at the shots the gun at most %.3f rad off the aim, the muzzle at least %.2f m out along it" % [
+			str(lying), int(first[0]), want, float(first[1]), float(worst[0]), float(worst[1]), float(worst[2])])
+	# no room to turn: two fighters at the sides of the legs (the legs' pad 0.93 m behind the feet)
+	lying = await _lie_down(Vector3(45, 0, 10), 0.0)
+	var left := _walker("LEFT OF THE LEGS", Vector3(45.0 + 0.03 - 0.66, 0.0, 10.93), 0.0)
+	var right := _walker("RIGHT OF THE LEGS", Vector3(45.0 + 0.03 + 0.66, 0.0, 10.93), 0.0)
+	await _tick(5)
+	_begin("firing lying along 0 between two fighters at the legs, the aim back over them")
+	var shots := int(p.stats.shots)
+	ammo = p.weapon().ammo
+	var most := [0.0, 0.0]                   # [the body's turn, the gun off the body]
+	p.aim_yaw = PI
+	p.set_firing(true)
+	var watch2 := func(_i: int) -> void:
+		most[0] = maxf(float(most[0]), absf(wrapf(p.prone_yaw, -PI, PI)))
+		most[1] = maxf(float(most[1]), absf(wrapf(_gun_yaw(p) - p.prone_yaw, -PI, PI)))
+	await _run(120, [p, left, right], watch2)
+	p.set_firing(false)
+	await _tick(2)
+	p.set_firing(true)                       # a tap: its shot goes when it is let go (Player._fire_once)
+	p.set_firing(false)
+	await _tick(2)
+	_end(lying and int(p.stats.shots) == shots and p.weapon().ammo == ammo and float(most[0]) < 0.2
+			and float(most[1]) <= Fighter.PRONE_FIRE_CONE + Fighter.PRONE_TURN_RATE / 60.0 + 0.01,
+		", lying %s, %d shots, %d rounds gone, the body turned %.2f rad, the gun at most %.2f rad off it" % [
+			str(lying), int(p.stats.shots) - shots, ammo - p.weapon().ammo, float(most[0]), float(most[1])])
+	left.queue_free()
+	right.queue_free()
+	await _tick(3)
+
+
+## The yaw the fighter's gun points along (its model's aim, flattened).
+func _gun_yaw(f: Fighter) -> float:
+	var d: Vector3 = f.model.get("_aim_dir")
+	return atan2(-d.x, -d.z)
 
 
 # ---------------------------------------------------------------- bodies

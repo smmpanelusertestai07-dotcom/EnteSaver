@@ -96,6 +96,7 @@ const FORCE_REACH := [0.25, 0.5, 1.0, 1.5]
 const SOFT_PUSH := 0.04
 const EASE_S := 0.25             # s a nudged body's drawn offset takes to ease out (smoothstep: at most 0.54 m/s for a nudge)
 const TILT_MIN := 0.0785         # rad (4.5 degrees): a slope under a prone body flatter than this: it lies level
+const PRONE_FIRE_CONE := 0.6     # rad: lying, a shot goes once the body is within this of the aim
 const MELEE_RANGE := 2.0
 const THROW_RELEASE := 0.43      # s from the throw input to the grenade leaving the hand
 const START_MEDKITS := 2         # the items every round starts with (the reference's Lone Wolf
@@ -739,6 +740,19 @@ func is_firing_recently() -> bool:
 	return _now() - last_shot_time < 0.2
 
 
+## Whether it may shoot along its aim: lying, only once the lying body (it turns toward the aim at
+## PRONE_TURN_RATE while firing) is within PRONE_FIRE_CONE of it, so the gun, its muzzle and the
+## tracer never point back along the body.
+func prone_faces_aim() -> bool:
+	return stance != Stance.PRONE or absf(wrapf(prone_yaw - aim_yaw, -PI, PI)) <= PRONE_FIRE_CONE
+
+
+## Lying, how far the chest and the gun turn off the drawn lying body (body_turn off the aim) toward
+## the aim: all the way within PRONE_FIRE_CONE, as far as that beyond it; none on its feet.
+func prone_twist() -> float:
+	return clampf(-body_turn, -PRONE_FIRE_CONE, PRONE_FIRE_CONE) if prone and alive else 0.0
+
+
 ## Fires the current weapon along base_dir. ray_origin is where the hit-scan starts
 ## (camera-aligned for the player, eyes for bots). Returns true if a shot happened.
 func perform_shot(ray_origin: Vector3, base_dir: Vector3) -> bool:
@@ -750,6 +764,8 @@ func perform_shot(ray_origin: Vector3, base_dir: Vector3) -> bool:
 	focus_pellets = 0
 	focus_spread = 1.0
 	if not w.can_fire() or healing or not alive or stance_lock > 0.0 or hold_fire or round_over or knocked or reviving != null:
+		return false
+	if not prone_faces_aim():
 		return false
 	if sprinting:
 		sprinting = false
@@ -1736,13 +1752,18 @@ func drawn_yaw() -> float:
 
 ## The model's aim: along the aim. A body turned off it (body_turn) points its gun the way it faces
 ## (along the aim the gun would stick out sideways or through the chest), and the chest's bend after
-## the pitch fades out with the turn (with the aim behind it, it would bend backwards).
+## the pitch fades out with the turn (with the aim behind it, it would bend backwards). Lying, the
+## chest and the gun turn toward the aim as far as PRONE_FIRE_CONE (prone_twist): within that, the
+## gun is along the aim (the only time a lying body shoots: prone_faces_aim).
 func _set_model_aim() -> void:
-	if absf(body_turn) <= 0.01:
+	var off := body_turn + prone_twist()
+	if not is_player and model.aim_mod:
+		model.aim_mod.twist = prone_twist()     # (the player's eases there: Player._update_body_turn)
+	if absf(off) <= 0.01:
 		model.set_aim(aim_pitch, aim_forward())
 		return
-	var pitch := aim_pitch * maxf(cos(body_turn), 0.0)
-	model.set_aim(pitch, -(Basis(Vector3.UP, drawn_yaw()) * Basis(Vector3.RIGHT, pitch)).z)
+	var pitch := aim_pitch * maxf(cos(off), 0.0)
+	model.set_aim(pitch, -(Basis(Vector3.UP, aim_yaw + off) * Basis(Vector3.RIGHT, pitch)).z)
 
 
 func _land() -> void:

@@ -14,7 +14,7 @@ import { WEAPONS, WEAPON_IDS, KIT, ARMOUR, FIGHTER, PLAYER, GRENADE, SHIELD } fr
 import HIT from './gen/hit_shapes.js';
 import { LAYER_WORLD, LAYER_SHIELD, MASK_SIGHT } from './world.js';
 import { MoveState, STAND, CROUCH, PRONE, setStance, fighterNumbers, resetMove } from './motion.js';
-import { partsOf } from './bodies.js';
+import { partsOf, PRONE_FIRE_CONE } from './bodies.js';
 
 export const N = fighterNumbers(FIGHTER);
 export const GUN = KIT.GUN, FISTS = KIT.FISTS, SIDE = KIT.SIDE;
@@ -920,6 +920,15 @@ const tally = {
 export const shotTally = tally;
 
 /**
+ * Whether move state m may shoot along its aim: lying, only once the lying body (it turns toward the
+ * aim at PRONE_TURN_RATE) is within PRONE_FIRE_CONE of it, so the gun and the shot never point
+ * back along the body (fighter.gd perform_shot).
+ */
+export function proneFaces(m) {
+  return m.stance !== PRONE || Math.abs(wrapAngle((m.bodyYaw ?? m.yaw) - m.yaw)) <= PRONE_FIRE_CONE;
+}
+
+/**
  * The trigger for one tick (player.gd _try_fire, fighter.gd perform_shot): fires the weapon in
  * hand when it can, else starts the reload of an empty magazine. `view` is the tick time the
  * shooter saw the others at (already limited: LAG COMPENSATION); `assist` its drag headshot.
@@ -933,6 +942,7 @@ export function tryFire(match, f, view, assist) {
     return false;
   }
   if (!w.canFire() || f.healing || !f.alive || f.holdFire || f.roundOver || f.knocked || f.reviving >= 0) return false;
+  if (!proneFaces(f.m)) return false;
   f.m.sprinting = false;
   const d = w.def;
   const rig = aimRig(match.world, f, _rig);

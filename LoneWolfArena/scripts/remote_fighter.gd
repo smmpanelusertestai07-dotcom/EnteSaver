@@ -273,6 +273,11 @@ func remote_shot(origin: Vector3, dir: Vector3) -> void:
 		if model.is_inside_tree():
 			model.set_aim(aim_pitch, aim_forward())
 			model.place_gun()
+	elif prone and model.is_inside_tree():
+		# lying, its phone shoots only with the body within Fighter.PRONE_FIRE_CONE of the aim: the
+		# chest and the gun turned to it (Fighter._set_model_aim)
+		_set_model_aim()
+		model.place_gun()
 	var muzzle := model.muzzle_position()
 	model.on_fire()
 	if Weapons.is_melee(d):

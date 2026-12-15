@@ -513,7 +513,8 @@ func run_turn() -> float:
 
 
 ## The body faces the aim again at once (firing, aiming, an item in hand, a new round). Lying, it
-## turns over to it at its own pace instead (Fighter._turn_prone: only as far as it fits).
+## turns over to it at its own pace instead (Fighter._turn_prone: only as far as it fits), its chest
+## and gun turned toward the aim as far as Fighter.PRONE_FIRE_CONE (it fires only within that).
 func face_aim() -> void:
 	body_turn = wrapf(prone_yaw - aim_yaw, -PI, PI) if prone and alive else 0.0
 	_turn_aim = aim_yaw
@@ -522,7 +523,7 @@ func face_aim() -> void:
 	if model != null:
 		model.rotation.y = body_turn
 		if model.aim_mod:
-			model.aim_mod.twist = 0.0
+			model.aim_mod.twist = prone_twist()
 		if model.is_inside_tree():
 			_set_model_aim()
 			model.place_gun()    # (a shot this frame leaves from the muzzle on the crosshair)
@@ -557,6 +558,8 @@ func _update_body_turn(delta: float) -> void:
 			# up to HEAD_FOLLOW; with the camera round at its face it looks ahead again. Running it
 			# looks where it runs.
 			var want := clampf(-body_turn, -HEAD_FOLLOW, HEAD_FOLLOW) if mode == "hold" and absf(body_turn) < 1.9 else 0.0
+			if prone and alive:
+				want = prone_twist()      # lying: the chest toward the aim, as far as it turns (the gun with it)
 			model.aim_mod.twist = lerpf(model.aim_mod.twist, want, 1.0 - exp(-6.0 * delta))
 
 
@@ -1048,6 +1051,8 @@ func _try_fire() -> void:
 	if not w.infinite() and w.ammo <= 0:
 		start_reload()
 		return
+	if not prone_faces_aim():
+		return                 # lying turned away: the body turns over to the aim first (a drag waits)
 	_sync_aim_rig()
 	var ray := _shot_ray()
 	var start: Vector3 = ray[0]

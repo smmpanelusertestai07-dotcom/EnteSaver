@@ -159,7 +159,7 @@ class Prediction {
       if (fire) {
         if (!(w.reloading || w.cooldown > 0 || m.stanceLock > 0)) {
           if (!w.infinite() && w.ammo <= 0) w.startReload();
-          else if (w.canFire() && !m.healing && !this.holdFire && !m.knocked && !m.reviving) {
+          else if (w.canFire() && !m.healing && !this.holdFire && !m.knocked && !m.reviving && C.proneFaces(m)) {
             m.sprinting = false;
             w.onFire();
             this.since = 0;

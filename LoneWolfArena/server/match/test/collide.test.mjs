@@ -7,7 +7,8 @@
 // falls out of it), a quick wall in front of a fighter. Each tick of each case: no overlap of 1 cm
 // or more, and nobody through anybody. And a lying body found through a thin wall is never pushed
 // across it, nor back and forth; one on CARGO's steel ramp lies still and crawls up and down it, and
-// one under a ceiling lower than its head stops with its head out of it.
+// one under a ceiling lower than its head stops with its head out of it. Lying, a fighter shoots only
+// once its body has turned to within PRONE_FIRE_CONE of the aim, and puts a quick wall past its legs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match, MAPS, ticksOf } from '../src/core/rules.js';
@@ -15,8 +16,8 @@ import * as C from '../src/core/combat.js';
 import { PHASE, MODE, BTN } from '../src/core/codec.js';
 import { STAND, CROUCH, PRONE } from '../src/core/motion.js';
 import {
-  PART, PRONE_PADS, PRONE_PAD_R, NUDGE_MAX, FIT_SLOP, SOFT_PUSH, FORCE_REACH, partsAt, depthAmong, depthInRoom, wrapAngle,
-  tiltFor,
+  PART, PRONE_PADS, PRONE_PAD_R, NUDGE_MAX, FIT_SLOP, SOFT_PUSH, FORCE_REACH, PRONE_FIRE_CONE, PRONE_TURN_RATE, partsAt,
+  depthAmong, depthInRoom, wrapAngle, tiltFor,
 } from '../src/core/bodies.js';
 import CARGO from '../src/core/gen/map_cargo.js';
 
@@ -427,6 +428,46 @@ test('a quick wall put down lying, the aim back over the own legs: it stands pas
   assert.ok(!m.walls.some((w) => w.on), 'no wall');
   assert.equal(f.walls, 3, 'and none spent');
   assert.ok(flat(b, at) < 0.001, 'the thrower where it was');
+});
+
+test('firing lying, the aim swung back over the own legs: no shot until the lying body has turned to within PRONE_FIRE_CONE of the aim; with its turn blocked, none at all', () => {
+  const m = fight(4);
+  const f = m.fighters[0], b = f.m.body;
+  put(m, 0, 30, 10, 0);
+  for (const s of [1, 2, 3]) put(m, s, -20 + s * 5, 30, 0);
+  play(m, 60, () => ({ 0: { stance: PRONE, yaw: 0 } }));
+  assert.ok(f.m.stance === PRONE && Math.abs(f.m.bodyYaw) < 1e-6 && f.m.stanceLock <= 0, 'lying along 0, free to fire');
+  const ammo = f.weapon().ammo, shots = f.stats.shots;
+  let first = -1, offAtFirst = 0;
+  play(m, 90, () => ({ 0: { stance: PRONE, yaw: Math.PI, buttons: BTN.FIRE } }), (t) => {
+    if (first < 0 && f.stats.shots > shots) {
+      first = t;
+      offAtFirst = Math.abs(wrapAngle(f.m.bodyYaw - Math.PI));
+    }
+    if (first < 0) assert.equal(f.weapon().ammo, ammo, `a round gone at tick ${t} with no shot`);
+  });
+  // the body turns 3.5 rad/s: within 0.6 rad of the aim after (PI - 0.6) / 3.5 s, 44 ticks; the shot
+  // is judged before the tick's turn
+  const want = Math.ceil(((Math.PI - PRONE_FIRE_CONE) / PRONE_TURN_RATE) * 60);
+  assert.ok(first >= want && first <= want + 2, `the first shot at tick ${first} (the body within the cone after ${want})`);
+  assert.ok(offAtFirst <= PRONE_FIRE_CONE + PRONE_TURN_RATE / 60 + 1e-9, `the body ${offAtFirst.toFixed(3)} rad off the aim at the first shot`);
+  assert.ok(f.stats.shots > shots + 3, `it went on firing (${f.stats.shots - shots} shots)`);
+  // two fighters standing at the legs' sides: the lying body cannot turn, and never fires back over
+  // itself (the aim behind it, the trigger held 2 s)
+  put(m, 0, 30, 10, 0);
+  play(m, 10, () => ({ 0: { stance: PRONE, yaw: 0 } }));
+  assert.ok(f.m.stance === PRONE && Math.abs(f.m.bodyYaw) < 1e-6, 'lying along 0 again');
+  put(m, 1, b.x + 0.03 + 0.66, b.z + 0.93, 0);
+  put(m, 2, b.x + 0.03 - 0.66, b.z + 0.93, 0);
+  const ammo2 = f.weapon().ammo, shots2 = f.stats.shots;
+  let most = 0;
+  const r = play(m, 120, () => ({ 0: { stance: PRONE, yaw: Math.PI, buttons: BTN.FIRE } }), () => {
+    most = Math.max(most, Math.abs(wrapAngle(f.m.bodyYaw)));
+  });
+  assert.ok(r.worst < PEN, r.where);
+  assert.ok(most < 0.2, `the lying body turned ${most.toFixed(3)} rad between them`);
+  assert.equal(f.stats.shots, shots2, 'no shot back over itself');
+  assert.equal(f.weapon().ammo, ammo2, 'no round spent');
 });
 
 // CARGO's steel ramp (map 1, box 29): 28.6 degrees, rising toward +x from its foot at x -11.45 to

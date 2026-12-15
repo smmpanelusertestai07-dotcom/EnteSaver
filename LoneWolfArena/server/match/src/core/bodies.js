@@ -55,6 +55,7 @@ export const FIT_SLOP = 0.002;
 export const NUDGE_MAX = 0.09;
 export const SOFT_PUSH = 0.04;
 export const TILT_MIN = 0.0785;       // rad: a floor flatter than this under a lying body: it lies level
+export const PRONE_FIRE_CONE = 0.6;   // rad: lying, a shot goes once the body is within this of the aim
 // a forced stance (a knock) with no room within NUDGE_MAX: the body falls as far out as it must,
 // along a clear way, the nearest of these first (m)
 export const FORCE_REACH = [0.25, 0.5, 1, 1.5];
