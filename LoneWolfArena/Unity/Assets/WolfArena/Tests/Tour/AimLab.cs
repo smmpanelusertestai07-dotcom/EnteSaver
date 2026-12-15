@@ -782,8 +782,8 @@ namespace WolfArena.Tour.Tests
         // ------------------------------------------------------------------ the JSON lines
 
         /// <summary>FileAccess.open(path, WRITE): user:// in the app's user folder (IFileStore), any other path as it is;
-        /// null when it cannot be written (a missing folder, no right to).</summary>
-        static StreamWriter OpenOut(string path)
+        /// null when it cannot be written (a missing folder, no right to). MATCH LAB opens its JSON lines so too.</summary>
+        internal static StreamWriter OpenOut(string path)
         {
             string abs = path;
             if (path.StartsWith("user://", StringComparison.Ordinal))
