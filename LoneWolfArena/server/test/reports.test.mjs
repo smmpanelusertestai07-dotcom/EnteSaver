@@ -1,10 +1,13 @@
 // REPORT A PLAYER (README.txt REPORTS; src/reports.js; migration 0099_reports.sql): the tables and
 // what they refuse; POST /v1/reports/send (its checks, the reporter's and the game's caps of the day,
-// a report taken once) and GET /v1/reports (what a reporter reads of his reports).
+// a report taken once, where the server saw both players, whether the report counts) and GET
+// /v1/reports (what a reporter reads of his reports).
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { REPORTS_PER_DAY } from '../src/reports.js';
+import { REPORTS_PER_DAY, WINDOW_SEEN_SQL, weightOf } from '../src/reports.js';
+import { rulesOf } from '../src/reportcheck.js';
 import { D1Shim, MIGRATION_FILES, MIN, T0, clock, get, makeEnv, makeKeys, migrationSql, players, post, q, q1 } from './helpers.mjs';
+import { TEST_RULES, addMatch, veteran } from './report_helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -308,4 +311,120 @@ test('MY REPORTS: every state as the reporter reads it, the newest first, 20 at 
   const twenty = (await mine(env, a)).body.reports;
   assert.equal(twenty.length, 20);
   assert.deepEqual(twenty.map((x) => x.reason), [...Array(5).fill('cheat'), ...Array(15).fill('name')], 'today first; the day 30 days back is past the 20');
+});
+
+// ------------------------------------------------------------ co-presence and weight
+
+const HOUR = 60 * MIN;
+const RULES = JSON.stringify(TEST_RULES);
+const seenOfReport = (env, id) => q1(env, 'SELECT seen, weight FROM reports WHERE id = ?', id);
+
+test('co-presence: the match the report names, a paid challenge\'s room, else the newest match of both around ctx_t', async () => {
+  const env = makeEnv();
+  const [a, b, c] = await players(env, 3);
+  const now = Date.now();
+  const PAID = 't-0123456789abcdef-00112233aabbccdd';
+  addMatch(env, 'q-both', [[a], [b]], now - 10 * MIN);
+  addMatch(env, 'q-not-b', [[a], [c]], now - 5 * MIN);
+  env.DB.db.prepare("INSERT INTO match_paid (tid, room, host, at) VALUES ('0123456789abcdef', ?, 'cf', 0)").run(PAID);
+  addMatch(env, PAID, [[b], [a]], now - 2 * HOUR);
+  addMatch(env, 'q-early', [[c], [b]], now - 2 * HOUR);
+  const seenFor = async (p, t, o) => {
+    const r = await send(env, p, body(t, { reason: 'name', ...o }));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return seenOfReport(env, r.body.id).seen;
+  };
+  assert.equal(await seenFor(a, b, { ctx: 'match', ctx_id: 'q-both' }), 'q-both');
+  assert.equal(await seenFor(a, b, { ctx: 'match', ctx_id: 'q-not-b' }), '', 'b was not in that match');
+  assert.equal(await seenFor(a, b, { ctx: 'match', ctx_id: 'q-none' }), '', 'no such match: no search around it');
+  assert.equal(await seenFor(a, b, { ctx: 'room', ctx_id: '0123456789abcdef' }), PAID);
+  assert.equal(await seenFor(a, b, { ctx: 'card', ctx_id: '' }), 'q-both', 'the newest match of both in the window');
+  assert.equal(await seenFor(a, b, { ctx: 'history', ctx_id: 'h1', ctx_t: now - 70 * MIN }), 'q-both', 'ended 1 h after ctx_t: in');
+  assert.equal(await seenFor(a, b, { ctx: 'history', ctx_id: 'h2', ctx_t: now - 70 * MIN - 1 }), PAID, '1 h + 1 ms after: out');
+  assert.equal(await seenFor(c, b, { ctx: 'chat', ctx_id: 'c1', ctx_t: now + HOUR }), 'q-early', 'ended 3 h before ctx_t: in');
+  env.DB.db.prepare("UPDATE match_results SET at = at - 1 WHERE room = 'q-early'").run();
+  assert.equal(await seenFor(c, b, { ctx: 'chat', ctx_id: 'c2', ctx_t: now + HOUR }), '', '3 h + 1 ms before: out');
+  assert.equal(await seenFor(c, a, { ctx: 'card', ctx_id: '' }), 'q-not-b');
+});
+
+test('co-presence: the 200 newest rows of the window at most; a broken row without both ids is never parsed, one with them fails closed', async () => {
+  const env = makeEnv();
+  const [a, b, c] = await players(env, 3);
+  const now = Date.now();
+  addMatch(env, 'q-old', [[a], [b]], now - 2 * HOUR);
+  for (let i = 0; i < 199; i++) addMatch(env, `q-f${i}`, [[c], ['e'.repeat(32)]], now - HOUR + i);
+  addMatch(env, 'q-broken', [], now - 30 * MIN, { raw: '{"players": [ not json' });
+  const r = await send(env, a, body(b, { ctx: 'card', ctx_id: '' }));
+  assert.equal(seenOfReport(env, r.body.id).seen, '', 'q-old is the 201st newest of the window');
+  env.DB.db.prepare("DELETE FROM match_results WHERE room = 'q-f0'").run();
+  const r2 = await send(env, a, body(b, { ctx: 'chat', ctx_id: '' }));
+  assert.equal(seenOfReport(env, r2.body.id).seen, 'q-old', 'the 200th: found, past the broken row that holds neither id');
+  addMatch(env, 'q-broken2', [], now - 20 * MIN, { raw: `{"players": [{"account": "${a.id}"}, {"account": "${b.id}"} oops` });
+  const logged = [];
+  const error = console.error;
+  console.error = (...x) => logged.push(x.join(' '));
+  try {
+    const r3 = await send(env, a, body(b, { ctx: 'history', ctx_id: '' }));
+    assert.deepEqual([r3.status, seenOfReport(env, r3.body.id).seen], [200, ''], 'a broken row with both ids: not seen (fails closed)');
+  } finally {
+    console.error = error;
+  }
+  assert.match(logged.join('\n'), /co-presence check failed: malformed JSON/);
+  const plan = q(env, `EXPLAIN QUERY PLAN ${WINDOW_SEEN_SQL}`, a.id, b.id, 0, now, 200).map((x) => x.detail);
+  assert.ok(plan.some((d) => /match_results USING INDEX match_results_at/.test(d)), plan.join(' | '));
+  assert.ok(!plan.some((d) => /SCAN match_results\b/.test(d)), plan.join(' | '));
+});
+
+test('weight: 1 only with rules on, seen, an old enough account with enough matches, no ban, a good record', async () => {
+  const env = makeEnv({ REPORT_RULES: RULES });
+  const ps = await players(env, 8);
+  const [t, ok1, young, few, banned, owned, bad, fine] = ps;
+  for (const p of [ok1, few, banned, owned, bad, fine]) veteran(env, p, p === few ? 1 : 5);
+  env.DB.db.prepare('UPDATE accounts SET created = ? WHERE id = ?').run(Date.now() - 59 * MIN, young.id);
+  env.DB.db.prepare('INSERT INTO match_trust (account, matches) VALUES (?, 5)').run(young.id);
+  const nowS = Math.floor(Date.now() / 1000);
+  env.DB.db.prepare("INSERT INTO match_actions (report, account, at, reason, level, until) VALUES ('x:1', ?, 0, 'FLOOD', 1, ?)").run(banned.id, nowS + 60);
+  env.DB.db.prepare("INSERT INTO player_bans (account, at, until, reason, admin, op) VALUES (?, 0, 0, 'name', 'owner', 'op-1')").run(owned.id);
+  // a record: 4 clears by the owner (rep (0 + 2) / (0 + 4 + 2 + 3) < 0.25); fine: 9 automatic clears and 3 by the owner (2 / 8: enough)
+  const decided = (p, n, decider) => {
+    for (let i = 0; i < n; i++) {
+      env.DB.db
+        .prepare("INSERT INTO reports (reporter, target, reason, ctx, ctx_id, at, day, state, decider) VALUES (?, ?, 'cheat', 'card', ?, 0, '2026-12-01', 'clear', ?)")
+        .run(p.id, t.id, `${decider}-${i}`, decider);
+    }
+  };
+  decided(bad, 4, 'owner');
+  decided(fine, 9, 'auto');
+  decided(fine, 3, 'owner');
+  for (const p of ps.slice(1)) addMatch(env, `q-${p.name}`, [[p], [t]], Date.now() - MIN);
+  const weights = {};
+  for (const p of ps.slice(1)) {
+    const r = await send(env, p, body(t, { ctx_id: `q-${p.name}` }));
+    weights[p.name] = seenOfReport(env, r.body.id).weight;
+  }
+  assert.deepEqual(weights, { P2: 1, P3: 0, P4: 0, P5: 0, P6: 0, P7: 0, P8: 1 });
+  const unseen = await send(env, ok1, body(t, { ctx_id: 'q-elsewhere' }));
+  assert.deepEqual(seenOfReport(env, unseen.body.id), { seen: '', weight: 0 }, 'not seen: weight 0');
+  env.DB.db.prepare('UPDATE player_bans SET lifted = 1').run();
+  const lifted = await send(env, owned, body(t, { ctx_id: `q-${owned.name}`, ctx: 'history' }));
+  assert.equal(seenOfReport(env, lifted.body.id).weight, 1, 'a lifted ban holds nothing');
+  // without rules: the same report weighs nothing (seen is kept for the owner)
+  const off = makeEnv();
+  const [x, y] = await players(off, 2);
+  veteran(off, x);
+  addMatch(off, 'q-xy', [[x], [y]], Date.now() - MIN);
+  const r = await send(off, x, body(y, { ctx_id: 'q-xy' }));
+  assert.deepEqual(seenOfReport(off, r.body.id), { seen: 'q-xy', weight: 0 });
+});
+
+test('weightOf: the record counts only from 3 decided reports', () => {
+  const rules = rulesOf(JSON.stringify({ ...TEST_RULES, rep_prior: [0, 1], rep_min: 0.9, min_age_h: 0, min_matches: 0 }));
+  const x = (a, c) => ({ created: 0, matches: 0, auto_ban: 0, owner_ban: 0, a, c });
+  assert.equal(weightOf(rules, 'q-1', x(0, 2), 1), 1, '2 decided: the record does not count yet');
+  assert.equal(weightOf(rules, 'q-1', x(0, 3), 1), 0);
+  assert.equal(weightOf(rules, 'q-1', x(9, 0), 1), 1, '9 / 10');
+  assert.equal(weightOf(rules, 'q-1', x(8, 0), 1), 0, '8 / 9 is under 0.9');
+  assert.equal(weightOf(rules, '', x(9, 0), 1), 0, 'not seen');
+  assert.equal(weightOf(rulesOf(undefined), 'q-1', x(9, 0), 1), 0, 'rules off');
+  assert.equal(weightOf(rules, 'q-1', { ...x(9, 0), created: null }, 1), 0, 'no account row');
 });

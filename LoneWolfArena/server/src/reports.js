@@ -10,7 +10,7 @@ import { authenticate } from './auth.js';
 import { DAY } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { parseRules } from './reportcheck.js';
-import { ID_RE, cleanText, isInt, istDate, istDay, randomHex } from './util.js';
+import { ID_RE, TID_RE, cleanText, isInt, istDate, istDay, randomHex } from './util.js';
 
 export const REPORTS_SEND_PATH = '/v1/reports/send';
 export const REPORTS_PATH = '/v1/reports';
@@ -27,6 +27,13 @@ const CTX_T_AHEAD = DAY / 24;           // ... or of the next hour (a phone's cl
 const WORDS_MAX = 200;
 const LINES_MAX = 5;
 const LINE_MAX = 120;
+const HOUR = DAY / 24;
+const SEEN_ROWS = 200;                  // co-presence looks at the newest 200 match rows of its window at most
+const SEEN_BEFORE = 3 * HOUR;           // the window: a match that ended from 3 h before ctx_t...
+const SEEN_AFTER = HOUR;                // ... to 1 h after it
+const REP_DAYS = 90;                    // a reporter's record: his reports decided in these days...
+const REP_FROM = 3;                     // ... counted once he has this many of them
+const errText = (e) => (e && e.message ? e.message : String(e));
 
 // ------------------------------------------------------------ POST /v1/reports/send
 
@@ -95,14 +102,85 @@ const INSERT_SQL = `INSERT INTO reports (reporter, target, ctx, ctx_id, op, at, 
   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
   ON CONFLICT DO NOTHING RETURNING id`;
 
+// ------------------------------------------------------------ co-presence: where the server saw both
+
+// Only the referee's matches leave data (match_results); relay, P2P and LAN matches leave none.
+// Every query keeps only the rows that hold both ids as text (instr, in the outer query, on the
+// rows its bounded subquery read) before json_each parses any of them: a row is up to 256 KB and
+// the database runs one query at a time.
+const BOTH = "instr(m.row, ?1) > 0 AND instr(m.row, ?2) > 0 AND json_extract(p.value, '$.account') IN (?1, ?2)";
+const BOTH_IN = "GROUP BY m.room HAVING COUNT(DISTINCT json_extract(p.value, '$.account')) = 2";
+const ROOM_SEEN_SQL = `SELECT m.room FROM match_results m, json_each(m.row, '$.players') p WHERE m.room = ?3 AND ${BOTH} ${BOTH_IN}`;
+const PAID_SEEN_SQL = `SELECT m.room FROM match_results m, json_each(m.row, '$.players') p
+WHERE m.room = (SELECT room FROM match_paid WHERE tid = ?3) AND ${BOTH} ${BOTH_IN}`;
+export const WINDOW_SEEN_SQL = `SELECT m.room FROM (SELECT room, row, at FROM match_results WHERE at >= ?3 AND at <= ?4 ORDER BY at DESC LIMIT ?5) m,
+  json_each(m.row, '$.players') p
+WHERE ${BOTH} ${BOTH_IN} ORDER BY m.at DESC LIMIT 1`;
+
+/**
+ * The referee's room where the server saw both the reporter and the target ('' when none): the
+ * match the report names (ctx match: its room id; ctx room: the paid challenge's room), else the
+ * newest match of both that ended within [ctx_t - 3 h, ctx_t + 1 h], among the newest SEEN_ROWS of
+ * that window. Any failure: '' (the report then waits for the owner).
+ */
+export async function seenOf(db, reporter, target, r) {
+  try {
+    let row;
+    if (r.ctx === 'match' && r.given) row = await db.prepare(ROOM_SEEN_SQL).bind(reporter, target, r.ctxId).first();
+    else if (r.ctx === 'room' && r.given && TID_RE.test(r.ctxId)) row = await db.prepare(PAID_SEEN_SQL).bind(reporter, target, r.ctxId).first();
+    else row = await db.prepare(WINDOW_SEEN_SQL).bind(reporter, target, r.ctxT - SEEN_BEFORE, r.ctxT + SEEN_AFTER, SEEN_ROWS).first();
+    return typeof row?.room === 'string' ? row.room : '';
+  } catch (e) {
+    console.error('wa-api: reports: the co-presence check failed:', errText(e));
+    return '';
+  }
+}
+
+// ------------------------------------------------------------ weight: whether a report counts
+
+// What the reporter's weight needs, in one read: his account's age, his refereed matches, a ban
+// that holds now (automatic or the owner's), and his record (REP_DAYS: 'action' reports, and
+// 'clear' ones the owner decided; an automatic clear counts for nothing: the match data sees aim
+// help only, and a reporter who rightly reported what it cannot see is not wrong).
+const WEIGHT_SQL = `SELECT
+  (SELECT created FROM accounts WHERE id = ?1) AS created,
+  (SELECT matches FROM match_trust WHERE account = ?1) AS matches,
+  EXISTS (SELECT 1 FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2)) AS auto_ban,
+  EXISTS (SELECT 1 FROM player_bans WHERE account = ?1 AND lifted = 0 AND (until = 0 OR until > ?2)) AS owner_ban,
+  (SELECT COUNT(*) FROM reports WHERE reporter = ?1 AND day >= ?3 AND state = 'action') AS a,
+  (SELECT COUNT(*) FROM reports WHERE reporter = ?1 AND day >= ?3 AND state = 'clear' AND decider <> 'auto') AS c`;
+
+/**
+ * A report's weight (1: it counts toward an automatic decision) from the rules and the reporter's
+ * row of WEIGHT_SQL: 1 only while the rules are on, for a report the server saw (seen), from an
+ * account at least min_age_h old with min_matches refereed matches, not banned now, whose record
+ * rep = (A + p0) / (A + C + p0 + p1) is at least rep_min once A + C reaches REP_FROM.
+ */
+export function weightOf(rules, seen, x, now) {
+  if (!rules.auto || !seen || !x || x.created === null) return 0;
+  if (now - x.created < rules.min_age_h * HOUR) return 0;
+  if ((x.matches ?? 0) < rules.min_matches) return 0;
+  if (x.auto_ban || x.owner_ban) return 0;
+  const [p0, p1] = rules.rep_prior;
+  if (x.a + x.c >= REP_FROM && (x.a + p0) / (x.a + x.c + p0 + p1) < rules.rep_min) return 0;
+  return 1;
+}
+
+async function reporterWeight(env, rules, reporter, seen, now) {
+  if (!rules.auto || !seen) return 0;
+  const x = await env.DB.prepare(WEIGHT_SQL).bind(reporter, Math.floor(now / 1000), istDate(now - REP_DAYS * DAY)).first();
+  return weightOf(rules, seen, x, now);
+}
+
 /**
  * What becomes of a new report: {state, why} (state 'owner': why is the rule that sent it to the
  * owner, for the admin panel).
  */
-function decide(r, rules) {
+function decide(r, rules, weight) {
   if (r.reason !== 'cheat' && r.reason !== 'leaving') return { state: 'owner', why: 'kind' };
   if (!rules.auto) return { state: 'owner', why: 'off' };
-  return { state: 'owner', why: 'weight' };
+  if (!weight) return { state: 'owner', why: 'weight' };
+  return { state: 'owner', why: '' };
 }
 
 // POST /v1/reports/send {target, reason, ctx, ctx_id?, ctx_t?, words?, lines?} -> {again: false, id}
@@ -132,11 +210,13 @@ export async function sendReport(cx) {
   if (pre.taken) return ok({ again: true }, now);
   if (pre.today >= REPORTS_PER_DAY) throw new HttpError(429, 'reports');
   await takeSlot(env, dayN, rules.day_max);
-  const d = decide(r, rules);
+  const seen = await seenOf(db, acct.id, r.target, r);
+  const weight = await reporterWeight(env, rules, acct.id, seen, now);
+  const d = decide(r, rules, weight);
   const op = randomHex(16);
   const res = await db
     .prepare(INSERT_SQL)
-    .bind(acct.id, r.target, r.ctx, r.ctxId, op, now, r.reason, r.ctxT, '', r.words, r.lines, 0, day, d.state, d.why, '', 0, 0)
+    .bind(acct.id, r.target, r.ctx, r.ctxId, op, now, r.reason, r.ctxT, seen, r.words, r.lines, weight, day, d.state, d.why, '', 0, 0)
     .all();
   const id = res.results[0]?.id;
   // (none: the same report a moment ago, from another call of this reporter)
