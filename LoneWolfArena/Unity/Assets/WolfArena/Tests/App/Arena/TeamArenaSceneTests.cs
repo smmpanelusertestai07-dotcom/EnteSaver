@@ -1,0 +1,150 @@
+using System;
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Game;
+using WolfArena.Game.World;
+using WolfArena.Save;
+using WolfArena.UI;
+using Object = UnityEngine.Object;
+
+namespace WolfArena.App.Tests
+{
+    /// <summary>
+    /// PlayMode (unity/squad STEP 2): the TeamArena scene as game.gd's arena_scene opens it for a team match on this phone
+    /// (GameScenes.ArenaScene), in the engine's own frame loop. TeamArenaEntry builds the team arena on the world lane's
+    /// CARGO CAGE from Game.team_match (a SQUAD here: 8 fighters, LONE WOLF · SQUAD, stage 2 of 120 s), or a TRAINING
+    /// GROUND DUO when there is none (the scene loaded straight away); the bots pick their guns in the prep on the scene's
+    /// own physics ticks; once the player is out of the fight the camera follows the nearest teammate still UP after the
+    /// fall was shown (spectating_now, counted in the camera's frames). No HUD here (ArenaEntry.NewHud null): the
+    /// temporary touch driver drives the player.
+    /// </summary>
+    public class TeamArenaSceneTests
+    {
+        Func<Transform, IHud> hudBefore;
+        string folder;
+
+        [SetUp]
+        public void NoHud()
+        {
+            hudBefore = ArenaEntry.NewHud;
+            ArenaEntry.NewHud = null;
+            ResetServices();
+        }
+
+        // Services has no single Unregister: the tests' reset (PLAN 2.2), as ArenaPracticeSceneTests does; the next
+        // AppRoot.Start registers again.
+        static void ResetServices()
+        {
+            Services.Reset();
+            AppRoot.ResetForTests();
+            Pump.ResetForTests();
+        }
+
+        [TearDown]
+        public void PutBack()
+        {
+            ArenaEntry.NewHud = hudBefore;
+            ResetServices();
+            if (folder != null)
+                PlatformTestKit.RemoveFolder(folder);
+            folder = null;
+        }
+
+        static IEnumerator LoadTheScene(Action<TeamArenaEntry> found)
+        {
+            Assert.That(SceneEntry.EntryFor(SceneNames.TeamArena), Is.EqualTo(typeof(TeamArenaEntry)), "the TeamArena scene's entry");
+            yield return SceneManager.LoadSceneAsync(SceneNames.TeamArena, LoadSceneMode.Single);
+            // TeamArenaEntry builds the match in its Start, before the scene's first frame is drawn
+            float until = Time.realtimeSinceStartup + 10f;
+            TeamArenaEntry entry;
+            while (true)
+            {
+                entry = Object.FindAnyObjectByType<TeamArenaEntry>();
+                if (entry != null && entry.Arena != null)
+                    break;
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "TeamArenaEntry builds the team arena");
+                yield return null;
+            }
+            found(entry);
+        }
+
+        [UnityTest]
+        public IEnumerator WithNoTeamMatchTheSceneIsATrainingDuo()
+        {
+            TeamArenaEntry entry = null;
+            yield return LoadTheScene(e => entry = e);
+            Arena arena = entry.Arena;
+            Assert.That(arena.IsTeamArena, Is.True);
+            Assert.That(arena.Map, Is.InstanceOf<MapBuilder>(), "the world lane's CARGO CAGE");
+            Assert.That(arena.TeamSize, Is.EqualTo(2));
+            Assert.That(arena.Fighters, Has.Count.EqualTo(4));
+            Assert.That(arena.ModeName, Is.EqualTo("TRAINING GROUND · DUO"));
+            Assert.That(arena.Player, Is.SameAs(arena.SlotFighter(0)));
+            Assert.That(arena.Player.Camera, Is.SameAs(Camera.main), "the scene's Main Camera is the player's view");
+            Assert.That(Camera.main.clearFlags, Is.EqualTo(CameraClearFlags.Skybox), "over the map's sky");
+            Assert.That(entry.Hud, Is.Null);
+            Assert.That(entry.Driver, Is.Not.Null, "no HUD: the temporary touch driver");
+            Assert.That(entry.Driver.Player, Is.SameAs(arena.Player));
+            Assert.That(entry.Screens, Is.Not.Null);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep));
+            // every bot picks its own gun in 1.5 to 3.5 s of the prep's physics ticks
+            float until = Time.realtimeSinceStartup + 15f;
+            while (arena.PickTimer(1) >= 0.0 || arena.PickTimer(2) >= 0.0 || arena.PickTimer(3) >= 0.0)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the bots' picks");
+                yield return new WaitForFixedUpdate();
+            }
+            for (int s = 1; s < 4; s++)
+                Assert.That(Weapons.PICKABLE, Does.Contain(arena.PickedBySlot[s]), "bot " + s + "'s gun");
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep), "the prep runs TEAM_PREP_S");
+        }
+
+        [UnityTest]
+        public IEnumerator ASquadFromTheLobbyAndTheViewOfAMateOnceOut()
+        {
+            folder = PlatformTestKit.NewFolder();
+            var game = new GameState(new FileStore(folder, new Log()), null, null, null);
+            Services.Register(game);
+            game.TeamMatch = TeamRules.OfflineMatch(4, "squad", 0, "ME", "default");
+            Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena), "game.gd arena_scene: a team match here");
+            TeamArenaEntry entry = null;
+            yield return LoadTheScene(e => entry = e);
+            Arena arena = entry.Arena;
+            Assert.That(arena.TeamSize, Is.EqualTo(4));
+            Assert.That(arena.Fighters, Has.Count.EqualTo(8));
+            Assert.That(arena.ModeName, Is.EqualTo("LONE WOLF · SQUAD"));
+            Assert.That(arena.Stage2Time(), Is.EqualTo(RoundRules.SQUAD_STAGE2_S));
+            Assert.That(arena.Player.DisplayName, Is.EqualTo("ME"));
+
+            // the fight: the prep cut short
+            arena.PrepLeft = 0.05;
+            float until = Time.realtimeSinceStartup + 5f;
+            while (arena.Phase != ArenaPhase.Fight)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the fight starts");
+                yield return new WaitForFixedUpdate();
+            }
+            Assert.That(game.Profile["matches"], Is.EqualTo(1L), "round 1's fight counts the match");
+
+            // out: after the fall (Player.SPECTATE_WAIT_S of the camera's frames) the nearest teammate UP: slot 2, SPAWN_BACK
+            // behind the player's spot (slot 1 stands two SPAWN_SIDE beside it); the bots stand still (no brain yet)
+            Player player = arena.Player;
+            player.Die(arena.SlotFighter(4));
+            until = Time.realtimeSinceStartup + (float)Player.SPECTATE_WAIT_S + 5f;
+            while (arena.Spectated() == null)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the camera goes to a teammate");
+                yield return null;
+            }
+            Assert.That(arena.Spectated(), Is.SameAs(arena.SlotFighter(2)), "the nearest teammate UP");
+            arena.SpectateNext();
+            Assert.That(player.Spectating, Is.SameAs(arena.SlotFighter(3)), "NEXT");
+        }
+    }
+}
