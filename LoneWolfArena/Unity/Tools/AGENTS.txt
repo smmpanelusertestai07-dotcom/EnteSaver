@@ -194,6 +194,14 @@ THE UNITY EDITOR
     even a uwrun killed with SIGKILL leaves no Editor running: its Editor gets SIGTERM at once and has
     its own time limit, and the next run clears a slot a dead run still holds. Never kill a uwrun or an
     Editor of another run; a `tail` or `grep` of a log is never killed by uwrun.
+  - No run of yours talks to the live servers (the owner's rule: local runs never touch them). In the
+    Editor and under dotnet the game's server and relay are LW_SERVER_URL and LW_MQTT_URL, and without
+    them this machine's discard port, where nothing listens (ServerConfig.DeadUrl http://127.0.0.1:9,
+    RelayConfig.DeadUrl ws://127.0.0.1:9); a player build reads neither and always talks to the live
+    ones. Every uwrun run that starts an Editor (compile, test, apk, shot, setup) exports those dead two
+    when they are unset, and refuses (exit 2, before anything starts) any address that is not on this
+    machine (127.0.0.1, localhost or [::1]): point them at your own mock or leave them unset. A test that
+    means the live server names ServerApi.BASE_URL or Cloud.RELAY_URL on purpose, with a fake transport.
   - Unity makes a .meta for every new file and folder under Assets; uwrun copies new ones back into your
     worktree. Commit each .meta with its file. Never write, change or delete a .meta by hand: its GUID is
     the asset's identity (scenes, prefabs and materials point to it). To move or rename an asset, git mv
