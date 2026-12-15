@@ -1,8 +1,11 @@
 // Wardrobe lane: lobby.gd on main (63d87e2), WARDROBE's camera: CAM_WARD_DIST / CAM_WARD_Y / CAM_WARD_LOOK_Y, _cam_x,
 // _ward_view, _main_view (the hero alone; the line-up's frame is the lineup lane's), _move_camera, _process's camera
-// tween and _on_viewport_resized. App/WardrobeHooks.cs runs it each frame while the lobby is up. STEP 2: _dress_stage
-// (the aura of an outfit with one, lobby_aura.gd: Game/World/LobbyAura.cs, and the stage's colours with it) and
-// _apply_quality's aura.set_quality (LobbyAuraQuality).
+// tween and _on_viewport_resized. LobbyEntry runs the tween and follows the screen's size each frame from the lobby's
+// start. STEP 2: _dress_stage (the aura of an outfit with one, lobby_aura.gd: Game/World/LobbyAura.cs, and the stage's
+// colours with it) and _apply_quality's aura.set_quality (LobbyAuraQuality).
+// TODO(lineup): what lobby.gd holds back while WARDROBE is open (the query: Wardrobe.IsOpenOn(lobby)): group_view hidden
+// (_process, 2407), the line-up held off (_sync_lineup, 2021: then LobbyAura.SetLineup follows _lineup_on) and no
+// re-frame of the camera on a group change (on_group_changed, 1954).
 using System;
 using UnityEngine;
 using WolfArena.Core;

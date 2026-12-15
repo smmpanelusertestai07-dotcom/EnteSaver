@@ -19,9 +19,11 @@ namespace WolfArena.UI
     /// (WardrobeTag); EQUIP saves it (Game.profile bundle, lobby_pose, victory_pose) and turns into a grey EQUIPPED;
     /// leaving without EQUIP (X, BACK, Android back) puts the equipped outfit back. Every item is free and unlocked: no
     /// prices, no ranks."
-    /// One per lobby (Of: Godot's lobby.wardrobe_ui). Its layer is the lobby's page (LobbyDialogs.Host, as Lobby.Bare
-    /// says): Android back (Lobby.GoBack: the page's way back) and the lobby's close_layers (CloseModal) close it as in
-    /// Godot; a popup the lobby opens over it closes it too (Godot keeps WARDROBE under such a popup).
+    /// One per lobby (Of: Godot's lobby.wardrobe_ui). Its layer is a layer of the lobby's own (lobby.ui), not its popup:
+    /// a popup the lobby opens while it is up (a duel challenge, a group invite, the quit question) comes over it and
+    /// WARDROBE stays under it with its preview; Android back closes that popup first, then WARDROBE (Lobby.GoBack), and
+    /// close_layers closes both (Lobby.CloseLayers). While it is open the lobby is not bare (Lobby.Bare), the hero turns
+    /// by a drag in WARDROBE's zone (HeroDrag.InZone) and its frame runs with the lobby's (Lobby.Process: Process).
     /// </summary>
     public sealed class Wardrobe
     {
@@ -32,7 +34,6 @@ namespace WolfArena.UI
         static readonly string[] TL_BR = { "tl", "br" };
 
         readonly Lobby lobby;
-        readonly Action closedUnder;
         readonly Dictionary<string, string> previewPose = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "lobby", "" },
@@ -40,7 +41,6 @@ namespace WolfArena.UI
         };
         readonly List<UiButton> items = new List<UiButton>();
 
-        VisualElement host;         // the lobby's modal the layer is in (LobbyDialogs.Host)
         UiBox tabs;
         WardrobeTag tag;
         UiGrid grid;
@@ -53,7 +53,6 @@ namespace WolfArena.UI
         Wardrobe(Lobby owner)
         {
             lobby = owner;
-            closedUnder = OnModalClosed;
         }
 
         /// <summary>The lobby's WARDROBE (lobby.wardrobe_ui), made at the first call.</summary>
@@ -70,6 +69,11 @@ namespace WolfArena.UI
 
         /// <summary>The lobby's WARDROBE if one was made (null: never opened).</summary>
         public static Wardrobe Find(Lobby lobby) => lobby != null ? UiLayout.GetMeta(lobby, META) as Wardrobe : null;
+
+        /// <summary>lobby.wardrobe != null: whether `lobby`'s WARDROBE is open now (the lobby's one query: Lobby.Bare,
+        /// GoBack, CloseLayers, HeroDrag.InZone; TODO(lineup): group_view hidden, _sync_lineup's line-up held off and
+        /// on_group_changed's re-frame skipped while it is open, lobby.gd 2407, 2021, 1954). Allocates nothing.</summary>
+        public static bool IsOpenOn(Lobby lobby) => Find(lobby)?.IsOpen == true;
 
         /// <summary>The lobby it belongs to.</summary>
         public Lobby Lobby => lobby;
@@ -131,23 +135,24 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// open: the layer over the lobby (its own controls hidden, the camera on its way to the wardrobe's view): the
-        /// shade over the left, the page frame's X (WardrobeClose) and title, the line "EVERYTHING IS FREE AND
-        /// UNLOCKED", the categories down the left, the items with the info strip under them, BACK and EQUIP bottom
+        /// open: the open popup closes, then the layer comes over the lobby as a layer of the lobby's own (lobby.ui, so
+        /// the popups that open later come over it; its own controls hidden, the camera on its way to the wardrobe's
+        /// view): the shade over the left, the page frame's X (WardrobeClose) and title, the line "EVERYTHING IS FREE
+        /// AND UNLOCKED", the categories down the left, the items with the info strip under them, BACK and EQUIP bottom
         /// right and the tag under the character; the equipped items shown; it fades in.
         /// </summary>
         public void Open()
         {
             if (Layer != null)
                 return;
+            lobby.Dialogs.CloseModal();
             PreviewBundle = Equipped("outfit");
             previewPose["lobby"] = Equipped("lobby");
             previewPose["victory"] = Equipped("victory");
             var layer = new VisualElement { name = WardrobeRules.LAYER_NODE, pickingMode = PickingMode.Ignore };
             UiKit.FullRect(layer);
-            host = lobby.Dialogs.Host(layer, Leave);          // (lobby.dialogs.close_modal() first)
+            lobby.Add(layer);                                   // lobby.ui.add_child(layer)
             Layer = layer;
-            lobby.Dialogs.ModalClosed += closedUnder;
             if (lobby.MainUi != null)
                 UiLayout.SetVisible(lobby.MainUi, false);
             Stage?.MoveCamera(true);
@@ -285,19 +290,16 @@ namespace WolfArena.UI
         public void Leave() => Close();
 
         /// <summary>
-        /// close: the layer goes; what was not equipped goes back (the saved outfit and the lobby's own pose, the
-        /// lobby's loop with its cheer); the lobby's controls come back and the camera goes back to the main view
-        /// (these two also when it was not open, as Godot's).
+        /// close: the layer goes (a popup over it stays); what was not equipped goes back (the saved outfit and the
+        /// lobby's own pose, the lobby's loop with its cheer); the lobby's controls come back and the camera goes back to
+        /// the main view (these two also when it was not open, as Godot's).
         /// </summary>
         public void Close()
         {
             if (Layer != null)
             {
-                lobby.Dialogs.ModalClosed -= closedUnder;
                 var l = Layer;
-                var h = host;
                 Layer = null;
-                host = null;
                 grid = null;
                 scroll = null;
                 infoName = null;
@@ -307,15 +309,8 @@ namespace WolfArena.UI
                 tabs = null;
                 tag = null;
                 items.Clear();
-                if (h != null && lobby.Dialogs.Modal == h)
-                {
-                    lobby.Dialogs.CloseModal();
-                }
-                else
-                {
-                    lobby.ForgetDrawn(l);
-                    l.RemoveFromHierarchy();
-                }
+                lobby.ForgetDrawn(l);                           // (layer.queue_free(): its drawn items with it)
+                l.RemoveFromHierarchy();
                 // what was not equipped goes back: the saved outfit and the lobby's own pose
                 string saved = Equipped("outfit");
                 var st = Stage;
@@ -340,18 +335,9 @@ namespace WolfArena.UI
             equipButton?.MarkDirtyRepaint();
         }
 
-        /// <summary>Whether a drag may turn the hero now: open, with nothing over it (the TEAM box, SETTINGS, the match
-        /// card: lobby.gd _modal_open without the wardrobe's own page).</summary>
-        public bool DragAllowed() =>
-            Layer != null && lobby.Dialogs.Modal == host && lobby.Dialogs.SizeBox == null && lobby.FindSettings() == null && lobby.Match == null;
-
-        // The lobby closed the page under it (close_layers, or a popup in its place): it closes as by BACK.
-        void OnModalClosed()
-        {
-            if (Layer == null || (host != null && lobby.Dialogs.Modal == host))
-                return;
-            Close();
-        }
+        /// <summary>Whether a drag may turn the hero in WARDROBE's zone now: open, with nothing over it (a popup,
+        /// SETTINGS, the match card: lobby.gd _modal_open, which does not count the wardrobe).</summary>
+        public bool DragAllowed() => Layer != null && !lobby.ModalOpen();
 
         /// <summary>_fill_wardrobe: "The open category's items: every outfit in the game's order (the starter first),
         /// or the poses."</summary>

@@ -1,9 +1,11 @@
 // Wardrobe lane: WARDROBE (scripts/lobby_wardrobe.gd on main, 63d87e2) as a player uses it on the lobby. WARDROBE
-// opens it as the lobby's page (LobbyHooks.OpenWardrobe) with the camera on its way to the wardrobe's view and the
-// lobby's own controls hidden; a card puts its outfit on the hero and its name on the tag; EQUIP saves the shown item
-// and turns into a grey EQUIPPED; the poses play on the hero; leaving (the X, BACK, Android back, close_layers, a popup
-// in its place) puts back what was not equipped and the camera on the main view. The items' drawing is checked call
-// for call on a recording canvas. The hero and the camera are a recording stage here (the App's LobbyWardrobeStage is
+// opens it as a layer of the lobby's own (LobbyHooks.OpenWardrobe; lobby.ui, under the popups) with the camera on its
+// way to the wardrobe's view and the lobby's own controls hidden; a card puts its outfit on the hero and its name on the
+// tag; EQUIP saves the shown item and turns into a grey EQUIPPED; the poses play on the hero; leaving (the X, BACK,
+// Android back, close_layers) puts back what was not equipped and the camera on the main view; a popup the lobby opens
+// comes over it, and Android back closes that popup first. The drag that turns the hero (lobby.gd _input and
+// _in_drag_zone: HeroDrag) is fed with a pointer's positions. The items' drawing is checked call for call on a
+// recording canvas. The hero and the camera are a recording stage here (the App's LobbyWardrobeStage is
 // WardrobeSceneTests', PlayMode).
 using System;
 using System.Collections.Generic;
@@ -173,15 +175,17 @@ namespace WolfArena.UI.Tests
         // ------------------------------------------------------------------ open
 
         [Test]
-        public void WardrobeOpensAsTheLobbysPageWithWhatIsEquippedShown()
+        public void WardrobeOpensAsALayerOfTheLobbysOwnWithWhatIsEquippedShown()
         {
             var (view, w) = Open();
             Assert.That(Wardrobe.Of(view), Is.SameAs(w), "one per lobby");
             var layer = w.Layer;
             Assert.That(layer.name, Is.EqualTo("Wardrobe"));
-            Assert.That(view.Dialogs.Modal, Is.Not.Null);
-            Assert.That(layer.parent, Is.SameAs(view.Dialogs.Modal), "the lobby's page (LobbyDialogs.Host, as Lobby.Bare says)");
-            Assert.That(view.Bare(), Is.False);
+            Assert.That(layer.parent, Is.SameAs(view), "a layer of the lobby's own (lobby.ui), not a popup");
+            Assert.That(view.Dialogs.Modal, Is.Null, "no popup");
+            Assert.That(Wardrobe.IsOpenOn(view), Is.True, "lobby.wardrobe != null");
+            Assert.That(view.Bare(), Is.False, "lobby_bare: lobby.wardrobe == null");
+            Assert.That(view.ModalOpen(), Is.False, "_modal_open does not count the wardrobe (its own drag zone)");
             Assert.That(UiLayout.IsVisible(view.MainUi), Is.False, "the lobby's own controls hidden");
             Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:wardrobe" }), "the camera on its way to the wardrobe's view, the hero as he was");
             Assert.That(layer.Q<Label>("PageTitle").text, Is.EqualTo("WARDROBE"));
@@ -254,10 +258,11 @@ namespace WolfArena.UI.Tests
             AssertShown(w, "BLAZE RUNNER", "White hood, orange fire. Always first in.", true, "EQUIP");
             Assert.That(stage.Calls, Is.Empty, "it stays on");
             // leaving keeps it on: the lobby's own pose again, the camera back
-            view.Dialogs.Modal.Q<UiButton>("BackButton").EmitPressed();
+            w.Layer.Q<UiButton>("BackButton").EmitPressed();
             Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:lobby_stance", "lobby:cheer", "camera:main" }));
             Assert.That(w.IsOpen, Is.False);
-            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(Wardrobe.IsOpenOn(view), Is.False);
+            Assert.That(view.Q("Wardrobe"), Is.Null, "the layer gone");
             Assert.That(view.Bare(), Is.True);
             Assert.That(UiLayout.IsVisible(view.MainUi), Is.True, "the lobby's controls back");
             Assert.That(w.PreviewBundle, Is.EqualTo("blaze"));
@@ -278,7 +283,7 @@ namespace WolfArena.UI.Tests
             Assert.That(stage.Worn, Is.EqualTo("neon"));
             files.Remove(GameState.PROFILE_PATH);
             stage.Calls.Clear();
-            view.Dialogs.Modal.Q<UiButton>("WardrobeClose").EmitPressed();
+            w.Layer.Q<UiButton>("WardrobeClose").EmitPressed();
             Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_hip", "lobby:cheer", "camera:main" }),
                 "the saved outfit back, the lobby's own pose (lobby_pose_clip of the saved one), the lobby's loop, the main view");
             Assert.That(w.IsOpen, Is.False);
@@ -290,9 +295,9 @@ namespace WolfArena.UI.Tests
             view.OpenWardrobe();
             Item(w, "Bundle_strike").EmitPressed();
             stage.Calls.Clear();
-            view.Dialogs.Modal.Q<UiButton>("BackButton").EmitPressed();
+            w.Layer.Q<UiButton>("BackButton").EmitPressed();
             Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_hip", "lobby:cheer", "camera:main" }));
-            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(view.Q("Wardrobe"), Is.Null);
         }
 
         // ------------------------------------------------------------------ poses
@@ -302,9 +307,9 @@ namespace WolfArena.UI.Tests
         {
             var (view, w) = Open();
             var outfit = w.Items[0];
-            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            w.Layer.Q<UiButton>("WardTab_lobby").EmitPressed();
             Assert.That(w.Kind, Is.EqualTo("lobby"));
-            var tabs = view.Dialogs.Modal.Q("WardTabs");
+            var tabs = w.Layer.Q("WardTabs");
             for (int i = 0; i < 3; i++)
                 Assert.That(UiLayout.GetMeta(tabs[i], "on"), Is.EqualTo(i == 1), tabs[i].name + ": the open category marked");
             Assert.That(Names(w), Is.EqualTo(new[] { "Pose_stance", "Pose_random", "Pose_lobby_hip", "Pose_lobby_shift", "Pose_lobby_look" }));
@@ -341,7 +346,7 @@ namespace WolfArena.UI.Tests
             Assert.That(w.Kind, Is.EqualTo("outfit"), "OUTFIT open next time");
             view.OpenWardrobe();
             Assert.That(w.Kind, Is.EqualTo("outfit"));
-            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            w.Layer.Q<UiButton>("WardTab_lobby").EmitPressed();
             Assert.That(Item(w, "Pose_random").ButtonPressed, Is.True, "the equipped pose shown");
         }
 
@@ -349,7 +354,7 @@ namespace WolfArena.UI.Tests
         public void TheVictoryPosesPlayTheResultsPose()
         {
             var (view, w) = Open();
-            view.Dialogs.Modal.Q<UiButton>("WardTab_victory").EmitPressed();
+            w.Layer.Q<UiButton>("WardTab_victory").EmitPressed();
             Assert.That(Names(w), Is.EqualTo(new[] { "Pose_random", "Pose_victory", "Pose_victory_pose" }));
             AssertShown(w, "THE GAME'S CHOICE", "The results pick the pose.", true, "the game's choice equipped");
             stage.Calls.Clear();
@@ -365,23 +370,23 @@ namespace WolfArena.UI.Tests
             Assert.That(Saved("victory_pose", "victory"), Is.True);
             Assert.That(stage.Calls, Is.Empty, "the lobby's pose stays");
             AssertShown(w, "CHEER", "Both arms up after a win.", true, "EQUIP");
-            view.Dialogs.Modal.Q<UiButton>("WardTab_outfit").EmitPressed();
+            w.Layer.Q<UiButton>("WardTab_outfit").EmitPressed();
             Assert.That(w.Items.Count, Is.EqualTo(CharacterBundles.Ids.Length));
             AssertShown(w, "ROOKIE", "The classic starter look.", true, "back on OUTFIT");
         }
 
-        // ------------------------------------------------------------------ the ways out
+        // ------------------------------------------------------------------ the ways out, the popups over it
 
         [Test]
-        public void AndroidBackCloseLayersAndAPopupInItsPlaceCloseIt()
+        public void AndroidBackAndCloseLayersCloseIt()
         {
             var (view, w) = Open();
             Item(w, "Bundle_neon").EmitPressed();
             stage.Calls.Clear();
             view.GoBack();
-            Assert.That(w.IsOpen, Is.False, "Android back: the page's way back (leave)");
+            Assert.That(w.IsOpen, Is.False, "Android back: _close_wardrobe");
             Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_stance", "lobby:cheer", "camera:main" }));
-            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(view.Q("Wardrobe"), Is.Null);
             Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
             // close_layers (a match was found)
             view.OpenWardrobe();
@@ -390,36 +395,166 @@ namespace WolfArena.UI.Tests
             view.CloseLayers();
             Assert.That(w.IsOpen, Is.False, "close_layers");
             Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_stance", "lobby:cheer", "camera:main" }));
-            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(view.Q("Wardrobe"), Is.Null);
             Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
-            // a popup the lobby opens in its place (Godot keeps WARDROBE under it: here it closes as by BACK)
-            view.OpenWardrobe();
-            var layer = w.Layer;
-            stage.Calls.Clear();
-            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
-            Assert.That(w.IsOpen, Is.False);
-            Assert.That(layer.panel, Is.Null, "the layer gone");
-            Assert.That(view.Dialogs.Modal, Is.Not.Null, "the popup");
-            Assert.That(view.Dialogs.Modal.Q("Wardrobe"), Is.Null);
-            Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:lobby_stance", "lobby:cheer", "camera:main" }));
-            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
-            view.Dialogs.CloseModal();
-            Assert.That(stage.Calls.Count, Is.EqualTo(3), "closed once");
+            // with nothing open, back asks before quitting again
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "confirm_quit");
+            Assert.That(stage.Calls.Count, Is.EqualTo(4), "WARDROBE closed once");
         }
 
         [Test]
-        public void ADragTurnsTheHeroOnlyWithNothingOverThePage()
+        public void APopupComesOverItAndAndroidBackClosesThePopupFirst()
+        {
+            var (view, w) = Open();
+            Item(w, "Bundle_neon").EmitPressed();
+            var layer = w.Layer;
+            stage.Calls.Clear();
+            // a popup the lobby opens while WARDROBE is up (a duel challenge, a group invite, the quit question)
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "the popup");
+            Assert.That(w.IsOpen, Is.True, "WARDROBE stays under it");
+            Assert.That(w.Layer, Is.SameAs(layer));
+            Assert.That(layer.parent, Is.SameAs(view), "on the lobby still");
+            Assert.That(view.IndexOf(view.Dialogs.Modal), Is.GreaterThan(view.IndexOf(layer)), "the popup over WARDROBE");
+            Assert.That(stage.Calls, Is.Empty, "the preview stays on the hero, the camera on the wardrobe");
+            Assert.That(w.PreviewBundle, Is.EqualTo("neon"));
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.False, "the lobby's controls stay hidden");
+            Assert.That(view.ModalOpen(), Is.True);
+            Assert.That(w.DragAllowed(), Is.False, "no drag under the popup");
+            view.Process(0.1);
+            Assert.That(w.IsOpen, Is.True, "the lobby's frame leaves it be");
+            // Android back: the popup (its own way back), then WARDROBE
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "the popup closed");
+            Assert.That(w.IsOpen, Is.True, "WARDROBE still open");
+            Assert.That(stage.Calls, Is.Empty);
+            Assert.That(w.DragAllowed(), Is.True);
+            view.GoBack();
+            Assert.That(w.IsOpen, Is.False, "then WARDROBE");
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_stance", "lobby:cheer", "camera:main" }));
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
+            Assert.That(view.Bare(), Is.True);
+            // close_layers with a popup over WARDROBE: both go
+            view.OpenWardrobe();
+            Item(w, "Bundle_royal").EmitPressed();
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            stage.Calls.Clear();
+            view.CloseLayers();
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(w.IsOpen, Is.False);
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_stance", "lobby:cheer", "camera:main" }));
+            // WARDROBE closing under a popup leaves the popup
+            view.OpenWardrobe();
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            var popup = view.Dialogs.Modal;
+            w.Leave();
+            Assert.That(w.IsOpen, Is.False);
+            Assert.That(view.Dialogs.Modal, Is.SameAs(popup), "the popup stays");
+            view.Dialogs.CloseModal();
+            // opening WARDROBE closes the open popup first (lobby.dialogs.close_modal())
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            view.OpenWardrobe();
+            Assert.That(view.Dialogs.Modal, Is.Null, "dialogs.close_modal()");
+            Assert.That(w.IsOpen, Is.True);
+        }
+
+        [Test]
+        public void ADragTurnsTheHeroOnlyWithNothingOverWardrobe()
         {
             var (view, w) = Open();
             Assert.That(w.DragAllowed(), Is.True);
             view.SettingsButton.EmitPressed();
             Assert.That(view.FindSettings(), Is.Not.Null);
             Assert.That(w.IsOpen, Is.True, "SETTINGS over it");
-            Assert.That(w.DragAllowed(), Is.False, "SETTINGS over the page");
+            Assert.That(w.DragAllowed(), Is.False, "SETTINGS over WARDROBE");
             view.FindSettings().RemoveFromHierarchy();
             Assert.That(w.DragAllowed(), Is.True);
             w.Close();
             Assert.That(w.DragAllowed(), Is.False, "closed");
+        }
+
+        // ------------------------------------------------------------------ the drag (lobby.gd _input, _in_drag_zone)
+
+        // A point on the VIEW screen as Unity's input gives it (y up from the bottom), at fractions of the width and of
+        // the height from the top (Godot's).
+        static Vector2 At(float fx, float fy) => new Vector2(fx * VIEW.x, VIEW.y - fy * VIEW.y);
+
+        [Test]
+        public void TheDragsZoneIsRoundTheHeroOrRightOfWardrobesItems()
+        {
+            var view = Make();
+            var drag = new HeroDrag();
+            Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.NONE));
+            // the lobby's: round the hero (x 0.28 to 0.66 of the width, y 0.1 to 0.86 from the top)
+            Assert.That(drag.Down(view, 3, At(0.4f, 0.5f), VIEW), Is.True, "beside the hero");
+            Assert.That(drag.Pointer, Is.EqualTo(3), "_drag_index");
+            drag.Up(3);
+            Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.NONE));
+            Assert.That(drag.Down(view, 3, At(0.64f, 0.8f), VIEW), Is.True, "low, right of him");
+            drag.Up(3);
+            Assert.That(drag.Down(view, 3, At(0.4f, 0.88f), VIEW), Is.False,
+                "the bottom bar (0.12 of the height from the bottom: Input's y goes up, Godot's down)");
+            Assert.That(drag.Down(view, 3, At(0.9f, 0.3f), VIEW), Is.False, "the mode card's side");
+            Assert.That(drag.Down(view, 3, At(0.4f, 0.05f), VIEW), Is.False, "the top bar");
+            Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.NONE));
+            Assert.That(HeroDrag.InZone(view, new Vector2(0.4f * VIEW.x, 0.5f * VIEW.y), VIEW), Is.True, "Lobby.InDragZone");
+            // WARDROBE's while it is open: right of the items (x over 0.62, y 0.1 to 0.68 from the top)
+            view.BottomBar.Q<UiButton>("BundlesButton").EmitPressed();
+            Assert.That(Wardrobe.IsOpenOn(view), Is.True);
+            Assert.That(drag.Down(view, 3, At(0.4f, 0.5f), VIEW), Is.False, "the items");
+            Assert.That(drag.Down(view, 3, At(0.64f, 0.8f), VIEW), Is.False, "EQUIP, BACK and the tag");
+            Assert.That(drag.Down(view, 3, At(0.9f, 0.3f), VIEW), Is.True, "right of the items");
+            drag.Up(3);
+            Assert.That(drag.Down(view, 3, At(0.64f, 0.3f), VIEW), Is.True);
+            drag.Up(3);
+            Assert.That(HeroDrag.InZone(view, new Vector2(0.9f * VIEW.x, 0.3f * VIEW.y), VIEW), Is.True, "WardrobeRules.InDragZone");
+            // closed: the lobby's again
+            Wardrobe.Find(view).Close();
+            Assert.That(drag.Down(view, 3, At(0.9f, 0.3f), VIEW), Is.False);
+            Assert.That(drag.Down(view, 3, At(0.4f, 0.5f), VIEW), Is.True);
+            Assert.That(drag.Down(null, 4, At(0.4f, 0.5f), VIEW), Is.False, "no lobby");
+        }
+
+        [Test]
+        public void OnePointerTurnsTheHeroUntilItLiftsAndOnlyWithNothingOverTheLobby()
+        {
+            var view = Make();
+            var drag = new HeroDrag();
+            var p = At(0.4f, 0.5f);
+            Assert.That(drag.Down(view, 2, p, VIEW), Is.True);
+            Assert.That(drag.Move(2, p + new Vector2(30f, 5f)), Is.EqualTo(30f), "d.relative.x");
+            Assert.That(drag.Move(2, p + new Vector2(10f, 0f)), Is.EqualTo(-20f), "from where it was last");
+            Assert.That(drag.Down(view, 4, At(0.45f, 0.5f), VIEW), Is.False, "one at a time");
+            Assert.That(drag.Move(4, At(0.6f, 0.5f)), Is.EqualTo(0f), "another finger turns nothing");
+            drag.Up(4);
+            Assert.That(drag.Pointer, Is.EqualTo(2), "another finger lifting ends nothing");
+            Assert.That(drag.Move(2, At(0.95f, 0.95f)), Is.EqualTo(0.95f * VIEW.x - (p.x + 10f)).Within(1e-3f),
+                "out of the zone it turns him still");
+            // what opens over the lobby later does not stop it (lobby.gd _input: only its index)
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            Assert.That(drag.Move(2, At(0.95f, 0.95f) + new Vector2(-8f, 0f)), Is.EqualTo(-8f));
+            drag.Up(2);
+            Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.NONE), "lifted");
+            Assert.That(drag.Move(2, p), Is.EqualTo(0f));
+            // none starts under a popup, the TEAM box or SETTINGS (_modal_open)
+            Assert.That(drag.Down(view, 2, p, VIEW), Is.False, "a popup over the lobby");
+            view.Dialogs.CloseModal();
+            view.SettingsButton.EmitPressed();
+            Assert.That(drag.Down(view, 2, p, VIEW), Is.False, "SETTINGS");
+            view.FindSettings().RemoveFromHierarchy();
+            // the mouse in the editor
+            Assert.That(drag.Down(view, HeroDrag.MOUSE, p, VIEW), Is.True);
+            Assert.That(drag.Move(HeroDrag.MOUSE, p + new Vector2(64f, 0f)), Is.EqualTo(64f));
+            Assert.That(LobbyRules.TurnYaw(0f, VIEW.x, VIEW.x), Is.EqualTo((float)(6.0 - 2.0 * Math.PI)).Within(1e-5f),
+                "a full turn in about one screen width of drag");
+            drag.Up(HeroDrag.MOUSE);
+            // with WARDROBE open, a popup over it: none starts either
+            view.OpenWardrobe();
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            Assert.That(drag.Down(view, 2, At(0.9f, 0.3f), VIEW), Is.False, "a popup over WARDROBE");
+            view.GoBack();
+            Assert.That(drag.Down(view, 2, At(0.9f, 0.3f), VIEW), Is.True, "the popup gone");
         }
 
         [Test]
@@ -430,9 +565,9 @@ namespace WolfArena.UI.Tests
             var (view, w) = Open();
             Item(w, "Bundle_neon").EmitPressed();
             Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:wardrobe", "wear:neon" }), "lobby.wear: its own check");
-            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            w.Layer.Q<UiButton>("WardTab_lobby").EmitPressed();
             Item(w, "Pose_lobby_look").EmitPressed();
-            view.Dialogs.Modal.Q<UiButton>("WardTab_victory").EmitPressed();
+            w.Layer.Q<UiButton>("WardTab_victory").EmitPressed();
             Item(w, "Pose_victory").EmitPressed();
             stage.Calls.Clear();
             view.GoBack();
@@ -445,7 +580,7 @@ namespace WolfArena.UI.Tests
             Item(w, "Bundle_wolf").EmitPressed();
             w.EquipButton.EmitPressed();
             Assert.That(game.Profile["bundle"], Is.EqualTo("wolf"));
-            view.Dialogs.Modal.Q<UiButton>("WardTab_lobby").EmitPressed();
+            w.Layer.Q<UiButton>("WardTab_lobby").EmitPressed();
             Item(w, "Pose_lobby_shift").EmitPressed();
             w.EquipButton.EmitPressed();
             Assert.That(game.Profile["lobby_pose"], Is.EqualTo("lobby_shift"));

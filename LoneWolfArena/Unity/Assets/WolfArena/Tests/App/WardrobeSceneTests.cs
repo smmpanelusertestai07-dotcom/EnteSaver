@@ -15,11 +15,12 @@ namespace WolfArena.App.Tests
 {
     /// <summary>
     /// Wardrobe lane, PlayMode: WARDROBE on the Lobby scene (lobby.gd on main, 63d87e2: _open_wardrobe, _ward_view,
-    /// _move_camera, _close_wardrobe) through LobbyHooks.OpenWardrobe as App/WardrobeHooks.cs sets it: the wardrobe's
-    /// screen on the scene's stage (LobbyWardrobeStage), its frame (WardrobeDriver) moving the camera over 0.45 s to the
-    /// view that puts the hero at WARD_X of the screen's width, a card dressing the hero (the capsule stand-in here: no
-    /// chars hook), and BACK putting the saved outfit back and the camera on the main view. As LobbySceneTests: the
-    /// tests' services only, an empty scene active when each test ends.
+    /// _move_camera, _process's camera move, _close_wardrobe) through LobbyHooks.OpenWardrobe as App/WardrobeHooks.cs
+    /// sets it: the wardrobe's screen on the scene's stage (LobbyWardrobeStage), the lobby's own frame (LobbyEntry, from
+    /// the lobby's start) moving the camera over 0.45 s to the view that puts the hero at WARD_X of the screen's width,
+    /// a card dressing the hero (the capsule stand-in here: no chars hook), and BACK putting the saved outfit back and
+    /// the camera on the main view. As LobbySceneTests: the tests' services only, an empty scene active when each test
+    /// ends.
     /// </summary>
     public class WardrobeSceneTests
     {
@@ -138,6 +139,27 @@ namespace WolfArena.App.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheLobbysFrameMovesTheCameraFromItsStart()
+        {
+            // lobby.gd _process moves the camera whoever asked (_move_camera): LobbyEntry runs it from the lobby's start,
+            // before WARDROBE ever opened
+            yield return LoadTheLobby();
+            var stage = entry.Stage;
+            var cam = stage.Camera;
+            yield return null;
+            Assert.That(Wardrobe.Find(entry.View), Is.Null, "WARDROBE never opened");
+            stage.MoveCamera(true);
+            Assert.That(stage.CameraMoving, Is.True);
+            yield return UntilTheCameraIsThere(stage);
+            var (pos, _) = LobbyStage.WardView(stage.Aspect());
+            Assert.That(Vector3.Distance(cam.transform.position, GodotSpace.ToUnity(pos)), Is.LessThan(1e-3f), "_ward_view");
+            stage.MoveCamera(false);
+            yield return UntilTheCameraIsThere(stage);
+            var (mpos, _) = LobbyStage.MainView(stage.Aspect());
+            Assert.That(Vector3.Distance(cam.transform.position, GodotSpace.ToUnity(mpos)), Is.LessThan(1e-3f), "_main_view");
+        }
+
+        [UnityTest]
         public IEnumerator WardrobeTakesTheCameraToTheHeroOnTheRightAndBackBringsItBack()
         {
             Assert.That(LobbyHooks.OpenWardrobe, Is.EqualTo((Action<Lobby>)WardrobeHooks.Open), "WardrobeHooks.Install");
@@ -158,9 +180,12 @@ namespace WolfArena.App.Tests
             Assert.That(w.Stage, Is.InstanceOf<LobbyWardrobeStage>());
             Assert.That(((LobbyWardrobeStage)w.Stage).Stage, Is.SameAs(stage), "the scene's stage");
             Assert.That(w.Stage.Worn, Is.EqualTo(""), "the capsule, no profile: no outfit");
-            Assert.That(entry.GetComponent<WardrobeDriver>(), Is.Not.Null, "its frame on the scene's entry");
-            Assert.That(view.ModalOpen(), Is.True, "the lobby's own drag waits");
+            Assert.That(w.Layer.parent, Is.SameAs(view), "a layer of the lobby's own");
+            Assert.That(view.ModalOpen(), Is.False, "_modal_open does not count the wardrobe");
             Assert.That(w.DragAllowed(), Is.True, "the wardrobe's drag right of the items");
+            var vs = new Vector2(Screen.width, Screen.height);
+            Assert.That(HeroDrag.InZone(view, new Vector2(0.9f * vs.x, 0.3f * vs.y), vs), Is.True, "the drag's zone: WARDROBE's");
+            Assert.That(HeroDrag.InZone(view, new Vector2(0.4f * vs.x, 0.5f * vs.y), vs), Is.False, "not over the items");
             Assert.That(stage.CameraOnWardrobe, Is.True);
             Assert.That(stage.CameraMoving, Is.True, "on its way");
             var (pos, look) = LobbyStage.WardView(stage.Aspect());
@@ -181,7 +206,7 @@ namespace WolfArena.App.Tests
                 yield return null;
 
             // BACK: the saved outfit back (none), the lobby's loop again, the camera back on the main view
-            view.Dialogs.Modal.Q<UiButton>("BackButton").EmitPressed();
+            w.Layer.Q<UiButton>("BackButton").EmitPressed();
             Assert.That(w.IsOpen, Is.False);
             Assert.That(hero.Bundle, Is.EqualTo(""), "the saved outfit (none without a profile)");
             Assert.That(hero.LobbyPlays, Is.EqualTo(plays + 1), "play_lobby(true)");
