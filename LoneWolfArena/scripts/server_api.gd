@@ -148,6 +148,9 @@ const AMOUNTS_MAX := 8                        # amounts WITHDRAW offers (and the
 const AMOUNT_MAX := 100000
 const CFG_TEXT_MAX := 160                     # the notice's and the maintenance text's length
 const URL_MAX := 300
+## The hosts the update link may point at (clean_url): the game's own download site only, so a
+## setting changed on the server can never send players to another site for "the new version".
+const UPDATE_HOSTS := ["wa-dl.wolfarena.workers.dev"]
 const VERSION_MAX := 1000000
 ## The switches of cfg.features (each true or false; one not said is on): the parts of the server
 ## ("buy", "paid", "withdraw", "gift") and the game's own "direct_strangers" (a free match's direct
@@ -1141,8 +1144,10 @@ static func clean_text(v: Variant, most: int) -> String:
 	return out.strip_edges().left(most).strip_edges()
 
 
-## The update link: an https:// address with nothing odd in it (no spaces, quotes or angle
-## brackets), at most URL_MAX; "" when it is not one (the UPDATE NEEDED panel then has no link).
+## The update link: an https:// address on the game's download site (its host exactly one of
+## UPDATE_HOSTS: no other host, port or user name) with nothing odd in it (no spaces, quotes or
+## angle brackets), at most URL_MAX; "" when it is not one (the UPDATE NEEDED panel then has no
+## link: GET THE NEW VERSION WHERE YOU GOT THE GAME).
 static func clean_url(v: Variant) -> String:
 	if not v is String:
 		return ""
@@ -1153,8 +1158,13 @@ static func clean_url(v: Variant) -> String:
 		var u := ch.unicode_at(0)
 		if u <= 32 or u >= 127 or ch in ["\"", "'", "<", ">", "\\", "^", "`", "{", "|", "}"]:
 			return ""
-	var host := s.substr(8).get_slice("/", 0)
-	if host.is_empty() or host.contains("@") or not host.contains("."):
+	var rest := s.substr(8)
+	var end := rest.length()
+	for sep: String in ["/", "?", "#"]:
+		var i := rest.find(sep)
+		if i >= 0:
+			end = mini(end, i)
+	if not rest.left(end) in UPDATE_HOSTS:
 		return ""
 	return s
 
