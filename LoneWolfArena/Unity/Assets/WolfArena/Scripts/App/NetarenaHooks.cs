@@ -7,6 +7,9 @@
 // QUIT MATCH (PauseMenu: the record first, arena.gd record_left, then out) leaves the room (OnlineMatch.Leave) and the
 // scene at once, as pause_menu.gd _quit_now does (Game.goto_lobby): game.gd's team_match cleared, then the lobby when its
 // scene is in the build, else the 1 vs 1 arena (TeamArenaNetEntry's own way back).
+// The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests; talk is
+// STEP 4) is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at
+// each match attached (with the match's scene gone it is no session).
 // Not here: Android back (Escape) still leaves the match from TeamArenaNetEntry.Update (the online lane's line), where
 // arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).
 using System;
@@ -26,6 +29,9 @@ namespace WolfArena.App
         /// The online match's HUD under the scene's entry (null: none, the stand-in controls stay on). Unset, the 1 vs 1
         /// arena's (ArenaEntry.NewHud). TODO(hud2): the HUD lane sets it.
         public static Func<Transform, IHud> NewHud { get; set; }
+
+        /// The online match's session for the HUD (made on the first Attach; see the file's head).
+        public static OnlineNetView Net { get; private set; }
 
         /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
         /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
@@ -52,6 +58,10 @@ namespace WolfArena.App
             screens.RecordLeft = arena.RecordLeft;
             screens.Leave = () => LeaveMatch(match);
             arena.Screens = screens;
+            Net ??= new OnlineNetView();
+            Net.Arena = arena;
+            if (!Services.TryGet(out IHudNetLink link) || !ReferenceEquals(link, Net))
+                Services.Register<IHudNetLink>(Net);
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
             if (hud != null)
             {

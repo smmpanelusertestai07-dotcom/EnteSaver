@@ -64,8 +64,11 @@
 // its result, with what was played so far), then the app's screens leave (NetarenaHooks: OnlineMatch.Leave, the lobby).
 // Godot's pause menu hides the match's HUD while it is open (_hide_match_hud): TODO(hud2), IHud has no way to yet.
 // THE TEAM LAYER, SPECTATING AND THE ROSTER'S MARKS: OnlineTeamView.cs (this class's other half: ITeamArenaView).
-// Not here: watched_player_id (STEP 2), the match's end and its results (STEP 3), the minimap's picture (null: the HUD
-// draws without it), the camera's shake on a blast (PlayerCamera has none yet).
+// WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
+// opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
+// so with PlayerIdOf unset there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id.
+// Not here: the match's end and its results (STEP 3), the minimap's picture (null: the HUD draws without it), the
+// camera's shake on a blast (PlayerCamera has none yet).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -350,10 +353,14 @@ namespace WolfArena.Game.Online
             return bySlot[slot] ??= new OnlineFighterView(Session, slot);
         }
 
+        /// Made again from the roster this many times (a ROSTER, a WELCOME, a new view): OnlineNetView's roster follows it.
+        public int RosterVersion { get; private set; }
+
         /// The fighters again from the roster: the player first, then everyone else in the roster's order; the team lists
         /// and the roster's marks (OnlineTeamView).
         public void RebuildFighters()
         {
+            RosterVersion++;
             fighters.Clear();
             player = null;
             bot = null;
@@ -1487,8 +1494,21 @@ namespace WolfArena.Game.Online
 
         public GDict EliminatedBy => eliminatedBy;
 
-        /// watched_player_id(f): STEP 2's (the account behind a watched opponent); none yet.
-        public string WatchedPlayerId(IFighterView f) => "";
+        /// The account id behind a roster slot ("" when not known): none from the room (the file's head). TODO(netarena
+        /// STEP 4 / social): a group mate's id from the social lane's group; a stranger's needs the room or the seat to
+        /// say it (an owner question).
+        public Func<int, string> PlayerIdOf;
+
+        /// watched_player_id(f): the account id behind the opponent watched (arena.gd: the 1 vs 1's bot, online, a player
+        /// id the game knows as one), "" for anyone else or when it is not known.
+        public string WatchedPlayerId(IFighterView f)
+        {
+            var o = f as OnlineFighterView;
+            if (o == null || o != bot || PlayerIdOf == null)
+                return "";
+            string id = PlayerIdOf(o.Slot) ?? "";
+            return id.Length > 0 && Services.TryGet(out GameState game) && game.IsPlayerId(id) ? id : "";
+        }
 
         public IReadOnlyList<IFighterView> Fighters => fighters;
         public IFighterView Player => player;

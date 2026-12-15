@@ -10,7 +10,7 @@
 // The hit boxes' places (head_position, chest_position) are a standing body's (the HUD's own HEAD_Y and CHEST_Y over
 // the feet), lowered by the stance's eye height; the muzzle is character_model.gd's fallback (MUZZLE_Y over the feet,
 // lowered alike) a little ahead along the aim. TODO(chars): the character model's own hit boxes and muzzle socket.
-// The account id behind a fighter (PlayerId, for ADD FRIEND) is "" here (STEP 2: watched_player_id).
+// The account id behind a fighter (PlayerId) is "" here: the room never says it (OnlineArenaView.WatchedPlayerId).
 // The team modes (ITeamFighterView): knocked, its knock HP (the player's from YOUR STATE, another's the snapshot's hp,
 // which is the knock HP while knocked), and the teammate it revives (Reviving: OnlineArenaView puts it each frame, from
 // YOUR STATE's partner for the player and from the room's REVIVING bit for the others: OnlineTeamView). Its player AWAY

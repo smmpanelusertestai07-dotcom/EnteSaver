@@ -7,6 +7,8 @@
 // - the match's HUD (NewHud) made under the scene's entry and bound to the controls and the view, the stand-in controls
 //   then muted (their switch stays on); no HUD: the stand-in controls stay on;
 // - nothing without an entry or a match;
+// - the match's session for the HUD (OnlineNetView) registered where the HUD looks Game.session up and pointed at the
+//   match attached (no session before the WELCOME, nor once the match's scene is gone);
 // - and with the room's word put into the session's view by hand (a client with no socket): round 1's fight counts the
 //   match once in the profile (game.gd count_match), QUIT MATCH's record puts it in HISTORY as LEFT once (record_left),
 //   a phone that joined in the fight counts and records nothing, the pick saves last_pick and the next panel opens on
@@ -191,6 +193,24 @@ namespace WolfArena.App.Tests
             Assert.That(stand.Session, Is.SameAs(match.Session));
             Assert.That(arena.ModeId, Is.EqualTo(""), "no team_match: the room's mode");
             Assert.That(arena.View, Is.Null, "no seat yet: no client");
+        }
+
+        [Test]
+        public void TheMatchsSessionForTheHudIsRegisteredAndPointedAtTheMatch()
+        {
+            NetarenaHooks.NewHud = _ => null;
+            OnlineArenaView arena = Attach();
+            Assert.That(Services.TryGet(out IHudNetLink link), Is.True, "where the HUD looks Game.session up");
+            Assert.That(link, Is.SameAs(NetarenaHooks.Net));
+            Assert.That(NetarenaHooks.Net.Arena, Is.SameAs(arena), "pointed at the match attached");
+            Assert.That(link.InSession, Is.False, "no seat yet: no WELCOME");
+            DuoRoom(Joined(arena));
+            Assert.That(link.InSession, Is.True);
+            Assert.That(link.SessionMulti, Is.True, "a DUO");
+            Assert.That(link.SessionRoster.Count, Is.EqualTo(4));
+            UnityEngine.Object.DestroyImmediate(matchGo);
+            matchGo = null;
+            Assert.That(link.InSession, Is.False, "the match's scene gone: no session");
         }
 
         [Test]
