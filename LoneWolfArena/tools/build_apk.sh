@@ -52,6 +52,13 @@ if [[ "$OUT" == *.aab ]] || [ "$PRESET" = "Android-AAB" ]; then
   PRESET="Android-AAB"
   [[ "$OUT" == *.aab ]] || OUT="build/LoneWolfArena.aab"
 fi
+# A preset with the custom feature "qa" (the CI emulator test's "Android-x86_64") logs the game's
+# progress markers and integrity results (Guard.logs_marks): never a build for players.
+if awk -v want="name=\"$PRESET\"" '/^\[/ {on = 0} $0 == want {on = 1} on && /^custom_features=/' export_presets.cfg \
+    | grep -qE '^custom_features="([^"]*,)? *qa *(,[^"]*)?"$'; then
+  echo "ERROR: preset $PRESET has the custom feature qa (the CI emulator test's build); build players' APKs from Android or Android-AAB"
+  exit 1
+fi
 
 if [ -z "${LW_KEYSTORE:-}" ]; then
   mkdir -p "$HOME/.lonewolf"

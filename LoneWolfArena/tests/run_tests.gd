@@ -71,6 +71,7 @@ func _ready() -> void:
 	_test_hud_close_up()
 	_test_guard()
 	_test_signer_digests()
+	_test_log_marks()
 	_test_settings_sanitize()
 	_test_settings_v6()
 	_test_minimap()
@@ -959,6 +960,79 @@ func _test_signer_digests() -> void:
 	_check(GuardCode.signer_digests("").is_empty() and GuardCode.signer_digests(hex.left(62)).is_empty(), "signer file: empty or short text is rejected")
 	_check(GuardCode.signer_digests(hex + "\n" + hex.left(63) + "z").is_empty(), "signer file: a non-hex line rejects the file")
 	_check(Guard._signature_state() == "not android", "signature check only runs on Android")
+
+
+## The lines of the game's progress markers ("[LoneWolf] ...") and integrity warnings ("[Guard] ...")
+## while it is added (OS.add_logger): _test_log_marks.
+class MarkLines extends Logger:
+	var lines: Array[String] = []
+
+	func _log_message(message: String, _error: bool) -> void:
+		if message.contains("[LoneWolf]") or message.contains("[Guard]"):
+			lines.append(message.strip_edges())
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool,
+			_error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if (code + rationale).contains("[Guard]"):
+			lines.append((code + rationale).strip_edges())
+
+
+## The integrity results and the progress markers go to the log only where Guard.logs_marks: in this
+## run (a debug build) and in the emulator test's build (the custom feature "qa", which only the
+## export preset the CI exports has); a player's release build logs none of them, and a flag counts
+## there all the same.
+func _test_log_marks() -> void:
+	_check(Guard.logs_marks and OS.has_feature("debug"), "log: a debug build (this run) logs the markers and the integrity results")
+	var keep_marks: Dictionary = Game._marks.duplicate()
+	var flags_before := Guard.flags.size()
+	var spot := Control.new()
+	add_child(spot)
+	var seen := MarkLines.new()
+	OS.add_logger(seen)
+	Guard.logs_marks = false          # a player's release build
+	Game.mark("unit quiet")
+	Game.mark_ui("unit_quiet", spot, Vector2(4, 4))
+	Guard.flag("unit quiet")
+	var quiet := seen.lines.duplicate()
+	var quiet_flagged := Guard.flags.has("unit quiet")
+	Guard.logs_marks = true
+	Game.mark("unit loud")
+	Game.mark("unit loud")
+	Game.mark_ui("unit_loud", spot, Vector2(4, 4))
+	Game.mark_ui("unit_loud", spot, Vector2(4, 4))
+	Guard.flag("unit loud")
+	Game.mark("unit quiet")
+	OS.remove_logger(seen)
+	Guard.flags.resize(flags_before)
+	Game._marks = keep_marks
+	spot.free()
+	_check(quiet.is_empty() and quiet_flagged,
+		"log: a release build prints no marker, no control's place and no integrity result, and the flag still counts (%s)" % str(quiet))
+	var loud := seen.lines
+	_check(loud.size() == 5 and loud[0] == "[LoneWolf] unit loud" and loud[1].begins_with("[LoneWolf] ui unit_loud ")
+		and loud[2].contains("[Guard] integrity check failed: unit loud") and loud[3] == "[LoneWolf] integrity flag: unit loud",
+		"log: a build that logs prints each marker and control once, and the integrity result (%s)" % str(loud))
+	_check(loud.size() == 5 and loud[4] == "[LoneWolf] unit quiet", "log: a marker the quiet build left out is printed once the build logs (%s)" % str(loud))
+	# only the emulator test's export preset has the feature qa (a player's APK or bundle never)
+	var presets := ConfigFile.new()
+	var read := presets.load("res://export_presets.cfg") == OK
+	var names: Array[String] = []
+	var qa: Array[String] = []
+	for sec: String in presets.get_sections():
+		if sec.begins_with("preset.") and not sec.ends_with(".options"):
+			var preset := String(presets.get_value(sec, "name", ""))
+			names.append(preset)
+			if "qa" in String(presets.get_value(sec, "custom_features", "")).replace(" ", "").split(",", false):
+				qa.append(preset)
+	_check(read and qa == ["Android-x86_64"] and names.has("Android") and names.has("Android-AAB"),
+		"log: of the export presets only the emulator test's Android-x86_64 has the feature qa (%s of %s)" % [qa, names])
+	# ... and it is the one the CI exports for that test (when the repository's workflow is there)
+	var ci_path := ProjectSettings.globalize_path("res://").path_join("../.github/workflows/lonewolf-arena.yml").simplify_path()
+	if FileAccess.file_exists(ci_path):
+		var ci := FileAccess.get_file_as_string(ci_path)
+		_check(ci.contains("--export-release \"Android-x86_64\" build/LoneWolfArena.apk")
+			and ci.contains("emulator_test.sh LoneWolfArena/build/LoneWolfArena.apk"),
+			"log: the CI's emulator test installs the APK of the preset with the feature qa")
 
 
 func _test_settings_sanitize() -> void:
