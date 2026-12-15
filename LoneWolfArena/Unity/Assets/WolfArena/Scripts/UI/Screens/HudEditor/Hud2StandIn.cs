@@ -20,6 +20,9 @@ namespace WolfArena.Save
         /// <summary>Smallest touch radius (screen heights) of a round button.</summary>
         public const double MIN_TOUCH = 0.036;
 
+        /// <summary>The screen's sides a camera cutout covers, in canvas pixels (x left, y right).</summary>
+        public static GVec2 Inset = GVec2.ZERO;
+
         static NotImplementedException Todo() =>
             new NotImplementedException("TODO(hud2): HudLayout (hud_layout.gd) is the HUD lane's");
 

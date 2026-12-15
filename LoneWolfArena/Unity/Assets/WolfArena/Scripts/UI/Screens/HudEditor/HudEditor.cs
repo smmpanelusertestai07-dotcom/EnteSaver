@@ -111,6 +111,9 @@ namespace WolfArena.UI
         /// <summary>hud.selected_id: the widget selected ("" for none).</summary>
         public string SelectedId => selectedId;
 
+        /// <summary>_drag_index: the finger dragging the selected widget (-1: none).</summary>
+        public int DragIndex => dragIndex;
+
         /// <summary>Changed since the last SAVE (or since it opened).</summary>
         public bool Dirty => dirty;
 
