@@ -187,6 +187,7 @@ namespace WolfArena.Tour.Tests
             yield return SceneManager.LoadSceneAsync(SceneNames.Bootstrap, LoadSceneMode.Single);
             while (InBoot() && !StopWanted())
                 yield return null;
+            Monitors.MarkOrphans();                  // (the app's own lasting objects are no orphans)
         }
 
         /// <summary>What game.gd does differently for an automated run (Game.autotest != ""), after AppRoot.Start.</summary>

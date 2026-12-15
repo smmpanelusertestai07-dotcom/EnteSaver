@@ -6,9 +6,15 @@
 // - objects (OBJECT_COUNT): every object Unity holds (Resources.FindObjectsOfTypeAll);
 // - resources (OBJECT_RESOURCE_COUNT): those of them that are neither a GameObject nor a component (meshes, materials,
 //   textures, clips ...);
-// - orphans (OBJECT_ORPHAN_NODE_COUNT): GameObjects in no scene that are no asset (a leak, as Godot's orphan nodes; the
-//   Editor tells an asset, where the harness runs: outside it a loaded prefab would count too);
-// - static memory (MEMORY_STATIC): the engine's allocated memory (Profiler.GetTotalAllocatedMemoryLong);
+// - orphans (OBJECT_ORPHAN_NODE_COUNT): Unity has no node out of the tree (an object it makes is always in a scene), so
+//   what it can leak in its place: the GameObjects that outlive the scenes on the screen (in the DontDestroyOnLoad
+//   scene, or in none and no asset; not hidden by the engine), as many more of them as there were at the last
+//   MarkOrphans (AutoTour marks when the boot is over: the app's own lasting objects; the soak again after its first
+//   match, which makes the ones the app makes on first use, as Godot's round 0 warms its caches). A count, not a list: an
+//   object the app puts in the place of another is none, a match that leaves one behind adds one each time;
+// - static memory (MEMORY_STATIC, which holds the scripts' memory in Godot): the engine's allocated memory
+//   (Profiler.GetTotalAllocatedMemoryLong) and the managed heap after a full collection (GC.GetTotalMemory(true): a C#
+//   object kept alive by a static event or a service is the likeliest leak);
 // - video memory (RENDER_VIDEO_MEM_USED): the graphics driver's (Profiler.GetAllocatedMemoryForGraphicsDriver);
 // - a frame's draw calls and primitives (VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, PRIMITIVES_IN_FRAME) and the texture
 //   memory (RENDER_TEXTURE_MEM_USED): the profiler's "Draw Calls Count", "Triangles Count" (every pass, the shadows'
@@ -23,6 +29,7 @@ using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
@@ -66,26 +73,47 @@ namespace WolfArena.Tour.Tests
             return n;
         }
 
-        /// <summary>Performance.OBJECT_ORPHAN_NODE_COUNT: GameObjects in no scene, neither hidden by the engine nor an
-        /// asset.</summary>
-        public static long OrphanCount()
+        static long outsideAtMark;
+
+        /// <summary>The GameObjects outside the scenes now are no orphans: OrphanCount counts the ones more than
+        /// these.</summary>
+        public static void MarkOrphans() => outsideAtMark = OutsideCount();
+
+        /// <summary>Performance.OBJECT_ORPHAN_NODE_COUNT in Unity: as many more GameObjects outside the scenes on the
+        /// screen as at MarkOrphans (see the file's head).</summary>
+        public static long OrphanCount() => Math.Max(0L, OutsideCount() - outsideAtMark);
+
+        static long OutsideCount()
         {
             long n = 0;
             foreach (GameObject go in Resources.FindObjectsOfTypeAll<GameObject>())
-            {
-                if (go.scene.IsValid() || go.hideFlags != HideFlags.None)
-                    continue;
-#if UNITY_EDITOR
-                if (UnityEditor.EditorUtility.IsPersistent(go))
-                    continue;
-#endif
-                n += 1;
-            }
+                if (OutsideTheScenes(go))
+                    n += 1;
             return n;
         }
 
-        /// <summary>Performance.MEMORY_STATIC (bytes).</summary>
-        public static long StaticMemory() => Profiler.GetTotalAllocatedMemoryLong();
+        /// <summary>A GameObject that outlives the scenes: in the DontDestroyOnLoad scene, or in no scene and no asset (a
+        /// player has none: there a GameObject in no scene is a loaded prefab); not hidden by the engine.</summary>
+        static bool OutsideTheScenes(GameObject go)
+        {
+            if (go.hideFlags != HideFlags.None)
+                return false;
+            Scene scene = go.scene;
+            if (scene.IsValid())
+                return scene.buildIndex < 0 && string.Equals(scene.name, DONT_DESTROY_ON_LOAD, StringComparison.Ordinal);
+#if UNITY_EDITOR
+            return !UnityEditor.EditorUtility.IsPersistent(go);
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>The scene Unity keeps Object.DontDestroyOnLoad's objects in.</summary>
+        const string DONT_DESTROY_ON_LOAD = "DontDestroyOnLoad";
+
+        /// <summary>Performance.MEMORY_STATIC (bytes): the engine's allocations and the managed heap after a full
+        /// collection.</summary>
+        public static long StaticMemory() => Profiler.GetTotalAllocatedMemoryLong() + GC.GetTotalMemory(true);
 
         /// <summary>Performance.RENDER_VIDEO_MEM_USED (bytes).</summary>
         public static long VideoMemory() => Profiler.GetAllocatedMemoryForGraphicsDriver();

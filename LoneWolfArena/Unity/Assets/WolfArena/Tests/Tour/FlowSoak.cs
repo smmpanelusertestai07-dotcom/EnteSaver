@@ -4,8 +4,10 @@
 // fight until the bot is killed (round i % 3 == 0), the player is killed (1) or the round times out (2), at 4 times the
 // game's speed; the results; back to the lobby. A killed fighter must stay on the floor. One line a round with the
 // lobby's counts, a FAIL line for each thing wrong, "FLOW SOAK DONE bad=N"; it returns N. The rounds, the lines and the
-// limits are FlowSoakRules' (engine-free); Godot's monitors in Unity: Monitors. The kill and the time-out's
-// invulnerable fighters come with the combat lane (TourGaps.TakeDamage, SetInvulnerable: TODO(combat)).
+// limits are FlowSoakRules' (engine-free); Godot's monitors in Unity: Monitors (the orphans: the GameObjects a match
+// leaves outside the scenes, counted from the end of the first match on; the static memory with the managed heap's).
+// The kill and the time-out's invulnerable fighters come with the combat lane (TourGaps.TakeDamage, SetInvulnerable:
+// TODO(combat)).
 //   LW_AUTOTEST=script:res://tests/flow_soak.gd LW_ROUNDS=4 (uwrun test <worktree> playmode WolfArena.Tour.Tests.FlowSoakTests).
 using System;
 using System.Collections;
@@ -79,6 +81,8 @@ namespace WolfArena.Tour.Tests
                 yield return at.Wait(0.8);
                 yield return at.GotoLobby();
                 yield return at.Wait(1.5);
+                if (i == 0)
+                    Monitors.MarkOrphans();          // (the first match made what the app makes on first use: Monitors)
                 long nodes = Monitors.NodeCount();
                 long objects = Monitors.ObjectCount();
                 long orphans = Monitors.OrphanCount();

@@ -39,6 +39,9 @@ namespace WolfArena.Tour.Tests
         /// <summary>The growth checked once there are this many rounds.</summary>
         public const long GROWTH_FROM = 4;
 
+        // The growth's limits, Godot's: Unity's counts are other numbers (Monitors: the Editor's own objects in the
+        // object count, the managed heap in the memory). TODO(integration): calibrate them in the first Unity soak run
+        // (rounds 1 to 3 of a healthy build) and note the values here and in Tools/ported_from/qa.txt.
         public const long NODE_SLACK = 5;
         public const long OBJECT_SLACK = 400;
         public const long MEM_SLACK = 24 * 1048576;
