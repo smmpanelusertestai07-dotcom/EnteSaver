@@ -65,6 +65,35 @@ export const WEBHOOK_PATHS = new Set(['/ntoaa/api/payment-webhook', '/api/paymen
 // answered 413 "big" before anything is read from the database (wa-pay keeps the same limit).
 export const WEBHOOK_MAX = 8192;
 
+// THE WEBHOOK TOKEN (optional): the Worker secret TRANZUPI_HOOK_TOKEN, 32 to 128 of A-Z a-z 0-9 _ -,
+// the same value as wa-pay's (pay/src/index.js). Not set: the webhook is taken on WEBHOOK_PATHS, as
+// before. Set: only on <path>/<token> for either of them (where wa-pay sends it on), and the plain
+// paths answer 404 "route" as any unknown path. Set but of another form: every webhook path answers
+// 404 (one log line an isolate says so, never the value). No log line prints a webhook path.
+const HOOK_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const hookSaid = new WeakSet(); // the bindings (one an isolate) the wrong form was logged for
+
+function hookToken(env) {
+  const t = env?.TRANZUPI_HOOK_TOKEN;
+  if (t === undefined || t === null || (typeof t === 'string' && t.trim() === '')) return null;
+  if (typeof t === 'string' && HOOK_TOKEN_RE.test(t)) return t;
+  const seen = env.DB !== null && typeof env.DB === 'object' ? env.DB : env;
+  if (!hookSaid.has(seen)) {
+    hookSaid.add(seen);
+    console.error('wa-api: the webhook token has the wrong form (32 to 128 of A-Z a-z 0-9 _ -): every webhook path answers 404');
+  }
+  return false;
+}
+
+// Whether a call on this path is TranzUPI's webhook now (src/index.js).
+export function webhookPath(pathname, env) {
+  const token = hookToken(env);
+  if (token === null) return WEBHOOK_PATHS.has(pathname);
+  if (token === false) return false;
+  const cut = pathname.lastIndexOf('/');
+  return cut > 0 && WEBHOOK_PATHS.has(pathname.slice(0, cut)) && sameToken(pathname.slice(cut + 1), token);
+}
+
 // A fetch that gives up after `wait` ms, its answer read by `read` within the same time: null when
 // it fails, does not answer in time or its answer cannot be read.
 async function fetchWithin(url, init, wait, read) {
@@ -623,6 +652,13 @@ function same(a, b) {
   if (a.length !== b.length) return false;
   let d = 0;
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+// a === token, in a time that depends only on the token's length
+function sameToken(a, token) {
+  let d = a.length ^ token.length;
+  for (let i = 0; i < token.length; i++) d |= a.charCodeAt(i) ^ token.charCodeAt(i);
   return d === 0;
 }
 

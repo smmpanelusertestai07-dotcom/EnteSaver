@@ -3,7 +3,7 @@
 import { hello, lobby, me, recover, status } from './accounts.js';
 import { gift } from './gift.js';
 import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
-import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './pay.js';
+import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
@@ -125,7 +125,7 @@ export default {
   async fetch(req, env) {
     const now = Date.now();
     try {
-      if (WEBHOOK_PATHS.has(new URL(req.url).pathname)) return await webhook(req, env, now);
+      if (webhookPath(new URL(req.url).pathname, env)) return await webhook(req, env, now);
       return await handle(req, env, now);
     } catch (e) {
       if (e instanceof HttpError) return fail(e.status, e.code, e.extra, now);

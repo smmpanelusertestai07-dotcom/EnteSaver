@@ -11,6 +11,14 @@
 // webhook's form, so a form, JSON or multipart body all go on (design/MONEY_AUTO.txt D15); wa-api
 // logs a call it refuses, and its cron credits a payment whose webhook never came.
 //
+// THE WEBHOOK TOKEN (optional): the Worker secret TRANZUPI_HOOK_TOKEN, 32 to 128 of A-Z a-z 0-9 _ -,
+// set to the same value on wa-pay and on wa-api. Once it is set, the webhook's address is
+// <path>/<token> for either path above (TranzUPI's dashboard: this Worker's URL, a "/" and the
+// token), and a call there goes on to wa-api on that same path, where wa-api takes it with the same
+// token; the plain paths and any other token answer 404, and nothing goes on. A value of another
+// form closes every webhook path (404, and one log line an isolate says so, never the value). The
+// token is part of an address: no log line here prints a path.
+//
 // OTHER GATEWAYS (Razorpay, Cashfree: not connected): their calls, known by their signature
 // headers, are only recorded in the D1 table pay_events (ids, amount, state), never the payer's
 // email, phone, card or UPI id; nothing here adds coins. So is every call while wa-pay has no API
@@ -30,13 +38,40 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // A call of another gateway (recorded here) rather than TranzUPI's (sent on to wa-api).
 const otherGateway = (request) => request.headers.has("x-razorpay-signature") || request.headers.has("x-webhook-signature");
 
+const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const tokenSaid = new WeakSet(); // the bindings (one an isolate) the wrong form was logged for
+
+// TRANZUPI_HOOK_TOKEN: null when it is not set, false when it is set but of the wrong form (logged
+// once an isolate, never the value), else the token.
+function hookToken(env) {
+  const t = env.TRANZUPI_HOOK_TOKEN;
+  if (t === undefined || t === null || (typeof t === "string" && t.trim() === "")) return null;
+  if (typeof t === "string" && TOKEN_RE.test(t)) return t;
+  const seen = env.DB !== null && typeof env.DB === "object" ? env.DB : env;
+  if (!tokenSaid.has(seen)) {
+    tokenSaid.add(seen);
+    console.error("wa-pay: the webhook token has the wrong form (32 to 128 of A-Z a-z 0-9 _ -): every webhook path answers 404");
+  }
+  return false;
+}
+
+// Where TranzUPI's call on `path` goes on to in wa-api, or null when the path takes no webhook call
+// now: without the token, either of PATHS (sent on to the first, as before); with it, only
+// <PATH>/<token> (sent on to that same path); a token of the wrong form closes them all.
+function hookOf(path, env) {
+  const token = hookToken(env);
+  if (token === null) return PATHS.has(path) ? "/ntoaa/api/payment-webhook" : null;
+  if (token === false) return null;
+  const cut = path.lastIndexOf("/");
+  return cut > 0 && PATHS.has(path.slice(0, cut)) && sameToken(path.slice(cut + 1), token) ? path : null;
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
-    if (PATHS.has(path)) {
-      if (request.method === "POST" && env.API && !otherGateway(request)) {
-        return forward(request, env, "/ntoaa/api/payment-webhook");
-      }
+    const to = hookOf(path, env);
+    if (to !== null) {
+      if (request.method === "POST" && env.API && !otherGateway(request)) return forward(request, env, to);
       if (request.method === "POST") return webhook(request, env);
       if (request.method === "GET" || request.method === "HEAD") {
         return json(200, { ok: true, service: "payment-webhook", use: "POST" });
@@ -187,6 +222,13 @@ function same(a, b) {
   if (a.length !== b.length) return false;
   let d = 0;
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+// a === token, in a time that depends only on the token's length
+function sameToken(a, token) {
+  let d = a.length ^ token.length;
+  for (let i = 0; i < token.length; i++) d |= a.charCodeAt(i) ^ token.charCodeAt(i);
   return d === 0;
 }
 

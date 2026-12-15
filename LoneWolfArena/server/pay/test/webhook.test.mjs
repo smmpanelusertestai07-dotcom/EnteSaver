@@ -282,3 +282,92 @@ test("a multipart call is forwarded with its content-type and boundary", async (
   assert.deepEqual(seen[0].bytes, bytes);
   assert.deepEqual(seen[0].fields, { order_id: "WA0123456789ABCDEF01234567", verify_key: "k" }, "wa-api reads the same fields");
 });
+
+// ---- the webhook token (TRANZUPI_HOOK_TOKEN, the same value on wa-api)
+
+const TOKEN = "Tk_" + "a1B2-c3D4".repeat(5); // 48 of A-Z a-z 0-9 _ -
+const FORM_TYPE = { "content-type": "application/x-www-form-urlencoded" };
+const FORM_BODY = "order_id=WA0123456789ABCDEF01234567&status=SUCCESS&verify_key=k";
+const at = (path) => "https://wa-pay.example" + path;
+
+test("with TRANZUPI_HOOK_TOKEN only the token path is forwarded, on the same path", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API, TRANZUPI_HOOK_TOKEN: TOKEN };
+  for (const p of [`/ntoaa/api/payment-webhook/${TOKEN}`, `/api/payment-webhook/${TOKEN}/`]) {
+    assert.equal((await worker.fetch(post(FORM_BODY, FORM_TYPE, at(p)), env)).status, 200, p);
+  }
+  assert.deepEqual(
+    API.seen.map((s) => [s.url, s.method, s.type, s.body]),
+    [
+      [`https://wa-api/ntoaa/api/payment-webhook/${TOKEN}`, "POST", FORM_TYPE["content-type"], FORM_BODY],
+      [`https://wa-api/api/payment-webhook/${TOKEN}`, "POST", FORM_TYPE["content-type"], FORM_BODY],
+    ],
+  );
+  // a GET there says the address is live; nothing goes on
+  const r = await worker.fetch(new Request(at(`/ntoaa/api/payment-webhook/${TOKEN}`)), env);
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, service: "payment-webhook", use: "POST" }]);
+  assert.equal(API.seen.length, 2);
+  assert.equal(env.DB.rows().length, 0);
+});
+
+test("no token or a wrong token is 404, nothing forwarded", async (t) => {
+  const err = t.mock.method(console, "error", () => {});
+  const API = fakeApi();
+  const env = { DB: d1(), API, TRANZUPI_HOOK_TOKEN: TOKEN };
+  const off = TOKEN.slice(0, -1) + (TOKEN.at(-1) === "a" ? "b" : "a"); // the same length, one character off
+  const paths = [
+    "/ntoaa/api/payment-webhook",
+    "/api/payment-webhook/",
+    `/ntoaa/api/payment-webhook/${off}`,
+    `/api/payment-webhook/${TOKEN.slice(0, -1)}`,
+    `/api/payment-webhook/${TOKEN}x`,
+    `/ntoaa/api/payment-webhook/${TOKEN}/more`,
+    `/ntoaa/api/payment-webhook/${TOKEN.toLowerCase()}`,
+    `/${TOKEN}`,
+    `/ntoaa/api/${TOKEN}`,
+  ];
+  for (const p of paths) {
+    for (const r of [post(FORM_BODY, FORM_TYPE, at(p)), new Request(at(p))]) {
+      const res = await worker.fetch(r, env);
+      assert.deepEqual([res.status, await res.json()], [404, { ok: false, err: "path" }], `${r.method} ${p}`);
+    }
+  }
+  assert.equal(API.seen.length, 0, "nothing went on");
+  assert.equal(env.DB.rows().length, 0, "nothing recorded");
+  assert.equal(err.mock.calls.length, 0, "no log line");
+});
+
+test("without the token the plain paths work as today", async () => {
+  for (const token of [undefined, "", "  "]) {
+    const API = fakeApi();
+    const env = { DB: d1(), API, ...(token === undefined ? {} : { TRANZUPI_HOOK_TOKEN: token }) };
+    for (const p of ["/ntoaa/api/payment-webhook", "/api/payment-webhook/"]) {
+      assert.equal((await worker.fetch(post(FORM_BODY, FORM_TYPE, at(p)), env)).status, 200, p);
+    }
+    assert.deepEqual(API.seen.map((s) => s.url), ["https://wa-api/ntoaa/api/payment-webhook", "https://wa-api/ntoaa/api/payment-webhook"]);
+    const r = await worker.fetch(post(FORM_BODY, FORM_TYPE, at(`/ntoaa/api/payment-webhook/${TOKEN}`)), env);
+    assert.equal(r.status, 404, "a token path is no address without the token");
+    assert.equal(API.seen.length, 2);
+  }
+});
+
+test("a token of the wrong form closes the paths", async (t) => {
+  const err = t.mock.method(console, "error", () => {});
+  const wrong = ["short-token", TOKEN.slice(0, 31), TOKEN + "!", "x".repeat(129), ` ${TOKEN}`, TOKEN.replace("-", ".")];
+  for (const [i, token] of wrong.entries()) {
+    const API = fakeApi();
+    const env = { DB: d1(), API, TRANZUPI_HOOK_TOKEN: token };
+    for (const p of ["/ntoaa/api/payment-webhook", "/api/payment-webhook", `/ntoaa/api/payment-webhook/${encodeURIComponent(token)}`]) {
+      for (const r of [post(FORM_BODY, FORM_TYPE, at(p)), new Request(at(p))]) {
+        const res = await worker.fetch(r, env);
+        assert.deepEqual([res.status, await res.json()], [404, { ok: false, err: "path" }], `${JSON.stringify(token)} ${r.method} ${p}`);
+      }
+    }
+    assert.equal((await worker.fetch(new Request(at("/")), env)).status, 200, "the Worker itself answers");
+    assert.equal(API.seen.length, 0, "nothing went on");
+    assert.equal(err.mock.calls.length, i + 1, "one log line for each isolate (binding)");
+    const line = err.mock.calls[i].arguments.join(" ");
+    assert.match(line, /webhook token has the wrong form/);
+    assert.ok(!line.includes(token.trim()) && !line.includes("/api/"), "never the value or a path");
+  }
+});
