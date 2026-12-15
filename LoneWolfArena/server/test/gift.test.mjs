@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, IST_OFFSET } from '../src/config.js';
-import { Player, T0, audit, buyCoins, clock, get, give, hello, makeEnv, makeKeys, players, post, q, q1, setCfg, wallet } from './helpers.mjs';
+import { MIN, Player, T0, audit, buyCoins, challenge, clock, get, give, hello, makeEnv, makeKeys, players, post, q, q1, setCfg, wallet } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -18,6 +18,18 @@ const newOp = () => `op_${String(++ops).padStart(4, '0')}_0123456789ab`;
 const gift = (env, from, to, amount, op = newOp()) => post(env, from, '/v1/gift', { to: typeof to === 'string' ? to : to.id, amount, op });
 const W = (coins, win_coins) => ({ coins, win_coins, deposit: coins - win_coins });
 const giftRows = (env) => q(env, "SELECT pid, d, w, ref, note FROM ledger WHERE kind = 'gift' ORDER BY n");
+
+// The admin panel's DELETE as it leaves the database (admin/src/users.js): the audit row, what is
+// left written off, the account row gone (the same phone's hello makes the same id again).
+function deleteAccount(env, p, at = Date.now()) {
+  const a = q1(env, 'SELECT coins, win_coins, paid_coins FROM accounts WHERE id = ?', p.id);
+  q(env, "INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok) VALUES (?, 'owner', 'delete', ?, '{}', 'asked to', ?, '')", at, p.id, `op-delete-${p.id}-${at}`);
+  if (a.coins > 0 || a.paid_coins > 0) {
+    q(env, "INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal, note) VALUES (?, ?, ?, ?, 'writeoff', 'L1', ?, 0, 'asked to')", p.id, -a.coins, -a.paid_coins, -a.win_coins, at);
+  }
+  q(env, 'DELETE FROM restores WHERE pid = ?', p.id);
+  q(env, 'DELETE FROM accounts WHERE id = ?', p.id);
+}
 
 describe('a gift', () => {
   test('moves DEPOSIT coins: both ledger rows with the other player\'s name, and a reason on both sides', async () => {
@@ -41,19 +53,24 @@ describe('a gift', () => {
     audit(env);
   });
 
-  test('gifted coins are DEPOSIT for the receiver: they pay a fee, they never become withdrawable', async () => {
+  test('gifted coins are DEPOSIT for the receiver: they pay a paid room\'s fee from DEPOSIT, and a withdrawal still needs a purchase', async () => {
     clock.set(T0);
     const env = realEnv();
-    const [a, b] = await players(env, 2, 'D');
+    const [a, b, host] = await players(env, 3, 'D');
     give(env, a, 200);
     for (let i = 0; i < 5; i++) assert.equal((await gift(env, a, b, 10)).status, 200);
-    give(env, b, 60); // 110 deposit
+    give(env, host, 30); // (a fee-30 room needs 30 coins to make)
+    const tid = await challenge(env, host, [b], { fee: 30 }); // b pays the fee with the gifted coins
+    assert.deepEqual(q1(env, 'SELECT amt, win_amt FROM entries WHERE tid = ? AND pid = ?', tid, b.id), { amt: 30, win_amt: 0 }, 'all of it from DEPOSIT');
+    assert.deepEqual(q(env, "SELECT d, w FROM ledger WHERE pid = ? AND kind = 'fee'", b.id), [{ d: -30, w: 0 }]);
+    assert.deepEqual(wallet(env, b), W(20, 0));
+    give(env, b, 80); // 100 DEPOSIT
     const w = await post(env, b, '/v1/withdraw', { upi: 'me@ybl', amount: 100 });
     assert.deepEqual([w.status, w.body.err, w.body.need, w.body.bought], [402, 'buy', 10, 0], "gifts are no purchase (the owner's withdraw rule)");
     await buyCoins(env, b, 'p10'); // a purchase now: the gifted coins are still DEPOSIT
     const again = await post(env, b, '/v1/withdraw', { upi: 'me@ybl', amount: 100 });
     assert.deepEqual([again.status, again.body.err], [402, 'win']);
-    assert.deepEqual(wallet(env, b), W(120, 0));
+    assert.deepEqual(wallet(env, b), W(110, 0));
     audit(env);
   });
 
@@ -156,6 +173,87 @@ describe('idempotent and atomic', () => {
       assert.equal(wallet(env, b).coins + wallet(env, c).coins, 10);
       audit(env);
     }
+  });
+});
+
+describe('the op first; one life of the account', () => {
+  test('a retry of a used op to the sender itself answers 409 op', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'R');
+    give(env, a, 30);
+    const op = newOp();
+    assert.equal((await gift(env, a, b, 10, op)).status, 200);
+    const self = await gift(env, a, a, 10, op);
+    assert.deepEqual([self.status, self.body.err], [409, 'op']);
+    const fresh = await gift(env, a, a, 10);
+    assert.deepEqual([fresh.status, fresh.body.err], [404, 'to'], 'a new op to itself: as before');
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(20, 0), W(10, 0)]);
+    audit(env);
+  });
+
+  test('a retry of a used op with an amount not offered answers 409 op', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'N');
+    give(env, a, 30);
+    const op = newOp();
+    assert.equal((await gift(env, a, b, 10, op)).status, 200);
+    for (const amount of [2, 0, -10, 1.5, '10', null]) {
+      const r = await gift(env, a, b, amount, op);
+      assert.deepEqual([r.status, r.body.err], [409, 'op'], String(amount));
+    }
+    const fresh = await gift(env, a, b, 2);
+    assert.deepEqual([fresh.status, fresh.body.err, fresh.body.amounts], [400, 'amount', [1, 5, 10]], 'a new op: as before');
+    // the gift's own amount, no longer offered: still that gift's answer
+    setCfg(env, 'gift_amounts', [1, 5]);
+    const again = await gift(env, a, b, 10, op);
+    assert.deepEqual([again.status, again.body.gift], [200, { to: b.id, name: 'N2', amount: 10 }]);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(20, 0), W(10, 0)]);
+    audit(env);
+  });
+
+  test('a sender removed during the gift gets 401 hello', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'X');
+    give(env, a, 30);
+    // the admin panel's DELETE lands between the call's checks and its batch
+    const realBatch = env.DB.batch;
+    env.DB.batch = async (list) => {
+      if (list.some((st) => st.sql.includes('INSERT INTO gifts'))) deleteAccount(env, a);
+      return realBatch.call(env.DB, list);
+    };
+    let r;
+    try {
+      r = await gift(env, a, b, 10);
+    } finally {
+      env.DB.batch = realBatch;
+    }
+    assert.deepEqual([r.status, r.body.err], [401, 'hello']);
+    assert.deepEqual(wallet(env, b), W(0, 0), 'nothing moved');
+    assert.equal(giftRows(env).length + q(env, 'SELECT * FROM gifts').length, 0);
+    audit(env);
+  });
+
+  test('an op from before an admin DELETE answers 409 op on the new account', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'K');
+    give(env, a, 30);
+    const op = newOp();
+    assert.equal((await gift(env, a, b, 10, op)).status, 200);
+    deleteAccount(env, a);
+    clock.add(MIN);
+    assert.equal((await hello(env, a)).body.fresh, true, 'the same phone: the same id, a new account');
+    give(env, a, 30);
+    for (const [to, amount] of [[b, 10], [b, 5], [a, 10], [b, 2]]) {
+      const r = await gift(env, a, to, amount, op);
+      assert.deepEqual([r.status, r.body.err], [409, 'op'], `${to === a ? 'self' : 'b'} ${amount}`);
+    }
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(30, 0), W(10, 0)], 'nothing moved');
+    assert.equal((await gift(env, a, b, 10)).status, 200, 'a new op goes through');
+    audit(env);
   });
 });
 
