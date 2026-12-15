@@ -51,6 +51,7 @@ namespace WolfArena.App.Tests
             entry = null;
             ArenaEntry.NewHud = t => hud = new CheckHud();
             ResetServices();
+            UiServices.Register();          // (the pause menu's and the results' fonts, as the Bootstrap's services have them)
             knocks = 0;
             outsBeforeKnock = 0;
             allyHits.Clear();
