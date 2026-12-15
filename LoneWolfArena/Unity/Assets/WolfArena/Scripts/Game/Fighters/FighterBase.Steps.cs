@@ -5,6 +5,7 @@
 // fighter.gd's order (the sound, then the pitch); a loud one (someone's run, not a walk or a crouch) tells the arena
 // (arena.on_footstep(self): Footstep, which Arena.OnFootstep takes: the bots hear it, the HUD shows another's).
 // TODO(duelnet): remote_fighter.gd calls _footsteps(delta, _net_floor) from its own tick: RemoteFighter calls Footsteps.
+// Two seams the checks use as Godot's set the fighter's own fields: SeedRng (f.rng.seed) and SetHp (the hp setter).
 using System;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
@@ -55,5 +56,17 @@ namespace WolfArena.Game
             if (motion.Alive)
                 Footsteps(FighterMotion.Dt, motion.OnFloor);
         }
+
+        /// <summary>
+        /// f.rng.seed = seed: the fighter's own generator (the spread, the kick, the steps; a bot's choices) seeded, so a
+        /// check draws the same numbers every run (head_share_check.gd's SEED, the bot checks' seeds).
+        /// </summary>
+        public void SeedRng(ulong seed) => rng.Seed = seed;
+
+        /// <summary>
+        /// fighter.gd's hp setter (_hp.set_value(v), no clamp): a check puts a fighter's HP back (bot_check.gd _check_zone:
+        /// b.hp = Fighter.MAX_HP).
+        /// </summary>
+        public void SetHp(double value) => hp.SetValue(value);
     }
 }

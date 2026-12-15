@@ -88,8 +88,7 @@ namespace WolfArena.Game
         double decisionTimer;           // _decision_timer
         double grenadeTimer;            // _grenade_timer
 
-        Arena brainArena;               // bot.gd's `arena` (the bot's parent's Arena, found once)
-        bool arenaSought;
+        Arena brainArena;               // bot.gd's `arena` (the bot's parent's Arena, looked up until found)
         Func<GVec3, GVec3> closestNav;  // arena.closest_nav_point (made once: no delegate a tick)
 
         // --- STEP 2 (Bot.Move.cs, Bot.Fight.cs, Bot.Team.cs) ----------------------------------------------------------
@@ -144,9 +143,6 @@ namespace WolfArena.Game
                 if (mates[i] != this)
                     Allies.Add(mates[i]);
         }
-
-        /// <summary>The bot's own generator seeded (tests: the same seed draws Godot's numbers).</summary>
-        public void SeedRng(ulong seed) => rng.Seed = seed;
 
         /// <summary>reset_for_round(pos, yaw)'s brain part (after the movement's and the fight's: ResetForRound).</summary>
         void ResetBrain()
@@ -678,15 +674,18 @@ namespace WolfArena.Game
         // f.global_position (Godot space)
         GVec3 Pos(FighterBase f) => G(f.transform.position);
 
-        // bot.gd's `arena`: the Arena the bot is in (its parent's, looked up once), with closest_nav_point as a delegate
+        // bot.gd's `arena`: the Arena the bot is in (its parent's: looked up again until there is one, a bot made before
+        // it is put under an arena finds it then; once found it is kept), with closest_nav_point as a delegate
         Arena BrainArena()
         {
-            if (!arenaSought)
+            if (brainArena is null)
             {
-                arenaSought = true;
-                brainArena = GetComponentInParent<Arena>();
-                if (brainArena != null)
+                Arena found = GetComponentInParent<Arena>();
+                if (found != null)
+                {
+                    brainArena = found;
                     closestNav = NavPoint;      // (Godot's mesh height: Bot.Move.cs)
+                }
             }
             return brainArena;
         }
