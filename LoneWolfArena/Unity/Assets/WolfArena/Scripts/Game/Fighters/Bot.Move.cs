@@ -1,13 +1,92 @@
-// Brain lane: scripts/bot.gd's moves on main (b2353d6; the file's last commit 3508844). STEP 1: _set_move_world (the
-// stick for a direction in the world: BotSteer.MoveFor). STEP 2 brings _move_to (the navigation path: MapNavMesh),
-// _blocked, _start_detour and _check_stuck here (Bot.Brain.cs declares them).
+// Brain lane: scripts/bot.gd's moves on main (b2353d6; the file's last commit 3508844): _move_to (the NavigationAgent3D
+// bot.gd makes in _ready: BotNavAgent, its path asked of Unity's NavMesh), _set_move_world (BotSteer.MoveFor),
+// _blocked, _start_detour and _check_stuck, with reset_for_round's part of them (ResetMoves). Godot space, the arena's
+// own. Unity's navigation mesh floats lower over the floor than Godot's (MapNavMesh.GODOT_FLOOR_LIFT): the bot's points
+// of the mesh (its path's corners, the arena's closest and random points it walks to) are lifted to where Godot's
+// would be, GODOT_FLOOR_LIFT over the floor under them, so the agent's 3D distances from the feet (0.7 to pass a
+// waypoint, 0.9 to reach the target) and the brain's (1.5 to a wander point, the zone's goal) measure as Godot's do.
+// Unity's path has only its corners where Godot's has a point on each polygon edge it crosses too: the same line.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.AI;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Game.World;
+using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game
 {
     public sealed partial class Bot
     {
+        /// <summary>m: _move_to sprints toward a point farther than this with nothing in sight.</summary>
+        public const double SPRINT_FAR_M = 8.0;
+
+        /// <summary>_check_stuck: s of trying to move before it checks how far it got ...</summary>
+        public const double STUCK_S = 1.2;
+
+        /// <summary>... and less than this far (m) is stuck.</summary>
+        public const double STUCK_M = 0.5;
+
+        double stuckTimer;              // _stuck_timer
+        GVec3 lastPos;                  // _last_pos
+        GVec3 detour = GVec3.INF;       // _detour
+        double detourT;                 // _detour_t
+        BotNavAgent agent;              // agent
+        long navFrame;                  // Engine.get_physics_frames() as the agent sees it: one a _think (Think counts)
+        NavMeshPath navPath;            // the agent's query's (made once)
+        Vector3[] corners = new Vector3[16];
+
+        /// <summary>
+        /// agent: bot.gd's NavigationAgent3D (path_desired_distance 0.7, target_desired_distance 0.9, avoidance off), its
+        /// path asked of Unity's NavMesh (made at the first use).
+        /// </summary>
+        public BotNavAgent Agent => agent ?? (agent = new BotNavAgent(QueryPath));
+
+        /// <summary>_detour: the point it steps to round a snag (INF: none yet).</summary>
+        public GVec3 Detour => detour;
+
+        /// <summary>_detour_t: s it still walks to Detour instead of where it goes.</summary>
+        public double DetourT => detourT;
+
+        /// <summary>_move_to(point, delta): one tick's walk toward `point` (Godot space).</summary>
+        public void WalkTo(GVec3 point, double delta) => MoveTo(point, delta);
+
+        /// <summary>
+        /// _move_to(point, delta): the stick toward `point` (or the detour while it lasts), along the navigation path once
+        /// the arena's navigation has baked (straight before: nav_ready), at rest once there; a sprint toward a far point
+        /// with nothing in sight, standing and not healing.
+        /// </summary>
+        partial void MoveTo(GVec3 point, double delta)
+        {
+            if (detourT > 0.0)
+            {
+                detourT -= delta;
+                point = detour;
+            }
+            // Sprint when the destination is far and nothing is in sight (like players running in).
+            motion.Sprinting = !SeeTarget && motion.Position.DistanceTo(point) > SPRINT_FAR_M && motion.Stance == MotionStance.Stand
+                               && !motion.Healing;
+            if (!NavReady)
+            {
+                GVec3 dir = point - motion.Position;
+                dir.y = 0f;
+                SetMoveWorld(dir);
+                return;
+            }
+            BotNavAgent a = Agent;
+            if (a.TargetPosition.DistanceTo(point) > BotNavAgent.RETARGET_M)
+                a.SetTarget(point);
+            if (a.IsNavigationFinished(motion.Position, navFrame))
+            {
+                motion.MoveDir = GVec2.ZERO;
+                return;
+            }
+            GVec3 next = a.NextPathPosition(motion.Position, navFrame);
+            GVec3 dir2 = next - motion.Position;
+            dir2.y = 0f;
+            SetMoveWorld(dir2);
+        }
+
         /// <summary>
         /// _set_move_world(dir): the stick that moves the bot along `dir` (Godot space, flat; its length does not matter)
         /// whichever way it aims; at rest for a direction shorter than 0.05.
@@ -15,6 +94,145 @@ namespace WolfArena.Game
         public void SetMoveWorld(GVec3 dir)
         {
             motion.MoveDir = BotSteer.MoveFor(motion.AimYaw, dir);
+        }
+
+        /// <summary>
+        /// _blocked(dir): the map or a wall (LAYER_WORLD | LAYER_SHIELD) within 1.3 m along `dir` (Godot space, flattened)
+        /// from 0.6 m over the feet; false for a direction shorter than 0.1.
+        /// </summary>
+        public bool Blocked(GVec3 dir)
+        {
+            GVec3 d = dir;
+            d.y = 0f;
+            if (d.Length() < 0.1)
+                return false;
+            d = d.Normalized();
+            return Trace(W(motion.Position + GVec3.UP * 0.6f), WDir(d), 1.3f, SightMask, out _);
+        }
+
+        /// <summary>
+        /// _start_detour(): a detour point about 2.5 m to the side of the way the bot was going (its next waypoint, else
+        /// its facing) and 0.5 m back, on the navigation mesh, to the side the strafe holds (it flips at each snag), walked
+        /// to for DETOUR_S before the path is asked again. Nothing without an arena.
+        /// </summary>
+        void StartDetour()
+        {
+            Arena a = BrainArena();
+            if (a == null)
+                return;
+            GVec3 ahead = GVec3.ZERO;
+            if (NavReady && !Agent.IsNavigationFinished(motion.Position, navFrame))
+                ahead = Agent.NextPathPosition(motion.Position, navFrame) - motion.Position;
+            ahead.y = 0f;
+            if (ahead.Length() < 0.1)
+                ahead = BotSteer.RotY(motion.AimYaw, GVec3.FORWARD);
+            ahead = ahead.Normalized();
+            GVec3 side = new GVec3(-ahead.z, 0f, ahead.x) * (StrafeDir >= 0.0 ? 1f : -1f);
+            detour = NavPoint(motion.Position + side * 2.5f - ahead * 0.5f);
+            detourT = BotRules.DETOUR_S;
+        }
+
+        /// <summary>
+        /// _check_stuck(delta): trying to move (a stick over 0.2) for STUCK_S and less than STUCK_M from where it was: the
+        /// strafe flips, a fresh wander point, a detour round the snag, a hop at once while the zone closes (else 30 % of
+        /// the time) when on the floor, and a fresh spot inside the zone.
+        /// </summary>
+        partial void CheckStuck(double delta)
+        {
+            if (motion.MoveDir.Length() < 0.2)
+            {
+                stuckTimer = 0.0;
+                lastPos = motion.Position;
+                return;
+            }
+            stuckTimer += delta;
+            if (stuckTimer > STUCK_S)
+            {
+                if (motion.Position.DistanceTo(lastPos) < STUCK_M)
+                {
+                    StrafeDir = -StrafeDir;
+                    Arena a = BrainArena();
+                    WanderPoint = a != null ? RandomNavPoint(a) : WanderPoint;
+                    // Step sideways around the snag for a moment instead of pushing into the same corner, and hop it at
+                    // once while the zone is closing (a stuck bot there loses HP every second).
+                    StartDetour();
+                    if (motion.OnFloor && (Zone.Goal != GVec3.INF || rng.Randf() < 0.3))
+                        motion.WantJump = true;
+                    Zone.GoalTimer = 0.0;       // and pick a fresh spot inside the zone
+                }
+                stuckTimer = 0.0;
+                lastPos = motion.Position;
+            }
+        }
+
+        // reset_for_round: _stuck_timer = 0.0, _last_pos = pos, _detour_t = 0.0 (the motion's reset placed it)
+        partial void ResetMoves()
+        {
+            stuckTimer = 0.0;
+            lastPos = motion.Position;
+            detourT = 0.0;
+        }
+
+        // --- the navigation mesh ----------------------------------------------------------------------------------
+
+        /// <summary>
+        /// arena.closest_nav_point(p) as Godot's mesh has it: the arena's closest point of Unity's mesh lifted to Godot's
+        /// (OnGodotMesh); `p` itself while there is no navigation (before the bake, the greybox) or no arena.
+        /// </summary>
+        public GVec3 NavPoint(GVec3 p)
+        {
+            Arena a = BrainArena();
+            if (a == null || !a.NavReady)
+                return p;
+            return OnGodotMesh(a.ClosestNavPoint(p));
+        }
+
+        // arena.random_nav_point() as Godot's mesh has it (the zone's fallback point stays as it is)
+        GVec3 RandomNavPoint(Arena a)
+        {
+            GVec3 p = a.RandomNavPoint(out bool onMesh);
+            return onMesh ? OnGodotMesh(p) : p;
+        }
+
+        /// <summary>
+        /// A point of Unity's navigation mesh (Godot space) where Godot's mesh has it: GODOT_FLOOR_LIFT over the floor
+        /// under it (the map's World layer, a ray down from 0.6 m over the point); the point itself with no floor within
+        /// 2.6 m.
+        /// </summary>
+        public GVec3 OnGodotMesh(GVec3 p)
+        {
+            Vector3 at = W(p);
+            Vector3 up = transform.parent != null ? transform.parent.up : Vector3.up;
+            if (!Physics.Raycast(at + up * 0.6f, -up, out RaycastHit hit, 2.6f, 1 << Layers.World, QueryTriggerInteraction.Ignore))
+                return p;
+            return new GVec3(p.x, G(hit.point).y + MapNavMesh.GODOT_FLOOR_LIFT, p.z);
+        }
+
+        // NavigationServer3D.query_path(from, to) on the arena's map, as the agent asks it: Unity's path between the mesh's
+        // closest points to `from` and `to` (partial when the mesh does not join them: to the reachable point closest to
+        // `to`, as Godot's), its corners lifted to Godot's mesh; none without the mesh within Arena.NAV_REACH.
+        void QueryPath(GVec3 from, GVec3 to, List<GVec3> into)
+        {
+            if (!NavMesh.SamplePosition(W(from), out NavMeshHit a, Arena.NAV_REACH, NavMesh.AllAreas)
+                || !NavMesh.SamplePosition(W(to), out NavMeshHit b, Arena.NAV_REACH, NavMesh.AllAreas))
+                return;
+            if (navPath == null)
+                navPath = new NavMeshPath();
+            if (!NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, navPath) || navPath.status == NavMeshPathStatus.PathInvalid)
+                return;
+            int n;
+            while ((n = navPath.GetCornersNonAlloc(corners)) >= corners.Length)
+                corners = new Vector3[corners.Length * 2];
+            for (int i = 0; i < n; i++)
+                into.Add(OnGodotMesh(G(corners[i])));
+        }
+
+        // a Godot-space direction of the arena as a Unity one
+        Vector3 WDir(GVec3 godot)
+        {
+            Transform p = transform.parent;
+            Vector3 local = GodotSpace.ToUnity(godot);
+            return p != null ? p.TransformDirection(local) : local;
         }
     }
 }

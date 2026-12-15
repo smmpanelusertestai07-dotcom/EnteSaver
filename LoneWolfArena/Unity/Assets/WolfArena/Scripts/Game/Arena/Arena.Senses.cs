@@ -1,6 +1,6 @@
 // Brain lane: scripts/arena.gd's parts for the bots' senses on main (b2353d6; the file's last commit f706aaf). Now:
-// random_nav_point (the bot's _search wanders to it). The brain lane's STEP 3 brings on_gunshot, on_footstep,
-// apply_outlines and is_enemy here.
+// random_nav_point (the bot's _search and _check_stuck wander to it: Bot.Move.cs lifts a point of the mesh to Godot's
+// height). The brain lane's STEP 3 brings on_gunshot, on_footstep, apply_outlines and is_enemy here.
 using UnityEngine;
 using UnityEngine.AI;
 using WolfArena.Core;
@@ -18,15 +18,22 @@ namespace WolfArena.Game
         /// map_get_random_point(nav_map, 1, false): NavRandomPoint), else the zone's centre +- 8 m on each axis (the
         /// arena's _rng). Godot space, the arena's own.
         /// </summary>
-        public GVec3 RandomNavPoint()
+        public GVec3 RandomNavPoint() => RandomNavPoint(out _);
+
+        /// <summary>random_nav_point(), and whether the point is the mesh's (`onMesh`) or the zone's fallback.</summary>
+        public GVec3 RandomNavPoint(out bool onMesh)
         {
+            onMesh = false;
             if (NavReady)
             {
                 for (int i = 0; i < 6; i++)
                 {
                     GVec3 p = NavRandomPoint();
                     if (p != GVec3.ZERO && InZone(GodotSpace.ToUnity(p)))
+                    {
+                        onMesh = true;
                         return p;
+                    }
                 }
             }
             float x = (float)Rng.RandfRange(-8, 8);

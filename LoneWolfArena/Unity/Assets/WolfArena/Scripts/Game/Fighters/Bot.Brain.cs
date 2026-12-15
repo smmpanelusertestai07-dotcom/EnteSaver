@@ -4,9 +4,9 @@
 // _find_cover and _face_point (BotRules.FacePoint), run by fighter.gd's _physics_process before the weapon's timers
 // (Bot.Tick: BrainTick). The bot's own generator is fighter.gd's rng (FighterBase's Pcg32), drawn in bot.gd's order.
 // STEP 2's parts are the partial methods below (Bot.Move.cs: _move_to, _check_stuck; Bot.Fight.cs: _engage,
-// _aim_and_shoot, _arm_up, _maybe_grenade; Bot.Team.cs: _team_errand, _crawl): a call to one not written yet is no
-// call. Places are Godot space, the arena's own (bot.gd's global_position is the motion state's Position); a Unity
-// place (another fighter's, a hit zone's) goes through G.
+// _aim_and_shoot, _arm_up, _maybe_grenade; Bot.Team.cs: _team_errand, _crawl). Places are Godot space, the arena's own
+// (bot.gd's global_position is the motion state's Position); a Unity place (another fighter's, a hit zone's) goes
+// through G. The navigation mesh's points it walks to are at Godot's mesh height (Bot.Move.cs: NavPoint).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -187,6 +187,8 @@ namespace WolfArena.Game
         /// <summary>_think(delta): the brain's one tick.</summary>
         public void Think(double delta)
         {
+            navFrame++;                         // a physics frame of the agent's (Bot.Move.cs)
+            bodyYaw = motion.AimYaw;            // rotation.y while _think runs: the last tick's aim (Bot.Fight.cs)
             if (Level == null)
                 Configure(1, Target);           // if p.is_empty(): configure(1, target)
             if (motion.Knocked)
@@ -548,7 +550,7 @@ namespace WolfArena.Game
             Arena a = BrainArena();
             if (WanderPoint == GVec3.INF || motion.Position.DistanceTo(WanderPoint) < 1.5)
             {
-                WanderPoint = a != null ? a.RandomNavPoint() : motion.Position;
+                WanderPoint = a != null ? RandomNavPoint(a) : motion.Position;
                 if (Target != null && rng.Randf() < 0.55)
                 {
                     // Drift toward the opponent's general area (bots "hunt" in Lone Wolf).
@@ -557,7 +559,7 @@ namespace WolfArena.Game
                         GVec3 at = Pos(Target);
                         float jx = (float)rng.RandfRange(-12, 12);
                         float jz = (float)rng.RandfRange(-12, 12);
-                        WanderPoint = a.ClosestNavPoint(at + new GVec3(jx, 0f, jz));
+                        WanderPoint = NavPoint(at + new GVec3(jx, 0f, jz));
                     }
                 }
             }
@@ -684,7 +686,7 @@ namespace WolfArena.Game
                 arenaSought = true;
                 brainArena = GetComponentInParent<Arena>();
                 if (brainArena != null)
-                    closestNav = brainArena.ClosestNavPoint;
+                    closestNav = NavPoint;      // (Godot's mesh height: Bot.Move.cs)
             }
             return brainArena;
         }
