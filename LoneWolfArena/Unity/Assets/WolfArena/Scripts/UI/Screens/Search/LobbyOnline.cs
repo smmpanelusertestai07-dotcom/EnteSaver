@@ -9,7 +9,10 @@
 // (each member's phone asks with the same list while the leader's roster says it searches: Cloud.search_needed, as
 // _on_groster sets it) or, both teams holding a player, plays the group's own match in a custom room; the group's DUEL
 // too (RoomTickets.cs: the rooms, an accepted challenge, a custom room's START). The paid invites over a bare lobby are
-// PaidInvitePopup.cs's.
+// PaidInvitePopup.cs's. What the group hears of it goes as cloud.gd sends it (the social lane's Cloud: SetGroupMode, and
+// SendGroupRoster / RaiseGroupChanged where _search_begin, _mm_tick, group_search_stop and _multi_reset send the roster
+// and say group_changed); the TEAM box's code row and JOIN BY CODE are the social lane's GROUP CODE (Cloud.GroupCode /
+// CodeOpen / SetCodeJoin, SocialHooks.CodeRow / CodeNote).
 // TODO(lobby): at the merge LobbyOnline implements ILobbyOnline (ulane/lobby's LobbyHooks.cs) and App/MatchmakeHooks.cs
 // sets LobbyHooks.Online: ILobbyOnline.Start(Lobby, ...) and CodeRow(Lobby, ...) call these with the lobby as an
 // ISearchLobby (its Dialogs, StartButton.Disabled, LoadMatch, CloseLayers, UpdateStartGate, OpenFriends, lobby_bare,
@@ -227,8 +230,8 @@ namespace WolfArena.UI
         }
 
         /// _search_begin: the search for the rest of the match (a solo, or a group whole: its accounts in `ids`), PLAYERS
-        /// n/N in Cloud.search_found / search_needed and the group's status "searching" for its roster (TODO(social): the
-        /// roster sent at once, group_changed).
+        /// n/N in Cloud.search_found / search_needed and the group's status "searching", its roster sent at once (the
+        /// members' search tabs follow), group_changed.
         string SearchBegin(GameState game, Cloud c, int size, List<string> ids)
         {
             if (team == null)
@@ -249,7 +252,11 @@ namespace WolfArena.UI
             c.SearchFound = team.Found;
             foundSaid = team.Found;
             if (!c.Group.IsEmpty())
+            {
                 c.Group["status"] = "searching";
+                c.SendGroupRoster();
+            }
+            c.RaiseGroupChanged();
             return "";
         }
 
@@ -430,8 +437,7 @@ namespace WolfArena.UI
         }
 
         /// Cloud.set_group_mode(mode, size, duel): the leader's SELECT MODE pick in the group, the members on the size's
-        /// default sides when it changes (CloudGroupMode.cs until the social lane's Cloud.SetGroupMode is merged, which
-        /// also sends the roster to the members: TODO(social)).
+        /// default sides when it changes (the leader's own sides kept), the roster sent to the members, group_changed.
         public void SetGroupMode(string mode, int size, bool duel) => cloudOf()?.SetGroupMode(mode, size, duel);
 
         /// LobbyTeam.players(): the group's players (0 in none).
@@ -468,23 +474,35 @@ namespace WolfArena.UI
             return c != null && (c.InRoom() || c.RoomCode.Length != 0);
         }
 
-        /// Cloud.code_open(). TODO(social): the group code (Cloud.GroupCode.cs).
-        public bool CodeOpen() => false;
-
-        /// Cloud.set_code_join(on). TODO(social): the group code (Cloud.GroupCode.cs).
-        public void SetCodeJoin(bool on)
+        /// Cloud.code_open(): the GROUP CODE this phone shows lets anyone in (a leader's or a solo's own JOIN BY CODE, a
+        /// member's from the leader's roster).
+        public bool CodeOpen()
         {
+            Cloud c = cloudOf();
+            return c != null && c.CodeOpen();
         }
 
-        /// The TEAM box's code row (LobbyTeam.code_row / code_note). TODO(social): none until the group code.
-        public VisualElement CodeRow(ISearchLobby lobby, bool member) => null;
+        /// Cloud.set_code_join(on): the leader's (or a solo's) JOIN BY CODE; the roster carries it to the members.
+        public void SetCodeJoin(bool on) => cloudOf()?.SetCodeJoin(on);
+
+        /// The TEAM box's first row (lobby_dialogs.gd open_size_box): the GROUP CODE with COPY (LobbyTeam.code_row) while
+        /// it lets anyone in for this phone (a leader's or a solo's always; a member's only while the leader's JOIN BY CODE
+        /// is on), else a member's THE LEADER SHARES THE GROUP CODE (code_note); null for none (no code: in a custom room).
+        public VisualElement CodeRow(ISearchLobby lobby, bool member)
+        {
+            Cloud c = cloudOf();
+            string code = c != null ? c.GroupCode() : "";
+            if (code.Length != 0 && (!member || c.CodeOpen()))
+                return SocialHooks.CodeRow(code, !member);
+            return member ? SocialHooks.CodeNote() : null;
+        }
 
         // ------------------------------------------------------------------------------------- every frame
 
         /// Every frame (App's Pump): the searches' asks (NetMatch._process: a QUICK MATCH stops when a match started
         /// another way or the player joined a group), the leader's PLAYERS n for its roster, a member's phone following
         /// its leader's search, the room tickets, the DUO / SQUAD popup, the paid invites; the lobby gone, a search still
-        /// running stops. Allocates nothing but for the asks it starts.
+        /// running stops. Allocates nothing but for the asks it starts and the roster a new PLAYERS n sends.
         public void Process(double delta)
         {
             if (lobby != null && lobby.Root != null)
@@ -509,6 +527,8 @@ namespace WolfArena.UI
                 {
                     foundSaid = team.Found;
                     c.SearchFound = foundSaid;
+                    c.SendGroupRoster();                // (_mm_tick: the members' PLAYERS n at once)
+                    c.RaiseGroupChanged();
                 }
             }
             if (c != null)
@@ -617,19 +637,25 @@ namespace WolfArena.UI
             l.Dialogs.Notice(title, string.Equals(s.Err, "banned", StringComparison.Ordinal) ? Searches.BannedText(s.BanUntil) : Searches.FailText(s.Err));
         }
 
-        // a group search ended (a seat, or an error): PLAYERS n/N gone, the leader's group "idle" (a member's are its
-        // leader's: its roster says)
+        // a group search ended (a seat, or an error): PLAYERS n/N gone, the leader's group "idle" with its roster sent at
+        // once, group_changed when a search was on (group_search_stop; a member's are its leader's: its roster says)
         void TeamEnded(Cloud c)
         {
             bool wasMate = mate;
             mate = false;
             if (c == null || wasMate)
                 return;
+            bool was = c.SearchNeeded > 0;
             c.SearchNeeded = 0;
             c.SearchFound = 0;
             if (!c.Group.IsEmpty() && string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal)
                 && string.Equals(GV.Str(c.Group.Get("status", "")), "searching", StringComparison.Ordinal))
+            {
                 c.Group["status"] = "idle";
+                c.SendGroupRoster();
+            }
+            if (was)
+                c.RaiseGroupChanged();
         }
 
         // the search whose seat went to the match is the match's now: the next START makes a new one
@@ -691,15 +717,19 @@ namespace WolfArena.UI
         }
 
         /// cloud.gd _multi_abort / _multi_reset for the group: its match did not start, or it is over: "starting" or
-        /// "in_match" (the room's START: the social lane's _group_launch_with and _on_gstart) back to "idle".
-        /// TODO(social): the roster sent at once (_group_roster) and group_changed.
+        /// "in_match" (the room's START: the social lane's _group_launch_with and _on_gstart) back to "idle", the roster
+        /// sent at once (a leader's), group_changed.
         static void GroupMatchOver(Cloud c)
         {
             if (c == null || c.Group.IsEmpty())
                 return;
             string s = GV.Str(c.Group.Get("status", ""));
             if (string.Equals(s, "starting", StringComparison.Ordinal) || string.Equals(s, "in_match", StringComparison.Ordinal))
+            {
                 c.Group["status"] = "idle";
+                c.SendGroupRoster();
+                c.RaiseGroupChanged();
+            }
         }
 
         void OnDetach(DetachFromPanelEvent e)
