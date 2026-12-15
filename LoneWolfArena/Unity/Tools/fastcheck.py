@@ -63,7 +63,9 @@ and the like: no project assembly here needs them) and its script updater.
 Machine paths live only in env.sh (UW_ENV, which the launcher sets): UNITY_EDITOR (the Editor install),
 UW_SLOT_DIR and UW_SLOTS (the slots), UW_HOME. FASTCHECK_CACHE, FASTCHECK_JOBS (fastcheck runs compiling at
 once on the machine, default 2: up to about 1.3 GB each) and FASTCHECK_THREADS come from env.sh or the
-environment. FASTCHECK_KEEP=1 keeps the run's folder (response files, outputs) and prints where it is.
+environment. A run writes nothing into the worktree it checks: its response files, outputs and the compiler's
+temporary files are in a folder of the cache's runs/, removed when it ends (FASTCHECK_KEEP=1 keeps it and
+prints where it is; an hour later the next run removes it).
 """
 import base64
 import collections
@@ -1460,12 +1462,14 @@ WORKER_REFS = ("System.Runtime", "System.Console", "System.Linq", "System.Runtim
                "System.Threading.ThreadPool")
 
 
-def dotnet_env():
+def dotnet_env(temp):
+    """The Editor's .NET's environment: its own runtime only, no diagnostics socket, temporary files in temp (a
+    folder of fastcheck's cache: nothing goes to the machine's /tmp or to the worktree)."""
     env = dict(os.environ)
     for k in ("DOTNET_ROOT", "DOTNET_HOST_PATH", "MSBuildSDKsPath", "MSBUILD_EXE_PATH"):
         env.pop(k, None)
     env.update(DOTNET_MULTILEVEL_LOOKUP="0", DOTNET_SYSTEM_GLOBALIZATION_USENLS="1", DOTNET_CLI_TELEMETRY_OPTOUT="1",
-               DOTNET_NOLOGO="1", DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1")
+               DOTNET_NOLOGO="1", DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1", DOTNET_EnableDiagnostics="0", TMPDIR=temp)
     return env
 
 
@@ -1501,7 +1505,7 @@ def worker(cfg):
                "-target:exe", "-optimize+", "-out:" + os.path.join(stage, "fastcheck-worker.dll")]
         cmd += ["-r:" + os.path.join(framework, r + ".dll") for r in WORKER_REFS]
         cmd.append(os.path.join(stage, "worker.cs"))
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dotnet_env(), cwd=stage)
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dotnet_env(stage), cwd=stage)
         if p.returncode != 0 or not os.path.isfile(os.path.join(stage, "fastcheck-worker.dll")):
             shutil.rmtree(stage, ignore_errors=True)
             raise Setup("cannot build fastcheck's compiler worker with this Unity's C# compiler:\n" +
@@ -1538,10 +1542,26 @@ def run_slot(cfg, note):
         time.sleep(0.5)
 
 
+def run_folder(cfg):
+    """A new folder for one run's response files and outputs, in fastcheck's cache (never in the worktree, never
+    in the machine's /tmp). It goes when the run ends; one that a killed run left goes an hour later."""
+    runs = os.path.join(cfg.cache, "runs")
+    os.makedirs(runs, exist_ok=True)
+    now = time.time()
+    for n in os.listdir(runs):
+        path = os.path.join(runs, n)
+        try:
+            if now - os.stat(path).st_mtime > 3600:
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+    return tempfile.mkdtemp(prefix="run-", dir=runs)
+
+
 def run_worker(cfg, jobs_path, project, temp):
     dll, rc = worker(cfg)
     cmd = [cfg.dotnet, "exec", "--runtimeconfig", rc, dll, cfg.roslyn, jobs_path, str(cfg.threads), temp]
-    proc = subprocess.Popen(cmd, cwd=project, env=dotnet_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    proc = subprocess.Popen(cmd, cwd=project, env=dotnet_env(temp), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             start_new_session=True, preexec_fn=die_with_parent)
     try:
         out, err = proc.communicate()
@@ -1756,7 +1776,7 @@ def diagnostics(text, job):
 
 def usage(stream):
     doc = __doc__.splitlines()
-    stream.write("\n".join(doc[2:9]) + "\n")
+    stream.write("\n".join(doc[2:10]) + "\n")
 
 
 def no_data(wt, seen):
@@ -1903,7 +1923,7 @@ def main(argv):
         if jobs:
             run_lock = run_slot(cfg, note)
             try:
-                run_dir = tempfile.mkdtemp(prefix="fastcheck-")
+                run_dir = run_folder(cfg)
                 jobs_path = write_jobs(jobs, run_dir, snap, project)
                 os.makedirs(os.path.join(run_dir, "tmp"))
                 results, skipped = run_worker(cfg, jobs_path, project, os.path.join(run_dir, "tmp"))

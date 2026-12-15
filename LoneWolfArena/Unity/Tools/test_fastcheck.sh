@@ -560,7 +560,7 @@ def main(argv):
     if not (os.path.isfile(rc_file) and os.path.isfile(dll) and os.path.isdir(roslyn) and os.path.isdir(temp)):
         sys.stderr.write("the worker's files are not there\n")
         return 1
-    log("run")
+    log("run %s %s" % (os.environ.get("TMPDIR", ""), os.environ.get("DOTNET_EnableDiagnostics", "")))
     if os.environ.get("FAKE_DOTNET_FAIL"):
         sys.stderr.write("the stand-in's worker crashed\n")
         return 134
@@ -629,9 +629,11 @@ has() { grep -qF -- "$1" <<< "$out"; }
 lacks() { ! grep -qF -- "$1" <<< "$out"; }
 lines_of() { grep -cF -- "$1" <<< "$out"; }
 builds() { grep -c '^build' "$T/dotnet.log"; }
-runs_left() { find "$TMPDIR" -maxdepth 1 -name 'fastcheck-*' | grep -c .; }
+# (a run's files live in its cache's runs/ while it runs; nothing goes to the machine's temporary folder)
+runs_left() { { find "$TMPDIR" -mindepth 1; find "$T" -maxdepth 3 -path "$T/cache*/runs/*"; } | grep -c .; }
 
 # ------------------------------------------------------------------------------------------------ a clean run
+touch "$T/before"
 fc "$T/wt"
 check "a clean project passes, cold (exit 0)" test "$rc" = 0
 check "  it read the slots into its cache first" has "reading the slots' Libraries: the cache has nothing for this worktree"
@@ -642,10 +644,13 @@ check "  13 compiled" has "fastcheck: 0 errors, 0 warnings, 13 assemblies, "
 check "  the summary line is the last" grep -qE '^fastcheck: 0 errors, 0 warnings, 13 assemblies, [0-9]+\.[0-9] s$' <<< "$(tail -n 1 <<< "$out")"
 check "  the compiler worker was built once" test "$(builds)" = 1
 check "  the run's folder is gone" test "$(runs_left)" = 0
+check "  the compiler's temporary files go to the run's folder in the cache; no diagnostics socket" \
+  grep -qE "^run $T/cache/runs/run-[^/ ]+/tmp 0$" "$T/dotnet.log"
 fc "$T/wt"
 check "warm: exit 0, the slots not read again" test "$rc" = 0
 check "  (no reading)" lacks "reading the slots"
 check "  the worker not built again" test "$(builds)" = 1
+check "  nothing written into the worktree it checks" test "$(find "$T/wt" -newer "$T/before" | grep -c .)" = 0
 fc "$T/wt" --player
 check "--player: the same, both passes (exit 0)" test "$rc" = 0 -a -n "$(grep -F '0 errors, 0 warnings, 13 assemblies' <<< "$out")"
 fc "$T/wt" --editor-only
