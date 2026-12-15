@@ -529,6 +529,18 @@ describe('limits', () => {
     clock.set(T0);
   });
 
+  test("two addresses of one /64 share the day's new-account count", async () => {
+    const env = makeEnv();
+    const ipOf = (i) => `2001:db8:77:1:${(i + 1).toString(16)}::${i + 2}`; // one /64, a new address each time
+    for (let i = 0; i < NEW_ACCOUNTS_PER_IP; i++) assert.equal((await hello(env, new Player(`V6${i}`, { ip: ipOf(i) }))).status, 200);
+    const late = await hello(env, new Player('V6LATE', { ip: '2001:DB8:77:1:ABCD::1' }));
+    assert.deepEqual([late.status, late.body.err], [429, 'accounts']);
+    assert.equal((await hello(env, new Player('V6NEXT', { ip: '2001:db8:77:2::1' }))).status, 200, 'the next /64 counts on its own');
+    const rows = q(env, 'SELECT h, n FROM ip_days');
+    assert.ok(rows.some((x) => x.h === ipDayOf('accounts', '2001:db8:77:1::/64', T0) && x.n === NEW_ACCOUNTS_PER_IP));
+    assert.ok(!JSON.stringify(rows).includes('2001:db8'), 'no address kept');
+  });
+
   test('bodies: at most 4096 bytes (413 "big"), JSON objects only (400 "bad")', async () => {
     const env = makeEnv();
     const p = new Player('B');

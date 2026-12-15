@@ -124,6 +124,23 @@ test(`find: at most ${RESTORE_FINDS_PER_IP} an IP and IST day (429 "rate", nothi
   assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ip_days WHERE h = ?', h).n, 0);
 });
 
+test('finds from one /64 share the count', async () => {
+  clock.set(T0);
+  const env = makeEnv();
+  const [a] = await players(env, 1, 'N');
+  await save(env, a, DEV1);
+  for (let i = 0; i < RESTORE_FINDS_PER_IP; i++) {
+    assert.equal((await find(env, DEV1, `2001:db8:5:6:${i.toString(16)}::${i + 1}`)).status, 200, `find ${i + 1}`);
+  }
+  const late = await find(env, DEV1, '2001:0DB8:0005:0006:ffff::1');
+  assert.deepEqual([late.status, late.body.err], [429, 'rate']);
+  assert.equal((await find(env, DEV1, '2001:db8:5:7::1')).status, 200, 'another /64');
+  // an IPv4-mapped address counts with its IPv4
+  for (let i = 0; i < RESTORE_FINDS_PER_IP; i++) assert.equal((await find(env, DEV1, '203.0.113.44')).status, 200);
+  assert.equal((await find(env, DEV1, '::ffff:203.0.113.44')).status, 429);
+  assert.equal(q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', '2001:db8:5:6::/64', T0)).n, RESTORE_FINDS_PER_IP);
+});
+
 test('many finds at once from one IP: never more than the limit get an answer', async () => {
   clock.set(T0);
   const env = makeEnv();
