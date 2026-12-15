@@ -47,6 +47,10 @@ pointing/emulate_touch_from_mouse=true
 
 common/snap_controls_to_pixels=true
 
+[network]
+
+tls/certificate_bundle_override="res://certs/ca-bundle.crt"
+
 [physics]
 
 common/physics_ticks_per_second=60
