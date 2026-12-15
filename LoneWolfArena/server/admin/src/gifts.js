@@ -1,8 +1,11 @@
 // GIFTS (the page #/gifts): the coins players sent each other as gifts (src/gift.js), by player
-// and by days, newest first, and the players who sent and got the most coins in a few days.
-import { ok } from './http.js';
-import { ID_RE, PAGE, bad, cursorOf, page } from './db.js';
+// and by days, newest first, and the players who sent and got the most coins in a few days; the
+// actions REVERSE (a gift given back, all or part of it) and GIFT SWITCHES (an account that may not
+// send gifts, or get them). Every action is a guarded change (db.js).
+import { HttpError, ok } from './http.js';
+import { GATED, ID_RE, NEW_OP, PAGE, amountOf, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { dayStart } from './books.js';
+import { COINS_MAX, confirmOf } from './users.js';
 import { DAY, IST_OFFSET } from '../../src/config.js';
 import { NEVER } from '../../src/giftrules.js';
 import { istDay } from '../../src/util.js';
@@ -11,6 +14,19 @@ import { istDay } from '../../src/util.js';
 export const TOP_DAYS = 31;
 // How many players each list of GET gifts/top has.
 export const TOP_N = 20;
+
+// A gift's op as the game makes it (src/gift.js).
+const GOP_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+function pidOf(v) {
+  if (typeof v !== 'string' || !ID_RE.test(v)) throw bad('pid', 'A player id: 32 characters 0-9 a-f.');
+  return v;
+}
+
+function gopOf(v) {
+  if (typeof v !== 'string' || !GOP_RE.test(v)) throw bad('gop', 'Reload the page and try again.');
+  return v;
+}
 
 // A side of a gift as the lists show it (a: the alias of its account row, LEFT JOINed; at: the
 // gift's moment): 'deleted' when the row is gone or is of a later life (made after the gift: an
@@ -35,8 +51,7 @@ const branch = (where) => `SELECT g.rowid AS k, g.pid, g.op, g.rid, g.amount, g.
 // the same for the coins it got (in the days asked); null otherwise.
 export async function gifts(cx) {
   const s = cx.url.searchParams;
-  const pid = s.get('pid') || '';
-  if (pid && !ID_RE.test(pid)) throw bad('pid', 'A player id: 32 characters 0-9 a-f.');
+  const pid = s.get('pid') ? pidOf(s.get('pid')) : '';
   const from = s.get('from') ? dayStart(s.get('from'), 'from') : 0;
   const to = s.get('to') ? dayStart(s.get('to'), 'to') + DAY : NEVER;
   const after = cursorOf(s.get('after'), true);
@@ -104,4 +119,165 @@ export async function giftsTop(cx) {
   ]);
   const named = (x) => ({ ...x, name: x.name ?? null });
   return ok({ from, to, receivers: rec.results.map(named), senders: snd.results.map(named) });
+}
+
+// Where one side of a gift is now, as SQL (pid: the account that side had at the gift's moment,
+// at: that moment; parameters or subqueries of parameters, never columns of an outer query): its
+// RESTORE COINS moves since (recover_in rows: ref the account moved from, pid the one moved to),
+// never across an admin DELETE of an account (a new account with the same id is another player),
+// at most 32 of them; the last account of that chain still of that life (its row made no later
+// than the move into it). NULL when there is none, or when that account moved on to one that is
+// gone. A blocked account is its own end: REVERSE may take from it.
+export const HOME_AT = (pid, at) => `(WITH RECURSIVE hop(id, at, n) AS (
+    SELECT ${pid}, ${at}, 0
+    UNION ALL
+    SELECT l.pid, l.at, hop.n + 1 FROM hop JOIN ledger l ON l.ref = hop.id AND l.kind = 'recover_in' AND l.at >= hop.at
+      WHERE hop.n < 32 AND NOT EXISTS (SELECT 1 FROM admin_log d WHERE d.action = 'delete' AND d.target = hop.id
+        AND d.at > hop.at AND d.at < l.at))
+  SELECT id FROM (SELECT a.id, a.closed, a.moved_to FROM hop JOIN accounts a ON a.id = hop.id AND a.created <= hop.at
+      ORDER BY hop.n DESC LIMIT 1)
+  WHERE NOT (closed = 1 AND moved_to != ''))`;
+
+// A column of the gift whose sender is p and whose op is o (parameters), as a subquery.
+const GIFT = (c, p, o) => `(SELECT ${c} FROM gifts WHERE pid = ${p} AND op = ${o})`;
+
+// REVERSE's two accounts: from, where the receiver's coins are now (they are taken from it), and
+// to, where the sender's are (they go back to it).
+const sidesOf = (p, o) => ({ from: HOME_AT(GIFT('rid', p, o), GIFT('at', p, o)), to: HOME_AT(p, GIFT('at', p, o)) });
+
+const SIDE = (x) => `SELECT a.id, a.name, a.coins - a.win_coins AS deposit,
+    CASE WHEN a.closed = 0 THEN 'open' WHEN a.blocked = 1 THEN 'blocked' ELSE 'moved' END AS state
+  FROM accounts a WHERE a.id = ${x}`;
+
+// A gift as REVERSE sees it now (null: no such gift): {gift: {pid, op, rid, name_then, amount, at},
+// backs: [{amount, at, log}] (REVERSEs before; log: the audit row), left (amount - backs), from, to:
+// {id, name, deposit, state} | null (gone: deleted, or moved on to an account that is)}.
+async function giftNow(db, pid, gop) {
+  const s = sidesOf('?1', '?2');
+  const [g, backs, from, to] = await db.batch([
+    db.prepare('SELECT pid, op, rid, name AS name_then, amount, at FROM gifts WHERE pid = ?1 AND op = ?2').bind(pid, gop),
+    db.prepare('SELECT amount, at, log FROM gift_backs WHERE pid = ?1 AND op = ?2 ORDER BY n').bind(pid, gop),
+    db.prepare(SIDE(s.from)).bind(pid, gop),
+    db.prepare(SIDE(s.to)).bind(pid, gop),
+  ]);
+  const gift = g.results[0];
+  if (!gift) return null;
+  const left = gift.amount - backs.results.reduce((n, b) => n + b.amount, 0);
+  return { gift, backs: backs.results, left, from: from.results[0] ?? null, to: to.results[0] ?? null };
+}
+
+const noGift = () => new HttpError(404, 'none', { msg: 'No such gift.' });
+
+// GET gifts/back?pid=&gop= -> giftNow(): what the REVERSE sheet shows (pid: the gift's sender, gop:
+// its op).
+export async function giftBackPreview(cx) {
+  const s = cx.url.searchParams;
+  const now = await giftNow(cx.env.DB, pidOf(s.get('pid')), gopOf(s.get('gop')));
+  if (!now) throw noGift();
+  return ok(now);
+}
+
+// POST gifts/back {pid, gop, amount, reason, confirm, op} -> {again, left, from: {id, deposit},
+// to: {id, deposit}}: REVERSE, all or part of one gift (pid: its sender, gop: its op). Takes amount
+// from the COINS (DEPOSIT, never WINNING, never below zero) of the account the receiver's coins are
+// in now and gives it to the one the sender's coins are in now (giftNow from, to), with a ledger row
+// of kind 'admin' on each side (note: the reason; ref: L<the audit row>), which the players read as
+// "Removed by admin: <reason>" and "Added by admin: <reason>", and a gift_backs row: the coins of
+// this gift given back, which the sender may send again (src/giftrules.js). confirm: the from
+// player's name or the first 8 characters of its id. Refusals, the first that fits: 404 none (no
+// such gift); 409 left {left} (not that much of it left); 409 gone (a side is gone); 409 same (both
+// sides are one account now); 409 low {have} (from has fewer COINS); 400 bad confirm; 409 state.
+export async function giftBack(cx) {
+  const b = cx.body;
+  const pid = pidOf(b.pid);
+  const gop = gopOf(b.gop);
+  const op = opOf(b);
+  const amount = amountOf(b.amount, COINS_MAX);
+  const reason = textOf(b.reason, 'reason', 1, 120);
+  const confirm = confirmOf(b);
+  const db = cx.env.DB;
+  const was = await giftNow(db, pid, gop);
+  if (!was) throw noGift();
+  const tok = newTok();
+  // ?5 the gift's sender, ?6 its op, ?7 amount, ?8 reason, ?9 confirm
+  const P = [op, tok, cx.now, cx.session.user, pid, gop, amount, reason, confirm];
+  const { from, to } = sidesOf('?5', '?6');
+  const LOG = '(SELECT n FROM admin_log WHERE op = ?1)';
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'gift_back', f.id, json_object(
+            'gift', json_object('from', g.pid, 'to', g.rid, 'op', g.op, 'amount', g.amount, 'at', g.at),
+            'amount', ?7,
+            'taken_from', json_object('id', f.id, 'name', f.name, 'before', f.coins - f.win_coins, 'after', f.coins - f.win_coins - ?7),
+            'given_to', json_object('id', t.id, 'name', t.name, 'before', t.coins - t.win_coins, 'after', t.coins - t.win_coins + ?7)),
+          ?8, ?1, ?2
+        FROM gifts g JOIN accounts f ON f.id = ${from} JOIN accounts t ON t.id = ${to}
+        WHERE g.pid = ?5 AND g.op = ?6 AND f.id != t.id AND f.coins - f.win_coins >= ?7
+          AND (f.name = ?9 COLLATE NOCASE OR substr(f.id, 1, 8) = lower(?9))
+          AND g.amount - (SELECT COALESCE(SUM(b.amount), 0) FROM gift_backs b WHERE b.pid = ?5 AND b.op = ?6) >= ?7
+          AND ${NEW_OP}`, P),
+      stmt(db, `UPDATE accounts SET coins = coins - ?7 WHERE id = ${from} AND ${GATED}`, P),
+      stmt(db, `UPDATE accounts SET coins = coins + ?7 WHERE id = ${to} AND ${GATED}`, P),
+      stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
+        SELECT x.id, -?7, 0, 'admin', 'L' || ${LOG}, ?3, x.coins, ?8 FROM accounts x WHERE x.id = ${from} AND ${GATED}`, P),
+      stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
+        SELECT x.id, ?7, 0, 'admin', 'L' || ${LOG}, ?3, x.coins, ?8 FROM accounts x WHERE x.id = ${to} AND ${GATED}`, P),
+      stmt(db, `INSERT INTO gift_backs (pid, op, rid, amount, gat, at, log)
+        SELECT g.pid, g.op, g.rid, ?7, g.at, ?3, ${LOG} FROM gifts g WHERE g.pid = ?5 AND g.op = ?6 AND ${GATED}`, P),
+    ],
+    op, tok, 'gift_back', was.from ? was.from.id : '',
+  );
+  const now = await giftNow(db, pid, gop);
+  if (res.state === 'no') {
+    if (now.left < amount) {
+      throw new HttpError(409, 'left', { left: now.left, msg: now.left > 0 ? `Only ${now.left} of this gift is left to give back.` : 'All of this gift was given back already.' });
+    }
+    if (!now.from || !now.to) throw new HttpError(409, 'gone', { msg: 'A player of this gift is gone (deleted, or moved to an account that is): nothing can be given back.' });
+    if (now.from.id === now.to.id) throw new HttpError(409, 'same', { msg: 'Both sides of this gift are one account now: there is nothing to give back.' });
+    if (now.from.deposit < amount) throw new HttpError(409, 'low', { have: now.from.deposit, msg: `The player it is taken from has only ${now.from.deposit} COINS.` });
+    const typed = await db.prepare('SELECT (name = ?2 COLLATE NOCASE OR substr(id, 1, 8) = lower(?2)) AS yes FROM accounts WHERE id = ?1').bind(now.from.id, confirm).first();
+    if (!typed || !typed.yes) throw bad('confirm', "That is not this player's name or the first 8 characters of the id.");
+    throw new HttpError(409, 'state', { msg: 'Something changed meanwhile: reload the page and try again.' });
+  }
+  const side = (x) => (x ? { id: x.id, deposit: x.deposit } : null);
+  return ok({ again: res.state === 'again', left: now.left, from: side(now.from), to: side(now.to) });
+}
+
+// POST user/gift_block {id, block_send, block_receive, reason, op} -> {again, gift_block: {send,
+// receive}}: GIFT SWITCHES, the account's gift_block (1: it cannot send gifts, POST /v1/gift
+// answers 403 nosend; 2: nobody can send it one, 404 to). RESTORE COINS carries them to the account
+// the coins move to. Not on an account RESTORE COINS closed (409 moved: switch the account it moved
+// to); 409 state: they are so already.
+export async function giftBlock(cx) {
+  const b = cx.body;
+  if (typeof b.id !== 'string' || !ID_RE.test(b.id)) throw bad('id', 'A player id: 32 characters 0-9 a-f.');
+  const id = b.id;
+  const op = opOf(b);
+  if (typeof b.block_send !== 'boolean') throw bad('block_send', 'On or off.');
+  if (typeof b.block_receive !== 'boolean') throw bad('block_receive', 'On or off.');
+  const bits = (b.block_send ? 1 : 0) | (b.block_receive ? 2 : 0);
+  const reason = textOf(b.reason, 'reason', 1, 120);
+  const tok = newTok();
+  const db = cx.env.DB;
+  // ?5 id, ?6 the switches, ?7 reason
+  const P = [op, tok, cx.now, cx.session.user, id, bits, reason];
+  const res = await change(
+    db,
+    [
+      stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
+        SELECT ?3, ?4, 'gift_block', a.id, json_object('name', a.name, 'before', a.gift_block, 'after', ?6), ?7, ?1, ?2
+        FROM accounts a WHERE a.id = ?5 AND (a.closed = 0 OR a.blocked = 1) AND a.gift_block != ?6 AND ${NEW_OP}`, P),
+      stmt(db, `UPDATE accounts SET gift_block = ?6 WHERE id = ?5 AND ${GATED}`, P),
+    ],
+    op, tok, 'gift_block', id,
+  );
+  const a = await db.prepare('SELECT closed, blocked, gift_block FROM accounts WHERE id = ?1').bind(id).first();
+  if (res.state === 'no') {
+    if (!a) throw new HttpError(404, 'none', { msg: 'No such player (deleted?).' });
+    if (a.closed && !a.blocked) throw new HttpError(409, 'moved', { msg: 'This player moved to a new phone: change the switches of the new account.' });
+    throw new HttpError(409, 'state', { msg: 'The switches are like that already.' });
+  }
+  return ok({ again: res.state === 'again', gift_block: a ? { send: (a.gift_block & 1) !== 0, receive: (a.gift_block & 2) !== 0 } : null });
 }

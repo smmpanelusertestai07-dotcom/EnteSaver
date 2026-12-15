@@ -169,7 +169,7 @@ const openOf = (rows) => ({ count: rows.length, until: rows.reduce((m, o) => Mat
 
 const answered = (res, extra) => ok({ again: res.state === 'again', ...extra });
 
-const confirmOf = (b) => {
+export const confirmOf = (b) => {
   if (typeof b.confirm !== 'string' || b.confirm.length > 80 || b.confirm.trim() === '') {
     throw bad('confirm', "Type the player's name or the first 8 characters of the id.");
   }

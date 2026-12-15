@@ -20,7 +20,7 @@ import { ledger, orders, refundUpi } from './books.js';
 import { refundRoom, rooms } from './rooms.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
-import { gifts, giftsTop } from './gifts.js';
+import { giftBack, giftBackPreview, giftBlock, gifts, giftsTop } from './gifts.js';
 
 const FILES = {
   '': ['text/html; charset=utf-8', PAGE_HTML],
@@ -66,6 +66,9 @@ const API = new Map([
   // GIFTS (gifts.js)
   ['GET gifts', [gifts]],
   ['GET gifts/top', [giftsTop]],
+  ['GET gifts/back', [giftBackPreview]],
+  ['POST gifts/back', [giftBack]],
+  ['POST user/gift_block', [giftBlock]],
 ]);
 
 let warned = false;

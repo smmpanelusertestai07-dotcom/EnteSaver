@@ -2965,6 +2965,8 @@
     ['unblock', 'UNBLOCK'],
     ['delete', 'DELETE'],
     ['room_refund', 'FORCE REFUND'],
+    ['gift_back', 'GIFT REVERSED'],
+    ['gift_block', 'GIFT SWITCHES'],
     ['setting', 'Setting changed'],
     ['setting_reset', 'Setting reset'],
     ['password', 'Password changed'],
@@ -2984,6 +2986,8 @@
     unblock: ['unlock', 'good'],
     delete: ['trash', 'bad'],
     room_refund: ['refund', 'money'],
+    gift_back: ['refund', 'money'],
+    gift_block: ['toggle', 'info'],
     setting: ['settings', 'info'],
     setting_reset: ['settings', 'info'],
     password: ['key', 'info'],
@@ -3017,6 +3021,9 @@
     withdrawals_rejected: 'Withdrawals rejected',
     written_off: 'Written off',
     in_room: 'In a room',
+    gift: 'Gift',
+    taken_from: 'Taken from',
+    given_to: 'Given to',
   };
 
   function plain(v) {
@@ -3035,6 +3042,20 @@
     const isSetting = l.action === 'setting' || l.action === 'setting_reset';
     if (isSetting && 'after' in d) {
       return h('ul.facts', null, h('li', null, 'Value ', h('b', { text: `${settingPlain(l.target, d.before)} → ${settingPlain(l.target, d.after)}` })));
+    }
+    if (l.action === 'gift_back' && d.gift && d.taken_from && d.given_to) {
+      const side = (x) => [who(x.id, x.name), `: ${num(x.before)} → ${num(x.after)} COINS`];
+      return h(
+        'ul.facts',
+        null,
+        h('li.fact-a', null, 'Gift ', h('b', null, who(d.gift.from), ' → ', who(d.gift.to), `: ${num(d.gift.amount)} COINS, ${when(d.gift.at)}`)),
+        h('li', null, 'Given back ', h('b', { text: `${num(d.amount)} COINS` })),
+        h('li.fact-a', null, 'Taken from ', h('b', null, side(d.taken_from))),
+        h('li.fact-a', null, 'Given to ', h('b', null, side(d.given_to))),
+      );
+    }
+    if (l.action === 'gift_block' && 'after' in d) {
+      return h('ul.facts', null, h('li', null, 'Player ', h('b', { text: d.name || '-' })), h('li', null, 'Switches ', h('b', { text: `${giftSwitchText(d.before)} → ${giftSwitchText(d.after)}` })));
     }
     const rows = [];
     for (const [k, v] of Object.entries(d)) {
@@ -3121,8 +3142,10 @@
   // the same id reads as the deleted player the gift was about).
   const giftSide = (id, name, st) => [who(id, st === 'deleted' ? null : name), st === 'open' ? null : [' ', stateBadge(st)]];
 
-  function giftRow(g) {
+  // A gift of GET gifts; reload: the page again after a REVERSE.
+  function giftRow(g, reload) {
     const back = g.back ? (g.left ? `${num(g.back)} given back` : 'All given back') : '';
+    const rev = g.left > 0 ? button('REVERSE', 'refund', 'btn-sm', (ev) => openReverse(g, ev.currentTarget, reload)) : null;
     return h(
       'div.row.orow',
       null,
@@ -3135,7 +3158,147 @@
         back ? h('span.dotsep', { text: back }) : null,
         g.to_state === 'deleted' && g.name_then ? h('span.dotsep', { text: `sent to ${g.name_then}` }) : null,
       ),
+      rev ? h('div.o-meta', null, rev) : null,
     );
+  }
+
+  // A sheet that only tells something (a REVERSE that cannot be done).
+  function noteSheet(title, text) {
+    const s = openSheet(title);
+    const close = h('button.btn.btn-primary', { type: 'button', text: 'CLOSE' });
+    close.addEventListener('click', () => s.close());
+    s.body.replaceChildren(h('p.help', { text }));
+    s.foot.replaceChildren(close);
+    close.focus();
+  }
+
+  // REVERSE: reads where both sides of the gift are now (GET gifts/back), then the sheet.
+  async function openReverse(g, btn, reload) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('busy');
+    let p;
+    try {
+      p = await api('GET', 'gifts/back', { pid: g.pid, gop: g.op });
+    } catch (e) {
+      if (!isAuthEnd(e)) toast(loadErr(e, 'press REVERSE again'), 'bad');
+      return;
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('busy');
+    }
+    btn.focus();
+    reverseSheet(g, p, reload);
+  }
+
+  // REVERSE (POST gifts/back): all or part of a gift back, from the COINS of the account the
+  // receiver's coins are in now (p.from) to the one the sender's are in (p.to).
+  function reverseSheet(g, p, reload) {
+    const title = 'REVERSE A GIFT';
+    if (!p.from || !p.to) return noteSheet(title, 'GONE: a player of this gift was deleted, or moved to an account that was.');
+    if (p.from.id === p.to.id) return noteSheet(title, 'Both sides of this gift are one account now: nothing to give back.');
+    if (p.left <= 0) return noteSheet(title, 'All of this gift was given back already.');
+    const fromName = p.from.name || short(p.from.id);
+    const toName = p.to.name || short(p.to.id);
+    const most = Math.min(p.left, p.from.deposit);
+    const amount = numInput({ maxLength: 6, value: most > 0 ? String(most) : '', enterKeyHint: 'next' });
+    const fAmount = field('AMOUNT', amount, { hint: `At most ${num(p.left)}: what is left of this gift.` });
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'next' });
+    const fReason = field('REASON (BOTH PLAYERS READ IT)', reason);
+    const typed = textInput({ maxLength: 80, autocapitalize: 'none', enterKeyHint: 'done' });
+    const fTyped = field('TYPE THE NAME OF THE PLAYER IT IS TAKEN FROM', typed, { hint: `${fromName}, or the first 8 characters of the id: ${short(p.from.id)}` });
+    const moved = p.from.id !== p.gift.rid || p.to.id !== p.gift.pid;
+    changeSheet({
+      title,
+      danger: true,
+      oneStep: true,
+      key: `gift_back:${g.pid}:${g.op}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h(
+            'dl',
+            null,
+            h('dt', { text: 'GIFT' }),
+            h('dd', null, who(g.pid, g.name), ' → ', who(g.rid, g.rname), ': ', money(p.gift.amount, 'deposit'), `, ${when(p.gift.at)}`),
+            h('dt', { text: 'LEFT' }),
+            h('dd', { text: p.left < p.gift.amount ? `${num(p.left)} of ${num(p.gift.amount)}` : num(p.left) }),
+            h('dt', { text: 'TAKEN FROM' }),
+            h('dd', null, who(p.from.id, p.from.name), ' has ', money(p.from.deposit, 'deposit'), p.from.state === 'blocked' ? [' ', stateBadge('blocked')] : null),
+            h('dt', { text: 'GIVEN TO' }),
+            h('dd', null, who(p.to.id, p.to.name)),
+          ),
+        ),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: `Takes the amount from ${fromName}'s COINS (never DIAMONDS) and gives it to ${toName}.` }),
+          moved ? h('li', { text: 'RESTORE COINS moved a player to a new phone: the new account is used.' }) : null,
+          h('li', { text: 'Both see it in their coin history with your reason.' }),
+          h('li', { text: 'The panel cannot undo a REVERSE.' }),
+        ),
+      ],
+      fields: [fAmount, fReason, fTyped],
+      submit: 'REVERSE',
+      focus: amount,
+      check() {
+        const n = intOf(amount.value, 1, 100000);
+        if (n === null) throw new Problem(rangeErr(amount.value, 1, 100000), fAmount);
+        if (n > p.left) throw new Problem(`Only ${num(p.left)} of this gift is left.`, fAmount);
+        if (n > p.from.deposit) throw new Problem(`${fromName} has only ${num(p.from.deposit)} COINS.`, fAmount);
+        const r = reason.value.trim();
+        if (!r) throw new Problem('Write the reason: both players read it.', fReason);
+        if (!nameMatches(p.from, typed.value)) throw new Problem("That is not this player's name or the first 8 characters of the id.", fTyped);
+        const x = { pid: g.pid, gop: g.op, amount: n, reason: r, confirm: typed.value.trim() };
+        return { payload: x, sig: JSON.stringify(x) };
+      },
+      run: (x, op) => api('POST', 'gifts/back', { ...x, op }),
+      fieldOf: { amount: fAmount, reason: fReason, confirm: fTyped },
+      done(r, x) {
+        reload();
+        if (r.again) return 'Done already: nothing more changed.';
+        return `Given back: ${num(x.amount)}. ${fromName} has ${num(r.from.deposit)} COINS now, ${toName} ${num(r.to.deposit)}.`;
+      },
+    });
+  }
+
+  // What the GIFT SWITCHES of an account (gift_block: 1 no sending, 2 no getting) say.
+  function giftSwitchText(bits) {
+    const on = [bits & 1 ? 'NO GIFT SENDING' : '', bits & 2 ? 'NO GIFT GETTING' : ''].filter(Boolean);
+    return on.length ? on.join(' + ') : 'none';
+  }
+
+  // GIFT SWITCHES (POST user/gift_block): this player may not send gifts, or get them. a: the
+  // account; g: its gift card (GET user: block_send, block_receive).
+  function giftSwitchesSheet(a, g, reload) {
+    const send = switchRow('NO GIFT SENDING', 'The game refuses the gifts this player sends.', g.block_send);
+    const receive = switchRow('NO GIFT GETTING', 'Nobody can send this player a gift.', g.block_receive);
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fReason = field('REASON', reason, { hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'GIFT SWITCHES',
+      oneStep: true,
+      key: `gift_block:${a.id}`,
+      top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'RESTORE COINS takes them to the new account.' }))],
+      fields: [group('GIFTS', [send.el, receive.el]), fReason],
+      submit: 'SAVE',
+      focus: send.input,
+      check() {
+        const x = { id: a.id, block_send: send.input.checked, block_receive: receive.input.checked, reason: reason.value.trim() };
+        if (x.block_send === !!g.block_send && x.block_receive === !!g.block_receive) throw new Problem('Change a switch first.');
+        if (!x.reason) throw new Problem('Write the reason.', fReason);
+        return { payload: x, sig: JSON.stringify(x) };
+      },
+      run: (x, op) => api('POST', 'user/gift_block', { ...x, op }),
+      fieldOf: { reason: fReason },
+      done(r) {
+        reload();
+        if (r.again) return 'Done already: nothing more changed.';
+        const b = r.gift_block || { send: false, receive: false };
+        return `Saved. Gift switches: ${giftSwitchText((b.send ? 1 : 0) | (b.receive ? 2 : 0))}.`;
+      },
+    });
   }
 
   function topRow(id, name, coins, line) {
@@ -3226,7 +3389,7 @@
     const [list, more] = pager({
       first,
       more: (after) => api('GET', 'gifts', { ...f, after }),
-      row: giftRow,
+      row: (g) => giftRow(g, () => route(true)),
       empty: emptyBox('gift', 'NO GIFTS', f.pid || f.from || f.to ? 'Change the player or the days.' : ''),
     });
     view.show(

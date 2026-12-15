@@ -227,3 +227,10 @@ test('GIFTS: a page of its own in the menus; TOP asks for at most the days GET g
   assert.match(js, /\n {4}gifts: \{ title: 'GIFTS', nav: 'gifts', [^\n]*page: pageGifts \},\n/, 'its page');
   assert.match(js, new RegExp(`\\n {2}const TOP_DAYS = ${TOP_DAYS};`));
 });
+
+test('GIFTS: REVERSE takes from COINS only and says so; the AUDIT LOG names REVERSE and GIFT SWITCHES', () => {
+  assert.ok(quoted(body('reverseSheet')).some((t) => /^Takes the amount from XXXXXXXX's COINS \(never DIAMONDS\) and gives it to XXXXXXXX\.$/.test(t)));
+  assert.ok(quoted(body('reverseSheet')).includes('The panel cannot undo a REVERSE.'));
+  assert.match(js, /\n {4}\['gift_back', 'GIFT REVERSED'\],\n {4}\['gift_block', 'GIFT SWITCHES'\],\n/, 'ACTIONS');
+  assert.match(js, /\n {4}gift_back: \['[a-z]+', '[a-z]+'\],\n {4}gift_block: \['[a-z]+', '[a-z]+'\],\n/, 'ACTION_LOOK');
+});
