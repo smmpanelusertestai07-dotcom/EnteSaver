@@ -89,7 +89,9 @@
 // WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
 // opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
 // so PlayerIdOf is the ids the match's talk room heard on the seats (NetarenaHooks: OnlineTalk.IdOf); with none known
-// (or PlayerIdOf unset) there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id.
+// (or PlayerIdOf unset) there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id. The same
+// ids (KnownIdOf) are the results' "enemy_id" (_match_result: the 1 vs 1's opponent; a team match's other-team player
+// last in the roster whose id is known, by name): HISTORY's "id", RECENT and the results' ADD FRIEND.
 // Not here: the minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none
 // yet), the winner's victory pose and camera (_conclude's play_victory, victory_cam: TODO(chars), the player's model).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
@@ -1637,7 +1639,7 @@ namespace WolfArena.Game.Online
                 { "weapon", g != null ? g.Name : "" }, { "score_player", (long)ScorePlayer }, { "score_bot", (long)ScoreBot },
                 { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", (long)shots },
                 { "hits", (long)shotHits }, { "deaths", room ? (long)rp.Deaths : (long)(v != null ? v.Deaths(me) : 0) },
-                { "enemy_id", "" }, { "local", false }, { "opponent_left", false },
+                { "enemy_id", !TeamMode && bot != null ? KnownIdOf(bot.Slot) : "" }, { "local", false }, { "opponent_left", false },
             };
             if (TeamMode)
             {
@@ -1647,10 +1649,33 @@ namespace WolfArena.Game.Online
                 r["knocks"] = (long)(me >= 0 ? knocksOf[me] : 0);
                 r["revives"] = (long)(me >= 0 ? revivesOf[me] : 0);
                 r["bots"] = 0L;
-                r["enemy"] = ENEMY_TEAM_NAME;
+                // team_arena.gd's vs: a match against other players (not a co-op one) names the other team's last player
+                // whose id is known, with that id; else ENEMY_TEAM_NAME and no id (the room's fighters are all players)
+                OnlineFighterView foe = null;
+                string foeId = "";
+                if (!Coop())
+                {
+                    for (int i = 0; i < fighters.Count; i++)
+                    {
+                        var f = (OnlineFighterView)fighters[i];
+                        if (f == player || v == null || v.IsMate(f.Slot))
+                            continue;
+                        string id = KnownIdOf(f.Slot);
+                        if (id.Length == 0)
+                            continue;
+                        foe = f;
+                        foeId = id;
+                    }
+                }
+                r["enemy"] = foe != null ? foe.DisplayName : ENEMY_TEAM_NAME;
+                r["enemy_id"] = foeId;
             }
             return r;
         }
+
+        // game.gd team_match's "coop": this phone's team against bots (never a match on the match server, whose fighters
+        // are all players; read as team_arena.gd reads it)
+        static bool Coop() => Services.TryGet(out GameState game) && GV.Truthy(game.TeamMatch.Get("coop", false));
 
         // ------------------------------------------------------------------ IArenaView
 
@@ -1841,9 +1866,16 @@ namespace WolfArena.Game.Online
         public string WatchedPlayerId(IFighterView f)
         {
             var o = f as OnlineFighterView;
-            if (o == null || o != bot || PlayerIdOf == null)
+            return o == null || o != bot ? "" : KnownIdOf(o.Slot);
+        }
+
+        /// The account id behind roster slot `slot` when it is known (PlayerIdOf) and the game takes it for a player id
+        /// (game.gd is_player_id), "" otherwise: watched_player_id's, and the results' "enemy_id" (_match_result).
+        public string KnownIdOf(int slot)
+        {
+            if (PlayerIdOf == null)
                 return "";
-            string id = PlayerIdOf(o.Slot) ?? "";
+            string id = PlayerIdOf(slot) ?? "";
             return id.Length > 0 && Services.TryGet(out GameState game) && game.IsPlayerId(id) ? id : "";
         }
 

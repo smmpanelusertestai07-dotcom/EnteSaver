@@ -227,7 +227,9 @@ namespace WolfArena.Game.Online
             return seats;
         }
 
-        // the ids the room heard on the seats, kept for IdOf (IdsVersion grows when one changed)
+        // the ids the room heard on the seats, kept for IdOf (IdsVersion grows when one changed). A seat's id stays once
+        // heard, after its player left the room too (team_arena.gd's _enemy_id, kept from _setup: the results' "enemy_id");
+        // only the way out of the room (Out) forgets them.
         void Heard(IMatchTalkRoom r, MatchView v)
         {
             bool changed = false;
@@ -235,6 +237,8 @@ namespace WolfArena.Game.Online
             {
                 int s = v.Player(i).Slot;
                 string id = s == v.Slot ? "" : r.IdOf(s) ?? "";
+                if (id.Length == 0)
+                    continue;
                 if (!string.Equals(ids[s] ?? "", id, StringComparison.Ordinal))
                 {
                     ids[s] = id;

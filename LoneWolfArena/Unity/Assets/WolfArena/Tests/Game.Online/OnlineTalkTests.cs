@@ -361,6 +361,28 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void ASeatsIdStaysOnceHeardAfterItsPlayerLeftTheRoom()
+        {
+            serverRoom = RoomA;
+            Duo();
+            room.Ids[3] = "id-of-foe2";
+            talk.Step();
+            int version = talk.IdsVersion;
+            room.Ids.Remove(3);                     // (FOE2 left: the talk room no longer says its seat's id)
+            Duo(On | RosterFlags.Left);
+            talk.Step();
+            Assert.That(talk.IdOf(3), Is.EqualTo("id-of-foe2"), "team_arena.gd's _enemy_id stays from _setup: the results' enemy_id");
+            Assert.That(talk.IdsVersion, Is.EqualTo(version), "nothing new");
+            Assert.That(Seat(room, 3).Get("id"), Is.EqualTo("id-of-foe2"), "the seats still carry it, marked left");
+            room.Ids[3] = "id-of-another";
+            talk.Step();
+            Assert.That(talk.IdOf(3), Is.EqualTo("id-of-another"), "another id heard on the seat takes its place");
+            Assert.That(talk.IdsVersion, Is.EqualTo(version + 1));
+            talk.Leave();
+            Assert.That(talk.IdOf(3), Is.EqualTo(""), "out of the room: no ids");
+        }
+
+        [Test]
         public void TheOneVsOnesOpponentIsNamedByTheIdHeard()
         {
             serverRoom = RoomA;

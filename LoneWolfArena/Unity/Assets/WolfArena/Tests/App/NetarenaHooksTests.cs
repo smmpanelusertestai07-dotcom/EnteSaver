@@ -322,7 +322,217 @@ namespace WolfArena.App.Tests
             Assert.That(arena.PickedWeapon, Is.EqualTo("smg"), "the pick sent this PREP");
         }
 
+        // ------------------------------------------------------------------ the other side by its id (_match_result's enemy_id)
+
+        const string RivalId = "0123456789abcdef0123456789abcdef";
+        const string MateId = "11111111111111111111111111111111";
+        const string Foe1Id = "22222222222222222222222222222222";
+        const string Foe2Id = "33333333333333333333333333333333";
+
+        static readonly GDict SoloMatch = new GDict { { "size", 1L }, { "online", true }, { "mode_id", "solo" } };
+        static readonly GDict DuoMatch = new GDict { { "size", 2L }, { "online", true }, { "mode_id", "duo" } };
+
+        void SoloRoom(MatchView v)
+        {
+            var w = new MatchWelcome
+            {
+                Proto = MatchProtocol.Proto, Numbers = MatchProtocol.Numbers, You = 0, Team = 0, Mode = (byte)MatchMode.Solo,
+                Map = MatchProtocol.MapCargoCage, TickHz = MatchProtocol.TickHz, SnapEvery = 2, InputBatch = 2, MaxPlayers = 2,
+                Rounds = 5, RuleFlags = RuleFlags.Throw | RuleFlags.Zone, Hp = 200, Speed = 100, Jump = 100,
+                GunMode = (byte)GunMode.Pick, Gun = MatchProtocol.None,
+            };
+            Assert.That(v.OnWelcome(in w, 0), Is.True);
+            msg.Clear();
+            msg.Type = RoomMsg.Roster;
+            msg.Roster.Players[msg.Roster.Count++] = new MatchRosterPlayer
+            {
+                Slot = 0, Team = 0, Flags = RosterFlags.Connected, Name = "WOLF", Outfit = "default",
+            };
+            msg.Roster.Players[msg.Roster.Count++] = new MatchRosterPlayer
+            {
+                Slot = 1, Team = 1, Flags = RosterFlags.Connected, Name = "RIVAL", Outfit = "default",
+            };
+            Assert.That(v.OnMessage(msg, 0), Is.True);
+        }
+
+        // round 1's fight on the room (the 1 vs 1's or the DUO's): the match counted, then the ids the match's talk heard
+        // on the seats (OnlineTalk.IdOf, as NetarenaHooks wires them) the test's
+        OnlineArenaView Counted(bool solo, Func<int, string> ids)
+        {
+            NetarenaHooks.NewHud = _ => hud;
+            OnlineArenaView arena = Attach();
+            MatchView v = Joined(arena);
+            if (solo)
+                SoloRoom(v);
+            else
+                DuoRoom(v);
+            Round(v, MatchPhase.Prep, 1, 0, 600);
+            tick = 600;
+            Round(v, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            Assert.That(arena.Counted, Is.True);
+            arena.PlayerIdOf = ids;
+            return arena;
+        }
+
+        System.Collections.IList Recent() => (System.Collections.IList)game.Profile.Get("recent");
+
+        [Test]
+        public void TheOneVsOnesOpponentsIdIsHistorysIdAndJoinsRecent()
+        {
+            game.TeamMatch = SoloMatch.Duplicate();
+            OnlineArenaView arena = Counted(true, slot => slot == 1 ? RivalId : "");
+            Assert.That(arena.Mode, Is.EqualTo("lonewolf"));
+            ((OnlineScreens)arena.Screens).RecordLeft();
+            Assert.That(game.LastResult.Get("enemy_id"), Is.EqualTo(RivalId), "arena.gd _match_result: enemy_id = _enemy_id");
+            var h = (GDict)History()[0];
+            Assert.That(h.Get("enemy"), Is.EqualTo("RIVAL"));
+            Assert.That(h.Get("id"), Is.EqualTo(RivalId), "game.gd record_match: HISTORY's id");
+            Assert.That(Recent().Count, Is.EqualTo(1), "RECENT grows");
+            Assert.That(((GDict)Recent()[0]).Get("id"), Is.EqualTo(RivalId));
+            Assert.That(((GDict)Recent()[0]).Get("name"), Is.EqualTo("RIVAL"));
+        }
+
+        [Test]
+        public void AnIdTheGameDoesNotTakeForAPlayersNamesNobody()
+        {
+            game.TeamMatch = SoloMatch.Duplicate();
+            OnlineArenaView arena = Counted(true, slot => slot == 1 ? "id-of-rival" : "");
+            ((OnlineScreens)arena.Screens).RecordLeft();
+            Assert.That(((GDict)History()[0]).Get("id"), Is.EqualTo(""), "Game.is_player_id: not one");
+            Assert.That(Recent().Count, Is.EqualTo(0), "no RECENT without an id");
+        }
+
+        [Test]
+        public void ATeamMatchNamesTheOtherTeamsLastPlayerWhoseIdIsKnown()
+        {
+            game.TeamMatch = DuoMatch.Duplicate();
+            OnlineArenaView arena = Counted(false, slot => slot == 1 ? MateId : slot == 2 ? Foe1Id : slot == 3 ? Foe2Id : "");
+            ((OnlineScreens)arena.Screens).RecordLeft();
+            var h = (GDict)History()[0];
+            Assert.That(h.Get("enemy"), Is.EqualTo("FOE2"), "team_arena.gd's vs: the other team's last player, by name");
+            Assert.That(h.Get("id"), Is.EqualTo(Foe2Id));
+            Assert.That(((GDict)Recent()[0]).Get("id"), Is.EqualTo(Foe2Id));
+            Assert.That(((GDict)Recent()[0]).Get("name"), Is.EqualTo("FOE2"));
+        }
+
+        [Test]
+        public void ATeamMatchWithOnlyOneOtherTeamIdNamesThatPlayer()
+        {
+            game.TeamMatch = DuoMatch.Duplicate();
+            OnlineArenaView arena = Counted(false, slot => slot == 1 ? MateId : slot == 2 ? Foe1Id : slot == 3 ? "not-an-id" : "");
+            ((OnlineScreens)arena.Screens).RecordLeft();
+            var h = (GDict)History()[0];
+            Assert.That(h.Get("enemy"), Is.EqualTo("FOE1"));
+            Assert.That(h.Get("id"), Is.EqualTo(Foe1Id));
+        }
+
+        [Test]
+        public void ATeamMatchWithNoOtherTeamIdOrACoopOneIsTheOrangeTeam()
+        {
+            game.TeamMatch = DuoMatch.Duplicate();
+            OnlineArenaView arena = Counted(false, slot => slot == 1 ? MateId : "");
+            ((OnlineScreens)arena.Screens).RecordLeft();
+            var h = (GDict)History()[0];
+            Assert.That(h.Get("enemy"), Is.EqualTo(OnlineArenaView.ENEMY_TEAM_NAME), "the mate's id names nobody");
+            Assert.That(h.Get("id"), Is.EqualTo(""));
+            Assert.That(Recent().Count, Is.EqualTo(0));
+
+            game.TeamMatch["coop"] = true;
+            arena.PlayerIdOf = slot => slot == 2 ? Foe1Id : "";
+            GDict r = arena.MatchResult(false, 0L, 0L);
+            Assert.That(r.Get("enemy"), Is.EqualTo(OnlineArenaView.ENEMY_TEAM_NAME), "team_arena.gd's vs: not a co-op match");
+            Assert.That(r.Get("enemy_id"), Is.EqualTo(""));
+        }
+
+        // flow's ResultsScreen as OnlineScreens.ShowResults opens it: Setup, then TakeServerRematch
+        ResultsScreen ServerResults(GDict r, LeavingRematch rematch, Action playAgain)
+        {
+            var s = new ResultsScreen();
+            new UnityEngine.UIElements.VisualElement().Add(s);
+            s.Setup(r, null, new Vector2(1280f, 720f));
+            s.TakeServerRematch(rematch, false, playAgain);
+            return s;
+        }
+
+        [Test]
+        public void TheOneVsOnesResultsOnTheServerOfferPlayAgainAndAddFriendNotRematch()
+        {
+            game.TeamMatch = SoloMatch.Duplicate();
+            OnlineArenaView arena = Counted(true, slot => slot == 1 ? RivalId : "");
+            GDict r = arena.MatchResult(true, 160L, 120L);
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var heroes = ResultsScreen.HeroFactory;
+            ResultsScreen.HeroFactory = () => null;
+            try
+            {
+                var plain = new ResultsScreen();
+                new UnityEngine.UIElements.VisualElement().Add(plain);
+                plain.Setup(r, null, new Vector2(1280f, 720f));
+                Assert.That(plain.IsOnline, Is.True, "results_screen.gd's _online: a 1 vs 1 against a player id");
+                Assert.That(plain.RematchButton, Is.Not.Null, "the P2P band before TakeServerRematch");
+
+                var rematch = new LeavingRematch();
+                int again = 0;
+                ResultsScreen s = ServerResults(r, rematch, () => again++);
+                Assert.That(s.IsOnline, Is.False, "no session to ask the other phone over");
+                Assert.That(s.RematchButton, Is.Null);
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q(s, "Rematch"), Is.Null, "REMATCH out of the band");
+                Assert.That(s.PlayAgainButton, Is.Not.Null, "PLAY AGAIN in its place");
+                Assert.That(s.PlayAgainButton.name, Is.EqualTo("PlayAgain"));
+                Assert.That(s.FriendButton, Is.Not.Null, "results_screen.gd's ADD FRIEND stays");
+                Assert.That(s.FriendButton.name, Is.EqualTo("AddFriend"));
+                Assert.That(s.StatusLabel.text, Is.EqualTo(""));
+                s.PlayAgainButton.EmitPressed();
+                Assert.That(rematch.Leaves, Is.EqualTo(1), "the old room left first");
+                Assert.That(again, Is.EqualTo(1), "then the next match's search");
+            }
+            finally
+            {
+                ResultsScreen.HeroFactory = heroes;
+                fonts.Dispose();
+            }
+        }
+
+        [Test]
+        public void ATeamMatchsResultsOnTheServerOfferAddFriendForTheOtherTeamsPlayer()
+        {
+            game.TeamMatch = DuoMatch.Duplicate();
+            OnlineArenaView arena = Counted(false, slot => slot == 3 ? Foe2Id : "");
+            GDict r = arena.MatchResult(true, 160L, 120L);
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var heroes = ResultsScreen.HeroFactory;
+            ResultsScreen.HeroFactory = () => null;
+            try
+            {
+                ResultsScreen s = ServerResults(r, new LeavingRematch(), () => { });
+                Assert.That(s.RematchButton, Is.Null);
+                Assert.That(s.FriendButton, Is.Not.Null, "_build_team_online: ADD FRIEND for the other team's player");
+                Assert.That(s.PlayAgainButton, Is.Not.Null);
+                Assert.That(s.PlayAgainButton.name, Is.EqualTo("PlayAgain"));
+            }
+            finally
+            {
+                ResultsScreen.HeroFactory = heroes;
+                fonts.Dispose();
+            }
+        }
+
         // ------------------------------------------------------------------ the fakes
+
+        /// The results' way to the next match on the match server (OnlineRematch's part ResultsScreen calls): LeaveSession
+        /// counted, nobody to ask.
+        internal sealed class LeavingRematch : IMatchRematch
+        {
+            public int Leaves;
+            public bool Hosted() => true;
+            public bool AskRematch(bool takes) => false;
+            public void LeaveSession() => Leaves++;
+            public event Action RematchAsked { add { } remove { } }
+            public bool RematchWanted => false;
+            public bool RematchTheyTake => false;
+        }
 
         /// The match's HUD as the hooks and the view use it here: its binding, the pick panel (Pick: a gun chosen on it), the
         /// words over the match (Words: "ShowCenter <text>|<sub>", "ShowResult <title>|<sub>"; NetarenaEndTests' too).
