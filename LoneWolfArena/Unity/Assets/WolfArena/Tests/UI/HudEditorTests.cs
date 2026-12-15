@@ -24,7 +24,7 @@ namespace WolfArena.UI.Tests
         /// ulp or so off the one _place_panel computed; the port places the panel's left edge with it.</summary>
         const float PLACE_EPS = 1e-4f;
         /// <summary>UI Toolkit lays the panel out on its own (it may put it on the pixel grid): its size and the rect the
-        /// HUD is told are compared within this.</summary>
+        /// HUD is told are compared within this (Host's panel: Godot's window, a grid of one pixel).</summary>
         const float LAYOUT_EPS = 0.5f;
         /// <summary>A widget's x, y, s and o (fractions of the screen): GDScript's doubles, the same sums here.</summary>
         const double WIDGET_EPS = 1e-9;
@@ -35,6 +35,8 @@ namespace WolfArena.UI.Tests
         FakeSceneFlow flow;
         GameObject host;
         HudEditor hosted;
+        PanelSettings godotWindow;
+        RenderTexture godotScreen;
         Func<Transform, IHud> newHudWas;
         Func<IHud, bool> hudShownWas;
         Action<IHud, bool> showHudWas;
@@ -77,6 +79,15 @@ namespace WolfArena.UI.Tests
             if (host != null)
                 UnityEngine.Object.DestroyImmediate(host);
             host = null;
+            if (godotWindow != null)
+                UnityEngine.Object.DestroyImmediate(godotWindow);
+            godotWindow = null;
+            if (godotScreen != null)
+            {
+                godotScreen.Release();
+                UnityEngine.Object.DestroyImmediate(godotScreen);
+            }
+            godotScreen = null;
             HudEditor.NewHud = newHudWas;
             PauseMenu.HudShown = hudShownWas;
             PauseMenu.ShowHud = showHudWas;
@@ -631,11 +642,22 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>The editor in a scene's UI document (as the HudEditor scene's entry puts it), on a screen of
-        /// `canvas`, laid out.</summary>
+        /// `canvas`, laid out, on the golden's screen. Godot ran the editor in a window of that size, one canvas pixel per
+        /// screen pixel, and keeps a Control's place and size as they are; UI Toolkit puts every element on its panel's
+        /// pixel grid, and the app's panel follows the screen it runs on (the batch run's small screen laid the panel's
+        /// 343.04 out at 344: a grid of 2 canvas pixels, which no rect of Godot's at x.04 or x.6 meets within LAYOUT_EPS).
+        /// So the document goes onto the app's own panel settings drawing into a texture of Godot's window (a panel takes
+        /// its texture's size as its screen's): the same canvas, one screen pixel per canvas pixel, a grid of 1.</summary>
         HudEditor Host(Vector2 canvas)
         {
             host = new GameObject("HudEditorTests");
-            var root = UiRoot.Create(host.transform, services.Fonts).rootVisualElement;
+            var doc = UiRoot.Create(host.transform, services.Fonts);
+            godotScreen = UiCompositor.MakeTarget((int)canvas.x, (int)canvas.y);
+            Assert.That(godotScreen, Is.Not.Null, "a texture of Godot's window");
+            godotWindow = UiRoot.MakePanelSettings();
+            godotWindow.targetTexture = godotScreen;
+            doc.panelSettings = godotWindow;
+            var root = doc.rootVisualElement;
             var screen = new VisualElement { name = "Screen" };
             screen.style.position = Position.Absolute;
             screen.style.left = 0f;
@@ -648,6 +670,8 @@ namespace WolfArena.UI.Tests
             screen.Add(ed);
             ed.Ready(canvas, host.transform);
             LayOut(ed);
+            Assert.That(ed.scaledPixelsPerPoint, Is.EqualTo(1f), "one screen pixel per canvas pixel, as in Godot's window");
+            Assert.That(root.layout.size, Is.EqualTo(canvas), "the panel is Godot's canvas");
             return ed;
         }
 
