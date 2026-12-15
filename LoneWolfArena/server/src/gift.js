@@ -78,6 +78,15 @@ const READ = `SELECT ${SENDER(SKIP)}, r.closed AS rclosed, r.gift_block AS rbloc
     LEFT JOIN gifts g ON g.pid = s.id AND g.op = ?7 AND g.at >= s.created
   WHERE s.id = ?1`;
 
+// A seam for statements that ride a gift's batch after READ (none yet; say, a note to the receiver
+// that a gift came), so READ stays r[5]. Each must be an INSERT ... SELECT with exactly the
+// FROM/WHERE of the receiver's ledger row (statement [3]: FROM accounts s JOIN accounts r ON r.id =
+// ?4 WHERE s.id = ?1 AND s.op = ?2), so it writes only when the gift went through; that ledger row
+// is n = (SELECT MAX(n) FROM ledger WHERE pid = ?4). It must never fail (no CHECK or UNIQUE it
+// could break): a failing statement rolls the whole gift back. In P, ?1..?8 keep their meaning;
+// ?9..?12 are the gift rules' own.
+const after = (db, cfg, P) => []; // (db, cfg, P: what a statement here is made with)
+
 // The sender alone (GET /v1/gift/limits): ?1, ?5 and ?10 as in a gift's P.
 const LIMITS = `SELECT ${SENDER('0')} FROM accounts s WHERE s.id = ?1`;
 
@@ -107,7 +116,7 @@ export async function gift(cx) {
     throw new HttpError(404, 'to');
   }
   const stamped = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)';
-  const r = await db.batch([
+  const money = [
     // the gate (the gift rules: src/giftrules.js)
     statement(
       db,
@@ -146,9 +155,9 @@ export async function gift(cx) {
         WHERE s.id = ?1 AND s.op = ?2`,
       P,
     ),
-    statement(db, READ, P),
-  ]);
-  const g = r[5].results[0];
+  ];
+  const r = await db.batch([...money, statement(db, READ, P), ...after(db, cfg, P)]);
+  const g = r[5].results[0]; // READ
   if (!g) throw new HttpError(401, 'hello'); // the sender's row went (an admin DELETE) since the auth
   if (r[0].meta.changes === 1) return answer(g, cx.now);
   if (g.rid !== null) return replay(g);

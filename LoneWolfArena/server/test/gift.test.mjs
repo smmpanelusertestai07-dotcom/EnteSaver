@@ -1006,3 +1006,34 @@ describe('GET /v1/gift/limits', () => {
     assert.deepEqual([shut.status, shut.body.err, shut.body.msg], [503, 'maintenance', 'Back soon']);
   });
 });
+
+describe('the seam after a gift', () => {
+  test('a gift\'s batch keeps READ at index 5, and nothing after it while the seam is empty', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'NA');
+    bought(env, a, 10);
+    const seen = [];
+    const realBatch = env.DB.batch;
+    env.DB.batch = async (list) => {
+      if (list.some((st) => st.sql.includes('INSERT INTO gifts'))) seen.push(list.map((st) => st.sql.trim()));
+      return realBatch.call(env.DB, list);
+    };
+    try {
+      assert.equal((await gift(env, a, b, 10)).status, 200);
+      refused(await gift(env, a, b, 1), 0);
+    } finally {
+      env.DB.batch = realBatch;
+    }
+    assert.equal(seen.length, 2, 'a gift that goes and one that is refused');
+    for (const sqls of seen) {
+      assert.equal(sqls.length, 6);
+      assert.match(sqls[0], /^UPDATE accounts SET coins = coins - \?3, op = \?2/);
+      assert.match(sqls[4], /^INSERT INTO gifts /);
+      assert.match(sqls[5], /^SELECT s\.coins, s\.win_coins, s\.closed/);
+      assert.ok(sqls[5].includes('AS old_op'), 'READ');
+    }
+    audit(env);
+    giftsWithinBought(env);
+  });
+});
