@@ -978,7 +978,7 @@ namespace WolfArena.Net.Protocol
         {
             readonly object again, group, leader, size, members, room, rules, name;
             readonly string code, pin, me;
-            readonly bool listed, grp, inMatch;
+            readonly bool listed, grp, inMatch, verified;
             readonly int count;
 
             internal CardStamp(Cloud c)
@@ -992,6 +992,7 @@ namespace WolfArena.Net.Protocol
                 room = c.Group.Get("room");
                 rules = c.RoomRules;
                 name = c.ProfileNameStamp();
+                verified = c.ProfileVerifiedStamp();   // (ShareName's other input: the share rule)
                 code = c.RoomCode;
                 pin = c.RoomPin;
                 me = c.MyId;
@@ -1004,7 +1005,7 @@ namespace WolfArena.Net.Protocol
                 ReferenceEquals(again, o.again) && ReferenceEquals(group, o.group) && ReferenceEquals(leader, o.leader)
                 && ReferenceEquals(size, o.size) && ReferenceEquals(members, o.members) && count == o.count
                 && ReferenceEquals(room, o.room) && ReferenceEquals(rules, o.rules) && ReferenceEquals(name, o.name)
-                && code == o.code && pin == o.pin && me == o.me && listed == o.listed && grp == o.grp && inMatch == o.inMatch;
+                && verified == o.verified && code == o.code && pin == o.pin && me == o.me && listed == o.listed && grp == o.grp && inMatch == o.inMatch;
         }
 
         // --- Godot's helpers -------------------------------------------------------------------------------------

@@ -1104,5 +1104,9 @@ namespace WolfArena.Net.Protocol
         /// What NetRooms.Process compares each frame to see that the profile's name may have changed (the object the
         /// profile holds: a new name is a new object), without making the card. null without a GameState.
         internal object ProfileNameStamp() => game?.Profile.Get("name");
+
+        /// The other input of ShareName (ProfileToShare's rule: the name as it is while the profile verified, else
+        /// cleaned): NetRooms.Process compares it each frame with ProfileNameStamp. True without a GameState.
+        internal bool ProfileVerifiedStamp() => game == null || game.ProfileVerified;
     }
 }

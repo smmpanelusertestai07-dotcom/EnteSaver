@@ -560,5 +560,35 @@ namespace WolfArena.Net.Protocol.Tests.Social
             a.C.CloseRoom();
             hub.Stop(a.C);
         }
+
+        /// The card's host is ShareName() (ProfileToShare: the profile's name while it verified, else cleaned): a
+        /// profile that verifies again with the same name object (GameState.Profile set to itself) is a new card at
+        /// once, not when something else changes.
+        [Test]
+        public void PublicRoom_TheCardsHostFollowsTheShareRule()
+        {
+            (MemRelay r, MemRelay.Phone a, _) = TwoPhones();
+            Services.Register<IClock>(r.Clock);  // (NetRooms' clock: the app's)
+            Open(r, a, 2, true);
+            NetRooms hub = NetRooms.Hub();
+            string Host() => GV.Str(a.SaidOn(R + "/rm/" + a.Id).FindLast(d => d.Has("host"))?.Get("host", "") ?? "");
+            // A profile.json whose signature fails, and a name the profile holds that only a verified one shares as it is.
+            a.Files.Files[GameState.PROFILE_PATH] = GStr.Utf8("{\"name\": \"LEADA\", \"profile_version\": 3, \"_sig\": \"0000\"}");
+            a.Game.LoadAll();
+            Assert.That(a.Game.ProfileVerified, Is.False, "(the edited file did not verify)");
+            a.Game.Profile["name"] = " lead a ";
+            Assert.That(a.C.ShareName(), Is.EqualTo("LEAD A"), "(what leaves the phone is cleaned)");
+            long ms = r.Clock.TicksMs;
+            hub.Process(0.05, a.C, ms);
+            r.Frame(0.05);
+            Assert.That(Host(), Is.EqualTo(a.C.ShareName()), "the card says the cleaned name");
+            a.Game.Profile = a.Game.Profile;    // (the same profile, now as a verified one: its name object unchanged)
+            Assert.That(a.Game.ProfileVerified && a.C.ShareName() == " lead a ", Is.True, "(the profile's own name may leave the phone)");
+            hub.Process(0.05, a.C, ms + 50);
+            r.Frame(0.05);
+            Assert.That(Host(), Is.EqualTo(" lead a "), "a new card at once");
+            a.C.CloseRoom();
+            hub.Stop(a.C);
+        }
     }
 }
