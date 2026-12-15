@@ -2,8 +2,12 @@
 // no lane's AppRoot step has to know of them. The lobby's HOW TO PLAY page and each mode's "?" (lobby_dialogs.gd:
 // how_to_play adds HowToPlay.page(), mode_help(m) is ModeHelp.new(m) in its popup) take their content from
 // LobbyHooks.HelpContent: HowToPlay.Page() for "", ModeHelp for a mode id.
+// The effects (effects.gd, the world lane's Effects): eliminated()'s "ELIMINATED" tag is the UI assembly's
+// (Effects.EliminatedTag: EliminatedTags.Show), and warm_up() shows the shield wall once (Effects.WarmUpExtra:
+// ShieldWall.warm_up_node, the arena lane's).
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Game;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -15,9 +19,20 @@ namespace WolfArena.App
         public static VisualElement HelpContent(string mode)
             => string.IsNullOrEmpty(mode) ? HowToPlay.Page() : new ModeHelp(mode);
 
+        /// <summary>Effects.WarmUpExtra: warm_up()'s shield wall (ShieldWall.warm_up_node(), parented by WarmUp).</summary>
+        public static GameObject WarmUpWall() => ShieldWall.WarmUpNode(null);
+
+        /// <summary>The hooks into the other lanes' code (Hook, before the first scene; tests).</summary>
+        public static void Install()
+        {
+            Effects.WarmUpExtra = WarmUpWall;
+            Effects.EliminatedTag = EliminatedTags.Show;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook()
         {
+            Install();
             // TODO(lobby): LobbyHooks (Scripts/UI/Screens/Lobby/LobbyHooks.cs) comes with the lobby lane; once it is
             // merged, this line hands it the help:
             // LobbyHooks.HelpContent = HelpContent;

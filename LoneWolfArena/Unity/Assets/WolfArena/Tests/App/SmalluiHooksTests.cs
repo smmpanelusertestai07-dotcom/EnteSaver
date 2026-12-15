@@ -1,16 +1,21 @@
+using System;
 using NUnit.Framework;
+using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.UI;
 
 namespace WolfArena.App.Tests
 {
     /// <summary>
     /// The smallui lane's hooks (SmalluiHooks): the lobby's help content (lobby_dialogs.gd: HOW TO PLAY adds
-    /// HowToPlay.page(), a mode's "?" ModeHelp.new(m)).
+    /// HowToPlay.page(), a mode's "?" ModeHelp.new(m)), and the effects' ELIMINATED tag and warm-up wall.
     /// </summary>
     public sealed class SmalluiHooksTests
     {
         UiFonts fonts;
+        Func<GameObject> keepWarmUp;
+        Action<EffectsRunner, Vector3> keepTag;
 
         [SetUp]
         public void RegisterTheFonts()
@@ -18,13 +23,41 @@ namespace WolfArena.App.Tests
             Services.Reset();
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
+            keepWarmUp = Effects.WarmUpExtra;
+            keepTag = Effects.EliminatedTag;
         }
 
         [TearDown]
         public void DropTheFonts()
         {
+            Effects.WarmUpExtra = keepWarmUp;
+            Effects.EliminatedTag = keepTag;
             Services.Reset();
             fonts.Dispose();
+        }
+
+        [Test]
+        public void TheEffectsGetTheTagAndTheWall()
+        {
+            Effects.WarmUpExtra = null;
+            Effects.EliminatedTag = null;
+            SmalluiHooks.Install();
+            Assert.That(Effects.EliminatedTag, Is.Not.Null, "eliminated()'s ELIMINATED tag");
+            Assert.That(Effects.EliminatedTag.Method.DeclaringType, Is.EqualTo(typeof(EliminatedTags)));
+            Assert.That(Effects.EliminatedTag.Method.Name, Is.EqualTo(nameof(EliminatedTags.Show)));
+            Assert.That(Effects.WarmUpExtra, Is.Not.Null, "warm_up()'s shield wall");
+            GameObject wall = Effects.WarmUpExtra();
+            try
+            {
+                Assert.That(wall, Is.Not.Null);
+                Assert.That(wall.transform.parent, Is.Null, "parented by Effects.WarmUp, as add_child(warm_up_node())");
+                Assert.That(wall.GetComponent<MeshRenderer>(), Is.Not.Null, "the wall's mesh in the ice material");
+                Assert.That(wall.transform.childCount, Is.EqualTo(1), "and under it the mesh in the ghost material");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+            }
         }
 
         [Test]
