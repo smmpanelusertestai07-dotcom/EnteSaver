@@ -436,5 +436,22 @@ namespace WolfArena.UI
             if (cl.HasInvite() && GV.Str(cl.InviteFrom().Get("id", "")) == peerId) cl.Answer(false);
             if (starting && !cl.InSession && cl.WaitingForId() == peerId && peerId != "") cl.CancelInvite();
         }
+
+        /// <summary>netarena: a match on the match server, with no Arena behind it (so no arena.Rematch): `rematch`'s PLAY AGAIN on a new ticket.
+        /// After Setup: StartMatch leaves the old room (IMatchRematch.LeaveSession), then `playAgain` (the next match's search); PLAY AGAIN (PLAY
+        /// AGAIN TOGETHER for a group, `together`) goes in its place when the screen made none (a DUO / SQUAD's online band has none without the
+        /// other phone's player).</summary>
+        public void TakeServerRematch(IMatchRematch rematch, bool together, Action playAgain)
+        {
+            if (!built || rematch == null || playAgain == null) return;
+            StartMatch = () => { rematch.LeaveSession(); playAgain(); };
+            if (again != null || online || teamAgain || roomMatch) return;
+            var ag = UiKit.HeroButton(together ? "PLAY AGAIN TOGETHER" : "PLAY AGAIN", together ? 22 : 30, new Vector2(0f, 46f));
+            ag.name = together ? "PlayAgainTogether" : "PlayAgain";
+            Place(ag, together ? 0.56f : 0.661f, 0.819f);
+            again = ag;
+            ag.Pressed += PlayAgain;
+            Add(ag);
+        }
     }
 }

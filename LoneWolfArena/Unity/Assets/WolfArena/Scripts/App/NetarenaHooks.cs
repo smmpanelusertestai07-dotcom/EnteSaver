@@ -4,16 +4,23 @@
 // both when there is one (NewHud; TODO(hud2): ArenaEntry.NewHud until the HUD lane sets its own), and the screens over
 // the match (OnlineScreens: flow's PauseMenu, as arena.gd's pause_layer holds it online). TeamArenaNetEntry calls Attach
 // once, in its Start, after its own OnlineControls (one line, append-only).
-// QUIT MATCH (PauseMenu: the record first, arena.gd record_left, then out) leaves the room (OnlineMatch.Leave) and the
-// scene at once, as pause_menu.gd _quit_now does (Game.goto_lobby): game.gd's team_match cleared, then the lobby when its
-// scene is in the build, else the 1 vs 1 arena (TeamArenaNetEntry's own way back).
+// QUIT MATCH (PauseMenu: the record first, arena.gd record_left, then out) leaves the room (OnlineMatch.Quit, also while
+// the line is lost) and the scene at once, as pause_menu.gd _quit_now does (Game.goto_lobby): game.gd's team_match
+// cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TeamArenaNetEntry's own way back).
+// THE END (OnlineEnd: the way back of a lost line, the end's words, records and results; it holds OnlineMatch's Done, so
+// the scene stays for them): its way back to the lobby is the same way out; the results (OnlineScreens.ShowResults:
+// flow's ResultsScreen with the match view's rows) go to the lobby the same way (LOBBY), or PLAY AGAIN on a new ticket
+// (OnlineRematch: the old room left, then game.gd's team_match kept and the scene flow's goto_arena: the TeamArenaNet
+// scene again, a new search). The HUD's RECONNECTING... is OnlineMatch.Rejoining (OnlineNetView.Rejoin).
 // The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests; talk is
 // STEP 4) is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at
 // each match attached (with the match's scene gone it is no session). The other fighters' bodies (OnlineFighters: the
 // character puppets, TODO(chars) until CharacterModel is in: MatchSession's capsules stay) go on the match too.
-// Not here: Android back (Escape) still leaves the match from TeamArenaNetEntry.Update (the online lane's line), where
-// arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).
+// Android back (Escape) over the results is theirs (OnlineScreens: results_screen.gd's back, page 2 to page 1, then the
+// lobby). Not here: during the match it still leaves the match from TeamArenaNetEntry.Update (the online lane's line),
+// where arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -53,14 +60,25 @@ namespace WolfArena.App
             if (Services.TryGet(out GameState game))
                 arena.ModeId = GV.Str(game.TeamMatch.Get("mode_id", ""));
             controls.Arena = arena;
+            var end = go.AddComponent<OnlineEnd>();
+            end.Match = match;
+            end.Arena = arena;
+            end.Back = () => Out(end, false);
+            match.HoldEnd();                     // (OnlineEnd tells the end: the scene stays for the results)
+            var rematch = new OnlineRematch(match);
             var screens = go.AddComponent<OnlineScreens>();
             screens.Entry = entry;
             screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted);
             screens.RecordLeft = arena.RecordLeft;
-            screens.Leave = () => LeaveMatch(match);
+            screens.Leave = () => Out(end, false);
+            screens.Scoreboard = arena.ScoreboardRows;
+            screens.Rematch = rematch;
+            screens.PlayAgain = () => Out(end, true);
+            screens.GoLobby = () => Out(end, false);
             arena.Screens = screens;
             Net ??= new OnlineNetView();
             Net.Arena = arena;
+            Net.Rejoin = () => match != null && match.Rejoining;
             if (!Services.TryGet(out IHudNetLink link) || !ReferenceEquals(link, Net))
                 Services.Register<IHudNetLink>(Net);
             go.AddComponent<OnlineFighters>().Arena = arena;
@@ -75,13 +93,23 @@ namespace WolfArena.App
             return arena;
         }
 
-        // QUIT MATCH's way out: the room left, then the scene (game.gd goto_lobby; team_match cleared as a lobby opens)
-        static void LeaveMatch(OnlineMatch match)
+        // the way out of the match's scene (QUIT MATCH, a match called off, the results' LOBBY; `again`: PLAY AGAIN): the
+        // room left, then game.gd goto_lobby (team_match cleared as a lobby opens) or, again, goto_arena with team_match
+        // kept (the next match of the same kind, a new ticket)
+        static void Out(OnlineEnd end, bool again)
         {
+            OnlineMatch match = end != null ? end.Match : null;
+            if (end != null)
+                end.Leaving = true;
             if (match != null)
-                match.Leave();
+                match.Quit();
             if (!Services.TryGet(out ISceneFlow flow))
                 return;
+            if (again)
+            {
+                flow.GotoArena();
+                return;
+            }
             if (Services.TryGet(out GameState game))
                 game.TeamMatch = new GDict();
             if (SceneEntry.EntryFor(SceneNames.Lobby) != null)
@@ -94,8 +122,10 @@ namespace WolfArena.App
     /// <summary>
     /// arena.gd's pause_layer over an online match (IMatchScreens): flow's PauseMenu in a UI document of the scene's entry
     /// (made on first use), run each frame on unscaled time, with the match's own QUIT MATCH question, record and way out.
-    /// Nothing stands still while it is open (the online rule: the tree is never paused). The results over the match are
-    /// STEP 3's (ResultsScreen.Setup with the room's RESULT).
+    /// Nothing stands still while it is open (the online rule: the tree is never paused). The results over the match:
+    /// flow's ResultsScreen set up with the match's result and no Arena behind it (ResultsScreen.Setup(result, null,
+    /// canvas)), the match view's rows (Scoreboard), PLAY AGAIN on a new ticket (Rematch: ResultsScreen.TakeServerRematch),
+    /// the lobby (GoLobby); Android back reaches it (Back).
     /// </summary>
     public sealed class OnlineScreens : MonoBehaviour, IMatchScreens
     {
@@ -107,13 +137,25 @@ namespace WolfArena.App
         public Action RecordLeft;
         /// QUIT MATCH's way out, after the record.
         public Action Leave;
+        /// The results' tables (OnlineArenaView.ScoreboardRows).
+        public Func<IReadOnlyList<GDict>> Scoreboard;
+        /// The results' PLAY AGAIN (OnlineRematch), its group's caption (PLAY AGAIN TOGETHER: OnlineRematch.Together) and its
+        /// way (the next match's search); none: the results' own.
+        public IMatchRematch Rematch;
+        public Action PlayAgain;
+        /// The results' LOBBY (and Android back on their first page); none: the results' own (the scene flow's lobby).
+        public Action GoLobby;
 
         UIDocument document;
         PauseMenu menu;
         Action menuClosed;
+        ResultsScreen results;
 
         /// The pause menu (null when none is open).
         public PauseMenu Menu => menu;
+
+        /// The results over the match (null before they open).
+        public ResultsScreen ResultsView => results;
 
         public bool PauseOpen => menu != null && !menu.IsClosing;
 
@@ -152,14 +194,47 @@ namespace WolfArena.App
         /// The app goes to the background: the match's settings save at once (settings_panel.gd).
         public void AppPaused() => menu?.Settings?.AppPaused();
 
-        public void Back() => menu?.GoBack();
+        public void Back()
+        {
+            if (results != null)
+                results.GoBack();
+            else
+                menu?.GoBack();
+        }
 
-        /// The results over the match: STEP 3's (the room's RESULT through ResultsScreen.Setup).
-        public void ShowResults(GDict result, Arena arena) { }
+        /// _show_results' screen: flow's ResultsScreen over the match (see the class's head; `arena` is null for a match on
+        /// the match server), once.
+        public void ShowResults(GDict result, Arena arena)
+        {
+            if (results != null)
+                return;
+            ClosePause();
+            var screen = new ResultsScreen();
+            if (Scoreboard != null)
+                screen.Scoreboard = Scoreboard;
+            if (GoLobby != null)
+                screen.GoLobby = GoLobby;
+            results = screen;
+            Root().Add(screen);
+            screen.Setup(result, arena, Canvas());
+            if (Rematch != null && PlayAgain != null)
+                screen.TakeServerRematch(Rematch, Rematch is OnlineRematch r && r.Together, PlayAgain);
+        }
 
-        /// Each frame, the menu's timers (unscaled time, as flow's MatchScreens).
-        public void Process(double delta) => menu?.Process(delta);
+        /// Each frame, the menu's and the results' timers (unscaled time, as flow's MatchScreens).
+        public void Process(double delta)
+        {
+            menu?.Process(delta);
+            results?.Process(delta);
+        }
 
-        void Update() => Process(Time.unscaledDeltaTime);
+        void Update()
+        {
+            // results_screen.gd's back (NOTIFICATION_WM_GO_BACK_REQUEST) while the results are open: the scene's entry has
+            // its own Escape for the match (OnlineMatch.Leave), which does nothing more once the match is over
+            if (results != null && Input.GetKeyDown(KeyCode.Escape))
+                results.GoBack();
+            Process(Time.unscaledDeltaTime);
+        }
     }
 }
