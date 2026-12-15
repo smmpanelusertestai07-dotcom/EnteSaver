@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
-import { MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE } from '../src/config.js';
+import { MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE, RATE_WINDOW, SEEN_STEP } from '../src/config.js';
 import { pemDer } from '../src/auth.js';
 import {
   MIN,
@@ -297,6 +297,7 @@ describe('signatures', () => {
     const env = makeEnv();
     const p = new Player('R');
     await hello(env, p);
+    clock.add(SEEN_STEP); // (a GET writes its account row at most once a minute: this one does)
     const req = signedRequest(p, 'GET', '/v1/me');
     const copy = req.clone();
     assert.equal((await send(env, req)).status, 200);
@@ -314,15 +315,20 @@ describe('signatures', () => {
     assert.equal((await send(env, tidCopy)).body.err, 'ts');
     assert.equal(q(env, 'SELECT * FROM challenges').length, 1);
     audit(env);
+    clock.set(T0);
   });
 
   test('two calls with the same ts at once: only one is taken', async () => {
     const env = makeEnv();
     const p = new Player('C');
     await hello(env, p);
+    clock.add(SEEN_STEP); // (GETs that write the account row)
     const ts = p.nextTs();
     const rs = await Promise.all([1, 2, 3].map(() => get(env, p, '/v1/me', { ts })));
     assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409, 409]);
+    const posts = await Promise.all([1, 2, 3].map(() => post(env, p, '/v1/restore/forget', {}, { ts: ts + 1 })));
+    assert.deepEqual(posts.map((r) => r.status).sort(), [200, 409, 409]);
+    clock.set(T0);
   });
 
   test('a closed account (its coins moved by a recovery) is refused: 403 "closed"', async () => {
@@ -359,6 +365,129 @@ describe('limits', () => {
     const other = new Player('M', { ip: '203.0.113.50' });
     assert.equal((await hello(env, other)).status, 200, 'per id');
     clock.add(MIN);
+    assert.equal((await get(env, p, '/v1/me')).status, 200);
+    clock.set(T0);
+  });
+
+  // (what the database holds of an account's calls, and the rows it has written in all)
+  const rateRow = (env, p) => q1(env, 'SELECT last_ts, seen, rate_n, rate_win FROM accounts WHERE id = ?', p.id);
+  const changes = (env) => env.DB.db.prepare('SELECT total_changes() AS n').get().n;
+
+  test('rate limit: a refused call writes nothing (changes 0)', async () => {
+    const env = makeEnv();
+    const p = new Player('RL');
+    await hello(env, p); // call 1
+    for (let i = 2; i <= RATE; i++) assert.equal((await post(env, p, '/v1/restore/forget')).status, 200, `call ${i}`);
+    const row = rateRow(env, p);
+    assert.deepEqual([row.rate_n, row.rate_win], [RATE, T0]);
+    const before = changes(env);
+    for (const r of [await post(env, p, '/v1/restore/forget'), await hello(env, p), await get(env, p, '/v1/me')]) {
+      assert.deepEqual([r.status, r.body.err], [429, 'slow']);
+    }
+    assert.equal(changes(env) - before, 0, 'nothing written');
+    assert.deepEqual(rateRow(env, p), row, 'the ts of a refused call is not taken');
+    // two at once with one call left in the window: one is taken, the other refused without a write
+    clock.add(RATE_WINDOW);
+    for (let i = 1; i < RATE; i++) assert.equal((await post(env, p, '/v1/restore/forget')).status, 200, `call ${i}`);
+    const left = changes(env);
+    const two = await Promise.all([1, 2].map(() => post(env, p, '/v1/restore/forget')));
+    assert.deepEqual(two.map((r) => [r.status, r.body.err ?? '']).sort(), [[200, ''], [429, 'slow']]);
+    assert.deepEqual([rateRow(env, p).rate_n, changes(env) - left], [RATE, 1], 'one row written: the call taken');
+    clock.set(T0);
+  });
+
+  test('lobby polling for 10 minutes writes at most 10 account rows', async () => {
+    const env = makeEnv();
+    const p = new Player('POLL');
+    await hello(env, p);
+    env.DB.db.exec(`CREATE TABLE acct_writes (n INTEGER NOT NULL); INSERT INTO acct_writes VALUES (0);
+      CREATE TRIGGER acct_writes_up AFTER UPDATE ON accounts BEGIN UPDATE acct_writes SET n = n + 1; END;`);
+    let polls = 0;
+    for (let t = 20 * SEC; t <= 10 * MIN; t += 20 * SEC) {
+      clock.set(T0 + t);
+      const r = await get(env, p, '/v1/lobby');
+      assert.equal(r.status, 200, `the poll at ${t / SEC} s`);
+      polls++;
+    }
+    const n = q1(env, 'SELECT n FROM acct_writes').n;
+    assert.deepEqual([polls, n], [30, 10], 'one write a minute, not one a poll');
+    assert.equal(rateRow(env, p).seen, T0 + 10 * MIN, 'seen to the minute');
+    clock.set(T0);
+  });
+
+  test('an older ts is still 409 after GETs that did not write', async () => {
+    const env = makeEnv();
+    const p = new Player('OLDTS');
+    await hello(env, p);
+    const taken = rateRow(env, p).last_ts;
+    for (let i = 0; i < 3; i++) assert.equal((await get(env, p, '/v1/me')).status, 200);
+    assert.equal(rateRow(env, p).last_ts, taken, 'the GETs wrote nothing');
+    for (const ts of [taken, taken - 1, taken - 1000]) {
+      const r = await get(env, p, '/v1/me', { ts });
+      assert.deepEqual([r.status, r.body.err, r.body.last], [409, 'ts', taken], String(ts));
+    }
+    const old = await post(env, p, '/v1/restore/forget', {}, { ts: taken });
+    assert.deepEqual([old.status, old.body.err, old.body.last], [409, 'ts', taken]);
+    // a minute on: the next GET writes its ts, and an older one is 409 again
+    clock.add(SEEN_STEP);
+    const ts = p.nextTs();
+    assert.equal((await get(env, p, '/v1/me', { ts })).status, 200);
+    assert.equal(rateRow(env, p).last_ts, ts);
+    const again = await get(env, p, '/v1/me', { ts: ts - 1 });
+    assert.deepEqual([again.status, again.body.err, again.body.last], [409, 'ts', ts]);
+    clock.set(T0);
+  });
+
+  test('a GET within the minute is answered without a write and still needs a newer ts', async () => {
+    const env = makeEnv();
+    const p = new Player('NOWRITE');
+    await hello(env, p);
+    const row = rateRow(env, p);
+    const before = changes(env);
+    clock.add(SEEN_STEP - 1);
+    const req = signedRequest(p, 'GET', '/v1/me');
+    const copy = req.clone();
+    const r = await send(env, req);
+    assert.deepEqual([r.status, r.body.id], [200, p.id]);
+    assert.equal(changes(env) - before, 0, 'nothing written');
+    assert.deepEqual(rateRow(env, p), row);
+    // (the same GET again inside the minute only reads)
+    assert.equal((await send(env, copy)).status, 200);
+    const stale = await get(env, p, '/v1/me', { ts: row.last_ts });
+    assert.deepEqual([stale.status, stale.body.err, stale.body.last], [409, 'ts', row.last_ts]);
+    // a POST writes as before
+    const ts = p.nextTs();
+    assert.equal((await post(env, p, '/v1/restore/forget', {}, { ts })).status, 200);
+    assert.deepEqual([rateRow(env, p).last_ts, rateRow(env, p).seen], [ts, T0 + SEEN_STEP - 1]);
+    // SEEN_STEP after the last write, a GET writes again
+    clock.set(T0 + 2 * SEEN_STEP - 1);
+    const g = p.nextTs();
+    assert.equal((await get(env, p, '/v1/me', { ts: g })).status, 200);
+    assert.deepEqual([rateRow(env, p).last_ts, rateRow(env, p).seen], [g, T0 + 2 * SEEN_STEP - 1]);
+    clock.set(T0);
+  });
+
+  test('GET flood in one isolate: 429 without a D1 write', async () => {
+    const env = makeEnv();
+    const p = new Player('FLOOD');
+    await hello(env, p); // call 1, written
+    for (let i = 2; i <= RATE; i++) assert.equal((await get(env, p, '/v1/me')).status, 200, `call ${i}`);
+    const row = rateRow(env, p);
+    assert.deepEqual([row.rate_n, row.rate_win], [1, T0], 'only the hello was written');
+    const [calls, written] = [env.DB.calls, changes(env)];
+    for (let i = 0; i < 5; i++) {
+      const r = await get(env, p, '/v1/lobby');
+      assert.deepEqual([r.status, r.body.err], [429, 'slow']);
+    }
+    assert.deepEqual([env.DB.calls - calls, changes(env) - written], [0, 0], 'no database call at all');
+    // a POST of the same window is refused too, without a write (it reads the account first)
+    const post1 = await post(env, p, '/v1/restore/forget');
+    assert.deepEqual([post1.status, post1.body.err, changes(env) - written], [429, 'slow', 0]);
+    const other = new Player('FLOOD2', { ip: '203.0.113.51' });
+    assert.equal((await hello(env, other)).status, 200, 'per id');
+    assert.equal((await get(env, other, '/v1/me')).status, 200);
+    // the next window: answered again
+    clock.add(RATE_WINDOW);
     assert.equal((await get(env, p, '/v1/me')).status, 200);
     clock.set(T0);
   });
