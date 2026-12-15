@@ -121,7 +121,7 @@ test('send: the fields checked (400); yourself 409; 404 only for an id that has 
   const now = Date.now();
   for (const bad of [
     { target: 'x' }, { target: b.id.toUpperCase() }, { reason: 'spam' }, { reason: undefined }, { ctx: 'lobby' }, { ctx: undefined },
-    { ctx_id: 'a b' }, { ctx_id: 'x'.repeat(65) }, { ctx_id: 7 }, { ctx_t: -1 }, { ctx_t: 1.5 }, { ctx_t: '1' },
+    { ctx_id: 'a b' }, { ctx_id: 'q-1_x' }, { ctx_id: 'x'.repeat(65) }, { ctx_id: 7 }, { ctx_t: -1 }, { ctx_t: 1.5 }, { ctx_t: '1' },
     { ctx_t: now - 31 * 24 * 60 * MIN }, { ctx_t: now + 61 * MIN }, { words: 'x'.repeat(201) }, { words: 'a‮b' }, { words: 5 },
     { lines: ['hi'] }, { ctx: 'chat', lines: 'hi' }, { ctx: 'chat', lines: ['1', '2', '3', '4', '5', '6'] }, { ctx: 'chat', lines: [''] },
     { ctx: 'chat', lines: ['x'.repeat(121)] }, { ctx: 'chat', lines: [7] },

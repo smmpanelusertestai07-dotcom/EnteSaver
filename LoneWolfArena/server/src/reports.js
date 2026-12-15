@@ -34,7 +34,8 @@ export const REPORTS_SHOWN_D = 30;      // GET /v1/reports: the reports of these
 export const REPORTS_SHOWN_MAX = 20;    // ... at most this many, the newest first
 export const REPORT_REASONS = ['cheat', 'abuse_chat', 'abuse_voice', 'name', 'leaving', 'other'];
 export const REPORT_CTXS = ['match', 'room', 'history', 'card', 'chat'];
-const CTX_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
+// (no "_": a room's pass follows one in the referee's socket address, and never gets in here)
+const CTX_ID_RE = /^[0-9A-Za-z-]{1,64}$/;
 const CTX_T_PAST = 30 * DAY;            // ctx_t: a moment of the last 30 days...
 const CTX_T_AHEAD = DAY / 24;           // ... or of the next hour (a phone's clock a little ahead)
 const WORDS_MAX = 200;
