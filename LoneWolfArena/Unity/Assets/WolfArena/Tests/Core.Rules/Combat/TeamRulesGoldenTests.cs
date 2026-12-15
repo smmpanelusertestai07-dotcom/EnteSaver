@@ -9,6 +9,7 @@ using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Core.Rules.Tests
 {
@@ -19,6 +20,9 @@ namespace WolfArena.Core.Rules.Tests
         const string Main = "46a80e5";
         /// float32 sums of a few products (a spawn spot: a basis turn and an add, up to ~25 m).
         const double F32 = 1e-5;
+        /// GodotJson reads a number as Godot's JSON parser does: up to an ulp off the double written. "Exact" is within
+        /// that of the golden's (WeaponsGoldenTests' GOLDEN_ULPS).
+        const int GOLDEN_ULPS = 2;
 
         static GDict golden;
 
@@ -169,18 +173,25 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// <summary>
+        /// The bleed runs the same double arithmetic as Godot's at the same physics step (1.0 / 60.0: make_team.gd's
+        /// BLEED_STEP, FighterMotion.Dt), so every knock_hp is the double Godot wrote: within the ulps GodotJson may read
+        /// it off by, as WeaponsGoldenTests checks combat.json.
+        /// </summary>
         [Test]
         public void TheBleedIsGodots()
         {
             GDict b = Obj(Golden["bleed"]);
-            double step = D(b["step_s"]);
+            const double step = 1.0 / 60.0;
+            Assert.That(step, Is.EqualTo(FighterMotion.Dt), "the fighters' physics step");
+            Assert.That(step, Is.EqualTo(D(b["step_s"])).Within(GOLDEN_ULPS).Ulps, "the golden's step");
             List<object> hps = List(b["knock_hp"]);
             double hp = TeamRules.KNOCK_HP;
             int at = 0;
             for (int i = 0; i < hps.Count; i++)
             {
                 hp = TeamRules.Bleed(hp, step);
-                Assert.That(hp, Is.EqualTo(D(hps[i])), "knock_hp after step " + GStr.Num(i + 1));
+                Assert.That(hp, Is.EqualTo(D(hps[i])).Within(GOLDEN_ULPS).Ulps, "knock_hp after step " + GStr.Num(i + 1));
                 if (hp <= 0.0 && at == 0)
                     at = i + 1;
             }
