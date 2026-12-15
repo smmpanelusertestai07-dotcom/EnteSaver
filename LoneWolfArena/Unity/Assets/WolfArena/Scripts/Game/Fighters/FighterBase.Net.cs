@@ -1,7 +1,8 @@
 // duelnet lane (STEP 1): scripts/fighter.gd's net part on main (b2353d6; the file's last commit 65f9cbc): held_recently,
 // net_arms and net_local, and what remote_fighter.gd (RemoteFighter.cs) and the arena's session code read or set of
 // any fighter: pack() of its state (RemotePack), its HP as the other phone reports it, its gunshot and near miss as
-// fighter.gd's own shots make them.
+// fighter.gd's own shots make them. STEP 2 (arena.gd on main 50e2852): what the arena's session code sets on a fighter
+// (_rules_to_fighters: hp_max, rule_speed, rule_jump; _on_sync: global_position and velocity).
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core.Rules.Combat;
@@ -61,6 +62,29 @@ namespace WolfArena.Game
         /// SecureNum keeps it (thousandths; a NaN as 0).
         /// </summary>
         public void SetHpFromNet(double value) => hp.SetValue(value);
+
+        /// <summary>
+        /// arena.gd _rules_to_fighters on this fighter (duelnet STEP 2): the room's health (hp_max, and the HP now at most
+        /// that), movement speed and jump (rule_speed, rule_jump). Today's rules give FighterRules.MAX_HP and 1.
+        /// </summary>
+        public void SetRoomRules(double hpMax, double speed, double jump)
+        {
+            HpMax = hpMax;
+            motion.RuleSpeed = speed;
+            motion.RuleJump = jump;
+            hp.SetValue(System.Math.Min(HpValue, HpMax));
+        }
+
+        /// <summary>
+        /// global_position = pos, velocity = Vector3.ZERO (duelnet STEP 2: arena.gd _on_sync puts this phone's player where
+        /// the other phone saw it stand while it was away): `pos` in the parent's (the arena's) own Unity space.
+        /// </summary>
+        public void NetPlace(Vector3 pos)
+        {
+            motion.Position = GodotSpace.ToGodot(pos);
+            motion.Velocity = default;
+            transform.localPosition = GodotSpace.ToUnity(motion.Position);
+        }
 
         /// <summary>arena.on_gunshot(self) for a shot the other phone fired (RemoteFighter.remote_shot): Gunshot.</summary>
         protected void NetGunshot() => Gunshot?.Invoke(this);

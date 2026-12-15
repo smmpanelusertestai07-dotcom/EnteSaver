@@ -101,6 +101,8 @@ namespace WolfArena.Game
             endT += delta / Math.Max(Time.timeScale, 0.01);
             if (endT > 1.0 && Time.timeScale < 1f)
                 Time.timeScale = 1f;
+            if (NetHoldsResults())
+                return;                         // online: called off (the lobby), or the other phone's "fin" to wait for
             if (endT > ResultsDelay() && !resultsOpen)
                 ShowResults();
         }
@@ -111,6 +113,8 @@ namespace WolfArena.Game
             breakT += delta / Math.Max(Time.timeScale, 0.01);
             if (breakT > 1.0 && Time.timeScale < 1f)
                 Time.timeScale = 1f;
+            if (NetHoldsBreak())
+                return;                         // online the host starts the next round; the guest alone after 8 s more
             if (breakT >= BREAK_TIME)
                 NextRound();
         }
@@ -129,6 +133,8 @@ namespace WolfArena.Game
         {
             if (Phase != ArenaPhase.Fight)
                 return;
+            if (NetTimeout())
+                return;                         // online the host decides it with the round's deaths (_net_decide)
             if (myHp < 0.0)
             {
                 myHp = combat.Hp(Player);
@@ -163,6 +169,7 @@ namespace WolfArena.Game
             downCause[victim] = cause;
             if (mine)
                 NoteEliminatedBy(cause, killer);
+            NetDied(victim, cause, headshot);   // online: this phone's player's death to the other phone ("died")
             switch (cause)
             {
                 case "left":
@@ -185,6 +192,8 @@ namespace WolfArena.Game
                 return;
             if (!(Valid(killer) && !ReferenceEquals(killer, victim)))
                 killer = null;
+            if (NetDeath(victim, killer, headshot))
+                return;                         // online the host decides the round a moment later; the guest waits
             IFighterView won = killer ?? (ReferenceEquals(victim, Bot) ? (IFighterView)Player : Bot);
             EndRound(won, headshot, false, killer);
         }
@@ -230,7 +239,7 @@ namespace WolfArena.Game
         public void EndRound(IFighterView won, bool headshot = false, bool timedOut = false, IFighterView killer = null)
         {
             ClosePause();
-            if (won != null)
+            if (won != null && !netSynced && !forfeit)      // (the host's word brings its score; a forfeit keeps the real one)
             {
                 if (IsPlayer(won))
                     ScorePlayer++;
@@ -238,7 +247,8 @@ namespace WolfArena.Game
                     ScoreBot++;
             }
             int mine = ScorePlayer, theirs = ScoreBot;
-            bool decided = Practice || ArenaRules.MatchOverAfter(RoundIndex, mine, theirs, RoundsToWin);
+            NetRoundEnded(mine, theirs);        // online: the settling over, the session file's note
+            bool decided = Practice || forfeit || ArenaRules.MatchOverAfter(RoundIndex, mine, theirs, RoundsToWin);
             string line = GStr.Format("%d  -  %d", (long)mine, (long)theirs);
             FreezeAll();
             if (decided)
@@ -313,6 +323,7 @@ namespace WolfArena.Game
             endT = 0.0;
             draw = ScorePlayer == ScoreBot;
             winner = draw ? null : (ScorePlayer > ScoreBot ? (IFighterView)Player : Bot);
+            NetForfeitWin();                    // online: the other phone left: the match is this one's
             Mark("match over: " + (draw ? "draw" : (IsPlayer(winner) ? "won" : "lost")));
             if (IsPlayer(winner))
                 combat.PlayVictory(Player);
@@ -334,6 +345,7 @@ namespace WolfArena.Game
         void NextRound()
         {
             RoundIndex++;
+            NetRound();                         // online the host starts it on both phones ("round")
             Time.timeScale = 1f;
             if (Hud != null)
                 Hud.MatchOver = false;
@@ -341,6 +353,7 @@ namespace WolfArena.Game
                 Destroy(wall.gameObject);
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
+            NetSpawnSwap();                     // online the guest starts at the other end
             combat.SetRoundOver(Player, false);
             combat.SetRoundOver(Bot, false);
             for (int i = 0; i < outside.Length; i++)
@@ -362,6 +375,8 @@ namespace WolfArena.Game
             {
                 IFighterView f = i == 0 ? (IFighterView)Player : Bot;
                 MatchStats st = combat.Stats(f);
+                if (i == 1)
+                    st = NetTheirStats(st);     // online, the match over: the other phone's own numbers ("fin")
                 rows.Add(new GDict
                 {
                     { "name", f.DisplayName },
@@ -381,8 +396,8 @@ namespace WolfArena.Game
             return rows;
         }
 
-        /// <summary>_shown_hp(f): a fighter's HP as the results show it, 0 once down.</summary>
-        long ShownHp(IFighterView f) => f.Alive ? GMath.Roundi(combat.Hp(f)) : 0L;
+        /// <summary>_shown_hp(f): a fighter's HP as the results show it, 0 once down (the online guest: the host's numbers).</summary>
+        long ShownHp(IFighterView f) => NetShownHp(f, out long hp) ? hp : (f.Alive ? GMath.Roundi(combat.Hp(f)) : 0L);
 
         /// <summary>watched_player_id(f): the player id a friend request can go to: none offline (a bot, your own player).</summary>
         public string WatchedPlayerId(IFighterView f) => "";
@@ -410,6 +425,7 @@ namespace WolfArena.Game
             Result = FinalResult();
             if (!invalid && Counted && Services.TryGet<GameState>(out var game))        // (counted when its first fight began)
                 game.RecordMatch(Result);
+            NetRecorded();                      // online: the session file goes with it (Session.MatchRecorded)
         }
 
         // _final_result: the decided match's result (phase END); from here on it counts as shown.
@@ -434,7 +450,7 @@ namespace WolfArena.Game
         {
             MatchStats st = combat.Stats(Player);
             long level = Math.Max(0L, Math.Min(GV.Int(Setting("difficulty")), (long)GameState.DIFFICULTY_NAMES.Count - 1));
-            return new GDict
+            return NetResult(new GDict          // (online: the host's time, ONLINE / LOCAL, the opponent's id, a forfeit)
             {
                 { "won", won }, { "draw", draw }, { "invalid", invalid }, { "kills", (long)st.Kills },
                 { "damage", GMath.Roundi(st.Damage) }, { "headshots", (long)st.Headshots }, { "accuracy", st.Accuracy },
@@ -443,7 +459,7 @@ namespace WolfArena.Game
                 { "score_bot", (long)ScoreBot }, { "hp_left", hpLeft }, { "difficulty", GameState.DIFFICULTY_NAMES[(int)level] },
                 { "taken", (long)st.Taken }, { "shots", (long)st.Shots }, { "hits", (long)st.Hits },
                 { "deaths", (long)deaths }, { "enemy_id", "" }, { "local", false }, { "opponent_left", false },
-            };
+            });
         }
 
         /// <summary>
@@ -455,6 +471,7 @@ namespace WolfArena.Game
         {
             if (!Counted || resultShown || invalid)
                 return;
+            NetRecorded();                      // online: the session file goes with the result recorded here
             bool haveGame = Services.TryGet<GameState>(out var game);
             if (Phase == ArenaPhase.End)
             {
@@ -482,6 +499,8 @@ namespace WolfArena.Game
             if (Phase == ArenaPhase.End || Paused || Screens == null || Screens.PauseOpen)
                 return;
             Hud?.ReleaseAll();
+            if (NetPauseOpen())
+                return;                         // online the match runs on: the menu is an overlay (no Paused, no timeScale 0)
             Paused = true;
             savedScale = Time.timeScale;
             Time.timeScale = 0f;
@@ -519,7 +538,7 @@ namespace WolfArena.Game
             if (Phase == ArenaPhase.End && !resultsOpen)
                 RecordDecided();
             else if (Phase == ArenaPhase.Fight && !Paused)
-                OpenPause();
+                NetFightPaused();               // offline the pause menu; online the match runs on (the controls let go)
         }
 
         void Update()
