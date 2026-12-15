@@ -22,7 +22,9 @@
 //   kept after the room closes the socket (Done not told, no way back);
 // - PLAY AGAIN's way out (OnlineRematch.LeaveSession): LEAVE in the 10 s after RESULT, {leave: true} to wa-api;
 // - QUIT MATCH while the line is lost: the way back closed, {leave: true}, no more sockets, LEFT recorded once;
-// - the entry's back (OnlineMatch.Leave) and no seat at all: Done told at once (TeamArenaNetEntry's way back).
+// - the entry's back (OnlineMatch.Leave) and no seat at all: Done told at once (TeamArenaNetEntry's way back);
+// - the match's talk (OnlineTalk, over a stand-in for the Cloud's relay match room: TODO(lan)): its room keyed by the
+//   seat's server room from the WELCOME, kept through the way back of a lost line, left on the way back to the lobby.
 // Nothing here leaves the machine: the sockets are the test's, the asks never leave it.
 using System;
 using System.Collections;
@@ -594,7 +596,96 @@ namespace WolfArena.App.Tests
             Assert.That(History().Count, Is.EqualTo(0));
         }
 
+        // ------------------------------------------------------------------ the match's talk
+
+        [Test]
+        public void TheTalkRoomIsTheSeatsServerRoomsKeptThroughTheWayBackAndLeftOnTheWayOut()
+        {
+            var room = new TalkRoomStub();
+            Services.Register<IMatchTalkRoom>(room);   // (the Cloud's, at the merge: TODO(lan))
+            OnlineTalk talkOn = matchGo.GetComponent<OnlineTalk>();
+            Assert.That(talkOn, Is.Not.Null);
+            talkOn.Step();
+            Assert.That(room.Enters, Is.EqualTo(0), "no seat, no WELCOME");
+            ScriptedPeer first = InRoundOnesFight();
+            talkOn.Step();
+            Assert.That(room.Enters, Is.EqualTo(1), "in at the WELCOME");
+            Assert.That(talkOn.Entered, Is.EqualTo("q-end-test"), "the seat's server room");
+            Assert.That(room.Name, Is.EqualTo(MatchTalkKeys.Room("q-end-test")));
+            Assert.That(room.Seats.Count, Is.EqualTo(4), "the match's seats");
+            Assert.That(NetarenaHooks.Net.SendChat("gl hf"), Is.EqualTo(""), "the HUD's line to the room");
+            Assert.That(room.Said, Is.EqualTo(new[] { "gl hf" }));
+
+            Close(first, 1006);                     // the line lost, then back on the seat's ticket
+            Frame();
+            talkOn.Step();
+            Assert.That(match.Rejoining, Is.True);
+            Assert.That(talkOn.InSession, Is.True, "the talk room stays while the line comes back");
+            Join(net.Last, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            talkOn.Step();
+            Assert.That(match.Rejoining, Is.False);
+            Assert.That(room.Enters, Is.EqualTo(1), "the same server room: not entered again");
+            Assert.That(room.Leaves, Is.EqualTo(0));
+
+            end.Back();                             // the way back to the lobby (NetarenaHooks' way out)
+            Assert.That(room.Leaves, Is.EqualTo(1), "arena.gd leave_session: the talk room left first");
+            Assert.That(match.Left, Is.True);
+            talkOn.Step();
+            Assert.That(room.Enters, Is.EqualTo(1), "never in again in this scene");
+            Assert.That(NetarenaHooks.Net.SendChat("bye"), Is.EqualTo(OnlineNetView.OFF));
+        }
+
         // ------------------------------------------------------------------ the fakes
+
+        /// The Cloud's relay match room as the talk uses it (IMatchTalkRoom; TODO(lan)): what it was told, chat lines kept.
+        sealed class TalkRoomStub : IMatchTalkRoom
+        {
+            public int Enters, Rosters, Leaves;
+            public string Name = "";
+            public List<object> Seats = new List<object>();
+            public readonly List<string> Said = new List<string>();
+            bool inRoom;
+
+            public event Action<string, string, bool> ChatFrom { add { } remove { } }
+            public event Action<long, string> StickerFrom { add { } remove { } }
+
+            public void Enter(string room, byte[] aes, byte[] mac, long size, List<object> roster)
+            {
+                Enters++;
+                Name = room;
+                Seats = roster;
+                inRoom = true;
+            }
+
+            public void Roster(List<object> roster)
+            {
+                Rosters++;
+                Seats = roster;
+            }
+
+            public void Leave()
+            {
+                Leaves++;
+                inRoom = false;
+            }
+
+            public bool InSession => inRoom;
+            public string IdOf(long slot) => "";
+
+            public string SendChat(string text, bool teamOnly = false)
+            {
+                Said.Add(text);
+                return "";
+            }
+
+            public string SendQuick(long id, bool teamOnly = false) => "";
+            public string SendSticker(long id) => "";
+            public string SendMarker(GVec3 pos) => "";
+            public void LiveMarkers(List<KeyValuePair<string, GVec3>> into) => into.Clear();
+            public bool VoiceMate(string id) => false;
+            public long VoiceMates() => 0;
+            public (long Mates, long Takers) TeamLineMates() => (0, 0);
+        }
 
         /// The match's sockets: each one the match makes is a ScriptedPeer (Last: the newest); RefuseNew: closed as made.
         sealed class ScriptedNet : INetFactory

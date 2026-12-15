@@ -7,7 +7,8 @@
 // - session_roster as cloud.gd's dictionaries {"id", "name", "team"} (the others' ids from PlayerIdOf, "" while not
 //   known), made again on a ROSTER (or a new PlayerIdOf) only; the 1 vs 1's opponent {"id", "name", "bundle"};
 // - match_ping the clock's round trip (-1 before the first), no link tag (the state goes through the room);
-// - talk is STEP 4's: every send answered "OFF", no voice mates, no markers, no voice; what is heard goes to the HUD;
+// - with no talk (no OnlineTalk: OnlineTalkTests has the talk) cloud.gd's answers out of a session: every send "OFF", no
+//   voice mates, no markers, no voice; what is heard goes to the HUD;
 // - RECONNECTING... as Rejoin says; friend requests need the Cloud; the watched opponent's id (arena.gd
 //   watched_player_id) needs PlayerIdOf's id and the game's word that it is one.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
@@ -166,10 +167,10 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(net.LinkTag(), Is.EqualTo(""), "through the room: neither DIRECT nor RELAY");
         }
 
-        // ------------------------------------------------------------------ talk (STEP 4), rejoining, friends
+        // ------------------------------------------------------------------ no talk, rejoining, friends
 
         [Test]
-        public void TalkIsOffUntilStepFourAndWhatIsHeardGoesToTheHud()
+        public void WithNoTalkEverySendIsOffAndWhatIsHeardGoesToTheHud()
         {
             Duo();
             Assert.That(net.SendChat("hello"), Is.EqualTo(OnlineNetView.OFF));

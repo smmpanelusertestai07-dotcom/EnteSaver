@@ -8,8 +8,9 @@
 //   then muted (their switch stays on); no HUD: the stand-in controls stay on;
 // - nothing without an entry or a match;
 // - the match's session for the HUD (OnlineNetView) registered where the HUD looks Game.session up and pointed at the
-//   match attached (no session before the WELCOME, nor once the match's scene is gone); the other fighters' puppets
-//   (OnlineFighters) on the match;
+//   match attached (no session before the WELCOME, nor once the match's scene is gone); the match's talk (OnlineTalk) on
+//   the match, the session's talk and the match's PlayerIdOf (no talk room here: cloud.gd's answers out of a session);
+//   the other fighters' puppets (OnlineFighters) on the match;
 // - and with the room's word put into the session's view by hand (a client with no socket): round 1's fight counts the
 //   match once in the profile (game.gd count_match), QUIT MATCH's record puts it in HISTORY as LEFT once (record_left),
 //   a phone that joined in the fight counts and records nothing, the pick saves last_pick and the next panel opens on
@@ -209,9 +210,20 @@ namespace WolfArena.App.Tests
             Assert.That(link.InSession, Is.True);
             Assert.That(link.SessionMulti, Is.True, "a DUO");
             Assert.That(link.SessionRoster.Count, Is.EqualTo(4));
+            var talk = matchGo.GetComponent<OnlineTalk>();
+            Assert.That(talk, Is.Not.Null, "the match's talk on the match");
+            Assert.That(NetarenaHooks.Net.Talk, Is.SameAs(talk), "the session's talk");
+            Assert.That(talk.Arena, Is.SameAs(arena));
+            Assert.That(talk.Net, Is.SameAs(NetarenaHooks.Net));
+            Assert.That(talk.ServerRoom(), Is.EqualTo(""), "no seat: no server room to key the talk room with");
+            Assert.That(arena.PlayerIdOf(1), Is.EqualTo(""), "the match's PlayerIdOf: the talk's (no id heard)");
+            talk.Step();
+            Assert.That(talk.InSession, Is.False, "no talk room (none registered: the Cloud's is TODO(lan))");
+            Assert.That(link.SendChat("hello"), Is.EqualTo(OnlineNetView.OFF), "cloud.gd's answer out of a session");
             UnityEngine.Object.DestroyImmediate(matchGo);
             matchGo = null;
             Assert.That(link.InSession, Is.False, "the match's scene gone: no session");
+            Assert.That(NetarenaHooks.Net.Talk, Is.Null, "nor its talk");
         }
 
         [Test]
