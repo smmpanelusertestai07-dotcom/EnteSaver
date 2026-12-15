@@ -639,13 +639,24 @@ export function orderReason(o, now) {
     : 'QR expired. The payment service has not confirmed it yet: if you paid, your coins are added by themselves as soon as it does.';
 }
 
-// GET /v1/pay/done: where the payment page sends a browser after paying.
+// GET /v1/pay/done: where the payment page sends a browser after paying. A fixed page: its headers
+// let it load nothing else (no script, no other source, no form, no referrer; HTTPS only, as the
+// JSON answers). No frame headers: a payment page that shows the redirect in a frame still shows it.
+const DONE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=63072000; includeSubDomains',
+};
+
 export function done() {
   const html =
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Wolf Arena</title><body style="font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:40px">' +
     '<h2>Payment sent</h2><p>Go back to Wolf Arena. Your coins show there in a few seconds.</p></body>';
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  return new Response(html, { headers: DONE_HEADERS });
 }
 
 function same(a, b) {

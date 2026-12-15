@@ -389,3 +389,20 @@ test('a webhook token of the wrong form closes every webhook path (one log line,
   assert.match(lines[0], /webhook token has the wrong form/);
   assert.ok(!lines[0].includes(bad));
 });
+
+test('pay/done: CSP, nosniff and referrer headers, no frame headers', async () => {
+  const env = makeEnv();
+  const r = await worker.fetch(new Request('https://wa-api.example/v1/pay/done'), env);
+  assert.equal(r.status, 200);
+  const h = Object.fromEntries(r.headers);
+  assert.equal(h['content-type'], 'text/html; charset=utf-8');
+  assert.equal(h['cache-control'], 'no-store');
+  assert.equal(h['content-security-policy'], "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+  assert.equal(h['x-content-type-options'], 'nosniff');
+  assert.equal(h['referrer-policy'], 'no-referrer');
+  assert.equal(h['strict-transport-security'], 'max-age=63072000; includeSubDomains');
+  assert.ok(!('x-frame-options' in h) && !h['content-security-policy'].includes('frame-ancestors'), 'no frame headers');
+  const html = await r.text();
+  assert.match(html, /<h2>Payment sent<\/h2>/);
+  assert.ok(!/<script|<link|<img|<form|\ssrc=|\shref=/i.test(html), 'nothing on the page that the policy would block');
+});
