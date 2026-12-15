@@ -112,7 +112,7 @@ namespace WolfArena.App.Tests
                         continue;
                     GVec3 top = (eye + spot) * 0.5f + GVec3.UP * 2.5f;
                     GVec3 low = spot + GVec3.UP * 0.3f;
-                    if (LaneClear(eye, low) && LaneClear(eye, top) && LaneClear(top, low))
+                    if (LaneClear(b, eye, low) && LaneClear(b, eye, top) && LaneClear(b, top, low))
                     {
                         goal = spot;
                         break;
@@ -153,11 +153,13 @@ namespace WolfArena.App.Tests
             yield return new WaitForSeconds(3f);         // let it go off before the zone test
         }
 
-        // _check_zone: the player invulnerable and still, the match at four times the speed to its time limit
+        // _check_zone: the player invulnerable and still, the bot's HP full again (b.hp = Fighter.MAX_HP), the match at
+        // four times the speed to its time limit
         IEnumerator ZoneSurvival(Player p, Bot b)
         {
             p.EndlessHp = true;
             p.Frozen = true;
+            b.SetHp(FighterRules.MAX_HP);
             Time.timeScale = 4f;
             double outsideLate = 0.0, worst = 0.0;
             float until = Time.realtimeSinceStartup + 240f;
@@ -184,12 +186,13 @@ namespace WolfArena.App.Tests
             Assert.That(worst, Is.LessThan(2.5), "bot was never more than " + N(worst) + " m outside the edge");
         }
 
-        // _lane_clear: nothing of the map or a wall (LAYER_WORLD | LAYER_SHIELD) between `a` and `z` (Godot space)
-        bool LaneClear(GVec3 a, GVec3 z)
+        // _lane_clear(f, a, z): f.trace finds nothing of the map or a wall (LAYER_WORLD | LAYER_SHIELD) between `a` and `z`
+        // (Godot space): the fighter's own query (the areas too, as fighter.gd's trace asks for them; never its own zones)
+        bool LaneClear(FighterBase f, GVec3 a, GVec3 z)
         {
             Vector3 from = W(a), to = W(z);
             Vector3 d = to - from;
-            return !Physics.Raycast(from, d.normalized, d.magnitude, FighterBase.SightMask, QueryTriggerInteraction.Ignore);
+            return !f.Trace(from, d.normalized, d.magnitude, FighterBase.SightMask, out _);
         }
     }
 }
