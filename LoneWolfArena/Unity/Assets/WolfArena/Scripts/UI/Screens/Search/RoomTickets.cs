@@ -369,8 +369,8 @@ namespace WolfArena.UI
             Cloud c = cloudOf();
             if (c == null || lobby == null)
                 return RoomTickets.NOT_READY;            // (TODO(lobby): the lobby attaches itself when it shows)
-            if (c.Group.IsEmpty() || !string.Equals(c.Group.Get("leader") as string, c.MyId, StringComparison.Ordinal))
-                return RoomTickets.ONLY_HOST;
+            if (c.Group.IsEmpty() || !InRoom() || !string.Equals(c.Group.Get("leader") as string, c.MyId, StringComparison.Ordinal))
+                return RoomTickets.ONLY_HOST;            // (room_start: in a room, and its host; a host's room has its code)
             if (RoomBusy() || c.InSession || c.SessionMulti)
                 return TeamSearch.STARTING_TEXT;
             long size = GV.Int(c.Group.Get("size", 1L));
@@ -464,15 +464,15 @@ namespace WolfArena.UI
 
         void OnRoomCode(RoomTicket t) => RoomTickets.TellCode(t.Kind, t.Code);
 
-        /// LobbyFriends._on_net_session for a room's seat: busy (START greyed: a match loading) only for a 1 vs 1 (a team
-        /// match's, session_multi, is taken anyway); the match's rules (Game.room_rules: the room's, none for a duel or a
-        /// group), the paid challenge marked as this match's (Server.match_starting), the room left, the seat handed to
-        /// the match scene.
+        /// LobbyFriends._on_net_session for a room's seat: busy while this lobby loads a match already (_match_loading),
+        /// and for a 1 vs 1 while START is greyed (a team match's, session_multi, is taken then: a member's START is
+        /// greyed); the match's rules (Game.room_rules: the room's, none for a duel or a group), the paid challenge marked
+        /// as this match's (Server.match_starting), the room left, the seat handed to the match scene.
         void OnRoomFound(RoomTicket t)
         {
             ISearchLobby l = lobby;
             bool multi = t.Kind == "group" || ((t.Kind == "room" || t.Kind == "paid") && t.Size > 1);
-            if (l == null || (l.StartDisabled && !multi))
+            if (l == null || matchLoading || (l.StartDisabled && !multi))
             {
                 t.Search.Leave();
                 ForgetRoom();
@@ -499,15 +499,17 @@ namespace WolfArena.UI
             Searches.Hand(t.Search);
             ForgetRoom();
             UiKit.Play("match_found", FOUND_DB);
+            matchLoading = true;
             l.LoadMatch(true);
         }
 
-        /// A room ticket that ended without a seat: the paid result back to the phones' votes (RoomsHooks.EndMatch), and
-        /// the notice the Godot game gave (a duel's in DuelWaiting; a room player's or group member's end is silent, as
-        /// _multi_abort's).
+        /// A room ticket that ended without a seat: the group's match over (_multi_abort: its status back to idle), the
+        /// paid result back to the phones' votes (RoomsHooks.EndMatch), and the notice the Godot game gave (a duel's in
+        /// DuelWaiting; a room player's or group member's end is silent, as _multi_abort's).
         void OnRoomFailed(RoomTicket t)
         {
             ForgetRoom();
+            GroupMatchOver(cloudOf());
             if (t.Kind == "paid" && Services.TryGet(out ServerApi api))
                 RoomsHooks.EndMatch(api);
             string err = t.Err;

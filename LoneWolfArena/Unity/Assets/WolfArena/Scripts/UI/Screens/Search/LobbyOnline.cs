@@ -93,7 +93,9 @@ namespace WolfArena.UI
         bool mate;                       // the team search is a member's, following its leader's
         bool mateEnded;                  // a member's search ended by itself (a seat, a refusal): not again this search
         long foundSaid;                  // the leader's PLAYERS n written to Cloud.search_found last
+        // what belongs to one lobby (lobby.gd's _duel_with, LobbyFriends' _match_loading): a new lobby starts without them
         string duelWith = "";
+        bool matchLoading;               // this lobby is loading an online match: any other seat is given back
 
         /// `newSearch`: a search through the game's ServerApi (null without one: START says NOT AVAILABLE RIGHT NOW);
         /// `cloud`: the Cloud (Game.cloud: the registered one, null before it is made: no group).
@@ -183,7 +185,8 @@ namespace WolfArena.UI
                 game.TeamMatch = new GDict();
             Cloud c = cloudOf();
             int n = InGroup(c) ? Members(c).Count : 1;
-            if (game != null && !GV.Truthy(game.Settings.Get("team_fill", true)) && FillNeeded(size, n) && !InRoom())
+            // (Cloud.in_room, not in_room_now: a code join still pending gets the notice)
+            if (game != null && !GV.Truthy(game.Settings.Get("team_fill", true)) && FillNeeded(size, n) && !(c != null && c.InRoom()))
                 return GStr.Format(FILL_OFF, NetGroup.PerTeam(size), TypeWord(size));
             return GroupStart(game, c, size);
         }
@@ -194,7 +197,7 @@ namespace WolfArena.UI
         string GroupStart(GameState game, Cloud c, int size)
         {
             if (c != null && c.InRoom())
-                return RoomsHooks.Link != null ? RoomsHooks.Link.RoomStart() : ServerApi.CLOSED_TEXT;
+                return RoomsHooks.Link != null ? RoomsHooks.Link.RoomStart() : RoomTickets.NOT_READY;
             if (!IsLeader(c))
                 return ONLY_LEADER;
             if (size == 1)
@@ -218,7 +221,7 @@ namespace WolfArena.UI
             }
             if (plan != "match")
                 return plan;
-            if (!string.Equals(c.Status, "online", StringComparison.Ordinal))
+            if (!Connected(c))
                 return OFFLINE;
             return OwnRoom("group", null, MyTeam(c), members.Count, size, "");     // (_group_launch: the group's own match)
         }
@@ -289,7 +292,7 @@ namespace WolfArena.UI
                 return ONLY_LEADER;
             if (c.InSession || c.SessionMulti || c.WaitingForId().Length != 0 || RoomBusy())
                 return TeamSearch.STARTING_TEXT;
-            if (!string.Equals(c.Status, "online", StringComparison.Ordinal))
+            if (!Connected(c))
                 return OFFLINE;
             GDict other = null;
             foreach (object o in Members(c))
@@ -559,17 +562,24 @@ namespace WolfArena.UI
                 lobby.Root.UnregisterCallback(onDetach);
             lobby = null;
             lobbyInPanel = false;
+            duelWith = "";                              // (lobby.gd's _duel_with and _match_loading go with their lobby)
+            matchLoading = false;
         }
 
         // ------------------------------------------------------------------------------------- a search's end
 
-        /// LobbyFriends._on_net_session for the match server's seat: a match loading already gives the seat back
-        /// ({leave: true}); else the online team match (Searches.SeatMatch), the seat handed to the TeamArenaNet scene,
-        /// match_found, every window closed and the match card.
+        /// LobbyFriends._on_net_session for the match server's seat: a match loading already (_match_loading, START
+        /// greyed) gives the seat back ({leave: true}); else the online team match (Searches.SeatMatch), the seat handed
+        /// to the TeamArenaNet scene, match_found, every window closed and the match card.
         void OnFound(MatchSearch s)
         {
+            if (team != null && team.Search == s)
+            {
+                mateEnded = mate;
+                TeamEnded(cloudOf());                   // (the search is over either way: PLAYERS n/N gone)
+            }
             ISearchLobby l = lobby;
-            if (l == null || l.StartDisabled)
+            if (l == null || matchLoading || l.StartDisabled)
             {
                 s.Leave();
                 return;
@@ -580,14 +590,10 @@ namespace WolfArena.UI
                 game.TeamMatch = Searches.SeatMatch(s.Seat);
                 game.RoomRules = new GDict();           // (Game.room_rules: a quick match's are none)
             }
-            if (team != null && team.Search == s)
-            {
-                mateEnded = mate;
-                TeamEnded(cloudOf());
-            }
             Searches.Hand(s);
             Forget(s);
             UiKit.Play("match_found", FOUND_DB);
+            matchLoading = true;
             l.LoadMatch(true);
         }
 
@@ -658,16 +664,42 @@ namespace WolfArena.UI
         }
 
         /// The lobby this side serves (START's, a room's match, the invites over it). TODO(lobby): the lobby calls it when
-        /// it shows.
+        /// it shows. A new lobby (another element: the same lobby handed again is not one) starts with no DUEL waiting and
+        /// no match loading, the group's match over (NewLobby).
         public void Attach(ISearchLobby l)
         {
             if (ReferenceEquals(lobby, l) || l == null)
                 return;
+            bool same = lobby != null && lobby.Root != null && ReferenceEquals(lobby.Root, l.Root);
             if (lobby?.Root != null)
                 lobby.Root.UnregisterCallback(onDetach);
             lobby = l;
             lobbyInPanel = l.Root != null && l.Root.panel != null;
             l.Root?.RegisterCallback(onDetach);
+            if (!same)
+                NewLobby();
+        }
+
+        // a lobby shown anew (the first, or back after a match): lobby.gd's _duel_with and LobbyFriends' _match_loading
+        // belong to one lobby; a group match that is no longer starting is over (cloud.gd _multi_reset: GroupMatchOver)
+        void NewLobby()
+        {
+            duelWith = "";
+            matchLoading = false;
+            if (!RoomBusy())
+                GroupMatchOver(cloudOf());
+        }
+
+        /// cloud.gd _multi_abort / _multi_reset for the group: its match did not start, or it is over: "starting" or
+        /// "in_match" (the room's START: the social lane's _group_launch_with and _on_gstart) back to "idle".
+        /// TODO(social): the roster sent at once (_group_roster) and group_changed.
+        static void GroupMatchOver(Cloud c)
+        {
+            if (c == null || c.Group.IsEmpty())
+                return;
+            string s = GV.Str(c.Group.Get("status", ""));
+            if (string.Equals(s, "starting", StringComparison.Ordinal) || string.Equals(s, "in_match", StringComparison.Ordinal))
+                c.Group["status"] = "idle";
         }
 
         void OnDetach(DetachFromPanelEvent e)
@@ -691,6 +723,12 @@ namespace WolfArena.UI
         static List<object> Members(Cloud c) => c != null && c.Group.Get("members") is List<object> m ? m : NoMembers;
 
         static bool InGroup(Cloud c) => c != null && c.InGroup();
+
+        // cloud.gd _connected (the relay's CONNACK), as group_start and group_duel test it. Cloud.Connected is internal to
+        // its assembly (TODO(core): a public accessor, then this reads it); in a group status "online" holds exactly
+        // while it does: CONNACK sets both, every drop of the link in a group sets "offline" in the same call (only
+        // stop_lobby's leaves "online", and it needs no group)
+        static bool Connected(Cloud c) => c != null && string.Equals(c.Status, "online", StringComparison.Ordinal);
 
         // cloud.gd is_group_leader: the group's leader, or a player in no group (a solo leads itself)
         static bool IsLeader(Cloud c) =>

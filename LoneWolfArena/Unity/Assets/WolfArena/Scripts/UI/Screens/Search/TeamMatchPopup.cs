@@ -62,8 +62,8 @@ namespace WolfArena.UI
         /// The search and its bot fill.
         public BotFill Bots { get; }
 
-        /// size: the team size searched (2 DUO, 4 SQUAD).
-        public int Size => Bots.Size;
+        /// size: the team size of the last open (2 DUO, 4 SQUAD; 0 before it), the group's search and a NOBODY end too.
+        public int Size { get; private set; }
 
         public bool Searching => Bots.Searching || groupSearching;
 
@@ -91,13 +91,14 @@ namespace WolfArena.UI
             GStr.Format(NOTE, BotFill.Word(size), size == 2 ? "a bot" : GStr.Format("%d bots", size - 1));
 
         /// open(lobby, size) and start: the popup (or the one open brought back), then the search (a search of another
-        /// size stops first); DUEL CHALLENGES FROM NOBODY ends it at once with why.
+        /// size stops first, the group's too); DUEL CHALLENGES FROM NOBODY ends it at once with why.
         public void Open(ISearchLobby owner, GameState gameState, int size)
         {
             lobby = owner;
             game = gameState;
-            if (Bots.Searching && Bots.Size != size)
-                Bots.Stop();
+            if (Searching && Size != size)
+                Stop();
+            Size = size;
             Build(size);
             if (Searches.ChallengesFrom(game) == GameState.CHALLENGES_NOBODY)
             {

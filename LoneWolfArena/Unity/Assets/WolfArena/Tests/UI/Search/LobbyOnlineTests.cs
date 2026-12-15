@@ -4,7 +4,8 @@
 // tests/team_lobby_check.gd's _team_search (LONE WOLF DUO: no popup, PLAYERS 1/4, no word of bots, the line the
 // estimate or CONNECTING..., no match after 3.5 s with LW_FILL_S=3, the X stops it) and _quick_clears; a seat loading the
 // online match (LobbyFriends._on_net_session) and handed to the match scene; UPDATE NEEDED, a ban and the other errors;
-// the group's answers from the Cloud; every frame's work allocating nothing.
+// the group's answers from the Cloud; FILL EMPTY PLACES while a code join is pending; every frame's work allocating
+// nothing.
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.TestTools.Constraints;
@@ -202,6 +203,19 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyOnline.FillNeeded(2, 4), Is.False, "a DUO group of 4 plays 2 VS 2 among itself");
             Assert.That(LobbyOnline.FillNeeded(4, 3), Is.True);
             Assert.That(LobbyOnline.FillNeeded(4, 4), Is.False);
+        }
+
+        [Test]
+        public void FillEmptyPlacesOffSaysSoWhileACodeJoinIsStillPending()
+        {
+            // (lobby.gd start_group reads Cloud.in_room: a code sent whose room has not answered yet is no room)
+            game.Settings["team_fill"] = false;
+            cloud = NewCloud();
+            cloud.RoomCode = "123456";
+            Assert.That(online.InRoom(), Is.True, "in_room_now counts the code");
+            Assert.That(online.Start(lobby, "team_search", 2), Does.StartWith("FILL EMPTY PLACES is off"));
+            Assert.That(desk.Asks, Is.Empty);
+            Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
 
         [Test]

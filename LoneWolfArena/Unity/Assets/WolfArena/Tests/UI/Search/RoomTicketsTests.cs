@@ -8,8 +8,10 @@
 // REACHED for a blocked player); an accepted challenge (DUEL CANCELLED); tests/group_lobby_check.gd's _start_and_search
 // (a DUO group of 3 offline: OFFLINE; of 2: PLAYERS 2/4 in the tab with the group's accounts, search_found 3 shows 3/4,
 // X stops it; a member's tab PLAYERS 5/8 with no X, its phone asking with the same accounts, once per search of its
-// leader's); a room ticket stops the searches first (_mm_stop); only the room's host starts it. Nothing here talks to a
-// network.
+// leader's); a room ticket stops the searches first (_mm_stop); only the room's host starts it, in a room; a group of 3
+// pressing DUO after SQUAD (its own 2 VS 1) or SQUAD after DUO (a search: set_group_mode first) and the mode pick's
+// rules; a DUEL that waits in its own lobby only; a second seat while a match loads (_match_loading); the group's match
+// that did not start or is over back to idle (_multi_abort, _multi_reset). Nothing here talks to a network.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -248,6 +250,7 @@ namespace WolfArena.UI.Tests
         {
             cloud = NewCloud();
             Group(cloud, "a", 2, 0, 0);
+            cloud.RoomCode = "777777";
             online.Attach(lobby);
             online.TicketStart();
             RoomAnswer(CODE, true, 0);
@@ -309,6 +312,9 @@ namespace WolfArena.UI.Tests
             Group(cloud, "a", 1, 0, 1);
             Assert.That(online.TicketStart(), Is.EqualTo(RoomTickets.NOT_READY), "no lobby to load the match (TODO(lobby): Attach)");
             online.Attach(lobby);
+            Assert.That(online.TicketStart(), Is.EqualTo(RoomTickets.ONLY_HOST), "room_start: a leader whose group is no room");
+            Assert.That(desk.Asks, Is.Empty);
+            cloud.RoomCode = "777777";
             cloud.Group["leader"] = "b";
             Assert.That(online.TicketStart(), Is.EqualTo(RoomTickets.ONLY_HOST), "room_start: the host's START only");
             cloud.Group["leader"] = "a";
@@ -607,10 +613,87 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ADuelWaitsInItsOwnLobbyOnly()
+        {
+            // (lobby.gd's _duel_with is one lobby's: the next lobby never says the DUEL of the one before did not start)
+            cloud = NewCloud();
+            Group(cloud, "a", 1, 0, 0);
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo(""));
+            Assert.That(online.DuelWaiting(), Is.True);
+            online.LobbyGone();
+            Assert.That(desk.Leaves, Is.EqualTo(1), "its room left with the lobby");
+            var next = new FakeLobby();
+            online.Attach(next);
+            Assert.That(online.DuelWaiting(), Is.False);
+            Assert.That(next.Find("NoticeText"), Is.Null, "no DUEL notice over the new lobby");
+            // a match that started another way while the DUEL waited: the lobby after it has no DUEL either
+            Assert.That(online.Start(next, "duel", 1), Is.EqualTo(""));
+            cloud.InSession = true;
+            Assert.That(online.DuelWaiting(), Is.True);
+            var after = new FakeLobby();
+            online.Attach(after);
+            cloud.InSession = false;
+            Assert.That(online.DuelWaiting(), Is.False);
+            Assert.That(after.Find("NoticeText"), Is.Null);
+            Assert.That(next.Find("NoticeText"), Is.Null);
+        }
+
+        [Test]
+        public void ASecondSeatWhileTheMatchLoadsIsGivenBack()
+        {
+            // (LobbyFriends._on_net_session: busy = _match_loading or ...: a team match's seat too, once one loads)
+            cloud = NewCloud();
+            Group(cloud, "b", 2, 0, 1);
+            online.Attach(lobby);
+            Assert.That(RoomTickets.Join("group", CODE), Is.EqualTo(""));
+            MatchSearch first = online.Room.Search;
+            desk.Seat((int)MatchMode.Duo);
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { true }));
+            GDict loading = game.TeamMatch;
+            Assert.That(RoomTickets.Join("group", "654321"), Is.EqualTo(""), "(a late code)");
+            desk.Seat((int)MatchMode.Squad);
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { true }), "loaded once");
+            Assert.That(desk.Leaves, Is.EqualTo(1), "the second seat given back");
+            Assert.That(game.TeamMatch, Is.SameAs(loading), "the loading match's team match stays");
+            Assert.That(Searches.TakeSeated(), Is.SameAs(first), "the match scene plays the first seat");
+            Assert.That(online.RoomBusy(), Is.False);
+            var next = new FakeLobby();
+            online.Attach(next);
+            Assert.That(RoomTickets.Join("group", "111111"), Is.EqualTo(""));
+            desk.Seat((int)MatchMode.Duo);
+            Assert.That(next.Loads, Is.EqualTo(new[] { true }), "a new lobby loads no match yet: it takes a seat");
+        }
+
+        [Test]
+        public void TheGroupsMatchThatDidNotStartOrIsOverIsIdleAgain()
+        {
+            // (cloud.gd _multi_abort / _multi_reset: the group's "starting" / "in_match" back to "idle")
+            cloud = NewCloud();
+            Group(cloud, "a", 2, 0, 1);
+            cloud.RoomCode = "777777";
+            online.Attach(lobby);
+            cloud.Group["status"] = "in_match";            // (the room's START: social's _group_launch_with)
+            Assert.That(online.TicketStart(), Is.EqualTo(""));
+            var next = new FakeLobby();
+            online.Attach(next);
+            Assert.That(cloud.Group.Get("status"), Is.EqualTo("in_match"), "its ticket still runs: the match is starting");
+            desk.Fail("busy");
+            Assert.That(cloud.Group.Get("status"), Is.EqualTo("idle"), "_multi_abort: it did not start");
+            cloud.Group["status"] = "in_match";
+            online.LobbyGone();
+            online.Attach(lobby);
+            Assert.That(cloud.Group.Get("status"), Is.EqualTo("idle"), "back in a lobby after the match: _multi_reset");
+            cloud.Group["status"] = "searching";
+            online.Attach(next);
+            Assert.That(cloud.Group.Get("status"), Is.EqualTo("searching"), "a search is no match");
+        }
+
+        [Test]
         public void EveryFrameOfARoomTicketAllocatesNothing()
         {
             cloud = NewCloud();
             Group(cloud, "a", 2, 0, 0, 1);
+            cloud.RoomCode = "777777";
             online.Attach(lobby);
             online.TicketStart();
             RoomAnswer(CODE, true, 0);

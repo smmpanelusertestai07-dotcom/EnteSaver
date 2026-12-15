@@ -3,12 +3,14 @@
 // ticket desk, LW_FILL_S=3 as tools/qa/run_checks.sh runs the Godot checks: the popup's nodes and texts (TeamStatus,
 // TeamTimer, TeamFill BOTS IN 0:03, TeamNote, TeamCancel), nobody in time playing this player's team against bots on
 // this phone (TeamArena.offline_match, the match loaded offline), CANCEL and another popup ending the search, DUEL
-// CHALLENGES FROM NOBODY's NO MATCH, a seat in time loading the online match (LobbyOnline.OpenTeamMatch).
+// CHALLENGES FROM NOBODY's NO MATCH, a seat in time loading the online match (LobbyOnline.OpenTeamMatch), the size of the
+// last open (the group's search stopped by another size).
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.Online;
+using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -155,6 +157,47 @@ namespace WolfArena.UI.Tests
             p.Open(lobby, game, 4);
             Assert.That(desk.Leaves, Is.EqualTo(1), "another size: the search before stops");
             Assert.That(desk.Last.Get("mode"), Is.EqualTo((long)MatchMode.Squad));
+        }
+
+        [Test]
+        public void TheSizeIsTheLastOpensAndAnotherSizeStopsTheGroupsSearchToo()
+        {
+            // (net_team_match.gd open: a search of another size stops first, then m.size = team_size)
+            var p = new TeamMatchPopup(desk.NewSearch());
+            Assert.That(p.Size, Is.EqualTo(0), "before any open");
+            var cloud = new Cloud(null, null, null, null, null, null);
+            var g = new GDict();
+            g["gid"] = "g1";
+            g["leader"] = "a";
+            g["members"] = new List<object> { new GDict { { "id", "a" } }, new GDict { { "id", "b" } } };
+            cloud.Group = g;
+            cloud.MyId = "a";
+            var starts = new List<int>();
+            int stops = 0;
+            p.UseGroup(() => cloud, size =>
+            {
+                starts.Add(size);
+                cloud.SearchNeeded = 2 * size;
+                return "";
+            }, () =>
+            {
+                stops++;
+                cloud.SearchNeeded = 0;
+            }, () => false);
+            p.Open(lobby, game, 2);
+            Assert.That(p.GroupPath && p.Searching, Is.True);
+            Assert.That(p.Size, Is.EqualTo(2));
+            p.Open(lobby, game, 2);
+            Assert.That(stops, Is.EqualTo(0), "the same size: the search goes on");
+            p.Open(lobby, game, 4);
+            Assert.That(stops, Is.EqualTo(1), "another size: the group's search stops first");
+            Assert.That(starts, Is.EqualTo(new[] { 2, 4 }));
+            Assert.That(p.Size, Is.EqualTo(4));
+            Assert.That(desk.Asks, Is.Empty, "the group's search is its leader's START: no bot fill");
+            game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
+            p.Open(lobby, game, 2);
+            Assert.That(p.Size, Is.EqualTo(2), "NO MATCH: the DUO popup's");
+            Assert.That(p.Searching, Is.False);
         }
 
         [Test]
