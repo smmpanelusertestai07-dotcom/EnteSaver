@@ -21,6 +21,8 @@ extends Node
 ##   has turned to within Fighter.PRONE_FIRE_CONE of the aim, the gun turned toward it as far as
 ##   that; then every shot with the gun along the aim, its muzzle out in front; with two fighters at
 ##   the legs' sides (no room to turn) no shot at all;
+## - a bot comes to revive a teammate knocked down on the slope from below, its lying legs between
+##   them: it stops within reach to revive (the legs hold it off 1.57 m away on the floor);
 ## - the player walks into the training dummy, a bot and the other phone's fighter (a RemoteFighter
 ##   put where its states say), standing, crouched and prone, head on and off centre, and into the
 ##   dummy lying prone: no overlap after any tick, never through (head on it stops on its side);
@@ -98,6 +100,15 @@ var _trail := {}                 # fighter -> its last few ticks (shown with an 
 var _only: PackedStringArray     # LW_COLLIDE_ONLY="spots squad": only those parts (all when empty)
 
 
+## A bot whose AI is its team errand alone (it comes to revive a knocked teammate in `allies`),
+## walking straight there (no navigation on the stage).
+class Reviver extends Bot:
+	func _think(delta: float) -> void:
+		nav_ready = false
+		if not _team_errand(delta, false):
+			move_dir = Vector2.ZERO
+
+
 ## A bot without its AI (its movement as any bot's): walks straight at `goal`; none: stands still.
 class Walker extends Bot:
 	var goal := Vector3.INF
@@ -153,6 +164,8 @@ func run(autotest: Node) -> int:
 		await _own_wall()
 	if _part("fire"):
 		await _prone_fire()
+	if _part("revive"):
+		await _revive_on_slope()
 	still_bot.queue_free()
 	await _tick(3)
 	if _part("bodies"):
@@ -171,6 +184,7 @@ func _part(nm: String) -> bool:
 
 
 func _done() -> int:
+	at.log_line("pushes out of the map after a move (Fighter.room_fixes): %d" % Fighter.room_fixes)
 	at.log_line("COLLIDE CHECK DONE bad=%d" % bad)
 	return bad
 
@@ -760,6 +774,44 @@ func _prone_fire() -> void:
 func _gun_yaw(f: Fighter) -> float:
 	var d: Vector3 = f.model.get("_aim_dir")
 	return atan2(-d.x, -d.z)
+
+
+# ---------------------------------------------------------------- a revive on a slope
+
+## A teammate knocked down on the slope, lying up it (its legs 1.21 m down the slope from its feet),
+## and a bot below it on the flat that comes to revive it: the legs hold the bot off 1.57 m away on
+## the floor, farther in 3-D with the slope between their feet; it must stop there within reach to
+## revive (its errand's revive branch: standing still, facing it), not walk into the legs for good.
+func _revive_on_slope() -> void:
+	var down := _walker("KNOCKED MATE", Vector3(70.0, 0.85, -3.4), 0.0)
+	down.team = 0
+	var bot := Reviver.new()
+	bot.name = "Reviver"
+	bot.display_name = "REVIVER"
+	arena.add_child(bot)
+	bot.global_position = O + Vector3(70.0, 0.0, 0.5)
+	bot.setup_fighter("default", Weapons.DEFAULT_PICK)
+	bot.configure(1, null)
+	bot.invulnerable = true
+	bot.team = 0
+	bot.aim_yaw = 0.0
+	bot.rotation.y = 0.0
+	await _tick(20)
+	down.knock(null)
+	await _tick(30)
+	bot.allies = [down] as Array[Fighter]
+	_begin("a bot comes up the slope to revive a teammate knocked down there, over its legs")
+	var still := [0]                   # ticks in a row it stood still (an array: the lambda shares it)
+	var watch := func(_i: int) -> void:
+		still[0] = int(still[0]) + 1 if bot.move_dir == Vector2.ZERO else 0
+	await _run(240, [bot, down], watch)
+	var flat := Vector2(bot.global_position.x - down.global_position.x, bot.global_position.z - down.global_position.z).length()
+	var full := bot.global_position.distance_to(down.global_position)
+	_end(down.knocked and int(still[0]) >= 30 and full <= Fighter.REVIVE_RANGE, ", knocked %s, standing still to revive for %d ticks, %.2f m off on the floor (%.2f in 3-D, reach %.1f)" % [
+		str(down.knocked), int(still[0]), flat, full, Fighter.REVIVE_RANGE])
+	bot.queue_free()
+	down.queue_free()
+	await _tick(3)
 
 
 # ---------------------------------------------------------------- bodies

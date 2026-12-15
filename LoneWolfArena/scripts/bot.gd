@@ -723,7 +723,10 @@ func _team_errand(delta: float, may_follow: bool) -> bool:
 					down = a
 					down_d = d
 		if down != null:
-			if down_d <= Fighter.REVIVE_RANGE - 0.4:
+			# near enough on the floor (its lying legs hold the bot off up to 1.62 m away there, 1.57 on
+			# the flat, and on a slope or stairs farther than that in 3-D), and within the revive's range
+			var flat := Vector2(down.global_position.x - global_position.x, down.global_position.z - global_position.z).length()
+			if flat <= Fighter.REVIVE_RANGE - 0.3 and down_d <= Fighter.REVIVE_RANGE:
 				move_dir = Vector2.ZERO
 				sprinting = false
 				_face_point(down.global_position + Vector3.UP * 0.3, delta, 0.8)
