@@ -31,6 +31,7 @@ export default {
     try {
       const p = await prune(env, now);
       if (p.why) console.warn(`wa-backup: no prune: ${p.why}`);
+      else console.log(`wa-backup: pruned ${Object.entries(p.deleted).map(([t, n]) => `${t} ${n}`).join(', ')}`);
     } catch (e) {
       console.error('wa-backup: the prune failed:', errorOf(e));
     }
