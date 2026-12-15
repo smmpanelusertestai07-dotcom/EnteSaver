@@ -1,0 +1,302 @@
+// The lan lane, STEP 3: PLAY WITHOUT INTERNET's controls and page (Screens/Lan: LobbyLan = scripts/lobby_lan.gd's build and
+// fill, LanPage = lobby_friends.gd's "local" page) in a bare host's popup stack (CoinsFrame), over a Lan whose network
+// opens nothing (no socket in this test: HOST and JOIN that would open one are the engine-free LanTabTests' and the
+// loopback LanLoopbackTests'): Godot's node names, texts, sizes and styles, what a tap on each does, the code field's
+// digits, the status line and the list kept current (every 0.4 s, and drawn again when what it shows changed), HOST /
+// JOIN stopped once the page is gone, and the match start going to the arena.
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Net.Protocol;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Tests
+{
+    public class LobbyLanTests
+    {
+        /// <summary>A UDP socket that never binds (another app holds every port): nothing opens.</summary>
+        sealed class DeadUdp : IUdpPeer
+        {
+            public int Bind(int port, string bindAddress = "*", int recvBufSize = 65536) => 2;
+            public bool IsBound() => false;
+            public void Close() { }
+            public int SetDestAddress(string host, int port) => 0;
+            public int PutPacket(byte[] data) => 1;
+            public int GetAvailablePacketCount() => -1;
+            public byte[] GetPacket() => Array.Empty<byte>();
+            public string GetPacketIp() => "";
+            public int GetPacketPort() => 0;
+            public int GetLocalPort() => 0;
+            public void SetBroadcastEnabled(bool on) { }
+            public int JoinMulticastGroup(string address, string interfaceName) => 0;
+            public int LeaveMulticastGroup(string address, string interfaceName) => 0;
+        }
+
+        /// <summary>The phone's network as the test sets it: its addresses; no socket ever opens.</summary>
+        sealed class NoNet : ILanNet
+        {
+            public string[] Addresses = { "127.0.0.1", "192.168.1.20" };
+            public IUdpPeer NewUdp() => new DeadUdp();
+            public ITcpPeer NewTcp() => null;
+            public ITcpServer NewTcpServer() => null;
+            public string[] LocalAddresses() => Addresses;
+            public IMulticastLock AcquireMulticastLock() => null;
+        }
+
+        /// <summary>Game as the tab reaches it: Game.lan once lan_service() made it.</summary>
+        sealed class PageGame : ILanGame
+        {
+            public Lan Made;
+            public bool Asked;
+            public readonly List<Lan> Sessions = new List<Lan>();
+            public Lan Lan => Asked ? Made : null;
+
+            public Lan LanService()
+            {
+                Asked = true;
+                return Made;
+            }
+
+            public GameState State { get; set; }
+            public void SetSession(Lan lan) => Sessions.Add(lan);
+        }
+
+        const string HOST_ID = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+        const string OTHER_ID = "f0e1d2c3b4a5968778695a4b3c2d1e0f";
+
+        UiFonts fonts;
+        VisualElement host;
+        IPopupFrame frame;
+        NoNet net;
+        PageGame game;
+        FakeSceneFlow flow;
+        LanMatchStart start;
+        LanPage page;
+
+        [SetUp]
+        public void SetUp()
+        {
+            Services.Reset();
+            fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(new FakeAudio());
+            CoinsFrame.LobbyFrame = null;
+            host = new VisualElement();
+            frame = CoinsFrame.For(host);
+            net = new NoNet();
+            var files = new FakeFiles();
+            var clock = new FakeClock { Us = 100_000_000 };
+            var log = new FakeLog();
+            var state = new GameState(files, clock, null, log);
+            state.Profile["name"] = "NORTH WOLF";
+            var lan = new Lan(net, clock, files, state, null, log, null);
+            lan.Ready();
+            game = new PageGame { Made = lan, State = state };
+            flow = new FakeSceneFlow();
+            start = new LanMatchStart(frame.CloseModal, flow);
+            page = new LanPage(frame, new LanTab(null, start, game));
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        Lan TheLan => game.Made;
+
+        T Find<T>(string name) where T : VisualElement => host.Q<T>(name);
+
+        static string Caption(UiButton b) => UiKit.Child(b, "Caption") is Label cap ? cap.text : b.text;
+
+        /// <summary>JOIN with these hosts found (as the Lan lists them: id -> {"name", ...}), no socket opened.</summary>
+        void Joining(params string[] idsAndNames)
+        {
+            TheLan.Role = "join";
+            for (int i = 0; i < idsAndNames.Length; i += 2)
+                TheLan.Hosts[idsAndNames[i]] = new GDict { ["name"] = idsAndNames[i + 1], ["ip"] = "192.168.1.10", ["port"] = 47791L };
+        }
+
+        [Test]
+        public void ThePageShowsHostAndJoinUnderItsSection()
+        {
+            page.Open();
+            Assert.That(page.Alive, Is.True);
+            Assert.That(game.Asked, Is.True, "build asks for the Lan (service: lan_service)");
+            Assert.That(page.Lan.Tab.Connected, Is.True, "its signals heard from the first build");
+            Assert.That(Find<Label>("PageTitle").text, Is.EqualTo("PLAY WITHOUT INTERNET"), "open_page(\"PLAY WITHOUT INTERNET\", false)");
+            Assert.That(Find<UiButton>("Help"), Is.Not.Null, "the section's \"?\" (LobbyLan.GUIDE)");
+            Assert.That(page.Status.text, Is.EqualTo("PLAY WITHOUT INTERNET"));
+            Assert.That(Find<Label>("LanAddress"), Is.Null, "on Wi-Fi: no NOT ON WI-FI line");
+            var hostBtn = Find<UiButton>("LanHost");
+            var joinBtn = Find<UiButton>("LanJoin");
+            Assert.That(hostBtn, Is.Not.Null);
+            Assert.That(joinBtn, Is.Not.Null);
+            Assert.That(Caption(hostBtn), Is.EqualTo("HOST"));
+            Assert.That(Caption(joinBtn), Is.EqualTo("JOIN"));
+            Assert.That(hostBtn.CustomMinimumSize, Is.EqualTo(new Vector2(260f, 64f)));
+            Assert.That(Find<UiButton>("LanStop"), Is.Null);
+            Assert.That(Find<Label>("LanCode"), Is.Null);
+            Assert.That(page.List, Is.Not.Null);
+            Assert.That(page.List.name, Is.EqualTo("NetList"));
+            Assert.That(page.List.childCount, Is.EqualTo(0), "JOIN's list: nobody looked yet");
+            Assert.That(Find<UiScroll>("NetScroll"), Is.Not.Null);
+        }
+
+        [Test]
+        public void OffWiFiTheTabSaysSo()
+        {
+            net.Addresses = new[] { "127.0.0.1", "fe80:0:0:0:0:0:0:1" };
+            page.Open();
+            var off = Find<Label>("LanAddress");
+            Assert.That(off, Is.Not.Null);
+            Assert.That(off.text, Is.EqualTo("NOT ON WI-FI: turn on this phone's hotspot, or join the other phone's hotspot or the same Wi-Fi."));
+            TheLan.Autotest = "lan";
+            page.Open();
+            Assert.That(Find<Label>("LanAddress"), Is.Null, "an automated run plays on 127.0.0.1");
+        }
+
+        [Test]
+        public void HostWithoutTheKeyGetsReadyAndCancelGoesBack()
+        {
+            page.Open();
+            Find<UiButton>("LanHost").EmitPressed();
+            Assert.That(TheLan.GettingReady(), Is.True, "host() waits for this phone's key");
+            Assert.That(page.Status.text, Is.EqualTo("GETTING READY..."), "drawn again at once");
+            var stop = Find<UiButton>("LanStop");
+            Assert.That(stop, Is.Not.Null, "CANCEL while it gets ready");
+            Assert.That(Caption(stop), Is.EqualTo("CANCEL"));
+            Assert.That(Find<UiButton>("LanHost"), Is.Null);
+            stop.EmitPressed();
+            Assert.That(TheLan.GettingReady(), Is.False, "stopped");
+            Assert.That(Find<UiButton>("LanHost"), Is.Not.Null, "HOST and JOIN again");
+            Assert.That(page.Status.text, Is.EqualTo("PLAY WITHOUT INTERNET"));
+        }
+
+        [Test]
+        public void TheHostShowsItsCodeAndWhatToTell()
+        {
+            TheLan.Role = "host";
+            TheLan.Code = "0427";
+            page.Open();
+            var code = Find<Label>("LanCode");
+            Assert.That(code, Is.Not.Null);
+            Assert.That(code.text, Is.EqualTo("CODE  0427"));
+            Assert.That(code.style.fontSize.value.value, Is.EqualTo(40f));
+            Assert.That(UiLayout.GetSizeFlagsHorizontal(code), Is.EqualTo(UiLayout.SIZE_EXPAND_FILL));
+            Assert.That(host.Query<Label>().Where(l => l.text == "Tell the other player this code. They tap JOIN, pick NORTH WOLF and type it.").First(),
+                Is.Not.Null, "the profile's name");
+            Assert.That(Find<UiButton>("LanStop"), Is.Not.Null);
+            Assert.That(page.Status.text, Is.EqualTo("WAITING FOR THE OTHER PHONE..."));
+            Assert.That(page.List.childCount, Is.EqualTo(0), "a host lists nobody");
+            TheLan.Code = "";
+            page.Open();
+            Assert.That(Find<Label>("LanCode").text, Is.EqualTo("CODE  ----"));
+        }
+
+        [Test]
+        public void JoinListsTheHostsAndATapAsksForTheCode()
+        {
+            Joining(HOST_ID, "NORTH WOLF", OTHER_ID, "SOUTH WOLF");
+            page.Open();
+            Assert.That(page.Status.text, Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"));
+            Assert.That(host.Query<Label>().Where(l => l.text == "GAMES ON THIS NETWORK").First(), Is.Not.Null);
+            Assert.That(page.List.childCount, Is.EqualTo(2), "one row a host, in the order found");
+            var first = Find<UiButton>("LanHost_0");
+            var second = Find<UiButton>("LanHost_1");
+            Assert.That(Caption(first), Is.EqualTo("JOIN"));
+            Assert.That(Caption(second), Is.EqualTo("JOIN"));
+            Assert.That(page.List[0].Q<Label>().text, Is.EqualTo("NORTH WOLF   #0A1B2C3D"), "the name and the friend code");
+            Assert.That(Find<UiLineEdit>("LanCodeField"), Is.Null, "no code asked before a tap");
+
+            second.EmitPressed();
+            Assert.That(page.Lan.Tab.Picked, Is.EqualTo(OTHER_ID));
+            Assert.That(Caption(Find<UiButton>("LanHost_1")), Is.EqualTo("PICKED"), "the list drawn again");
+            Assert.That(Caption(Find<UiButton>("LanHost_0")), Is.EqualTo("JOIN"));
+            var field = Find<UiLineEdit>("LanCodeField");
+            Assert.That(field, Is.Not.Null, "its code field");
+            Assert.That(field.PlaceholderText, Is.EqualTo("SOUTH WOLF'S CODE"));
+            Assert.That(field.MaxLength, Is.EqualTo(4), "Lan.CODE_DIGITS");
+            Assert.That(field.keyboardType, Is.EqualTo(TouchScreenKeyboardType.NumberPad), "the number keyboard");
+            Assert.That(Caption(Find<UiButton>("LanConnect")), Is.EqualTo("CONNECT"));
+
+            // Only digits stay (the filter runs first; the draft keeps what was typed, as Godot's second handler does).
+            field.Text = "1a2";
+            field.EmitTextChanged();
+            Assert.That(field.Text, Is.EqualTo("12"));
+            Assert.That(page.Lan.Tab.CodeDraft, Is.EqualTo("1a2"));
+            Find<UiButton>("LanConnect").EmitPressed();
+            Assert.That(page.Lan.Tab.Note, Is.EqualTo("THE CODE HAS 4 DIGITS"), "CONNECT with the field's text");
+            Assert.That(page.Status.text, Is.EqualTo("THE CODE HAS 4 DIGITS"));
+            Assert.That(Find<UiLineEdit>("LanCodeField").Text, Is.EqualTo("1a2"), "built again with the draft");
+            Find<UiLineEdit>("LanCodeField").EmitTextSubmitted();
+            Assert.That(page.Lan.Tab.Note, Is.EqualTo("THE CODE HAS 4 DIGITS"), "ENTER is CONNECT");
+        }
+
+        [Test]
+        public void TheListFollowsTheLanEveryFewTenthsOfASecond()
+        {
+            Joining();
+            page.Open();
+            Assert.That(page.Status.text, Is.EqualTo("LOOKING FOR GAMES..."));
+            Assert.That(page.List.childCount, Is.EqualTo(0));
+            TheLan.Hosts[HOST_ID] = new GDict { ["name"] = "NORTH WOLF" };
+            page.Process(0.016);
+            Assert.That(page.List.childCount, Is.EqualTo(1), "the first refresh at once");
+            TheLan.Hosts[OTHER_ID] = new GDict { ["name"] = "SOUTH WOLF" };
+            page.Process(0.2);
+            Assert.That(page.List.childCount, Is.EqualTo(1), "not before 0.4 s");
+            page.Process(0.25);
+            Assert.That(page.List.childCount, Is.EqualTo(2));
+            VisualElement row = page.List[0];
+            page.Process(0.5);
+            Assert.That(page.List[0], Is.SameAs(row), "the same signature: the list is not built again");
+        }
+
+        [Test]
+        public void HostAndJoinStopOnceThePageIsGone()
+        {
+            Joining(HOST_ID, "NORTH WOLF");
+            page.Open();
+            page.Process(0.016);
+            Assert.That(TheLan.Role, Is.EqualTo("join"), "the page is open");
+            frame.CloseModal();
+            Assert.That(page.Alive, Is.False);
+            page.Process(0.016);
+            Assert.That(TheLan.Role, Is.EqualTo(""), "on_tab_closed: JOIN stopped");
+            Assert.That(TheLan.Hosts.IsEmpty(), Is.True);
+            page.RedrawLocal();
+            Assert.That(frame.Modal, Is.Null, "redraw_local: only while it is open");
+        }
+
+        [Test]
+        public void TheMatchStartClosesTheWindowAndLoadsTheArena()
+        {
+            page.Open();
+            game.State.RoomRules = new GDict { ["zone"] = "fast" };
+            page.Lan.Tab.OnSession(false);
+            Assert.That(frame.Modal, Is.Null, "the window closed");
+            Assert.That(start.StartDisabled, Is.True);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "SceneFlow.GotoArena");
+            Assert.That(game.State.Online, Is.True);
+            Assert.That(game.Sessions, Is.EqualTo(new[] { TheLan }), "Game.session = lan");
+            Assert.That(game.State.RoomRules.IsEmpty(), Is.True);
+        }
+
+        [Test]
+        public void TheLobbyLeavingLetsTheLanGo()
+        {
+            TheLan.Role = "host";
+            TheLan.Code = "0427";
+            page.Open();
+            page.OnLobbyExit();
+            Assert.That(TheLan.Role, Is.EqualTo(""), "discovery stopped");
+            Assert.That(page.Lan.Tab.Connected, Is.False);
+            Assert.That(page.Lan.Tab.Window, Is.Null);
+        }
+    }
+}

@@ -413,6 +413,7 @@ namespace WolfArena.Net.Protocol
             Aes = Array.Empty<byte>();
             Mac = Array.Empty<byte>();
             Opponent = new GDict();
+            RoomTransport?.LeftRoom();      // (a Lan's _leave_room: its connection closes; Cloud.MatchRoom)
         }
     }
 }
