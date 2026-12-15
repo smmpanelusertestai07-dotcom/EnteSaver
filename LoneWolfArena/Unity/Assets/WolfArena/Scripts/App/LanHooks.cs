@@ -14,6 +14,9 @@
 // local_match() is `online and session is Lan`: GameState.Online (which the arena reads) and that session, unless the
 // Online or Session hook says otherwise (TODO(duelnet): Session reads Arena.GameSession, which the online and rematch
 // paths set too).
+// STEP 4: the voice's Game.lan and Game.session (NetVoice.GameLan and GameSession: the Lan's Cloud, and the LAN tab's
+// session's), so the voice hub sends a PLAY WITHOUT INTERNET match's frames in its match room (net_voice.gd's "match"
+// channel) and plays the other phone's.
 // Hooks are set here, never in AppRoot (the lane rule); nothing is made before something asks for the Lan.
 using System;
 using UnityEngine;
@@ -77,6 +80,7 @@ namespace WolfArena.App
             Lan made = MakeLan(new UnityLanNet(MulticastLock.Acquire), Services.Get<IClock>(), Services.Get<IFileStore>(),
                 Services.Get<GameState>(), Services.Get<IServerLink>(), Services.Get<ILog>());
             lan = made;
+            HookVoice();
             made.Ready();
             step = made.Process;
             Pump.Add(step);
@@ -103,7 +107,23 @@ namespace WolfArena.App
         /// (TODO(hud2): IHudNetLink). TODO(online): main's Loading.Session answers (the opponent's name, local true)
         /// while it is this session (the match card's "1 VS 1 LOCAL").
         /// </summary>
-        public static void SetSession(Lan lan) => session = lan != null ? new LanSession(lan) : null;
+        public static void SetSession(Lan lan)
+        {
+            session = lan != null ? new LanSession(lan) : null;
+            HookVoice();
+        }
+
+        /// <summary>net_voice.gd's Game.lan and Game.session for the voice hub (NetVoice.GameLan, NetVoice.GameSession): the
+        /// Lan's Cloud and the LAN tab's session's, read when the hub asks (null while there is none).</summary>
+        static void HookVoice()
+        {
+            NetVoice.GameLan = LanCloud;
+            NetVoice.GameSession = SessionCloud;
+        }
+
+        static Cloud LanCloud() => lan?.Cloud;
+
+        static Cloud SessionCloud() => session?.Lan.Cloud;
 
         /// <summary>Game.local_match(): the match against another phone is on the local network.</summary>
         public static bool LocalMatch()
@@ -152,7 +172,8 @@ namespace WolfArena.App
         /// <summary>
         /// Tests only (with Services.Reset and Pump.ResetForTests): the Lan stopped (HOST and JOIN closed; a test that
         /// paired leaves the room first) and forgotten, its step out of the Pump, its object gone, the page and its step
-        /// forgotten, Game.session, Online and Session unset, at once. The next LanService makes a new Lan.
+        /// forgotten, Game.session, Online and Session unset (and the voice's Game.lan and Game.session), at once. The next
+        /// LanService makes a new Lan.
         /// </summary>
         public static void ResetForTests()
         {
@@ -174,6 +195,8 @@ namespace WolfArena.App
             session = null;
             Online = null;
             Session = null;
+            NetVoice.GameLan = null;
+            NetVoice.GameSession = null;
         }
     }
 

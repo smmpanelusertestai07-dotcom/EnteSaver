@@ -7,9 +7,10 @@
 // gv_text, _gvk_pk, _gvk_tick, _on_gvk, _gv_tag, _gv_tag_ok). _inbox_take, _inbox_waited and _bucket (5338-5399) are
 // the social lane's (Cloud.Lobby.cs, its STEP 2a: the integrator's answer P3), called here.
 // THE OWNER CHANGE of 5 Dec 22:40: the match room's traffic is not ported (the match server carries the match; voice
-// stays end to end on the relay, design/MATCH_SERVER.txt). So what only a match room does is not here: _vk_out's
-// _room_send in a match ("vp" and "vk" in the room), _tick_held_voice and _send_held_voice (the match voice's hold
-// before a state). What reads the match's fields (in_session, session_multi, session_roster, opponent, session_team,
+// stays end to end on the relay, design/MATCH_SERVER.txt). So what only a match room does is not here: the match
+// voice's hold before a state (_tick_held_voice, _send_held_voice) is the lan lane's (Cloud.MatchRoom.Talk.cs, its
+// STEP 4, for the PLAY WITHOUT INTERNET match room), and so is _vk_out's _room_send in a match ("vp" and "vk" in the
+// room: RoomSend, which sends nothing for the online Cloud). What reads the match's fields (in_session, session_multi, session_roster, opponent, session_team,
 // _multi.left) is ported as it is: those fields stay as cloud.gd starts them, so the answers are the lobby's, and the
 // golden holds every branch to Godot's.
 // THE C# DIFFERENCES: Godot's runtime errors (a dictionary without the key read, a typed variable given another type,
@@ -47,7 +48,10 @@ namespace WolfArena.Net.Protocol
         internal void VkOut(GDict d)
         {
             if (InSession)
-                return;     // (_room_send(d): the match room's traffic is not ported, OWNER CHANGE)
+            {
+                RoomSend(d);        // (the lan lane: the match room on a Lan's connection; online it sends nothing)
+                return;
+            }
             if (VoiceGroupReady())
                 PublishVoice(d);
         }

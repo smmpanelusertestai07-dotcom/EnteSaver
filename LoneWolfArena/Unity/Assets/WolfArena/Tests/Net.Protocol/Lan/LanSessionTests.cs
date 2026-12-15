@@ -2,7 +2,8 @@
 // names), engine-free over two Lans paired on the local network in memory (LanFakes): every member is its Lan's Cloud's,
 // events added to it are the Cloud's own (so the arena listening there is the Cloud's arena listening), and what the
 // LAN changes is kept (Local, no resume after a restart, the LOCAL tag). Its members are checked by name against
-// ISession's, which the Game side's LanArenaSession (TODO(duelnet)) then only declares.
+// ISession's, which the Game side's LanArenaSession (TODO(duelnet)) then only declares. STEP 4: the match's talk through
+// the session (send_chat, send_quick, send_sticker: the match room's, Cloud.MatchRoom.Talk.cs) reaches the other phone.
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -64,6 +65,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             return done();
         }
 
+        void Run(double seconds)
+        {
+            for (int i = 0; i < (int)Math.Ceiling(seconds / 0.016); i++)
+                Frame();
+        }
+
         void Paired()
         {
             host = Phone("192.168.1.10", "key1_private", "NORTH WOLF");
@@ -101,9 +108,39 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(hs.AppPaused(), Is.False);
             Assert.That(hs.Rejoining(), Is.False);
             Assert.That(hs.MatchSeed("zone"), Is.EqualTo(gs.MatchSeed("zone")), "both phones get the same seed");
-            Assert.That(hs.SendChat("hi"), Is.EqualTo("OFF"), "TODO(STEP 4): the match room's talk");
-            Assert.That(hs.SendQuick(1), Is.EqualTo("OFF"));
-            Assert.That(hs.SendSticker(1), Is.EqualTo("OFF"));
+            Assert.That(hs.SendChat("   "), Is.EqualTo("EMPTY"), "send_chat: the Cloud's (the match room's talk)");
+            Assert.That(hs.SendChat("hold", true), Is.EqualTo("NO TEAM"), "a 1 vs 1 has no team");
+            Assert.That(hs.SendQuick(57), Is.EqualTo("EMPTY"), "no such phrase");
+            Assert.That(hs.SendSticker(-1), Is.EqualTo("EMPTY"), "no such sticker");
+        }
+
+        [Test]
+        public void TheTalkGoesThroughTheSessionToTheOtherPhone()
+        {
+            Paired();
+            var hs = new LanSession(host);
+            var gs = new LanSession(guest);
+            var heard = new List<string>();
+            var back = new List<string>();
+            gs.ChatFrom += (line, from, team) => heard.Add(line + "|" + (from == host.Cloud.MyId ? "host" : from) + "|" + (team ? "team" : "all"));
+            gs.StickerFrom += (id, from) => heard.Add("sticker " + GV.Str(id) + "|" + (from == host.Cloud.MyId ? "host" : from));
+            hs.ChatFrom += (line, from, team) => back.Add(line + "|" + (from == guest.Cloud.MyId ? "guest" : from));
+            Assert.That(hs.SendChat("  nice   shot "), Is.EqualTo(""), "a chat line goes out");
+            Assert.That(hs.SendQuick(1), Is.EqualTo("WAIT"), "one line per NetChat.RATE_S");
+            Assert.That(Until(() => heard.Count == 1, 1.0), Is.True, "the line came");
+            Run(NetChat.RATE_S);
+            Assert.That(hs.SendQuick(1), Is.EqualTo(""), "a quick phrase by its id");
+            Run(NetChat.RATE_S);
+            Assert.That(hs.SendSticker(5), Is.EqualTo(""), "a sticker by its id");
+            Assert.That(Until(() => heard.Count == 3, 1.0), Is.True, "both came");
+            Assert.That(heard, Is.EqualTo(new[] { "NICE SHOT|host|all", NetChat.QUICK[1] + "|host|all", "sticker 5|host" }),
+                "cleaned, the phrase in this phone's own text, the sticker by its id");
+            Assert.That(gs.SendChat("gg wp"), Is.EqualTo(""), "and the other way");
+            Assert.That(Until(() => back.Count == 1, 1.0), Is.True);
+            Assert.That(back, Is.EqualTo(new[] { "GG WP|guest" }));
+            Run(NetChat.RATE_S);
+            Assert.That(hs.SendChat("push", true), Is.EqualTo("NO TEAM"), "no TEAM line in a 1 vs 1");
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True, "the match goes on");
         }
 
         [Test]

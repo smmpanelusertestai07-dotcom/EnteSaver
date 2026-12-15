@@ -9,10 +9,12 @@
 //   - NetVoice is not a Node: App's Net step makes the one hub (NetHost.VoiceService, Godot's hub(): on first use, for
 //     the app's whole life) and runs its Process every frame (_process), Ready (_ready), ExitTree (_exit_tree) and
 //     Notification (the app's pause, resume and focus: _notification). The talkers' players are IVoicePlayer.
-//   - THE OWNER CHANGE of 5 Dec 22:40: the match's voice (channel "match": Game.session, Cloud.send_voice in the match
-//     room) is not ported: the match runs on the match server and Unity has no phone-to-phone session (Game.session
-//     stays null). Voice goes to the lobby's group or custom room (channel "group": Cloud.SendGroupVoice), as in
-//     Godot out of a match. Game.lan (LAN, deferred) gives no voice either: the Cloud (Game.cloud) is the only source.
+//   - THE OWNER CHANGE of 5 Dec 22:40: the online match's voice (channel "match" with Game.session the online Cloud) is
+//     not ported: that match runs on the match server and has no phone-to-phone session. Voice goes to the lobby's
+//     group or custom room (channel "group": Cloud.SendGroupVoice), as in Godot out of a match. The lan lane's STEP 4:
+//     channel "match" for PLAY WITHOUT INTERNET, whose 1 vs 1 is a match room on the local network: Game.session is
+//     GameSession (that match's Cloud, App's LanHooks sets the seam; null otherwise), its frames go out through
+//     Cloud.SendVoice, and Game.lan's (GameLan) and Game.session's voice_from reach on_voice as Game.cloud's does.
 //   - mic_mode(), speaker_mode(), push_to_talk() and is_muted() read the Game autoload in Godot: here the static ones
 //     take the GameState (Cloud's _sync_group_voice reads them with its own), the hub's read its own.
 //   - The permission's answer (Godot: SceneTree.on_request_permissions_result) comes through IPlatform.RequestMic's
@@ -145,6 +147,11 @@ namespace WolfArena.Net.Protocol
 
         /// (static var _hub) The one NetVoice. [C#: App's Net step makes it (NetHost.VoiceService) and sets it here.]
         public static NetVoice Hub { get; set; }
+        /// Game.session as the voice reads it: the Cloud of the match being played phone to phone (PLAY WITHOUT
+        /// INTERNET's: the lan lane's App LanHooks sets it), null while none (the "match" channel then never comes).
+        public static Func<Cloud> GameSession;
+        /// Game.lan as the voice reads it: PLAY WITHOUT INTERNET's Cloud once made (App's LanHooks), else null.
+        public static Func<Cloud> GameLan;
         /// Tests and the cloud phones: a generated tone instead of the microphone (no permission needed).
         /// [C#: LW_VOICE_TONE is read where Godot reads it (not OS.has_feature("template")): the Unity Editor and
         /// dotnet, never a player build; SETTINGS' hidden test switch sets it there.]
@@ -169,6 +176,7 @@ namespace WolfArena.Net.Protocol
         readonly IVoiceIo io;
         readonly Func<Cloud> cloudOf;                  // Game.cloud (null: none yet)
         Cloud heardCloud;                              // the Cloud whose voice_from reaches on_voice
+        readonly List<Cloud> heardToo = new List<Cloud>();   // ... and Game.lan's and Game.session's (HearToo)
         bool inTree;                                   // (is_inside_tree(): Ready ran, ExitTree did not)
 
         internal IVoicePlayer Out;                     // (_out) the MIC TEST's player (ME)
@@ -310,11 +318,13 @@ namespace WolfArena.Net.Protocol
             return lin <= 0.001 ? 0.0 : Math.Max(lin, 0.001);
         }
 
-        /// Tests only: no player muted for this session, no hub.
+        /// Tests only: no player muted for this session, no hub, no Game.session or Game.lan.
         public static void ResetForTests()
         {
             muted.Clear();
             Hub = null;
+            GameSession = null;
+            GameLan = null;
         }
 
         /// Whether a frame from a player is played: the speaker mode (GROUP: teammates only), mutes.
@@ -384,13 +394,17 @@ namespace WolfArena.Net.Protocol
 
         /// Where the voice goes now: "match" (Game.session in a session), "group" (the lobby group or
         /// custom room this phone is in, with someone else in it), "" (nowhere: the microphone stays off).
-        /// [C#: no "match": Game.session's match voice is not ported (OWNER CHANGE, see the header), so a Cloud in a
-        /// session gives no channel, where Godot's gives "match".]
+        /// [C#: Game.session is GameSession (a PLAY WITHOUT INTERNET match's Cloud). Game.cloud in a session (Godot's
+        /// Game.session online: "match") gives no channel: the online match's voice is not ported (OWNER CHANGE, see
+        /// the header).]
         public string Channel()
         {
+            Cloud s = GameSession?.Invoke();
+            if (s != null && s.InSession)
+                return "match";
             Cloud c = cloudOf?.Invoke();
             if (c != null && c.InSession)
-                return "";                        // (Game.session in session: "match", not ported)
+                return "";                        // (Game.session online in session: "match", not ported)
             if (c != null && c.VoiceGroupReady())
                 return "group";
             return "";
@@ -399,8 +413,13 @@ namespace WolfArena.Net.Protocol
         /// The other players of the channel who count as GROUP (teammates; in a 1 vs 1 none).
         public long Mates()
         {
-            if (Channel() == "group")
-                return cloudOf().VoiceMates();
+            switch (Channel())
+            {
+                case "match":
+                    return GameSession().VoiceMates();
+                case "group":
+                    return cloudOf().VoiceMates();
+            }
             return 0;
         }
 
@@ -827,9 +846,11 @@ namespace WolfArena.Net.Protocol
             {
                 if (heardCloud != null)
                     heardCloud.VoiceFrom -= OnVoice;
-                c.VoiceFrom += OnVoice;           // (Game.cloud's voice_from; Game.lan and Game.session: none, see the header)
+                c.VoiceFrom += OnVoice;           // (Game.cloud's voice_from)
                 heardCloud = c;
             }
+            HearToo(GameLan?.Invoke());
+            HearToo(GameSession?.Invoke());
             bool want = WantCapture();
             if (want != Capturing)
                 SetCapture(want);
@@ -943,9 +964,31 @@ namespace WolfArena.Net.Protocol
         void Send(byte[] frame)
         {
             string kind = Sends(MicMode(), Channel(), Mates());
-            // ("match": Game.session.send_voice(frame, kind == "group"): not ported, OWNER CHANGE)
-            if (Channel() == "group" && kind != "" && cloudOf().SendGroupVoice(frame, kind == "group"))
-                FramesSent += 1;
+            switch (Channel())
+            {
+                case "match":
+                    if (kind != "")
+                    {
+                        GameSession().SendVoice(frame, kind == "group");
+                        FramesSent += 1;
+                    }
+                    break;
+                case "group":
+                    if (kind != "" && cloudOf().SendGroupVoice(frame, kind == "group"))
+                        FramesSent += 1;
+                    break;
+            }
+        }
+
+        /// _process's voice_from.connect(on_voice) for Game.lan and Game.session (Game.cloud's: heardCloud): each Cloud
+        /// once (is_connected; a LAN match's Game.session is Game.lan). [C#: kept, as Godot's connection lasts as long
+        /// as the Cloud: the app's one Lan.]
+        void HearToo(Cloud c)
+        {
+            if (c == null || c == heardCloud || heardToo.Contains(c))
+                return;
+            c.VoiceFrom += OnVoice;
+            heardToo.Add(c);
         }
 
         /// A frame from another player (Cloud.voice_from): played unless the speaker mode, a mute or a block

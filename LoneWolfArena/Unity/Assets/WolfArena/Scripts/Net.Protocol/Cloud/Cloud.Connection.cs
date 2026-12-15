@@ -655,7 +655,7 @@ namespace WolfArena.Net.Protocol
 
         internal void TickRoom(double delta, long now)
         {
-            // (_tick_held_voice(now): the match voice's hold before a state is not ported, OWNER CHANGE)
+            TickHeldVoice(now);     // (the match voice's hold: the lan lane's Cloud.MatchRoom.Talk.cs)
             // (_mk_tick(now) in an all-human match with a room: the all-human match is not ported, OWNER CHANGE)
             if (Room != "" && !InSession)
             {

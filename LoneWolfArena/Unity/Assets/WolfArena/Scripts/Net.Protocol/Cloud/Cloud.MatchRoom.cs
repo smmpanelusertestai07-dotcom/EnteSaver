@@ -355,8 +355,7 @@ namespace WolfArena.Net.Protocol
             // (session_multi: through every pair that is up: the all-human match is not ported; direct != null and
             // direct.can_send(now): the direct path is not ported, Direct stays null. OWNER CHANGE)
             StateByRelay(a, now);
-            // (_send_held_voice(now), right after the state: the voice's hold is the lan lane's STEP 4,
-            // Cloud.MatchRoom.Talk.cs; until then no frame is held)
+            SendHeldVoice(now);                  // (right after the state: the same WebSocket message)
             return true;
         }
 

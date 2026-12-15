@@ -4,8 +4,8 @@
 // resume_allowed() false, link_tag() "LOCAL"). Its members have ISession's names and signatures, so the Game side only
 // adds the interface: TODO(duelnet): `sealed class LanArenaSession : LanSession, ISession` (App or Game), which App's
 // LanHooks.SetSession puts in Arena.GameSession (and the match HUD's SessionHudLink over it).
-// TODO(STEP 4): send_chat, send_quick and send_sticker are the match room's talk (Cloud.MatchRoom.Talk.cs's sending
-// half); until then every one answers "OFF" (CHAT off: nothing goes out).
+// STEP 4: send_chat, send_quick and send_sticker are the match room's talk (Cloud.MatchRoom.Talk.cs's sending half), on
+// the Lan's connection; the match's voice goes out through the voice hub (NetVoice's "match" channel: Cloud.SendVoice).
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -106,13 +106,14 @@ namespace WolfArena.Net.Protocol
         /// <summary>link_tag(): "LOCAL" (Lan.LinkTag).</summary>
         public string LinkTag() => lan.LinkTag();
 
-        /// <summary>send_chat(text, team_only). TODO(STEP 4): the match room's talk; "OFF" until then.</summary>
-        public string SendChat(string text, bool teamOnly = false) => "OFF";
+        /// <summary>send_chat(text, team_only): the match room's chat line ("" sent, else "OFF", "EMPTY", "WAIT", "NO TEAM",
+        /// "OLD TEAM").</summary>
+        public string SendChat(string text, bool teamOnly = false) => C.SendChat(text, teamOnly);
 
-        /// <summary>send_quick(id, team_only). TODO(STEP 4): the match room's talk; "OFF" until then.</summary>
-        public string SendQuick(long id, bool teamOnly = false) => "OFF";
+        /// <summary>send_quick(id, team_only): a quick phrase by its id (the same answers).</summary>
+        public string SendQuick(long id, bool teamOnly = false) => C.SendQuick(id, teamOnly);
 
-        /// <summary>send_sticker(id). TODO(STEP 4): the match room's talk; "OFF" until then.</summary>
-        public string SendSticker(long id) => "OFF";
+        /// <summary>send_sticker(id): a sticker by its id (the same answers).</summary>
+        public string SendSticker(long id) => C.SendSticker(id);
     }
 }
