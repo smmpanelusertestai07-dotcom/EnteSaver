@@ -399,6 +399,25 @@
 			"size": [512,512],
 			"type": "CompressedTexture2D"
 		},
+		"assets/ui/bundle_blaze.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "8856e53f5219020d3563d54be08d0d48748169053aea6f5200dc9dfb98860047",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
 		"assets/ui/bundle_default.png": {
 			"import": {
 				"compress/high_quality": false,
@@ -414,7 +433,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "a5cd11749e4b0d02650a8d3a7087d7dab5ed4fdc863fff798767dc97fcd2a5ba",
+			"sha256": "83917d8210ab70b99382fc52d557929509540ad8344a01765965e337bfadb6e4",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
@@ -433,7 +452,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "91d36a4fac53bb199fd2768a0bcdf041b6d98ee5121f6436062fbd528bf11a1e",
+			"sha256": "ddaf7e17ff1112d9c29595df5e9b005d0ed562028fac4497f51ed228cee16438",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
@@ -452,7 +471,26 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "ff337c148074cf9d4f8a078d3ddf4e9cbf5f69c8361b3ce77cd1b92d992c701c",
+			"sha256": "f0c939fced2888b128543c12f8013de863f4549e8301831494148dbbce0164d2",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_phantom.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "06d3827bca2d9e81f85873a6d342f9eda0f1c54101e5aa97e38b543d63b8f6ef",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
@@ -471,7 +509,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "0b769efd572bbc185946ed38325ca61e88de204c39afa238cf1569e527773c27",
+			"sha256": "ee9aa59701b9d6adc242018a228408832337484efdbd4a9b91253db74ad8cdac",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
@@ -490,7 +528,26 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "d7006af5660a6e44f717e3cbc4f7a111c3d44f20255047db90ae46913c0c8043",
+			"sha256": "e1cbdfab9531e43df90adafd35d832fa34b7c345f91f086553a8a37e0b378824",
+			"size": [300,400],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/bundle_strike.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.86,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 0,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "cfd7796c782342bf9bfb1b44205190d8cfad0b6cd90bc8158424808c6e5992af",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
@@ -509,7 +566,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "460ae6d8988b21d2cef86da8d0dea1de265c9b22344f6b8dec63f463c71a45f4",
+			"sha256": "427955f764156a9e4b0295931d675e86eb29c38b9658c1f11877f15df36f9b57",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
