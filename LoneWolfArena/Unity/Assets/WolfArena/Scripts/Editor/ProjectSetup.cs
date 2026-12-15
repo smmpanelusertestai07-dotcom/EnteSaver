@@ -117,6 +117,7 @@ namespace WolfArena.EditorTools
         public static void Apply()
         {
             ApplyPlayer();
+            ProjectSetupIcons.Apply();      // export_presets.cfg's launcher icons (the smallui lane's ProjectSetupIcons.cs)
             ApplyServicesOff();
             var levels = ApplyRendering();
             ApplyQuality(levels);
@@ -675,6 +676,7 @@ namespace WolfArena.EditorTools
                 if (why != null)
                     problems.Add(why);
             }
+            problems.AddRange(ProjectSetupIcons.Check());   // the launcher icons (the smallui lane's ProjectSetupIcons.cs)
             return problems;
         }
 

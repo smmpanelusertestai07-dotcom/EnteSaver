@@ -385,6 +385,7 @@ namespace WolfArena.UI
             GDict card = e;
             joinMark.Pressed += () => Flow.RoomTapped(card);
             row.AddChild(joinMark);
+            RowArt(row, main, inner, joinMark, e);      // draw_row's art over the row: RoomsScreen.RowArt.cs
             return row;
         }
 

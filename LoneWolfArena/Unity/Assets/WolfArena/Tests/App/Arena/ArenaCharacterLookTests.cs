@@ -111,8 +111,11 @@ namespace WolfArena.App.Tests
             SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[2], "outline_color 2: PURPLE");
             CharacterModel.SetOutlineColor(99);
             SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[SaveTables.OUTLINE_COLORS.Count - 1], "clamped");
+            // apply_outlines sets no colour (arena.gd on main: settings v12 dropped outline_color; one red since 1.14)
             entry.Arena.ApplyOutlines();
-            SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[0], "apply_outlines: the setting's again");
+            SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[SaveTables.OUTLINE_COLORS.Count - 1],
+                "apply_outlines: no setting's colour");
+            CharacterModel.SetOutlineColor(0);
             bot.SetOutline(false);
             Assert.That(bot.BodyRenderer.sharedMaterials, Has.None.SameAs(outline), "off: no hull");
             Assert.That(bot.BodyRenderer.sharedMaterials[0].GetFloat("_StencilPass"), Is.EqualTo((float)StencilOp.Keep));

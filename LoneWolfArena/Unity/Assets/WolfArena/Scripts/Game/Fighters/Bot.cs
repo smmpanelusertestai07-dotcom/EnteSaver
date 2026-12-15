@@ -23,7 +23,7 @@ namespace WolfArena.Game
     /// the death; each tick runs its weapon's timers before the movement.
     /// </summary>
     [DefaultExecutionOrder(1)]
-    public sealed class Bot : FighterBase, IFighterView
+    public partial class Bot : FighterBase, IFighterView
     {
         // The capsule's colour without the character model: map_builder.gd's ORANGE (the HUD's colour of the other side).
         static readonly Color BodyColor = new Color32(0xe2, 0x7a, 0x24, 0xff);
@@ -104,6 +104,7 @@ namespace WolfArena.Game
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             FaceAim();
             ShowStance();
+            ResetBrain();                           // bot.gd's own part (Bot.Brain.cs)
         }
 
         /// <summary>
@@ -130,12 +131,13 @@ namespace WolfArena.Game
         {
             // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
             bool alive = motion.Alive;
+            BrainTick(FighterMotion.Dt);            // stance_lock, then _think unless frozen (Bot.Brain.cs)
             CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
             // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3), after the weapon's timers and the heal
             bool takeOff = CharacterLocomotion.TakesOff(motion);
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
-            Landing();                              // fighter.gd: if _was_air and now_floor: _land()
+            Landing();                              // fighter.gd: if _was_air and now_floor: _land(); then _footsteps
             FaceAim();
             ShowStance();
             PlaceHitZones(0.0);
@@ -168,7 +170,6 @@ namespace WolfArena.Game
 
         public bool IsPlayer => false;
         public bool Alive => motion.Alive;
-        public int Team => -1;                       // team: -1, the 1 vs 1 (DUO / SQUAD: team_arena.gd, STEP 3)
         public string PlayerId => "";                // a bot has none
         public Vector3 Position => transform.position;
 

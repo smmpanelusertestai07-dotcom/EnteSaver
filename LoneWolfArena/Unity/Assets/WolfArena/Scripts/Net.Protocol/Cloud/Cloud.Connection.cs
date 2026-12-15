@@ -31,11 +31,10 @@
 //   The calls into what the OWNER CHANGE of 5 Dec 22:40 takes off the phones (online matches go to the match
 //     server: the direct paths _tick_direct / _tick_pairs, the all-human match _check_members / _mk_tick /
 //     _multi_start / _multi_abort, gseek's _tick_mm, the match resume _save_resume, the match room's own traffic
-//     _room_send: "join", "ka", "pi") are left out where they stand, each with a line saying so; the two
-//     NetRooms.hub() calls wait for the social lane's NetRooms hub (CATCH-UP social), RoomRules.TEXT_V for the
-//     foundation lane's RoomRules (CATCH-UP foundation: its value, 1, is written here).
-//   The calls into functions a later step ports (relay STEP 3d, the social lane's sections) go to the stubs at
-//     the end of Cloud.cs, each named with that step; end_session is Cloud.RoomCrypto.cs's (STEP 3b).
+//     _room_send: "join", "ka", "pi") are left out where they stand, each with a line saying so. The custom
+//     room's ask is main's (the social lane's rooms protocol): Weapons.NUMBERS_V is Cloud.Rooms.cs's NumbersV().
+//   The calls into functions a later step ports (relay STEP 3d, the social lane's GROUP CODE join) go to the stubs
+//     at the end of Cloud.cs, each named with that step; end_session is Cloud.RoomCrypto.cs's (STEP 3b).
 //   cloud.gd prints nothing in this section (no "[LoneWolf] ..." line: the relay's three warnings are _subscribe's
 //     and _publish's, STEP 2d).
 // PER FRAME (AGENTS.txt: nothing allocated): Process allocates nothing a frame but where Godot's Dictionary does
@@ -483,8 +482,7 @@ namespace WolfArena.Net.Protocol
             if (paused)
             {
                 PausedUnix = clock.UnixTime;
-                // NetRooms.hub().away(self): a PUBLIC room hosted here leaves the list while the app sleeps (CATCH-UP
-                // social: the social lane's NetRooms hub)
+                NetRooms.Hub().Away(this);      // (a PUBLIC room hosted here leaves the list while the app sleeps)
                 if (Connected && WantLobby)
                     SayBye();                   // (the others take this phone off their lists while it sleeps)
                 if (Ws != null)
@@ -722,15 +720,15 @@ namespace WolfArena.Net.Protocol
                     Join["ask_t"] = JoinState == "asking" ? 2.0 : 5.0;
                     // (the ask goes to the room's host, another phone: the data lane's rule 1, Tools/ported_from/
                     // data.txt, takes its name and bundle from GameState.ProfileToShare(), never Profile: a profile
-                    // that did not verify then sends Godot's, its name and the "default" bundle)
-                    GDict shared = game.Profile;    // CATCH-UP data: ProfileToShare (game.ProfileToShare(), data 33f93e0 on)
-                    PublishJson(ROOT + "/c/" + GV.Str(Join["code"]), new GDict
+                    // that did not verify then sends Godot's, its name and the "default" bundle. No GameState (a
+                    // check's Cloud): no name, no outfit)
+                    GDict shared = game != null ? game.ProfileToShare() : new GDict();
+                    PublishJson(ROOT + "/c/" + GV.Str(Join.Get("code", "")), new GDict
                     {
-                        { "t", "ask" }, { "from", MyId }, { "name", GV.Str(shared["name"]) },
-                        { "bundle", GV.Str(shared["bundle"]) }, { "pk", PkPem },
-                        { "mac", RoomTag((byte[])Join["key"], "ask", MyId) },
-                        { "rv", 1L },                   // RoomRules.TEXT_V (CATCH-UP foundation: Core.Rules' RoomRules)
-                        { "an", GV.Str(Join.Get("an", "")) }, { "hv", 1L },
+                        { "t", "ask" }, { "from", MyId }, { "name", GV.Str(shared.Get("name", "")) },
+                        { "bundle", GV.Str(shared.Get("bundle", "")) }, { "pk", PkPem },
+                        { "mac", RoomTag(Join.Get("key") as byte[], "ask", MyId) }, { "rv", Core.Rules.RoomRules.TEXT_V },
+                        { "an", GV.Str(Join.Get("an", "")) }, { "hv", 1L }, { "wv", NumbersV() },
                     });
                 }
                 // (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
@@ -743,8 +741,8 @@ namespace WolfArena.Net.Protocol
                 RoomAnswerLate(now);
             }
             PumpRooms(now);
-            // (NetRooms.hub().process(delta, self, now) while away_code() is not "": the room's match, its card says
-            // PLAYING with no lobby here to say it. CATCH-UP social: the social lane's NetRooms hub)
+            if (AwayCode() != "")
+                NetRooms.Hub().Process(delta, this, now);     // (the room's match: its card says PLAYING, no lobby here to say it)
         }
     }
 

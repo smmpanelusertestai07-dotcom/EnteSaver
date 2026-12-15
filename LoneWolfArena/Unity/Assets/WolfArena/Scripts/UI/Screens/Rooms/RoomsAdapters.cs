@@ -1,7 +1,8 @@
 // The room screens' two adapters: IRoomsServer over the game's server (ServerApi: Godot's autoload "Server") and IRoomsLink over the
 // relay's Cloud (its room list, hub and group). The relay's room PROTOCOL (open, join, start, close, take, kick, reserve a code:
-// cloud.gd 3314-4072) is the social lane's (Cloud.Rooms.cs STEP 3): until it is merged those operations come from RoomOps, which
-// the social lane fills in with its Cloud calls; without them Online is false (the list says CONNECTING...) and START says why not.
+// cloud.gd's custom rooms) is the social lane's (Net.Protocol/Cloud/Cloud.Rooms.cs): those operations come from RoomOps, which the
+// social lane fills in with its Cloud calls (UI/Screens/Social/SocialRooms.cs: SocialRooms.Ops, SocialRooms.Link); without them
+// Online is false (the list says CONNECTING...) and START says why not.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -149,7 +150,8 @@ namespace WolfArena.UI
             return list;
         }
 
-        public bool Starting() => cloud.InSession || GV.Truthy(cloud.Group.Get("in_match", false));
+        /// <summary>room_page.gd status's STARTING...: a session, a challenge out or the group "in_match" (Cloud.RoomStarting).</summary>
+        public bool Starting() => cloud.RoomStarting();
         public bool GuestThere() => !cloud.RoomGuest.IsEmpty();
         public string Plan()
         {

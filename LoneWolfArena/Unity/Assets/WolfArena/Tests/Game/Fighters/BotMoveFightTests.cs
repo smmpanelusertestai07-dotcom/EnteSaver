@@ -1,0 +1,434 @@
+// Brain lane: Assets/WolfArena/Tests/Game/Fighters/BotMoveFightTests.cs. The bot's moves and fight (Bot.Move.cs,
+// Bot.Fight.cs, Bot.Team.cs: scripts/bot.gd on main b2353d6, the file's last commit 3508844) on the greybox's counted
+// match (ArenaFightFixture): _move_to without the navigation (the greybox has none: straight lines) and its sprint,
+// _blocked (the map and the walls within 1.3 m), _engage's range band, strafe and walls, _aim_and_shoot's reaction,
+// bursts and pauses, _choose_arm and _arm_up, _maybe_grenade's chance, timer and throw, _check_stuck's detour at the
+// hall's wall, _team_errand (the revive and the follow) and _crawl over a team arena of two (IBotTeam). The path on a
+// baked map is BotNavAgent's (its golden) and BotCheckSceneTests' (PlayMode, the world lane's map).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
+using MotionStance = WolfArena.Core.Rules.Motion.Stance;
+using Object = UnityEngine.Object;
+
+namespace WolfArena.Game.Tests
+{
+    public sealed class BotMoveFightTests : ArenaFightFixture
+    {
+        const double Dt = FighterMotion.Dt;
+
+        // a Unity place in the arena's own Godot space, and back
+        GVec3 G(Vector3 world) => GodotSpace.ToGodot(arena.transform.InverseTransformPoint(world));
+        Vector3 W(GVec3 godot) => arena.transform.TransformPoint(GodotSpace.ToUnity(godot));
+
+        /// <summary>A box collider (no renderer) of `size` (Unity axes) centred at `godot` on `layer`, under the scene.</summary>
+        void Box(GVec3 godot, Vector3 size, int layer)
+        {
+            var go = new GameObject("Test box") { layer = layer };
+            go.transform.SetParent(parent.transform, false);
+            go.transform.position = W(godot);
+            go.AddComponent<BoxCollider>().size = size;
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>The bot `metres` ahead of the player, its back to the player (facing +X).</summary>
+        Bot BotAway(float metres)
+        {
+            Bot b = BotAhead(metres);
+            b.AimYaw = -Math.PI * 0.5;
+            Physics.SyncTransforms();
+            return b;
+        }
+
+        // One tick of the fighters in Godot's tree order (the arena's own tick left out: no clock, no zone)
+        void Tick(Player p, Bot b)
+        {
+            now += Dt;
+            p.Tick();
+            b.Tick();
+        }
+
+        /// <summary>team_arena.gd for one team (`mates`) against nobody: its knocked, its revives and who revives whom.</summary>
+        sealed class Mates : IBotTeam
+        {
+            readonly List<FighterBase> team;
+            readonly List<FighterBase> none = new List<FighterBase>();
+            public readonly HashSet<FighterBase> Down = new HashSet<FighterBase>();
+            public readonly Dictionary<FighterBase, FighterBase> Reviver = new Dictionary<FighterBase, FighterBase>();
+            public readonly List<string> Revives = new List<string>();
+            public int Slot;
+
+            public Mates(params FighterBase[] mates)
+            {
+                team = new List<FighterBase>(mates);
+            }
+
+            public int TeamOf(FighterBase f) => team.Contains(f) ? 0 : 1;
+            public bool Ally(FighterBase f) => team.Contains(f);
+            public IReadOnlyList<FighterBase> Members(int t) => t == 0 ? team : none;
+            public FighterBase TeamLeader(int t) => t == 0 ? team[0] : null;
+            public FighterBase ReviveCandidate(FighterBase f) => null;
+
+            public bool StartRevive(FighterBase f, FighterBase target)
+            {
+                Revives.Add(f.name + " revives " + target.name);
+                return true;
+            }
+
+            public void CancelRevive(FighterBase f)
+            {
+            }
+
+            public bool Knocked(FighterBase f) => Down.Contains(f);
+            public FighterBase RevivedBy(FighterBase f) => Reviver.TryGetValue(f, out FighterBase by) ? by : null;
+            public int SlotOf(FighterBase f) => Slot;
+        }
+
+        // --- _move_to and _blocked --------------------------------------------------------------------------------
+
+        [Test]
+        public void WithoutNavigationTheBotWalksStraightAtItsPointAndSprintsToAFarOne()
+        {
+            Bot b = BotAhead(10f);                      // facing -X (Godot yaw pi/2): its right is Godot's -Z
+            Assert.That(b.NavReady, Is.False, "the greybox has no navigation: straight lines (before nav_ready)");
+            GVec3 at = b.Motion.Position;
+            b.WalkTo(at + new GVec3(0f, 0f, -20f), Dt);
+            Assert.That(b.Motion.MoveDir.x, Is.EqualTo(1f).Within(1e-5f), "20 m to its right: the stick right");
+            Assert.That(b.Motion.MoveDir.y, Is.EqualTo(0f).Within(1e-5f));
+            Assert.That(b.Motion.Sprinting, Is.True, "farther than 8 m, nothing in sight, standing: it sprints");
+            b.WalkTo(at + new GVec3(-5f, 0f, 0f), Dt);
+            Assert.That(b.Motion.MoveDir.y, Is.EqualTo(1f).Within(1e-5f), "5 m ahead: forward");
+            Assert.That(b.Motion.Sprinting, Is.False, "within 8 m: it walks");
+            b.SeeTarget = true;
+            b.WalkTo(at + new GVec3(20f, 0f, 0f), Dt);
+            Assert.That(b.Motion.MoveDir.y, Is.EqualTo(-1f).Within(1e-5f), "20 m behind it: back");
+            Assert.That(b.Motion.Sprinting, Is.False, "its target in sight: no sprint");
+            b.SeeTarget = false;
+            Assert.That(b.TakeStance(MotionStance.Crouch), Is.True);
+            b.WalkTo(at + new GVec3(20f, 0f, 0f), Dt);
+            Assert.That(b.Motion.Sprinting, Is.False, "crouched: no sprint");
+            b.WalkTo(at + new GVec3(0.03f, 5f, 0f), Dt);
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "there (3 cm off, the height not counted): at rest");
+        }
+
+        [Test]
+        public void TheWayIsBlockedByTheMapOrAWallWithinItsReach()
+        {
+            Bot b = arena.Bot;
+            b.Place(W(new GVec3(20f, 0f, 10f)));       // the hall's east wall's face at x 20.92: 0.92 m ahead along +X
+            Physics.SyncTransforms();
+            Assert.That(b.Blocked(new GVec3(1f, 0f, 0f)), Is.True, "the hall's wall 0.92 m off (the map: LAYER_WORLD)");
+            Assert.That(b.Blocked(new GVec3(1f, 5f, 0f)), Is.True, "(flattened)");
+            Assert.That(b.Blocked(new GVec3(-1f, 0f, 0f)), Is.False, "the open hall the other way");
+            Assert.That(b.Blocked(new GVec3(0f, 0f, 1f)), Is.False, "the south wall 4.9 m off: past its 1.3 m");
+            Assert.That(b.Blocked(new GVec3(0.05f, 0f, 0f)), Is.False, "a direction shorter than 0.1: nothing");
+
+            b.Place(W(new GVec3(-2f, 0f, 0f)));
+            Physics.SyncTransforms();
+            Assert.That(b.Blocked(new GVec3(1f, 0f, 0f)), Is.False, "the hall's middle");
+            Box(new GVec3(-1f, 1f, 0f), new Vector3(0.2f, 2f, 2f), Layers.Shield);
+            Assert.That(b.Blocked(new GVec3(1f, 0f, 0f)), Is.True, "a shield wall 0.9 m ahead (LAYER_SHIELD)");
+            Box(new GVec3(-3f, 1f, 0f), new Vector3(0.2f, 2f, 2f), Layers.Body);
+            Assert.That(b.Blocked(new GVec3(-1f, 0f, 0f)), Is.False, "a body is no snag");
+        }
+
+        // --- _engage ----------------------------------------------------------------------------------------------
+
+        [TestCase(30f, 1f)]
+        [TestCase(15f, 0f)]
+        [TestCase(5f, BotFight.BACK_OFF)]
+        public void InAFightTheBotKeepsItsGunsRangeWhileItStrafes(float metres, float forward)
+        {
+            Bot b = BotAhead(metres);
+            Assert.That(BotRules.RangeBand(b.Weapon().Def.Class), Is.EqualTo(new GVec2(9f, 22f)), "the M4A1's band: 9 to 22 m");
+            b.Think(Dt);
+            Assert.That(b.SeeTarget, Is.True, "the player " + metres + " m ahead");
+            Assert.That(b.State, Is.EqualTo(BotRules.S.ENGAGE));
+            GVec2 want = new GVec2((float)(b.StrafeDir * BotRules.DIFF[1].Strafe), forward).LimitLength(1f);
+            Assert.That(b.Motion.MoveDir.x, Is.EqualTo(want.x).Within(1e-6f), "sideways: the strafe's side x the level's strafe");
+            Assert.That(b.Motion.MoveDir.y, Is.EqualTo(want.y).Within(1e-6f), "forward into the band, back out of it, or neither");
+            Assert.That(b.Reaction, Is.GreaterThan(0.0), "a first sight: still reacting");
+            Assert.That(b.Stats.Shots, Is.Zero, "no shot before its reaction time");
+        }
+
+        [Test]
+        public void AWallAtItsSideTurnsTheStrafeAndOneAheadStopsTheAdvance()
+        {
+            Bot b = BotAhead(15f);
+            b.Think(Dt);                                 // the strafe's first turn drawn (the next in 0.35 to 1.2 s)
+            b.StrafeDir = 1.0;                           // to its right: Godot's -Z
+            Box(b.Motion.Position + new GVec3(0f, 1f, -1f), new Vector3(2f, 2f, 0.2f), Layers.World);
+            b.Think(Dt);
+            Assert.That(b.StrafeDir, Is.EqualTo(-1.0), "a wall 0.9 m to its right: the strafe turns");
+            Assert.That(b.Motion.MoveDir.x, Is.EqualTo((float)-BotRules.DIFF[1].Strafe).Within(1e-6f), "to its left");
+
+            b = BotAhead(30f);
+            Box(b.Motion.Position + new GVec3(-1f, 0.5f, 0f), new Vector3(0.2f, 1f, 2f), Layers.World);
+            b.Think(Dt);
+            Assert.That(b.Motion.MoveDir.y, Is.EqualTo(0f), "30 m off but a low wall 0.9 m ahead: no step forward");
+            Assert.That(Math.Abs(b.Motion.MoveDir.x), Is.EqualTo((float)BotRules.DIFF[1].Strafe).Within(1e-6f), "it strafes on");
+        }
+
+        // --- _aim_and_shoot ---------------------------------------------------------------------------------------
+
+        [Test]
+        public void AfterItsReactionTheBotFiresABurstThenPauses()
+        {
+            Player p = arena.Player;
+            p.EndlessHp = true;                          // (the round goes on)
+            arena.PrepLeft = 0.5 * Dt;
+            arena.Tick(Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Bot b = BotAhead(15f);
+            BotLevel lv = BotRules.DIFF[1];
+            int first = -1;
+            for (int i = 0; i < 300 && first < 0; i++)
+            {
+                Tick(p, b);
+                if (b.Stats.Shots > 0)
+                    first = i;
+            }
+            Assert.That(first, Is.GreaterThan(0), "it fired within 5 s");
+            Assert.That((first + 1) * Dt, Is.GreaterThanOrEqualTo(0.6 - 1e-9), "NORMAL waits at least 0.6 s for a player who has not fired");
+            Assert.That(b.Reaction, Is.LessThanOrEqualTo(0.0), "its reaction time over");
+            Assert.That(b.Stats.Shots, Is.EqualTo(1));
+            Assert.That(b.BurstLeft + 1, Is.InRange(lv.BurstMin, lv.BurstMax), "a burst of the level's length");
+            for (int i = 0; i < 240 && b.BurstLeft > 0; i++)
+                Tick(p, b);
+            Assert.That(b.BurstLeft, Is.EqualTo(0L), "the burst fired");
+            Assert.That(b.BurstPause, Is.InRange(lv.Pause * 0.7 - 1e-6, lv.Pause * 1.4 + 1e-6), "then the level's pause x 0.7 to 1.4");
+            int shots = b.Stats.Shots;
+            for (int i = 0; i < (int)(lv.Pause * 0.7 / Dt) - 1; i++)
+                Tick(p, b);
+            Assert.That(b.Stats.Shots, Is.EqualTo(shots), "no shot through the pause");
+        }
+
+        // --- _choose_arm and _arm_up ------------------------------------------------------------------------------
+
+        [Test]
+        public void UpCloseWithAnEmptyMagazineTheBotDrawsItsSidearmAndPutsItAwayAfter()
+        {
+            Bot b = BotAhead(5f);
+            b.Gun().Ammo = 0;
+            b.ChooseArm(5.0);
+            Assert.That(b.Current, Is.EqualTo(Weapons.SIDE), "within 8 m: the sidearm instead of a reload in the open");
+            b.ChooseArm(BotRules.SIDEARM_KEEP_M + 1.0);
+            Assert.That(b.Current, Is.EqualTo(Weapons.GUN), "past 12 m: the gun again (to reload)");
+            b.ChooseArm(5.0);
+            Assert.That(b.Current, Is.EqualTo(Weapons.SIDE));
+
+            // out of sight _arm_up puts the sidearm away for the gun, and _think reloads it
+            b = BotAway(10f);
+            b.Think(Dt);
+            Assert.That(b.SeeTarget, Is.False, "its back to the player 10 m off");
+            Assert.That(b.Current, Is.EqualTo(Weapons.GUN), "out of sight: the gun");
+            Assert.That(b.Gun().Reloading, Is.True, "and its reload");
+
+            WeaponState gun = b.Gun(), side = b.WeaponAt(Weapons.SIDE);
+            gun.CancelReload();
+            gun.Ammo = 0;
+            gun.Reserve = 0;
+            side.Ammo = 0;
+            side.Reserve = 0;
+            b.ChooseArm(5.0);
+            Assert.That(b.Current, Is.EqualTo(Weapons.FISTS), "both dry: the fists");
+            side.Reserve = 7;
+            b.ChooseArm(5.0);
+            Assert.That(b.Current, Is.EqualTo(Weapons.SIDE), "the sidearm has rounds to load: the sidearm");
+        }
+
+        // --- _maybe_grenade ---------------------------------------------------------------------------------------
+
+        // A seed whose generator's first randf() is below `chance` (or not)
+        static ulong SeedWhoseFirstDraw(bool below, double chance)
+        {
+            for (ulong s = 1; ; s++)
+                if (new Pcg32 { Seed = s }.Randf() < chance == below)
+                    return s;
+        }
+
+        // The bot with its back to the player `metres` off, which it saw 2 s ago where it stands; no look this tick.
+        Bot BotThatLostThePlayer(float metres)
+        {
+            Bot b = BotAway(metres);
+            b.HoldFire = false;                          // (the prep holds it)
+            b.SeeTarget = false;
+            b.HasInfo = true;
+            b.LastSeenTime = now - 2.0;
+            b.LastSeenPos = G(arena.Player.transform.position);
+            b.PerceiveTimer = 1.0;
+            return b;
+        }
+
+        [Test]
+        public void TheBotThrowsAFragWhereItLastSawItsTargetAtItsLevelsChance()
+        {
+            double chance = BotRules.DIFF[1].Grenade;
+            Bot b = BotThatLostThePlayer(12f);
+            b.SeedRng(SeedWhoseFirstDraw(false, chance));
+            b.Think(Dt);
+            Assert.That(b.Throwing, Is.False, "seen 2 s ago 12 m off, but the level's chance says no");
+            Assert.That(b.Grenades, Is.EqualTo(FighterRules.START_GRENADES));
+            b.SeedRng(SeedWhoseFirstDraw(true, chance));
+            b.Think(Dt);
+            Assert.That(b.Throwing, Is.False, "one try every 2.5 s");
+
+            b.ResetForRound(map.SpawnB, map.SpawnBYaw);
+            b = BotThatLostThePlayer(5f);
+            b.SeedRng(SeedWhoseFirstDraw(true, chance));
+            b.Think(Dt);
+            Assert.That(b.Throwing, Is.False, "within 7 m: no frag");
+
+            b.ResetForRound(map.SpawnB, map.SpawnBYaw);
+            b = BotThatLostThePlayer(12f);
+            b.LastSeenTime = now - 0.5;
+            b.Think(Dt);
+            Assert.That(b.Throwing, Is.False, "seen half a second ago: no frag yet");
+
+            b.ResetForRound(map.SpawnB, map.SpawnBYaw);
+            b = BotThatLostThePlayer(12f);
+            b.SeedRng(SeedWhoseFirstDraw(true, chance));
+            b.Think(Dt);
+            Assert.That(b.Throwing, Is.True, "the level's chance says yes: the throw's wind-up");
+            Assert.That(b.Grenades, Is.EqualTo(FighterRules.START_GRENADES - 1), "its frag spent");
+            Assert.That(BotSteer.Facing(b.AimYaw).Dot(new GVec3(-1f, 0f, 0f)), Is.GreaterThan(0.99f),
+                "the aim snapped round to where it saw the player");
+            b.Think(Dt);
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "its next thought: it stands for the wind-up");
+            Assert.That(b.Motion.Sprinting, Is.False);
+
+            for (int i = 0; i < 60 && b.Throwing; i++)
+                b.Tick();                                // (frozen in the prep: the throw goes on all the same)
+            Assert.That(b.Throwing, Is.False, "the frag left the hand");
+            Grenade g = Object.FindObjectsByType<Grenade>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .FirstOrDefault(x => x.Thrower == b);
+            Assert.That(g, Is.Not.Null, "a grenade of the bot's");
+            Vector3 toPlayer = arena.Player.transform.position - b.transform.position;
+            Vector3 v = g.Body.linearVelocity;
+            toPlayer.y = 0f;
+            v.y = 0f;
+            Assert.That(Vector3.Dot(v.normalized, toPlayer.normalized), Is.GreaterThan(0.95f), "thrown toward where it saw the player");
+        }
+
+        // --- _check_stuck -----------------------------------------------------------------------------------------
+
+        [Test]
+        public void ABotThatGetsNowhereStepsAsideTurnsItsStrafeAndPicksAnotherPoint()
+        {
+            Bot b = arena.Bot;
+            b.Frozen = false;
+            b.Target = null;
+            b.Place(W(new GVec3(19.5f, 0f, 10f)));
+            b.AimYaw = -Math.PI * 0.5;                   // facing +X: the hall's east wall 1.4 m ahead
+            Physics.SyncTransforms();
+            var beyond = new GVec3(30f, 0f, 10f);         // its wander point past the wall: it walks into it
+            b.WanderPoint = beyond;
+            bool detoured = false;
+            for (int i = 0; i < 300 && !detoured; i++)   // 5 s
+            {
+                GVec3 before = b.Motion.Position;
+                double strafe = b.StrafeDir;
+                now += Dt;
+                b.Tick();
+                if (b.DetourT <= 0.0)
+                    continue;
+                detoured = true;
+                Assert.That(i * Dt, Is.GreaterThan(Bot.STUCK_S), "after trying for STUCK_S");
+                Assert.That(b.DetourT, Is.EqualTo(BotRules.DETOUR_S), "a detour for DETOUR_S");
+                Assert.That(b.StrafeDir, Is.EqualTo(-strafe), "the strafe turns");
+                Assert.That(b.WanderPoint, Is.Not.EqualTo(beyond), "another wander point");
+                Assert.That(b.Detour.DistanceTo(before), Is.EqualTo(Math.Sqrt(2.5 * 2.5 + 0.5 * 0.5)).Within(0.01),
+                    "2.5 m to a side and 0.5 m back from where it stood");
+                Assert.That(b.Detour.x, Is.EqualTo(before.x - 0.5f).Within(0.01f), "back from the wall it pushed at");
+                Assert.That(before.x, Is.LessThan(20.92f), "(the wall held it)");
+            }
+            Assert.That(detoured, Is.True, "stuck at the wall: a detour within 5 s");
+        }
+
+        // --- _team_errand and _crawl ------------------------------------------------------------------------------
+
+        [Test]
+        public void WithNoEnemyAboutTheBotGoesToReviveAKnockedTeammate()
+        {
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            var team = new Mates(b, p);
+            b.JoinTeam(team);
+            Assert.That(b.Allies, Is.EqualTo(new List<FighterBase> { p }));
+            Assert.That(b.RunTeamErrand(Dt, false), Is.False, "nobody knocked, may not follow: no errand");
+
+            team.Down.Add(p);
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True, "its teammate knocked 10 m off");
+            Assert.That(b.Motion.MoveDir.y, Is.GreaterThan(0.99f), "it walks there (straight ahead)");
+            Assert.That(team.Revives, Is.Empty, "not there yet");
+
+            b.LastSeenTime = now - 1.0;
+            Assert.That(b.RunTeamErrand(Dt, false), Is.False, "an enemy seen a second ago: not now");
+            b.LastSeenTime = -999.0;
+            team.Reviver[p] = p;
+            Assert.That(b.RunTeamErrand(Dt, false), Is.False, "someone else revives it");
+            team.Reviver.Clear();
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+
+            b = BotAhead((float)(FighterRules.REVIVE_RANGE - 0.5));
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "within REVIVE_RANGE - 0.4: it stands");
+            Assert.That(b.Motion.Sprinting, Is.False);
+            Assert.That(team.Revives, Is.EqualTo(new[] { b.name + " revives " + p.name }), "and the team arena's revive starts");
+        }
+
+        [Test]
+        public void TheBotKeepsNearItsHumanTeammate()
+        {
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            var team = new Mates(b, p);
+            b.JoinTeam(team);
+            Assert.That(b.RunTeamErrand(Dt, true), Is.True, "10 m from the player (past FOLLOW_M): it goes to it");
+            Assert.That(b.Following, Is.True);
+            Assert.That(b.Motion.MoveDir.y, Is.GreaterThan(0.9f), "toward the spot behind the player");
+
+            b = BotAhead(5f);
+            Assert.That(b.RunTeamErrand(Dt, true), Is.True, "on its way: on until within 4 m");
+            b = BotAhead(3f);
+            Assert.That(b.RunTeamErrand(Dt, true), Is.False, "3 m off: there");
+            Assert.That(b.Following, Is.False);
+            b = BotAhead(5f);
+            Assert.That(b.RunTeamErrand(Dt, true), Is.False, "5 m off, not on its way: it stays (within FOLLOW_M)");
+
+            team.Down.Add(p);
+            b = BotAhead(10f);
+            b.LastSeenTime = now - 1.0;                  // (no revive: an enemy seen a second ago)
+            Assert.That(b.RunTeamErrand(Dt, true), Is.False, "a knocked teammate is not followed");
+        }
+
+        [Test]
+        public void KnockedTheBotCrawlsToTheNearestTeammateUp()
+        {
+            // (_think crawls a knocked bot; the knock itself is the squad lane's team arena: RunCrawl drives _crawl here)
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            var team = new Mates(b, p);
+            b.JoinTeam(team);
+            b.RunCrawl(Dt);
+            Assert.That(b.Motion.MoveDir.y, Is.GreaterThan(0.99f), "toward the player 10 m ahead");
+            b = BotAhead((float)Bot.CRAWL_NEAR_M - 0.3f);
+            b.RunCrawl(Dt);
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "within 1.5 m: still");
+            b = BotAhead(10f);
+            team.Reviver[b] = p;
+            b.RunCrawl(Dt);
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "being revived: still");
+            team.Reviver.Clear();
+            team.Down.Add(p);
+            b.RunCrawl(Dt);
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "no teammate up: still");
+        }
+    }
+}

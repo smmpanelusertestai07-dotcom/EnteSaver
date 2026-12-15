@@ -54,6 +54,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         /// ... and the port's own fields (Cloud.cs "the port's own"), none public, and why each is there.
         static readonly Dictionary<string, string> PortFields = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["GrpBeatT"] = "_grp.beat_t, counted down every frame in a group (_tick_group): a field, as a GDict value would box a double a frame",
+            ["GrpJoinT"] = "_grp.join_t, counted down every frame while joining a group (_tick_group): a field, for the same reason",
             ["KeyUnreadable"] = "THE CARRY-OVER RULES (PLAN 2.5b): a key file that does not load is quarantined once a run, and no key is made over it",
             ["deferred"] = "call_deferred: Godot's message queue, run by Process",
             ["randf"] = "Godot's global randf() (the connection's jitter): the system's random numbers until the foundation's Pcg32.Global is on this branch; tests set their own",

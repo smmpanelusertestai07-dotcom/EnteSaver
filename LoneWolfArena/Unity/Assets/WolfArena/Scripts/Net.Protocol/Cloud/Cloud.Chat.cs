@@ -21,8 +21,7 @@
 //   "members" or "gid", a member without "id", a peer or a card without "pk"), this reads it with Get and goes on with
 //   the empty value.
 // - What goes to the group's room (_group_send: the room's encryption and sequence, the leader's signature) is
-//   Cloud.Seek.cs's (STEP 3): until then GroupSend at the end of this file does nothing, so a TEAM / ROOM line is kept
-//   and shown here but reaches no member. Nothing makes a group before STEP 3 either.
+//   Cloud.Groups.cs's GroupSend.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -64,7 +63,7 @@ namespace WolfArena.Net.Protocol
         /// TEAM / ROOM chat: a line to every member of this phone's group (a custom room is one too) over
         /// the group room's own end-to-end encryption ("gchat" {x: text, ts}); "" when it went, else why not
         /// ("NO GROUP", "OFFLINE", "EMPTY", "WAIT": one a second). Builds before this one ignore "gchat".
-        /// [C#: what goes to the room is GroupSend's, Cloud.Seek.cs's: STEP 3 (the top).]
+        /// [C#: what goes to the room is Cloud.Groups.cs's GroupSend (the top).]
         public string SendGroupChat(string text)
         {
             if (Grp.IsEmpty() || GV.Truthy(Grp.Get("joining", false)))
@@ -146,12 +145,5 @@ namespace WolfArena.Net.Protocol
             NetChat.Add(from, GV.Int(d["ts"]), false, line);
             FriendChatChanged?.Invoke(from);
         }
-
-        // ---------------------------------------------------------------- the calls not ported yet
-
-        // What the chat hands to the sections of later steps (the top): each does nothing until the step that ports it
-        // deletes its line here. A lane that needs one of them calls this one (no second stub: CS0111).
-        // social STEP 3, Cloud.Seek.cs (cloud.gd 6052-6934, where the group room's own send is; Cloud.Groups.cs and
-        // Cloud.GroupCode.cs call it too):
     }
 }

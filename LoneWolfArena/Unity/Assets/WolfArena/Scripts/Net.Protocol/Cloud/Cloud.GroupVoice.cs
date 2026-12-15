@@ -499,10 +499,12 @@ namespace WolfArena.Net.Protocol
                 Grp["v0"] = -100000L;
                 Grp["vd"] = false;
             }
-            if (!(Grp["vo"] is GDict vo) || !(Grp.Get("vw") is GDict vw) || !VoiceMembers(out List<GDict> members))
+            List<object> members = null;
+            if (!(Grp["vo"] is GDict vo) || !(Grp.Get("vw") is GDict vw) || (members = VoiceMembersNow()) == null)
                 return;     // (a typed Dictionary given another type, or no group.members: Godot's error)
-            foreach (GDict m in members)
+            foreach (object o in members)
             {
+                var m = (GDict)o;
                 string id = GV.Str(m["id"]);
                 if (id == MyId || vo.Has(id))
                     continue;
@@ -525,9 +527,9 @@ namespace WolfArena.Net.Protocol
             Grp["vd"] = false;
             Grp["vt"] = now;
             var w = new GDict();
-            foreach (GDict m in members)
+            foreach (object o in members)
             {
-                string id = GV.Str(m["id"]);
+                string id = GV.Str(((GDict)o)["id"]);
                 if (vw.Has(id))
                     w[id] = vw[id];
             }
@@ -619,6 +621,20 @@ namespace WolfArena.Net.Protocol
                 members.Add(m);
             }
             return true;
+        }
+
+        /// VoiceMembers' check without its copy, for GvkTick (every frame in a group: AGENTS.txt, nothing allocated a
+        /// frame): group.members when each is a Dictionary with an "id", else null (Godot's error in `for m: Dictionary`).
+        List<object> VoiceMembersNow()
+        {
+            if (!(Group.Get("members") is List<object> list))
+                return null;
+            foreach (object o in list)
+            {
+                if (!(o is GDict m) || !m.Has("id"))
+                    return null;
+            }
+            return list;
         }
 
         /// Whether int(v) is no error in Godot (a number, a bool or a String; not null, an array or a dictionary).

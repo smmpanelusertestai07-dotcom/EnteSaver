@@ -38,6 +38,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
+            NetGroup.Link = new Social.TestSocialLink();   // (an all-human match's roster: NetGroup.roster_from cleans its names)
         }
 
         [TearDown]
@@ -46,6 +47,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
+            NetGroup.Link = null;
         }
 
         static string Path => Cloud.ResumePath();

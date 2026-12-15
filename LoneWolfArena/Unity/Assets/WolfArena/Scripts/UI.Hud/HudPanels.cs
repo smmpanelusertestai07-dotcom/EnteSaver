@@ -474,8 +474,9 @@ namespace WolfArena.UI.Hud
         /// team_board: a team arena's board (grouped by team).
         public bool TeamBoard() => HUD.TeamWanted(arena);
 
-        /// The 1 vs 1's pick or a team arena's (arena is TeamArena: every fighter picks its own gun).
-        bool OwnPicks => arena is ITeamArenaView;
+        /// The 1 vs 1's pick or a team arena's (arena is TeamArena: every fighter picks its own gun). The Arena is an
+        /// ITeamArenaView in every mode (team size 0 in the 1 vs 1), so its team size tells it, as the board's.
+        bool OwnPicks => HUD.TeamWanted(arena);
 
         /// board_row_h: the board's row height in HUD units.
         public double BoardRowH()

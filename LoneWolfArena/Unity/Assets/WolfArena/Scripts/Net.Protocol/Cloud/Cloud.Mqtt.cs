@@ -547,8 +547,8 @@ namespace WolfArena.Net.Protocol
             if (!Grp.IsEmpty())
             {
                 Subscribe(ROOT + "/g/" + GV.Str(Grp["gid"]));
-                if (Grp.Has("beat_t"))
-                    Grp["beat_t"] = 0.0;                      // (the group hears this phone again at once)
+                GrpBeatT = 0.0;                               // (the group hears this phone again at once; _grp.beat_t,
+                                                              // which every _grp but {} has: the Cloud's field, Cloud.cs)
             }
             // (if not _mm.is_empty(): _subscribe(_mm_topic()): gseek's matchmaking is not ported, OWNER CHANGE; _mm stays {})
             if (RoomCode != "")
