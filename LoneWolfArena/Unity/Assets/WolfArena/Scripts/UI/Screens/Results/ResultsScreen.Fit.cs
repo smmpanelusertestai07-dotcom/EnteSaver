@@ -205,7 +205,9 @@ namespace WolfArena.UI
                 hideFlags = HideFlags.DontSave,
             };
             copy.SetPixels32(texels);
-            copy.Apply(mips, true);
+            // kept readable: its texels stay on the CPU as well (about a third of a MB for the 256 px emblem, made once),
+            // so what the copy holds reads back with no graphics device too (GetPixels32)
+            copy.Apply(mips, false);
             return copy;
         }
 
