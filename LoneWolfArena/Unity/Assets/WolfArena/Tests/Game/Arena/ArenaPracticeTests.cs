@@ -313,7 +313,6 @@ namespace WolfArena.Game.Tests
             // _spawn_fighters' draws: the bot's name, then BundleBody.pick_bot_bundle's outfit
             Assert.That(CharacterBundles.BotBundles, Does.Contain(model.Bundle), "one of BOT_BUNDLES");
             Assert.That(CharacterBundles.BotBundlesFor((int)Player.Setting("graphics", 1.0)), Does.Contain(model.Bundle));
-            Assert.That(model.WeaponId, Is.EqualTo(CharacterModel.GunModel(Player.GunPick())), "the player's pick");
             Golden.Near(body.position, arena.Map.SpawnB, 1e-4f, "standing on the floor at spawn B");
             // drawn only, FighterMotion moves it as data: its only colliders are the hit zones the shots ask for (triggers
             // on Layers.Hitbox: the combat lane's FighterBase)
@@ -323,6 +322,17 @@ namespace WolfArena.Game.Tests
                 Assert.That(zone.isTrigger, Is.True, zone.name + ": a hit zone, not a body");
                 Assert.That(zone.gameObject.layer, Is.EqualTo(Layers.Hitbox), zone.name);
             }
+            // the prep of a pick round (arena.gd _start_prep: f.await_pick()): no gun in its hands until the pick, none on
+            // its back; the fight's start gives it the player's pick (_start_fight: the preselected pick, set_loadout)
+            Assert.That(bot.AwaitingPick, Is.True, "the prep: await_pick");
+            Assert.That(model.WeaponId, Is.EqualTo(""), "the prep: empty_hands");
+            Assert.That(model.Holster, Is.Null, "nothing on the back either");
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(bot.AwaitingPick, Is.False);
+            Assert.That(model.WeaponId, Is.EqualTo(CharacterModel.GunModel(Player.GunPick())), "the player's pick");
+            Assert.That(arena.Player.Model.WeaponId, Is.EqualTo(model.WeaponId), "both get the same gun");
         }
 
         [Test]

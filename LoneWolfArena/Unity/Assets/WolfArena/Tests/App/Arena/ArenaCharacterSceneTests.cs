@@ -48,9 +48,12 @@ namespace WolfArena.App.Tests
 
         static GDict Golden => golden ??= Load("motion_vectors.json");
 
+        // No HUD (ArenaEntry.NewHud null): these tests drive the player themselves, and the HUD's joystick would set
+        // move_dir each frame (HUD.UpdateMovement) over theirs.
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
         {
+            ArenaEntry.NewHud = null;
             Assert.That(SceneEntry.EntryFor(SceneNames.Arena), Is.EqualTo(typeof(ArenaEntry)), "the Arena scene's entry");
             yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
             float until = Time.realtimeSinceStartup + 10f;
@@ -72,6 +75,7 @@ namespace WolfArena.App.Tests
         public void FreeTheClock()
         {
             Time.captureDeltaTime = 0f;
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
             if (reference != null)
                 Object.Destroy(reference);
             reference = null;

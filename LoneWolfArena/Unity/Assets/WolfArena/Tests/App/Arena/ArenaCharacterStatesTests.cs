@@ -18,6 +18,7 @@ using WolfArena.Game.World;
 using static WolfArena.App.Tests.ArenaGolden;
 using Object = UnityEngine.Object;
 using C = WolfArena.Core.Rules.Character.CharacterClips;
+using FighterMotion = WolfArena.Core.Rules.Motion.FighterMotion;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
 
@@ -31,9 +32,17 @@ namespace WolfArena.App.Tests
         Player player;
         CharacterModel model;
 
+        // Long enough that the prep never ends during a test (the wall-clock waits below run many frames of captured time):
+        // the fight's start would give both fighters the round's gun (arena.gd _start_fight: the pick, set_loadout) over
+        // a swap under test.
+        const double HOLD_THE_PREP = 1e6;
+
+        // No HUD (ArenaEntry.NewHud null): these tests drive the model themselves, and the HUD's weapon pick would land
+        // the round's gun when its timer runs out.
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
         {
+            ArenaEntry.NewHud = null;
             yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
             float until = Time.realtimeSinceStartup + 10f;
             while (true)
@@ -47,6 +56,7 @@ namespace WolfArena.App.Tests
             player = entry.Arena.Player;
             if (entry.Driver != null)
                 entry.Driver.enabled = false;
+            entry.Arena.PrepLeft = HOLD_THE_PREP;
             Time.captureDeltaTime = Time.fixedDeltaTime;
             model = player.Model;
             Assert.That(model, Is.Not.Null, "the character model");
@@ -57,6 +67,7 @@ namespace WolfArena.App.Tests
         public void FreeTheClock()
         {
             Time.captureDeltaTime = 0f;
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
         }
 
         static IEnumerator Frames(int n)
@@ -249,21 +260,43 @@ namespace WolfArena.App.Tests
             Assert.That(model.WeaponShown, Is.True);
         }
 
+        /// <summary>
+        /// The bot is the character in a bot's outfit; through the prep of a pick round it holds no gun (arena.gd
+        /// _start_prep: await_pick, model.empty_hands), and the fight's start gives it the round's gun, the player's too
+        /// (_start_fight: the preselected pick, set_loadout).
+        /// </summary>
         [UnityTest]
         public IEnumerator TheBotIsTheCharacterInABotsOutfitWithTheRoundsGun()
         {
-            Bot bot = entry.Arena.Bot;
+            Arena arena = entry.Arena;
+            Bot bot = arena.Bot;
             CharacterModel botModel = bot.Model;
             Assert.That(botModel, Is.Not.Null);
             Assert.That(bot.Body, Is.SameAs(botModel.transform));
             Assert.That(botModel.transform.parent, Is.SameAs(bot.transform));
             Assert.That(CharacterBundles.BotBundlesFor((int)Player.Setting("graphics", 1.0)), Does.Contain(botModel.Bundle),
                 "BundleBody.pick_bot_bundle");
-            Assert.That(botModel.WeaponId, Is.EqualTo(CharacterModel.GunModel(Player.GunPick())), "both get the same gun");
-            Assert.That(bot.GetComponentsInChildren<Collider>(), Is.Empty, "drawn only");
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep));
+            Assert.That(bot.AwaitingPick, Is.True, "the prep of a pick round: await_pick");
+            Assert.That(botModel.WeaponId, Is.EqualTo(""), "no gun until the pick (empty_hands)");
+            Assert.That(botModel.Holster, Is.Null, "none on the back either");
+            // drawn only, FighterMotion moves it as data: its only colliders are the hit zones the shots ask for
+            Assert.That(botModel.GetComponentsInChildren<Collider>(), Is.Empty, "drawn only");
+            foreach (Collider zone in bot.GetComponentsInChildren<Collider>())
+            {
+                Assert.That(zone.isTrigger, Is.True, zone.name + ": a hit zone, not a body");
+                Assert.That(zone.gameObject.layer, Is.EqualTo(Layers.Hitbox), zone.name);
+            }
             yield return Frames(5);
             Assert.That(botModel.Animating, Is.True);
             Assert.That(Vector3.Distance(botModel.transform.position, bot.transform.position), Is.LessThan(1e-3f), "at its feet");
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            for (int i = 0; i < 10 && arena.Phase == ArenaPhase.Prep; i++)
+                yield return new WaitForFixedUpdate();
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(bot.AwaitingPick, Is.False);
+            Assert.That(botModel.WeaponId, Is.EqualTo(CharacterModel.GunModel(Player.GunPick())), "the round's gun");
+            Assert.That(model.WeaponId, Is.EqualTo(botModel.WeaponId), "both get the same gun");
         }
 
         [UnityTest]
