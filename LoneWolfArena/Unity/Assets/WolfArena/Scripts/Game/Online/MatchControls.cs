@@ -720,12 +720,30 @@ namespace WolfArena.Game.Online
             }
         }
 
-        /// The team modes' revive: held while the HUD's REVIVE is (STEP 2: OnlineTeamView), let go by FIRE.
+        /// The team modes' revive (OnlineTeamView's start_revive and cancel_revive for the player): REVIVE held while it
+        /// lasts, let go by FIRE. Its start puts the item away, lets FIRE go and ends the sight and the sprint, as
+        /// team_arena.gd start_revive does to the player (the room stops a heal itself).
         public void SetReviving(bool on)
         {
-            if (On)
-                SetHeld(ref Session.Wish, MatchButtons.Revive, on && Alive && !Knocked);
+            if (!On)
+                return;
+            on = on && Alive && !Knocked;
+            if (on)
+            {
+                PutAwayItem();
+                firing = false;
+                scopeHold = false;
+                adsUntilTap = false;
+                ads = false;
+                SetHeld(ref Session.Wish, MatchButtons.Fire, false);
+                SetHeld(ref Session.Wish, MatchButtons.Ads, false);
+                SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
+            }
+            SetHeld(ref Session.Wish, MatchButtons.Revive, on);
         }
+
+        /// REVIVE is held (a revive asked of the room).
+        public bool ReviveHeld => Session != null && (Session.Wish.Held & MatchButtons.Revive) != 0;
 
         static float ClampFreePitch(double p) =>
             (float)GMath.Clampf(p, Player.FREE_PITCH_MIN * Deg, Player.FREE_PITCH_MAX * Deg);
@@ -909,8 +927,8 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------ IHudPlayerView
 
-        /// spectating_now(): STEP 2's (the spectate follows the team layer); nobody yet.
-        public IFighterView SpectatingNow() => null;
+        /// spectating_now(): whom the camera follows while the player is out (OnlineTeamView; null: the own view).
+        public IFighterView SpectatingNow() => Arena != null ? Arena.SpectatingNow() : null;
 
         /// kit_at_death: the walls, frags and med kits carried when the player went out this round ({} before).
         public GDict KitAtDeath => kitAtDeath;

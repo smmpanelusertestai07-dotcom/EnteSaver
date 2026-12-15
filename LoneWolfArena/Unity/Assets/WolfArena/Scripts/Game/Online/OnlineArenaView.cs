@@ -63,8 +63,9 @@
 // _end_round and _show_results do (close_pause); QUIT MATCH records the match as LEFT (RecordLeft: a counted match before
 // its result, with what was played so far), then the app's screens leave (NetarenaHooks: OnlineMatch.Leave, the lobby).
 // Godot's pause menu hides the match's HUD while it is open (_hide_match_hud): TODO(hud2), IHud has no way to yet.
-// Not here: the team layer, the net marks and watched_player_id (STEP 2), the match's end and its results (STEP 3), the
-// minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none yet).
+// THE TEAM LAYER, SPECTATING AND THE ROSTER'S MARKS: OnlineTeamView.cs (this class's other half: ITeamArenaView).
+// Not here: watched_player_id (STEP 2), the match's end and its results (STEP 3), the minimap's picture (null: the HUD
+// draws without it), the camera's shake on a blast (PlayerCamera has none yet).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -80,7 +81,7 @@ namespace WolfArena.Game.Online
 {
     /// The online match for the HUD, the pause menu and the effects (see the file's head).
     [DefaultExecutionOrder(10)]
-    public sealed class OnlineArenaView : MonoBehaviour, IArenaView
+    public sealed partial class OnlineArenaView : MonoBehaviour, IArenaView
     {
         /// team_arena.gd ENEMY_TEAM_NAME: the other side in a team match's results.
         public const string ENEMY_TEAM_NAME = "ORANGE TEAM";
@@ -219,15 +220,20 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------ the frame
 
-        void Update() => Step();
+        void Update() => Step(Time.deltaTime);
 
-        /// One frame (Update's; the tests may call it): the handlers on the session's view, the fighters' newest, the
-        /// PREP's countdown beeps, the zone, the pause menu's online rule. Allocates nothing.
-        public void Step()
+        /// One frame of this frame's length (Step(delta)).
+        public void Step() => Step(Time.deltaTime);
+
+        /// One frame of `delta` seconds (Update's; the tests may call it): the handlers on the session's view, the
+        /// fighters' newest, the team's revives and spectating (OnlineTeamView), the PREP's countdown beeps, the zone, the
+        /// pause menu's online rule. Allocates nothing.
+        public void Step(float delta)
         {
             Bind();
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).Refresh();
+            StepTeam(delta);
             MatchView v = View;
             if (v != null && v.HasRound)
             {
@@ -344,7 +350,8 @@ namespace WolfArena.Game.Online
             return bySlot[slot] ??= new OnlineFighterView(Session, slot);
         }
 
-        /// The fighters again from the roster: the player first, then everyone else in the roster's order.
+        /// The fighters again from the roster: the player first, then everyone else in the roster's order; the team lists
+        /// and the roster's marks (OnlineTeamView).
         public void RebuildFighters()
         {
             fighters.Clear();
@@ -371,6 +378,7 @@ namespace WolfArena.Game.Online
             }
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).Refresh();
+            RosterTeams();
         }
 
         void TellWelcomed(in MatchWelcomed w) => RebuildFighters();
@@ -459,6 +467,7 @@ namespace WolfArena.Game.Online
             oppOutCause = "";
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).MarkUp();
+            ResetSpectate();
             if (next)
                 Mark(GStr.Format("round %d", (long)r.Round));
             if (Hud != null)
@@ -957,6 +966,8 @@ namespace WolfArena.Game.Online
                 return;
             }
             victim.MarkOut();
+            if (victim.IsPlayer)
+                PlayerOut(by);
             Effects.Eliminated(this, victim.Position);
             if (TeamMode)
             {
@@ -1020,7 +1031,9 @@ namespace WolfArena.Game.Online
             if (Hud == null || victim == null)
                 return;
             bool victimAlly = IsAlly(victim);
-            if (by == null && cause == "bleed")
+            if (cause == "left")
+                Hud.AddTeamFeed(victim.DisplayName, victimAlly, "", false, "", "", false, false, "LEFT");
+            else if (by == null && cause == "bleed")
                 Hud.AddTeamFeed(victim.DisplayName, victimAlly, "", false, "", "", false, false, "BLED OUT");
             else if (by == null)
                 Hud.AddTeamFeed(GStr.ToUpper(cause), false, victim.DisplayName, victimAlly, "", "", false, false, verb);

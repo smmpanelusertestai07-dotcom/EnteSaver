@@ -11,6 +11,11 @@
 // the feet), lowered by the stance's eye height; the muzzle is character_model.gd's fallback (MUZZLE_Y over the feet,
 // lowered alike) a little ahead along the aim. TODO(chars): the character model's own hit boxes and muzzle socket.
 // The account id behind a fighter (PlayerId, for ADD FRIEND) is "" here (STEP 2: watched_player_id).
+// The team modes (ITeamFighterView): knocked, its knock HP (the player's from YOUR STATE, another's the snapshot's hp,
+// which is the knock HP while knocked), and the teammate it revives (Reviving: OnlineArenaView puts it each frame, from
+// YOUR STATE's partner for the player and from the room's REVIVING bit for the others: OnlineTeamView). Its player AWAY
+// (IAwayFighterView: the ROSTER says it is not connected and has not left: the room holds its fighter for a reconnect,
+// team_arena_net.gd _on_peer_away) or LEFT for good (the ROSTER's left: out for the rest of the match).
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
@@ -20,7 +25,7 @@ using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 namespace WolfArena.Game.Online
 {
     /// One fighter of an online match for the HUD (see the file's head).
-    public sealed class OnlineFighterView : IFighterView, IHudFighterView
+    public sealed class OnlineFighterView : IFighterView, IHudFighterView, ITeamFighterView, IAwayFighterView
     {
         /// A standing fighter's head and chest over its feet (fighter.gd's skeleton at rest; the HUD's own numbers).
         public const float HEAD_Y = 1.62f;
@@ -33,6 +38,9 @@ namespace WolfArena.Game.Online
         bool alive = true;
         bool knocked;
         float hp;
+        float knockHp;
+        bool revivingBit;
+        IFighterView reviving;
         Vector3 feet;
         Vector3 feetBefore;             // the feet as the frame before ended (the velocity's, however often Refresh runs)
         int frameSeen = -1;
@@ -86,6 +94,8 @@ namespace WolfArena.Game.Online
                 alive = me.Alive;
                 knocked = me.Knocked;
                 hp = (float)me.Hp;
+                knockHp = knocked ? (float)me.KnockHp : 0f;
+                revivingBit = me.ReviveS > 0.0 && !knocked && me.Partner != MatchProtocol.None;
                 feet = GodotSpace.ToUnity(new GVec3((float)own.X, (float)own.Y, (float)own.Z));
                 velocity = GodotSpace.ToUnity(new GVec3((float)me.Vx, (float)me.Vy, (float)me.Vz));
                 yaw = (float)session.Wish.Yaw;
@@ -101,6 +111,8 @@ namespace WolfArena.Game.Online
             alive = !f.Dead;
             knocked = f.Knocked;
             hp = knocked || f.Dead ? 0f : f.Hp;
+            knockHp = knocked && !f.Dead ? f.Hp : 0f;
+            revivingBit = alive && !knocked && (f.Flags & OtherFlags.Reviving) != 0;
             int frame = Time.frameCount;
             if (frame != frameSeen)
             {
@@ -123,22 +135,53 @@ namespace WolfArena.Game.Online
             alive = false;
             knocked = false;
             hp = 0f;
+            knockHp = 0f;
+            revivingBit = false;
+            reviving = null;
         }
 
         /// Knocked (a DOWN in the team modes), or up again (REVIVED).
         public void MarkKnocked(bool on)
         {
             knocked = on;
+            knockHp = on ? OnlineArenaView.KNOCK_HP : 0f;
+            revivingBit = false;
+            reviving = null;
             if (on)
                 hp = 0f;
         }
 
-        /// A new round: everyone in again with full HP (a fighter whose player left stays out: STEP 2's marks).
+        /// A new round: everyone in again with full HP; a fighter whose player left stays out (team_arena_net.gd
+        /// _put_gone_down).
         public void MarkUp()
         {
+            if (Left)
+            {
+                MarkOut();
+                return;
+            }
             alive = true;
             knocked = false;
+            knockHp = 0f;
+            revivingBit = false;
+            reviving = null;
             hp = HpMaxOf(Client?.View);
+        }
+
+        /// The teammate it revives now (OnlineArenaView's word each frame; null: none).
+        public void PutReviving(IFighterView target) => reviving = target;
+
+        /// The room says it revives someone now: YOUR STATE's revive for the player, the REVIVING bit for another.
+        public bool RevivingNow => revivingBit;
+
+        /// Its player left the match for good (the ROSTER's left).
+        public bool Left
+        {
+            get
+            {
+                MatchClient client = Client;
+                return client != null && client.View.TryGetPlayer(Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0;
+            }
         }
 
         /// Where a fighter nobody can name is (the unseen one: a NOISE, a hit from out of sight), Godot space.
@@ -150,8 +193,29 @@ namespace WolfArena.Game.Online
             Shown = false;
         }
 
+        // ------------------------------------------------------------------ ITeamFighterView, IAwayFighterView
+
         /// Knocked: down, waiting for a revive (team modes).
         public bool Knocked => knocked;
+
+        /// knock_hp: what is left of KNOCK_HP while knocked (0 otherwise).
+        public float KnockHp => knocked ? knockHp : 0f;
+
+        /// reviving: the knocked teammate it revives now (null: none).
+        public IFighterView Reviving => reviving;
+
+        /// RemoteFighter.away: another player whose line dropped (the ROSTER: not connected, not left); the room holds
+        /// its fighter, standing, until it is back or RECONNECT's wait ends (then LEFT). Never the player's own.
+        public bool Away
+        {
+            get
+            {
+                MatchClient client = Client;
+                if (client == null || IsPlayer || !client.View.TryGetPlayer(Slot, out MatchRosterPlayer p))
+                    return false;
+                return (p.Flags & RosterFlags.Connected) == 0 && (p.Flags & RosterFlags.Left) == 0;
+            }
+        }
 
         // ------------------------------------------------------------------ IFighterView
 
@@ -206,6 +270,12 @@ namespace WolfArena.Game.Online
 
         /// Where its shots leave the gun (see the file's head).
         public Vector3 MuzzlePosition => feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
+
+        /// The aim's pitch the room shows (Godot radians; the player's own look for the player).
+        public float AimPitchGodot => pitch;
+
+        /// fighter.gd eye_height(): the stance's eye height over the feet.
+        public float EyeHeight => (float)FighterMotion.EyeHeight((MotionStance)(int)stance);
 
         // the stance's eye height against the standing one's (the hit boxes come down with the body)
         float StanceShare() => (float)(FighterMotion.EyeHeight((MotionStance)(int)stance) / FighterMotion.EYE_HEIGHT);

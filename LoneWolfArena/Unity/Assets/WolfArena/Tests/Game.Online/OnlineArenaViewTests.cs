@@ -859,12 +859,12 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.Deaf, Is.False);
         }
 
-        // ------------------------------------------------------------------ the fakes
+        // ------------------------------------------------------------------ the fakes (OnlineTeamViewTests' too)
 
         /// The match's HUD as the view calls it: each call as one line (the numbers in the invariant culture), the pick
         /// panel's state and callback, the properties set. Press is the gear (pause_pressed); Pick a gun chosen on the
         /// panel (it closes itself, as hud.gd's does).
-        sealed class ArenaHud : IHud
+        internal sealed class ArenaHud : IHud
         {
             public readonly List<string> Calls = new List<string>();
             public IReadOnlyList<string> Options;
@@ -1001,7 +1001,7 @@ namespace WolfArena.Game.Online.Tests
         }
 
         /// The screens over the match: the pause menu open or not; Resume is its own RESUME (or the end of its close).
-        sealed class PauseScreens : IMatchScreens
+        internal sealed class PauseScreens : IMatchScreens
         {
             public int Opens, Closes, AppPauses, Backs;
             Action closed;
@@ -1038,7 +1038,7 @@ namespace WolfArena.Game.Online.Tests
         }
 
         /// autoload/audio.gd as the view calls it: "Play name db" and "PlayAt name db".
-        sealed class HeardAudio : IAudio
+        internal sealed class HeardAudio : IAudio
         {
             public readonly List<string> Calls = new List<string>();
 
