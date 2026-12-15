@@ -558,6 +558,92 @@ namespace WolfArena.UI.Tests
                 + "The game then starts again at the guest login."));
         }
 
+        // ------------------------------------------------------------------ DELETE MY DATA and the money
+
+        /// <summary>The open question's buttons by name, in their order.</summary>
+        static List<string> ButtonNames(SettingsPanel p)
+        {
+            var names = new List<string>();
+            VisualElement ok = p.Question?.Q("ConfirmOk");
+            if (ok != null)
+            {
+                foreach (VisualElement b in ok.parent.Children())
+                    names.Add(b.name);
+            }
+            return names;
+        }
+
+        [Test]
+        public void DeleteMyDataSaysWhereTheCoinsAndDiamondsGo()
+        {
+            // run_tests.gd _test_delete_money's flow (the Godot game's change of 15 Dec 2026): with coins or diamonds on
+            // the game's server the first question says that they stay there and that only the recovery code brings them
+            // back; while the code is kept on this phone SAVE RECOVERY CODE comes before DELETE (its I SAVED IT asks again,
+            // the code stays kept). Here no server answered, so the wallets are not known: the word in general (the
+            // numbers, WITHDRAW, no account, coins moved: Tests/Server/DeleteMoneyNoteTests).
+            const string CODE = "ABCD-EFGH-JKLM";
+            RegisterCloud(ME);
+            var server = new ServerApi(null, clock, files, game, log);
+            Services.Register(server);
+            Assert.That(server.KeepRecovery(CODE, ME, server.RecoveryPath), Is.True);
+            var p = OpenAccount();
+            Button(p, "DeleteData").EmitPressed();
+            VisualElement q = p.Question;
+            var note = q.Q<Label>("DeleteMoney");
+            Assert.That(note, Is.Not.Null);
+            Assert.That(note.text, Is.EqualTo(DeleteMoneyNote.MONEY_TEXT + " " + DeleteMoneyNote.MONEY_SAVE));
+            Assert.That(Texts(q), Is.EqualTo(new[] { "DELETE MY DATA", SettingsAccount.DELETE_TEXT, note.text }));
+            VisualElement row = q.Q("ConfirmOk").parent;
+            Assert.That(note.parent, Is.SameAs(row.parent));
+            Assert.That(note.parent.IndexOf(note), Is.EqualTo(row.parent.IndexOf(row) - 1), "the word on the money sits right above the buttons");
+            Assert.That(ButtonNames(p), Is.EqualTo(new[] { "ConfirmCancel", "SaveRecovery", "ConfirmOk" }), "SAVE RECOVERY CODE comes before DELETE");
+            Assert.That(Button(q, "ConfirmOk").text, Is.EqualTo("DELETE"));
+
+            Button(q, "SaveRecovery").EmitPressed();
+            VisualElement shown = p.Question;
+            Assert.That(shown, Is.Not.Null.And.Not.SameAs(q));
+            Assert.That(Texts(shown), Is.EqualTo(new[] { "RECOVERY CODE", DeleteMoneyNote.CODE_TEXT, CODE }), "the code kept on this phone, to write down");
+            Assert.That(shown.Q<Label>("DeleteRecoveryCode").text, Is.EqualTo(CODE));
+            Assert.That(Button(shown, "ConfirmOk").text, Is.EqualTo("I SAVED IT"));
+            Button(shown, "ConfirmOk").EmitPressed();
+            VisualElement again = p.Question;
+            Assert.That(again, Is.Not.Null.And.Not.SameAs(shown));
+            Assert.That(Texts(again)[0], Is.EqualTo("DELETE MY DATA"), "its I SAVED IT asks DELETE MY DATA again");
+            Assert.That(again.Q("SaveRecovery"), Is.Not.Null);
+            Assert.That(server.KeptRecovery(ME, server.RecoveryPath), Is.EqualTo(CODE), "the code stays kept");
+
+            Button(again, "ConfirmOk").EmitPressed();
+            Assert.That(Texts(p.Question)[0], Is.EqualTo("ARE YOU SURE?"), "DELETE still asks a second time");
+            Assert.That(p.Question.Q("DeleteMoney"), Is.Null);
+            Button(p.Question, "ConfirmCancel").EmitPressed();
+            Assert.That(p.Question, Is.Null);
+            Assert.That(p.Q("Erasing"), Is.Null);
+            Assert.That(p.Busy, Is.False);
+            Assert.That(server.KeptRecovery(ME, server.RecoveryPath), Is.EqualTo(CODE), "CANCEL deletes nothing and keeps the code");
+
+            // No code kept here (written down already): no SAVE RECOVERY CODE; have it written down.
+            server.DropRecovery(server.RecoveryPath);
+            Button(p, "DeleteData").EmitPressed();
+            Assert.That(p.Question.Q<Label>("DeleteMoney").text, Is.EqualTo(DeleteMoneyNote.MONEY_TEXT + " " + DeleteMoneyNote.MONEY_NO_CODE));
+            Assert.That(ButtonNames(p), Is.EqualTo(new[] { "ConfirmCancel", "ConfirmOk" }));
+            Button(p.Question, "ConfirmCancel").EmitPressed();
+        }
+
+        [Test]
+        public void WithoutAServerOrAPlayerIdNothingIsSaidOfTheMoney()
+        {
+            var p = OpenAccount();
+            Button(p, "DeleteData").EmitPressed();
+            Assert.That(Texts(p.Question), Is.EqualTo(new[] { "DELETE MY DATA", SettingsAccount.DELETE_TEXT }), "no server: no account");
+            Assert.That(ButtonNames(p), Is.EqualTo(new[] { "ConfirmCancel", "ConfirmOk" }));
+            Button(p.Question, "ConfirmCancel").EmitPressed();
+            Services.Register(new ServerApi(null, clock, files, game, log));
+            RegisterCloud("");
+            Button(p, "DeleteData").EmitPressed();
+            Assert.That(p.Question.Q("DeleteMoney"), Is.Null, "no player ID");
+            Assert.That(ButtonNames(p), Is.EqualTo(new[] { "ConfirmCancel", "ConfirmOk" }));
+        }
+
         /// <summary>Presses DELETE MY DATA, its OK and DELETE FOREVER.</summary>
         static void DeleteForever(SettingsPanel p)
         {
