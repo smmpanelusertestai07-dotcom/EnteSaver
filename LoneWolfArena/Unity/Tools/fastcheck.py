@@ -78,6 +78,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 OK, FAILED, USAGE, SETUP = 0, 1, 2, 3
@@ -711,11 +712,12 @@ class Worktree:
     def problem(self, words, path):
         self.problems.append(("%s (%s)" % (words, path), path))
 
-    def owning(self, d):
+    def owning(self, d, owner=None):
         """The entry of the folder whose definition a script in folder d belongs to (None: Assembly-CSharp*)."""
-        while d not in self.owner and "/" in d:
+        owner = self.owner if owner is None else owner
+        while d not in owner and "/" in d:
             d = posixpath.dirname(d)
-        return self.owner.get(d)
+        return owner.get(d)
 
     def scan(self):
         project = self.project
@@ -834,7 +836,7 @@ class Worktree:
     def sources(self, package_asmdefs, messages, refusals):
         """Each assembly's scripts, those of its .asmref folders with them. An .asmref that names a package's
         assembly is not modelled; one that names no assembly at all is not used (Unity says so), and its folder's
-        scripts belong to the folder above."""
+        scripts belong to the folder above. (Changes nothing: a run may ask again, with another cache.)"""
         out = {name: list(a.sources) for name, a in self.asms.items()}
         package_guids = {g: n for n, g in package_asmdefs.items() if g}
         dropped = []
@@ -848,12 +850,13 @@ class Worktree:
                 messages.append("The Assembly Definition Reference file '%s' will not be used. The reference to the "
                                 "Assembly Definition File with the name '%s' could not be found." % (path, ref))
                 dropped.append((folder, scripts))
+        owner = dict(self.owner)
         for folder, _ in dropped:
-            del self.owner[folder]
+            owner.pop(folder, None)
         loose = []
         for folder, scripts in dropped:
             for s in scripts:
-                o = self.owning(posixpath.dirname(s))
+                o = self.owning(posixpath.dirname(s), owner)
                 if o is None:
                     loose.append(s)
                 elif o[0] == "asmdef":
@@ -1091,9 +1094,9 @@ def read_slot(cfg, slot, attempt):
     package_asmdefs = {}
     for pname, path in sorted(packages.items()):
         for root, dirs, fs in os.walk(os.path.join(slot, path)):
-            dirs[:] = sorted(d for d in dirs if not ignored(d))
+            dirs[:] = sorted(d for d in dirs if not ignored(d, folder=True))
             for f in sorted(fs):
-                if f.endswith(".asmdef"):
+                if f.endswith(".asmdef") and not ignored(f):
                     try:
                         with open(os.path.join(root, f), "rb") as h:
                             aname = loads(h.read()).get("name")
@@ -1280,24 +1283,33 @@ def collect_garbage(cfg):
 
 
 def refresh(cfg, note):
-    """Reads every slot and publishes a snapshot per fingerprint found. Returns {slot name: fingerprint or why not}."""
+    """Reads every slot (all at once: a slot a run is using, read again until it is quiet, holds up no other) and
+    publishes a snapshot per fingerprint found. Returns {slot name: fingerprint or why not}."""
     seen = {}
     lock = lock_file(os.path.join(cfg.cache, "refresh.lock"))
     try:
-        groups = collections.OrderedDict()
-        for slot in cfg.slots:
-            name = "slot " + os.path.basename(slot)
-            if not os.path.isdir(slot):
-                continue
+        slots = [s for s in cfg.slots if os.path.isdir(s)]
+        got = {}
+
+        def read(slot):
             try:
-                part = harvest(cfg, slot)
+                got[slot] = harvest(cfg, slot)
             except Skip as e:
-                seen[name] = str(e)
-                note("%s not read: %s" % (name, e))
-                continue
+                got[slot] = str(e)
             except Exception as e:   # (a slot fastcheck cannot read never stops the run: the other slots serve)
-                seen[name] = "its compile data is not what fastcheck reads (%s: %s)" % (type(e).__name__, e)
-                note("%s not read: %s" % (name, seen[name]))
+                got[slot] = "its compile data is not what fastcheck reads (%s: %s)" % (type(e).__name__, e)
+        readers = [threading.Thread(target=read, args=(slot,), daemon=True) for slot in slots]
+        for t in readers:
+            t.start()
+        for t in readers:
+            t.join()
+        groups = collections.OrderedDict()
+        for slot in slots:
+            name = "slot " + os.path.basename(slot)
+            part = got.get(slot, "not read")
+            if not isinstance(part, dict):
+                seen[name] = part
+                note("%s not read: %s" % (name, part))
                 continue
             seen[name] = part["fp"]
             groups.setdefault(part["fp_id"], []).append(part)

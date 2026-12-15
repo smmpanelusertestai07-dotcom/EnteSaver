@@ -14,28 +14,32 @@
 #
 # It checks:
 #  - a clean project passes (exit 0) cold (the slots read into the cache, the compiler worker built once) and
-#    warm (neither again), with the player's pass too (--player);
-#  - errors and warnings print as uwrun compile prints them, each line once over both passes (exit 1), and the
-#    assemblies that need a failed one are not compiled;
-#  - new and removed scripts and folders count at once (folders Unity ignores are ignored); the project's
-#    assemblies compile against each other's fresh outputs, never against the slot's;
-#  - references by name and by GUID, .asmref folders, defineConstraints with ! and ||, versionDefines on Unity's
-#    and on a package's version (a package's own version defines never reach the project), includePlatforms /
-#    excludePlatforms, noEngineReferences, overrideReferences with precompiledReferences, the references Unity
-#    adds by itself (UnityEngine.UI, UnityEditor.UI, the Test Runner), the test assemblies (UNITY_INCLUDE_TESTS
-#    in the Editor's pass, not in the player's), the template's options (/nowarn), the Editor's and the
-#    player's references and defines;
-#  - Unity's assembly definition errors (a name twice, a cycle) count as errors, and what needs such an
-#    assembly is not compiled;
+#    warm (neither again), with both of uwrun compile's passes by default (--editor-only: the Editor's alone);
+#  - errors and warnings print as uwrun compile prints them, each line once over both passes (exit 1), the
+#    assemblies that need a failed one are not compiled, and errors of the player's pass alone are named;
+#  - new and removed scripts and folders count at once (folders Unity ignores are ignored, a folder named
+#    *.tmp is not); the project's assemblies compile against each other's fresh outputs, never the slot's;
+#  - references by name and by GUID, .asmref folders (one that names no assembly is not used, as Unity says),
+#    defineConstraints with ! and ||, versionDefines on Unity's and on a package's version (a package's own
+#    version defines never reach the project), includePlatforms / excludePlatforms, noEngineReferences,
+#    overrideReferences with precompiledReferences, the references Unity adds by itself (UnityEngine.UI,
+#    UnityEditor.UI, the Test Runner), the test assemblies (UNITY_INCLUDE_TESTS in the Editor's pass, not in
+#    the player's; the old "optionalUnityReferences": ["TestAssemblies"] too), the template's options
+#    (/nowarn), the Editor's and the player's references and defines;
+#  - Unity's assembly definition errors (JSON errors, no name, a name twice, two in a folder, both platform
+#    lists, a cycle, an assembly that references itself) count as errors in Unity's words, and nothing is
+#    compiled, as in Unity;
 #  - what fastcheck does not model (a script outside every .asmdef, an embedded package), a kind of assembly no
 #    slot compiled, and other packages or compile settings than every slot's stop it with exit 3 and the advice
 #    to run uwrun compile; a slot of other packages serves the worktrees that have them;
-#  - --player without player data, or with player data of another state of the project, says why (exit 3);
-#    older player data of the same state is used;
+#  - no player data, or player data of another state of the project, says why (exit 3); older player data of
+#    the same state is used;
 #  - a slot file that is incomplete or changes while it is read is read again, and the cache gets the whole
 #    file; a response file that is not as fastcheck writes it is not used, and a slot with none is not read;
-#  - --json, --quiet, usage (exit 2), no UW_ENV, a failing compiler worker (exit 3), the machine's run limit
-#    (FASTCHECK_JOBS) and the run folder's removal.
+#    a slot whose compile data has a predefined assembly (Assembly-CSharp, no "Asmdef") is read; a slot whose
+#    compile data fastcheck cannot read at all does not stop the run;
+#  - --json (a path with parentheses keeps its file, line and column), --quiet, usage (exit 2), no UW_ENV, a
+#    failing compiler worker (exit 3), the machine's run limit (FASTCHECK_JOBS) and the run folder's removal.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -862,15 +866,19 @@ fc "$T/wt"
 check "an embedded package: not modelled (exit 3)" test "$rc" = 3 -a -n "$(grep -F 'packages embedded in Packages/' <<< "$out")"
 rmdir "$P/Packages/com.local.thing"
 
-mkdir -p "$A/Odd"
+mkdir -p "$A/Odd" "$A/Logic/Gone"
 printf '{"name": "Game.Odd", "overrideReferences": true, "precompiledReferences": ["Other.dll"]}\n' > "$A/Odd/Game.Odd.asmdef"
 printf '// fake-public: Odd\n' > "$A/Odd/Odd.cs"
+printf '{"reference": "Game.Nowhere"}\n' > "$A/Logic/Gone/Gone.asmref"
+printf '// fake-uses: Health\n' > "$A/Logic/Gone/InGone.cs"
 fc "$T/wt"
 check "a kind of assembly no slot compiled: exit 3" test "$rc" = 3
 check "  the slots read again first" has "reading the slots' Libraries: the cache lacks a template for Assets/Game/Odd/Game.Odd.asmdef"
 check "  then which and what to do" has "no template for Assets/Game/Odd/Game.Odd.asmdef (editor pass: runtime, with engine references, overrideReferences [Other.dll])"
 check "  (uwrun compile)" has 'run `uwrun compile <worktree>` once'
-rm -rf "$A/Odd"
+check "  (the project read twice, around the slots' reading, with an .asmref that names no assembly: no Python error)" \
+  lacks "Traceback"
+rm -rf "$A/Odd" "$A/Logic/Gone"
 
 cp "$P/Packages/manifest.json" "$T/manifest.json"
 cp "$P/Packages/packages-lock.json" "$T/lock.json"
