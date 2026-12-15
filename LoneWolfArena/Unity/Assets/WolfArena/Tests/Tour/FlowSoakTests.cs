@@ -70,5 +70,49 @@ namespace WolfArena.Tour.Tests
             Assert.That(at.LogLines.Last(), Is.EqualTo(Soak + ": exit 0 (run() gave 0, no script error)"), log);
             Assert.That(Time.timeScale, Is.EqualTo(1f), "the soak puts the game's speed back");
         }
+
+        /// <summary>Monitors' orphan nodes in Unity: as many more GameObjects outside the scenes on the screen as at the
+        /// mark (a lasting one and its child count, one put in the place of another is none more, a scene's own never).</summary>
+        [UnityTest]
+        public IEnumerator AnObjectAMatchLeavesOutsideTheScenesIsAnOrphan()
+        {
+            Monitors.MarkOrphans();
+            Assert.That(Monitors.OrphanCount(), Is.EqualTo(0), "none more than at the mark");
+            var own = new GameObject("FlowSoakTests: the scene's own");
+            var kept = new GameObject("FlowSoakTests: kept");
+            try
+            {
+                UnityEngine.Object.DontDestroyOnLoad(kept);
+                var child = new GameObject("FlowSoakTests: kept's child");
+                child.transform.SetParent(kept.transform, false);
+                Assert.That(Monitors.OrphanCount(), Is.EqualTo(2), "a lasting object and its child, not the scene's own");
+                UnityEngine.Object.DestroyImmediate(child);
+                new GameObject("FlowSoakTests: in its place").transform.SetParent(kept.transform, false);
+                Assert.That(Monitors.OrphanCount(), Is.EqualTo(2), "one in the place of another is none more");
+                UnityEngine.Object.DestroyImmediate(kept);
+                Assert.That(Monitors.OrphanCount(), Is.EqualTo(0), "gone with what it held");
+                Monitors.MarkOrphans();
+            }
+            finally
+            {
+                if (kept != null)
+                    UnityEngine.Object.DestroyImmediate(kept);
+                UnityEngine.Object.DestroyImmediate(own);
+            }
+            yield return null;
+        }
+
+        /// <summary>Monitors' static memory holds the managed heap (a C# object kept alive is the likeliest leak).</summary>
+        [Test]
+        public void TheStaticMemoryHoldsTheManagedHeap()
+        {
+            const long Held = 64L * 1048576;
+            long before = Monitors.StaticMemory();
+            var block = new byte[Held];
+            block[block.Length - 1] = 1;
+            long with = Monitors.StaticMemory();
+            GC.KeepAlive(block);
+            Assert.That(with - before, Is.GreaterThanOrEqualTo(Held - 4L * 1048576), "a 64 MiB array held");
+        }
     }
 }

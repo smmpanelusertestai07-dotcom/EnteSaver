@@ -1,13 +1,15 @@
 // The qa lane (STEP 3): what the thumb model (Thumb.cs, tests/thumb.gd) and AIM LAB (AimLab.cs, tests/aim_lab.gd; pin
 // 0f78631) need from parts of the game that other lanes bring and that are not in this lane's base yet (as TourGaps for
 // the harness's runs): the guns and their numbers, the aim assist, the shots and the hits (combat), the bot's stance and
-// its velocity (combat, brain), the HUD's processing (hud2). Each is named after its Godot counterpart and marked with
+// its velocity (combat, brain), the HUD's processing (hud2); and the player placed without the rest of a round's reset
+// (PlacePlayer: a Player.Place, TODO(integration)). Each is named after its Godot counterpart and marked with
 // the lane that brings it: the integration pass puts the lane's member in its place (and deletes the stub). A stub that
 // throws stops the lab there with a SCRIPT ERROR naming the lane: AIM LAB can only measure once those lanes are in.
 using System;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game;
@@ -82,6 +84,29 @@ namespace WolfArena.Tour.Tests
         /// <summary>p._assist_strength(): the gun's assist. TODO(combat).</summary>
         public static double AssistStrength(Player p) => throw Missing("combat", "Player._assist_strength()");
 
+        // ------------------------------------------------------------------ the player
+
+        /// <summary>p.global_position = pos; p.velocity = ZERO (Unity space, the arena's own): the body moved outside a
+        /// tick and the rest of the player as it was (its look, stance, hands and camera), as Bot.Place does for the bot;
+        /// Player.ResetForRound would set those too. TODO(integration): a Player.Place of the game's in its place (main has
+        /// none yet); until then the player's motion state is set by its field's name, and a renamed field stops the lab
+        /// here.</summary>
+        public static void PlacePlayer(Player p, Vector3 pos)
+        {
+            FieldInfo field = typeof(Player).GetField(MOTION_FIELD, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field == null || field.FieldType != typeof(FighterMotionState))
+                throw new InvalidOperationException("WolfArena: the player has no field " + MOTION_FIELD
+                    + " to place it by (Tests/Tour/LabGaps.cs PlacePlayer)");
+            var motion = (FighterMotionState)field.GetValue(p);
+            motion.Position = GodotSpace.ToGodot(pos);
+            motion.Velocity = new GVec3(0f, 0f, 0f);
+            field.SetValue(p, motion);
+            p.transform.localPosition = GodotSpace.ToUnity(motion.Position);
+        }
+
+        /// <summary>The player's (FighterBase's on main) movement state.</summary>
+        const string MOTION_FIELD = "motion";
+
         // ------------------------------------------------------------------ the target
 
         /// <summary>b.set_stance(CROUCH or STAND, true): instantly (no stance lock). TODO(combat): the fighter's
@@ -93,8 +118,8 @@ namespace WolfArena.Tour.Tests
             throw Missing("combat", "Fighter.set_stance(s, instant)");
         }
 
-        /// <summary>b.velocity.x / .z = vx / vz (Godot space): a strafing target's run. TODO(brain): the bot's
-        /// velocity as its CharacterBody3D's (the brain lane's Bot moves it).</summary>
+        /// <summary>b.velocity.x / .z = vx / vz (Godot space): a strafing target's run, a standing one's 0. TODO(brain):
+        /// the bot's velocity as its CharacterBody3D's (the brain lane's Bot moves it).</summary>
         public static void SetBotVelocity(Bot b, double vx, double vz) => throw Missing("brain", "the bot's velocity");
 
         // ------------------------------------------------------------------ the HUD, TODO(hud2)

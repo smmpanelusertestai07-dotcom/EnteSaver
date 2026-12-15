@@ -67,6 +67,29 @@ namespace WolfArena.Tour.Tests
         double pathT;
         // the numbers
         readonly MatchBook book = new MatchBook();
+        // the pilot's questions each tick, made once (per-frame code allocates nothing): Fighters' list, filled again at
+        // each call (no caller holds it across another), and what the rules ask of each fighter
+        readonly List<IFighterView> fighters = new List<IFighterView>();
+        readonly Func<IFighterView, bool> enemyUp;
+        readonly Func<IFighterView, double> distance;
+        readonly Func<IFighterView, bool> seen;
+        readonly Func<IFighterView, bool> knocked;
+        readonly Func<IFighterView, bool> mate;
+        readonly Func<IFighterView, bool> alive;
+        readonly Func<IFighterView, bool> nobodyElse;
+        readonly Func<IFighterView, GVec3> position;
+
+        public MatchLab()
+        {
+            enemyUp = f => Enemy(f) && f.Alive;
+            distance = f => PlayerPos.DistanceTo(Pos(f));
+            seen = f => TourGaps.CanSee(p, TourGaps.ChestPosition(f)) || TourGaps.CanSee(p, TourGaps.HeadPosition(f));
+            knocked = Knocked;
+            mate = f => !ReferenceEquals(f, p) && !Enemy(f);
+            alive = f => f.Alive;
+            nobodyElse = NobodyElse;
+            position = Pos;
+        }
 
         public override IEnumerator Run(AutoTour autotest)
         {
@@ -196,14 +219,18 @@ namespace WolfArena.Tour.Tests
             path = new List<GVec3>();
         }
 
-        /// <summary>_fighters: the arena's fighters that are still there.</summary>
+        /// <summary>_fighters: the arena's fighters that are still there (the one list, filled again).</summary>
         List<IFighterView> Fighters()
         {
-            var list = new List<IFighterView>();
-            foreach (IFighterView f in arena.Fighters)
+            fighters.Clear();
+            IReadOnlyList<IFighterView> all = arena.Fighters;
+            for (int i = 0; i < all.Count; i++)
+            {
+                IFighterView f = all[i];
                 if (f is Object uo ? uo != null : f != null)
-                    list.Add(f);
-            return list;
+                    fighters.Add(f);
+            }
+            return fighters;
         }
 
         /// <summary>_enemy(f): another fighter, of the other side (the 1 v 1: every other one).</summary>
@@ -416,8 +443,7 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>_visible_foe: the nearest enemy in sight that is up (the one already fought while it stays in sight),
         /// else the nearest knocked one.</summary>
-        IFighterView VisibleFoe() => MatchLabRules.VisibleFoe(Fighters(), foe, f => Enemy(f) && f.Alive, f => PlayerPos.DistanceTo(Pos(f)),
-            f => TourGaps.CanSee(p, TourGaps.ChestPosition(f)) || TourGaps.CanSee(p, TourGaps.HeadPosition(f)), Knocked);
+        IFighterView VisibleFoe() => MatchLabRules.VisibleFoe(Fighters(), foe, enemyUp, distance, seen, knocked);
 
         /// <summary>_start_press: a family by the weights, now and then a crouch, a strafe, and the press's first tick.</summary>
         void StartPress(IFighterView target)
@@ -493,14 +519,13 @@ namespace WolfArena.Tour.Tests
                 }
             }
             WalkTo(MatchLabRules.RoamGoal(Fighters(), arena.ZoneCenterGodot, arena.InZone(GodotSpace.ToUnity(PlayerPos)), PlayerPos,
-                f => Enemy(f) && f.Alive, Pos));
+                enemyUp, position));
         }
 
         /// <summary>_knocked_mate: the nearest knocked teammate within REVIVE_GO_M that nobody else revives.</summary>
         IFighterView KnockedMate()
         {
-            return MatchLabRules.KnockedMate(Fighters(), f => !ReferenceEquals(f, p) && !Enemy(f), f => f.Alive, Knocked, NobodyElse,
-                f => PlayerPos.DistanceTo(Pos(f)));
+            return MatchLabRules.KnockedMate(Fighters(), mate, alive, knocked, nobodyElse, distance);
         }
 
         bool NobodyElse(IFighterView f)
@@ -509,8 +534,9 @@ namespace WolfArena.Tour.Tests
             return by == null || ReferenceEquals(by, p);
         }
 
-        /// <summary>_walk_to: along the navigation mesh (the path asked for again every PATH_EVERY_S), the view turning
-        /// toward the way ahead.</summary>
+        /// <summary>_walk_to: along the navigation mesh (the path asked for again every PATH_EVERY_S once nav_map.is_valid():
+        /// arena.NavReady, set where Godot's arena sets nav_map, _on_nav_baked), the view turning toward the way
+        /// ahead.</summary>
         void WalkTo(GVec3 goal)
         {
             pathT -= TICK;

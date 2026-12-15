@@ -248,9 +248,9 @@ namespace WolfArena.Tour.Tests
         /// <summary>The bot's global_position (the arena's Godot space).</summary>
         GVec3 BotPos => b.Motion.Position;
 
-        /// <summary>p.global_position = pos; p.velocity = ZERO: the player placed there, still, on its aim (its pitch
-        /// level: the lab aims it again before each look).</summary>
-        void PlacePlayer(GVec3 pos) => p.ResetForRound(GodotSpace.ToUnity(pos), p.AimYaw);
+        /// <summary>p.global_position = pos; p.velocity = ZERO: the player placed there, still, the rest of it as it
+        /// was.</summary>
+        void PlacePlayer(GVec3 pos) => LabGaps.PlacePlayer(p, GodotSpace.ToUnity(pos));
 
         /// <summary>b.global_position = pos; b.velocity = ZERO.</summary>
         void PlaceBot(GVec3 pos) => b.Place(GodotSpace.ToUnity(pos));
@@ -518,14 +518,16 @@ namespace WolfArena.Tour.Tests
         /// <summary>
         /// _drive_target, each tick: the target faces the player; strafing, it runs side to side (frozen, the fighter
         /// eases its velocity to 0 by 38 m/s a second on the floor: it is handed that much more, so it moves at the run's
-        /// speed and its legs play the strafe). Otherwise it stands still on its spot: placed there (velocity zero) and
-        /// frozen, it has no velocity across to take away (Godot's lab sets x and z to 0 each tick).
+        /// speed and its legs play the strafe); otherwise it stands still on its spot (its velocity across 0 each tick).
         /// </summary>
         void DriveTarget()
         {
             b.AimYaw = AimLabRules.FaceYaw(BotPos, PlayerPos);
             if (target != "strafe")
+            {
+                LabGaps.SetBotVelocity(b, 0.0, 0.0);
                 return;
+            }
             double off = (BotPos - baseSpot).Dot(side);
             strafe.Drive(strafeRng, off, side, FighterMotion.RUN_SPEED, LabGaps.MoveMult(b), out double vx, out double vz);
             LabGaps.SetBotVelocity(b, vx, vz);

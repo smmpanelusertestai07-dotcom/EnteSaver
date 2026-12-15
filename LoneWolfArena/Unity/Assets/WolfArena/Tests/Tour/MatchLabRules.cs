@@ -266,15 +266,16 @@ namespace WolfArena.Tour.Tests
         /// fought (`current`) while it stays in sight and up; else the nearest knocked one in sight. `enemyUp`: an enemy
         /// and alive; `seen` is asked only within SEE_M.
         /// </summary>
-        public static T VisibleFoe<T>(IEnumerable<T> fighters, T current, Func<T, bool> enemyUp, Func<T, double> distance,
+        public static T VisibleFoe<T>(IReadOnlyList<T> fighters, T current, Func<T, bool> enemyUp, Func<T, double> distance,
             Func<T, bool> seen, Func<T, bool> knocked) where T : class
         {
             T best = null;
             double bestD = SEE_M;
             T down = null;
             double downD = SEE_M;
-            foreach (T f in fighters)
+            for (int i = 0; i < fighters.Count; i++)
             {
+                T f = fighters[i];
                 if (!enemyUp(f))
                     continue;
                 double d = distance(f);
@@ -303,13 +304,14 @@ namespace WolfArena.Tour.Tests
         /// _knocked_mate: the nearest knocked teammate within REVIVE_GO_M that nobody else revives. `mate`: not the
         /// player and no enemy; `nobodyElse`: revived_by is null or the player.
         /// </summary>
-        public static T KnockedMate<T>(IEnumerable<T> fighters, Func<T, bool> mate, Func<T, bool> alive, Func<T, bool> knocked,
+        public static T KnockedMate<T>(IReadOnlyList<T> fighters, Func<T, bool> mate, Func<T, bool> alive, Func<T, bool> knocked,
             Func<T, bool> nobodyElse, Func<T, double> distance) where T : class
         {
             T best = null;
             double bestD = REVIVE_GO_M;
-            foreach (T f in fighters)
+            for (int i = 0; i < fighters.Count; i++)
             {
+                T f = fighters[i];
                 if (mate(f) && alive(f) && knocked(f) && nobodyElse(f))
                 {
                     double d = distance(f);
@@ -324,15 +326,16 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>_roam's goal: the safe zone's centre; in the zone, the nearest enemy that is up (where it stands).</summary>
-        public static GVec3 RoamGoal<T>(IEnumerable<T> fighters, GVec3 zoneCenter, bool inZone, GVec3 from, Func<T, bool> enemyUp,
+        public static GVec3 RoamGoal<T>(IReadOnlyList<T> fighters, GVec3 zoneCenter, bool inZone, GVec3 from, Func<T, bool> enemyUp,
             Func<T, GVec3> position)
         {
             GVec3 goal = zoneCenter;
             if (!inZone)
                 return goal;
             double bestD = double.PositiveInfinity;
-            foreach (T f in fighters)
+            for (int i = 0; i < fighters.Count; i++)
             {
+                T f = fighters[i];
                 if (!enemyUp(f))
                     continue;
                 GVec3 at = position(f);

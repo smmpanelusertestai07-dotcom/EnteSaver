@@ -19,6 +19,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
+using WolfArena.Game;
 
 namespace WolfArena.Tour.Tests
 {
@@ -91,6 +93,37 @@ namespace WolfArena.Tour.Tests
         {
             Assert.That(at.ExitCode, Is.EqualTo(code), Lab + " exited " + at.ExitCode + ":\n" + at.OutputText);
             Assert.That(at.Errors.Count(), Is.EqualTo(0), "SCRIPT ERRORs in the run's log:\n" + string.Join("\n", at.Errors.Lines()));
+        }
+
+        /// <summary>_place's p.global_position and p.velocity: LabGaps.PlacePlayer moves the body and stills it, and keeps
+        /// the rest of the player (its look) as it was.</summary>
+        [Test]
+        public void PlacingThePlayerMovesOnlyItsBody()
+        {
+            var parent = new GameObject("AimLabTests: the arena");
+            var camera = new GameObject("AimLabTests: the camera", typeof(Camera)).GetComponent<Camera>();
+            try
+            {
+                var world = new MotionWorld();
+                world.AddBox(new GVec3(0f, -0.5f, 0f), new GVec3(40f, 0.5f, 40f), 0f);     // a floor, its top at y = 0
+                Player player = Player.Create(parent.transform, camera, world);
+                player.AimYaw = 0.5;
+                player.AimPitch = -0.2;
+                var to = new Vector3(3f, 0f, 4f);
+                LabGaps.PlacePlayer(player, to);
+                Assert.That(player.transform.localPosition, Is.EqualTo(to));
+                Assert.That(player.Motion.Position, Is.EqualTo(GodotSpace.ToGodot(to)));
+                Assert.That(player.Motion.Velocity, Is.EqualTo(new GVec3(0f, 0f, 0f)));
+                Assert.That(player.AimYaw, Is.EqualTo(0.5));
+                Assert.That(player.AimPitch, Is.EqualTo(-0.2), "the look as it was (a round's reset levels it)");
+            }
+            finally
+            {
+                foreach (Renderer r in parent.GetComponentsInChildren<Renderer>())
+                    UnityEngine.Object.DestroyImmediate(r.sharedMaterial);
+                UnityEngine.Object.DestroyImmediate(parent);
+                UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            }
         }
 
         [UnityTest, Timeout(RefusalMs)]
