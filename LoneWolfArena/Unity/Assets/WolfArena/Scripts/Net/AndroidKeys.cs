@@ -12,8 +12,10 @@
 // (LAUNCH_EXTRA: a test build launched with `adb shell am start ... --ez wa_keystore true`; never in a release build).
 // Elsewhere (the Editor, a desktop) there is none. Calls answer on the calling thread: the main thread, or Cloud's own
 // key thread for Make (attached to Java for the call: AndroidJNI.InvokeAttached). Nothing throws: a failure is null or
-// false, and the log says why. Tests: Tests/Net/AndroidKeysTests (the Editor's side); the phone's side at the
-// integration (device steps in the lane's notes).
+// false, and the log says why. PublicKey says a key is not there only when the store is sure (SurelyNone: from Android
+// 12; before it a store that was not reached answers the same, so such a key is "could not be asked for", and no
+// account's note is ever taken for gone there). Tests: Tests/Net/AndroidKeysTests (the Editor's side); the phone's side
+// at the integration (device steps in the lane's notes).
 using System;
 using System.Threading;
 using UnityEngine;
@@ -166,6 +168,7 @@ namespace WolfArena.Net
         const int KEYSTORE_SDK = 23;              // KeyGenParameterSpec (Android 6)
         const int STRONGBOX_SDK = 28;             // setIsStrongBoxBacked, PackageManager.FEATURE_STRONGBOX_KEYSTORE (Android 9)
         const int LEVEL_SDK = 31;                 // KeyInfo.getSecurityLevel (Android 12)
+        const int SURE_SDK = 31;                  // Android 12's key store: getKey's null means no such key (SurelyNone)
         const int PURPOSE_DECRYPT = 2, PURPOSE_SIGN = 4;   // KeyProperties.PURPOSE_*
         const int DECRYPT_MODE = 2;               // Cipher.DECRYPT_MODE
         const string STRONGBOX_FEATURE = "android.hardware.strongbox_keystore";
@@ -385,7 +388,7 @@ namespace WolfArena.Net
             {
                 if (!Contains(keys, alias))
                 {
-                    failed = false;
+                    failed = !SurelyNone(keys, alias);
                     return null;
                 }
                 IntPtr name = AndroidJNI.NewStringUTF(alias);
@@ -415,6 +418,21 @@ namespace WolfArena.Net
                     AndroidJNI.DeleteLocalRef(name);
                 }
             }
+        }
+
+        /// <summary>Whether the key store has no key under `alias` for certain, once containsAlias said no: containsAlias
+        /// also says no when the store could not be reached (it hides that failure), and so does getKey before Android 12;
+        /// from Android 12 getKey gives null only for a key that is not there and throws for every other failure (then
+        /// this throws too: not known). False also when the key is there after all (asked again the next time).</summary>
+        static bool SurelyNone(AndroidJavaObject keys, string alias)
+        {
+            if (Sdk() < SURE_SDK)
+                return false;
+            IntPtr key = PrivateKey(keys, alias);
+            if (key == IntPtr.Zero)
+                return true;
+            AndroidJNI.DeleteLocalRef(key);
+            return false;
         }
 
         static byte[] SignHere(string alias, byte[] digestInfo)

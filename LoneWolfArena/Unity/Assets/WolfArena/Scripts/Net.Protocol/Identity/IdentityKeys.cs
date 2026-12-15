@@ -7,7 +7,9 @@
 //    they keep net_identity.key until the game's server can move an account to a new key), else the key store's note
 //    (NotePath), whose key Load checks against the store. A note is read whether the switch is on or off (an account
 //    made while it was on stays that account), and one that does not give its key is quarantined as an unreadable key
-//    file is (CarryOver: a copy, the line, the identity absent, no key made over it while the migration window lasts);
+//    file is (CarryOver: a copy, the line, the identity absent, no key made over it while the migration window lasts).
+//    Where it is not known that the note gives no account (Load's `gone` false: it could not be read, no key store, a
+//    store that could not be asked) no key is ever made over it, window or not: the account may come back at the next ask;
 //  - what the match-resume keys come from (IIdentityKey.ResumeSecret) and how the account's file is written (WriteWhole,
 //    as Cloud's key file always was);
 //  - DELETE MY DATA (SettingsAccount.EraseAll: NotedAlias before the files go, Erase after them): the store's keys of
@@ -19,6 +21,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
+using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol
 {
@@ -32,6 +35,13 @@ namespace WolfArena.Net.Protocol
         /// <summary>The switch for this run only: a test build launched to try the key store (WolfArena.Net's
         /// AndroidKeys.AskedAtLaunch, from the launch's intent; never in a release build). The tests set it too.</summary>
         public static bool KeystoreAsked;
+
+        /// <summary>CarryOver.MIGRATION_WINDOW as Cloud's identity reads it (BeginIdentity, SettleIdentity: no key made
+        /// over an account's file while it lasts). The tests set MigrationWindowForTests to try the rules of a build whose
+        /// window has ended (null: the build's).</summary>
+        internal static bool? MigrationWindowForTests;
+
+        internal static bool MigrationWindow() => MigrationWindowForTests ?? CarryOver.MIGRATION_WINDOW;
 
         /// <summary>Every alias the game gives a key in the store begins so (Erase finds them by it).</summary>
         public const string ALIAS_PREFIX = "wa_identity_";
@@ -123,8 +133,17 @@ namespace WolfArena.Net.Protocol
         /// <summary>The account a key store's note names: its key in `store`, checked against the note (the same public
         /// text). Null when it is not that, with `why` (for the quarantine's line): the note could not be read or is not
         /// a note, no store in this build, the store could not be asked, the store has no such key, or another one.</summary>
-        public static KeystoreIdentityKey Load(IFileStore files, string notePath, IIdentityKeystore store, out string why)
+        public static KeystoreIdentityKey Load(IFileStore files, string notePath, IIdentityKeystore store, out string why) =>
+            Load(files, notePath, store, out why, out _);
+
+        /// <summary>Load, and when it gives no account whether that is known for certain (`gone`): the note does not read
+        /// as a note of this version, or the store said for certain that it has no key under the note's alias, or has
+        /// another one there. Not known (`gone` false): the note could not be read, this build has no key store, or the
+        /// store could not be asked (a failure that may pass: the account may come back at the next ask, so nothing may
+        /// ever be written over its note; Cloud.Identity).</summary>
+        public static KeystoreIdentityKey Load(IFileStore files, string notePath, IIdentityKeystore store, out string why, out bool gone)
         {
+            gone = false;
             string text = files?.ReadText(notePath);
             if (text == null)
             {
@@ -139,6 +158,7 @@ namespace WolfArena.Net.Protocol
                 || !Standard(pk) || secret == null || secret.Length != SECRET_BYTES)
             {
                 why = "does not read: not a key store's note of this version";
+                gone = true;
                 return null;
             }
             if (store == null)
@@ -150,12 +170,14 @@ namespace WolfArena.Net.Protocol
             if (publicKey == null)
             {
                 why = failed ? "has a key the phone's key store could not be asked for" : "has a key the phone's key store does not have";
+                gone = !failed;
                 return null;
             }
             var key = new KeystoreIdentityKey(store, alias, publicKey, secret);
             if (key.Key == null || key.Key.SaveToString(true) != pk)
             {
                 why = "has a key the phone's key store has another of";
+                gone = true;
                 return null;
             }
             why = "";

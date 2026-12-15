@@ -30,7 +30,9 @@ namespace WolfArena.Net.Protocol
         byte[] Make(string alias);
 
         /// <summary>The public key (DER) of the key under `alias`; null when there is none, or when the store could not
-        /// be asked (`failed`: then nothing is known of the key).</summary>
+        /// be asked (`failed`: then nothing is known of the key). Null with `failed` false only when the store says for
+        /// certain that it has no such key: an answer that could also come from a store that was not reached is `failed`
+        /// (a key of an account is never taken for gone on such an answer).</summary>
         byte[] PublicKey(string alias, out bool failed);
 
         /// <summary>RSASSA-PKCS1-v1_5's private-key operation over `digestInfo` (the store pads it) with the key under

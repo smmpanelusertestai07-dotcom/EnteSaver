@@ -6,12 +6,15 @@
 // DELETE MY DATA deletes the store's keys with their note; THE SWITCH is off. Then Cloud's identity with it
 // (Cloud.Identity): the switch off, a first run is what it always was (the store never asked); on, a first run's key is
 // the store's and the next run finds it by its note; a Godot key file stays the account; a note that does not give its
-// key is quarantined as a key file that does not load is; a store that makes no key leaves a key file. The key store is
-// FakeKeystore (Android Keystore's answers with the golden TEST KEYS). [Category("Golden")]: it reads the goldens.
+// key is quarantined as a key file that does not load is, and one not known to give no account (a store that could not
+// be asked) never gets a new key over it, the migration window or not; a store that makes no key leaves a key file;
+// DELETE MY DATA does not wait for a key the store is making, and that key is deleted. The key store is FakeKeystore
+// (Android Keystore's answers with the golden TEST KEYS). [Category("Golden")]: it reads the goldens.
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -44,6 +47,7 @@ namespace WolfArena.Net.Protocol.Tests.Identity
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
+            IdentityKeys.MigrationWindowForTests = null;
             IdentityKeys.KeystoreAsked = false;
         }
 
@@ -53,6 +57,7 @@ namespace WolfArena.Net.Protocol.Tests.Identity
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
+            IdentityKeys.MigrationWindowForTests = null;
             IdentityKeys.KeystoreAsked = false;
         }
 
@@ -313,34 +318,46 @@ namespace WolfArena.Net.Protocol.Tests.Identity
             Assert.That(key.Save(files, Cloud.KeyPath()), Is.True);
             byte[] good = files.Files[NotePath];
             string goodText = Encoding.UTF8.GetString(good);
-            var cases = new List<(string name, Action change, string why)>
+            string resume = Convert.ToBase64String(key.ResumeSecret());
+            Assert.That(goodText, Does.Contain("\"resume\": \"" + resume + "\""), "the note's resume secret, as base64");
+            Action<string> noteSays = text => files.Files[NotePath] = Encoding.UTF8.GetBytes(text);
+            // `gone`: known to give no account here (a new key may be made over it once the migration window has ended);
+            // else not known (a failure that may pass: never a key over it)
+            var cases = new List<(string name, Action change, string why, bool gone)>
             {
-                ("a note that cannot be read", () => files.FailRead.Add(NotePath), "could not be read"),
-                ("no JSON", () => files.Files[NotePath] = Encoding.UTF8.GetBytes("{"), "does not read"),
-                ("another version", () => files.Files[NotePath] = Encoding.UTF8.GetBytes(goodText.Replace("\"v\": 1", "\"v\": 2")), "does not read"),
-                ("an alias that is not the game's", () => files.Files[NotePath] = Encoding.UTF8.GetBytes(goodText.Replace(IdentityKeys.ALIAS_PREFIX, "other_")), "does not read"),
-                ("no resume secret", () => files.Files[NotePath] = Encoding.UTF8.GetBytes(goodText.Replace("\"resume\"", "\"resumed\"")), "does not read"),
-                ("a public text cut short", () => files.Files[NotePath] = Encoding.UTF8.GetBytes(goodText.Replace("-----END PUBLIC KEY-----", "")), "does not read"),
-                ("no key store in this build", () => store = null, "this build has none"),
-                ("a store that cannot be asked", () => store.Broken = true, "could not be asked"),
-                ("a store without the key", () => store.Delete(key.Alias), "does not have"),
-                ("a store with another key under the alias", () => store.Put(key.Alias, 3), "has another"),
+                ("a note that cannot be read", () => files.FailRead.Add(NotePath), "could not be read", false),
+                ("no JSON", () => noteSays("{"), "does not read", true),
+                ("another version", () => noteSays(goodText.Replace("\"v\": 1", "\"v\": 2")), "does not read", true),
+                ("an alias that is not the game's", () => noteSays(goodText.Replace(IdentityKeys.ALIAS_PREFIX, "other_")), "does not read", true),
+                ("no resume secret", () => noteSays(goodText.Replace("\"resume\"", "\"resumed\"")), "does not read", true),
+                ("a resume secret cut short", () => noteSays(goodText.Replace(resume, Convert.ToBase64String(new byte[] { 7 }))), "does not read", true),
+                ("a resume secret one byte short", () => noteSays(goodText.Replace(resume, Convert.ToBase64String(new byte[IdentityKeys.SECRET_BYTES - 1]))), "does not read", true),
+                ("a resume secret that is not base64", () => noteSays(goodText.Replace(resume, "not base64!")), "does not read", true),
+                ("a public text cut short", () => noteSays(goodText.Replace("-----END PUBLIC KEY-----", "")), "does not read", true),
+                ("no key store in this build", () => store = null, "this build has none", false),
+                ("a store that cannot be asked", () => store.Broken = true, "could not be asked", false),
+                ("a store without the key", () => store.Delete(key.Alias), "does not have", true),
+                ("a store with another key under the alias", () => store.Put(key.Alias, 3), "has another", true),
             };
-            foreach ((string name, Action change, string why) in cases)
+            foreach ((string name, Action change, string why, bool gone) in cases)
             {
                 files.FailRead.Clear();
                 files.Files[NotePath] = (byte[])good.Clone();
                 store = new FakeKeystore();
                 store.Put(key.Alias, 1);
                 change();
-                Assert.That(IdentityKeys.Load(files, NotePath, store, out string said), Is.Null, name);
+                Assert.That(IdentityKeys.Load(files, NotePath, store, out string said, out bool known), Is.Null, name);
                 Assert.That(said, Does.Contain(why), name);
+                Assert.That(known, Is.EqualTo(gone), name + (gone ? ": known to give no account" : ": not known (it may pass)"));
+                Assert.That(IdentityKeys.Load(files, NotePath, store, out string again), Is.Null, name);
+                Assert.That(again, Is.EqualTo(said), name + ": the same through the shorter Load");
             }
             store = new FakeKeystore();
             store.Put(key.Alias, 1);
             files.Files[NotePath] = (byte[])good.Clone();
-            Assert.That(IdentityKeys.Load(files, NotePath, store, out string none), Is.Not.Null, "the note as it was");
+            Assert.That(IdentityKeys.Load(files, NotePath, store, out string none, out bool lost), Is.Not.Null, "the note as it was");
             Assert.That(none, Is.EqualTo(""));
+            Assert.That(lost, Is.False);
         }
 
         // ---------------------------------------------------------------- DELETE MY DATA
@@ -591,6 +608,198 @@ namespace WolfArena.Net.Protocol.Tests.Identity
             Assert.That(files.Ops, Is.Empty, "nothing written");
             Assert.That(files.Files[KeyPath], Is.EqualTo(theirs));
             Assert.That(restore.Calls, Is.EqualTo(new[] { "begin_lookup" }), "nothing settled: not a first run after all");
+        }
+
+        [Test]
+        public void ANoteThatTurnsUpWhileTheStoreMakesTheKeyIsTheAccount()
+        {
+            KeystoreIdentityKey theirs = Made(2);             // (an account whose key is in the store)
+            store.Calls.Clear();
+            Services.Register<IIdentityKeystore>(store);
+            IdentityKeys.KeystoreAsked = true;
+            store.Next.Enqueue(3);
+            Cloud c = NewCloud(restore);
+            c.PrepareIdentity();
+            Assert.That(c.Keygen, Is.Not.Null, "no note yet: a first run");
+            Assert.That(theirs.Save(files, KeyPath), Is.True);    // (its note, there now; were one there, it is the account)
+            byte[] note = files.Files[NotePath];
+            files.Ops.Clear();
+            WaitForTheNewKey(c);
+            c.TickIdentity(0.016);
+            Assert.That(c.HasIdentity(), Is.True);
+            Assert.That(c.MyId, Is.EqualTo(Id(2)), "the note's account");
+            Assert.That(c.Key.IsHeld(), Is.True);
+            Assert.That(c.Made, Is.Null);
+            Assert.That(store.CallsOf("make"), Is.EqualTo(1));
+            Assert.That(store.Held, Is.EqualTo(new[] { theirs.Alias }), "the new key is deleted from the store; the note's stays");
+            Assert.That(files.Ops, Is.Empty, "nothing written");
+            Assert.That(files.Files[NotePath], Is.EqualTo(note), "the note as it was");
+            Assert.That(files.Exists(KeyPath), Is.False);
+            Assert.That(restore.Calls, Is.EqualTo(new[] { "begin_lookup" }), "nothing settled: not a first run after all");
+        }
+
+        [Test]
+        public void OnceTheMigrationWindowHasEndedANewKeyIsMadeOnlyOverANoteKnownToGiveNoAccount()
+        {
+            IdentityKeys.MigrationWindowForTests = false;            // (a build whose migration window has ended)
+            KeystoreIdentityKey key = Made(1);
+            Assert.That(key.Save(files, KeyPath), Is.True);
+            byte[] note = files.Files[NotePath];
+            // `gone`: known to give no account here (Godot's fallback once the window has ended: a new account); else a
+            // failure that may pass (never a key over it, window or not: the account once it passes)
+            var cases = new List<(string name, Action change, string why, bool gone)>
+            {
+                ("a note that cannot be read", () => files.FailRead.Add(NotePath), "could not be read", false),
+                ("a build with no key store", () => Services.Reset(), "this build has none", false),
+                ("a store that cannot be asked", () => store.Broken = true, "could not be asked", false),
+                ("a note that does not read", () => files.Files[NotePath] = Encoding.UTF8.GetBytes("{"), "does not read", true),
+                ("a store without the key", () => store.Delete(key.Alias), "does not have", true),
+                ("a store with another key under the alias", () => store.Put(key.Alias, 3), "has another", true),
+            };
+            string copies = "write " + NotePath + ".unreadable-";
+            foreach (bool on in new[] { false, true })
+            {
+                foreach ((string name, Action change, string why, bool gone) in cases)
+                {
+                    string say = name + (on ? " (the switch on)" : " (the switch off)");
+                    files = new MemoryFileStore();
+                    files.Files[NotePath] = (byte[])note.Clone();
+                    store = new FakeKeystore();
+                    store.Put(key.Alias, 1);
+                    store.Next.Enqueue(2);
+                    Services.Reset();
+                    Services.Register<IIdentityKeystore>(store);
+                    CarryOver.ResetForTests();
+                    IdentityKeys.KeystoreAsked = on;
+                    restore = new FakeRestoreLink();
+                    change();
+                    Cloud c = NewCloud(restore);
+                    c.PrepareIdentity();
+                    Assert.That(c.HasIdentity(), Is.False, say);
+                    Assert.That(CarryOver.Lines(), Has.Some.Contains(why), say + ": quarantined, with why");
+                    if (!gone)
+                    {
+                        Assert.That(c.KeyUnreadable, Does.Contain(why), say);
+                        for (int i = 0; i < 5; i++)
+                        {
+                            c.PrepareIdentity();
+                            c.TickIdentity(0.25);
+                        }
+                        Assert.That(c.HasIdentity() || c.Keygen != null || c.Made != null, Is.False, say + ": never a key");
+                        Assert.That(store.CallsOf("make"), Is.EqualTo(0), say);
+                        Assert.That(restore.Calls, Is.Empty, say + ": not a first run");
+                        Assert.That(files.Ops.FindAll(op => !op.StartsWith(copies, StringComparison.Ordinal)), Is.Empty,
+                            say + ": nothing written but the quarantine copy");
+                        Assert.That(files.Files[NotePath], Is.EqualTo(note), say + ": the note as it was");
+
+                        // the failure passes: the account
+                        files.FailRead.Clear();
+                        store.Broken = false;
+                        Services.Register<IIdentityKeystore>(store);
+                        c.PrepareIdentity();
+                        Assert.That(c.HasIdentity(), Is.True, say + ": the account once it passes");
+                        Assert.That(c.MyId, Is.EqualTo(Id(1)), say);
+                        Assert.That(c.KeyUnreadable, Is.EqualTo(""), say);
+                        continue;
+                    }
+                    Assert.That(c.Keygen, Is.Not.Null, say + ": a new key, as Godot once the window has ended");
+                    Assert.That(restore.Calls, Is.EqualTo(new[] { "begin_lookup" }), say + ": a first run");
+                    WaitForTheNewKey(c);
+                    c.TickIdentity(0.016);
+                    Assert.That(c.HasIdentity(), Is.True, say);
+                    Assert.That(c.MyId, Is.Not.EqualTo(Id(1)), say + ": a new account");
+                    if (!on)
+                    {
+                        Assert.That(c.Key.IsHeld(), Is.False, say + ": the key file's");
+                        Assert.That(files.Exists(KeyPath), Is.True, say + ": the key file (looked for first, the next run)");
+                        Assert.That(store.CallsOf("make"), Is.EqualTo(0), say);
+                        continue;
+                    }
+                    Assert.That(c.MyId, Is.EqualTo(Id(2)), say + ": the store's new key");
+                    Assert.That(c.Key.IsHeld(), Is.True, say);
+                    Assert.That(files.Exists(KeyPath), Is.False, say);
+                    Assert.That(IdentityKeys.Of(c.Key), Is.InstanceOf<KeystoreIdentityKey>(), say);
+                    string alias = GV.Str(((GDict)GodotJson.ParseString(Encoding.UTF8.GetString(files.Files[NotePath]))).Get("alias", ""));
+                    Assert.That(alias, Is.EqualTo(((KeystoreIdentityKey)IdentityKeys.Of(c.Key)).Alias), say + ": the note names the new key");
+                    Assert.That(alias, Is.Not.EqualTo(key.Alias), say);
+                }
+            }
+        }
+
+        [Test]
+        public void DeleteMyDataDoesNotWaitForAKeyTheStoreIsMakingAndThatKeyIsDeleted()
+        {
+            Services.Register<IIdentityKeystore>(store);
+            IdentityKeys.KeystoreAsked = true;
+            store.Next.Enqueue(2);
+            store.Hold = new ManualResetEventSlim(false);     // (a store that takes its time: StrongBox)
+            Cloud c = NewCloud(restore);
+            c.PrepareIdentity();
+            Task making = c.Keygen;
+            Assert.That(making, Is.Not.Null);
+            try
+            {
+                Assert.That(store.Making.Wait(TimeSpan.FromSeconds(30)), Is.True, "the store is making the key");
+                Task forget = Task.Run(() => c.ForgetMe());
+                Assert.That(forget.Wait(TimeSpan.FromSeconds(30)), Is.True, "DELETE MY DATA does not wait for the store");
+                Assert.That(making.IsCompleted, Is.False, "the key is still being made");
+                Assert.That(c.Keygen, Is.Null);
+            }
+            finally
+            {
+                store.Hold.Set();
+            }
+            Assert.That(making.Wait(TimeSpan.FromSeconds(120)), Is.True);
+            Assert.That(store.CallsOf("make"), Is.EqualTo(1));
+            Assert.That(store.Held, Is.Empty, "the key made for nobody is deleted from the store");
+            Assert.That(log.Lines, Does.Contain("print: Cloud: DELETE MY DATA came while the phone's key store made a key; that key is deleted."));
+            c.TickIdentity(0.016);
+            Assert.That(c.HasIdentity() || c.Keygen != null || c.Made != null, Is.False, "it never reaches the identity");
+            Assert.That(files.Ops, Is.Empty, "nothing written");
+
+            // the key given before DELETE MY DATA, not taken yet (no frame since): deleted from the store as it goes
+            store = new FakeKeystore();
+            Services.Register<IIdentityKeystore>(store);
+            store.Next.Enqueue(2);
+            log = new RecordingLog();
+            Cloud given = new Cloud(null, clock, files, null, null, log) { Restore = new FakeRestoreLink() };
+            given.PrepareIdentity();
+            Assert.That(given.Keygen.Wait(TimeSpan.FromSeconds(120)), Is.True);
+            Assert.That(store.Held, Has.Count.EqualTo(1), "made and given");
+            given.ForgetMe();
+            Assert.That(store.Held, Is.Empty, "deleted from the store");
+            Assert.That(log.Lines, Has.None.Contains("DELETE MY DATA came"), "the worker had given it");
+            given.TickIdentity(0.016);
+            Assert.That(given.HasIdentity() || given.Made != null, Is.False);
+
+            // taken, not settled yet (the restore look-up still busy): deleted from the store too
+            store.Next.Enqueue(3);
+            var busy = new FakeRestoreLink();
+            Cloud waiting = new Cloud(null, clock, files, null, null, log) { Restore = busy };
+            waiting.PrepareIdentity();
+            busy.BusyNow = true;
+            WaitForTheNewKey(waiting);
+            waiting.TickIdentity(0.016);
+            Assert.That(waiting.Made, Is.Not.Null, "taken; the look-up is not over");
+            Assert.That(store.Held, Has.Count.EqualTo(1));
+            waiting.ForgetMe();
+            Assert.That(store.Held, Is.Empty);
+            Assert.That(waiting.Made, Is.Null);
+            Assert.That(files.Ops, Is.Empty, "nothing written");
+
+            // the key file's key (the switch off): waited for, as forget_me waits for _keygen; never saved
+            IdentityKeys.KeystoreAsked = false;
+            Cloud file = new Cloud(null, clock, files, null, null, log);
+            file.PrepareIdentity();
+            Task filed = file.Keygen;
+            Assert.That(filed, Is.Not.Null);
+            file.ForgetMe();
+            Assert.That(filed.IsCompleted, Is.True, "waited for");
+            Assert.That(file.Keygen, Is.Null);
+            file.TickIdentity(0.016);
+            Assert.That(file.HasIdentity() || file.Made != null, Is.False);
+            Assert.That(files.Ops, Is.Empty, "never saved");
+            Assert.That(store.CallsOf("make"), Is.EqualTo(2), "the store not asked for it");
         }
     }
 }

@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
+using System.Threading;
 using NUnit.Framework;
 using WolfArena.Net.Protocol.Tests.Relay;
 
@@ -35,6 +36,11 @@ namespace WolfArena.Net.Protocol.Tests.Identity
         public byte[] MakeGives;
         /// <summary>Its keys sign but decrypt nothing (a key made for signing only).</summary>
         public bool SignsOnly;
+        /// <summary>Make waits for it to be set before it makes the key (a store that takes its time: StrongBox), and
+        /// sets Making once it waits (null: Make makes it at once).</summary>
+        public ManualResetEventSlim Hold;
+        /// <summary>Set when Make has begun.</summary>
+        public readonly ManualResetEventSlim Making = new ManualResetEventSlim(false);
 
         public bool Available { get; set; } = true;
 
@@ -50,6 +56,9 @@ namespace WolfArena.Net.Protocol.Tests.Identity
         public byte[] Make(string alias)
         {
             Calls.Add("make " + alias);
+            Making.Set();
+            if (Hold != null)
+                Assert.That(Hold.Wait(TimeSpan.FromSeconds(120)), Is.True, "the test let the store make its key");
             if (Broken || Next.Count == 0)
                 return null;
             Kept k = KeyOf(Next.Dequeue());
