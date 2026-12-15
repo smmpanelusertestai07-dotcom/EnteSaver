@@ -2,7 +2,9 @@
 // (lobby.gd _open_wardrobe) opens the lane's screen (UI/Screens/Wardrobe) on the lobby's stage: the hero
 // (lobby.model, lobby.wear) and the camera (LobbyStage.Wardrobe.cs). Each frame (lobby.gd _process and _input with
 // the wardrobe open) the camera moves on, follows the screen's size, EQUIP's sweep is drawn again and a drag right of
-// the items turns the hero. Set before the first scene loads, from here (AppRoot.cs stays as it is).
+// the items turns the hero. Set before the first scene loads, from here (AppRoot.cs stays as it is). STEP 2:
+// LobbyHooks.WearAura (lobby.gd _dress_stage at the lobby's start) dresses the Lobby scene's stage for the hero's outfit
+// (LobbyStage.DressStage: NIGHT ALPHA's aura and the stage's cyan), and each wear dresses it again.
 using UnityEngine;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
@@ -10,14 +12,30 @@ using WolfArena.UI;
 
 namespace WolfArena.App
 {
-    /// <summary>WARDROBE's hooks: LobbyHooks.OpenWardrobe opens it on the Lobby scene's stage.</summary>
+    /// <summary>WARDROBE's hooks: LobbyHooks.OpenWardrobe opens it on the Lobby scene's stage; LobbyHooks.WearAura
+    /// dresses that stage for the hero's outfit.</summary>
     public static class WardrobeHooks
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void BeforeTheFirstScene() => Install();
 
-        /// <summary>The hook (a test that reset LobbyHooks sets it again with this).</summary>
-        public static void Install() => LobbyHooks.OpenWardrobe = Open;
+        /// <summary>The hooks (a test that reset LobbyHooks sets them again with this).</summary>
+        public static void Install()
+        {
+            LobbyHooks.OpenWardrobe = Open;
+            LobbyHooks.WearAura = Dress;
+        }
+
+        /// <summary>lobby.gd _dress_stage at the lobby's start (Lobby.Ready: LobbyHooks.WearAura): the Lobby scene's stage
+        /// dresses for the outfit its hero wears (LobbyStage.DressStage). A lobby with no scene (a test's) has no stage.</summary>
+        public static void Dress(Lobby lobby)
+        {
+            if (lobby == null)
+                return;
+            var entry = EntryOf(lobby);
+            if (entry != null && entry.Stage != null)
+                entry.Stage.DressStage();
+        }
 
         /// <summary>
         /// lobby.gd _open_wardrobe (wardrobe_ui.open()): the lobby's WARDROBE opens; on the Lobby scene it works on that
@@ -66,28 +84,16 @@ namespace WolfArena.App
         public LobbyStage Stage { get; }
 
         /// <summary>model.bundle: the outfit the hero wears (null: no hero).</summary>
-        public string Worn
-        {
-            get
-            {
-                var hero = Stage.Hero;
-                if (hero == null)
-                    return null;
-                if (hero is CharacterModel m)
-                    return m != null ? m.Bundle : null;
-                if (hero is CapsuleHero c)
-                    return c.Bundle;
-                return "";
-            }
-        }
+        public string Worn => Stage.HeroBundle();
 
-        /// <summary>lobby.wear(id): the hero puts the outfit on. TODO(wardrobe step 2): _dress_stage (the aura behind
-        /// the hero and the podium's blue for an outfit with one: LobbyAura).</summary>
+        /// <summary>lobby.wear(id): the hero puts the outfit on, then _dress_stage (the aura behind the hero and the
+        /// stage's cyan for an outfit with one: LobbyStage.DressStage).</summary>
         public void Wear(string bundleId)
         {
             if (Worn == null)
                 return;
             Stage.Hero.ApplyBundle(bundleId ?? "");
+            Stage.DressStage();
         }
 
         /// <summary>model.pose_choice = clip (the capsule has no poses).</summary>

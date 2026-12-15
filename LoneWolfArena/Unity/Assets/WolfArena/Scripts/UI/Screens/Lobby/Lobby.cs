@@ -138,6 +138,7 @@ namespace WolfArena.UI
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
             LobbyHooks.BackInLobby?.Invoke(this);
+            LobbyHooks.WearAura?.Invoke(this);
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
