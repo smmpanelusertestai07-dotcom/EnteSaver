@@ -277,6 +277,22 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void WithoutASeatTheSceneSearchesTheLastMatchsMode()
+        {
+            // (TeamArenaNet with no seat handed, PLAY AGAIN: the team match of the last online match; a 1 vs 1 never DUO)
+            GDict solo = Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Solo });
+            Assert.That(Searches.ModeFor(solo), Is.EqualTo((int)MatchMode.Solo), "the 1 vs 1 seat's {size 1}");
+            Assert.That(OnlineMatch.ModeFor(solo), Is.EqualTo((int)MatchMode.Duo), "(teams only: why not that one)");
+            var wire = new GDict();
+            wire["size"] = 1.0;
+            Assert.That(Searches.ModeFor(wire), Is.EqualTo((int)MatchMode.Solo), "a JSON number of either form");
+            Assert.That(Searches.ModeFor(Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Duo })), Is.EqualTo((int)MatchMode.Duo));
+            Assert.That(Searches.ModeFor(Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Squad })), Is.EqualTo((int)MatchMode.Squad));
+            Assert.That(Searches.ModeFor(new GDict()), Is.EqualTo((int)MatchMode.Duo), "OnlineMatch.ModeFor's default");
+            Assert.That(Searches.ModeFor(null), Is.EqualTo((int)MatchMode.Duo));
+        }
+
+        [Test]
         public void AFillsTeamMatchIsThePlayerAndBotsOnThisPhone()
         {
             GDict tm = Searches.OfflineMatch(2, "duo", 1, "TESTER", "wolf_red");

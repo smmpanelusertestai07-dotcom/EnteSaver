@@ -43,6 +43,12 @@ namespace WolfArena.Game.Online
         /// The team size of a match server mode (SOLO 1, DUO 2, SQUAD 4; BR 1: every player on its own).
         public static int SizeOf(int mode) => mode == (int)MatchMode.Squad ? 4 : mode == (int)MatchMode.Duo ? 2 : 1;
 
+        /// The mode the TeamArenaNet scene searches itself when no seat was handed to it (TakeSeated: once), from
+        /// game.gd's team_match of the last online match (a results screen's PLAY AGAIN): the 1 vs 1 seat's {size 1}
+        /// SOLO, which OnlineMatch.ModeFor (teams only) would make a DUO search; DUO / SQUAD as OnlineMatch.ModeFor.
+        public static int ModeFor(GDict teamMatch) =>
+            teamMatch != null && GV.Int(teamMatch.Get("size", 2L)) == 1 ? (int)MatchMode.Solo : OnlineMatch.ModeFor(teamMatch);
+
         /// DUEL CHALLENGES FROM (game.gd settings challenges_from): EVERYONE without a GameState.
         public static long ChallengesFrom(GameState game) =>
             game == null ? GameState.CHALLENGES_EVERYONE : GV.Int(game.Settings.Get("challenges_from", GameState.CHALLENGES_EVERYONE));
