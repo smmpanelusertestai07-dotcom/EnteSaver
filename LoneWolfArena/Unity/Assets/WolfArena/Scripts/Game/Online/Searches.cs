@@ -8,13 +8,14 @@
 // SQUAD popup).
 //   QuickSearch   QUICK MATCH 1 vs 1: scripts/net_match.gd's visible half (start, cancel, stop, _exit_tree, _process,
 //                 status_line) over MatchSearch.Quick(SOLO)
-//   TeamSearch    LONE WOLF DUO / SQUAD of a player in no group: lobby.gd start_group, cloud.gd group_start's solo
-//                 path, _search_begin and group_search_stop (a unit of one searching real players: PLAYERS n/N, no
-//                 bots: design/GROUPS.txt 1)
+//   TeamSearch    LONE WOLF DUO / SQUAD of a unit: lobby.gd start_group, cloud.gd group_start's search, _search_begin
+//                 and group_search_stop (a solo, or a group whole with its accounts: each member's phone asks with the
+//                 same list; real players only: PLAYERS n/N, no bots: design/GROUPS.txt 1)
 //   BotFill       scripts/net_team_match.gd's search (open, start, cancel, stop, _exit_tree, _process, _word and when
 //                 _fill_with_bots comes): this player's team against bots on the phone once FillS passed
-// STEP 2 (groups, duels, rooms, the paid invite) adds the group's accounts, the custom and paid rooms' tickets.
+// The custom and paid rooms' tickets (a room's START, the group's own match and DUEL) are UI/Screens/Search/RoomTickets.cs's.
 using System;
+using System.Collections.Generic;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
@@ -246,11 +247,12 @@ namespace WolfArena.Game.Online
         }
     }
 
-    /// LONE WOLF DUO / SQUAD of a player in no group (lobby.gd start_group, cloud.gd group_start for a unit of one): the
-    /// search for real players, PLAYERS n/N in the search tab (no popup, no timer of its own, no bots: design/GROUPS.txt
-    /// 1), until a seat (Found) or CANCEL (group_search_stop). Needed is the match's humans (2 x size); Found the players
-    /// the match server counts waiting for the mode (MATCHMAKING's "waiting"), this one at least, Needed at most (cloud.gd
-    /// counted the searching units heard).
+    /// LONE WOLF DUO / SQUAD of a unit (lobby.gd start_group, cloud.gd group_start's search: a solo, or a group whose
+    /// members all sit in one team, its accounts in every member's ask): the search for real players, PLAYERS n/N in the
+    /// search tab (no popup, no timer of its own, no bots: design/GROUPS.txt 1), until a seat (Found) or CANCEL
+    /// (group_search_stop). Needed is the match's humans (2 x size); Found the players the match server counts waiting
+    /// for the mode (MATCHMAKING's "waiting"), this unit at least, Needed at most (cloud.gd counted the searching units
+    /// heard).
     public sealed class TeamSearch
     {
         /// group_start's refusals a player in no group can meet.
@@ -271,13 +273,16 @@ namespace WolfArena.Game.Online
         public long Found { get; private set; }
         public long Needed { get; private set; }
         public bool Searching => Needed > 0;
+        /// The unit's players (the group's members, 1 for a solo).
+        public long Unit { get; private set; } = 1;
 
         public event Action<TeamSearch> Seated;
         public event Action<TeamSearch> Failed;
 
-        /// group_start(size) for a player in no group: "" when the search began (a running one starts again, as
-        /// _search_begin does), else the notice's text. `matchStarting`: Cloud's in_session or session_multi.
-        public string Start(GameState game, int size, bool matchStarting)
+        /// group_start(size) for a unit: "" when the search began (a running one starts again, as _search_begin does),
+        /// else the notice's text. `matchStarting`: Cloud's in_session or session_multi; `group`: the group's accounts
+        /// (null: a solo; MatchSearch.Quick's group, the same list on every member's phone).
+        public string Start(GameState game, int size, bool matchStarting, IList<string> group = null)
         {
             if (size == 1)
                 return "";
@@ -287,8 +292,9 @@ namespace WolfArena.Game.Online
                 return STARTING_TEXT;
             Size = size;
             Needed = 2L * size;
-            Found = 1;
-            Search.Quick(Searches.ModeOf(size), MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game));
+            Unit = group != null && group.Count > 1 ? Math.Min(group.Count, Needed) : 1;
+            Found = Unit;
+            Search.Quick(Searches.ModeOf(size), MatchProtocol.Proto, MatchProtocol.Numbers, Unit > 1 ? group : null, Searches.Outfit(game));
             return "";
         }
 
@@ -309,7 +315,7 @@ namespace WolfArena.Game.Online
             Search.Process(delta);
             object w = Search.Lobby.Get("waiting");
             if (w is long || w is double)
-                Found = Math.Min(Math.Max(WholeOf(w), 1L), Needed);
+                Found = Math.Min(Math.Max(WholeOf(w), Unit), Needed);
         }
 
         // a JSON number as a whole count (GodotJson: a long for an integer literal, a double else)

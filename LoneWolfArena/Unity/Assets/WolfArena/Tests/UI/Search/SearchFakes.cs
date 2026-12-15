@@ -94,7 +94,11 @@ namespace WolfArena.UI.Tests
     {
         public readonly List<bool> Loads = new List<bool>();
         public readonly List<string> Friends = new List<string>();
+        public readonly List<GDict> Joins = new List<GDict>();
+        public readonly List<string> Toasts = new List<string>();
         public int Gates;
+        /// Something of the lobby's own is open over it (a panel, a window, the TEAM box): not bare.
+        public bool Covered;
 
         public FakeLobby()
         {
@@ -118,6 +122,13 @@ namespace WolfArena.UI.Tests
         public void UpdateStartGate() => Gates++;
 
         public void OpenFriends(string kind) => Friends.Add(kind);
+
+        public bool Bare => Dialogs.Modal == null && !Covered;
+
+        public void JoinInvite(GDict card) => Joins.Add(card);
+
+        /// The toasts as "text | caption".
+        public void Toast(string text, string caption) => Toasts.Add(text + " | " + caption);
 
         /// The label named `name` in the lobby (its popups too), or null.
         public Label Find(string name) => Root.Q<Label>(name);
