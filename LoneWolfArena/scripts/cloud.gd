@@ -389,6 +389,7 @@ const RESUME_V := 2
 const SEQ_RESERVE := 2000      # the counter the file keeps runs this far ahead of the one in use
 const RESUME_SAVE_MS := 3000   # the file's "last in the match" time is this fresh at worst
 var resumed := false           # this session was entered again from the file after a restart
+var session_paid := false      # ... and the file says it is a PAID CUSTOM room's match (paid_match)
 var resume_note := {}          # the arena's note on the match: {"counted", "mine", "theirs", "mode"} (note_match)
 var _seq_kept := 0             # the counter the file holds: this phone's counter stays below it
 var _resume_save_ms := -100000 # when the file was last written (the tick clock)
@@ -2578,7 +2579,8 @@ func _leave_room() -> void:
 # (no "join": the others never stopped) and TeamArenaNet enters the match from the host's "sync"
 # (or, this phone the host, from its stand-in's "sync" and every member's "rep"). A DUO / SQUAD
 # between two phones (a TEAM INVITE: session_team without session_multi) and PLAY WITHOUT INTERNET
-# (resume_allowed) keep no file.
+# (resume_allowed) keep no file. "paid" says the match is a PAID CUSTOM room's (paid_match): entered
+# again, it never opens the direct path, before the server has said anything this run too.
 
 ## The file (each test role keeps its own, as with the identity key).
 static func resume_path() -> String:
@@ -2615,7 +2617,7 @@ func _save_resume() -> void:
 	var d := {"v": RESUME_V, "me": my_id, "relay": relay_url(), "room": _room,
 		"aes": Marshalls.raw_to_base64(_aes), "mac": Marshalls.raw_to_base64(_mac), "opp": opponent.duplicate(),
 		"host": is_host, "rules": session_rules.duplicate(), "seq": _seq_kept, "their": _their_seq,
-		"t": _in_match_unix, "note": resume_note.duplicate(), "wv": Weapons.NUMBERS_V}
+		"t": _in_match_unix, "note": resume_note.duplicate(), "wv": Weapons.NUMBERS_V, "paid": paid_match()}
 	if session_multi:
 		d.opp = {"id": session_host_id}
 		d.multi = {"roster": NetGroup.pack_roster(session_roster), "host": session_host_id, "size": int(session_team.get("size", 2)),
@@ -2789,6 +2791,7 @@ func try_resume() -> bool:
 	_chat_out_ms = 0
 	_last_heard = now
 	queue.clear()
+	session_paid = d.get("paid") == true         # (the server's word on it is not there yet this run)
 	if multi.is_empty():
 		_direct_begin()
 	else:
@@ -4425,6 +4428,7 @@ func end_session(reason := "left", theirs := false) -> void:
 					if counted else "The match could not be rejoined in time. Nothing was counted."]
 	in_session = false
 	resumed = false
+	session_paid = false
 	resume_note = {}
 	_resume_emit = false
 	_resume_wait = false
@@ -4553,11 +4557,20 @@ func _direct_begin() -> void:
 	_direct_hello_t = 0.0
 
 
-## Whether this session's matches may try the direct path: those through the internet relay do. A
-## session whose room already runs straight between the phones (a local-network one) returns false,
-## so it never asks a STUN server or sends an address.
+## Whether this session's matches may try the direct path: those through the internet relay do,
+## but never a PAID CUSTOM room's (paid_match): its players reach each other only through the relay,
+## so no address of theirs is gathered or sent. A session whose room already runs straight between
+## the phones (a local-network one) returns false, so it never asks a STUN server or sends an address.
 func direct_allowed() -> bool:
-	return true
+	return not paid_match()
+
+
+## Whether this session is a PAID CUSTOM room's match: this account is in a paid room
+## (ServerApi.in_paid_room: the paid challenge made or joined here, until its match is over, or the
+## one the server says it is in), or the match entered again from the session file was one
+## (session_paid: after a restart the server has not said anything yet).
+func paid_match() -> bool:
+	return session_paid or Server.in_paid_room()
 
 
 func _direct_end() -> void:
