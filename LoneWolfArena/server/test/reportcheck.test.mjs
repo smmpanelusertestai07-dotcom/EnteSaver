@@ -186,7 +186,7 @@ test('automatic ban: two weighted reporters and a ban pool; one AIM ban on the l
     ['cheat', 'action', '', 'auto', now, reveal],
   ]);
   const r = await ticket(env, t);
-  assert.deepEqual([r.status, r.body.err, r.body.level, r.body.until], [403, 'banned', 1, Math.floor(now / 1000) + 86400]);
+  assert.deepEqual([r.status, r.body.err, r.body.level, r.body.until, r.body.reason], [403, 'banned', 1, Math.floor(now / 1000) + 86400, 'aim']);
   await send(env, rs[2], { target: t.id, reason: 'cheat', ctx: 'match', ctx_id: 'q-m3' });
   assert.deepEqual([reportsOf(env, t).at(-1).why, bans(env, t).length], ['nodata', 1], 'a third reporter: no second ban on the same matches');
   const mine = async () => (await get(env, rs[0], '/v1/reports')).body.reports.map((x) => x.state);

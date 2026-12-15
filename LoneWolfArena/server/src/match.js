@@ -17,7 +17,7 @@ import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, settleTid } from './settle.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
-import { BAN, REASONS, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
+import { BAN, REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { MODE } from '../match/src/core/codec.js';
 import { modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
@@ -136,7 +136,35 @@ function askOfBody(b) {
 const STANDING_SQL = `SELECT
   (SELECT level FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS level,
   (SELECT until FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS until,
+  (SELECT reason FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS reason,
+  (SELECT at FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS at,
   (SELECT MAX(low) FROM match_trust WHERE account IN (SELECT value FROM json_each(?3))) AS low`;
+// The owner's ban that holds now (REPORTS in the admin panel, migration 0099: player_bans), the
+// longest: read in the same batch.
+const OWNER_BAN_SQL = `SELECT until, reason, at FROM player_bans WHERE account = ?1 AND lifted = 0 AND (until = 0 OR until > ?2)
+  ORDER BY until = 0 DESC, until DESC, at DESC LIMIT 1`;
+
+// x lasts longer than y: for good beats any end, else the later end; the same end: the newer ban.
+function longer(x, y) {
+  if ((x.until === 0) !== (y.until === 0)) return x.until === 0;
+  if (x.until !== y.until) return x.until > y.until;
+  return x.at >= y.at;
+}
+
+/**
+ * The ban the ticket's 403 tells of at unix second nowS, from the automatic one (match_actions:
+ * {level, until, reason, at}) and the owner's (player_bans: {until, reason, at}), either null or
+ * one that no longer holds: the one that lasts longer. -> {until, level, reason} | null.
+ * reason: 'aim' (the aim checks), 'tamper' (a tampered game: BAD_MESSAGE, TOO_BIG, FLOOD,
+ * IMPOSSIBLE), or the owner's reason (cheat, abuse_chat, abuse_voice, name, leaving, other);
+ * level: the automatic ban's number, 0 for the owner's.
+ */
+export function standingOf(auto, owner, nowS) {
+  const a = banHolds(auto, nowS) ? { until: auto.until, level: auto.level, reason: auto.reason === 'AIM' ? 'aim' : 'tamper', at: auto.at } : null;
+  const o = owner && (owner.until === 0 || owner.until > nowS) ? { until: owner.until, level: 0, reason: owner.reason, at: owner.at } : null;
+  const ban = a && o ? (longer(o, a) ? o : a) : (a ?? o);
+  return ban ? { until: ban.until, level: ban.level, reason: ban.reason } : null;
+}
 
 /**
  * A paid challenge's room, bound to the referee at the first ask of one of its players while it is
@@ -203,7 +231,7 @@ async function seat(env, tid, account, now) {
 // POST /v1/match/ticket {q, mode, proto, numbers, group?, outfit?} (quick match) | {..., code:
 // "new" | "NNNNNN", team?, rules?, start?} (a custom room) | {..., tid} (a paid challenge's room) |
 // {leave: true}. -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
-// 403 "banned" {until, level}; 503 "match_off" (no host, or it cannot be reached).
+// 403 "banned" {until, level, reason} (standingOf); 503 "match_off" (no host, or it cannot be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -216,8 +244,14 @@ export async function ticket(cx) {
     await Promise.all(Object.values(hosts).map((h) => askHost(env, h, { account: acct.id, leave: true }, now).catch(() => null)));
     return ok({ left: true }, now);
   }
-  const st = await env.DB.prepare(STANDING_SQL).bind(acct.id, Math.floor(now / 1000), JSON.stringify([acct.id, ...(a.group ?? [])])).first();
-  if (st && st.level) throw new HttpError(403, 'banned', { until: st.until, level: st.level });
+  const nowS = Math.floor(now / 1000);
+  const [stand, owned] = await env.DB.batch([
+    env.DB.prepare(STANDING_SQL).bind(acct.id, nowS, JSON.stringify([acct.id, ...(a.group ?? [])])),
+    env.DB.prepare(OWNER_BAN_SQL).bind(acct.id, nowS),
+  ]);
+  const st = stand.results[0] ?? null;
+  const ban = standingOf(st, owned.results[0] ?? null, nowS);
+  if (ban) throw new HttpError(403, 'banned', ban);
   let host;
   let mode = a.mode;
   let paid = null;
