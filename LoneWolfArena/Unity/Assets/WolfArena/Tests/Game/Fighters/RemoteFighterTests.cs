@@ -1,3 +1,6 @@
+// duelnet lane, tests only (EditMode): remote_fighter.gd as RemoteFighter (STEP 1) in the greybox arena of the combat
+// lane's ArenaFightFixture, with the fixture's clock (FighterBase.Clock) and sound log; the engine-free state and
+// smoother are Tests/Core.Rules/Net's.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

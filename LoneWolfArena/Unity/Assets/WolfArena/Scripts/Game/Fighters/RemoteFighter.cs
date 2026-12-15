@@ -23,7 +23,8 @@ namespace WolfArena.Game
     /// hits on it are sent to its phone (HitSent: the arena's net_hit), which applies them and reports its HP and its
     /// death back. Places are the arena's own space (Unity's; the movement state's in Godot space, as the bot's); the
     /// states and shots come in Godot space. Its tick is remote_fighter.gd's _physics_process, never the bot's movement
-    /// or brain.
+    /// or brain. TODO(hud2): it is also hud2's IAwayFighterView (Game/Contracts/HudNetContracts.cs on main, not in this
+    /// branch's base): Away is that view's member as it is (hud.gd _draw_away: RECONNECTING over it).
     /// </summary>
     [DefaultExecutionOrder(1)]
     public sealed class RemoteFighter : Bot, IFighterView
