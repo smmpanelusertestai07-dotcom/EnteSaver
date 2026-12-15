@@ -63,6 +63,7 @@ namespace WolfArena.App.Tests
         static void ResetAll()
         {
             LanHooks.ResetForTests();
+            MulticastLock.ResetForTests();
             NetHost.ResetForTests();
             Services.Reset();
             Pump.ResetForTests();
@@ -249,6 +250,24 @@ namespace WolfArena.App.Tests
         {
             Assert.That(MulticastLock.Acquire(), Is.Null, "the Editor (Godot: OS.get_name() != \"Android\")");
             Assert.That(MulticastLock.TAG, Is.EqualTo("lonewolf"), "lan.gd's tag");
+            Assert.That(log.Lines, Has.None.Contains(MulticastLock.NO_LOCK), "no lock off a phone is no news: no line");
+        }
+
+        [Test]
+        public void APhoneWithoutTheLockSaysWhyOnceARun()
+        {
+            // (Acquire's Android branch: the manifest without CHANGE_WIFI_MULTICAST_STATE makes acquire() throw)
+            MulticastLock.NoLock("AndroidJavaException: java.lang.SecurityException: CHANGE_WIFI_MULTICAST_STATE");
+            MulticastLock.NoLock("no Wi-Fi service");
+            Assert.That(log.Lines.FindAll(l => l.Contains(MulticastLock.NO_LOCK)), Is.EqualTo(new[]
+            {
+                "warn: WolfArena: PLAY WITHOUT INTERNET runs without the Wi-Fi multicast lock (AndroidJavaException: " +
+                "java.lang.SecurityException: CHANGE_WIFI_MULTICAST_STATE): a phone that drops broadcasts to save power may " +
+                "not find the other phone",
+            }), "one warning a run, with why");
+            MulticastLock.ResetForTests();
+            MulticastLock.NoLock("no lock made");
+            Assert.That(log.Lines.FindAll(l => l.Contains(MulticastLock.NO_LOCK)).Count, Is.EqualTo(2), "said again after a reset");
         }
 
         sealed class ArenaFlow : ISceneFlow
