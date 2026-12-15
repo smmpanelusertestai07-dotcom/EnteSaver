@@ -41,6 +41,7 @@ namespace WolfArena.UI.Tests
                 case Canvas2D _: return "Control";      // a Control that draws in its draw signal
                 case UiCenter _: return "CenterContainer";
                 case SettingsPanel _: return "Control";
+                case HudQuestion _: return "Control";   // hud_question.gd: class_name HudQuestion extends Control
                 default: return e.GetType() == typeof(VisualElement) ? "Control" : e.GetType().Name;
             }
         }
