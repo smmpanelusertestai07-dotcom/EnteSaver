@@ -31,6 +31,9 @@ namespace WolfArena.Game
         /// <summary>rounds_to_win as a test run sets it (team_offline_check: arena.rounds_to_win = 2).</summary>
         public void SetRoundsToWin(int rounds) => RoundsToWin = rounds;
 
+        /// <summary>The fight's clock run out (tests: the fight's next tick is its time-out).</summary>
+        public void RunClockOutForTests() => TimeLeft = 0.0;
+
         // ---------------------------------------------------------------- the rounds
 
         // _decide_round(timed_out): the referee's word on the round, once a team is down and settled (DEATH_SETTLE_S) or at
@@ -584,12 +587,20 @@ namespace WolfArena.Game
 
         // ---------------------------------------------------------------- the senses (brain's Arena.Senses.cs takes these)
 
-        // TODO(brain): with the brain lane's Arena.Senses.cs merged, its on_gunshot, on_footstep and is_enemy start with
-        //     if (TeamOnGunshot(shooter)) return;
-        //     if (TeamOnFootstep(f)) return;
-        //     if (IsTeamArena) return TeamIsEnemy(f);
-        // (a fighter of an IFighterView parameter: `as FighterBase`). Its wiring must reach the team's fighters too: a
-        // Gunshot subscription made in SpawnFighters (the 1 vs 1's) goes in TeamSpawnFighters' roster loop as well.
+        // TODO(brain): with the brain lane's Arena.Senses.cs merged (ulane/brain: OnGunshot, OnFootstep, IsEnemy), they
+        // start with these three one-line guards:
+        //     public void OnGunshot(FighterBase shooter) { if (TeamOnGunshot(shooter)) return; ...
+        //     public void OnFootstep(FighterBase f) { if (TeamOnFootstep(f)) return; ...
+        //     public bool IsEnemy(IFighterView f) => IsTeamArena ? TeamIsEnemy(f as FighterBase) : !ReferenceEquals(f, Player);
+        // Its SpawnFighters' subscriptions are the 1 vs 1's only (TeamSpawnFighters replaces SpawnFighters): the team's
+        // fighters' Gunshot is wired in TeamSpawnFighters' roster loop already (TeamGunshot, below: add no second one);
+        // its Footstep (brain's FighterBase.Steps.cs) goes there too, as `f.Footstep += TeamFootstep;`.
+
+        // fighter.gd perform_shot's arena.on_gunshot(self): every team fighter's shot (TeamSpawnFighters' wiring)
+        void TeamGunshot(FighterBase shooter) => TeamOnGunshot(shooter);
+
+        // fighter.gd _footsteps' arena.on_footstep(self): TODO(brain) wires it to the Footstep event (see above)
+        void TeamFootstep(FighterBase f) => TeamOnFootstep(f);
 
         /// <summary>
         /// team_arena.gd on_gunshot(shooter): every bot that runs here but the shooter hears it (loudness 1); the HUD shows

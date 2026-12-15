@@ -326,6 +326,7 @@ namespace WolfArena.Game
                 f.Died += TeamDied;
                 f.KnockedDown += TeamKnocked;
                 f.KnockFinished += TeamKnockFinished;
+                f.Gunshot += TeamGunshot;               // perform_shot: arena.on_gunshot(self) (Arena.TeamRounds.cs)
                 outside[i] = 0.0;                       // _outside[f] (Fighters' order)
                 if (!GV.Truthy(match.Get("coop", false)) && !GV.Truthy(RosterEntry(f.Slot).Get("bot", true)) && f != Player
                     && f.Team != MyTeam)
