@@ -50,12 +50,15 @@ namespace WolfArena.Game
         /// covers_crosshair(gap): true when the own body (any hit zone: head, torso, arms, legs) or the gun in hand comes
         /// within `gap` m of the crosshair's ray between the camera and a little past the body (the head's distance +
         /// 1.2 m): it would hide what the crosshair is on. The hand's segment is the right hand to the muzzle, 0.05 m
-        /// thick. _update_fade makes the own model see-through then.
-        /// TODO(chars): the see-through model (transparency 0.75 of the character's meshes) is the character model's;
-        /// the Godot game's Compatibility renderer draws it opaque all the same, so nothing shows it yet.
+        /// thick. _update_fade makes the own model see-through then (GeometryInstance3D.transparency 0.75), which the
+        /// Godot game's renderer (gl_compatibility, project.godot) does not draw: its body stays opaque, and so does this
+        /// port's, so nothing calls this each frame; it is the rule, kept and tested. No camera rig (a player made
+        /// without one): false.
         /// </summary>
         public bool CoversCrosshair(float gap = COVER_GAP)
         {
+            if (Rig == null || Rig.Camera == null)
+                return false;
             Transform cam = Rig.Camera.transform;
             Vector3 from = cam.position;
             Vector3 to = from + cam.forward * (Vector3.Distance(from, HeadPosition()) + 1.2f);
