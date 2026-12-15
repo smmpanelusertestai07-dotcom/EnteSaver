@@ -99,7 +99,9 @@ namespace WolfArena.Net.Tests
             Gate();                         // (first: without LW_LIVE_STATUS=1 nothing below runs, nor any test here)
             http = new Watched(Network());
             wasUrl = Environment.GetEnvironmentVariable("LW_SERVER_URL");
-            Environment.SetEnvironmentVariable("LW_SERVER_URL", null);   // (the live server, whatever this machine sets)
+            // (the live server, named, whatever this machine sets: without LW_SERVER_URL the Editor's is
+            // ServerConfig.DeadUrl)
+            Environment.SetEnvironmentVariable("LW_SERVER_URL", ServerConfig.BaseUrl);
         }
 
         [TearDown]

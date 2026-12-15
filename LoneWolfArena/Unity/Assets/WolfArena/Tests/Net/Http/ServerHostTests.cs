@@ -329,8 +329,8 @@ namespace WolfArena.Net.Tests
             return game;
         }
 
-        /// <summary>LW_SERVER_URL for a block (ServerApi.BaseUrl in the Editor: "" the game's own, the live server's), as
-        /// it was again after it.</summary>
+        /// <summary>LW_SERVER_URL for a block (ServerApi.BaseUrl in the Editor; "" none: ServerConfig.DeadUrl, so the
+        /// live server only where a test names it), as it was again after it.</summary>
         sealed class ServerUrl : IDisposable
         {
             readonly string was = Environment.GetEnvironmentVariable("LW_SERVER_URL");
@@ -420,12 +420,14 @@ namespace WolfArena.Net.Tests
         /// cloud.gd's first run (_begin_identity, _tick_identity, _settle_identity) with the registered restore, in a
         /// build whose calls may not leave for the live server (ServerConfig.LiveWrites false; no test server): the
         /// look-up ends at once with nothing asked ("net"), so the new key is never held for it; the key settles, its
-        /// state is kept for the look before its first save, and nothing is sent.
+        /// state is kept for the look before its first save, and nothing is sent. (The live server as a dev APK has
+        /// it, named on purpose: the Editor's own without LW_SERVER_URL is ServerConfig.DeadUrl; RestoreFinds sends
+        /// nothing.)
         /// </summary>
         [Test]
         public void CloudsFirstRunAsksTheRestoreAndNothingLeavesForTheLiveServer()
         {
-            using var url = new ServerUrl("");
+            using var url = new ServerUrl(ServerApi.BASE_URL);
             var clock = new Clock();
             var log = new Lines();
             var store = new MemoryStore();

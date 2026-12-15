@@ -139,7 +139,11 @@ scripts/cloud.gd 19eeff1 ab0fb96
   ServerConfig.IsTestServer) and answers ERR_UNAUTHORIZED to RELAY_URL before its socket is asked to connect
   (_connect: a link that could not open), logged once: CloudConnectionTests ADevBuildNeverOpensTheLiveRelay,
   ABuildWithLiveWritesLogsInToTheLiveRelay, ADevBuildLogsInToATestRelay,
-  ATestRelayIsOnThisMachineOrAtANameNeverOnTheInternet. CATCH-UP data: _tick_room's room join ask takes its
+  ATestRelayIsOnThisMachineOrAtANameNeverOnTheInternet. THE DEAD RELAY (the port's own, the owner's rule: local
+  tests never touch the live servers): outside a player build relay_url() without LW_MQTT_URL is RelayConfig.DeadUrl
+  (ws://127.0.0.1:9, where nothing listens), never RELAY_URL; a player build talks to RELAY_URL and reads no
+  variable (RelayConfig, Cloud.Connection.cs: RelayUrlFrom, PlayerBuild): CloudConnectionEnvTests. CATCH-UP data:
+  _tick_room's room join ask takes its
   name and bundle from GameState.ProfileToShare() (the data lane's rule 1, data 33f93e0 on; until the merge
   Profile, the line marked "CATCH-UP data: ProfileToShare"), with a test at the merge: a profile that did not
   verify asks with its name and Godot's "default" bundle.

@@ -17,7 +17,11 @@ scripts/server_api.gd 19eeff1 ab0fb96
   _pump, _send, _send_signed, _http, _on_reply, _close, shut_err, _answer. ServerApi.Account.cs: _hello_job, hello,
   _on_hello, poll_lobby, _set_active, _set_coins, _take_coins, _set_win_known, _take_paid, reachable.
   ServerApi.Config.cs: fetch_config. Not in Godot: ServerConfig.LiveWrites' gate (PLAN 2.6: ServerApi.MayLeave,
-  ServerConfig.MaySend / IsTestServer). An answer's "ok" or "test_mode" that is not a bool (no server sends one) is
+  ServerConfig.MaySend / IsTestServer). Nor is the dead default (the owner's rule: local tests never touch the live
+  servers): outside a player build base_url() without LW_SERVER_URL is ServerConfig.DeadUrl (http://127.0.0.1:9,
+  where nothing listens), never BASE_URL; a player build talks to BASE_URL and reads no variable
+  (ServerConfig.BaseUrlFrom, ServerConfig.PlayerBuild). An answer's "ok" or "test_mode" that is not a bool (no
+  server sends one) is
   false and the queue goes on, as in the players' release-built Godot; Godot's debug build stops there with a script
   error (no answer, no _pump), as a release build does the first time that line runs in the app (ServerApi.OnReply).
   Called by STEP 1c and 2a and ported with their own step: follow_paid, _forget_played, drop_paid, _beat and

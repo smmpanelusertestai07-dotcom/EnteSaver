@@ -469,7 +469,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public void Fresh()
         {
             mqttUrl = Environment.GetEnvironmentVariable("LW_MQTT_URL");
-            Environment.SetEnvironmentVariable("LW_MQTT_URL", null);     // the relay is RELAY_URL: no test relay
+            // the relay is RELAY_URL, a player build's (named on purpose: without it this run's would be
+            // RelayConfig.DeadUrl, a test relay; the sockets are fakes, nothing leaves the machine)
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", Cloud.RELAY_URL);
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
@@ -499,7 +501,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void ADevBuildNeverOpensTheLiveRelay()
         {
-            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "no test relay: the relay is RELAY_URL");
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "no test relay: the relay is RELAY_URL (a dev APK's)");
             var r = new RelayRig(1, liveWrites: false);
             r.Server.HelloOk = false;                  // (ServerApi answers a dev build's hello "net")
             r.C.StartLobby();
@@ -683,7 +685,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void ServerFullOrAClosedAccountOpensNoLinkAndSaysWhy()
         {
-            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "the relay is RELAY_URL unless a check names its own");
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "the relay is RELAY_URL (Fresh: a player build's) unless a check names its own");
             var r = new RelayRig(1);
             r.C.WantLobby = true;
             r.Server.Full = true;
@@ -1584,13 +1586,19 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
+        /// relay_url() as Godot gave it at the pin (relay_login.txt relay_url), where no LW_MQTT_URL meant RELAY_URL
+        /// wherever it ran: now a player build's case (it never reads the variable: RelayUrlFrom's playerBuild). This
+        /// run is not one, so without the variable its relay is RelayConfig.DeadUrl, never the live one by accident.
         [Test]
         public void LwMqttUrlNamesTheChecksRelay()
         {
             foreach (GoldenLine c in RelayGolden.LoginCases("relay_url"))
             {
                 string env = c.Get("env");
-                WithEnv("LW_MQTT_URL", env == "" ? null : env, () => Assert.That(Cloud.RelayUrl(), Is.EqualTo(c.Get("url")), "LW_MQTT_URL=" + env));
+                Assert.That(RelayConfig.RelayUrlFrom(env, env == ""), Is.EqualTo(c.Get("url")), "relay_url with LW_MQTT_URL=" + env);
+                Assert.That(RelayConfig.RelayUrlFrom(env, true), Is.EqualTo(Cloud.RELAY_URL), "a player build reads no LW_MQTT_URL=" + env);
+                string here = env == "" ? RelayConfig.DeadUrl : c.Get("url");
+                WithEnv("LW_MQTT_URL", env == "" ? null : env, () => Assert.That(Cloud.RelayUrl(), Is.EqualTo(here), "LW_MQTT_URL=" + env));
             }
         }
 
@@ -1651,7 +1659,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             if (Environment.GetEnvironmentVariable("WA_MAKE_GOLDENS") != "relay")
                 Assert.Ignore("WA_MAKE_GOLDENS=relay makes the node check's logins");
             string was = Environment.GetEnvironmentVariable("LW_MQTT_URL");
-            Environment.SetEnvironmentVariable("LW_MQTT_URL", null);
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", Cloud.RELAY_URL);   // (a phone's relay: the sockets are fakes)
             Services.Reset();
             CarryOver.ResetForTests();
             try

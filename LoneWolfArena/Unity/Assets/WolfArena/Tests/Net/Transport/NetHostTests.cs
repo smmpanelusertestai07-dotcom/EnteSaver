@@ -119,7 +119,11 @@ namespace WolfArena.Net.Tests
         public void ACloudMadeByRegisterNetNeverOpensTheLiveRelayWhileLiveWritesAreOff()
         {
             Assert.That(ServerConfig.LiveWrites, Is.False, "a dev build: live writes off");
-            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "no test relay set: the Cloud asks for the live relay");
+            // The live relay, as a dev APK (a player build) asks for it: named on purpose, since without LW_MQTT_URL
+            // the Editor's relay is RelayConfig.DeadUrl. The sockets under the gate are the tests' own: nothing
+            // connects.
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", Cloud.RELAY_URL);
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "the Cloud asks for the live relay");
             var sockets = new RecordingNetFactory();
             Cloud cloud = LobbyThroughRegisterNet(sockets);
             Frames(15 * 60, 0.25);

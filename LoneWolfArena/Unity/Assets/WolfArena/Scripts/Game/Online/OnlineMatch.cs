@@ -24,7 +24,8 @@
 // flow's goto_arena, which opens the TeamArenaNet scene (GameScenes.ArenaScene).
 // ws:// to 127.0.0.1 (MatchSocket.AllowLocalWs) is allowed only when the game's server is itself on this machine
 // (ServerConfig.IsTestServer of ServerApi.BaseUrl(): LW_SERVER_URL, read in the Editor and under dotnet only; never in a
-// phone's build): the local match stack's seats (Goldens/Match/local_match.mjs) are ws://127.0.0.1.
+// phone's build; without it ServerConfig.DeadUrl, where no seat comes from): the local match stack's seats
+// (Goldens/Match/local_match.mjs) are ws://127.0.0.1.
 // THE TICKET goes from the seat into MatchSession.Begin and nowhere else (it is a secret for its 120 s): the log has
 // the seat's text without it (MatchSeat.ToString).
 // Not yet (STEP 3c's, with the kicks' dialogs): a reconnect after a lost line or a host's restart (MatchSearch.Again

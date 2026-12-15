@@ -24,14 +24,16 @@ namespace WolfArena.Server.Tests
 
         /// While ServerConfig.LiveWrites is false (every dev and test build) nothing but GET /v1/status reaches the
         /// live server: hello (it would make an account), every other POST, the restore look-up (unsigned), a call
-        /// signed beforehand (request_signed) and the signed GETs are answered "net" at once, never sent.
+        /// signed beforehand (request_signed) and the signed GETs are answered "net" at once, never sent. (Only a
+        /// player build talks to the live server by itself; this run, which would talk to ServerConfig.DeadUrl, names
+        /// it in LW_SERVER_URL on purpose: FakeHttp sends nothing anywhere.)
         [Test]
         public void NoPostLeavesWhileLiveWritesIsOff()
         {
             Assert.That(ServerConfig.LiveWrites, Is.False, "dev builds: ServerConfig.LiveWrites stays false (PLAN 2.6)");
-            using (new ServerUrlEnv(null))
+            using (new ServerUrlEnv(ServerApi.BASE_URL))
             {
-                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL), "no LW_SERVER_URL: the live server");
+                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL), "the live server, as a player build has it");
                 var http = new FakeHttp { Hold = true };
                 var log = new TestLog();
                 var api = new ServerApi(http, new TestClock(), null, null, log) { Cloud = new TestCloud() };
