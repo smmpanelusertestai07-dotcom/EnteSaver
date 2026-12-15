@@ -11,8 +11,9 @@
 // - OnlineRematch: PLAY AGAIN on a new ticket (nobody to ask, the old room left once), ModeOf's SOLO for a 1 vs 1;
 // - the deciding round's band and sting with the RESULT, not with its ROUND (arena.gd _end_round: VICTORY!, DEFEAT
 //   ELIMINATED by <name>, TIME UP: HIGHER HP WINS; team_arena.gd's TIME UP: YOUR TEAM HAS MORE HP), once;
-// - the other side's leaving: OPPONENT LEFT / YOU WIN (the 1 vs 1's VICTORY! too), a forfeit win in the result; this
-//   side's leaving, the other side's before the first fight (OnlineEnd's words) and a VOID say nothing here;
+// - the other side's leaving: OPPONENT LEFT / YOU WIN (the 1 vs 1's VICTORY! too, its sting only when the remote dies
+//   of it: up and not in a BREAK), a forfeit win in the result; this side's leaving, the other side's before the first
+//   fight (OnlineEnd's words) and a VOID say nothing here;
 // - the room's numbers in the result and the tables (a row fin_from's checks refuse keeps the phone's own count), the
 //   XP of the decided match;
 // - INTEGRITY CHECK FAILED (_on_tampered): the match does not count (no XP, no win), its results after
@@ -366,6 +367,47 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(r.Get("won"), Is.EqualTo(true));
             Assert.That(r.Get("opponent_left"), Is.EqualTo(true), "a forfeit win (HISTORY: VICTORY, OPPONENT LEFT)");
             Assert.That(r.Get("mode_id"), Is.EqualTo("lonewolf"), "a SOLO room is the 1 vs 1's mode");
+        }
+
+        [Test]
+        public void AForfeitPlaysItsStingOnlyWhenTheRemoteDiesOfIt()
+        {
+            // arena.gd _on_net_ended: the remote up and out of a BREAK dies of it (_end_round(player): the sting); in a
+            // BREAK, or down already, _end_round(null): VICTORY! with no sting. The room's END ROUND comes first.
+            Solo();
+            ToRoundOnesFight();
+            tick = 1200;
+            Round(MatchPhase.Break, 1, 1200, 1500, winner: 0, score0: 1, fightStart: 600);
+            Assert.That(Count(audio.Calls, "Play victory_sting 0"), Is.EqualTo(1), "round 1's own");
+            Round(MatchPhase.End, 1, 1300, 1900, winner: 0, score0: 1, fightStart: 600);
+            Result(0, ResultReason.OtherSideLeft, Row(0, 0), Row(1, 1, flags: ResultFlags.Left));
+            Assert.That(hud.Words, Has.Member("ShowCenter OPPONENT LEFT|YOU WIN"));
+            Assert.That(hud.Words, Has.Member("ShowResult VICTORY!|1  -  0"));
+            Assert.That(Count(audio.Calls, "Play victory_sting 0"), Is.EqualTo(1), "in a BREAK: none for the forfeit");
+
+            NothingLeft();
+            AViewOnASessionThatHearsTheTest();
+            Solo();
+            ToRoundOnesFight();
+            tick = 900;
+            arena.TellDown(new MatchDown { Victim = 1, By = 0, Weapon = 0, Flags = DownFlags.Out, Mine = true });
+            Round(MatchPhase.End, 1, 900, 1500, fightStart: 600);
+            Result(0, ResultReason.OtherSideLeft, Row(0, 0, kills: 1), Row(1, 1, deaths: 1, flags: ResultFlags.Left));
+            Assert.That(hud.Words, Has.Member("ShowResult VICTORY!|0  -  0"));
+            Assert.That(Count(audio.Calls, "Play victory_sting 0"), Is.EqualTo(0), "the remote down already: no sting");
+            Assert.That(arena.FinalResult().Get("opponent_left"), Is.EqualTo(true));
+
+            NothingLeft();
+            AViewOnASessionThatHearsTheTest();
+            Solo();
+            ToRoundOnesFight();
+            tick = 1200;
+            Round(MatchPhase.Break, 1, 1200, 1500, winner: 0, score0: 1, fightStart: 600);
+            tick = 1500;
+            Round(MatchPhase.Prep, 2, 1500, 2100, winner: 0, score0: 1);
+            Round(MatchPhase.End, 2, 1600, 2200, winner: 0, score0: 1);
+            Result(0, ResultReason.OtherSideLeft, Row(0, 0), Row(1, 1, flags: ResultFlags.Left));
+            Assert.That(Count(audio.Calls, "Play victory_sting 0"), Is.EqualTo(2), "up in the next PREP: the remote dies of it");
         }
 
         [Test]

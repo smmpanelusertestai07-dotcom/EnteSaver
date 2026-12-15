@@ -40,8 +40,9 @@
 //                    clock ran out: the 1 vs 1's DRAW or HIGHER HP WINS: <NAME>, the team's DRAW, YOUR TEAM HAS MORE HP
 //                    or THE OTHER TEAM HAS MORE HP, the score), the 1 vs 1's DEFEAT ELIMINATED <how> when the player is
 //                    down, else VICTORY!, DEFEAT or DRAW with the score (_show_match_end), the round's sting; the other
-//                    side left (RESULT OtherSideLeft): OPPONENT LEFT / YOU WIN (the 1 vs 1's VICTORY! band and sting
-//                    too, as its remote's death ends the round); a VOID says nothing here (OnlineEnd's MATCH CALLED OFF)
+//                    side left (RESULT OtherSideLeft): OPPONENT LEFT / YOU WIN (the 1 vs 1's VICTORY! band too, and its
+//                    sting when the remote dies of it: up and not in a BREAK); a VOID says nothing here (OnlineEnd's
+//                    MATCH CALLED OFF)
 //   the numbers      RESULT's per player (kills, deaths, damage, headshots, left) as team_arena_net.gd fin_from checks a
 //                    "fin" (FinOf: out of range, the phone's own count instead): the scoreboard's and the results' tables
 //                    show the room's numbers for everyone once it is in; accuracy is the player's own (shots and hits
@@ -182,9 +183,9 @@ namespace WolfArena.Game.Online
         Action<string> onPicked;
         Action onPause;
 
-        // the round as last told
+        // the round as last told; the last phase of it before the match's END (a forfeit's sting: TellEnded)
         bool hasPhase;
-        MatchPhase phase;
+        MatchPhase phase, livePhase;
         int round;
         int lastCount;
         byte lastGun = MatchProtocol.None;
@@ -456,6 +457,8 @@ namespace WolfArena.Game.Online
             int wasRound = round;
             hasPhase = true;
             phase = r.Phase;
+            if (r.Phase != MatchPhase.End && r.Phase != MatchPhase.Void)
+                livePhase = r.Phase;
             round = r.Round;
             if (!TeamMode && r.Round > 0 && r.Gun < MatchProtocol.PickableCount)
                 NotePick(RoundRules.PickRoundOf(r.Round), OnlineGuns.Of(r.Gun).Id);
@@ -695,12 +698,15 @@ namespace WolfArena.Game.Online
                 if (!won || !counted)
                     return;                 // (this side left: nothing to show it; before the first fight: OnlineEnd's
                                             // OPPONENT LEFT, THE MATCH DID NOT START)
-                // _on_net_ended's forfeit: the match is ours (the 1 vs 1's remote dies of it: _end_round's VICTORY!)
+                // _on_net_ended's forfeit: the match is ours (the 1 vs 1's VICTORY!). Its remote dies of it, the sting
+                // too, while up and out of a BREAK (_end_round(player)); in a BREAK or once down this round (its DOWN
+                // told) _end_round(null) plays none. The room's END ROUND comes first: the phase before it counts.
                 forfeit = true;
                 if (!TeamMode)
                 {
                     Hud?.ShowResult("VICTORY!", line);
-                    Play("victory_sting", 0.0);
+                    if (livePhase != MatchPhase.Break && !oppOut)
+                        Play("victory_sting", 0.0);
                 }
                 Hud?.ShowCenter("OPPONENT LEFT", 2.5f, Color.white, 80, "YOU WIN");
                 return;
