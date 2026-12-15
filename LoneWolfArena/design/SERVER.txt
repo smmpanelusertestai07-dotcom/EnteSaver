@@ -1161,10 +1161,11 @@ server/README.txt DOWNLOAD SITE)
   base-uri 'none'; form-action 'none'; frame-ancestors 'none'" (no script at all); every other
   answer "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox".
   The page: Cache-Control no-store.
-- ITS LOG (dl/wrangler.toml): Workers Logs keep only what the code writes (TOKEN not set, the store
-  or a part that cannot be read, the counter failing): never the token, an address or a user agent.
-  No invocation logs (they would keep each request's URL, and so the token, its headers and IP); no
-  preview URLs (one address only).
+- ITS LOG (dl/wrangler.toml): the code writes a line only when TOKEN is not set, the store or a part
+  cannot be read, or the counter fails, never with the token, an address or a user agent. Workers
+  Logs without invocation logs (they would keep each request's URL, and so the token, its headers
+  and IP); after the first deploy, one of the code's log events is checked to carry no request field
+  either (else Workers Logs are turned off for wa-dl). No preview URLs (one address only).
 - THE PAGE (dl/src/page.js; its look: WEB LOOK; from 320 px wide to a desktop): a top bar (the
   emblem and the name, the parts of the page from 900 px, a small DOWNLOAD; under 360 px the name
   only for screen readers), the hero (the game's key art, a square crop on a phone; the name, what

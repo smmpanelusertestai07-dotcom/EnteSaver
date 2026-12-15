@@ -1,6 +1,6 @@
 // wa-dl's wrangler.toml (SERVER.txt DOWNLOAD SITE): one address only (no preview URL for each
-// uploaded version), and a log that never keeps the secret first path segment: Workers Logs keep
-// what the code writes, without invocation logs (each request's URL, headers and IP).
+// uploaded version), and Workers Logs without invocation logs (each request's URL, so the secret
+// first path segment, its headers and IP).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
