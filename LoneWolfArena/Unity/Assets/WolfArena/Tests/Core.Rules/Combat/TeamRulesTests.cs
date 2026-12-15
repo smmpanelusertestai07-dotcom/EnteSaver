@@ -92,5 +92,24 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(TeamRules.LinkRoster(2, Two(0), "B", "A", 7).IsEmpty(), Is.True, "a team empty");
             Assert.That(TeamRules.LinkRoster(2, Two(1), "Z", "A", 7).IsEmpty(), Is.True, "this phone not in it");
         }
+
+        // STEP 2: the team arena's own numbers (team_arena.gd's, and arena.gd's DEATH_SETTLE_S it settles a round with)
+        [Test]
+        public void TheTeamArenasNumbers()
+        {
+            Assert.That(TeamRules.TEAM_PREP_S == 10.0 && TeamRules.REVIVE_CANCEL_M == 2.5 && TeamRules.SHADOW_CUT_M == 15.0
+                && TeamRules.SHADOW_CUT_S == 0.25 && TeamRules.DEATH_SETTLE_S == 0.35, Is.True,
+                "prep / revive cancel / shadow cut / settle numbers");
+            Assert.That(TeamRules.REVIVE_CANCEL_M, Is.GreaterThan(TeamRules.REVIVE_RANGE), "a revive started in range holds a step away");
+        }
+
+        [Test]
+        public void TheBiggestTeamMatchFitsTheArena()
+        {
+            Assert.That(Roster(TeamRules.OfflineMatch(4, "training", 1, "ME", "neon")).Count, Is.EqualTo(TeamRules.MAX_FIGHTERS),
+                "TRAINING SQUAD: two teams of 4");
+            Assert.That(Roster(TeamRules.LinkMatch(4, false, Host(), Guest(), true, 99, BotNames)).Count,
+                Is.LessThanOrEqualTo(TeamRules.MAX_FIGHTERS), "a linked SQUAD");
+        }
     }
 }

@@ -46,6 +46,15 @@ namespace WolfArena.Core.Rules.Combat
         public const string ENEMY_TEAM_NAME = "ORANGE TEAM";
 
         /// <summary>
+        /// arena.gd DEATH_SETTLE_S: a round is decided this long after the first team went down, so two teams wiped that
+        /// close together make a draw (team_arena.gd _physics_process; the online 1 vs 1 settles two deaths with it too).
+        /// </summary>
+        public const double DEATH_SETTLE_S = 0.35;
+
+        /// <summary>The most fighters a team match has: two SQUADs of 4 (offline_match, link_match and link_roster keep to it).</summary>
+        public const int MAX_FIGHTERS = 8;
+
+        /// <summary>
         /// At LOW and MEDIUM the other fighters farther than SHADOW_CUT_M from the camera cast no shadow, checked
         /// SHADOW_CUT_S apart (SQUAD costs about twice the 1 vs 1's draw calls).
         /// </summary>
