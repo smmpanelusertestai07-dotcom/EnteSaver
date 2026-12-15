@@ -136,6 +136,54 @@ namespace WolfArena.Server
         }
 
         /// <summary>
+        /// wa-diag, the server of the Unity game's crash reports (not in Godot: Tools/ported_from/unity_only.txt).
+        /// </summary>
+        public const string DiagUrl = "https://wa-diag.wolfarena.workers.dev";
+
+        /// <summary>wa-diag's call for one crash report: POST, unsigned, the report's JSON (DiagReport.ToJson).</summary>
+        public const string DiagPath = "/v1/diag";
+
+        /// <summary>
+        /// Where this run sends crash reports: a player build to DiagUrl; the Unity Editor and dotnet only to the
+        /// environment's LW_DIAG_URL (a test server: the mock, wrangler dev --local), read where EnvUrl reads
+        /// LW_SERVER_URL, and without one nowhere (""): never to the live wa-diag by accident. (Once ulane/liveguard's
+        /// PlayerBuild is on main, this is DiagTargetFrom(the variable, PlayerBuild), without an #if of its own.)
+        /// </summary>
+        public static string DiagTarget()
+        {
+#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
+            return DiagTargetFrom(Environment.GetEnvironmentVariable("LW_DIAG_URL") ?? "", false);
+#else
+            return DiagTargetFrom("", true);
+#endif
+        }
+
+        /// <summary>
+        /// DiagTarget for the environment's value `env` ("" none): a player build DiagUrl whatever `env` is (it never
+        /// reads the environment); any other run `env` without one trailing "/", or "" (send nothing) without one.
+        /// </summary>
+        public static string DiagTargetFrom(string env, bool playerBuild)
+        {
+            if (playerBuild)
+                return DiagUrl;
+            string url = env ?? "";
+            return url.EndsWith("/", StringComparison.Ordinal) ? url.Substring(0, url.Length - 1) : url;
+        }
+
+        /// <summary>
+        /// LiveWrites' gate for crash reports, as MaySend's for wa-api: a report leaves this build for `target`
+        /// (DiagTarget) only while LiveWrites is on (the live wa-diag gets player reports from the switch-over's
+        /// release on) or when `target` is a test server; never for "".
+        /// </summary>
+        public static bool MayDiag(string target)
+        {
+            bool live = LiveWrites;
+            if (string.IsNullOrEmpty(target))
+                return false;
+            return live || IsTestServer(target);
+        }
+
+        /// <summary>
         /// server_api.gd base_path(): the path part of a base URL as base_url() gives it ("" for a bare host): it
         /// starts every signed path. GDScript: base_url().get_slice("://", 1), then from its first "/" on.
         /// Godot's get_slice gives the WHOLE text when "://" is not in it ("x.test/api" -> "/api"), and the text
