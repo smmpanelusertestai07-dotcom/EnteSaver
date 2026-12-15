@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Save;
 
 namespace WolfArena.UI
 {
@@ -10,7 +11,8 @@ namespace WolfArena.UI
     /// autoload/game.gd (pin 19eeff1) mark and mark_ui, the log markers the screens leave for the automated runs
     /// (the CI emulator test reads them from the log and taps where mark_ui says). GameState.Mark is the data lane's
     /// and not in yet; until it is, the UI's marks (the boot screen's, the studio mark's, the login's) go out here,
-    /// through the registered ILog (Debug.Log without one).
+    /// through the registered ILog (Debug.Log without one). As game.gd's, only in the builds that log the markers
+    /// (Guard.MarksLogged: the Editor and every test build, never a player's release build, where nothing is marked).
     /// </summary>
     public static class GameMarks
     {
@@ -19,7 +21,7 @@ namespace WolfArena.UI
         /// <summary>game.gd mark(): "[LoneWolf] &lt;what&gt;" once per run.</summary>
         public static void Mark(string what)
         {
-            if (!marks.Add(what))
+            if (!Guard.MarksLogged() || !marks.Add(what))
                 return;
             Print("[LoneWolf] " + what);
         }
@@ -33,6 +35,8 @@ namespace WolfArena.UI
         /// </summary>
         public static void MarkUi(string what, VisualElement item, Vector2 localPoint)
         {
+            if (!Guard.MarksLogged())
+                return;
             string key = "ui " + what;
             if (marks.Contains(key) || item == null || item.panel == null)
                 return;
