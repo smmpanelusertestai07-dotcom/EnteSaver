@@ -2,8 +2,9 @@
 // fire off), knock, _take_knock_damage, _stop_reviving, stand_up, ignore_fighters, the bleed of _physics_process, and
 // die()'s and reset_for_round's knock lines. FighterBase.cs calls in here at its few team seams (take_damage's two
 // branches and its knock at 0 HP, die, reset_for_round's ResetCombat, the tick's CombatTick, trace's own zones); the
-// numbers are Core.Rules' TeamRules. The arena's side (the referee, start_revive / cancel_revive, the spectating of a
-// teammate, the "knocks" and "revives" stats) comes with the team arena (STEP 2 / 3).
+// numbers are Core.Rules' TeamRules. STEP 2: the reviver's side of team_arena.gd start_revive and _end_revive
+// (BeginRevive, EndRevive), the stats the team arena counts (knocks, revives, deaths) and what it reads of a fighter;
+// the arena's side (the revives, the spectating of a teammate, the referee) is Arena.Team.cs / Arena.TeamRevive.cs's.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -121,12 +122,16 @@ namespace WolfArena.Game
             return dmg;
         }
 
-        /// <summary>_stop_reviving: stops the revive this fighter was doing (knocked, out): the teammate bleeds again.</summary>
+        /// <summary>
+        /// _stop_reviving: stops the revive this fighter was doing (knocked, out): the teammate bleeds again, and the
+        /// revive's kneel ends unless a heal plays (model.play_heal(false)).
+        /// </summary>
         void StopReviving()
         {
             if (reviving != null && reviving.RevivedBy == this)
                 reviving.RevivedBy = null;
-            // TODO(chars): model.play_heal(false) when it was reviving and is not healing (the revive's kneel ends)
+            if (reviving != null && !motion.Healing)
+                PlayHealModel(false);
             Reviving = null;
             ReviveT = 0.0;
         }
@@ -229,6 +234,76 @@ namespace WolfArena.Game
         /// </summary>
         protected virtual void NoteDeath(FighterBase killer)
         {
+        }
+
+        // ------------------------------------------------------------------ the team arena's side (STEP 2)
+
+        /// <summary>
+        /// stats "knocks", "revives" and "deaths" (team modes): the knocks the referee gave this fighter, the revives it
+        /// finished and its times out, which team_arena.gd counts (STEP 3); the other stats are FighterStats'. A match's
+        /// numbers, as Godot's stats: no round resets them.
+        /// </summary>
+        public int Knocks, Revives, Deaths;
+
+        /// <summary>global_position as the movement keeps it (Godot space, the arena's own): the team arena's distances.</summary>
+        internal GVec3 GodotPosition => motion.Position;
+
+        /// <summary>move_dir.length(): how far the stick pushes (a revive stops past 0.2).</summary>
+        internal float MoveDirLength => motion.MoveDir.Length();
+
+        /// <summary>healing: a medkit is being used.</summary>
+        internal bool HealingNow => motion.Healing;
+
+        /// <summary>
+        /// team_arena.gd start_revive's lines on the reviver: the heal stops, no sight, sprint or stick (the player also
+        /// puts the item in hand away and lets go of FIRE: StopForRevive), then it revives `target` from 0 s, the
+        /// target's revived_by is this fighter, and the model kneels (model.play_heal(true)).
+        /// </summary>
+        internal void BeginRevive(FighterBase target)
+        {
+            CancelHeal();
+            motion.Ads = false;
+            motion.Sprinting = false;
+            motion.MoveDir = GVec2.ZERO;
+            StopForRevive();
+            Reviving = target;
+            ReviveT = 0.0;
+            target.RevivedBy = this;
+            PlayHealModel(true);
+        }
+
+        /// <summary>
+        /// team_arena.gd _end_revive(f): the revive is over (done or stopped): nobody revived and 0 s, the target bleeds
+        /// again when this fighter was its reviver, and the kneel ends unless a heal plays (model.play_heal(false)).
+        /// </summary>
+        internal void EndRevive()
+        {
+            FighterBase t = reviving;
+            Reviving = null;
+            ReviveT = 0.0;
+            if (t != null && t.RevivedBy == this)
+                t.RevivedBy = null;
+            if (!motion.Healing)
+                PlayHealModel(false);
+        }
+
+        /// <summary>start_revive's player lines (Player.Team.cs: put_away_item, firing = false); nothing for a bot.</summary>
+        protected virtual void StopForRevive()
+        {
+        }
+
+        // `if model: model.play_heal(on)`: the revive's kneel (the heal's loop). TODO(chars): `Drawn?.PlayHeal(on);` (main's
+        // FighterBase.Drawn) once the character model merges; until then no model draws it.
+        void PlayHealModel(bool on)
+        {
+        }
+
+        /// <summary>`arena`: the arena this fighter is in (its parent's Arena, found once), or null.</summary>
+        internal Arena ArenaOf()
+        {
+            if (arena == null)
+                arena = GetComponentInParent<Arena>();
+            return arena;
         }
 
         /// <summary>eye_height(): the stance's eye height over the feet (the spectating camera's).</summary>

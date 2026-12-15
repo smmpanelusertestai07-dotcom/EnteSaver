@@ -768,6 +768,7 @@ namespace WolfArena.Game
                 }
                 return;
             }
+            FireCancelsRevive(on);              // firing cancels a revive (DUO / SQUAD: Player.Team.cs)
             bool was = firing;
             firing = on && motion.Alive && !motion.Knocked;
             if (firing && !was)

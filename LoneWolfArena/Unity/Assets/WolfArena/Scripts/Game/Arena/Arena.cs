@@ -159,7 +159,7 @@ namespace WolfArena.Game
         (int level, bool effects)? graphicsOn;      // _graphics_on: what apply_graphics last set up (none yet)
         GameState watched;              // the GameState whose settings_changed this arena follows (AppRoot's)
         Texture2D minimap;
-        readonly double[] outside = new double[2];      // _outside: their seconds outside the zone, in fighters' order
+        readonly double[] outside = new double[TeamRules.MAX_FIGHTERS];     // _outside: their seconds outside the zone, in fighters' order
         long warnedSeconds;             // the seconds ZoneWarning's text names
 
         public IMapBuilder Map { get; private set; }
@@ -389,6 +389,7 @@ namespace WolfArena.Game
         // fighter's death goes to the round's flow (f.died.connect(_on_fighter_died): OnFighterDied).
         void SpawnFighters(Camera camera)
         {
+            if (TeamSpawnFighters(camera)) return;      // DUO / SQUAD (Arena.CreateTeam): Arena.Team.cs
             string pick = LastPick();
             if (!Weapons.DEFS.ContainsKey(pick))
                 pick = Weapons.DEFAULT_PICK;
@@ -476,6 +477,7 @@ namespace WolfArena.Game
         // tips (9 s); then the "prep started" mark. The round's deaths and the room's rules come with STEP 2b's next parts.
         void StartPrep()
         {
+            if (TeamStartPrep()) return;                // DUO / SQUAD: Arena.Team.cs
             EliminatedBy = new GDict();
             downCause.Clear();
             ResetZone();
@@ -548,6 +550,7 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick(double delta)
         {
+            if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
                 MapWorld.SetBarriers(World, barriersWanted);
             switch (Phase)
@@ -690,10 +693,10 @@ namespace WolfArena.Game
         }
 
         /// <summary>zone_hurts(f): whether this arena applies the zone's damage to `f`: every living fighter.</summary>
-        public bool ZoneHurts(IFighterView f) => f.Alive;
+        public bool ZoneHurts(IFighterView f) => IsTeamArena ? TeamZoneHurts(f) : f.Alive;
 
         /// <summary>stage2_time(): stage 2's length (s), RoundRules.STAGE2_S (a SQUAD's is longer: team_arena.gd).</summary>
-        public double Stage2Time() => RoundRules.STAGE2_S;
+        public double Stage2Time() => IsTeamArena ? TeamStage2Time() : RoundRules.STAGE2_S;
 
         /// <summary>round_time(): the whole fight of a round (s), stage 1 and stage 2.</summary>
         public double RoundTime() => RoundRules.FightTime(Stage2Time());
@@ -783,6 +786,7 @@ namespace WolfArena.Game
         // gun takes it (_round_gun): never a fight with the fists only.
         void StartFight()
         {
+            if (TeamStartFight()) return;               // DUO / SQUAD: Arena.Team.cs
             Phase = ArenaPhase.Fight;
             if (!Practice && RoundIndex == 1 && !Counted)
             {
@@ -919,6 +923,7 @@ namespace WolfArena.Game
         // _on_nav_baked: the navigation is ready, for closest_nav_point() and the bot (bot.nav_ready).
         void OnNavBaked()
         {
+            if (TeamNavBaked()) return;                 // DUO / SQUAD: Arena.Team.cs
             if (this == null)
                 return;
             NavReady = true;
@@ -1094,7 +1099,7 @@ namespace WolfArena.Game
         }
 
         /// <summary>arena.gd quiet_stage_change(): the 1 vs 1 announces nothing when stage 1 turns into stage 2.</summary>
-        public bool QuietStageChange() => true;
+        public bool QuietStageChange() => !IsTeamArena;
 
         /// <summary>
         /// arena.gd pick_cooldowns(): the guns on cooldown at this round's pick (gun -> rounds left; none against the dummy).

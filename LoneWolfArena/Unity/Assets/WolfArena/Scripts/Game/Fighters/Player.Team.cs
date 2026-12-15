@@ -1,5 +1,6 @@
 // Squad lane (unity/squad STEP 1): scripts/player.gd's team-mode parts on main (46a80e5): knock (the item in hand goes
-// away, FIRE lets go) and covers_crosshair (COVER_GAP), the own body or gun near the crosshair's ray.
+// away, FIRE lets go) and covers_crosshair (COVER_GAP), the own body or gun near the crosshair's ray. STEP 2: the player's
+// lines of team_arena.gd start_revive (StopForRevive) and set_firing's cancel_revive (one call line in Player.SetFiring).
 using UnityEngine;
 
 namespace WolfArena.Game
@@ -23,6 +24,26 @@ namespace WolfArena.Game
             shotWait = -1.0;
             scopeHold = false;
             base.Knock(by, headshot);
+        }
+
+        /// <summary>team_arena.gd start_revive's player lines: the item in hand goes away and FIRE lets go (firing = false).</summary>
+        protected override void StopForRevive()
+        {
+            PutAwayItem();
+            firing = false;
+        }
+
+        /// <summary>
+        /// set_firing's team line: FIRE pressed while reviving cancels the revive (arena.cancel_revive(self)) before the
+        /// press counts, so a quick tap still shoots once the revive is off.
+        /// </summary>
+        void FireCancelsRevive(bool on)
+        {
+            if (!on || Reviving == null)
+                return;
+            Arena a = ArenaOf();
+            if (a != null)
+                a.CancelRevive(this);
         }
 
         /// <summary>
