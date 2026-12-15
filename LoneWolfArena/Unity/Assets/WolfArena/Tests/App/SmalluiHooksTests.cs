@@ -1,21 +1,26 @@
 using System;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game;
+using WolfArena.Game.World;
+using WolfArena.Save;
 using WolfArena.UI;
 
 namespace WolfArena.App.Tests
 {
     /// <summary>
     /// The smallui lane's hooks (SmalluiHooks): the lobby's help content (lobby_dialogs.gd: HOW TO PLAY adds
-    /// HowToPlay.page(), a mode's "?" ModeHelp.new(m)), and the effects' ELIMINATED tag and warm-up wall.
+    /// HowToPlay.page(), a mode's "?" ModeHelp.new(m)), the effects' ELIMINATED tag and warm-up wall, and when the
+    /// licence notice is printed (game.gd: only when autotest is "").
     /// </summary>
     public sealed class SmalluiHooksTests
     {
         UiFonts fonts;
         Func<GameObject> keepWarmUp;
         Action<EffectsRunner, Vector3> keepTag;
+        Func<string, VisualElement> keepHelp;
 
         [SetUp]
         public void RegisterTheFonts()
@@ -25,6 +30,7 @@ namespace WolfArena.App.Tests
             Services.Register<IUiFonts>(fonts);
             keepWarmUp = Effects.WarmUpExtra;
             keepTag = Effects.EliminatedTag;
+            keepHelp = LobbyHooks.HelpContent;
         }
 
         [TearDown]
@@ -32,6 +38,7 @@ namespace WolfArena.App.Tests
         {
             Effects.WarmUpExtra = keepWarmUp;
             Effects.EliminatedTag = keepTag;
+            LobbyHooks.HelpContent = keepHelp;
             Services.Reset();
             fonts.Dispose();
         }
@@ -57,6 +64,40 @@ namespace WolfArena.App.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(wall);
+            }
+        }
+
+        [Test]
+        public void TheLobbyGetsItsHelp()
+        {
+            LobbyHooks.HelpContent = null;
+            SmalluiHooks.Install();
+            Assert.That(LobbyHooks.HelpContent, Is.Not.Null, "the lobby's HOW TO PLAY page and each mode's \"?\"");
+            Assert.That(LobbyHooks.HelpContent.Method.DeclaringType, Is.EqualTo(typeof(SmalluiHooks)));
+            Assert.That(LobbyHooks.HelpContent.Method.Name, Is.EqualTo(nameof(SmalluiHooks.HelpContent)));
+        }
+
+        /// <summary>game.gd: `if autotest == "": Licences.publish.call_deferred()`. The app's own run prints the notice;
+        /// a run with no game of its own (a test), a game that names an automated run, or the Editor in batch mode
+        /// (uwrun's test runs and screenshots) does not.</summary>
+        [Test]
+        public void TheNoticeIsPrintedUnlessTheRunIsAutomated()
+        {
+            Assert.That(SmalluiHooks.PrintsTheNotice(), Is.False, "no AutoGraphics: the app's services never started");
+            string folder = PlatformTestKit.NewFolder();
+            try
+            {
+                var game = new GameState(new FileStore(folder, new Log()), null, null, null);
+                var auto = new AutoGraphics(game, () => { }, () => 1) { Autotest = "unit" };
+                Services.Register(auto);
+                Assert.That(SmalluiHooks.PrintsTheNotice(), Is.False, "an automated run (game.gd autotest)");
+                auto.Autotest = "";
+                Assert.That(SmalluiHooks.PrintsTheNotice(), Is.EqualTo(!Application.isBatchMode),
+                    "the game's own run: printed, but by the Editor in batch mode");
+            }
+            finally
+            {
+                PlatformTestKit.RemoveFolder(folder);
             }
         }
 
