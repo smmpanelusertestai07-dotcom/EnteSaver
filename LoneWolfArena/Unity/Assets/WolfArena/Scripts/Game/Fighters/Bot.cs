@@ -21,7 +21,7 @@ namespace WolfArena.Game
     /// meet, the damage and the death; each tick runs its weapon's timers before the movement.
     /// </summary>
     [DefaultExecutionOrder(1)]
-    public sealed class Bot : FighterBase, IFighterView
+    public sealed partial class Bot : FighterBase, IFighterView
     {
         // The capsule's colour until the character model: map_builder.gd's ORANGE (the HUD's colour of the other side).
         static readonly Color BodyColor = new Color32(0xe2, 0x7a, 0x24, 0xff);

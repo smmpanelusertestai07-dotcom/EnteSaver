@@ -1,7 +1,9 @@
 // TODO(hud2): a stand-in for the hud lane's own contracts, Scripts/Game/Contracts/HudKitContracts.cs (IKitView,
-// IHudFighterView, IHudPlayerView) and HudTeamContracts.cs (ITeamFighterView), which are not on this lane's base yet:
-// the same interfaces with the same members, so that the fighters implement them now (FighterBase.Views.cs,
-// Player.Views.cs). Delete this file (and its .meta) when those files merge: they declare the same types.
+// IHudFighterView, IHudPlayerView) and HudTeamContracts.cs (ITeamArenaView, ITeamFighterView), which are not on this
+// lane's base yet: the same interfaces with the same members, so that the fighters and the team arena implement them now
+// (FighterBase.Views.cs, Player.Views.cs, Arena.Team.cs). Delete this file (and its .meta) when those files merge: they
+// declare the same types.
+using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 
@@ -55,6 +57,33 @@ namespace WolfArena.Game
         Vector3[] GrenadeArc();
         /// arc_normal: the surface the last GrenadeArc() ends on (Unity space, unit length).
         Vector3 ArcNormal { get; }
+    }
+
+    /// team_arena.gd's API the HUD reads and calls (hud_team.gd reads nothing else of it).
+    public interface ITeamArenaView
+    {
+        /// team_size: players a team (2 DUO, 4 SQUAD): more than 1 gives the HUD its team layer (HudTeam.wanted).
+        int TeamSize { get; }
+        /// my_team: the player's team (0 / 1).
+        int MyTeam { get; }
+        /// members(t): team `t`'s fighters in slot order (the player too).
+        IReadOnlyList<IFighterView> Members(int team);
+        /// team_leader(t): the leader the team list flags (null: no flag).
+        IFighterView TeamLeader(int team);
+        /// status_of(f): "up" | "knocked" | "out" | "left" this round.
+        string StatusOf(IFighterView f);
+        /// revive_candidate(f): a knocked teammate in reach of `f` (who is up), nearest first; null: none.
+        IFighterView ReviveCandidate(IFighterView f);
+        /// revive_progress(target): 0..1 while a teammate revives `target`, -1 when nobody does.
+        float ReviveProgress(IFighterView target);
+        /// spectated(): whom the camera follows while the player is out (null: the player's own view).
+        IFighterView Spectated();
+        /// start_revive(f, target): REVIVE (false when it cannot start).
+        bool StartRevive(IFighterView f, IFighterView target);
+        /// cancel_revive(f): REVIVE's second tap (STOP).
+        void CancelRevive(IFighterView f);
+        /// spectate_next(): out of the round, the camera to the next teammate still up (NEXT).
+        void SpectateNext();
     }
 
     /// A fighter in DUO / SQUAD (fighter.gd): knocked and what is left of its knock HP, the teammate it revives.
