@@ -207,7 +207,7 @@ namespace WolfArena.Game
             for (int i = 0; i < teamFighters.Count; i++)
             {
                 SetFrozen(teamFighters[i], true);
-                teamFighters[i].RoundOver = true;
+                combat.SetRoundOver((IFighterView)teamFighters[i], true);     // f.round_over = true (the combat seam's, as FreezeAll's)
             }
             return true;
         }
