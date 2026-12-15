@@ -1066,26 +1066,37 @@ func _check_dummy_nav_sync() -> void:
 			# Once the arena's _ready is over (its bake started, its own bake_finished handler
 			# connected first): the region starts from an empty mesh of its own, so that the map
 			# takes the baked mesh only from the bake's end on (never read from the mesh while the
-			# bake still fills it), and the prep ends as the bake does.
+			# bake still fills it). The fight starts as the bake ends, after the arena's own handler
+			# and before any navigation map takes the mesh, and where it put the dummy is read there
+			# and then: the map can take the mesh in the very physics tick the fight starts in, and
+			# the dummy is placed again at once.
 			n.ready.connect(func() -> void:
 				var nav: NavigationRegion3D = (n.get("map") as MapBuilder).nav
 				NavigationServer3D.region_set_navigation_mesh(nav.get_rid(), NavigationMesh.new())
-				nav.bake_finished.connect(func() -> void: n.set("prep_left", 0.0), CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
+				nav.bake_finished.connect(func() -> void:
+					if n.get("phase") == 0:         # (a bake that outlasts the prep: the fight started by itself)
+						n.set("prep_left", 0.0)
+						n.call("_start_fight")
+					seen.early = [(n.get("bot") as Fighter).global_position, (n.get("nav_map") as RID).is_valid(),
+						n.get("_dummy_early")], CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
 	get_tree().node_added.connect(on_added)
 	Game.goto_arena()
 	var t := 0.0
-	while not (seen.has("arena") and is_instance_valid(seen.arena) and seen.arena.get("phase") == 1) and t < 20.0:
+	while not seen.has("early") and t < 20.0:
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
 	get_tree().node_added.disconnect(on_added)
 	var arena: Node = seen.get("arena")
-	var started: bool = arena != null and is_instance_valid(arena) and arena.get("phase") == 1
+	var started: bool = seen.has("early") and is_instance_valid(arena) and arena.get("phase") == 1
 	_expect(started, "the practice arena's fight starts as its bake ends")
 	if not started:
 		Game.practice = false
 		return
+	var first_spot: Vector3 = seen.early[0]         # where the fight's start put the target dummy
+	_expect(not bool(seen.early[1]) and seen.early[2] != Vector3.INF,
+		"the fight starts before the navigation map holds the baked mesh, and the target dummy is placed without it (nav ready %s, placed early %s)" % [
+			seen.early[1], seen.early[2] != Vector3.INF])
 	var dummy: Fighter = arena.get("bot")
-	var first_spot := dummy.global_position         # where the fight's start put it
 	t = 0.0
 	while not (arena.get("nav_map") as RID).is_valid() and t < 5.0:
 		await get_tree().physics_frame
