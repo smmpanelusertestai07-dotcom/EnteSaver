@@ -661,4 +661,99 @@ namespace WolfArena.Tour.Tests
             GStr.Format("LAB REPEAT MISMATCH press %d: first %s, again %s", (long)diff,
                 diff < fa.Count ? GV.Str(fa[diff]) : "-", diff < fb.Count ? GV.Str(fb[diff]) : "-");
     }
+
+    /// <summary>
+    /// tools/qa/aim_lab.sh (pin 0f78631), its engine-free half: the lab gun by gun, each in its own run (a run that
+    /// breaks costs one gun), its line for each gun and its verdict, then the tables (tools/qa/aim_lab_report.py, the
+    /// Godot tree's tool) over the guns' JSON lines. A measuring tool: it fails only on a run that breaks (a script error,
+    /// a crash, no DONE line, a run that measured no cell), never on the numbers. The runs: AimLabTests.EveryGunInItsOwnRun.
+    /// </summary>
+    public static class AimLabSh
+    {
+        /// <summary>LW_LAB_TIMEOUT's default: `timeout "${LW_LAB_TIMEOUT:-3600}"` (s, per gun).</summary>
+        public const double TIMEOUT_S = 3600.0;
+
+        /// <summary>The guns: the ones given (aim_lab.sh's arguments, here a blank-separated list), else every pickable
+        /// gun (`grep -m1 '^const PICKABLE' scripts/weapons.gd`).</summary>
+        public static List<string> Guns(string given, IEnumerable<string> pickable)
+        {
+            var guns = new List<string>();
+            if (!string.IsNullOrEmpty(given))
+                guns.AddRange(given.Split(new[] { ' ', '\t', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+            if (guns.Count == 0)
+                guns.AddRange(pickable);
+            return guns;
+        }
+
+        /// <summary>
+        /// timeout(1)'s duration from LW_LAB_TIMEOUT (unset or empty: TIMEOUT_S): seconds, or a number with s, m, h or d;
+        /// 0 is no limit. Null for what timeout(1) refuses ("invalid time interval": every gun's run fails).
+        /// </summary>
+        public static double? Timeout(string given)
+        {
+            if (string.IsNullOrEmpty(given))
+                return TIMEOUT_S;
+            double unit = 1.0;
+            string n = given;
+            switch (given[given.Length - 1])
+            {
+                case 's': unit = 1.0; n = given.Substring(0, given.Length - 1); break;
+                case 'm': unit = 60.0; n = given.Substring(0, given.Length - 1); break;
+                case 'h': unit = 3600.0; n = given.Substring(0, given.Length - 1); break;
+                case 'd': unit = 86400.0; n = given.Substring(0, given.Length - 1); break;
+            }
+            if (n.Length == 0 || !GStr.IsValidFloat(n) || n.IndexOf('e') >= 0 || n.IndexOf('E') >= 0)
+                return null;
+            double v = GStr.ToFloat(n);
+            if (double.IsNaN(v) || double.IsInfinity(v) || v < 0.0)
+                return null;
+            return v * unit;
+        }
+
+        /// <summary>`grep -c "SCRIPT ERROR"` over the gun's log: the lines that hold it.</summary>
+        public static int ScriptErrors(IEnumerable<string> log)
+        {
+            int n = 0;
+            foreach (string line in log)
+                if (line != null && line.IndexOf("SCRIPT ERROR", StringComparison.Ordinal) >= 0)
+                    n++;
+            return n;
+        }
+
+        /// <summary>`grep -o "AIM LAB DONE.*" | tail -1`: in the last line that holds it, the text from there to the
+        /// line's end; null when no line does (the gun's line then says NO DONE LINE).</summary>
+        public static string DoneLine(IEnumerable<string> log)
+        {
+            string done = null;
+            foreach (string line in log)
+            {
+                int at = line == null ? -1 : line.IndexOf("AIM LAB DONE", StringComparison.Ordinal);
+                if (at >= 0)
+                    done = line.Substring(at);
+            }
+            return done;
+        }
+
+        /// <summary>The gun's line: "$gun: exit=$rc script_errors=$errs ${done_line:-NO DONE LINE} ($secs s)".</summary>
+        public static string GunLine(string gun, int rc, int errs, string doneLine, long secs) =>
+            GStr.Format("%s: exit=%d script_errors=%d %s (%d s)", gun, (long)rc, (long)errs,
+                string.IsNullOrEmpty(doneLine) ? "NO DONE LINE" : doneLine, secs);
+
+        /// <summary>The gun's run broke: it did not exit 0, a SCRIPT ERROR is in its log, or it has no DONE line.</summary>
+        public static bool Broke(int rc, int errs, string doneLine) => rc != 0 || errs != 0 || string.IsNullOrEmpty(doneLine);
+
+        /// <summary>`case "$done_line" in *"cells=0 "*)`: the run measured no cell (its own line, and a fail).</summary>
+        public static bool NoCell(string doneLine) => doneLine != null && doneLine.IndexOf("cells=0 ", StringComparison.Ordinal) >= 0;
+
+        public static string NoCellLine(string gun) => gun + ": no cell measured";
+
+        /// <summary>
+        /// The last line: with JSON lines in the folder, where the tables go (aim_lab.sh writes them with
+        /// tools/qa/aim_lab_report.py, the Godot tree's tool, which the port does not run: the line says how);
+        /// else "report: none (no gun wrote a row)", a fail.
+        /// </summary>
+        public static string ReportLine(string outDir, bool rows) => rows
+            ? "report: " + outDir + "/report.txt (python3 tools/qa/aim_lab_report.py " + outDir + "/*.jsonl > " + outDir + "/report.txt)"
+            : "report: none (no gun wrote a row)";
+    }
 }

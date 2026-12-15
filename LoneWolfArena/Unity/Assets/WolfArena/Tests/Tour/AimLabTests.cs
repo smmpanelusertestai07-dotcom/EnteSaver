@@ -3,10 +3,11 @@
 // lines inside the project, a start it does not know, a gun that is no weapon) and tools/qa/run_checks.sh's step
 // aim_lab_repeat: the smg at 13 m, standing and strafing, the assist on and off, one press of each family and one
 // timed kill of each kind, every cell played again in reverse order after the others meets the same presses (Godot
-// runs it with --fixed-fps 60: here Time.captureFramerate 60, one physics tick a frame). PlayMode (the app's scenes);
+// runs it with --fixed-fps 60: here AutoTour.FixedFps 60, one physics tick a frame). PlayMode (the app's scenes);
 // the refusals come before the arena and pass in this base (the gun check reads the weapon ids from MatchProtocol until
 // the combat lane's Weapons is in: LabGaps.IsWeapon), the repeat once the lanes the lab needs are in (combat, brain,
-// hud2: [Category] Needs.*, Tests/Tour/LabGaps.cs, TourGaps.cs). The unit side: AimLabRulesTests, ThumbCoreTests,
+// hud2: [Category] Needs.*, Tests/Tour/LabGaps.cs, TourGaps.cs). And tools/qa/aim_lab.sh, the lab gun by gun, each in its
+// own run, when asked (EveryGunInItsOwnRun: LW_AIM_LAB_DIR). The unit side: AimLabRulesTests, ThumbCoreTests,
 // ThumbGoldenTests.
 using System;
 using System.Collections;
@@ -26,18 +27,25 @@ namespace WolfArena.Tour.Tests
         const string Lab = "res://tests/aim_lab.gd";
         const int RefusalMs = 120000;
         const int RepeatMs = 1800000;                // (run_checks.sh gives every step its own time; the cells are slow)
+        const int GunByGunMs = int.MaxValue;         // (each gun has LW_LAB_TIMEOUT; uwrun test's UW_TIMEOUT is the run's)
 
         static readonly string[] Options =
         {
             "LW_LAB_GUNS", "LW_LAB_DISTS", "LW_LAB_TARGETS", "LW_LAB_ASSIST", "LW_LAB_REPS", "LW_LAB_KILLS", "LW_LAB_SEED",
             "LW_LAB_OUT", "LW_LAB_PRACTICE", "LW_LAB_START", "LW_LAB_GESTURES", "LW_LAB_REPEAT", "LW_ROUNDS_TO_WIN",
+            "LW_LAB_TIMEOUT", OutDirVar, GunsVar,
         };
+
+        /// <summary>tools/qa/aim_lab.sh's arguments (EveryGunInItsOwnRun): &lt;out_dir&gt; and [gun ...].</summary>
+        const string OutDirVar = "LW_AIM_LAB_DIR";
+        const string GunsVar = "LW_AIM_LAB_GUNS";
 
         readonly Dictionary<string, string> optionsWere = new Dictionary<string, string>();
         AutoTour at;
         string shots;
         string folder;
         int captureWas;
+        int fixedFps;                                // (Godot's --fixed-fps for the next RunLab: AutoTour.FixedFps)
 
         [SetUp]
         public void Prepare()
@@ -51,6 +59,7 @@ namespace WolfArena.Tour.Tests
             folder = Path.Combine(Path.GetTempPath(), "wolfarena-aim-lab-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             captureWas = Time.captureFramerate;
+            fixedFps = 0;
         }
 
         [UnityTearDown]
@@ -71,7 +80,7 @@ namespace WolfArena.Tour.Tests
         {
             foreach ((string key, string value) in options)
                 Environment.SetEnvironmentVariable(key, value);
-            at = new AutoTour(AutoTour.SCRIPT_PREFIX + Lab, shots);
+            at = new AutoTour(AutoTour.SCRIPT_PREFIX + Lab, shots) { FixedFps = fixedFps };
             yield return at.Run();
         }
 
@@ -124,12 +133,13 @@ namespace WolfArena.Tour.Tests
         [UnityTest, Timeout(RepeatMs)]
         public IEnumerator EveryCellPlayedAgainMeetsTheSamePresses()
         {
-            Time.captureFramerate = 60;                    // (--fixed-fps 60)
+            fixedFps = 60;                                 // (--fixed-fps 60)
             string jsonl = Path.Combine(folder, "aim_lab_repeat.jsonl");
             yield return RunLab(("LW_LAB_GUNS", "smg"), ("LW_LAB_DISTS", "13"), ("LW_LAB_TARGETS", "stand,strafe"),
                 ("LW_LAB_ASSIST", "on,off"), ("LW_LAB_REPS", "1"), ("LW_LAB_KILLS", "1"), ("LW_LAB_REPEAT", "1"), ("LW_LAB_OUT", jsonl),
                 ("LW_ROUNDS_TO_WIN", "1"));          // (run_checks.sh: every step's one-round matches)
             string log = at.OutputText;
+            Assert.That(Time.captureFramerate, Is.EqualTo(captureWas), "the run's fixed frames end with it");
             AssertExit(0);
             Assert.That(Logged(@"^AIM LAB guns=smg dists=13 targets=stand,strafe assist=on,off reps=1 kills=1 seed=1 start=chest " +
                                @"practice=false gestures=false repeat=true screen [0-9]+x[0-9]+$"), Is.True, log);
@@ -152,6 +162,61 @@ namespace WolfArena.Tour.Tests
                 foreach (string key in new[] { "all", "fam", "ttk", "kill_fail", "theory", "speed", "game_s", "k", "interval", "auto", "real_d" })
                     Assert.That(row.Has(key), Is.True, key + " in " + line);
             }
+        }
+
+        /// <summary>
+        /// tools/qa/aim_lab.sh &lt;out_dir&gt; [gun ...], a measuring tool, so only when asked: LW_AIM_LAB_DIR=&lt;out_dir&gt;
+        /// (an absolute folder: uwrun runs the Editor in its own copy of the project) and LW_AIM_LAB_GUNS="gun ..."
+        /// (default: every pickable gun). Each gun in its own run (--fixed-fps 60: AutoTour.FixedFps; at most
+        /// LW_LAB_TIMEOUT, default 3600 s: AutoTour.TimeLimitS, exit 124), the lab's own options (LW_LAB_DISTS ...
+        /// LW_LAB_REPEAT) passing through; its log &lt;out_dir&gt;/&lt;gun&gt;.log (the lines the run printed), its JSON
+        /// lines &lt;out_dir&gt;/&lt;gun&gt;.jsonl, the script's line for it; it fails as the script does, on a run that
+        /// breaks, never on the numbers. The tables: tools/qa/aim_lab_report.py over the JSON lines (the Godot tree's
+        /// tool: the last line says how). LW_LAB_WRAP (a wrapper of each game's command line) has no counterpart here.
+        /// </summary>
+        [Category(Needs.Combat), Category(Needs.Brain), Category(Needs.Hud2)]
+        [UnityTest, Timeout(GunByGunMs)]
+        public IEnumerator EveryGunInItsOwnRun()
+        {
+            string dir = optionsWere.TryGetValue(OutDirVar, out string given) ? given : null;
+            if (string.IsNullOrEmpty(dir))
+                Assert.Ignore("tools/qa/aim_lab.sh, a measuring tool: " + OutDirVar + "=<absolute out_dir> [" + GunsVar
+                    + "=\"gun ...\"], the lab's LW_LAB_* options and LW_LAB_TIMEOUT as the script takes them");
+            Assert.That(Path.IsPathRooted(dir), Is.True, OutDirVar + " must be an absolute folder: " + dir);
+            double? limit = AimLabSh.Timeout(optionsWere["LW_LAB_TIMEOUT"]);
+            Assert.That(limit, Is.Not.Null, "LW_LAB_TIMEOUT=" + optionsWere["LW_LAB_TIMEOUT"]
+                + ": no duration timeout(1) takes (seconds, or a number with s, m, h or d)");
+            Directory.CreateDirectory(dir);
+            var said = new List<string>();
+            bool fail = false;
+            foreach (string gun in AimLabSh.Guns(optionsWere[GunsVar], LabGaps.Pickable()))
+            {
+                foreach (KeyValuePair<string, string> kv in optionsWere)
+                    Environment.SetEnvironmentVariable(kv.Key, kv.Value);         // (the caller's options, as the script's)
+                Environment.SetEnvironmentVariable("LW_LAB_GUNS", gun);
+                Environment.SetEnvironmentVariable("LW_LAB_OUT", Path.Combine(dir, gun + ".jsonl"));
+                double started = Time.realtimeSinceStartupAsDouble;
+                at = new AutoTour(AutoTour.SCRIPT_PREFIX + Lab, shots) { FixedFps = 60, TimeLimitS = limit.Value };
+                yield return at.Run();
+                File.WriteAllLines(Path.Combine(dir, gun + ".log"), at.Output);
+                int errs = AimLabSh.ScriptErrors(at.Output);
+                string done = AimLabSh.DoneLine(at.Output);
+                said.Add(AimLabSh.GunLine(gun, at.ExitCode, errs, done, (long)(Time.realtimeSinceStartupAsDouble - started)));
+                Debug.Log(said[said.Count - 1]);
+                if (AimLabSh.Broke(at.ExitCode, errs, done))
+                    fail = true;
+                if (AimLabSh.NoCell(done))
+                {
+                    said.Add(AimLabSh.NoCellLine(gun));
+                    Debug.Log(said[said.Count - 1]);
+                    fail = true;
+                }
+                at = null;                                                       // (the run closed itself)
+            }
+            bool rows = Directory.GetFiles(dir, "*.jsonl").Length > 0;
+            said.Add(AimLabSh.ReportLine(dir, rows));
+            Debug.Log(said[said.Count - 1]);
+            Assert.That(!fail && rows, Is.True, "aim_lab.sh's exit 1:\n" + string.Join("\n", said));
         }
     }
 }

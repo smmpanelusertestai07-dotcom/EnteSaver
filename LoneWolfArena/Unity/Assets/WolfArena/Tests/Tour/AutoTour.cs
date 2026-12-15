@@ -70,7 +70,21 @@ namespace WolfArena.Tour.Tests
 
         public bool QuitAsked => ExitCode >= 0;
 
+        /// <summary>
+        /// Godot's --fixed-fps N for the run (0: none, the wall clock's frames): each frame is 1/N s of game time however
+        /// long it takes (Time.captureFramerate), from the run's start to its end (Begin, Close). With the physics' 60
+        /// ticks a second, --fixed-fps 60 is one physics tick a frame (tests/aim_lab.gd counts on it). Set before Run().
+        /// </summary>
+        public int FixedFps { get; set; }
+
+        /// <summary>The run's limit in wall-clock seconds (0: none): past it the run stops where it is and exits
+        /// EXIT_TIMED_OUT, as timeout(1) ends a Godot run (tools/qa/aim_lab.sh's LW_LAB_TIMEOUT). Set before Run().</summary>
+        public double TimeLimitS { get; set; }
+
         int quitFrame;
+        bool killed;
+        double startedAt;
+        int captureWas;
 
         public string OutputText => string.Join("\n", Output);
 
@@ -107,10 +121,13 @@ namespace WolfArena.Tour.Tests
         {
             yield return Begin();
             yield return BootApp();
-            if (Mode.StartsWith(SCRIPT_PREFIX, StringComparison.Ordinal))
-                yield return RunScript(Mode.Substring(SCRIPT_PREFIX.Length));
-            else
-                yield return RunMode(Mode);
+            if (!killed)                             // (its time limit can end it in the boot)
+            {
+                if (Mode.StartsWith(SCRIPT_PREFIX, StringComparison.Ordinal))
+                    yield return RunScript(Mode.Substring(SCRIPT_PREFIX.Length));
+                else
+                    yield return RunMode(Mode);
+            }
             if (!QuitAsked)
                 Print("FAIL  autotest mode=" + Mode + " ended without quitting");
             yield return Close();
@@ -128,6 +145,10 @@ namespace WolfArena.Tour.Tests
             handOff = Bootstrap.HandOff;
             automatedRun = IntroSting.AutomatedRun;
             givenFolder = PlatformServices.GivenFolder;
+            captureWas = Time.captureFramerate;
+            if (FixedFps > 0)
+                Time.captureFramerate = FixedFps;
+            startedAt = Time.realtimeSinceStartupAsDouble;
             // An empty stage first: what an earlier test left running must not log into this run.
             yield return ClearStage("AutoTour start");
             // The harness judges the run (Godot: errors never stop a process): an error in the log does not fail the
@@ -164,7 +185,7 @@ namespace WolfArena.Tour.Tests
             AppRoot.Start();                         // (the bootstrap's Awake finds the app started)
             AutomatedRunSettings();
             yield return SceneManager.LoadSceneAsync(SceneNames.Bootstrap, LoadSceneMode.Single);
-            while (InBoot())
+            while (InBoot() && !StopWanted())
                 yield return null;
         }
 
@@ -218,7 +239,7 @@ namespace WolfArena.Tour.Tests
                 yield break;
             }
             Errors?.Watch(Tour.SourceFile, "Run");
-            var driver = new TourDriver(Tour.Run(this), ReportScriptError, QuitTookEffect);
+            var driver = new TourDriver(Tour.Run(this), ReportScriptError, StopWanted);
             yield return DriveTicks(driver);
             if (driver.Interrupted)
                 yield break;                         // the tour quit itself and waited on: its process ended there, its code stands
@@ -259,6 +280,8 @@ namespace WolfArena.Tour.Tests
             Environment.SetEnvironmentVariable("LW_SERVER_URL", serverUrl);
             Environment.SetEnvironmentVariable("LW_MQTT_URL", relayUrl);
             Time.timeScale = 1f;
+            if (FixedFps > 0)
+                Time.captureFramerate = captureWas;
         }
 
         /// <summary>The tests' reset of the app's services (PLAN 2.2) and of what its data steps keep for the app's
@@ -473,8 +496,17 @@ namespace WolfArena.Tour.Tests
             ExitCode = code;
         }
 
-        /// <summary>The frame of the run's first quit is over: its process has ended (the tour's driver stops it).</summary>
-        bool QuitTookEffect() => ProcessEnded(ExitCode, quitFrame, Time.frameCount);
+        /// <summary>The run's process has ended: the frame of its first quit is over, or its time limit (TimeLimitS) is
+        /// past, which ends it at once with EXIT_TIMED_OUT (unless it quit already). The tour's driver stops there.</summary>
+        bool StopWanted()
+        {
+            if (!killed && TimeLimitS > 0.0 && ExitCode < 0 && Time.realtimeSinceStartupAsDouble - startedAt > TimeLimitS)
+            {
+                killed = true;
+                ExitCode = EXIT_TIMED_OUT;
+            }
+            return killed || ProcessEnded(ExitCode, quitFrame, Time.frameCount);
+        }
 
         /// <summary>_scene(): the scene on the screen.</summary>
         public Scene CurrentScene() => SceneManager.GetActiveScene();

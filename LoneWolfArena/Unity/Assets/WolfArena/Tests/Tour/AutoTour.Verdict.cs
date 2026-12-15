@@ -34,6 +34,10 @@ namespace WolfArena.Tour.Tests
         /// <summary>The exit code of a run the harness refuses or cannot start (get_tree().quit(2)).</summary>
         public const int EXIT_CANNOT_RUN = 2;
 
+        /// <summary>The exit code of a run past its time limit (AutoTour.TimeLimitS): timeout(1)'s, as it ends a Godot
+        /// run (tools/qa/aim_lab.sh runs each gun under `timeout "${LW_LAB_TIMEOUT:-3600}"`).</summary>
+        public const int EXIT_TIMED_OUT = 124;
+
         /// <summary>Where the project's own test scripts are: only those run (_run_script).</summary>
         public const string TESTS_DIR = "res://tests/";
 

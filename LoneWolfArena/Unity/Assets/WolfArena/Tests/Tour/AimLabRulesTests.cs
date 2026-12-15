@@ -373,5 +373,75 @@ namespace WolfArena.Tour.Tests
                 "ttk hold [1.5]/[1.5] drag []/[]"));
             Assert.That(AimLabRules.RepeatLine("smg", "13", "stand", "on", 2, 1, 0, first, again), Does.Contain(": PRESS 1 DIFFERS;"));
         }
+
+        // ------------------------------------------------------------------ tools/qa/aim_lab.sh, gun by gun
+
+        [Test]
+        public void TheGunsAreTheOnesGivenElseEveryPickableOne()
+        {
+            Assert.That(AimLabSh.Guns(null, Pickable), Is.EqualTo(Pickable));
+            Assert.That(AimLabSh.Guns("", Pickable), Is.EqualTo(Pickable));
+            Assert.That(AimLabSh.Guns("  ", Pickable), Is.EqualTo(Pickable));
+            Assert.That(AimLabSh.Guns("smg  sniper", Pickable), Is.EqualTo(new[] { "smg", "sniper" }));
+            Assert.That(AimLabSh.Guns("laser", Pickable), Is.EqualTo(new[] { "laser" }), "the lab refuses it in its own run");
+        }
+
+        [Test]
+        public void TheTimeLimitIsTimeoutsDuration()
+        {
+            Assert.That(AimLabSh.Timeout(null), Is.EqualTo(3600.0));
+            Assert.That(AimLabSh.Timeout(""), Is.EqualTo(3600.0));
+            Assert.That(AimLabSh.Timeout("90"), Is.EqualTo(90.0));
+            Assert.That(AimLabSh.Timeout("1.5"), Is.EqualTo(1.5), "a dot, whatever the language");
+            Assert.That(AimLabSh.Timeout("2m"), Is.EqualTo(120.0));
+            Assert.That(AimLabSh.Timeout("1h"), Is.EqualTo(3600.0));
+            Assert.That(AimLabSh.Timeout("1d"), Is.EqualTo(86400.0));
+            Assert.That(AimLabSh.Timeout("30s"), Is.EqualTo(30.0));
+            Assert.That(AimLabSh.Timeout("0"), Is.EqualTo(0.0), "no limit");
+            Assert.That(AimLabSh.Timeout("soon"), Is.Null);
+            Assert.That(AimLabSh.Timeout("-5"), Is.Null);
+            Assert.That(AimLabSh.Timeout("m"), Is.Null);
+        }
+
+        [Test]
+        public void EachGunHasItsLineAsTheScriptPrintsIt()
+        {
+            string[] log =
+            {
+                "[autotest] AIM LAB guns=smg dists=5,13,25 ...",
+                "[autotest] AIM LAB DONE cells=8 bad=0",
+                "[autotest] AIM LAB DONE cells=9 bad=1",
+                "[autotest] res://tests/aim_lab.gd: exit 1 (run() gave 1, no script error)",
+            };
+            string done = AimLabSh.DoneLine(log);
+            Assert.That(done, Is.EqualTo("AIM LAB DONE cells=9 bad=1"), "grep -o from the match on, the last one");
+            Assert.That(AimLabSh.ScriptErrors(log), Is.EqualTo(0));
+            Assert.That(AimLabSh.GunLine("smg", 1, 0, done, 312), Is.EqualTo("smg: exit=1 script_errors=0 AIM LAB DONE cells=9 bad=1 (312 s)"));
+            Assert.That(AimLabSh.Broke(1, 0, done), Is.True, "its exit code is its bad cells");
+            Assert.That(AimLabSh.Broke(0, 0, "AIM LAB DONE cells=8 bad=0"), Is.False);
+            Assert.That(AimLabSh.NoCell(done), Is.False);
+        }
+
+        [Test]
+        public void ARunThatBreaksFailsItsGun()
+        {
+            string[] log =
+            {
+                "SCRIPT ERROR: NotSupportedException: WolfArena: Weapons.damage_at() comes with the combat lane",
+                "FAIL  SCRIPT ERROR at Assets/WolfArena/Tests/Tour/AimLab.cs:500 in Theory: NotSupportedException: ...",
+            };
+            Assert.That(AimLabSh.ScriptErrors(log), Is.EqualTo(2), "grep -c: the lines that hold it");
+            Assert.That(AimLabSh.DoneLine(log), Is.Null);
+            Assert.That(AimLabSh.GunLine("ar", 101, 2, null, 40), Is.EqualTo("ar: exit=101 script_errors=2 NO DONE LINE (40 s)"));
+            Assert.That(AimLabSh.Broke(101, 2, null), Is.True);
+            Assert.That(AimLabSh.Broke(0, 1, "AIM LAB DONE cells=1 bad=0"), Is.True, "a SCRIPT ERROR alone");
+            Assert.That(AimLabSh.Broke(124, 0, null), Is.True, "past LW_LAB_TIMEOUT");
+            Assert.That(AimLabSh.NoCell("AIM LAB DONE cells=0 bad=0"), Is.True);
+            Assert.That(AimLabSh.NoCell("AIM LAB DONE cells=10 bad=0"), Is.False);
+            Assert.That(AimLabSh.NoCell(null), Is.False);
+            Assert.That(AimLabSh.NoCellLine("ar"), Is.EqualTo("ar: no cell measured"));
+            Assert.That(AimLabSh.ReportLine("out", false), Is.EqualTo("report: none (no gun wrote a row)"));
+            Assert.That(AimLabSh.ReportLine("out", true), Does.StartWith("report: out/report.txt ("));
+        }
     }
 }
