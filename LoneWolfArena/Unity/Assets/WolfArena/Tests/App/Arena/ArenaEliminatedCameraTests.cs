@@ -64,6 +64,9 @@ namespace WolfArena.App.Tests
             Assert.That(player.Rig.SpringLength, Is.EqualTo(PlayerCamera.OUT_DIST).Within(0.05f), "4.5 m with nobody watched");
             yield return For(0.5f);
             Assert.That(player.SpectatingNow(), Is.SameAs(bot), "after 1 s: the killer");
+            var hud = (IHudPlayerView)player;
+            Assert.That(hud.SpectatingNow(), Is.SameAs(bot), "the HUD's spectating_now: the killer (SPECTATING card)");
+            Assert.That(GV.Int(hud.KitAtDeath["frags"]), Is.EqualTo(frags), "the HUD's kit_at_death");
             Assert.That(player.Rig.Watched, Is.SameAs(bot), "one cut to the killer");
             Assert.That(player.Rig.CamY, Is.EqualTo(bot.EyeHeightNow + 0.02).Within(1e-4), "at its eye height");
             Assert.That(player.Rig.SpringLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-4f), "CAM_DIST behind it");

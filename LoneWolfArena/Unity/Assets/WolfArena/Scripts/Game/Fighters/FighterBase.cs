@@ -45,7 +45,7 @@ namespace WolfArena.Game
     /// gun, the fists, the sidearm), the HP, the items, the hit zones and the shots. Places are Unity space; the shots'
     /// spread is drawn in Godot space (Weapons.SpreadDir) from the fighter's own generator, as Godot's.
     /// </summary>
-    public abstract partial class FighterBase : MonoBehaviour
+    public abstract partial class FighterBase : MonoBehaviour, IHudFighterView
     {
         protected FighterMotionState motion;
         protected MotionWorld world;

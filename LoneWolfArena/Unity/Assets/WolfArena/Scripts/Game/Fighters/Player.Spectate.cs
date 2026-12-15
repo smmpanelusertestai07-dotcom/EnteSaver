@@ -1,9 +1,9 @@
 // Squad lane (unity/squad STEP 1): scripts/player.gd's eliminated view and victory camera on main (46a80e5): spectating,
-// _spectate_wait, spectating_now(), die()'s kit_at_death and spectating = killer with its 1.0 s wait, victory_cam and
-// reset_for_round's victory_cam / _watched / spectating reset. _process's camera for them is PlayerCamera.Out.cs's;
-// FighterBase.Die calls NoteDeath first, ResetCombat calls ResetTeam.
+// _spectate_wait, spectating_now(), die()'s spectating = killer with its 1.0 s wait, victory_cam and reset_for_round's
+// victory_cam / _watched / spectating reset. _process's camera for them is PlayerCamera.Out.cs's; FighterBase.Die calls
+// NoteDeath first, ResetCombat calls ResetTeam. die()'s kit_at_death is main's (Player.Die, hud F7; HudViewShims.cs until
+// the merge).
 using System;
-using WolfArena.Core;
 
 namespace WolfArena.Game
 {
@@ -23,12 +23,6 @@ namespace WolfArena.Game
 
         /// <summary>_spectate_wait: s left on the own fall before the camera goes to them.</summary>
         public double SpectateWait => spectateWait;
-
-        /// <summary>
-        /// kit_at_death: what this player still carried when eliminated ({"walls", "frags", "medkits"}, whole numbers;
-        /// {} until the first elimination): the SPECTATING card shows it. A new round keeps it, as Godot's does.
-        /// </summary>
-        public GDict KitAtDeath { get; private set; } = new GDict();
 
         /// <summary>
         /// victory_cam: the match won: the own character plays its victory pose; the camera stays where it is (no orbit
@@ -58,25 +52,23 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// player.gd die()'s own part (after put_away_item, before the fighter's): eliminated alive, the kit it carried;
-        /// after a moment on the fall the camera follows whoever made the kill, from behind their shoulder (nobody for
-        /// a fall, the zone or its own frag).
+        /// player.gd die()'s own part (after put_away_item and kit_at_death, before the fighter's): after a moment on the
+        /// fall the camera follows whoever made the kill, from behind their shoulder (nobody for a fall, the zone or its
+        /// own frag).
         /// </summary>
         protected override void NoteDeath(FighterBase killer)
         {
-            if (motion.Alive)
-            {
-                var kit = new GDict(3);
-                kit.Add("walls", (long)Shields);
-                kit.Add("frags", (long)Grenades);
-                kit.Add("medkits", (long)Medkits);
-                KitAtDeath = kit;
-            }
+            KeepKitAtDeath();
             Spectating = killer != null && killer != this ? killer : null;
             spectateWait = SPECTATE_WAIT_S;
             if (Rig != null)
                 Rig.Owner = this;
         }
+
+        // die()'s `if alive: kit_at_death = {...}` (KitAtDeath): main's Player.Die writes it (hud F7); until the merge
+        // HudViewShims.cs gives this its body. With the shim deleted at the merge it has none and the compiler drops the
+        // call: one write, main's.
+        partial void KeepKitAtDeath();
 
         /// <summary>reset_for_round's: no victory view, nobody watched, nobody to spectate (the wait runs out by itself).</summary>
         protected override void ResetTeam()

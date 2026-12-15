@@ -257,9 +257,14 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Rig.SpringLength, Is.EqualTo(PlayerCamera.OUT_DIST).Within(0.01f), "4.5 m with nobody watched");
             Assert.That(p.Rig.CamY, Is.EqualTo(0.6).Within(0.05), "the rig sinks to 0.6 m");
             Assert.That(Vector3.Dot(camera.transform.forward, Vector3.down), Is.GreaterThan(0.5f), "the camera looks down");
+            Assert.That(((IHudPlayerView)p).SpectatingNow(), Is.Null, "the HUD's: nobody yet");
             for (int i = 0; i < 12; i++)                     // past 1 s
                 p.Draw(1f, Frame);
             Assert.That(p.SpectatingNow(), Is.SameAs(killer));
+            var hud = (IHudPlayerView)p;
+            Assert.That(hud.SpectatingNow(), Is.SameAs(killer),
+                "the HUD's spectating_now is the killer too (the SPECTATING card: never a stand-in's null)");
+            Assert.That(GV.Int(hud.KitAtDeath["walls"]), Is.EqualTo(walls), "the HUD's kit_at_death");
             Assert.That(p.Rig.Watched, Is.SameAs(killer), "one cut to the killer");
             Assert.That(p.Rig.OutYaw, Is.EqualTo((float)GMath.Wrapf(1.1, -Math.PI, Math.PI)).Within(1e-5f), "its aim's yaw at once");
             double pitch = GMath.Clampf(0.3 * 0.6, -25.0 * DegToRad, 15.0 * DegToRad) - 6.0 * DegToRad;
