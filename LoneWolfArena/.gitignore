@@ -7,6 +7,16 @@ android/
 *.jks
 *.keystore
 export_credentials.cfg
+# Other secrets that tools and tests may leave in the tree: environment files, key passwords,
+# Unity licence files, certificate stores, cookie jars, test player identity keys and the
+# save-signing secret. Never commit.
+*.env
+*.pass
+*.ulf
+*.p12
+*.cookies
+net_identity*.key
+save_secret
 .import/
 # Private reference screenshots of other games (analysis only, never committed).
 reference_private/
