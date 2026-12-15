@@ -493,6 +493,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         // ---------------------------------------------------------------- group_lobby_unit.gd: Clouds without a relay
+        // The _duel and _code_leftovers codes start with 1 and 2 where the Godot test's start with 77 and 66: any 10 digits
+        // are a code (cloud.gd's my_code), neither test reads the 2 bucket digits, and these cannot read as a phone number.
 
         /// The Godot tests' Clouds: one GameState for all of them (Godot's Game is one), one clock that moves only when
         /// told (Godot's runs on while keys are made: Wait gives the rate buckets that time).
@@ -744,9 +746,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
             var s = new Solos();
             Cloud lead = s.Peer();                // (golden test keys: a challenge's signature is checked as a 2048-bit one)
             Cloud mem = s.Peer();
-            lead.MyCode = "7700777001";
+            lead.MyCode = "1700777001";
             lead.CodeJoin = true;
-            mem.JoinGroupCode("7700777001");
+            mem.JoinGroupCode("1700777001");
             mem.OnCodeAnswer(lead.MyId, lead.OnCodeAsk(mem.CodeAskMsg()));
             lead.OnGjoin(mem.MyId, new GDict { { "name", "MEM" }, { "bundle", "default" } });
             mem.Group["members"] = new List<object> { Member(lead.MyId, "LEAD", 0), Member(mem.MyId, "MEM", 1) };
@@ -804,9 +806,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
             var s = new Solos();
             Cloud host = s.Peer();
             Cloud guest = s.Peer();
-            host.MyCode = "6612345678";
+            host.MyCode = "2612345678";
             host.SetCodeJoin(true);
-            guest.JoinGroupCode("6612345678");
+            guest.JoinGroupCode("2612345678");
             guest.OnCodeAnswer(host.MyId, host.OnCodeAsk(guest.CodeAskMsg()));
             Assert.That(guest.CodeState, Is.EqualTo("in"), "a valid answer: JOINING THE GROUP...");
             // The leader never lets the joiner in: the join fails, timed from the join's start even while the leader's
@@ -818,7 +820,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             guest.Grp["join_ms"] = s.Now - Cloud.JOIN_TIMEOUT_MS - 10;
             guest.TickGroup(0.0, s.Now);
             Assert.That(guest.CodeState == "failed" && guest.Group.IsEmpty(), Is.True, "never let in: COULD NOT JOIN: TRY AGAIN, out of the half-joined group");
-            Assert.That(guest.JoinGroupCode("6612345678") == "" && guest.CodeState == "asking", Is.True, "after COULD NOT JOIN, JOIN asks again");
+            Assert.That(guest.JoinGroupCode("2612345678") == "" && guest.CodeState == "asking", Is.True, "after COULD NOT JOIN, JOIN asks again");
             // JOIN again while a join waits to be let in: the waiting one is dropped and the ask goes out.
             guest.OnCodeAnswer(host.MyId, host.OnCodeAsk(guest.CodeAskMsg()));
             Assert.That(guest.CodeState == "in" && !guest.Group.IsEmpty(), Is.True, "let in again");
@@ -827,31 +829,31 @@ namespace WolfArena.Net.Protocol.Tests.Social
             for (int i = 0; i < Cloud.CODE_TRIES_MAX; i++)
                 guest.CodeTries.Add(s.Now);
             string waitingLeader = GV.Str(guest.Group.Get("leader", ""));
-            Assert.That(guest.JoinGroupCode("6612345678") == "TOO MANY TRIES: WAIT A MINUTE" && guest.CodeState == "in"
+            Assert.That(guest.JoinGroupCode("2612345678") == "TOO MANY TRIES: WAIT A MINUTE" && guest.CodeState == "in"
                 && GV.Str(guest.Group.Get("leader", "")) == waitingLeader && GV.Truthy(guest.Grp.Get("joining", false)), Is.True,
                 "the same code again, refused (too many tries): the waiting join is kept, no stale leader");
             guest.CodeTries = tries;
             guest.Connected = false;
-            Assert.That(guest.JoinGroupCode("6612345678").StartsWith("OFFLINE", StringComparison.Ordinal) && guest.CodeState == "in" && !guest.Group.IsEmpty(),
+            Assert.That(guest.JoinGroupCode("2612345678").StartsWith("OFFLINE", StringComparison.Ordinal) && guest.CodeState == "in" && !guest.Group.IsEmpty(),
                 Is.True, "the same code again, offline: the waiting join is kept");
             guest.Connected = true;
-            Assert.That(guest.JoinGroupCode("6612345678") == "" && guest.CodeState == "asking" && guest.Group.IsEmpty(), Is.True,
+            Assert.That(guest.JoinGroupCode("2612345678") == "" && guest.CodeState == "asking" && guest.Group.IsEmpty(), Is.True,
                 "JOIN while still waiting to be let in asks afresh (no EXIT YOUR GROUP FIRST)");
             // An answer this phone cannot take (wrapped for another phone's key): failed, not stuck.
             Cloud other = s.Peer();
-            other.JoinGroupCode("6612345678");
+            other.JoinGroupCode("2612345678");
             GDict notMine = host.OnCodeAsk(other.CodeAskMsg());
             guest.OnCodeAnswer(host.MyId, notMine);
             Assert.That(guest.CodeState == "failed" && guest.Group.IsEmpty(), Is.True, "an answer that cannot be taken: COULD NOT JOIN");
             // In at last: the roster with this phone in it ends the join (no line left over).
             s.Wait(2.0);
-            guest.JoinGroupCode("6612345678");
+            guest.JoinGroupCode("2612345678");
             guest.OnCodeAnswer(host.MyId, host.OnCodeAsk(guest.CodeAskMsg()));
             host.OnGjoin(guest.MyId, new GDict { { "name", "GUEST" }, { "bundle", "default" } });
             host.SetCodeJoin(false);
             guest.OnGroster(host.RosterMsg());
             Assert.That(guest.InGroup() && guest.CodeState == "", Is.True, "in the group: the join by code is done");
-            Assert.That(GV.Str(guest.Group.Get("code", "")) == "6612345678" && guest.GroupCode() == "6612345678", Is.True, "the roster carries the 10-digit code");
+            Assert.That(GV.Str(guest.Group.Get("code", "")) == "2612345678" && guest.GroupCode() == "2612345678", Is.True, "the roster carries the 10-digit code");
             Assert.That(!guest.CodeOpen() && !host.CodeOpen(), Is.True, "the leader's JOIN BY CODE off: the member's code is not open");
             host.SetCodeJoin(true);
             guest.OnGroster(host.RosterMsg());
