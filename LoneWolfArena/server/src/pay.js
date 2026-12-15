@@ -104,7 +104,14 @@ export const byHand = (o) => (o.state === 'pending' || o.state === 'failed') && 
 // (PAGE_GAME: the version its account's last hello gave), which shows OPEN PAYMENT PAGE (the
 // payment service's own page, pay_url) when it gets no QR: it gets its order with qr_svg "", open
 // and checked like any other, as before MONEY_AUTO D9 (1.13 and later have no such way to pay).
+// The day's ORDERS_PER_DAY is read first (no order is made past it) and counted again inside the
+// order's INSERT, so two calls at once cannot both pass it: an order refused there is stored closed
+// at once like one without a QR (kept for the books; a payment its webhook still brings is credited
+// as for any closed order) and answered 429 "slow" instead of its QR.
 const PAGE_GAME = /^1\.12(\.|$)/;
+
+// What else a new order must pass to be kept open, as SQL over the INSERT's binds: nothing yet.
+const SPEND_OK = '1';
 
 export async function buy(cx) {
   const b = parseJson(cx.raw);
@@ -139,14 +146,26 @@ export async function buy(cx) {
   const t = /var ttl\s*=\s*(\d+)/.exec(html);
   const ttl = t ? Math.max(30, Math.min(Number(t[1]), 900)) : ORDER_TTL_S;
   const shown = qr !== '' || PAGE_GAME.test(String(n.ver ?? ''));
-  await db
+  // ?9 expires and ?10 the first check when it is kept open, ?11 shown, ?12 DAY, ?13 ORDERS_PER_DAY;
+  // not kept open (no QR, or the day's orders are made): closed at once (closed_at = created)
+  const kept = await db
     .prepare(
       `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, next_check, closed_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8, ?9, ?10, ?11)`
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8,
+         CASE WHEN k.ok THEN ?9 ELSE ?8 END, CASE WHEN k.ok THEN ?10 ELSE 0 END, CASE WHEN k.ok THEN 0 ELSE ?8 END
+       FROM (SELECT ?11 = 1
+           AND (SELECT COUNT(*) FROM pay_orders WHERE pid = ?2 AND created > ?8 - ?12
+             AND created >= (SELECT created FROM accounts WHERE id = ?2) AND closed_at != created) < ?13
+           AND ${SPEND_OK} AS ok) k
+       RETURNING closed_at`
     )
-    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, shown ? now + ttl * 1000 : now, shown ? now + ORDER_CHECKS[0] : 0, shown ? 0 : now)
-    .run();
+    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, now + ttl * 1000, now + ORDER_CHECKS[0], shown ? 1 : 0, DAY, ORDERS_PER_DAY)
+    .first();
   if (!shown) throw new HttpError(502, 'pay');
+  if (Number(kept.closed_at) !== 0) {
+    console.warn(`wa-api pay: ${oid}: order closed at once: daily cap`);
+    throw new HttpError(429, 'slow');
+  }
   return ok({ oid, pack: pack.id, coins: pack.coins, inr: pack.inr, qr_svg: qr, ttl, pay_url: url }, now);
 }
 

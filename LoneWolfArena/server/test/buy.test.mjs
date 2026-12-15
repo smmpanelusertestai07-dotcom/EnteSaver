@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
+import { ORDERS_PER_DAY } from '../src/config.js';
 import worker from '../src/index.js';
 import { T0, audit, challenge, clock, get, makeEnv, makeKeys, players, post, q, q1 } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
-  await makeKeys(10);
+  await makeKeys(13);
 });
 
 // A stand-in for TranzUPI: create-order, check-order-status and the hosted payment page.
@@ -199,4 +200,88 @@ test('the cron credits a paid order whose webhook never came', async () => {
   assert.equal(paidCoins(env, a), 100);
   await worker.scheduled({}, env);
   assert.equal(paidCoins(env, a), 100, 'once');
+});
+
+// ---- the day's ORDERS_PER_DAY inside the order's INSERT
+
+// Two orders of a at once: both pass the first count, TranzUPI makes both, then both are stored.
+async function twoAtOnce(env, a) {
+  const made = globalThis.fetch;
+  const held = [];
+  globalThis.fetch = (url, init) => {
+    if (!String(url).endsWith('/api/create-order')) return made(url, init);
+    return new Promise((go) => {
+      held.push(go);
+      if (held.length === 2) for (const f of held.splice(0)) f();
+    }).then(() => made(url, init));
+  };
+  try {
+    return await Promise.all([1, 2].map(() => post(env, a, '/v1/buy', { pack: 'p10' })));
+  } finally {
+    globalThis.fetch = made;
+  }
+}
+
+const orders = (env, p) => q(env, 'SELECT oid, created, expires, next_check, closed_at FROM pay_orders WHERE pid = ? ORDER BY rowid', p.id);
+
+test('the day cap holds inside the order insert (no QR, 429)', async (t) => {
+  clock.set(T0);
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'CAP');
+  for (let i = 1; i < ORDERS_PER_DAY; i++) assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).status, 200);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const out = await twoAtOnce(env, a);
+  out.sort((x, y) => x.status - y.status);
+  assert.deepEqual(out.map((o) => [o.status, o.body.err ?? 'ok']), [[200, 'ok'], [429, 'slow']]);
+  assert.equal(out[0].body.qr_svg, 'PHN2Zz48L3N2Zz4=');
+  assert.ok(!('qr_svg' in out[1].body) && !('oid' in out[1].body), 'no QR and no order for the refused call');
+  // both orders TranzUPI made are kept; the refused one closed at once, never checked
+  const rows = orders(env, a);
+  assert.equal(rows.length, ORDERS_PER_DAY + 1);
+  const closed = rows.filter((o) => o.closed_at !== 0);
+  assert.equal(closed.length, 1);
+  assert.deepEqual(closed[0], { oid: closed[0].oid, created: T0, expires: T0, next_check: 0, closed_at: T0 });
+  assert.notEqual(closed[0].oid, out[0].body.oid);
+  assert.deepEqual(warn.mock.calls.map((c) => c.arguments.join(' ')), [`wa-api pay: ${closed[0].oid}: order closed at once: daily cap`]);
+  const listed = (await get(env, a, '/v1/tx')).body.orders.map((o) => o.oid);
+  assert.equal(listed.length, ORDERS_PER_DAY);
+  assert.ok(!listed.includes(closed[0].oid), 'never in the player\'s orders');
+  assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).body.err, 'slow', 'the day is full');
+});
+
+test('an order refused by the day cap is stored closed and a later SUCCESS webhook still credits it', async (t) => {
+  clock.set(T0);
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'CAPW');
+  for (let i = 1; i < ORDERS_PER_DAY; i++) assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).status, 200);
+  t.mock.method(console, 'warn', () => {});
+  assert.deepEqual((await twoAtOnce(env, a)).map((o) => o.status).sort(), [200, 429]);
+  const { oid, vkey } = q1(env, 'SELECT oid, vkey FROM pay_orders WHERE pid = ? AND closed_at = created', a.id);
+  clock.add(60 * 60 * 1000);
+  gw.status = 'SUCCESS';
+  assert.equal((await hook(env, { order_id: oid, amount: '10.00', verify_key: vkey })).status, 200);
+  assert.equal(paidCoins(env, a), 10);
+  assert.deepEqual(q(env, "SELECT d, ref FROM ledger WHERE pid = ? AND kind = 'buy'", a.id), [{ d: 10, ref: oid }]);
+  assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', oid).state, 'paid');
+  assert.equal((await hook(env, { order_id: oid, amount: '10.00', verify_key: vkey })).status, 200);
+  assert.equal(paidCoins(env, a), 10, 'once');
+  audit(env);
+});
+
+test('a no-QR order is stored closed as before (502)', async (t) => {
+  clock.set(T0);
+  fakeGateway();
+  const made = globalThis.fetch;
+  globalThis.fetch = (url, init) => (String(url) === 'https://tranzupi.com/pay/TOKEN1' ? Promise.resolve(new Response('<p>no QR here</p>')) : made(url, init));
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'NOQR');
+  const warn = t.mock.method(console, 'warn', () => {});
+  const r = await post(env, a, '/v1/buy', { pack: 'p10' });
+  assert.deepEqual([r.status, r.body.err], [502, 'pay']);
+  const rows = orders(env, a);
+  assert.deepEqual(rows, [{ oid: rows[0].oid, created: T0, expires: T0, next_check: 0, closed_at: T0 }]);
+  assert.equal(warn.mock.calls.length, 0, 'not the day cap');
+  assert.deepEqual((await get(env, a, '/v1/tx')).body.orders, []);
 });
