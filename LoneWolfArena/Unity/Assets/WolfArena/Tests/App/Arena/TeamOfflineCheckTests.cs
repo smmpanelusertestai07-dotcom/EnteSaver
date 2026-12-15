@@ -122,13 +122,30 @@ namespace WolfArena.App.Tests
             found(arena);
         }
 
-        // _watch(arena): damage from a teammate (the player's damaged; a bot's shows as a teammate's knock or kill), the
-        // knocks, and anyone out before the first knock
+        // fighter.gd's damaged(amount, from_pos, headshot, attacker) on any fighter: FighterBase's own delegate, which the
+        // player hands out as its Damaged event and a bot does not hand out at all, so the test hooks it itself
+        static readonly FieldInfo DamagedField =
+            typeof(FighterBase).GetField("damaged", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        static void OnDamaged(FighterBase f, Action<float, Vector3, bool, IFighterView> hook)
+        {
+            Assert.That(DamagedField, Is.Not.Null, "FighterBase keeps fighter.gd's damaged in its `damaged` field");
+            var was = (Action<float, Vector3, bool, IFighterView>)DamagedField.GetValue(f);
+            DamagedField.SetValue(f, was + hook);
+        }
+
+        // _watch(arena): every fighter's damage from a teammate (any amount, the knock HP's too), the knocks, and anyone
+        // out before the first knock
         void Watch(Arena arena)
         {
             for (int i = 0; i < arena.Fighters.Count; i++)
             {
                 var f = (FighterBase)arena.Fighters[i];
+                OnDamaged(f, (amount, from, head, attacker) =>
+                {
+                    if (attacker is FighterBase a && a != f && a.Team == f.Team && amount > 0f)
+                        allyHits.Add(NameOf(f) + " took " + amount.ToString("0", CultureInfo.InvariantCulture) + " from teammate " + NameOf(a));
+                });
                 f.KnockedDown += (victim, killer, head) =>
                 {
                     knocks++;
@@ -143,12 +160,6 @@ namespace WolfArena.App.Tests
                         allyHits.Add(NameOf(victim) + " out by teammate " + NameOf(killer));
                 };
             }
-            Player p = arena.Player;
-            p.Damaged += (amount, from, head, attacker) =>
-            {
-                if (attacker is FighterBase a && a != p && a.Team == p.Team && amount > 0f)
-                    allyHits.Add("the player took " + amount.ToString("0", CultureInfo.InvariantCulture) + " from teammate " + NameOf(a));
-            };
         }
 
         // _aim_at(p, point): the player's aim from its eyes at `point` (Unity space), in Godot's radians

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -217,19 +218,69 @@ namespace WolfArena.Game.Tests
                 "and a fighter never hits its own zones");
         }
 
+        // player.gd's _shot_wait and _scope_hold (Player's private shotWait, scopeHold): what knock() resets
+        static T PlayerField<T>(Player p, string name)
+        {
+            FieldInfo field = typeof(Player).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, "Player." + name);
+            return (T)field.GetValue(p);
+        }
+
         [Test]
         public void AKnockedPlayerPutsItsItemAwayLetsGoOfFireAndFacesTheAim()
         {
             Player p = NewPlayer(0, new Vector3(0f, 0f, 0f));
             Bot e = NewBot(1, new Vector3(6f, 0f, 0f));
+            p.SetLoadout("ar");
             p.SetFiring(true);
             Assert.That(p.Firing, Is.True);
+            Assert.That(PlayerField<double>(p, "shotWait"), Is.EqualTo(0.0), "the press's first shot waits (_shot_wait)");
             p.TakeDamage(9999.0, "body", e, Vector3.zero);
             Assert.That(p.Knocked && p.IsAlive, Is.True);
             Assert.That(p.Firing, Is.False, "FIRE lets go");
+            Assert.That(PlayerField<double>(p, "shotWait"), Is.EqualTo(-1.0), "no first shot waits (_shot_wait = -1)");
             Assert.That(p.FacingMode(), Is.EqualTo("aim"), "knocked: the body faces the crosshair");
             p.SetFiring(true);
             Assert.That(p.Firing, Is.False, "no firing while knocked");
+        }
+
+        [Test]
+        public void AKnockPutsTheGrenadeInHandAway()
+        {
+            Player p = NewPlayer(0, new Vector3(0f, 0f, 0f));
+            Bot e = NewBot(1, new Vector3(6f, 0f, 0f));
+            int grenades = p.Grenades;
+            p.UseGrenade();
+            Assert.That(p.ReadyItem, Is.EqualTo("grenade"), "the grenade in hand");
+            p.SetFiring(true);
+            Assert.That(p.ItemHeld, Is.True, "FIRE holds it");
+            p.TakeDamage(9999.0, "body", e, Vector3.zero);
+            Assert.That(p.Knocked, Is.True);
+            Assert.That(p.ReadyItem, Is.EqualTo(""), "put_away_item: nothing in hand");
+            Assert.That(p.ItemHeld, Is.False, "nothing held on FIRE");
+            p.SetFiring(false);
+            Assert.That(p.Throwing, Is.False, "letting go of FIRE throws nothing");
+            Assert.That(p.Grenades, Is.EqualTo(grenades), "the grenade is kept");
+            p.UseGrenade();
+            Assert.That(p.ReadyItem, Is.EqualTo(""), "no item in hand while knocked");
+        }
+
+        [Test]
+        public void AKnockLetsGoOfASnipersHeldScope()
+        {
+            Player p = NewPlayer(0, new Vector3(0f, 0f, 0f));
+            Bot e = NewBot(1, new Vector3(6f, 0f, 0f));
+            p.SetLoadout("sniper");
+            p.SetFiring(true);
+            Assert.That(p.Ads, Is.True, "hold_fire_scope (on by default): FIRE held scopes in");
+            Assert.That(PlayerField<bool>(p, "scopeHold"), Is.True, "_scope_hold");
+            int ammo = p.Ammo;
+            p.TakeDamage(9999.0, "body", e, Vector3.zero);
+            Assert.That(p.Knocked, Is.True);
+            Assert.That(PlayerField<bool>(p, "scopeHold"), Is.False, "_scope_hold = false");
+            Assert.That(p.Ads, Is.False, "the sight down");
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(ammo), "letting go of FIRE fires nothing");
         }
 
         [Test]
