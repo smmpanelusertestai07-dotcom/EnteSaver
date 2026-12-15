@@ -28,8 +28,8 @@ namespace WolfArena.App.Tests
     /// follows a teammate still UP; a bleed-out is the knocker's kill; three enemies knocked do not end the round, the
     /// last one UP down wipes their team, and a teammate knocked at the round's end stands up in the next round, played to
     /// 2-0; the results hold 8 rows and the profile counts the match as TRAINING. Then a DUO: the kill feed's zone and
-    /// bleed-out lines read right; a bot revives its knocked teammate and the bots play it to its results (the brain
-    /// lane's: ignored until it merges). No damage is ever taken from a teammate. LW_ROUNDS_TO_WIN=1 is SetRoundsToWin(1).
+    /// bleed-out lines read right; a bot revives its knocked teammate and the bots play it to its results (the bots'
+    /// own play: Bot.Brain.cs). No damage is ever taken from a teammate. LW_ROUNDS_TO_WIN=1 is SetRoundsToWin(1).
     /// The HUD is a recording one (ArenaEntry.NewHud): the player stands still unless the test moves it.
     /// </summary>
     public class TeamOfflineCheckTests
@@ -397,16 +397,9 @@ namespace WolfArena.App.Tests
             Assert.That(allyHits, Is.Empty, "no damage from a teammate");
         }
 
-        // TODO(brain): the brain lane's Bot.Brain.cs (ulane/brain) has the bots' own play (Think); until it merges they
-        // stand still, and this part of team_offline_check.gd waits for it.
-        static bool BotsThink() =>
-            typeof(Bot).GetMember("Think", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Length > 0;
-
         [UnityTest]
         public IEnumerator ADuoBotRevivesItsMateAndTheBotsPlayItToTheResults()
         {
-            if (!BotsThink())
-                Assert.Ignore("TODO(brain): a bot's revive and the bots' own play need the brain lane's Bot.Brain.cs");
             Arena arena = null;
             yield return StartMatch(2, a => arena = a);
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "TRAINING DUO reaches the fight");

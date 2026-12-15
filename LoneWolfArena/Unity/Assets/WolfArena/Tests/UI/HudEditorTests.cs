@@ -2,8 +2,7 @@
 // and the editor over a match (Screens/Pause/PauseMenu.HudEditor.cs: hud_editor_overlay.gd, pause_menu.gd's
 // _open_hud_editor, _hide_match_hud and _restore_match_hud) against Goldens/UI/hud_editor.json: Godot 4.7.2 running the
 // game's own hud_editor.gd and hud_editor_overlay.gd at main b2353d6 (Goldens/UI/make_hud_editor.gd). The widgets'
-// places are the HUD lane's HudLayout (hud_layout.gd); none of these tests skips itself with it (RequireHud2 is a
-// guard for a tree whose HudLayout is a stand-in that throws).
+// places are main's HudLayout (hud_layout.gd).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -93,20 +92,6 @@ namespace WolfArena.UI.Tests
             PauseMenu.ShowHud = showHudWas;
             HudLayout.Inset = insetWas;
             services.Dispose();
-        }
-
-        /// <summary>The HUD lane's HudLayout and GameState's HUD layout are in (a stand-in's throw skips the test).</summary>
-        void RequireHud2()
-        {
-            try
-            {
-                HudLayout.Resolve(new GDict());
-                _ = services.Game.HudLayout;
-            }
-            catch (NotImplementedException e)
-            {
-                Assert.Ignore("TODO(hud2): " + e.Message + " (the tests run once the HUD lane's HudLayout is merged in)");
-            }
         }
 
         // ------------------------------------------------------------------ what needs no layout
@@ -205,7 +190,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheWidgetUnderAFingerIsGodots()
         {
-            RequireHud2();
             var ids = Ids();
             var mine = new List<string>(HudLayout.ORDER);
             mine.AddRange(HudLayout.NET);
@@ -268,7 +252,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ThePanelKeepsToTheGapAsInGodot()
         {
-            RequireHud2();
             int n = 0;
             foreach (var o in Golden.List(G()["place_panel"]))
             {
@@ -292,7 +275,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void SelectingSaysWhatItIs()
         {
-            RequireHud2();
             var ed = new HudEditor();
             ed.Ready(VIEW);
             var sel = Golden.Obj(G()["select"]);
@@ -316,7 +298,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ThePanelIsGodots()
         {
-            RequireHud2();
             var ed = Host(VIEW);
             var tree = Golden.Obj(G()["tree"]);
             var props = Golden.Obj(tree["props"]);
@@ -366,7 +347,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheEditorAnswersAsGodotDid()
         {
-            RequireHud2();
             var hud = new EditorHud();
             Transform madeUnder = null;
             HudEditor.NewHud = parent =>
@@ -478,7 +458,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void BackWithoutChangesGoesToTheLobbyAtOnce()
         {
-            RequireHud2();
             var ed = new HudEditor();
             ed.Ready(VIEW);
             ed.GoBack();
@@ -497,7 +476,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void APressOnAWidgetIsTheEditors()
         {
-            RequireHud2();
             var ed = Host(VIEW);
             int reached = 0;
             ed.RegisterCallback<PointerDownEvent>(_ => reached++);
@@ -536,7 +514,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void AMouseWithNoButtonDownDragsNothing()
         {
-            RequireHud2();
             var ed = Host(VIEW);
             var vs = new GVec2(VIEW.x, VIEW.y);
             var jump = HudLayout.Center(ed.Layout.Get("jump") as GDict, vs);
@@ -575,7 +552,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void CustomInAMatchOpensTheEditorOverTheMenu()
         {
-            RequireHud2();
             var overlay = Golden.Obj(G()["overlay"]);
             var hud = new EditorHud();
             bool visible = true;

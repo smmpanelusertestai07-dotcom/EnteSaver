@@ -113,8 +113,7 @@ namespace WolfArena.UI.Tests
             Assert.That(people, Is.Not.Null, "v_player");
             Assert.That(new Vector2(people.width, people.height), Is.EqualTo(CanvasGolden.V(G()["people_size"])), "v_player's size");
             Texture2D map = UiKit.Texture("mode_lonewolf.jpg");
-            if (map == null)
-                Assert.Ignore("mode_lonewolf.jpg is not in this base (main has it): the rows draw Godot's dark tile without it");
+            Assert.That(map, Is.Not.Null, "mode_lonewolf.jpg (Resources/Art/UI)");
             Assert.That(new Vector2(map.width, map.height), Is.EqualTo(CanvasGolden.V(G()["map_size"])), "mode_lonewolf.jpg's size");
         }
 
