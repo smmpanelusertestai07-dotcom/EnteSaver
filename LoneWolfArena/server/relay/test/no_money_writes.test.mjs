@@ -2,7 +2,7 @@
 // (the DB binding of their wrangler.toml), and D1 has no rights per table: what keeps them from the
 // money tables is their code alone. This test reads their sources (src/ of each, every file) and
 // fails on any SQL write that is not one they make today:
-//   wa-relay  its Durable Object's own SQLite (retained): nothing in D1
+//   wa-relay  its Durable Object's own SQLite (retained, budget): nothing in D1
 //   wa-match  its room objects' own SQLite (kv) and the Node host's own file (rooms, outbox): nothing in D1
 //   wa-dl     the one D1 table it owns (downloads)
 // and on any other way to D1: the binding is used only as DB.prepare('<one literal statement>') (a
@@ -25,7 +25,7 @@ const SERVER = fileURLToPath(new URL('../../', import.meta.url));
 // What each Worker writes today, and where. local: tables of its own SQLite (a Durable Object's, the
 // Node host's file), never the game's database; d1: tables of the game's database.
 const WORKERS = {
-  'wa-relay': { dir: 'relay', local: ['retained'], d1: [] },
+  'wa-relay': { dir: 'relay', local: ['retained', 'budget'], d1: [] },
   'wa-match': { dir: 'match', local: ['kv', 'rooms', 'outbox'], d1: [] },
   'wa-dl': { dir: 'dl', local: [], d1: ['downloads'] },
 };
@@ -379,6 +379,37 @@ describe('the running Workers send the game\'s database reads only', () => {
     await hub.alarm();
     assert.ok(rec.seen.length >= 3, 'the relay read the database');
     assert.deepEqual(rec.seen.filter((s) => !isRead(s)), [], 'the relay sent a statement that is not a read');
+  });
+
+  test('wa-relay with a daily budget: an account past it, its refused login, the re-check of a blocked account', async () => {
+    clock.set(T0);
+    const env = makeEnv({ RELAY_LIMITS: JSON.stringify({ day: 6, save: 2 }) }); // the test's own numbers
+    const [a, b] = await players(env, 2, 'H');
+    const rec = recorder(env.DB);
+    env.DB = rec.db;
+    const hub = await makeHubFor(env);
+    const sa = new Client(hub);
+    await sa.login(a);
+    const was = console.error;
+    console.error = () => {};
+    try {
+      for (let i = 0; i < 7; i++) await sa.send(PINGREQ);
+    } finally {
+      console.error = was;
+    }
+    assert.ok(sa.closed, 'past the budget');
+    await new Client(hub).login(a); // refused
+    const sb = new Client(hub);
+    await sb.login(b);
+    env.DB.db.prepare('UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?').run(b.id); // the admin panel, not the relay
+    clock.add(5 * MIN);
+    await hub.alarm(); // the re-check
+    assert.ok(sb.closed, 'the blocked account is out');
+    await new Client(hub).login(b); // refused
+    clock.set(T0 + 3600 * SEC);
+    await hub.alarm(); // the retention run
+    assert.ok(rec.seen.length >= 4, 'the relay read the database');
+    assert.deepEqual(rec.seen.filter((x) => !isRead(x)), [], 'the relay sent a statement that is not a read');
   });
 
   test('wa-dl: the page, a download whole and in ranges, HEAD: reads, and writes of downloads only', async () => {

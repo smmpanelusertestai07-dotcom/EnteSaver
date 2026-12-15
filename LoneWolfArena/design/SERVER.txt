@@ -36,7 +36,8 @@ LIMITS OF THE FREE PLAN (design for them)
   one request at a time. If the server is down or over the limit, the game works as before: coins
   show "--", PAID CUSTOM says the server can't be reached, free rooms are untouched.
 - wa-relay is one Durable Object for every phone (WebSocket Hibernation: an idle connection costs
-  nothing); its hourly alarm is a few cheap queries (THE RELAY, RETENTION).
+  nothing); its hourly alarm is a few cheap queries, and while phones are signed in one more read
+  every 5 minutes (THE RELAY, RETENTION).
 
 TRANSPORT
 - Base URL: ServerApi.BASE_URL (the Worker's workers.dev address); the environment variable
@@ -823,10 +824,13 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   part the game speaks (scripts/cloud.gd): CONNECT (clean session, a user name and a password),
   SUBSCRIBE / UNSUBSCRIBE (QoS 0, "+" and "#"), PUBLISH QoS 0 with or without retain, PINGREQ,
   DISCONNECT. GET /status -> {"ok":true}; /mqtt without a WebSocket upgrade: 426; any other path 404.
+  Every answer but the upgrade's carries X-Content-Type-Options: nosniff (relay/src/front.js).
 - One Durable Object ("hub") holds every connection. WebSocket Hibernation: a connection's account
   id, subscriptions and accept time live in the socket's attachment. Its own SQLite storage keeps
-  the retained messages (table retained: topic, payload, at). It reads the accounts and the runtime
-  settings from D1, writes nothing there and logs nothing.
+  the retained messages (table retained: topic, payload, at) and the daily budget's counts (table
+  budget: id, day, n). It reads the accounts and the runtime settings from D1 and writes nothing
+  there (relay/test/no_money_writes.test.mjs holds the relay, wa-match and wa-dl to the writes they
+  have). Its log has no IP, key, code or account id (Workers Logs without invocation logs).
 - LOGIN: the first packet must be CONNECT. User name = the account id; password = "<unix ms>.<base64
   signature>": the account key's signature (the API's signing) over the text
       WA1
@@ -857,12 +861,20 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   than 40 subscriptions, a malformed packet, or anything but CONNECT first: the socket is closed.
   At 2000 sockets a new one gets 503 (after the sockets that did not sign in within 30 s are
   closed).
+- DAILY BUDGET (only with the Worker secret RELAY_LIMITS, JSON {"day", "save"}; without it, or with
+  one that cannot be read, none): every packet a signed-in socket sends counts against its
+  account's budget for the IST day. Past it every socket of the account is closed and its logins
+  get CONNACK 5 until the next day (the game tries again some minutes later, as for any refusal).
+  The numbers live in the secret only.
 - RETENTION (an alarm every hour): deleted are chat lines (fm/) older than cfg.chat_keep_h (default
   24 h), every other retained message older than 7 days, and every retained message of an account
   that is gone or closed (a topic names its writer, and for fr/fa/fm its receiver); the sockets of
   such accounts, and sockets that never signed in, are closed. Cheap: range reads by the primary
   key, one count, the accounts checked 400 ids a query. When D1 does not answer, nothing is deleted
   for an account's sake (the times still apply) and the alarm comes again an hour later.
+  Between two runs, while sockets are signed in, the alarm comes every 5 minutes (RECHECK_EVERY)
+  and reads their accounts again (the same query): the sockets of an account closed or blocked
+  meanwhile are closed; its retained messages go at the next hourly run.
 
 ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: server/README.txt)
 - THE PRIVATE LINK: https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/. ADMIN_PATH is a Worker
@@ -1112,8 +1124,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   ADMIN: the password change, the sessions, and GET log?action=&target=&before= -> the audit log,
     newest first, with the player each row is about.
 - BLOCK: closed = 1 and blocked = 1. The API answers every signed call 403 "blocked"; the relay
-  refuses the account's login at once (CONNACK 5) and closes its connections already open (and
-  deletes its retained messages) at its next hourly alarm; restore (find), recovery and gifts to it
+  refuses the account's login at once (CONNACK 5), closes its connections already open within 5
+  minutes (its re-check) and deletes its retained messages at its next hourly alarm; restore (find), recovery and gifts to it
   are refused, as for any closed account. Its coins, recovery code and restore row stay; ADD /
   MINUS may still correct it; it gets no BONUS TO ALL and still counts against max_accounts. It
   cannot be DELETEd while blocked (409 "blocked"): a delete is what lets a phone start again.
@@ -1406,7 +1418,8 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   IP_KEY (32 random bytes, base64: the per-IP counters' key, hello) (never in a file).
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED 5000;
   MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS 2000;
-  MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; KEEP_MAX 7 days; CHECK_CHUNK 400.
+  MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; RECHECK_EVERY 5 min; KEEP_MAX 7 days;
+  CHECK_CHUNK 400. Worker secret: RELAY_LIMITS (the daily budget; unset: none).
   The admin panel's (admin/src): ITER 40000 (a stored row may have 10000..100000); PW_MIN 12; PW_MAX
   256; SESSION_MAX 12 h; IDLE_MAX 2 h; SEEN_STEP 1 min; REAUTH_MAX 5 min; SESSIONS_PER_USER 10;
   FAIL_IP_MAX 5 in 15 min; FAIL_ALL_MAX 30 an hour; LOCK 15 min; PAGE 50; COINS_MAX 100000 (one ADD
