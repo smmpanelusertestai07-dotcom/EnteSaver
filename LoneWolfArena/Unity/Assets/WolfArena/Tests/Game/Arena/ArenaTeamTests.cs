@@ -23,7 +23,7 @@ namespace WolfArena.Game.Tests
     /// last_pick), the fight's start, the revives (in range, REVIVE_S long; the stick, the distance, FIRE, the reviver's
     /// knock and another reviver stop or refuse one), the spectating of the nearest teammate UP (NEXT, the killer at the
     /// end), the shadows cut past SHADOW_CUT_M at LOW, the bots' teams (IBotTeam), the HUD's view (ITeamArenaView) and
-    /// the 1 vs 1 left as it was. The referee's decisions and the rounds' ends are STEP 3's: no knock here is decided.
+    /// the 1 vs 1 left as it was. The referee's decisions, the rounds and the results (STEP 3) are ArenaTeamRoundsTests'.
     /// </summary>
     public class ArenaTeamTests
     {
