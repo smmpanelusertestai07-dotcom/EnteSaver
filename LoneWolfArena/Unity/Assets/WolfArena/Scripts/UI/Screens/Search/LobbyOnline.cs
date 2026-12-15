@@ -426,11 +426,10 @@ namespace WolfArena.UI
             return c != null ? c.Group : NoGroup;
         }
 
-        /// Cloud.set_group_mode(mode, size, duel). TODO(social): the group's mode goes to the members with the social
-        /// lane's groups (Cloud.Groups.cs).
-        public void SetGroupMode(string mode, int size, bool duel)
-        {
-        }
+        /// Cloud.set_group_mode(mode, size, duel): the leader's SELECT MODE pick in the group, the members on the size's
+        /// default sides when it changes (CloudGroupMode.cs until the social lane's Cloud.SetGroupMode is merged, which
+        /// also sends the roster to the members: TODO(social)).
+        public void SetGroupMode(string mode, int size, bool duel) => cloudOf()?.SetGroupMode(mode, size, duel);
 
         /// LobbyTeam.players(): the group's players (0 in none).
         public int GroupPlayers()

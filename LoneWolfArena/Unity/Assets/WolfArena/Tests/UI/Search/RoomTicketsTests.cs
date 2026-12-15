@@ -130,6 +130,16 @@ namespace WolfArena.UI.Tests
         static void Keys(GDict ask, params string[] keys) =>
             Assert.That(KeysOf(ask), Is.EquivalentTo(keys), "TICKETS: the body's fields");
 
+        /// The members' teams in roster order.
+        static long[] Teams(Cloud c)
+        {
+            var members = (List<object>)c.Group["members"];
+            var teams = new long[members.Count];
+            for (int i = 0; i < teams.Length; i++)
+                teams[i] = GV.Int(((GDict)members[i]).Get("team", -1L));
+            return teams;
+        }
+
         bool StartAsked()
         {
             foreach (GDict a in desk.Asks)
@@ -532,6 +542,68 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Last["code"], Is.EqualTo("new"));
             Assert.That(cloud.SearchNeeded, Is.EqualTo(0), "PLAYERS n/N gone");
             Assert.That(online.SearchKind(), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AGroupOfThreeAtSquadPressingDuoPlaysItsOwnTwoVsOne()
+        {
+            // (group_start: set_group_mode first, so the members stand on DUO's default sides before the plan)
+            cloud = NewCloud();
+            Group(cloud, "a", 4, 0, 0, 0);
+            cloud.Group["mode"] = "lonewolf";
+            Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo(""), "not A TEAM HAS MORE THAN 2 PLAYERS");
+            Assert.That(cloud.Group.Get("size"), Is.EqualTo(2L), "the group's size is DUO now");
+            Assert.That(Teams(cloud), Is.EqualTo(new[] { 0L, 0L, 1L }), "DUO's default sides: 2 VS 1");
+            Assert.That(cloud.Group.Get("mode"), Is.EqualTo("lonewolf"));
+            Assert.That(desk.Asks[0]["code"], Is.EqualTo("new"), "the group's own match");
+            Assert.That(online.Room.Kind, Is.EqualTo("group"));
+            Assert.That(online.Room.Size, Is.EqualTo(2));
+            Assert.That(online.Room.Expected, Is.EqualTo(3));
+            Assert.That(online.SearchKind(), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AGroupOfThreeAtDuoPressingSquadSearchesForTheRest()
+        {
+            cloud = NewCloud();
+            Group(cloud, "a", 2, 0, 0, 1);
+            Assert.That(online.Start(lobby, "team_search", 4), Is.EqualTo(""));
+            Assert.That(cloud.Group.Get("size"), Is.EqualTo(4L));
+            Assert.That(Teams(cloud), Is.EqualTo(new[] { 0L, 0L, 0L }), "SQUAD: everyone BLUE");
+            Keys(desk.Asks[0], "group", "mode", "numbers", "outfit", "proto", "q");
+            Assert.That(desk.Asks[0]["mode"], Is.EqualTo((long)Searches.ModeOf(4)), "a SQUAD search, no 2 VS 1 room");
+            Assert.That(desk.Asks[0]["group"], Is.EqualTo(new List<object> { "a", "b", "c" }));
+            Assert.That(cloud.SearchNeeded, Is.EqualTo(8));
+            Assert.That(cloud.Group.Get("status"), Is.EqualTo("searching"));
+            Assert.That(online.SearchKind(), Is.EqualTo("group"));
+            Assert.That(online.RoomBusy(), Is.False);
+        }
+
+        [Test]
+        public void TheLeadersModePickIsTheGroups()
+        {
+            online.SetGroupMode("lonewolf", 2, false);      // (no Cloud: nothing)
+            cloud = NewCloud();
+            online.SetGroupMode("lonewolf", 2, false);
+            Assert.That(cloud.Group.IsEmpty(), Is.True, "no group: nothing");
+            Group(cloud, "b", 2, 0, 0, 1);
+            online.SetGroupMode("lonewolf", 4, false);
+            Assert.That(cloud.Group.Get("size"), Is.EqualTo(2L), "a member's pick is not the group's");
+            Assert.That(cloud.Group.Has("mode"), Is.False);
+            Group(cloud, "a", 2, 0, 0, 1);
+            online.SetGroupMode("lonewolf", 3, false);
+            Assert.That(cloud.Group.Get("size"), Is.EqualTo(2L), "SOLO 1, DUO 2, SQUAD 4 only");
+            online.SetGroupMode("a_mode_name_longer_than_sixteen", 4, false);
+            Assert.That(cloud.Group.Get("mode"), Is.EqualTo("a_mode_name_long"), "mode.left(16)");
+            Assert.That(cloud.Group.Get("size"), Is.EqualTo(4L));
+            Assert.That(Teams(cloud), Is.EqualTo(new[] { 0L, 0L, 0L }));
+            online.SetGroupMode("training", 4, true);
+            Assert.That(cloud.Group.Get("duel"), Is.EqualTo(false), "DUEL is LONE WOLF SOLO's");
+            online.SetGroupMode("lonewolf", 1, true);
+            Assert.That(cloud.Group.Get("duel"), Is.EqualTo(true));
+            Assert.That(cloud.Group.Get("size"), Is.EqualTo(1L));
+            online.SetGroupMode("lonewolf", 1, false);
+            Assert.That(cloud.Group.Get("duel"), Is.EqualTo(false));
         }
 
         [Test]
