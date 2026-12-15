@@ -1,0 +1,153 @@
+// The qa lane (STEP 3): AIM LAB end to end (tests/aim_lab.gd, pin 0f78631: AimLab.cs), run as a script test runs (the
+// app started as an automated run, its boot, then the lab under the harness's verdict): its refusals (exit 2: the JSON
+// lines inside the project, a start it does not know, a gun that is no weapon) and tools/qa/run_checks.sh's step
+// aim_lab_repeat: the smg at 13 m, standing and strafing, the assist on and off, one press of each family and one
+// timed kill of each kind, every cell played again in reverse order after the others meets the same presses (Godot
+// runs it with --fixed-fps 60: here Time.captureFramerate 60, one physics tick a frame). PlayMode (the app's scenes);
+// the refusals before the arena pass in this base, the rest once the lanes the lab needs are in (combat, brain, hud2:
+// Tests/Tour/LabGaps.cs, TourGaps.cs). The unit side: AimLabRulesTests, ThumbCoreTests, ThumbGoldenTests.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using WolfArena.Core;
+
+namespace WolfArena.Tour.Tests
+{
+    public class AimLabTests
+    {
+        const string Lab = "res://tests/aim_lab.gd";
+        const int RefusalMs = 120000;
+        const int RepeatMs = 1800000;                // (run_checks.sh gives every step its own time; the cells are slow)
+
+        static readonly string[] Options =
+        {
+            "LW_LAB_GUNS", "LW_LAB_DISTS", "LW_LAB_TARGETS", "LW_LAB_ASSIST", "LW_LAB_REPS", "LW_LAB_KILLS", "LW_LAB_SEED",
+            "LW_LAB_OUT", "LW_LAB_PRACTICE", "LW_LAB_START", "LW_LAB_GESTURES", "LW_LAB_REPEAT",
+        };
+
+        readonly Dictionary<string, string> optionsWere = new Dictionary<string, string>();
+        AutoTour at;
+        string shots;
+        string folder;
+        int captureWas;
+
+        [SetUp]
+        public void Prepare()
+        {
+            foreach (string key in Options)
+            {
+                optionsWere[key] = Environment.GetEnvironmentVariable(key);
+                Environment.SetEnvironmentVariable(key, null);
+            }
+            shots = Path.Combine(Path.GetTempPath(), "wolfarena-autotour-shots-" + Guid.NewGuid().ToString("N"));
+            folder = Path.Combine(Path.GetTempPath(), "wolfarena-aim-lab-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            captureWas = Time.captureFramerate;
+        }
+
+        [UnityTearDown]
+        public IEnumerator Restore()
+        {
+            if (at != null)
+                yield return at.Close();
+            at = null;
+            Time.captureFramerate = captureWas;
+            foreach (KeyValuePair<string, string> kv in optionsWere)
+                Environment.SetEnvironmentVariable(kv.Key, kv.Value);
+            foreach (string dir in new[] { shots, folder })
+                if (Directory.Exists(dir))
+                    Directory.Delete(dir, true);
+        }
+
+        IEnumerator RunLab(params (string key, string value)[] options)
+        {
+            foreach ((string key, string value) in options)
+                Environment.SetEnvironmentVariable(key, value);
+            at = new AutoTour(AutoTour.SCRIPT_PREFIX + Lab, shots);
+            yield return at.Run();
+        }
+
+        bool Logged(string pattern) => at.LogLines.Any(l => Regex.IsMatch(l, pattern));
+
+        /// <summary>The run exited `code` with no SCRIPT ERROR in its log (run_checks.sh's last scan).</summary>
+        void AssertExit(int code)
+        {
+            Assert.That(at.ExitCode, Is.EqualTo(code), Lab + " exited " + at.ExitCode + ":\n" + at.OutputText);
+            Assert.That(at.Errors.Count(), Is.EqualTo(0), "SCRIPT ERRORs in the run's log:\n" + string.Join("\n", at.Errors.Lines()));
+        }
+
+        [UnityTest, Timeout(RefusalMs)]
+        public IEnumerator AStartItDoesNotKnowIsRefused()
+        {
+            yield return RunLab(("LW_LAB_START", "head"));
+            AssertExit(2);
+            Assert.That(at.LogLines, Has.Some.EqualTo(AimLabRules.BAD_SETUP_LINE), at.OutputText);
+            Assert.That(at.Tour, Is.InstanceOf<AimLab>());
+        }
+
+        [UnityTest, Timeout(RefusalMs)]
+        public IEnumerator TheJsonLinesNeverGoIntoTheProject()
+        {
+            yield return RunLab(("LW_LAB_OUT", "res://aim_lab.jsonl"));
+            AssertExit(2);
+            Assert.That(at.LogLines, Has.Some.EqualTo(AimLabRules.BAD_SETUP_LINE), at.OutputText);
+        }
+
+        [UnityTest, Timeout(RefusalMs)]
+        public IEnumerator AGunThatIsNoWeaponIsRefused()
+        {
+            yield return RunLab(("LW_LAB_GUNS", "smg,laser"), ("LW_LAB_TARGETS", "stand,prone"));
+            AssertExit(2);
+            Assert.That(Logged(@"^AIM LAB: no gun laser, target prone \(LW_LAB_GUNS takes weapon ids: [a-z0-9_,]+; LW_LAB_DISTS metres; " +
+                               @"LW_LAB_TARGETS stand,crouch,strafe; LW_LAB_ASSIST on, off\)$"), Is.True, at.OutputText);
+        }
+
+        [UnityTest, Timeout(RefusalMs)]
+        public IEnumerator AFolderThatIsNotThereCannotBeWritten()
+        {
+            string path = Path.Combine(folder, "no_such_folder", "aim_lab.jsonl");
+            yield return RunLab(("LW_LAB_GUNS", "smg"), ("LW_LAB_OUT", path));
+            AssertExit(2);
+            Assert.That(at.LogLines, Has.Some.EqualTo(AimLabRules.CannotWriteLine(path)), at.OutputText);
+        }
+
+        /// <summary>run_checks.sh's step aim_lab_repeat.</summary>
+        [UnityTest, Timeout(RepeatMs)]
+        public IEnumerator EveryCellPlayedAgainMeetsTheSamePresses()
+        {
+            Time.captureFramerate = 60;                    // (--fixed-fps 60)
+            string jsonl = Path.Combine(folder, "aim_lab_repeat.jsonl");
+            yield return RunLab(("LW_LAB_GUNS", "smg"), ("LW_LAB_DISTS", "13"), ("LW_LAB_TARGETS", "stand,strafe"),
+                ("LW_LAB_ASSIST", "on,off"), ("LW_LAB_REPS", "1"), ("LW_LAB_KILLS", "1"), ("LW_LAB_REPEAT", "1"), ("LW_LAB_OUT", jsonl));
+            string log = at.OutputText;
+            AssertExit(0);
+            Assert.That(Logged(@"^AIM LAB guns=smg dists=13 targets=stand,strafe assist=on,off reps=1 kills=1 seed=1 start=chest " +
+                               @"practice=false gestures=false repeat=true screen [0-9]+x[0-9]+$"), Is.True, log);
+            Assert.That(Logged(@"^AIM LAB placed the target [0-9]+\.[0-9] m away \(wanted 13\)$"), Is.True, log);
+            Assert.That(at.LogLines.Count(l => l.StartsWith("LAB smg 13m(", StringComparison.Ordinal)), Is.EqualTo(4), log);
+            Assert.That(at.LogLines.Count(l => Regex.IsMatch(l, @"^LAB REPEAT smg 13m (stand|strafe) assist=(on|off): the same 11 presses; ")),
+                Is.EqualTo(4), "each cell's 9 family presses (the sloppy twice) and its 2 timed kills, met again:\n" + log);
+            Assert.That(Logged("MISMATCH"), Is.False, log);
+            Assert.That(at.LogLines.Last(l => l.StartsWith("AIM LAB DONE", StringComparison.Ordinal)),
+                Is.EqualTo("AIM LAB DONE cells=4 bad=0 repeats=4 mismatched=0"), log);
+            string[] lines = File.ReadAllLines(jsonl);
+            Assert.That(lines.Length, Is.EqualTo(4), "a JSON line a cell (not the repeats')");
+            foreach (string line in lines)
+            {
+                var row = GodotJson.ParseString(line) as GDict;
+                Assert.That(row, Is.Not.Null, line);
+                Assert.That(row["gun"], Is.EqualTo("smg"));
+                Assert.That(row["dist"], Is.EqualTo(13.0));
+                Assert.That(((List<object>)row["fp"]).Count, Is.EqualTo(11), line);
+                foreach (string key in new[] { "all", "fam", "ttk", "kill_fail", "theory", "speed", "game_s", "k", "interval", "auto", "real_d" })
+                    Assert.That(row.Has(key), Is.True, key + " in " + line);
+            }
+        }
+    }
+}
