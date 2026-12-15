@@ -189,12 +189,12 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     back::out and linear::in (scene/animation/tween.cpp, easing_equations.h). The engine credits its easing
     equations as Robert Penner's Easing Functions, MIT: Copyright (c) 2001 Robert Penner, a copyright line
     that goes with the game too
-  - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
-    control under the pointer to the first that takes the focus, ended by one that stops the mouse)
-    (scene/main/viewport.cpp)
   - Scripts/UI/Screens/Pause/EliminatedTags.cs: a fixed-size billboard Label3D's place, size and outline on the
     screen (scene/3d/label_3d.cpp; BaseMaterial3D's billboard and fixed_size code, scene/resources/material.cpp)
     and a PropertyTweener's delayed fade (scene/animation/tween.cpp)
+  - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
+    control under the pointer to the first that takes the focus, ended by one that stops the mouse)
+    (scene/main/viewport.cpp)
   - Scripts/Game/World/MapKit.cs (GodotCylinder, GodotBox, GodotSphere): CylinderMesh::create_mesh_array,
     BoxMesh::create_mesh_array, SphereMesh::create_mesh_array (scene/resources/3d/primitive_meshes.cpp)
   - Scripts/Game/World/GodotXform.cs: Basis::set_axis_angle, Basis::from_euler (set_euler), Basis::xform,
