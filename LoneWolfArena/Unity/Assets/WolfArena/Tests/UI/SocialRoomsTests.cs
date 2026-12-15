@@ -1,5 +1,6 @@
 using System;
 using NUnit.Framework;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 
@@ -135,6 +136,51 @@ namespace WolfArena.UI.Tests
             lobby.Exit(cloud);
             Assert.That(cloud.RoomCode, Is.EqualTo(code));
             lobby.Exit(null);
+        }
+
+        /// <summary>The lobby's social screens run lobby_friends.gd's rooms part when the lobby gives the Cloud
+        /// (SocialEnv.GameCloud / CloudService): the live list while the open page has the meta "rooms_live", let go
+        /// with the page, and at the lobby's exit the room this phone hosts closes; without them, none of it.</summary>
+        [Test]
+        public void SocialLobby_RunsTheRoomsPart_WhenTheLobbyGivesTheCloud()
+        {
+            var kit = new SocialTestKit();
+            try
+            {
+                Cloud cloud = NewCloud();
+                var dialogs = new SocialDialogs(new VisualElement { name = "LobbyUi" });
+                var bare = new SocialLobby(kit.Game, kit.Link, dialogs, new SocialEnv());
+                bare.Ready();
+                dialogs.OpenModal("CUSTOM ROOM");
+                UiLayout.SetMeta(dialogs.Modal, "rooms_live", true);
+                Assert.That(bare.RoomsLive(), Is.True);
+                bare.Process(0.016);
+                Assert.That(bare.Rooms.RoomsOn, Is.False, "no Cloud given: no rooms part (the screens' own tests)");
+                bare.Exit();
+                dialogs.CloseModal();
+
+                kit.Env.Env.GameCloud = () => cloud;
+                kit.Env.Env.CloudService = () => cloud;
+                var social = new SocialLobby(kit.Game, kit.Link, dialogs, kit.Env.Env);
+                social.Ready();
+                social.Process(0.016);
+                Assert.That(social.Rooms.RoomsOn, Is.False, "no page with the live list");
+                dialogs.OpenModal("CUSTOM ROOM");
+                UiLayout.SetMeta(dialogs.Modal, "rooms_live", true);
+                social.Process(0.016);
+                Assert.That(social.Rooms.RoomsOn, Is.True, "a page that shows the live list: start_rooms(\"lobby\")");
+                dialogs.CloseModal();
+                social.Process(0.016);
+                Assert.That(social.Rooms.RoomsOn, Is.False, "the page closed: stop_rooms(\"lobby\")");
+                string code = cloud.OpenRoom("", new GDict(), "", 1, false);
+                Assert.That(cloud.RoomCode, Is.EqualTo(code));
+                social.Exit();
+                Assert.That(cloud.RoomCode, Is.EqualTo(""), "the lobby's exit closes the room this phone hosts (outside a match)");
+            }
+            finally
+            {
+                kit.Dispose();
+            }
         }
     }
 }

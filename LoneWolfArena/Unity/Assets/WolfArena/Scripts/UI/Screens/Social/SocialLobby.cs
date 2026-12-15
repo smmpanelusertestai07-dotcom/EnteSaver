@@ -6,7 +6,9 @@
 // OpenProfile, OpenPlayer, OpenPanel, OpenChat, OpenGroupChat, OpenTeam, AskLeave, RefreshTeam, CodeRow, CodeNote,
 // ChatTickerFriend. The SocialEnv hooks the lobby leaves null for this lane's own pages are filled here: OpenChat (the
 // chat panel), AskFriendToGroup (the GROUP INVITE out), OpenGroupCode (the keypad), GroupInviteWaiting and
-// InviteAnswered.
+// InviteAnswered. With SocialEnv.GameCloud / CloudService it also runs lobby_friends.gd's rooms part (LobbyRooms: a
+// PUBLIC room's card every frame, the live room list while a page with the meta "rooms_live" is open, both let go
+// at the exit).
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -60,6 +62,10 @@ namespace WolfArena.UI
         /// <summary>The lobby's one notice at the top (LobbyNet.toast).</summary>
         public SocialKit.ToastSlot ToastSlot { get; } = new SocialKit.ToastSlot();
 
+        /// <summary>lobby_friends.gd's part of the rooms (NetRooms.hub().process, _follow_rooms, on_lobby_exit's room
+        /// lines): run by Process and Exit when SocialEnv gives the Cloud (GameCloud or CloudService).</summary>
+        public LobbyRooms Rooms { get; } = new LobbyRooms();
+
         bool ready;
 
         /// <summary>on_lobby_ready's social part: listen to the online service, the arrow at the right edge, and go
@@ -90,6 +96,15 @@ namespace WolfArena.UI
             Chat.Process(delta);
             Voice?.Process(delta);
             ToastSlot.Step(delta);
+            if (Env.GameCloud != null || Env.CloudService != null)
+                Rooms.Process(delta, Env.GameCloud?.Invoke(), RoomsLive(), Env.CloudService);
+        }
+
+        /// <summary>_follow_rooms' want: the open popup or page shows the live room list (its meta "rooms_live").</summary>
+        public bool RoomsLive()
+        {
+            VisualElement m = Dialogs.Modal;
+            return m != null && UiLayout.HasMeta(m, "rooms_live");
         }
 
         /// <summary>on_lobby_exit's social part: the service outlives the lobby: its links here go, the player cards are
@@ -109,6 +124,7 @@ namespace WolfArena.UI
             Voice?.Drop();                  // (TALK let go: no talking on behind the lobby)
             Voice = null;
             ToastSlot.Drop();
+            Rooms.Exit(Env.GameCloud?.Invoke());   // (a public room's card and the live list go with the lobby)
         }
 
         /// <summary>LobbyNet.toast: a notice at the top of the lobby (a newer one takes its place).</summary>

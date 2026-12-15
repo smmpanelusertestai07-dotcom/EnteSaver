@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 
 namespace WolfArena.UI
 {
@@ -226,6 +227,13 @@ namespace WolfArena.UI
         /// <summary>lobby.pill_place(): where the lobby puts the voice pill (the group's line-up beside the name plate, the
         /// solo view's spot over the chat strip), its top-left in panel points; null (Vector2.INF): under the hero.</summary>
         public Func<Vector2?> PillPlace;
+
+        /// <summary>Game.cloud: the game's online service once something asked for it (null before): the rooms' part of
+        /// lobby_friends.gd process and on_lobby_exit (SocialLobby.Rooms). Null with CloudService: no rooms' part.</summary>
+        public Func<Cloud> GameCloud;
+
+        /// <summary>Game.cloud_service(): the online service, made on first use (the live room list needs one).</summary>
+        public Func<Cloud> CloudService;
 
         public long Now() => UnixNow != null ? UnixNow() : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public long Bias() => TzBiasS != null ? TzBiasS() : SocialTexts.LocalBiasS();
