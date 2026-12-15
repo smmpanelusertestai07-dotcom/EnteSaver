@@ -15,8 +15,11 @@ namespace WolfArena.Game
         bool victoryCam;
         double spectateWait;
 
-        /// <summary>spectating: eliminated: whose view the camera follows (the killer; null: nobody).</summary>
-        public FighterBase Spectating { get; private set; }
+        /// <summary>
+        /// spectating: eliminated: whose view the camera follows (die(): the killer; null: nobody). The team arena sets
+        /// it to a teammate still up (team_arena.gd spectate_next, _update_spectate: STEP 2); the wait stays die()'s.
+        /// </summary>
+        public FighterBase Spectating { get; set; }
 
         /// <summary>_spectate_wait: s left on the own fall before the camera goes to them.</summary>
         public double SpectateWait => spectateWait;

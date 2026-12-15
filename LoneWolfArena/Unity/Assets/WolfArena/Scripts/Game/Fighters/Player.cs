@@ -341,8 +341,7 @@ namespace WolfArena.Game
 
         /// <summary>
         /// player.gd facing_mode(): how the drawn body faces now: "aim", "run" or "hold"; "" once eliminated (the fall
-        /// plays where the body faced). Knocked and the victory pose face the crosshair (the knock and the rounds' end:
-        /// STEPS 2c and 2b; until then never).
+        /// plays where the body faced). Knocked and the victory pose (victory_cam) face the crosshair.
         /// </summary>
         public string FacingMode()
         {
