@@ -35,14 +35,15 @@
 // (show_break: VICTORY, DEFEAT or DRAW with the scores, the next round and its sub-line; the stings), the END (the
 // stings; its results are STEP 3's). The pause menu closes at the BREAK and the END (close_pause).
 // THE EVENTS, as the Godot game draws them for its fighters:
-//   SHOT     another's: remote_fighter.gd remote_shot (the tracer from the muzzle to where the room's bullet stopped, the
-//            impact and its sound on the map or a wall, the whiz past the player's head, the muzzle flash, the shot's
-//            sound there at 2 dB heard to 120 m, on_gunshot's reveal and shot mark for an enemy); yours: fighter.gd
-//            perform_shot's drawing (the tracer, the spark on a fighter, the shield's hit on a wall, the impact on the
-//            map, the flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the HUD's noise clock);
-//            the fists: _melee's swish and hit
+//   SHOT     another's: remote_fighter.gd remote_shot (its model's kick, the tracer from the muzzle to where the room's
+//            bullet stopped, the impact and its sound on the map or a wall, the whiz past the player's head, the muzzle
+//            flash, the shot's sound there at 2 dB heard to 120 m, on_gunshot's reveal and shot mark for an enemy);
+//            yours: fighter.gd perform_shot's drawing (the tracer, the spark on a fighter, the shield's hit on a wall,
+//            the impact on the map, the flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the
+//            HUD's noise clock); the fists: _melee's swish and hit
 //   HIT      yours: hit_landed for the hit marker, the numbers and the kill's confirmation (MatchControls.TellHit: a
-//            shot's head part and body part, the kill with the last); a wall's hit is the shield's own
+//            shot's head part and body part, the kill with the last), the model's flinch (remote_fighter.gd
+//            take_damage); a wall's hit is the shield's own
 //   HURT     yours: damaged (MatchControls.TellDamaged: the flash and the damage's direction; the zone, a fall and
 //            bleeding are the edge glow); ELIMINATED BY's damage counts it
 //   DOWN     the kill feed (arena.gd _on_fighter_died's lines in the 1 vs 1, team_arena.gd _feed's with KNOCKED in
@@ -792,9 +793,12 @@ namespace WolfArena.Game.Online
             if (f == null)
                 return;
             f.Refresh();
-            if (!f.Alive || d.Melee)
-                return;                      // (remote_shot: the fists are the model's punch only)
+            if (!f.Alive)
+                return;
             Vector3 muzzle = f.MuzzlePosition;
+            f.Model?.OnFire();              // (remote_shot: the model's kick, OnlineFighters' puppet)
+            if (d.Melee)
+                return;                      // (remote_shot: the fists show nothing more)
             Effects.Tracer(this, muzzle, end);
             if (e.What == ShotWhat.Map || e.What == ShotWhat.Wall)
             {
@@ -915,6 +919,8 @@ namespace WolfArena.Game.Online
             if (f == null)
                 return;
             f.Refresh();
+            if (e.Damage > 0.0)
+                f.Model?.PlayHit();          // (remote_fighter.gd take_damage: the flinch)
             Vector3 pos = e.Headshot ? f.HeadPosition : f.ChestPosition;
             Controls?.TellHit(f, (float)e.Damage, e.Headshot, pos, e.Killed);
         }

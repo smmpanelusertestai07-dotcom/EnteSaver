@@ -9,7 +9,8 @@
 // scene is in the build, else the 1 vs 1 arena (TeamArenaNetEntry's own way back).
 // The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests; talk is
 // STEP 4) is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at
-// each match attached (with the match's scene gone it is no session).
+// each match attached (with the match's scene gone it is no session). The other fighters' bodies (OnlineFighters: the
+// character puppets, TODO(chars) until CharacterModel is in: MatchSession's capsules stay) go on the match too.
 // Not here: Android back (Escape) still leaves the match from TeamArenaNetEntry.Update (the online lane's line), where
 // arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).
 using System;
@@ -62,6 +63,7 @@ namespace WolfArena.App
             Net.Arena = arena;
             if (!Services.TryGet(out IHudNetLink link) || !ReferenceEquals(link, Net))
                 Services.Register<IHudNetLink>(Net);
+            go.AddComponent<OnlineFighters>().Arena = arena;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
             if (hud != null)
             {

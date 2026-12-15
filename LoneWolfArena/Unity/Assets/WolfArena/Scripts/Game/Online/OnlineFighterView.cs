@@ -8,8 +8,9 @@
 // Its name is the ROSTER's; its team the room's (-1 in the 1 vs 1, as fighter.gd's team there); its HP the room's
 // (another fighter's is whole points; 0 while knocked, the knock HP being its own); HpMax the room's HP rule (WELCOME).
 // The hit boxes' places (head_position, chest_position) are a standing body's (the HUD's own HEAD_Y and CHEST_Y over
-// the feet), lowered by the stance's eye height; the muzzle is character_model.gd's fallback (MUZZLE_Y over the feet,
-// lowered alike) a little ahead along the aim. TODO(chars): the character model's own hit boxes and muzzle socket.
+// the feet), lowered by the stance's eye height; the muzzle is its model's (Model: OnlineFighters' puppet,
+// remote_shot's muzzle_position), else character_model.gd's fallback (MUZZLE_Y over the feet, lowered alike) a little
+// ahead along the aim. TODO(chars): the character model's own hit boxes.
 // The account id behind a fighter (PlayerId) is "" here: the room never says it (OnlineArenaView.WatchedPlayerId).
 // The team modes (ITeamFighterView): knocked, its knock HP (the player's from YOUR STATE, another's the snapshot's hp,
 // which is the knock HP while knocked), and the teammate it revives (Reviving: OnlineArenaView puts it each frame, from
@@ -269,7 +270,11 @@ namespace WolfArena.Game.Online
         }
 
         /// Where its shots leave the gun (see the file's head).
-        public Vector3 MuzzlePosition => feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
+        public Vector3 MuzzlePosition =>
+            Model != null ? Model.MuzzlePosition() : feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
+
+        /// The character model drawn for it (OnlineFighters puts it while it draws one; null: none, the capsule).
+        public ICharacterModel Model { get; set; }
 
         /// The aim's pitch the room shows (Godot radians; the player's own look for the player).
         public float AimPitchGodot => pitch;

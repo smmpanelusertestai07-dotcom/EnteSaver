@@ -1,0 +1,408 @@
+// netarena lane: Assets/WolfArena/Scripts/Game/Online/OnlineFighters.cs, assembly WolfArena.Game (namespace WolfArena.Game.Online).
+// The other fighters of an online match as character models: remote_fighter.gd's puppet, its model following what the
+// room shows of the fighter (MatchOthers: drawn a little in the past, at the render time) as remote_fighter.gd's follows
+// its phone's states, with fighter.gd's model calls on the way:
+//   the body        at the feet, facing the aim's yaw (the room sends no body turn: body_turn 0); update_locomotion with
+//                   the velocity in the body's own frame (Basis(UP, drawn_yaw).inverse() * velocity: x right, y ahead),
+//                   the stance and the floor, after sprint and aiming (Gait); set_aim along the aim (_set_model_aim). A
+//                   move of more than 4 m in a frame, or one the room made (MOVED_BY_ROOM), is a jump: no run.
+//   the edges       apply_state's: the landing's sound ("land", -9 dB, where it touched down), on_jump on the take-off
+//                   (off the floor going up 2 cm or more), play_heal while it heals or revives (a revive plays the
+//                   healing motion); a hand switched (gun, sidearm, fists) as switch_weapon: play_swap with the
+//                   weapon's model and equip time and "weapon_draw" at -10 dB (never while knocked: once it is up); a
+//                   new gun (the round's, a pick) as set_loadout and the first hand of a round as await_pick: in the
+//                   hands at once (the fists: empty_hands)
+//   the room's bits RELOADING and THROWING (remote_fighter.gd's states carry neither; the room's do): play_reload over
+//                   the gun's reload time and play_throw, as fighter.gd start_reload and throw_grenade play them
+//   out and back    play_death once the room says it is dead (the body rests where it fell while the room sends it); a
+//                   new round (ROUND's round) or alive again: reset_for_round's revive(), the heal's motion off and the
+//                   round's gun in the hands
+//   its shots, hits OnlineArenaView: remote_shot's on_fire on its SHOT (from the model's muzzle: OnlineFighterView.Model),
+//                   take_damage's play_hit on your HIT
+//   the outline     arena.gd apply_outlines on main (always on, no setting): every enemy outlined, never a teammate
+//                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
+//                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
+//   the glow        arena.gd apply_graphics: set_glow from MEDIUM up (graphics >= 1), again when the settings change.
+// THE MODEL is NewModel's, made the first time a slot is drawn, wearing the ROSTER's outfit (team_arena.gd: an empty one
+// is BundleBody.pick_bot_bundle's; here character_model.gd's "default", TODO(chars)), under the slot's own place (never
+// under MatchSession's capsule, which is scaled to the body); while a slot has a model its capsule is not drawn.
+// TODO(chars): NewModel is CharacterModel.Create(parent, bundle), and Gait sets its Locomotion's Sprint and Aiming, once
+// the chars lane's CharacterModel is in; unset (or no model: the character's GLB missing), MatchSession's capsules stay.
+// THE ORDER: after MatchSession (the client's frame, the capsules) and OnlineArenaView, before the models' own frame
+// (CharacterModel animates at order 100). Nothing is allocated per frame: a slot's place and model are made once.
+using System;
+using System.Globalization;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Net.Protocol.Match;
+using WolfArena.Save;
+
+namespace WolfArena.Game.Online
+{
+    /// The other fighters of an online match as character models (see the file's head).
+    [DefaultExecutionOrder(20)]
+    public sealed class OnlineFighters : MonoBehaviour
+    {
+        /// remote_fighter.gd _physics_process: further than this from the place drawn before is a jump, not a run (m).
+        public const float JUMP_M = 4f;
+        /// apply_state: off the floor and this much higher than before is a take-off (m).
+        public const double TAKE_OFF_M = 0.02;
+        /// The landing's sound (apply_state) and a hand switched (switch_weapon, another fighter's), dB.
+        public const double LAND_DB = -9.0, DRAW_DB = -10.0;
+        /// character_model.gd's bundle when none is given.
+        public const string DEFAULT_BUNDLE = "default";
+
+        /// A character model under `parent` wearing `bundle` (null: none, the capsule stays). TODO(chars):
+        /// (parent, bundle) => CharacterModel.Create(parent, bundle).
+        public static Func<Transform, string, ICharacterModel> NewModel;
+
+        /// model.sprint and model.aiming, set before update_locomotion (ICharacterModel has neither). TODO(chars): main's
+        /// CharacterModel.Locomotion.Sprint and Aiming.
+        public static Action<ICharacterModel, bool, bool> Gait;
+
+        /// The match's view: its Session (the room's word, the capsules) and its fighters (their models).
+        public OnlineArenaView Arena;
+
+        const int Ids = 256;
+
+        // one slot's model and what it last showed (remote_fighter.gd's _net_* state)
+        sealed class Puppet
+        {
+            public Transform Place;
+            public ICharacterModel Model;
+            public string Bundle;
+            public bool NoModel;                // NewModel gave none for Bundle
+            public MeshRenderer Capsule;        // MatchSession's, not drawn while the model is
+            public int Drawn;
+            public bool Shown;
+            public bool Dead;
+            public int Round = -1;
+            public int Weapon = -1;             // the weapon index in its hands (-1: none yet)
+            public int Gun = -1;                // the round's gun as last seen in its hands (-1: none yet)
+            public bool Floor = true;           // _net_floor
+            public double Y = double.PositiveInfinity;   // _net_y
+            public bool Heal;                   // _net_heal
+            public bool Reload, Throw;
+            public bool HasLast;
+            public double LastX, LastY, LastZ;
+            public bool Outlined, OutlineSet;
+        }
+
+        readonly Puppet[] puppets = new Puppet[Ids];
+        int stamp;
+        GameState watched;
+        Action onSettings;
+
+        /// The model drawn for slot `slot` (null: none, its capsule is the body).
+        public ICharacterModel ModelOf(int slot) => (uint)slot < Ids && puppets[slot] != null ? puppets[slot].Model : null;
+
+        /// The place slot `slot`'s model is under (null: none made).
+        public Transform PlaceOf(int slot) => (uint)slot < Ids && puppets[slot] != null ? puppets[slot].Place : null;
+
+        void Update() => Step(Time.deltaTime);
+
+        /// One frame of `delta` seconds (Update's; the tests call it): every other fighter the room shows now, and the
+        /// ones it no longer sends put away.
+        public void Step(float delta)
+        {
+            Watch();
+            stamp++;
+            MatchSession session = Arena != null ? Arena.Session : null;
+            MatchClient client = session != null ? session.Client : null;
+            if (client != null && client.View.HasWelcome)
+            {
+                MatchView view = client.View;
+                int round = view.HasRound ? view.Round.Round : 0;
+                MatchOthers drawn = client.Others;
+                for (int i = 0; i < drawn.Count; i++)
+                {
+                    ref readonly MatchShownFighter f = ref drawn[i];
+                    Drive(view, session, in f, round, delta);
+                }
+            }
+            for (int s = 0; s < Ids; s++)
+            {
+                Puppet p = puppets[s];
+                if (p != null && p.Shown && p.Drawn != stamp)
+                    PutAway(p);
+            }
+        }
+
+        // remote_fighter.gd apply_state and _physics_process for one fighter drawn now
+        void Drive(MatchView view, MatchSession session, in MatchShownFighter f, int round, float delta)
+        {
+            int slot = f.Slot;
+            if (slot == view.Slot)
+                return;
+            Puppet p = puppets[slot];
+            if (p == null)
+            {
+                if (NewModel == null)
+                    return;                     // (no models: MatchSession's capsules are the bodies)
+                p = puppets[slot] = new Puppet();
+            }
+            p.Drawn = stamp;
+            string bundle = BundleOf(view, slot);
+            if (!string.Equals(bundle, p.Bundle, StringComparison.Ordinal))
+                Dress(p, slot, bundle);
+            ICharacterModel m = p.Model;
+            if (m == null)
+                return;
+            if (p.Capsule == null)
+            {
+                Transform capsule = session.OtherOf(slot);
+                if (capsule != null)
+                    p.Capsule = capsule.GetComponent<MeshRenderer>();
+            }
+            if (p.Capsule != null && p.Capsule.enabled)
+                p.Capsule.enabled = false;
+            if (!p.Shown)
+            {
+                p.Place.gameObject.SetActive(true);
+                p.Shown = true;
+            }
+            Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
+            p.Place.SetPositionAndRotation(feet, Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)f.Yaw), 0f));
+
+            // apply_outlines: an enemy's outline (every fighter, the dead too)
+            bool enemy = view.TeamMode ? view.TeamOf(slot) != view.Team : slot != view.Slot;
+            if (!p.OutlineSet || p.Outlined != enemy)
+            {
+                m.SetOutline(enemy);
+                p.Outlined = enemy;
+                p.OutlineSet = true;
+            }
+
+            // a new round (reset_for_round), out (die), back alive
+            bool dead = f.Dead;
+            if (round != p.Round)
+            {
+                bool first = p.Round < 0;
+                p.Round = round;
+                if (!first && !dead)
+                    Revive(p);
+            }
+            if (dead)
+            {
+                if (!p.Dead)
+                {
+                    p.Dead = true;
+                    m.PlayDeath();
+                }
+                p.HasLast = false;
+                return;                         // (_physics_process: not alive, nothing more)
+            }
+            if (p.Dead)
+                Revive(p);
+
+            // the hand: a new gun (set_loadout), the round's first hand (await_pick: the fists), a switch (switch_weapon)
+            int w = f.Weapon;
+            if (w != p.Weapon)
+            {
+                OnlineGun gun = OnlineGuns.Of(w);
+                if (gun == null)
+                    p.Weapon = w;
+                else if (IsGun(w) && w != p.Gun)
+                {
+                    Equip(m, gun.Model);
+                    p.Gun = w;
+                    p.Weapon = w;
+                }
+                else if (p.Weapon < 0)
+                {
+                    if (gun.Melee)
+                        m.EmptyHands();
+                    else
+                        Equip(m, gun.Model);
+                    p.Weapon = w;
+                }
+                else if (!f.Knocked)
+                {
+                    Swap(m, gun.Model, (float)gun.Equip);
+                    PlayAt("weapon_draw", feet, DRAW_DB);
+                    p.Weapon = w;
+                }
+            }
+
+            // the floor: the landing's sound, the take-off
+            bool onFloor = (f.Flags & OtherFlags.OnFloor) != 0;
+            if (onFloor && !p.Floor)
+                PlayAt("land", feet, LAND_DB);
+            else if (p.Floor && !onFloor && f.Y > p.Y + TAKE_OFF_M)
+                m.OnJump();
+            p.Floor = onFloor;
+            p.Y = f.Y;
+
+            // the heal's motion (a revive's too), a reload, a throw
+            bool heal = (f.Flags & (OtherFlags.Healing | OtherFlags.Reviving)) != 0;
+            if (heal != p.Heal)
+            {
+                p.Heal = heal;
+                m.PlayHeal(heal);
+            }
+            bool reload = (f.Flags & OtherFlags.Reloading) != 0;
+            if (reload && !p.Reload)
+            {
+                OnlineGun held = OnlineGuns.Of(w);
+                if (held != null && !held.Infinite)
+                    m.PlayReload((float)held.Reload);
+            }
+            p.Reload = reload;
+            bool thrown = (f.Flags & OtherFlags.Throwing) != 0;
+            if (thrown && !p.Throw)
+                m.PlayThrow();
+            p.Throw = thrown;
+
+            // the run: the velocity in the body's frame, the aim
+            double vx = 0, vz = 0;
+            if (p.HasLast && delta > 0f && (f.Flags & OtherFlags.MovedByRoom) == 0)
+            {
+                double dx = f.X - p.LastX, dy = f.Y - p.LastY, dz = f.Z - p.LastZ;
+                if (dx * dx + dy * dy + dz * dz <= JUMP_M * JUMP_M)
+                {
+                    vx = dx / delta;
+                    vz = dz / delta;
+                }
+            }
+            p.HasLast = true;
+            p.LastX = f.X;
+            p.LastY = f.Y;
+            p.LastZ = f.Z;
+            Gait?.Invoke(m, (f.Flags & OtherFlags.Sprinting) != 0, (f.Flags & OtherFlags.Ads) != 0);
+            m.UpdateLocomotion(LocalVelocity(vx, vz, f.Yaw), (int)f.Stance, onFloor, delta);
+            m.SetAim((float)f.Pitch, AimForward(f.Yaw, f.Pitch));
+        }
+
+        // reset_for_round on the model: revive(), the heal's motion off, the round's gun in the hands (the next drawn)
+        static void Revive(Puppet p)
+        {
+            p.Model.Revive();
+            if (p.Heal)
+                p.Model.PlayHeal(false);
+            p.Heal = false;
+            p.Dead = false;
+            p.Weapon = -1;
+            p.Gun = -1;
+            p.Reload = false;
+            p.Throw = false;
+            p.HasLast = false;
+        }
+
+        // a slot's model in its outfit: made the first time (NewModel), the outfit changed on it after (apply_bundle)
+        void Dress(Puppet p, int slot, string bundle)
+        {
+            p.Bundle = bundle;
+            if (p.Model != null)
+            {
+                p.Model.ApplyBundle(bundle);
+                return;
+            }
+            if (p.Place == null)
+            {
+                var go = new GameObject("Fighter " + slot.ToString(CultureInfo.InvariantCulture)) { layer = Layers.Actors };
+                go.transform.SetParent(transform, false);
+                go.SetActive(false);
+                p.Place = go.transform;
+            }
+            p.Model = NewModel?.Invoke(p.Place, bundle);
+            p.NoModel = p.Model == null;
+            if (p.Model == null)
+                return;
+            p.Model.SetGlow(GlowWanted());
+            OnlineFighterView view = Arena != null ? Arena.FighterAt(slot) : null;
+            if (view != null)
+                view.Model = p.Model;
+        }
+
+        // the ROSTER's outfit for a slot (character_model.gd's "default" for none)
+        static string BundleOf(MatchView view, int slot) =>
+            view.TryGetPlayer(slot, out MatchRosterPlayer r) && !string.IsNullOrEmpty(r.Outfit) ? r.Outfit : DEFAULT_BUNDLE;
+
+        // not sent now: put away, and its floor and place forgotten (back, it starts again as a new state would)
+        static void PutAway(Puppet p)
+        {
+            p.Place.gameObject.SetActive(false);
+            p.Shown = false;
+            p.HasLast = false;
+            p.Floor = true;
+            p.Y = double.PositiveInfinity;
+        }
+
+        /// arena.gd apply_graphics's part for the fighters: the glow from MEDIUM up, the outlines again.
+        public void ApplyGraphics()
+        {
+            bool glow = GlowWanted();
+            for (int s = 0; s < Ids; s++)
+            {
+                Puppet p = puppets[s];
+                if (p == null || p.Model == null)
+                    continue;
+                p.Model.SetGlow(glow);
+                p.OutlineSet = false;
+            }
+        }
+
+        // Game.settings_changed -> apply_graphics, once there is a GameState to hear
+        void Watch()
+        {
+            if (watched != null || !Services.TryGet(out GameState game))
+                return;
+            watched = game;
+            onSettings ??= ApplyGraphics;
+            game.SettingsChanged += onSettings;
+        }
+
+        void OnDestroy()
+        {
+            if (watched != null && onSettings != null)
+                watched.SettingsChanged -= onSettings;
+            watched = null;
+            for (int s = 0; s < Ids; s++)
+            {
+                Puppet p = puppets[s];
+                if (p == null)
+                    continue;
+                if (p.Capsule != null)
+                    p.Capsule.enabled = true;
+                OnlineFighterView view = p.Model != null && Arena != null ? Arena.FighterAt(s) : null;
+                if (view != null && ReferenceEquals(view.Model, p.Model))
+                    view.Model = null;
+            }
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        /// The weapons a kit's first hand holds (PICKABLE: every index before the sidearm).
+        static bool IsGun(int weapon) => weapon >= 0 && weapon < OnlineGuns.SidearmIndex;
+
+        /// Basis(UP, yaw).inverse() * velocity as update_locomotion takes it (Vector2(local.x, -local.z): x to the
+        /// right, y ahead), the velocity's x and z and the yaw Godot's.
+        public static Vector2 LocalVelocity(double vx, double vz, double yaw)
+        {
+            double c = Math.Cos(yaw), s = Math.Sin(yaw);
+            return new Vector2((float)(vx * c - vz * s), (float)-(vx * s + vz * c));
+        }
+
+        /// fighter.gd aim_forward() in Unity space: -(Basis(UP, yaw) * Basis(RIGHT, pitch)).z, z mirrored.
+        public static Vector3 AimForward(double yaw, double pitch)
+        {
+            double c = Math.Cos(pitch);
+            return new Vector3((float)(-c * Math.Sin(yaw)), (float)Math.Sin(pitch), (float)(c * Math.Cos(yaw)));
+        }
+
+        // arena.gd apply_graphics: set_glow(g >= 1)
+        static bool GlowWanted() => GV.Int(WolfArena.Game.Arena.Setting("graphics")) >= 1;
+
+        // play_swap and equip_weapon. TODO(chars): main's ICharacterModel drops the tint (PlaySwap(model, seconds),
+        // EquipWeapon(model)): these two lines change at the merge; set_loadout's back_model is main's SetLoadout.
+        static void Swap(ICharacterModel m, string model, float seconds) => m.PlaySwap(model, Color.white, seconds);
+
+        static void Equip(ICharacterModel m, string model) => m.EquipWeapon(model, Color.white);
+
+        static void PlayAt(string sound, Vector3 at, double db)
+        {
+            if (Services.TryGet(out IAudio audio))
+                audio.PlayAt(sound, GodotSpace.ToGodot(at), db);
+        }
+    }
+}

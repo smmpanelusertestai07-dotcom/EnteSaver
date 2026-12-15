@@ -8,7 +8,8 @@
 //   then muted (their switch stays on); no HUD: the stand-in controls stay on;
 // - nothing without an entry or a match;
 // - the match's session for the HUD (OnlineNetView) registered where the HUD looks Game.session up and pointed at the
-//   match attached (no session before the WELCOME, nor once the match's scene is gone);
+//   match attached (no session before the WELCOME, nor once the match's scene is gone); the other fighters' puppets
+//   (OnlineFighters) on the match;
 // - and with the room's word put into the session's view by hand (a client with no socket): round 1's fight counts the
 //   match once in the profile (game.gd count_match), QUIT MATCH's record puts it in HISTORY as LEFT once (record_left),
 //   a phone that joined in the fight counts and records nothing, the pick saves last_pick and the next panel opens on
@@ -222,8 +223,19 @@ namespace WolfArena.App.Tests
             Assert.That(matchGo.GetComponent<MatchControls>(), Is.Null);
             Assert.That(matchGo.GetComponent<OnlineArenaView>(), Is.Null);
             Assert.That(matchGo.GetComponent<OnlineScreens>(), Is.Null);
+            Assert.That(matchGo.GetComponent<OnlineFighters>(), Is.Null);
             Assert.That(hud.Binds, Is.EqualTo(0));
             Assert.That(stand.Session, Is.SameAs(match.Session));
+        }
+
+        [Test]
+        public void TheOtherFightersPuppetsGoOnTheMatch()
+        {
+            NetarenaHooks.NewHud = _ => null;
+            OnlineArenaView arena = Attach();
+            var fighters = matchGo.GetComponent<OnlineFighters>();
+            Assert.That(fighters, Is.Not.Null, "the other fighters' models (the capsules stay until CharacterModel is in)");
+            Assert.That(fighters.Arena, Is.SameAs(arena));
         }
 
         // ------------------------------------------------------------------ the match counted, left, picked
