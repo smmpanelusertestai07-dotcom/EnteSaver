@@ -76,7 +76,8 @@ namespace WolfArena.UI.Tests
         static Cloud NewCloud() => new Cloud(null, null, null, null, null, null);
 
         /// A group (or room) of team size `size` led by `leader`, this phone "a", the members a, b, c ... one for each of
-        /// `teams` (its team), online.
+        /// `teams` (its team), online. Each member is one as net_group.gd keeps it ({id, name, bundle, team, slot}): the
+        /// leader's roster (Cloud's _roster_msg: NetGroup.PackMembers) carries every member's outfit.
         static void Group(Cloud c, string leader, long size, params long[] teams)
         {
             var members = new List<object>();
@@ -85,6 +86,7 @@ namespace WolfArena.UI.Tests
                 var m = new GDict();
                 m["id"] = ((char)('a' + i)).ToString();
                 m["name"] = "PLAYER " + ((char)('A' + i)).ToString();
+                m["bundle"] = "default";
                 m["team"] = teams[i];
                 m["slot"] = (long)i;
                 members.Add(m);

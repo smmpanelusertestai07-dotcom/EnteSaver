@@ -45,7 +45,8 @@ namespace WolfArena.UI.Tests
             kit.Dispose();
         }
 
-        /// A group of `n` (ids a, b, ...) on team 0, led by `leader`, this phone "a".
+        /// A group of `n` (ids a, b, ...) on team 0, led by `leader`, this phone "a". Each member is one as net_group.gd
+        /// keeps it ({id, name, bundle, team, slot}): the leader's roster (_roster_msg) packs every member's outfit.
         static void Group(Cloud c, int n, string leader)
         {
             var members = new List<object>();
@@ -54,6 +55,7 @@ namespace WolfArena.UI.Tests
                 var m = new GDict();
                 m["id"] = ((char)('a' + i)).ToString();
                 m["name"] = "PLAYER " + ((char)('A' + i)).ToString();
+                m["bundle"] = "default";
                 m["team"] = 0L;
                 m["slot"] = (long)i;
                 members.Add(m);
