@@ -388,7 +388,7 @@ describe('the store', () => {
     const env = diagEnv();
     const secret = {
       email: 'ravi.k@example.com', upi: 'ravi@mybank', ip4: '203.0.113.77', ip6: '2001:db8:77::77', query: 'tok=abcdef',
-      path: '/data/user/0/com.wolfarena.game/files', code: 'ABCD-EFGH-JKLM', hex: '0123456789abcdef0123', token: 'Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5', digits: '8641975',
+      path: '/data/user/0/com.wolfarena.game/files', code: 'ABCD-EFGH-JKLM', hex: '0123456789abcdef0123', b64: 'Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5', digits: '8641975',
     };
     // (a query is a query after a "?" of a URL or path: the rule takes nothing else)
     const text = Object.entries(secret).map(([k, v]) => (k === 'query' ? `/a?${v}` : v)).join(' ');
