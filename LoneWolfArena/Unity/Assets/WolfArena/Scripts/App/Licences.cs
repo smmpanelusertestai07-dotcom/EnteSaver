@@ -8,8 +8,8 @@
 //   NVIDIA's FXAA3_11.h licence, the Boost and zlib licences, word for word from the packages' own LICENSE and Third
 //   Party Notices files) and the Unicode License v3 (WolfArena.Core's GodotNotices.UnicodeLicenseV3).
 // Logcat keeps some 4 KB of one message, so the notice goes out in pieces of whole lines (CHUNK_BYTES at most each,
-// without a stack trace). A player prints it once per run (SmalluiHooks, after the first scene); the Editor does not
-// (its console and the test runs' logs are not the shipped game's).
+// without a stack trace). It is printed once per run (SmalluiHooks, after the first scene) unless the run is an
+// automated one, as game.gd prints it only when autotest is "" (SmalluiHooks.PrintsTheNotice).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -27,8 +27,9 @@ namespace WolfArena.App
         /// <summary>The most bytes (UTF-8) one log message of the notice holds.</summary>
         public const int CHUNK_BYTES = 1000;
 
-        public const string GAME = "WOLF ARENA - an original game. Everything in it (character outfits and animations, guns, map, "
-            + "icons, sounds and music) was made for this game with the scripts in its source, except the parts credited below.";
+        /// <summary>licences.gd's first line, word for word (Goldens/App/licences.json holds Godot's).</summary>
+        public const string GAME = "LONE WOLF ARENA - an original game. Everything in it (character outfits and animations, guns, "
+            + "map, icons, sounds and music) was made for this game with the scripts in its source, except the parts credited below.";
         public const string CHARACTER = "CHARACTER - base body, skin, hair and clothes from the MakeHuman / MPFB2 asset packs, CC0 1.0 "
             + "(public domain dedication), assembled, recoloured, rigged and animated for this game.";
         public const string FONTS = "FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1.";

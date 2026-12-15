@@ -221,6 +221,51 @@ namespace WolfArena.App.Tests
                 Assert.That(texts.Contains(Flat(pair.Value)), Is.True, pair.Key + " word for word");
         }
 
+        /// <summary>
+        /// The notice's own lines are licences.gd's word for word (Goldens/App/licences.json: Godot 4.7.2 runs
+        /// Licences.text() in Goldens/App/make_licences.gd): the game's line, CHARACTER, FONTS with the fonts' licence
+        /// under it, and the LICENCE TEXTS heading. Where the Unity game ships other parts than Godot's, its notice names
+        /// them in their place: the engine line names Unity, the components are the game's (Godot's code is one of them,
+        /// so its heading has no GODOT), and the Android libraries that Godot's line names together are entries of their
+        /// own, each with its licence.
+        /// </summary>
+        [Test]
+        public void TheNoticesOwnLinesAreLicencesGds()
+        {
+            var g = (GDict)PlatformTestKit.Golden("App", "licences.json");
+            Assert.That((string)g["pin"], Is.EqualTo("b2353d6"), "licences.json is main b2353d6's (make it again with "
+                + "Goldens/App/make_licences.gd when the pin moves past a change to scripts/licences.gd)");
+            Assert.That(Licences.GAME, Is.EqualTo((string)g["game"]), "the game's own line");
+            Assert.That(Licences.CHARACTER, Is.EqualTo((string)g["character"]));
+            Assert.That(Licences.FONTS, Is.EqualTo((string)g["fonts"]));
+            Assert.That(GStr.StripEdges(FontLicence()), Is.EqualTo((string)g["font_licence"]), "assets/fonts/LICENSE.txt, whole");
+            Assert.That(Licences.LICENCE_TEXTS, Is.EqualTo((string)g["licence_texts"]));
+            string text = Licences.Text();
+            Assert.That(text.StartsWith((string)g["game"] + "\n\n" + (string)g["character"] + "\n\n" + (string)g["fonts"] + "\n"
+                + (string)g["font_licence"] + "\n\n", StringComparison.Ordinal), Is.True, "the notice begins as Godot's");
+            Assert.That((string)g["engine"], Does.StartWith("ENGINE - "), "Godot's engine line");
+            Assert.That(Licences.ENGINE, Is.EqualTo("ENGINE - Made with Unity."), "the Unity game's engine, in that line's place");
+            Assert.That((string)g["components"], Is.EqualTo("GODOT " + Licences.COMPONENTS), "the components' heading");
+            string android = (string)g["android"];
+            var titles = new List<string>();
+            foreach (Licences.Entry e in Licences.ENTRIES)
+                titles.Add(e.Title);
+            foreach (string[] lib in new[]
+            {
+                new[] { "AndroidX", "AndroidX (Android Jetpack)" }, new[] { "Kotlin", "Kotlin (used by AndroidX)" },
+                new[] { "JetBrains", "JetBrains Java Annotations (used by AndroidX)" },
+                new[] { "ListenableFuture", "Guava ListenableFuture (used by AndroidX)" },
+            })
+            {
+                Assert.That(android, Does.Contain(lib[0]), "Godot's ANDROID LIBRARIES line names " + lib[0]);
+                Licences.Entry entry = Array.Find(Licences.ENTRIES, e => e.Title.StartsWith(lib[1], StringComparison.Ordinal));
+                Assert.That(entry, Is.Not.Null, lib[1] + " is an entry of the notice: " + string.Join(" | ", titles));
+                Assert.That(entry.Parts.Length, Is.GreaterThan(0));
+                foreach (Licences.Part p in entry.Parts)
+                    Assert.That(p.Licence, Is.EqualTo("Apache License 2.0"), lib[1] + ": the licence Godot's line names");
+            }
+        }
+
         [Test]
         public void TheNoticeGoesOutInPiecesOfWholeLines()
         {
