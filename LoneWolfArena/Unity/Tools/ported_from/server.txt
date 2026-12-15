@@ -20,8 +20,9 @@ scripts/server_api.gd 19eeff1 ab0fb96
   ServerConfig.MaySend / IsTestServer). Nor is the dead default (the owner's rule: local tests never touch the live
   servers): outside a player build base_url() without LW_SERVER_URL is ServerConfig.DeadUrl (http://127.0.0.1:9,
   where nothing listens), never BASE_URL; a player build talks to BASE_URL and reads no variable
-  (ServerConfig.BaseUrlFrom, ServerConfig.PlayerBuild). An answer's "ok" or "test_mode" that is not a bool (no
-  server sends one) is
+  (ServerConfig.BaseUrlFrom, ServerConfig.PlayerBuild): ServerQueueTests (the dead port without the variable, the
+  variable over it, a player build's BASE_URL), StatusProbeUrlTests (the debug overlay's probe asks BaseUrl() too).
+  An answer's "ok" or "test_mode" that is not a bool (no server sends one) is
   false and the queue goes on, as in the players' release-built Godot; Godot's debug build stops there with a script
   error (no answer, no _pump), as a release build does the first time that line runs in the app (ServerApi.OnReply).
   Called by STEP 1c and 2a and ported with their own step: follow_paid, _forget_played, drop_paid, _beat and
