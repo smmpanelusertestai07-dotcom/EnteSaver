@@ -65,7 +65,9 @@ namespace WolfArena.UI
             return e != null && m != null && (m == e || m.Contains(e));
         }
 
-        /// <summary>build: the arrow at the right edge, and the lobby's sounds for what comes in.</summary>
+        /// <summary>build: the arrow at the right edge, and the lobby's sounds for what comes in (a challenge or a GROUP
+        /// INVITE: the invite sound; a friend's or the group's message while no chat is open: the message sound). The
+        /// GROUP CODE ask's notice (code_asked) is the group's screens'.</summary>
         public void Build(VisualElement root)
         {
             Arrow = new UiButton { name = "SocialArrow", text = "<", focusable = false };
@@ -86,7 +88,9 @@ namespace WolfArena.UI
             {
                 soundsOn = true;
                 Link.Invited += OnInviteSound;
+                Link.GroupInvited += OnInviteSound;
                 Link.FriendChatChanged += OnMessageSound;
+                Link.GroupChatChanged += OnGroupMessageSound;
             }
         }
 
@@ -97,7 +101,9 @@ namespace WolfArena.UI
             {
                 soundsOn = false;
                 Link.Invited -= OnInviteSound;
+                Link.GroupInvited -= OnInviteSound;
                 Link.FriendChatChanged -= OnMessageSound;
+                Link.GroupChatChanged -= OnGroupMessageSound;
             }
             Unlisten();
             Arrow?.RemoveFromHierarchy();
@@ -458,5 +464,7 @@ namespace WolfArena.UI
                 return;                          // (the chat is open: it shows the message itself)
             s.Alert(false);
         }
+
+        void OnGroupMessageSound() => OnMessageSound("");
     }
 }

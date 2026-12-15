@@ -115,7 +115,7 @@ namespace WolfArena.UI
                 tabs.AddChild(TabButton(t[0], t[1]));
             // The name card is about 30 % of the width; the open tab gets the rest (at least 590 px).
             float vw = s.Env.ViewportWidth != null ? s.Env.ViewportWidth() : 1280f;
-            cardW = Mathf.Clamp(Mathf.Round(vw * 0.3f), 384f, 460f);
+            cardW = Mathf.Clamp((float)GMath.Roundf(vw * 0.3f), 384f, 460f);
             scroll = new UiScroll { name = "ProfileBody" };
             UiKit.Anchor(scroll, 0f, 0f, 1f, 1f, SocialTexts.MARGIN + SocialTexts.TAB_W + 24f, SocialTexts.TOP,
                 -(SocialTexts.MARGIN + cardW + 24f), -20f);
@@ -751,7 +751,7 @@ namespace WolfArena.UI
             KeepCardKey();
             GDict p = Game.Profile;
             cardBox.AddChild(BannerHead(GV.Str(p.Get("name", "")), GV.Str(p.Get("avatar", "")), GV.Str(p.Get("banner", "")), Game.Level(),
-                cardW, Mathf.Round(cardW / 3f), true));
+                cardW, (float)GMath.Roundf(cardW / 3f), true));
             var body = new UiPanel();
             var st = UiKit.Chamfer(new Color(0.085f, 0.08f, 0.075f, 0.97f), 14, 1, new Color(1f, 1f, 1f, 0.08f), 16f, BR);
             st.ContentMarginTop = 10f;

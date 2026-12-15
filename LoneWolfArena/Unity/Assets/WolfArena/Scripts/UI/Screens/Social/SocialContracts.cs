@@ -85,6 +85,12 @@ namespace WolfArena.UI
         event Action<string> InviteFailed;
         event Action<bool, string> InviteAnswered;
         event Action<string> FriendChatChanged;
+
+        /// <summary>Cloud.group_invited(from_name): a GROUP INVITE waits (the panel's invite sound).</summary>
+        event Action<string> GroupInvited;
+
+        /// <summary>Cloud.group_chat_changed: a TEAM / ROOM chat message came in or went out (the panel's message sound).</summary>
+        event Action GroupChatChanged;
     }
 
     /// <summary>The lobby's side of the social screens (what lobby.gd gives them). Every member may stay null: the
@@ -113,7 +119,9 @@ namespace WolfArena.UI
         public Action EditName;
 
         /// <summary>LobbyNet.open(lobby, id, who, back): a friend's chat ("friends": back to the FRIENDS tab,
-        /// "card:&lt;tab&gt;": back to their player card, "": just close).</summary>
+        /// "card:&lt;tab&gt;": back to their player card, "": just close). The chat panel it opens is an element named
+        /// "ChatWindow" inside the open modal, with the friend's id as its meta "id" (UiLayout.SetMeta): the notices and
+        /// sounds check it (a message from the friend on screen makes no notice).</summary>
         public Action<string, string, string> OpenChat;
 
         /// <summary>lobby_friends.gd open(kind) for the kinds this lane does not build: "rooms", "room", "local".</summary>

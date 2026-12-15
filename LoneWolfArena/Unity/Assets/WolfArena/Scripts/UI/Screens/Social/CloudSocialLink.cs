@@ -75,5 +75,7 @@ namespace WolfArena.UI
         public event Action<string> InviteFailed { add => cloud.InviteFailed += value; remove => cloud.InviteFailed -= value; }
         public event Action<bool, string> InviteAnswered { add => cloud.InviteAnswered += value; remove => cloud.InviteAnswered -= value; }
         public event Action<string> FriendChatChanged { add => cloud.FriendChatChanged += value; remove => cloud.FriendChatChanged -= value; }
+        public event Action<string> GroupInvited { add => cloud.GroupInvited += value; remove => cloud.GroupInvited -= value; }
+        public event Action GroupChatChanged { add => cloud.GroupChatChanged += value; remove => cloud.GroupChatChanged -= value; }
     }
 }

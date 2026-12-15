@@ -148,7 +148,7 @@ namespace WolfArena.UI
                 Color fill = down ? UiColor.WithAlpha(UiKit.ACCENT, 0.4f) : mode == UiButton.DrawMode.Hover ? new Color(1f, 1f, 1f, 0.16f) : new Color(1f, 1f, 1f, 0.08f);
                 Color edge = down ? UiKit.ACCENT : mode == UiButton.DrawMode.Hover ? new Color(1f, 1f, 1f, 0.4f) : new Color(1f, 1f, 1f, 0.25f);
                 Vector2 ps = Vector2.Min(pl, b.Size);
-                var r = new Rect(new Vector2(Mathf.Round((b.Size.x - ps.x) * 0.5f), Mathf.Round((b.Size.y - ps.y) * 0.5f)), ps);
+                var r = new Rect(new Vector2((float)GMath.Roundf((b.Size.x - ps.x) * 0.5f), (float)GMath.Roundf((b.Size.y - ps.y) * 0.5f)), ps);
                 var pts = UiKit.ChamferPoints(r, 4f, BR);
                 canvas.DrawColoredPolygon(pts, fill);
                 var loop = new Vector2[pts.Length + 1];

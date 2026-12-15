@@ -152,6 +152,8 @@ namespace WolfArena.UI.Tests
         public event Action<string> InviteFailed;
         public event Action<bool, string> InviteAnswered;
         public event Action<string> FriendChatChanged;
+        public event Action<string> GroupInvited;
+        public event Action GroupChatChanged;
 
         public void FirePeers() => PeersChanged?.Invoke();
         public void FireFriends() => FriendsChanged?.Invoke();
@@ -162,6 +164,8 @@ namespace WolfArena.UI.Tests
         public void FireInviteFailed(string who) => InviteFailed?.Invoke(who);
         public void FireAnswered(bool yes, string who) => InviteAnswered?.Invoke(yes, who);
         public void FireChat(string id) => FriendChatChanged?.Invoke(id);
+        public void FireGroupInvited(string who) => GroupInvited?.Invoke(who);
+        public void FireGroupChat() => GroupChatChanged?.Invoke();
 
         /// <summary>A player online now.</summary>
         public void Online(string id, string name, bool inMatch = false)

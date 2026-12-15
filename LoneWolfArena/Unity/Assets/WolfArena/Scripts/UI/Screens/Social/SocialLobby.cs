@@ -120,13 +120,18 @@ namespace WolfArena.UI
                 Current = null;
         }
 
-        /// <summary>lobby.friends.open(kind): FRIENDS on "friends", "requests" or "online" ("rooms", "room", "local":
-        /// SocialEnv.OpenOther). False without a lobby.</summary>
-        public static bool OpenFriends(string kind = "online")
+        /// <summary>lobby.friends.open(kind, back): FRIENDS on "friends", "requests" or "online" ("rooms", "room", "local":
+        /// SocialEnv.OpenOther); `back` keeps the list where it was (back from a chat). The lobby lane's kind "social"
+        /// (lobby.gd invite_for_duel / ADD's "invite": social.open("friends")) is the social panel's FRIENDS tab. False
+        /// without a lobby.</summary>
+        public static bool OpenFriends(string kind = "online", bool back = false)
         {
             if (Current == null)
                 return false;
-            Current.Friends.Open(kind);
+            if (kind == "social")
+                Current.Panel.Open("friends");
+            else
+                Current.Friends.Open(kind, back);
             return true;
         }
 
