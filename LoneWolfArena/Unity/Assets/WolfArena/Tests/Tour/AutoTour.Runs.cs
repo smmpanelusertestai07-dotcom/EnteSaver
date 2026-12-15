@@ -63,7 +63,7 @@ namespace WolfArena.Tour.Tests
                 Quit(EXIT_CANNOT_RUN);
                 yield break;
             }
-            var driver = new TourDriver(run(this), ReportScriptError, () => QuitAsked);
+            var driver = new TourDriver(run(this), ReportScriptError, QuitTookEffect);
             yield return DriveTicks(driver);
         }
 

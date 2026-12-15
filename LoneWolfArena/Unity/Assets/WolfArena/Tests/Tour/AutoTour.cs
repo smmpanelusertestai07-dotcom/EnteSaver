@@ -70,6 +70,8 @@ namespace WolfArena.Tour.Tests
 
         public bool QuitAsked => ExitCode >= 0;
 
+        int quitFrame;
+
         public string OutputText => string.Join("\n", Output);
 
         static int stages;
@@ -216,15 +218,17 @@ namespace WolfArena.Tour.Tests
                 yield break;
             }
             Errors?.Watch(Tour.SourceFile, "Run");
-            var driver = new TourDriver(Tour.Run(this), ReportScriptError, () => QuitAsked);
+            var driver = new TourDriver(Tour.Run(this), ReportScriptError, QuitTookEffect);
             yield return DriveTicks(driver);
-            if (QuitAsked)
-                yield break;                         // the tour quit itself: its code stands (the process ended there)
-            object result = driver.Result;
+            if (driver.Interrupted)
+                yield break;                         // the tour quit itself and waited on: its process ended there, its code stands
+            // (a tour that quit and reached its end in that same frame gets the lines and the harness's code: Godot's
+            // last quit() of a frame wins)
             List<string> errors = Errors != null ? Errors.Lines() : new List<string>();
             int count = Errors != null ? Errors.Count() : 0;
             int unkept = Errors != null ? Errors.Unkept() : 0;
             int stoppedAt = driver.StoppedAt > 0 ? driver.StoppedAt : Errors != null ? Errors.StoppedAt() : 0;
+            object result = ScriptResult(driver.Result, stoppedAt);
             StopListening();
             foreach (string line in ScriptFailLines(path, result, errors, unkept, stoppedAt))
                 Print(line);
@@ -460,11 +464,17 @@ namespace WolfArena.Tour.Tests
         /// <summary>push_warning(line): a warning; it does not fail a run.</summary>
         public void PushWarning(string line) => Debug.LogWarning(line);
 
-        /// <summary>get_tree().quit(code): the run ends with `code` (a tour's own quit ends its run at its next wait).</summary>
+        /// <summary>get_tree().quit(code): the run ends with `code` (the last quit's) at the end of this frame: the tour
+        /// runs on to its first wait of a later frame and stops there (ProcessEnded).</summary>
         public void Quit(int code)
         {
+            if (ExitCode < 0)
+                quitFrame = Time.frameCount;
             ExitCode = code;
         }
+
+        /// <summary>The frame of the run's first quit is over: its process has ended (the tour's driver stops it).</summary>
+        bool QuitTookEffect() => ProcessEnded(ExitCode, quitFrame, Time.frameCount);
 
         /// <summary>_scene(): the scene on the screen.</summary>
         public Scene CurrentScene() => SceneManager.GetActiveScene();

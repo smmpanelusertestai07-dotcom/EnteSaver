@@ -127,6 +127,20 @@ namespace WolfArena.Tour.Tests
         }
 
         [Test]
+        public void AStoppedRunGaveTheZeroOfItsIntReturn()
+        {
+            // autotest.gd: a SCRIPT ERROR that stops run() leaves its await the default of `-> int`, 0.
+            Assert.That(AutoTour.ScriptResult(null, 268), Is.EqualTo(0L));
+            Assert.That(AutoTour.ScriptResult(null, 0), Is.Null, "ran off its end: no number");
+            Assert.That(AutoTour.ScriptResult(3L, 0), Is.EqualTo(3L));
+            Assert.That(AutoTour.ScriptResult(3L, 12), Is.EqualTo(3L), "what it gave stands");
+            object gave = AutoTour.ScriptResult(null, 268);
+            Assert.That(AutoTour.ScriptExitCode(gave, 3, 268), Is.EqualTo(AutoTour.EXIT_STOPPED));
+            Assert.That(AutoTour.ScriptFailLines(Path, gave, new string[0], 0, 268),
+                Is.EqualTo(new[] { "FAIL  res://tests/shots_lobby.gd ran to its end (a SCRIPT ERROR stopped its run() at line 268)" }));
+        }
+
+        [Test]
         public void TheScriptErrorsPastTheKeptOnesAreCountedOnOneLine()
         {
             List<string> more = AutoTour.ScriptFailLines(Path, 0, new[] { Err }, 3);
@@ -369,6 +383,9 @@ namespace WolfArena.Tour.Tests
             said.Clear();
             reported.Clear();
             stopLine = 0;
+            frame = 0;
+            quitFrame = 0;
+            exitCode = -1;
         }
 
         /// <summary>Drives the run frame by frame as Unity would (each object passed up is a frame); the frames.</summary>
@@ -474,6 +491,12 @@ namespace WolfArena.Tour.Tests
             Assert.That(errs.Lines()[0], Is.EqualTo("at " + ThisFile() + ":" + stopLine.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " in StopsItself: NullReferenceException: " + new NullReferenceException().Message));
             Assert.That(AutoTour.ScriptExitCode(driver.Result, errs.Count(), driver.StoppedAt), Is.EqualTo(AutoTour.EXIT_STOPPED));
+            // The harness's last line: the await gave the 0 of run()'s `-> int` (autotest_unit's line), not <null>.
+            object gave = AutoTour.ScriptResult(driver.Result, driver.StoppedAt);
+            Assert.That(gave, Is.EqualTo(0L));
+            Assert.That(AutoTour.ScriptSummary("res://tests/x.gd", AutoTour.EXIT_STOPPED, gave, errs.Count(), driver.StoppedAt),
+                Is.EqualTo("res://tests/x.gd: exit 101 (run() gave 0 when a script error stopped it at line "
+                    + stopLine.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", 1 script error)"));
         }
 
         IEnumerator HelperStops()
@@ -587,6 +610,89 @@ namespace WolfArena.Tour.Tests
             Assert.That(driver.Result, Is.Null);
             Assert.That(cleaned, Is.True, "its finally blocks ran");
             Assert.That(driver.Depth, Is.EqualTo(0));
+        }
+
+        // get_tree().quit() as AutoTour.Quit has it: the frame count (Time.frameCount) moves on with each frame Unity
+        // waits; the process ends at the end of the frame of the first quit (AutoTour.ProcessEnded).
+        int frame;
+        int quitFrame;
+        int exitCode;
+
+        void QuitNow(int code)
+        {
+            if (exitCode < 0)
+                quitFrame = frame;
+            exitCode = code;
+        }
+
+        bool Ended() => AutoTour.ProcessEnded(exitCode, quitFrame, frame);
+
+        int FramesCounted(TourDriver driver)
+        {
+            IEnumerator unity = driver.Drive();
+            int frames = 0;
+            while (unity.MoveNext())
+            {
+                frame++;
+                if (++frames > 1000)
+                    throw new InvalidOperationException("the run never ended");
+            }
+            return frames;
+        }
+
+        IEnumerator EndsAtOnce()
+        {
+            said.Add("helper");
+            yield break;
+        }
+
+        IEnumerator QuitsAndEndsInOneFrame()
+        {
+            yield return null;
+            QuitNow(3);
+            said.Add("quit");
+            yield return EndsAtOnce();               // (an awaited helper with no wait: the same frame)
+            said.Add("went on in its frame");
+            yield return new TourResult(0L);
+        }
+
+        [Test]
+        public void AQuitLetsTheRunGoOnToTheEndOfItsFrame()
+        {
+            var driver = Driver(QuitsAndEndsInOneFrame(), Ended);
+            Assert.That(FramesCounted(driver), Is.EqualTo(1));
+            Assert.That(said, Is.EqualTo(new[] { "quit", "helper", "went on in its frame" }));
+            Assert.That(driver.Interrupted, Is.False);
+            Assert.That(driver.ReachedEnd, Is.True, "_run_script's lines and code follow it (the last quit() of a frame wins)");
+            Assert.That(driver.Result, Is.EqualTo(0L));
+        }
+
+        IEnumerator QuitsAndWaits()
+        {
+            QuitNow(0);
+            said.Add("quit");
+            yield return null;
+            said.Add("never: the process ended with the frame");
+            yield return new TourResult(0L);
+        }
+
+        [Test]
+        public void AQuitEndsTheRunAtItsFirstWaitPastItsFrame()
+        {
+            var driver = Driver(QuitsAndWaits(), Ended);
+            Assert.That(FramesCounted(driver), Is.EqualTo(1));
+            Assert.That(said, Is.EqualTo(new[] { "quit" }));
+            Assert.That(driver.Interrupted && driver.Finished, Is.True);
+            Assert.That(driver.ReachedEnd, Is.False, "no lines of _run_script: its code stands");
+            Assert.That(exitCode, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheProcessEndsWithTheFrameOfTheFirstQuit()
+        {
+            Assert.That(AutoTour.ProcessEnded(-1, 0, 5), Is.False, "nothing quit");
+            Assert.That(AutoTour.ProcessEnded(0, 7, 7), Is.False, "the frame of the quit goes on");
+            Assert.That(AutoTour.ProcessEnded(3, 7, 8), Is.True);
         }
 
         [Test]

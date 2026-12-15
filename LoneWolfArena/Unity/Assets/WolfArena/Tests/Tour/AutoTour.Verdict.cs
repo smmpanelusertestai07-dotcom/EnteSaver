@@ -6,7 +6,8 @@
 // A script test's exit code is what its Run() gives, the number of its checks that failed (0: all passed;
 // ScriptExitCode). The run fails as well, each time with its own FAIL line, when
 // - Run() did not reach its end (exit EXIT_STOPPED): a SCRIPT ERROR in Run() itself stopped it there (in C#: an
-//   exception out of Run's own code; TourDriver), or Run() gave no number at all;
+//   exception out of Run's own code; TourDriver), and its await then gave the default of its return type, the 0 of
+//   `-> int` that reads as "every check passed" (ScriptResult); or Run() gave no number at all;
 // - a SCRIPT ERROR (in C#: an exception that stops a coroutine or a frame of the game, or the port's own
 //   "SCRIPT ERROR:" line of a GDScript runtime error) is logged while the script runs, in the test's own code or in
 //   the game's: a helper of Run() or a game function stopped, Run() went on and its count cannot be trusted
@@ -102,6 +103,28 @@ namespace WolfArena.Tour.Tests
             if (unkept > 0)
                 lines.Add(GStr.Format("FAIL  %d more SCRIPT ERROR%s", (long)unkept, unkept == 1 ? "" : "S"));
             return lines;
+        }
+
+        /// <summary>
+        /// What _run_script's `await runner.call("run", self)` gave: what Run() gave (`given`); when a SCRIPT ERROR
+        /// stopped Run() (`stoppedAt` &gt; 0) before it gave a value, the default of its return type, the 0 of `-&gt; int`
+        /// (every test's run() is `-&gt; int`): "run() gave 0 when a script error stopped it at line N". Null for a run
+        /// that ran off its end without a value (a C# tour can; a `-&gt; int` GDScript function cannot).
+        /// </summary>
+        public static object ScriptResult(object given, int stoppedAt)
+        {
+            return given ?? (stoppedAt > 0 ? (object)0L : null);
+        }
+
+        /// <summary>
+        /// get_tree().quit(): the process ends at the end of the frame the run's first quit came in (`quitFrame`; the
+        /// last quit of that frame gives the code). True once `frame` is a later one: a tour runs on up to its first
+        /// wait that a later frame ends, and stops there; one that quits and reaches its end in the same frame still
+        /// gets _run_script's lines and code. `exitCode`: -1 while nothing quit.
+        /// </summary>
+        public static bool ProcessEnded(int exitCode, int quitFrame, int frame)
+        {
+            return exitCode >= 0 && frame > quitFrame;
         }
     }
 }

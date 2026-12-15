@@ -64,7 +64,7 @@ namespace WolfArena.Tour.Tests
             Assert.That(Printed("went on"), Is.False, log);
             Assert.That(at.Tour, Is.InstanceOf<AutotestFixture>());
             Assert.That(at.LogLines.Last(), Does.Match("^" + Regex.Escape(Fixture)
-                + @": exit 101 \(run\(\) gave <null> when a script error stopped it at line [0-9]+, [0-9]+ script errors?\)$"), log);
+                + @": exit 101 \(run\(\) gave 0 when a script error stopped it at line [0-9]+, [0-9]+ script errors?\)$"), log);
         }
 
         [UnityTest, Timeout(RunMs)]
