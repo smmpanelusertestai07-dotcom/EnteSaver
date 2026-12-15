@@ -19,6 +19,11 @@
 //                   round's gun in the hands
 //   its shots, hits OnlineArenaView: remote_shot's on_fire on its SHOT (from the model's muzzle: OnlineFighterView.Model),
 //                   take_damage's play_hit on your HIT
+//   its steps       fighter.gd _footsteps (remote_fighter.gd: its phone sends no steps, they follow its movement here), with
+//                   or without a model, never while out or away: on the floor, a step at the pace of its horizontal speed
+//                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's loud (1 dB, heard to
+//                   48 m) and showing it (on_footstep: OnlineArenaView.Footstep), a walk's or a crouch's only close by
+//                   (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
 //   the outline     arena.gd apply_outlines on main (always on, no setting): every enemy outlined, never a teammate
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
@@ -51,6 +56,12 @@ namespace WolfArena.Game.Online
         public const double LAND_DB = -9.0, DRAW_DB = -10.0;
         /// character_model.gd's bundle when none is given.
         public const string DEFAULT_BUNDLE = "default";
+        /// fighter.gd RUN_SPEED and WALK_SPEED (m/s): the steps' pace, and a walk's quiet step under WALK_SPEED + 0.3.
+        public const double RUN_SPEED = 4.6, WALK_SPEED = 1.85;
+        /// _footsteps: no step under this horizontal speed (m/s); a step after this much of a run's pace (s), standing or lower.
+        public const double STEP_SPEED = 1.4, STEP_STAND_S = 0.3, STEP_LOW_S = 0.5;
+        /// _footsteps for anyone but the player: a run's step (dB, heard to m) and a walk's or a crouch's.
+        public const double STEP_LOUD_DB = 1.0, STEP_LOUD_M = 48.0, STEP_QUIET_DB = -11.0, STEP_QUIET_M = 16.0;
 
         /// A character model under `parent` wearing `bundle` (null: none, the capsule stays). TODO(chars):
         /// (parent, bundle) => CharacterModel.Create(parent, bundle).
@@ -89,6 +100,18 @@ namespace WolfArena.Game.Online
         }
 
         readonly Puppet[] puppets = new Puppet[Ids];
+
+        // one slot's steps (fighter.gd _step_timer, and where it was drawn last), kept with or without a model
+        struct Pace
+        {
+            public int Drawn;
+            public bool Has;
+            public double X, Y, Z;
+            public double Timer;
+        }
+
+        readonly Pace[] paces = new Pace[Ids];
+        static readonly string[] StepSounds = { "footstep_1", "footstep_2", "footstep_3", "footstep_4" };
         int stamp;
         GameState watched;
         Action onSettings;
@@ -117,11 +140,14 @@ namespace WolfArena.Game.Online
                 for (int i = 0; i < drawn.Count; i++)
                 {
                     ref readonly MatchShownFighter f = ref drawn[i];
+                    Steps(view, in f, delta);
                     Drive(view, session, in f, round, delta);
                 }
             }
             for (int s = 0; s < Ids; s++)
             {
+                if (paces[s].Drawn != stamp)
+                    paces[s].Has = false;
                 Puppet p = puppets[s];
                 if (p != null && p.Shown && p.Drawn != stamp)
                     PutAway(p);
@@ -273,6 +299,52 @@ namespace WolfArena.Game.Online
             m.SetAim((float)f.Pitch, AimForward(f.Yaw, f.Pitch));
         }
 
+        // fighter.gd _footsteps for another fighter drawn now (see the file's head): not while out or away (remote_fighter.gd
+        // _physics_process returns first); in the air the pace is kept, under STEP_SPEED it starts again
+        void Steps(MatchView view, in MatchShownFighter f, float delta)
+        {
+            int slot = f.Slot;
+            if (slot == view.Slot || (uint)slot >= Ids)
+                return;
+            ref Pace p = ref paces[slot];
+            p.Drawn = stamp;
+            OnlineFighterView who = Arena != null ? Arena.FighterAt(slot) : null;
+            if (f.Dead || (who != null && who.Away))
+            {
+                p.Has = false;
+                return;
+            }
+            double hs = 0;
+            if (p.Has && delta > 0f && (f.Flags & OtherFlags.MovedByRoom) == 0)
+            {
+                double dx = f.X - p.X, dy = f.Y - p.Y, dz = f.Z - p.Z;
+                if (dx * dx + dy * dy + dz * dz <= JUMP_M * JUMP_M)
+                    hs = Math.Sqrt(dx * dx + dz * dz) / delta;
+            }
+            p.Has = true;
+            p.X = f.X;
+            p.Y = f.Y;
+            p.Z = f.Z;
+            if ((f.Flags & OtherFlags.OnFloor) == 0)
+                return;
+            if (hs < STEP_SPEED)
+            {
+                p.Timer = 0;
+                return;
+            }
+            p.Timer += delta * (hs / RUN_SPEED);
+            bool stand = f.Stance == MatchStance.Stand;
+            if (p.Timer < (stand ? STEP_STAND_S : STEP_LOW_S))
+                return;
+            p.Timer = 0;
+            bool quiet = !stand || hs < WALK_SPEED + 0.3;
+            Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
+            PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, quiet ? STEP_QUIET_DB : STEP_LOUD_DB,
+                UnityEngine.Random.Range(0.9f, 1.1f), quiet ? STEP_QUIET_M : STEP_LOUD_M);
+            if (!quiet && who != null)
+                Arena.Footstep(who);
+        }
+
         // reset_for_round on the model: revive(), the heal's motion off, the round's gun in the hands (the next drawn)
         static void Revive(Puppet p)
         {
@@ -399,10 +471,10 @@ namespace WolfArena.Game.Online
 
         static void Equip(ICharacterModel m, string model) => m.EquipWeapon(model, Color.white);
 
-        static void PlayAt(string sound, Vector3 at, double db)
+        static void PlayAt(string sound, Vector3 at, double db, double pitch = 1.0, double reach = 90.0)
         {
             if (Services.TryGet(out IAudio audio))
-                audio.PlayAt(sound, GodotSpace.ToGodot(at), db);
+                audio.PlayAt(sound, GodotSpace.ToGodot(at), db, pitch, reach);
         }
     }
 }

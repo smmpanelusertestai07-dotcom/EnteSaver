@@ -19,6 +19,9 @@
 // - the run: sprint and aiming (Gait) before update_locomotion, the velocity in the body's frame (x right, y ahead), no
 //   run for a jump of more than 4 m or a move the room made; the aim along aim_forward;
 // - another's SHOT and your HIT on its model: on_fire (the fists too), play_hit when it took damage;
+// - its steps (fighter.gd _footsteps, with or without a model): at a run's pace on the floor, a run's loud and shown to
+//   the other team (on_footstep's reveal and footprints), a crouch's and a walk's quiet; none under 1.4 m/s (the pace
+//   starts again), in the air (the pace kept), for a jump, while out or away;
 // - a frame allocating nothing.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
@@ -120,22 +123,23 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(View.OnWelcome(in w, now), Is.True);
         }
 
-        // a DUO's ROSTER: the player WOLF (slot 0) and MATE (1) on team 0, FOE1 (2) and FOE2 (3) on team 1; `mate` MATE's outfit
-        void DuoRoster(string mate = "default")
+        // a DUO's ROSTER: the player WOLF (slot 0) and MATE (1) on team 0, FOE1 (2) and FOE2 (3) on team 1; `mate` MATE's
+        // outfit, `foe1` FOE1's flags
+        void DuoRoster(string mate = "default", int foe1 = On)
         {
             msg.Clear();
             msg.Type = RoomMsg.Roster;
             Add(0, 0, "WOLF", "default");
             Add(1, 0, "MATE", mate);
-            Add(2, 1, "FOE1", "default");
+            Add(2, 1, "FOE1", "default", foe1);
             Add(3, 1, "FOE2", "default");
             Assert.That(View.OnMessage(msg, now), Is.True);
         }
 
-        void Add(int slot, int team, string name, string outfit) =>
+        void Add(int slot, int team, string name, string outfit, int flags = On) =>
             msg.Roster.Players[msg.Roster.Count++] = new MatchRosterPlayer
             {
-                Slot = (byte)slot, Team = (byte)team, Flags = On, Name = name, Outfit = outfit,
+                Slot = (byte)slot, Team = (byte)team, Flags = (byte)flags, Name = name, Outfit = outfit,
             };
 
         void Round(MatchPhase phase, int round, uint start, uint end, uint fightStart = 0)
@@ -462,6 +466,104 @@ namespace WolfArena.Game.Online.Tests
             others[0] = O(1, 5, -2, Up | OtherFlags.MovedByRoom, yaw: Math.PI / 2);
             Frame(0.5f);
             Assert.That(mate.LastMove, Is.EqualTo(Vector2.zero), "a move the room made: no run");
+        }
+
+        // the footsteps heard since the calls were cleared, as their dB (each one of footstep_1 .. footstep_4)
+        List<string> StepsHeard()
+        {
+            const string step = "PlayAt footstep_";
+            var heard = new List<string>();
+            foreach (string c in audio.Calls)
+            {
+                if (!c.StartsWith(step, StringComparison.Ordinal))
+                    continue;
+                Assert.That(c[step.Length] >= '1' && c[step.Length] <= '4', Is.True, c);
+                heard.Add(c.Substring(c.LastIndexOf(' ') + 1));
+            }
+            return heard;
+        }
+
+        // `n` frames of 0.1 s, FOE1 (slot 2) moving `perFrame` m along -Z a frame from `z` (on the floor unless `flags`
+        // says otherwise), MATE (slot 1) standing still where its run ended (x 10, z -1.5); FOE1's z after them
+        double Run(int n, double z, double perFrame, ushort flags = Up)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                z -= perFrame;
+                others[0] = O(1, 10, -1.5);
+                others[1] = O(2, 0, z, flags);
+                Frame(0.1f);
+            }
+            return z;
+        }
+
+        [Test]
+        public void AnothersStepsFollowItsRunAndALoudOneShowsAnEnemy()
+        {
+            OnlineFighters.NewModel = null;          // the steps are heard with or without a model
+            var hud = new OnlineArenaViewTests.ArenaHud();
+            arena.BindHud(hud);
+            DuoFighting();
+            others.Add(O(1, 10, 0));
+            others.Add(O(2, 0, 0));
+            Frame(0.1f);
+            audio.Calls.Clear();
+            hud.Calls.Clear();
+
+            // both run standing at 5 m/s (0.5 m a 0.1 s frame): 0.109 of a run's pace (4.6 m/s) a frame, a step past 0.3
+            for (int k = 1; k <= 3; k++)
+            {
+                others[0] = O(1, 10, -0.5 * k);
+                others[1] = O(2, 0, -0.5 * k);
+                Frame(0.1f);
+                if (k < 3)
+                    Assert.That(StepsHeard(), Is.Empty, "not yet");
+            }
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "1", "1" }), "a run's step for each, loud (1 dB)");
+            Assert.That(hud.Calls, Has.Member("Reveal FOE1|1"), "on_footstep: the enemy shows for a second");
+            Assert.That(hud.Calls, Has.Member("Footstep FOE1"), "its footprints on the minimap");
+            Assert.That(hud.Calls, Has.No.Member("Reveal MATE|1"), "never a teammate");
+            Assert.That(hud.Calls, Has.No.Member("Footstep MATE"));
+
+            // crouched, the same run: a quiet step (-11 dB) every 0.5 s of the pace, nobody shown
+            audio.Calls.Clear();
+            hud.Calls.Clear();
+            double z = Run(4, -1.5, 0.5, Up | (ushort)MatchStance.Crouch);
+            Assert.That(StepsHeard(), Is.Empty, "0.43 of the pace");
+            z = Run(1, z, 0.5, Up | (ushort)MatchStance.Crouch);
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11" }));
+            Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"), "a quiet step shows nobody");
+
+            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, every 0.3 s of the pace (8 frames)
+            audio.Calls.Clear();
+            hud.Calls.Clear();
+            z = Run(7, z, 0.1875);
+            Assert.That(StepsHeard(), Is.Empty);
+            z = Run(9, z, 0.1875);
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 8 and 16");
+            Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"));
+
+            // under 1.4 m/s the pace starts again; in the air it is kept
+            audio.Calls.Clear();
+            z = Run(2, z, 0.5);
+            z = Run(1, z, 0.125);
+            z = Run(2, z, 0.5);
+            Assert.That(StepsHeard(), Is.Empty, "the slow frame started the pace again");
+            z = Run(1, z, 0.5, OtherFlags.Seen);
+            Assert.That(StepsHeard(), Is.Empty, "no step in the air");
+            z = Run(1, z, 0.5);
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "1" }), "the pace kept through the air");
+
+            // a jump of more than 4 m is no step; out, or away (its line dropped), it makes none
+            audio.Calls.Clear();
+            z = Run(1, z, 6);
+            Assert.That(StepsHeard(), Is.Empty, "a jump");
+            Run(6, z, 0.5, Up | OtherFlags.Dead);
+            Assert.That(StepsHeard(), Is.Empty, "out");
+            DuoRoster(foe1: 0);
+            Assert.That(arena.FighterAt(2).Away, Is.True);
+            Run(6, z, 0.5);
+            Assert.That(StepsHeard(), Is.Empty, "away");
         }
 
         [Test]

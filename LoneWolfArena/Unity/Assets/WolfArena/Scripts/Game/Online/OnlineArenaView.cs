@@ -57,7 +57,8 @@
 //            flash; at 0 it breaks), down; a new round's or an expired one goes quietly
 //   NOISE    someone the room does not show (rounded to 2 m): on_gunshot's or on_footstep's marks on a stand-in fighter
 //            placed there, and the sound (a footstep's as fighter.gd's loud run; a shot's, whose gun the room does not
-//            say, as the M4A1's: NOISE_SHOT_SOUND)
+//            say, as the M4A1's: NOISE_SHOT_SOUND); a fighter the room shows makes its own steps here (OnlineFighters, its
+//            run's on_footstep: Footstep)
 // THE PAUSE (arena.gd open_pause / close_pause online, pause_menu.gd _process): the gear opens flow's PauseMenu through
 // Screens (IMatchScreens: the app's OnlineScreens) and the match never stands still: the HUD lets go of everything and the
 // controls take nothing while it is open; the end of a round (a BREAK) or of the match (END) closes it, as arena.gd
@@ -887,6 +888,16 @@ namespace WolfArena.Game.Online
                 return;
             Hud.Reveal(f, SHOT_REVEAL_S);
             Hud.ShotHeard(f);
+        }
+
+        /// on_footstep for a fighter the room shows (OnlineFighters: its run's step): it shows for a moment (reveal) and its
+        /// footprints mark the minimap, arena.gd's for anyone but the player, team_arena.gd's for the other team only.
+        public void Footstep(OnlineFighterView f)
+        {
+            if (Hud == null || f == null || (TeamMode ? IsAlly(f) : f.IsPlayer))
+                return;
+            Hud.Reveal(f, STEP_REVEAL_S);
+            Hud.Footstep(f);
         }
 
         // Where a shot's line meets the map or a wall at its end: the surface's normal and collider (straight back along
