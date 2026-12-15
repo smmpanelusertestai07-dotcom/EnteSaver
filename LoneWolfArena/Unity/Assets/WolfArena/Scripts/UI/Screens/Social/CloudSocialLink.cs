@@ -66,6 +66,31 @@ namespace WolfArena.UI
         public string UnreadKey() => NetChat.UnreadKey();
         public List<object> Messages(string id) => NetChat.Messages(id);
 
+        public GDict Group => cloud.Group;
+        public List<object> GroupMembers() => cloud.GroupMembers();
+        public long SearchFound => cloud.SearchFound;
+        public long SearchNeeded => cloud.SearchNeeded;
+        public string GroupCode() => cloud.GroupCode();
+        public bool CodeOpen() => cloud.CodeOpen();
+        public void SetCodeJoin(bool on) => cloud.SetCodeJoin(on);
+        public string CodeState => cloud.CodeState ?? "";
+        public string JoinGroupCode(string code) => cloud.JoinGroupCode(code);
+        public GDict AnswerCodeAsk(string id, bool accept) => cloud.AnswerCodeAsk(id, accept);
+        public void KickFromGroup(string id) => cloud.KickFromGroup(id);
+        public void LeaveGroup() => cloud.LeaveGroup();
+        public bool GroupInvite(string id) => cloud.GroupInvite(id);
+        public GDict GroupInviteFrom() => cloud.GroupInviteFrom();
+        public void AnswerGroupInvite(bool accept) => cloud.AnswerGroupInvite(accept);
+        public bool SetGroupTeam(string id, long team, long slot) => cloud.SetGroupTeam(id, team, slot);
+        public string FriendKey(string id) => cloud.FriendKey(id);
+        public string SendFriendChat(string id, string text) => cloud.SendFriendChat(id, text);
+        public string SendGroupChat(string text) => cloud.SendGroupChat(text);
+        public void MarkRead(string id) => NetChat.MarkRead(id);
+        public List<object> GroupMessages(string gid) => NetChat.GroupMessages(gid);
+        public long GroupUnread(string gid) => NetChat.GroupUnread(gid);
+        public void GroupMarkRead(string gid) => NetChat.GroupMarkRead(gid);
+        public event Action<string, string> CodeAsked { add => cloud.CodeAsked += value; remove => cloud.CodeAsked -= value; }
+
         public event Action PeersChanged { add => cloud.PeersChanged += value; remove => cloud.PeersChanged -= value; }
         public event Action FriendsChanged { add => cloud.FriendsChanged += value; remove => cloud.FriendsChanged -= value; }
         public event Action DirectoryChanged { add => cloud.DirectoryChanged += value; remove => cloud.DirectoryChanged -= value; }

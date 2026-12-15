@@ -143,6 +143,161 @@ namespace WolfArena.UI.Tests
 
         public List<object> Messages(string id) => Chats.TryGetValue(id, out var m) ? m : new List<object>();
 
+        // ---- the group, its GROUP CODE and the chats' sending (what the screens ask is recorded)
+
+        public GDict GroupDict = new GDict();
+        /// <summary>The group's members as Cloud.group_members gives them (SetGroup fills it; empty: made from Mates).</summary>
+        public readonly List<object> MemberList = new List<object>();
+        public string Code = "4815162342";
+        public bool CodeIsOpen;
+        public string CodeStateNow = "";
+        public string JoinWhy = "";
+        public GDict AskAnswer = new GDict { ["t"] = "gin" };
+        public bool GroupInviteOk = true;
+        public GDict GroupInviteIn = new GDict();
+        public string SendWhy = "";
+        public readonly Dictionary<string, string> Keys = new Dictionary<string, string>(StringComparer.Ordinal);
+        public readonly Dictionary<string, List<object>> GroupChats = new Dictionary<string, List<object>>(StringComparer.Ordinal);
+        public readonly Dictionary<string, long> GroupUnreadBy = new Dictionary<string, long>(StringComparer.Ordinal);
+        public readonly List<string> JoinedCodes = new List<string>();
+        public readonly List<bool> CodeJoins = new List<bool>();
+        public readonly List<(string id, bool yes)> CodeAnswers = new List<(string, bool)>();
+        public readonly List<string> Kicked = new List<string>();
+        public readonly List<string> GroupInvites = new List<string>();
+        public readonly List<bool> GroupAnswers = new List<bool>();
+        public readonly List<string> TeamMoves = new List<string>();
+        public readonly List<string> SentFriend = new List<string>();
+        public readonly List<string> SentGroup = new List<string>();
+        public readonly List<string> MarkedRead = new List<string>();
+        public readonly List<string> GroupMarked = new List<string>();
+        public int Leaves;
+
+        /// <summary>This phone in a group of `members` (the first one leads; one member or none: no group).</summary>
+        public void SetGroup(string gid, params (string id, string name)[] members)
+        {
+            Mates.Clear();
+            MemberList.Clear();
+            for (int i = 0; i < members.Length; i++)
+            {
+                Mates.Add(members[i].id);
+                MemberList.Add(new GDict { ["id"] = members[i].id, ["name"] = members[i].name, ["bundle"] = "default",
+                    ["leader"] = i == 0, ["me"] = members[i].id == MyId, ["team"] = (long)(i % 2), ["slot"] = (long)(i / 2) });
+            }
+            Leader = members.Length == 0 || members[0].id == MyId;
+            GroupDict = members.Length > 1
+                ? new GDict { ["gid"] = gid, ["leader"] = members[0].id, ["status"] = "lobby", ["mode"] = "lonewolf", ["size"] = 1L }
+                : new GDict();
+        }
+
+        public GDict Group => GroupDict;
+        public long SearchFound { get; set; }
+        public long SearchNeeded { get; set; }
+
+        public List<object> GroupMembers()
+        {
+            if (MemberList.Count > 0 || Mates.Count == 0)
+                return new List<object>(MemberList);
+            var outL = new List<object>();
+            for (int i = 0; i < Mates.Count; i++)
+                outL.Add(new GDict { ["id"] = Mates[i], ["name"] = SocialTexts.ListedName(Mates[i], this), ["bundle"] = "default",
+                    ["leader"] = i == 0, ["me"] = Mates[i] == MyId, ["team"] = 0L, ["slot"] = (long)i });
+            return outL;
+        }
+
+        public string GroupCode() => Code;
+        public bool CodeOpen() => CodeIsOpen;
+
+        public void SetCodeJoin(bool on)
+        {
+            CodeJoins.Add(on);
+            CodeIsOpen = on;
+        }
+
+        public string CodeState => CodeStateNow;
+
+        public string JoinGroupCode(string code)
+        {
+            JoinedCodes.Add(code);
+            if (JoinWhy == "")
+                CodeStateNow = "asking";
+            return JoinWhy;
+        }
+
+        public GDict AnswerCodeAsk(string id, bool accept)
+        {
+            CodeAnswers.Add((id, accept));
+            return accept ? AskAnswer : new GDict();
+        }
+
+        public void KickFromGroup(string id) => Kicked.Add(id);
+
+        public void LeaveGroup()
+        {
+            Leaves++;
+            SetGroup("");
+            GroupChanged?.Invoke();
+        }
+
+        public bool GroupInvite(string id)
+        {
+            GroupInvites.Add(id);
+            return GroupInviteOk;
+        }
+
+        public GDict GroupInviteFrom() => GroupInviteIn;
+
+        public void AnswerGroupInvite(bool accept)
+        {
+            GroupAnswers.Add(accept);
+            GroupInviteIn = new GDict();
+        }
+
+        public bool SetGroupTeam(string id, long team, long slot)
+        {
+            TeamMoves.Add(GStr.Format("%s:%d:%d", id, team, slot));
+            return true;
+        }
+
+        public string FriendKey(string id) => Keys.TryGetValue(id, out var k) ? k : "";
+
+        public string SendFriendChat(string id, string text)
+        {
+            if (SendWhy != "")
+                return SendWhy;
+            if (text.Trim() == "")
+                return "EMPTY";
+            SentFriend.Add(id + ":" + text);
+            return "";
+        }
+
+        public string SendGroupChat(string text)
+        {
+            if (SendWhy != "")
+                return SendWhy;
+            if (text.Trim() == "")
+                return "EMPTY";
+            SentGroup.Add(text);
+            return "";
+        }
+
+        public void MarkRead(string id)
+        {
+            MarkedRead.Add(id);
+            UnreadBy.Remove(id);
+        }
+
+        public List<object> GroupMessages(string gid) => GroupChats.TryGetValue(gid, out var m) ? m : new List<object>();
+        public long GroupUnread(string gid) => GroupUnreadBy.TryGetValue(gid, out long n) ? n : 0;
+
+        public void GroupMarkRead(string gid)
+        {
+            GroupMarked.Add(gid);
+            GroupUnreadBy.Remove(gid);
+        }
+
+        public event Action<string, string> CodeAsked;
+        public void FireCodeAsked(string id, string who) => CodeAsked?.Invoke(id, who);
+
         public event Action PeersChanged;
         public event Action FriendsChanged;
         public event Action DirectoryChanged;
@@ -196,6 +351,8 @@ namespace WolfArena.UI.Tests
         public bool Update;
         public bool Wardrobe;
         public string Clip = "";
+        public Vector2? Hero = new Vector2(640f, 400f);
+        public Vector2? Pill;
         public readonly List<string> Calls = new List<string>();
         public readonly SocialEnv Env;
 
@@ -220,6 +377,10 @@ namespace WolfArena.UI.Tests
                 ShowLobby = on => Calls.Add(on ? "lobby shown" : "lobby hidden"),
                 WardrobeOpen = () => Wardrobe,
                 GroupInviteWaiting = () => Calls.Add("group invite"),
+                ClipboardGet = () => Clip,
+                RefreshSizeBox = () => Calls.Add("size box"),
+                HeroScreenPoint = () => Hero,
+                PillPlace = () => Pill,
             };
         }
     }

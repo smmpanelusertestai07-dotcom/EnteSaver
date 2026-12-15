@@ -6,6 +6,7 @@
 // themselves (SocialFriends, SocialProfile, SocialPanel) are put together by SocialLobby.
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 
@@ -75,6 +76,67 @@ namespace WolfArena.UI
 
         /// <summary>NetChat.messages(id): [ts, mine, text] per message, oldest first.</summary>
         List<object> Messages(string id);
+
+        // ---- the group (Cloud's group API, GROUPS.txt 3) as the TEAM bar, its panel, the invites and the keypad use it
+
+        /// <summary>Cloud.group: {} | {"gid", "leader", "members", "status", "mode", "size"} (+ "room" in a room).</summary>
+        GDict Group { get; }
+
+        /// <summary>Cloud.group_members(): [{"id", "name", "bundle", "leader", "me", "team", "slot"}], leader first.</summary>
+        List<object> GroupMembers();
+
+        /// <summary>Cloud.search_found and search_needed: the search's progress (needed 0: not searching).</summary>
+        long SearchFound { get; }
+        long SearchNeeded { get; }
+
+        /// <summary>Cloud.group_code(): the group's (or a solo's own) GROUP CODE digits.</summary>
+        string GroupCode();
+
+        /// <summary>Cloud.code_open(): the leader's JOIN BY CODE is on.</summary>
+        bool CodeOpen();
+
+        /// <summary>Cloud.set_code_join(on): the leader's (or a solo's) JOIN BY CODE.</summary>
+        void SetCodeJoin(bool on);
+
+        /// <summary>Cloud.code_state: this phone's own JOIN BY CODE ("", "asking", "waiting", "in", "full", "none",
+        /// "said_no", "no_answer", "blocked", "failed").</summary>
+        string CodeState { get; }
+
+        /// <summary>Cloud.join_group_code(code): "" when the join went out, else why not (a notice).</summary>
+        string JoinGroupCode(string code);
+
+        /// <summary>Cloud.answer_code_ask(id, yes): the answer sent ({"t": "gin" ...} let in; {} the ask ran out).</summary>
+        GDict AnswerCodeAsk(string id, bool accept);
+
+        void KickFromGroup(string id);
+        void LeaveGroup();
+
+        /// <summary>Cloud.group_invite(id): false when it cannot go out.</summary>
+        bool GroupInvite(string id);
+
+        /// <summary>Cloud.group_invite_from(): the GROUP INVITE waiting here ({"id", "name", ...}; {} none).</summary>
+        GDict GroupInviteFrom();
+        void AnswerGroupInvite(bool accept);
+
+        /// <summary>Cloud.set_group_team(id, team, slot): the leader moves a member (TEAMS).</summary>
+        bool SetGroupTeam(string id, long team, long slot);
+
+        /// <summary>Cloud.friend_key(id): the friend's public key ("" until their player card came).</summary>
+        string FriendKey(string id);
+
+        /// <summary>Cloud.send_friend_chat(id, text) / send_group_chat(text): "" sent, else the reason (NetChat).</summary>
+        string SendFriendChat(string id, string text);
+        string SendGroupChat(string text);
+
+        /// <summary>NetChat.mark_read(id), group_messages(gid) ([ts, mine, who, text]), group_unread(gid),
+        /// group_mark_read(gid).</summary>
+        void MarkRead(string id);
+        List<object> GroupMessages(string gid);
+        long GroupUnread(string gid);
+        void GroupMarkRead(string gid);
+
+        /// <summary>Cloud.code_asked(from_id, from_name): a player typed this group's code while JOIN BY CODE is off.</summary>
+        event Action<string, string> CodeAsked;
 
         event Action PeersChanged;
         event Action FriendsChanged;
@@ -150,6 +212,20 @@ namespace WolfArena.UI
 
         /// <summary>lobby.wardrobe != null: the WARDROBE is open (the social arrow hides).</summary>
         public Func<bool> WardrobeOpen;
+
+        /// <summary>DisplayServer.clipboard_get (the GROUP CODE keypad's PASTE).</summary>
+        public Func<string> ClipboardGet;
+
+        /// <summary>lobby.dialogs.refresh_size_box(): the mode card's TEAM box follows the group.</summary>
+        public Action RefreshSizeBox;
+
+        /// <summary>The voice pill's place under the hero (voice_buttons.gd _process): the camera's unproject_position of
+        /// the hero's feet + LIFT in panel points, null when there is no camera or hero or the point is behind the camera.</summary>
+        public Func<Vector2?> HeroScreenPoint;
+
+        /// <summary>lobby.pill_place(): where the lobby puts the voice pill (the group's line-up beside the name plate, the
+        /// solo view's spot over the chat strip), its top-left in panel points; null (Vector2.INF): under the hero.</summary>
+        public Func<Vector2?> PillPlace;
 
         public long Now() => UnixNow != null ? UnixNow() : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public long Bias() => TzBiasS != null ? TzBiasS() : SocialTexts.LocalBiasS();

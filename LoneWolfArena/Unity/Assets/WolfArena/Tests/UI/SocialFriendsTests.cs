@@ -479,6 +479,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void OtherPages_AreOtherLanes_AndTheExitCallsOffAChallenge()
         {
+            kit.Env.Calls.Clear();                // (the lobby's ready: the TEAM box's size, SocialTeam.OnGroupChanged)
             social.Friends.Open("rooms");
             social.Friends.Open("local");
             Assert.That(kit.Env.Calls, Is.EqualTo(new[] { "open rooms", "open local" }));

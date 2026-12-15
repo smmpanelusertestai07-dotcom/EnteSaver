@@ -1,8 +1,12 @@
-// Social lane: the lobby's social screens put together (the friends part of lobby_friends.gd, lobby_profile.gd,
-// lobby_social.gd and lobby_net.gd's notices). The lobby makes one SocialLobby over its UI root (ISocialDialogs: its
+// Social lane: the lobby's social screens put together (lobby_friends.gd, lobby_profile.gd, lobby_social.gd, lobby_team.gd,
+// lobby_net.gd and voice_buttons.gd's lobby pill). The lobby makes one SocialLobby over its UI root (ISocialDialogs: its
 // LobbyDialogs through an adapter), the game's Cloud (CloudSocialLink) and its own side (SocialEnv), calls Ready when it
 // is up, Process every frame and Exit when it leaves; SocialHooks is what its buttons call (the FRIENDS button, the
-// player card top left, the social arrow): OpenFriends, OpenProfile, OpenPlayer, OpenPanel.
+// player card top left, the social arrow, the chat strip, the name plates, the mode card's TEAM box): OpenFriends,
+// OpenProfile, OpenPlayer, OpenPanel, OpenChat, OpenGroupChat, OpenTeam, AskLeave, RefreshTeam, CodeRow, CodeNote,
+// ChatTickerFriend. The SocialEnv hooks the lobby leaves null for this lane's own pages are filled here: OpenChat (the
+// chat panel), AskFriendToGroup (the GROUP INVITE out), OpenGroupCode (the keypad), GroupInviteWaiting and
+// InviteAnswered.
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -22,6 +26,15 @@ namespace WolfArena.UI
             Friends = new SocialFriends(this);
             Profile = new SocialProfile(this);
             Panel = new SocialPanel(this);
+            Team = new SocialTeam(this);
+            Group = new SocialGroup(this);
+            Chat = new SocialChat(this);
+            // this lane's own pages where the lobby gives none
+            Env.OpenChat ??= Chat.Open;
+            Env.AskFriendToGroup ??= Team.AskFriend;
+            Env.OpenGroupCode ??= Group.OpenPad;
+            Env.GroupInviteWaiting ??= Group.ShowWaitingInvite;
+            Env.InviteAnswered ??= Team.OnAnswered;
         }
 
         public GameState Game { get; }
@@ -31,6 +44,18 @@ namespace WolfArena.UI
         public SocialFriends Friends { get; }
         public SocialProfile Profile { get; }
         public SocialPanel Panel { get; }
+
+        /// <summary>The group: the TEAM bar, its panel, the GROUP INVITE out, TEAMS (lobby_team.gd).</summary>
+        public SocialTeam Team { get; }
+
+        /// <summary>The GROUP INVITE in, the GROUP CODE keypad and the code's asks (lobby_friends.gd, lobby_social.gd).</summary>
+        public SocialGroup Group { get; }
+
+        /// <summary>The chat panel (lobby_net.gd).</summary>
+        public SocialChat Chat { get; }
+
+        /// <summary>The lobby's voice pill [mic | speaker] (null before Ready and after Exit).</summary>
+        public VoiceButtons Voice { get; private set; }
 
         /// <summary>The lobby's one notice at the top (LobbyNet.toast).</summary>
         public SocialKit.ToastSlot ToastSlot { get; } = new SocialKit.ToastSlot();
@@ -45,8 +70,13 @@ namespace WolfArena.UI
                 return;
             ready = true;
             Friends.Connect();
+            Group.Connect();
             Panel.Build(Dialogs.Root);
+            Team.Build(Dialogs.Root);
+            Voice = VoiceButtons.LobbyPill(this, Dialogs.Root);
+            Link.GroupChanged += Team.OnGroupChanged;
             Link.StartLobby();
+            Team.OnGroupChanged();          // (a group from before this lobby: back from a match)
         }
 
         /// <summary>process: every frame (nothing is allocated unless something changed or a timer is due).</summary>
@@ -55,6 +85,10 @@ namespace WolfArena.UI
             Friends.Process(delta);
             Profile.Process(delta);
             Panel.Process(delta);
+            Team.Process(delta);
+            Group.Process(delta);
+            Chat.Process(delta);
+            Voice?.Process(delta);
             ToastSlot.Step(delta);
         }
 
@@ -66,8 +100,14 @@ namespace WolfArena.UI
                 return;
             ready = false;
             Friends.Disconnect();
+            Group.Disconnect();
+            Link.GroupChanged -= Team.OnGroupChanged;
             Profile.OnLobbyExit();
             Panel.Unbuild();
+            Team.Unbuild();
+            Chat.Drop();
+            Voice?.Drop();                  // (TALK let go: no talking on behind the lobby)
+            Voice = null;
             ToastSlot.Drop();
         }
 
@@ -161,5 +201,60 @@ namespace WolfArena.UI
             Current.Panel.Open(tab);
             return true;
         }
+
+        /// <summary>LobbyNet.open(lobby, id, who, back): a friend's chat (the chat strip, a notice). False without a lobby.</summary>
+        public static bool OpenChat(string id, string who, string back = "")
+        {
+            if (Current == null)
+                return false;
+            Current.Chat.Open(id, who, back);
+            return true;
+        }
+
+        /// <summary>LobbyNet.open_group(lobby): the TEAM / ROOM chat (in a group or room). False without a lobby.</summary>
+        public static bool OpenGroupChat(string back = "")
+        {
+            if (Current == null)
+                return false;
+            Current.Chat.OpenGroup(back);
+            return true;
+        }
+
+        /// <summary>Lobby.chat_ticker_friend(): whose chat the chat strip opens ("" none).</summary>
+        public static string ChatTickerFriend() => Current != null ? SocialChat.TickerFriend(Current.Game, Current.Link) : "";
+
+        /// <summary>lobby.team.open_panel(): the TEAM panel (a name plate's tap in the group's line-up).</summary>
+        public static bool OpenTeam()
+        {
+            if (Current == null)
+                return false;
+            Current.Team.OpenPanel();
+            return true;
+        }
+
+        /// <summary>lobby.team.ask_leave(): EXIT GROUP / DISBAND GROUP asked first (the name plate's leave glyph).</summary>
+        public static bool AskLeave()
+        {
+            if (Current == null)
+                return false;
+            Current.Team.AskLeave();
+            return true;
+        }
+
+        /// <summary>lobby.team.refresh(): the TEAM bar follows SELECT MODE.</summary>
+        public static bool RefreshTeam()
+        {
+            if (Current == null)
+                return false;
+            Current.Team.Refresh();
+            return true;
+        }
+
+        /// <summary>lobby.team.code_row(code, leader): the GROUP CODE with COPY for the mode card's TEAM box (null without a
+        /// lobby).</summary>
+        public static VisualElement CodeRow(string code, bool leader) => Current?.Team.CodeRow(code, leader);
+
+        /// <summary>lobby.team.code_note(): a member's line while the leader's JOIN BY CODE is off.</summary>
+        public static VisualElement CodeNote() => SocialTeam.CodeNote();
     }
 }

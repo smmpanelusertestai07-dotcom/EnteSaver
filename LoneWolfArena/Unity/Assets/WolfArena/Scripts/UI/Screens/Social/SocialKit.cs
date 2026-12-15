@@ -16,7 +16,28 @@ namespace WolfArena.UI
     public static class SocialKit
     {
         static readonly PolyCanvas canvas = new PolyCanvas();     // the draw callbacks' scratch (one thread)
+        static readonly UiMesh labelBoxMesh = new UiMesh();       // LabelBox's repaint scratch (one thread)
         static readonly string[] BR = { "br" };
+
+        /// <summary>Label.add_theme_stylebox_override("normal", box) for any StyleBox (UiKit.SetLabelStyle takes square,
+        /// borderless boxes only): the box drawn under the text (Godot's order: the style box, then the text), its
+        /// content margins the text's padding.</summary>
+        public static void LabelBox(Label l, StyleBox box)
+        {
+            UiKit.SetPadding(l, box);
+            l.style.backgroundColor = Color.clear;
+            var text = l.generateVisualContent;
+            l.generateVisualContent = mgc =>
+            {
+                Vector2 size = l.layout.size;
+                if (box == null || !(size.x > 0f) || !(size.y > 0f))
+                    return;
+                box.Draw(labelBoxMesh, new Rect(Vector2.zero, size));
+                labelBoxMesh.Paint(mgc);
+            };
+            if (text != null)
+                l.generateVisualContent += text;
+        }
 
         /// <summary>ui.gd top_tab: a tab along the top of a panel: the open one a light tile with dark text and a hazard
         /// stripe down its right edge; the others plain white caps.</summary>
@@ -366,7 +387,7 @@ namespace WolfArena.UI
                 var st = UiKit.Box(UiKit.BAD, 12, 2, new Color(0f, 0f, 0f, 0.55f), 0f);
                 st.ContentMarginLeft = 5f;
                 st.ContentMarginRight = 5f;
-                UiKit.SetLabelStyle(badge, st);
+                LabelBox(badge, st);
                 UiLayout.SetCustomMinimumSize(badge, new Vector2(24f, 24f));
                 badge.style.position = Position.Absolute;
                 badge.style.left = 40f;
