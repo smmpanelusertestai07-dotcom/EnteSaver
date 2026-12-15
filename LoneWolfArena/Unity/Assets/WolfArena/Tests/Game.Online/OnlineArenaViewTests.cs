@@ -867,6 +867,8 @@ namespace WolfArena.Game.Online.Tests
         internal sealed class ArenaHud : IHud
         {
             public readonly List<string> Calls = new List<string>();
+            /// The words with their sub-lines: "ShowCenter <text>|<sub>", "ShowResult <title>|<sub>" (OnlineEndTests').
+            public readonly List<string> Words = new List<string>();
             public IReadOnlyList<string> Options;
             public IFighterView LastMarked;
             public int Binds;
@@ -915,8 +917,11 @@ namespace WolfArena.Game.Online.Tests
             public void ReleaseAll() => Calls.Add("ReleaseAll");
             public bool ControlsShown() => true;
 
-            public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "") =>
+            public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "")
+            {
                 Calls.Add("ShowCenter " + text + "|" + N(seconds) + "|" + fsize.ToString(CultureInfo.InvariantCulture));
+                Words.Add("ShowCenter " + text + "|" + sub);
+            }
 
             public void ShowRoundBanner(int roundIndex, string area, string sub = "") =>
                 Calls.Add("ShowRoundBanner " + roundIndex.ToString(CultureInfo.InvariantCulture) + "|" + area + "|" + sub);
@@ -930,7 +935,11 @@ namespace WolfArena.Game.Online.Tests
 
             public string BreakStep() => "";
             public int BreakScore(bool mine) => 0;
-            public void ShowResult(string title, string sub = "", float delay = -1f) => Calls.Add("ShowResult " + title);
+            public void ShowResult(string title, string sub = "", float delay = -1f)
+            {
+                Calls.Add("ShowResult " + title);
+                Words.Add("ShowResult " + title + "|" + sub);
+            }
             public string ResultTitle() => "";
             public bool ResultWon() => false;
 
@@ -1004,11 +1013,13 @@ namespace WolfArena.Game.Online.Tests
         internal sealed class PauseScreens : IMatchScreens
         {
             public int Opens, Closes, AppPauses, Backs;
+            /// The results opened over the match, each with its result (OnlineEndTests').
+            public readonly List<GDict> Results = new List<GDict>();
             Action closed;
 
             public bool PauseOpen { get; private set; }
 
-            public void ShowResults(GDict result, Arena arena) { }
+            public void ShowResults(GDict result, Arena arena) => Results.Add(result);
 
             public void OpenPause(Arena arena, Action closed)
             {

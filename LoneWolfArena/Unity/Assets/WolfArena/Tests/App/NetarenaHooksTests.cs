@@ -312,10 +312,12 @@ namespace WolfArena.App.Tests
 
         // ------------------------------------------------------------------ the fakes
 
-        /// The match's HUD as the hooks and the view use it here: its binding, the pick panel (Pick: a gun chosen on it).
-        sealed class MatchHud : IHud
+        /// The match's HUD as the hooks and the view use it here: its binding, the pick panel (Pick: a gun chosen on it), the
+        /// words over the match (Words: "ShowCenter <text>|<sub>", "ShowResult <title>|<sub>"; NetarenaEndTests' too).
+        internal sealed class MatchHud : IHud
         {
             public int Binds;
+            public readonly List<string> Words = new List<string>();
             public IPlayerControls BoundControls;
             public IArenaView BoundArena;
             public readonly List<string> Opened = new List<string>();
@@ -362,13 +364,14 @@ namespace WolfArena.App.Tests
             public void ReloadLayout() { }
             public void ReleaseAll() { }
             public bool ControlsShown() => true;
-            public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "") { }
+            public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "") =>
+                Words.Add("ShowCenter " + text + "|" + sub);
             public void ShowRoundBanner(int roundIndex, string area, string sub = "") { }
             public void SkipRoundBanner() { }
             public void ShowBreak(string title, int mine, int theirs, int won, int nextRound, string area, string sub = "") { }
             public string BreakStep() => "";
             public int BreakScore(bool mine) => 0;
-            public void ShowResult(string title, string sub = "", float delay = -1f) { }
+            public void ShowResult(string title, string sub = "", float delay = -1f) => Words.Add("ShowResult " + title + "|" + sub);
             public string ResultTitle() => "";
             public bool ResultWon() => false;
             public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "") { }
@@ -408,7 +411,7 @@ namespace WolfArena.App.Tests
         }
 
         /// user:// in memory.
-        sealed class MemoryStore : IFileStore
+        internal sealed class MemoryStore : IFileStore
         {
             readonly Dictionary<string, string> text = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -444,7 +447,7 @@ namespace WolfArena.App.Tests
             public string[] List(string userDirPath) => Array.Empty<string>();
         }
 
-        sealed class StillClock : IClock
+        internal sealed class StillClock : IClock
         {
             public long TicksMs => 1000;
             public long TicksUs => 1000000;
@@ -453,7 +456,7 @@ namespace WolfArena.App.Tests
         }
 
         /// The log's printed lines, as printed.
-        sealed class LinesLog : ILog
+        internal sealed class LinesLog : ILog
         {
             public readonly List<string> Lines = new List<string>();
             public void Print(string line) => Lines.Add(line);
