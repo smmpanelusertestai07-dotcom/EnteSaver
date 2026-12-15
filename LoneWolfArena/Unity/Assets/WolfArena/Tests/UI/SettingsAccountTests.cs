@@ -504,6 +504,28 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void DeleteMyDataDeletesTheKeyStoresKeysWithTheirNote()
+        {
+            // the usec lane: an account whose key is in the phone's key store has a note among the saves
+            // (IdentityKeys.NotePath); EraseAll deletes the note with the saves, then the key it named and every other of
+            // the game's keys there; with no note and the switch off the store is not asked
+            string mine = IdentityKeys.ALIAS_PREFIX + "0011223344556677", left = IdentityKeys.ALIAS_PREFIX + "8899aabbccddeeff";
+            var keys = new AliasesOnly(mine, left, "not_the_games");
+            Services.Register<IIdentityKeystore>(keys);
+            IdentityKeys.KeystoreAsked = false;
+            SettingsAccount.EraseAll(files);
+            Assert.That(keys.Calls, Is.Empty, "no note, the switch off: the store is not asked");
+            Assert.That(keys.Held, Is.EqualTo(new[] { mine, left, "not_the_games" }));
+
+            string note = IdentityKeys.NotePath();
+            Assert.That(files.WriteText(note, "{\"v\": 1, \"alias\": \"" + mine + "\"}"), Is.True);
+            SettingsAccount.EraseAll(files);
+            Assert.That(files.Exists(note), Is.False, "the note goes with the saves");
+            Assert.That(keys.Held, Is.EqualTo(new[] { "not_the_games" }), "its key and the game's other key go, no other");
+            Assert.That(keys.Calls, Does.Contain("delete " + mine).And.Contain("delete " + left));
+        }
+
+        [Test]
         public void DeleteMyDataAsksTwiceAndCancelLeavesEverythingAsItWas()
         {
             FillPhone();
@@ -1006,6 +1028,46 @@ namespace WolfArena.UI.Tests
         }
 
         // ------------------------------------------------------------------ fakes
+
+        /// <summary>The phone's key store as DELETE MY DATA asks it (IIdentityKeystore): the aliases it holds, deleted
+        /// on request; it makes, signs and decrypts nothing.</summary>
+        sealed class AliasesOnly : IIdentityKeystore
+        {
+            public readonly List<string> Held;
+            public readonly List<string> Calls = new List<string>();
+
+            public AliasesOnly(params string[] aliases)
+            {
+                Held = new List<string>(aliases);
+            }
+
+            public bool Available => true;
+            public byte[] Make(string alias) => null;
+
+            public byte[] PublicKey(string alias, out bool failed)
+            {
+                failed = false;
+                return null;
+            }
+
+            public byte[] SignDigestInfo(string alias, byte[] digestInfo) => null;
+            public byte[] DecryptPkcs1(string alias, byte[] cipher) => null;
+
+            public bool Delete(string alias)
+            {
+                Calls.Add("delete " + alias);
+                Held.Remove(alias);
+                return true;
+            }
+
+            public string[] Aliases()
+            {
+                Calls.Add("aliases");
+                return Held.ToArray();
+            }
+
+            public string Where(string alias) => "unknown";
+        }
 
         /// <summary>The restore as DELETE MY DATA reaches it (IRestoreLink): its calls in order; Forget answers at once
         /// (AnswerAtOnce, with ToldCopy) or when the test calls Pending.</summary>

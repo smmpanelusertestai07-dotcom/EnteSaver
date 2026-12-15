@@ -9,7 +9,8 @@
 //    file is (CarryOver: a copy, the line, the identity absent, no key made over it while the migration window lasts);
 //  - what the match-resume keys come from (IIdentityKey.ResumeSecret) and how the account's file is written (WriteWhole,
 //    as Cloud's key file always was);
-//  - DELETE MY DATA (Erase, from SettingsAccount before the files go): the store's keys of the game's accounts.
+//  - DELETE MY DATA (SettingsAccount.EraseAll: NotedAlias before the files go, Erase after them): the store's keys of
+//    the game's accounts, each with its note.
 // With the switch off and no note on the phone (every build so far) none of this calls the key store: the identity is
 // what it always was.
 using System;
@@ -70,6 +71,9 @@ namespace WolfArena.Net.Protocol
             string stem = keyPath.EndsWith(".key", StringComparison.Ordinal) ? keyPath.Substring(0, keyPath.Length - 4) : keyPath;
             return stem + "_keystore.json";
         }
+
+        /// <summary>The key store's note of this run's account: next to its key file (Cloud.KeyPath()).</summary>
+        public static string NotePath() => NotePath(Cloud.KeyPath());
 
         /// <summary>What the note holds: {"v": NOTE_VERSION, "alias": the key's alias, "pk": its public text (Godot's
         /// PEM, what the player id is the hash of), "resume": the account's resume secret (base64)}.</summary>
@@ -149,29 +153,35 @@ namespace WolfArena.Net.Protocol
             return key.Keeper as IIdentityKey ?? new FileIdentityKey(key);
         }
 
-        /// <summary>DELETE MY DATA (SettingsAccount.EraseAll, before the files go): the key store's keys of the game's
-        /// accounts: the one this phone's note names, and every other of the game's there (ALIAS_PREFIX: one a first run
-        /// made and never noted). The store is asked nothing without a note or the switch (no such key was ever made).
-        /// Returns how many keys went.</summary>
-        public static int Erase(IFileStore files)
+        /// <summary>DELETE MY DATA reads it before the files go (SettingsAccount.EraseAll): the alias this phone's key
+        /// store note names ("" for a note that names none of the game's), null when there is no note.</summary>
+        public static string NotedAlias(IFileStore files)
+        {
+            string notePath = NotePath();
+            if (files == null || !files.Exists(notePath))
+                return null;
+            string alias = GodotJson.ParseString(files.ReadText(notePath) ?? "") is GDict note ? GV.Str(note.Get("alias", "")) : "";
+            return alias.StartsWith(ALIAS_PREFIX, StringComparison.Ordinal) ? alias : "";
+        }
+
+        /// <summary>DELETE MY DATA, once the files went (SettingsAccount.EraseAll): the key store's keys of the game's
+        /// accounts. The note's key (`noted`: NotedAlias before the files went) goes with its note: while the note is
+        /// still there (it could not be deleted) its key stays, and that account with it, as with a key file that could
+        /// not be deleted. Every other of the game's keys goes (ALIAS_PREFIX: one a first run made and never noted). The
+        /// store is asked nothing when there was no note and the switch is off (no such key was ever made). Returns how
+        /// many keys went.</summary>
+        public static int Erase(IFileStore files, string noted)
         {
             IIdentityKeystore store = Store();
-            if (store == null || files == null)
+            if (store == null || files == null || (noted == null && !KeystoreOn()))
                 return 0;
-            string notePath = NotePath(Cloud.KeyPath());
-            bool noted = files.Exists(notePath);
-            if (!noted && !KeystoreOn())
-                return 0;
+            string kept = noted != null && files.Exists(NotePath()) ? noted : "";
             var aliases = new List<string>();
-            if (noted && GodotJson.ParseString(files.ReadText(notePath) ?? "") is GDict note)
-            {
-                string alias = GV.Str(note.Get("alias", ""));
-                if (alias.StartsWith(ALIAS_PREFIX, StringComparison.Ordinal))
-                    aliases.Add(alias);
-            }
+            if (!string.IsNullOrEmpty(noted) && kept == "")
+                aliases.Add(noted);
             foreach (string alias in store.Aliases() ?? Array.Empty<string>())
             {
-                if (alias != null && alias.StartsWith(ALIAS_PREFIX, StringComparison.Ordinal) && !aliases.Contains(alias))
+                if (alias != null && alias.StartsWith(ALIAS_PREFIX, StringComparison.Ordinal) && alias != kept && !aliases.Contains(alias))
                     aliases.Add(alias);
             }
             int gone = 0;

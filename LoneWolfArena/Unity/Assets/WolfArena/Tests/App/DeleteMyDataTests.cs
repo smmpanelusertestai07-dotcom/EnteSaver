@@ -30,13 +30,15 @@ namespace WolfArena.App.Tests
 
         /// Every save the game keeps on the phone, by the names its code writes them under: GameState's, NetChat's,
         /// ServerApi's, DeviceRestore's state, Cloud's identity key and session file (also as a test run's role names
-        /// them: LW_NET_ROLE, an Editor's or a Godot debug build's). EveryFileTheGamesCodeNamesIsOneThisTestKnows holds
-        /// the game's code to this list.
+        /// them: LW_NET_ROLE, an Editor's or a Godot debug build's), and the key store's note of an account whose key is
+        /// in the phone's key store (IdentityKeys.NotePath of the key file's path). EveryFileTheGamesCodeNamesIsOneThisTestKnows
+        /// holds the game's code to this list.
         static readonly string[] Saves =
         {
             GameState.SETTINGS_PATH, GameState.PROFILE_PATH, GameState.HUD_PATH, NetChat.CHAT_PATH,
             ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, DeviceRestore.STATE_PATH,
             "user://net_identity.key", "user://net_identity_host.key", "user://match_resume.bin", "user://match_resume_host.bin",
+            "user://net_identity_keystore.json", "user://net_identity_host_keystore.json",
         };
 
         /// What DELETE MY DATA keeps by design: the forgets the game's server still owes (DeviceRestore sends them
@@ -369,9 +371,13 @@ namespace WolfArena.App.Tests
                 }
             }
             Assert.That(unknown, Is.Empty, "a file of the game this test does not know: DELETE MY DATA must delete it");
-            // (the code names a key and a session file by their start: "user://net_identity" + role + ".key")
+            // (the code names a key and a session file by their start: "user://net_identity" + role + ".key", and the
+            // key store's note by its key file's path: IdentityKeys.NotePath)
             Assert.That(seen, Is.SupersetOf(known.Where(p => !p.EndsWith(".key", StringComparison.Ordinal)
-                && !p.EndsWith(".bin", StringComparison.Ordinal))), "the reader finds every path the game's code names");
+                && !p.EndsWith(".bin", StringComparison.Ordinal) && !p.EndsWith("_keystore.json", StringComparison.Ordinal))),
+                "the reader finds every path the game's code names");
+            Assert.That(IdentityKeys.NotePath("user://net_identity.key"), Is.EqualTo("user://net_identity_keystore.json"));
+            Assert.That(IdentityKeys.NotePath("user://net_identity_host.key"), Is.EqualTo("user://net_identity_host_keystore.json"));
         }
 
         /// The texts of a C# source's string literals ("...", @"...", $"...", $@"..." and @$"..."; an interpolated

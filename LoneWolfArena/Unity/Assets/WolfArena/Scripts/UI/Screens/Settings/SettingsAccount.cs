@@ -380,16 +380,21 @@ namespace WolfArena.UI
         /// lane's carry-over steps in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): erase_files,
         /// the quarantine copies of the saves (CarryOver.EraseCopies), GameState.AfterDeleteMyData (a save kept read-only
         /// and now gone is written again as on a first run), and last the snapshot of the Godot files (CarryOver.EraseSnapshot:
-        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went.</summary>
+        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went.
+        /// The usec lane: an account whose key is in the phone's key store has a note among the saves; the key goes
+        /// with it (IdentityKeys.NotedAlias before the files, IdentityKeys.Erase after them), and so does every other
+        /// of the game's keys there. Without a note or the key store's switch the store is not asked.</summary>
         public static int EraseAll(IFileStore files)
         {
             if (files == null)
                 return 0;
+            string noted = IdentityKeys.NotedAlias(files);
             int n = EraseFiles(files);
             n += CarryOver.EraseCopies(files);
             if (Services.TryGet(out GameState game))
                 game.AfterDeleteMyData();
             n += CarryOver.EraseSnapshot(files);
+            IdentityKeys.Erase(files, noted);
             return n;
         }
 

@@ -74,8 +74,9 @@ namespace WolfArena.Net.Protocol
         /// then renamed into place); false when it could not.</summary>
         bool Save(IFileStore files, string keyPath);
 
-        /// <summary>DELETE MY DATA: the key store's key is deleted (a key file's key: nothing here, erase_files deletes
-        /// the file).</summary>
+        /// <summary>A key that is not kept (Cloud.SettleIdentity drops a first run's key when an account turned up
+        /// meanwhile): the key store's key is deleted (a key file's key: nothing to do, it was never written).
+        /// DELETE MY DATA deletes the store's keys with IdentityKeys.Erase.</summary>
         void Forget();
     }
 
