@@ -1,0 +1,467 @@
+// The lan lane, STEP 3: PLAY WITHOUT INTERNET's tab without its controls (LanTab, LanTexts, LanMatchStart: scripts/
+// lobby_lan.gd), engine-free, on the local network in memory (LanFakes: no socket is opened, nothing leaves the
+// process). First tests/lan_check.gd's way through the tab: the host taps HOST and shows its code, the guest taps JOIN,
+// finds the host, picks it, types a wrong code (WRONG CODE), a short one and then the right one, and both phones start
+// the match: the 1 vs 1 (no team match), online, the Lan as Game.session, no room rules, the window closed and the arena
+// loading (SceneFlow.GotoArena). Then each step on its own: the status line, the list's signature, the notes HOST, JOIN,
+// CONNECT and the Lan's signals leave, CANCEL, the tab closing, the lobby leaving, a match against the bot already
+// loading, and the end of the session. The controls and the page: LobbyLanTests (Tests/UI, EditMode).
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using WolfArena.Core;
+using WolfArena.Net.Protocol.Tests.Relay;
+using WolfArena.Save;
+
+namespace WolfArena.Net.Protocol.Tests.LanPlay
+{
+    public class LanTabTests
+    {
+        const string HostIp = "192.168.1.10";
+        const string GuestIp = "192.168.1.20";
+
+        /// <summary>Game as the tab reaches it: Game.lan once lan_service() made it, the state, Game.session.</summary>
+        sealed class TabGame : ILanGame
+        {
+            readonly Lan lan;
+            bool made;
+            public readonly List<Lan> Sessions = new List<Lan>();
+
+            public TabGame(Lan lan, GameState state)
+            {
+                this.lan = lan;
+                State = state;
+            }
+
+            public Lan Lan => made ? lan : null;
+
+            public Lan LanService()
+            {
+                made = true;
+                return lan;
+            }
+
+            public GameState State { get; }
+
+            public void SetSession(Lan l) => Sessions.Add(l);
+        }
+
+        /// <summary>The window the tab is in: its redraws counted.</summary>
+        sealed class TabWindow : ILanWindow
+        {
+            public int Redraws;
+            public void RedrawLocal() => Redraws++;
+        }
+
+        /// <summary>The scene flow: the arena loads counted.</summary>
+        sealed class ArenaFlow : ISceneFlow
+        {
+            public readonly List<string> Calls = new List<string>();
+            public string Current => SceneNames.Lobby;
+            public void GotoLogin() => Calls.Add("login");
+            public void GotoLobby() => Calls.Add("lobby");
+            public void GotoArena() => Calls.Add("arena");
+            public void GotoHudEditor() => Calls.Add("hud_editor");
+        }
+
+        /// <summary>One phone: its Lan, its game, its tab in its window, its lobby (LanMatchStart over its flow).</summary>
+        sealed class Phone
+        {
+            public Lan Lan;
+            public GameState State;
+            public TabGame Game;
+            public TabWindow Window;
+            public ArenaFlow Flow;
+            public LanMatchStart Lobby;
+            public LanTab Tab;
+            public int Closes;
+            public readonly List<string> Ended = new List<string>();
+        }
+
+        FakeClock clock;
+        RecordingLog log;
+        FakeNetwork net;
+        Phone host, guest;
+
+        [SetUp]
+        public void Fresh()
+        {
+            Services.Reset();
+            CarryOver.ResetForTests();
+            Cloud.KeyTextsStrict = true;
+            clock = new FakeClock { TicksUs = 100_000_000 };
+            log = new RecordingLog();
+            net = new FakeNetwork();
+        }
+
+        [TearDown]
+        public void Forget()
+        {
+            Services.Reset();
+            CarryOver.ResetForTests();
+            Cloud.KeyTextsStrict = true;
+        }
+
+        Phone MakePhone(string ip, string key, string name)
+        {
+            var p = new Phone();
+            var files = new MemoryFileStore();
+            p.State = new GameState(files, clock, null, log);
+            p.State.Profile["name"] = name;
+            p.Lan = new Lan(new FakeLanNet(net, ip), clock, files, p.State, null, log, null);
+            p.Lan.Ready();
+            if (key != null)
+                p.Lan.Cloud.UseKey(LanGolden.Key(key));
+            p.Game = new TabGame(p.Lan, p.State);
+            p.Window = new TabWindow();
+            p.Flow = new ArenaFlow();
+            p.Lobby = new LanMatchStart(() => p.Closes++, p.Flow);
+            p.Tab = new LanTab(p.Window, p.Lobby, p.Game);
+            p.Lan.Cloud.SessionEnded += p.Ended.Add;
+            return p;
+        }
+
+        void TwoPhones()
+        {
+            host = MakePhone(HostIp, "key1_private", "NORTH WOLF");
+            guest = MakePhone(GuestIp, "key2_private", "SOUTH WOLF");
+        }
+
+        /// <summary>One frame (16 ms) of both phones, as Game's _process drives them.</summary>
+        void Frame()
+        {
+            clock.TicksUs += 16_000;
+            host?.Lan.Process(0.016);
+            guest?.Lan.Process(0.016);
+        }
+
+        /// <summary>Frames until `done`, `seconds` at most.</summary>
+        bool Until(Func<bool> done, double seconds)
+        {
+            for (int i = 0; i < (int)Math.Ceiling(seconds / 0.016) && !done(); i++)
+                Frame();
+            return done();
+        }
+
+        static string Wrong(string code) => GStr.PadZeros(GV.Str((GStr.ToInt(code) + 1) % 10000), (int)Lan.CODE_DIGITS);
+
+        // ---------------------------------------------------------------- lan_check.gd through the tab
+
+        [Test]
+        public void LanCheckTheTabPairsTwoPhonesAndStartsTheMatch()
+        {
+            TwoPhones();
+            foreach (Phone p in new[] { host, guest })
+            {
+                p.State.TeamMatch = new GDict { ["size"] = 2L };      // (left over from a team match: the LAN is the 1 vs 1)
+                p.State.RoomRules = new GDict { ["zone"] = "fast" };
+            }
+            Assert.That(host.Tab.StatusText(), Is.EqualTo(""), "no Lan yet: the note");
+            Assert.That(host.Tab.Signature(), Is.EqualTo("none"));
+
+            host.Tab.PressHost();
+            Assert.That(host.Lan.Role, Is.EqualTo("host"), "HOST");
+            Assert.That(GStr.Length(host.Lan.Code), Is.EqualTo(Lan.CODE_DIGITS));
+            Assert.That(host.Tab.Note, Is.EqualTo(""));
+            Assert.That(host.Tab.Connected, Is.True, "its signals are heard from the first tap");
+            Assert.That(host.Window.Redraws, Is.GreaterThanOrEqualTo(1), "the tab is drawn again");
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("WAITING FOR THE OTHER PHONE..."));
+            Assert.That(LanTexts.CodeLine(host.Lan.Code), Is.EqualTo("CODE  " + host.Lan.Code));
+
+            guest.Tab.PressJoin();
+            Assert.That(guest.Lan.Role, Is.EqualTo("join"), "JOIN");
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("LOOKING FOR GAMES..."));
+            string hostId = host.Lan.Cloud.MyId;
+            int redraws = guest.Window.Redraws;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True, "the host was found");
+            Assert.That(guest.Window.Redraws, Is.GreaterThan(redraws), "hosts_changed draws the list again");
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||||false|" + hostId + ":NORTH WOLF"));
+            Assert.That(LanTexts.HostRow(LanTab.HostName(guest.Lan, hostId), hostId),
+                Is.EqualTo("NORTH WOLF   #" + GStr.ToUpper(GStr.Left(hostId, 8))));
+            Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.False, "no host picked yet");
+
+            guest.Tab.Pick(hostId);
+            Assert.That(guest.Tab.Picked, Is.EqualTo(hostId));
+            Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.True, "its code field and CONNECT");
+            Assert.That(LanTexts.CodeHint(LanTab.HostName(guest.Lan, hostId)), Is.EqualTo("NORTH WOLF'S CODE"));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||" + hostId + "||false|" + hostId + ":NORTH WOLF"));
+
+            // A wrong code: refused by the host (pair_failed "code"), the draft cleared.
+            guest.Tab.TypeCode(Wrong(host.Lan.Code));
+            guest.Tab.ConnectTo(guest.Tab.CodeDraft);
+            Assert.That(guest.Tab.Note, Is.EqualTo(""), "the code went to the host");
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("CONNECTING TO NORTH WOLF..."), "paired_with: the room entered");
+            Assert.That(Until(() => guest.Tab.Note != "", 3.0), Is.True, "a wrong code was refused");
+            Assert.That(guest.Tab.Note, Is.EqualTo("WRONG CODE: ASK FOR IT AGAIN"));
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("WRONG CODE: ASK FOR IT AGAIN"));
+            Assert.That(guest.Tab.CodeDraft, Is.EqualTo(""));
+            Assert.That(host.Flow.Calls.Count + guest.Flow.Calls.Count, Is.EqualTo(0), "no match");
+
+            // A code that is not CODE_DIGITS long never leaves the phone.
+            guest.Tab.ConnectTo(" 12 ");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE CODE HAS 4 DIGITS"));
+            Assert.That(guest.Lan.Cloud.Room, Is.EqualTo(""));
+
+            // The right one: both phones in the session, the match loads on both.
+            guest.Tab.TypeCode(host.Lan.Code);
+            guest.Tab.ConnectTo(guest.Tab.CodeDraft);
+            Assert.That(guest.Tab.Note, Is.EqualTo(""));
+            Assert.That(Until(() => host.Flow.Calls.Count > 0 && guest.Flow.Calls.Count > 0, 5.0), Is.True, "the match started on both");
+            foreach (Phone p in new[] { host, guest })
+            {
+                string who = p == host ? "the host" : "the guest";
+                Assert.That(p.Lan.Cloud.InSession, Is.True, who);
+                Assert.That(p.Flow.Calls, Is.EqualTo(new[] { "arena" }), who + ": Loading.start_match, then the arena");
+                Assert.That(p.Closes, Is.EqualTo(1), who + ": the window closed");
+                Assert.That(p.Lobby.StartDisabled, Is.True, who + ": START greyed");
+                Assert.That(p.State.TeamMatch.IsEmpty(), Is.True, who + ": the 1 vs 1");
+                Assert.That(p.State.Online, Is.True, who + ": Game.online");
+                Assert.That(p.Game.Sessions, Is.EqualTo(new[] { p.Lan }), who + ": Game.session = lan");
+                Assert.That(p.State.RoomRules.IsEmpty(), Is.True, who + ": no room rules");
+                Assert.That(p.Lan.Role, Is.EqualTo(""), who + ": discovery closed (lan.stop())");
+                Assert.That(p.Lan.Cloud.Room, Is.EqualTo("lan"), who + ": the match's connection kept");
+                Assert.That(p.Ended, Is.Empty, who);
+            }
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("SOUTH WOLF IS JOINING..."));
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("CONNECTING TO NORTH WOLF..."));
+            // The session holds while the arenas load (the match's own traffic is the arena's: duelnet).
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(host.Lan.Cloud.InSession && guest.Lan.Cloud.InSession, Is.True);
+        }
+
+        // ---------------------------------------------------------------- the texts, the status line, the signature
+
+        [Test]
+        public void TheTextsAreLobbyLansOwn()
+        {
+            Assert.That(LanTexts.GUIDE, Is.EqualTo("One phone: turn on hotspot. Other phone: join it. Mobile data can stay off. (Both on the same Wi-Fi works too.)"));
+            Assert.That(LanTexts.CodeLine("0427"), Is.EqualTo("CODE  0427"));
+            Assert.That(LanTexts.CodeLine(""), Is.EqualTo("CODE  ----"), "before the code is made");
+            Assert.That(LanTexts.Tell("NORTH WOLF"), Is.EqualTo("Tell the other player this code. They tap JOIN, pick NORTH WOLF and type it."));
+            Assert.That(LanTexts.CodeHint("NORTH WOLF"), Is.EqualTo("NORTH WOLF'S CODE"));
+            Assert.That(LanTexts.HostRow("NORTH WOLF", "0a1b2c3d4e5f"), Is.EqualTo("NORTH WOLF   #0A1B2C3D"), "Cloud.friend_code");
+            Assert.That(LanTexts.CodeDigits(), Is.EqualTo("THE CODE HAS 4 DIGITS"));
+            Assert.That(LanTexts.PairFailed("code"), Is.EqualTo("WRONG CODE: ASK FOR IT AGAIN"));
+            Assert.That(LanTexts.PairFailed("busy"), Is.EqualTo("THAT GAME IS BUSY"));
+            Assert.That(LanTexts.PairFailed("gone"), Is.EqualTo("THE OTHER PHONE WENT AWAY"));
+            Assert.That(LanTexts.PairFailed("bad"), Is.EqualTo("THE OTHER PHONE WENT AWAY"), "anything else");
+            Assert.That(LanTexts.InviteFailed("NORTH WOLF"), Is.EqualTo("NORTH WOLF COULD NOT BE REACHED"));
+            Assert.That(LanTexts.Ended("left"), Is.EqualTo("THE OTHER PLAYER LEFT"));
+            Assert.That(LanTexts.Ended("connection lost"), Is.EqualTo("CONNECTION LOST"));
+            Assert.That(LanTexts.Connecting("NORTH WOLF"), Is.EqualTo("CONNECTING TO NORTH WOLF..."));
+            Assert.That(LanTexts.Joining("SOUTH WOLF"), Is.EqualTo("SOUTH WOLF IS JOINING..."));
+        }
+
+        [Test]
+        public void TheStatusLineSaysWhatThisPhoneDoesAndTheNoteComesFirst()
+        {
+            TwoPhones();
+            host.Tab.Note = "THAT GAME IS BUSY";
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("THAT GAME IS BUSY"), "Game.lan null: the note");
+            host.Tab.Note = "";
+            host.Tab.Service();
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("PLAY WITHOUT INTERNET"), "neither HOST nor JOIN");
+            Assert.That(host.Tab.Signature(), Is.EqualTo("||||false"));
+            host.Tab.PressHost();
+            Assert.That(host.Tab.Signature(), Is.EqualTo("host|" + host.Lan.Code + "|||false"));
+            host.Tab.Note = "NORTH WOLF COULD NOT BE REACHED";
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("NORTH WOLF COULD NOT BE REACHED"), "the note before WAITING");
+
+            // HOST before this phone's key is ready (a first run that never went online): GETTING READY.
+            Phone keyless = MakePhone("192.168.1.30", null, "EAST WOLF");
+            keyless.Tab.PressHost();
+            Assert.That(keyless.Tab.Note, Is.EqualTo(""), "host() said yes: it will open once the key is there");
+            Assert.That(keyless.Lan.Role, Is.EqualTo(""));
+            Assert.That(keyless.Lan.GettingReady(), Is.True);
+            Assert.That(keyless.Tab.StatusText(), Is.EqualTo("GETTING READY..."));
+            Assert.That(keyless.Tab.Signature(), Is.EqualTo("||||true"));
+            Assert.That(LanTab.Choosing(keyless.Lan), Is.False, "no HOST / JOIN while it gets ready: CANCEL");
+        }
+
+        // ---------------------------------------------------------------- the head's buttons
+
+        [Test]
+        public void HostAndJoinThatCannotOpenSaySoAndCancelGoesBack()
+        {
+            TwoPhones();
+            // Another app holds the discovery port, and the next port the system would give: nothing opens.
+            var other = new FakeUdp(net, HostIp);
+            Assert.That(other.Bind((int)Lan.DISCOVERY_PORT), Is.EqualTo(0));
+            var other2 = new FakeUdp(net, HostIp);
+            Assert.That(other2.Bind(net.NextPort), Is.EqualTo(0));
+            host.Tab.PressHost();
+            Assert.That(host.Tab.Note, Is.EqualTo("COULD NOT OPEN THE GAME HERE: TRY AGAIN"));
+            Assert.That(host.Lan.Role, Is.EqualTo(""));
+            Assert.That(LanTab.Choosing(host.Lan), Is.True, "HOST and JOIN again");
+            host.Tab.PressJoin();
+            Assert.That(host.Tab.Note, Is.EqualTo("COULD NOT LOOK FOR GAMES HERE: TRY AGAIN"));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("COULD NOT LOOK FOR GAMES HERE: TRY AGAIN"));
+            other.Close();
+            other2.Close();
+
+            host.Tab.PressJoin();
+            Assert.That(host.Tab.Note, Is.EqualTo(""), "JOIN works now");
+            Assert.That(host.Lan.Role, Is.EqualTo("join"));
+            host.Tab.Picked = "somebody";
+            host.Tab.Note = "THAT GAME IS BUSY";
+            int redraws = host.Window.Redraws;
+            host.Tab.PressCancel();
+            Assert.That(host.Lan.Role, Is.EqualTo(""), "CANCEL: discovery closed");
+            Assert.That(host.Tab.Picked, Is.EqualTo(""));
+            Assert.That(host.Tab.Note, Is.EqualTo(""));
+            Assert.That(host.Window.Redraws, Is.EqualTo(redraws + 1));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("PLAY WITHOUT INTERNET"));
+        }
+
+        [Test]
+        public void ConnectSaysWhyACodeCannotGo()
+        {
+            TwoPhones();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo("123");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE CODE HAS 4 DIGITS"));
+            guest.Tab.ConnectTo("12a4");
+            Assert.That(guest.Tab.Note, Is.EqualTo("COULD NOT CONNECT: TRY AGAIN"), "join() refused it, the host still listed");
+            guest.Tab.Pick("0123456789abcdef");
+            Assert.That(guest.Tab.Note, Is.EqualTo(""), "a tap on a host clears the note");
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(guest.Tab.Note, Is.EqualTo("THAT GAME IS GONE: TAP JOIN AGAIN"), "the picked host is not listed");
+            Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.False);
+            Assert.That(guest.Lan.Cloud.Room, Is.EqualTo(""));
+        }
+
+        // ---------------------------------------------------------------- the Lan's signals
+
+        [Test]
+        public void TheLansSignalsLeaveTheirNote()
+        {
+            TwoPhones();
+            guest.Tab.Service();
+            guest.Tab.CodeDraft = "1234";
+            int redraws = guest.Window.Redraws;
+            guest.Tab.OnPairFailed("busy");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THAT GAME IS BUSY"));
+            Assert.That(guest.Tab.CodeDraft, Is.EqualTo(""));
+            guest.Tab.OnPairFailed("gone");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE OTHER PHONE WENT AWAY"));
+            guest.Tab.OnInviteFailed("NORTH WOLF");
+            Assert.That(guest.Tab.Note, Is.EqualTo("NORTH WOLF COULD NOT BE REACHED"));
+            Assert.That(guest.Window.Redraws, Is.EqualTo(redraws + 3), "each one draws the tab again");
+
+            guest.State.Online = true;
+            guest.Tab.OnEnded("left");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE OTHER PLAYER LEFT"));
+            Assert.That(guest.State.Online, Is.False, "no match loading: offline again");
+            guest.State.Online = true;
+            guest.Lobby.StartDisabled = true;
+            guest.Tab.OnEnded("connection lost");
+            Assert.That(guest.Tab.Note, Is.EqualTo("CONNECTION LOST"));
+            Assert.That(guest.State.Online, Is.True, "its match is loading: the arena finds the session gone");
+            guest.State.Online = false;
+            guest.Tab.OnEnded("left");
+            Assert.That(guest.State.Online, Is.False);
+        }
+
+        [Test]
+        public void ASessionWhileAMatchAgainstTheBotLoadsIsLeft()
+        {
+            TwoPhones();
+            host.Lobby.StartDisabled = true;           // (START was tapped: a match against the bot is loading)
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => host.Ended.Count > 0, 5.0), Is.True, "the host's session ended");
+            Assert.That(host.Ended, Is.EqualTo(new[] { "left" }), "lan.end_session(\"left\"): the other phone is told");
+            Assert.That(host.Flow.Calls, Is.Empty, "no LAN match over the bot's");
+            Assert.That(host.Closes, Is.EqualTo(0));
+            Assert.That(host.Game.Sessions, Is.Empty);
+            Assert.That(host.State.Online, Is.False);
+            Assert.That(host.Lan.Cloud.InSession, Is.False);
+            Assert.That(Until(() => guest.Ended.Count > 0, 5.0), Is.True, "the guest hears it");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE OTHER PLAYER LEFT"));
+        }
+
+        // ---------------------------------------------------------------- the tab closing, the lobby leaving
+
+        [Test]
+        public void ClosingTheTabStopsHostAndJoinButNotAMatch()
+        {
+            TwoPhones();
+            host.Tab.OnTabClosed();
+            Assert.That(host.Lan.Role, Is.EqualTo(""), "nothing was open (Game.lan null)");
+            host.Tab.PressHost();
+            host.Tab.Picked = "x";
+            host.Tab.OnTabClosed();
+            Assert.That(host.Lan.Role, Is.EqualTo(""), "HOST stopped");
+            Assert.That(host.Lan.Code, Is.EqualTo(""));
+            Assert.That(host.Tab.Picked, Is.EqualTo(""));
+
+            // A match going on keeps its connection.
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => host.Lan.Cloud.InSession && guest.Lan.Cloud.InSession, 5.0), Is.True);
+            guest.Tab.OnTabClosed();
+            Assert.That(guest.Lan.Cloud.InSession, Is.True, "in_session: nothing stops");
+            Assert.That(guest.Lan.Cloud.Room, Is.EqualTo("lan"));
+        }
+
+        [Test]
+        public void TheLobbyLeavingStopsDiscoveryAndTheTabNoLongerListens()
+        {
+            TwoPhones();
+            host.Tab.OnLobbyExit();
+            Assert.That(host.Tab.Window, Is.Null, "Game.lan null: only the window let go");
+            host.Tab.Window = host.Window;
+            host.Tab.PressHost();
+            Assert.That(host.Tab.Connected, Is.True);
+            host.Tab.OnLobbyExit();
+            Assert.That(host.Lan.Role, Is.EqualTo(""), "discovery stopped");
+            Assert.That(host.Tab.Connected, Is.False, "its handlers are off the Lan");
+            Assert.That(host.Tab.Window, Is.Null);
+            // The Lan's signals reach the tab no more (code_changed: a new code).
+            host.Tab.Window = host.Window;
+            int redraws = host.Window.Redraws;
+            Assert.That(host.Lan.Host(), Is.True);
+            Assert.That(host.Window.Redraws, Is.EqualTo(redraws), "code_changed is not heard");
+            host.Lan.Stop();
+            // The next tab opening listens again.
+            host.Tab.Service();
+            Assert.That(host.Tab.Connected, Is.True);
+            Assert.That(host.Lan.Host(), Is.True);
+            Assert.That(host.Window.Redraws, Is.EqualTo(redraws + 1), "code_changed heard");
+            host.Lan.Stop();
+        }
+
+        // ---------------------------------------------------------------- the lobby's stand-in
+
+        [Test]
+        public void TheMatchStartWithoutTheLobbysSeamClosesTheWindowAndLoadsTheArena()
+        {
+            int closes = 0;
+            var flow = new ArenaFlow();
+            var start = new LanMatchStart(() => closes++, flow);
+            Assert.That(start.StartDisabled, Is.False);
+            start.CloseModal();
+            Assert.That(closes, Is.EqualTo(1));
+            Assert.That(flow.Calls, Is.Empty);
+            start.StartMatch();
+            Assert.That(start.StartDisabled, Is.True, "START greyed while the match loads");
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "SceneFlow.GotoArena");
+            new LanMatchStart(null, flow).CloseModal();
+            Assert.Throws<ArgumentNullException>(() => new LanMatchStart(null, null));
+        }
+    }
+}
