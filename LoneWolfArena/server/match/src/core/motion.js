@@ -6,7 +6,8 @@
 // single precision (Math.fround) each time it stores them. The proof: test/motion.test.mjs replays
 // Godot's own runs.
 //
-// Fighters do not block each other here (the design's rule); shield walls do. Nothing here
+// Fighters do not block each other here; shield walls do. The room keeps fighters apart, and out
+// of the map, around this step (bodies.js, as fighter.gd does around move_and_slide). Nothing here
 // allocates per step.
 
 import { LAYER_WORLD, LAYER_SHIELD, capsuleBoxContacts, gjkSeparated } from './world.js';
@@ -163,7 +164,8 @@ export class Mover {
     this.snapRes = new MotionResult();
     this.pairs = new PairCollector();
     this.rest = new RestCollector();
-    this.stats = { tests: 0, stuck: 0 };
+    this.stats = { tests: 0, stuck: 0, fixes: 0 };
+    this.fit = null;            // the room's stance fit (setStance), else none
   }
 
   // ------------------------------------------------------------ GodotSpace3D::test_body_motion
@@ -649,8 +651,13 @@ export function resetMove(m, N, x, y, z, yaw) {
 
 const _ray = { t: 0, nx: 0, ny: 0, nz: 0, box: -1 };
 
-/** set_stance: false when it cannot (a taller stance needs head room against the map). */
-export function setStance(mover, m, N, s, instant = false) {
+/**
+ * set_stance: false when it cannot (a taller stance needs head room against the map). On the room
+ * the new body must also have room (mover.fit, bodies.js: it may move the body a little to where it
+ * fits, else it refuses; force: it takes the stance where it is all the same, as a knock does); the
+ * movement vectors' replays have no fit.
+ */
+export function setStance(mover, m, N, s, instant = false, force = false) {
   if (s === m.stance) return true;
   if (!m.alive || m.knocked) return false;
   const h = N.heights[s];
@@ -658,6 +665,7 @@ export function setStance(mover, m, N, s, instant = false) {
   if (h > b.h) {
     if (mover.world.raycast(b.x, b.y + (b.h - 0.1), b.z, 0, 1, 0, h - b.h + 0.15, LAYER_WORLD, _ray)) return false;
   }
+  if (mover.fit && !mover.fit(m, s, force)) return false;
   m.stance = s;
   m.sprinting = m.sprinting && s === STAND;
   b.r = N.radii[s];
