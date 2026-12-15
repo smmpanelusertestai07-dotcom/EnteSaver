@@ -1,0 +1,555 @@
+// Wardrobe lane: scripts/lobby_wardrobe.gd on main (63d87e2), all of it: WARDROBE over the lobby's 3D stage. The
+// lobby opens it through LobbyHooks.OpenWardrobe (App/WardrobeHooks.cs sets it, with the stage it works on); its rules,
+// texts and node names are WardrobeRules.cs, the hero and the camera IWardrobeStage.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Save;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// lobby_wardrobe.gd (LobbyWardrobe): "WARDROBE in the lobby: the picker over the 3D stage while the camera moves so
+    /// the character stands on the right. Left: the categories OUTFIT / LOBBY POSE / VICTORY POSE (WardTab_&lt;kind&gt;);
+    /// then the items: outfit cards (the outfit's portrait and its own colour) or pose tiles; the info strip under them;
+    /// the page frame's X in the corner (WardrobeClose) and EQUIP / BACK under the preview. A tap on an item shows it on
+    /// the character at once (the outfit worn, the pose played) with its name on a tag by the character
+    /// (WardrobeTag); EQUIP saves it (Game.profile bundle, lobby_pose, victory_pose) and turns into a grey EQUIPPED;
+    /// leaving without EQUIP (X, BACK, Android back) puts the equipped outfit back. Every item is free and unlocked: no
+    /// prices, no ranks."
+    /// One per lobby (Of: Godot's lobby.wardrobe_ui). Its layer is the lobby's page (LobbyDialogs.Host, as Lobby.Bare
+    /// says): Android back (Lobby.GoBack: the page's way back) and the lobby's close_layers (CloseModal) close it as in
+    /// Godot; a popup the lobby opens over it closes it too (Godot keeps WARDROBE under such a popup).
+    /// </summary>
+    public sealed class Wardrobe
+    {
+        const string META = "wardrobe_ui";
+
+        static readonly string[] TL = { "tl" };
+        static readonly string[] BR = { "br" };
+        static readonly string[] TL_BR = { "tl", "br" };
+
+        readonly Lobby lobby;
+        readonly Action closedUnder;
+        readonly Dictionary<string, string> previewPose = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "lobby", "" },
+            { "victory", "" },
+        };
+        readonly List<UiButton> items = new List<UiButton>();
+
+        VisualElement host;         // the lobby's modal the layer is in (LobbyDialogs.Host)
+        UiBox tabs;
+        WardrobeTag tag;
+        UiGrid grid;
+        UiScroll scroll;
+        Label infoName;
+        Label infoState;
+        Label infoDesc;
+        UiButton equipButton;
+
+        Wardrobe(Lobby owner)
+        {
+            lobby = owner;
+            closedUnder = OnModalClosed;
+        }
+
+        /// <summary>The lobby's WARDROBE (lobby.wardrobe_ui), made at the first call.</summary>
+        public static Wardrobe Of(Lobby lobby)
+        {
+            if (lobby == null)
+                throw new ArgumentNullException(nameof(lobby));
+            if (UiLayout.GetMeta(lobby, META) is Wardrobe w)
+                return w;
+            w = new Wardrobe(lobby);
+            UiLayout.SetMeta(lobby, META, w);
+            return w;
+        }
+
+        /// <summary>The lobby's WARDROBE if one was made (null: never opened).</summary>
+        public static Wardrobe Find(Lobby lobby) => lobby != null ? UiLayout.GetMeta(lobby, META) as Wardrobe : null;
+
+        /// <summary>The lobby it belongs to.</summary>
+        public Lobby Lobby => lobby;
+
+        /// <summary>The lobby's stage: the hero (lobby.model) and the camera (null: none, as tests without one).</summary>
+        public IWardrobeStage Stage { get; set; }
+
+        /// <summary>layer: the wardrobe layer (node "Wardrobe") while it is open, else null.</summary>
+        public VisualElement Layer { get; private set; }
+
+        /// <summary>Whether it is open (lobby.wardrobe != null).</summary>
+        public bool IsOpen => Layer != null;
+
+        /// <summary>kind: the open category (a KINDS key).</summary>
+        public string Kind { get; private set; } = "outfit";
+
+        /// <summary>preview_bundle: the outfit on the podium while the wardrobe is open (the selected card's).</summary>
+        public string PreviewBundle { get; private set; } = "";
+
+        /// <summary>The EQUIP button while open (EquipButton), else null.</summary>
+        public UiButton EquipButton => equipButton;
+
+        /// <summary>The tag by the character while open (WardrobeTag), else null.</summary>
+        public WardrobeTag Tag => tag;
+
+        /// <summary>The info strip's name, mark (EQUIPPED or nothing) and line while open, else null.</summary>
+        public Label InfoName => infoName;
+        public Label InfoState => infoState;
+        public Label InfoDesc => infoDesc;
+
+        /// <summary>The items shown now (the open category's cards or tiles, in their order).</summary>
+        public IReadOnlyList<UiButton> Items => items;
+
+        static GameState Game => Services.TryGet<GameState>(out var g) ? g : null;
+
+        /// <summary>equipped(k): the saved choice of a category (profile bundle, lobby_pose or victory_pose).</summary>
+        public static string Equipped(string k)
+        {
+            var g = Game;
+            if (g == null)
+                return "";
+            switch (k)
+            {
+                case "lobby":
+                    return GV.Str(g.Profile.Get("lobby_pose", ""));
+                case "victory":
+                    return GV.Str(g.Profile.Get("victory_pose", ""));
+                default:
+                    return GV.Str(g.Profile.Get("bundle", ""));
+            }
+        }
+
+        /// <summary>previewed(k): the item shown in a category now.</summary>
+        public string Previewed(string k)
+        {
+            if (string.Equals(k, "outfit", StringComparison.Ordinal))
+                return PreviewBundle;
+            return k != null && previewPose.TryGetValue(k, out var v) ? v : "";
+        }
+
+        /// <summary>
+        /// open: the layer over the lobby (its own controls hidden, the camera on its way to the wardrobe's view): the
+        /// shade over the left, the page frame's X (WardrobeClose) and title, the line "EVERYTHING IS FREE AND
+        /// UNLOCKED", the categories down the left, the items with the info strip under them, BACK and EQUIP bottom
+        /// right and the tag under the character; the equipped items shown; it fades in.
+        /// </summary>
+        public void Open()
+        {
+            if (Layer != null)
+                return;
+            PreviewBundle = Equipped("outfit");
+            previewPose["lobby"] = Equipped("lobby");
+            previewPose["victory"] = Equipped("victory");
+            var layer = new VisualElement { name = WardrobeRules.LAYER_NODE, pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(layer);
+            host = lobby.Dialogs.Host(layer, Leave);          // (lobby.dialogs.close_modal() first)
+            Layer = layer;
+            lobby.Dialogs.ModalClosed += closedUnder;
+            if (lobby.MainUi != null)
+                UiLayout.SetVisible(lobby.MainUi, false);
+            Stage?.MoveCamera(true);
+            var shade = UiKit.GradientRect(WardrobeRules.SHADE, true);
+            UiKit.FullRect(shade);
+            shade.pickingMode = PickingMode.Ignore;
+            layer.Add(shade);
+            // The page frame's corner: the X (as BACK) and WARDROBE right-aligned beside it.
+            var corner = LobbyDialogs.PageCorner(layer, WardrobeRules.TITLE, Leave);
+            corner.close.name = "WardrobeClose";
+            var note = UiKit.Label(WardrobeRules.NOTE, WardrobeRules.NOTE_FONT, UiKit.TEXT_DIM, "bold");
+            note.style.position = Position.Absolute;
+            note.style.left = WardrobeRules.NOTE_AT.x;
+            note.style.top = WardrobeRules.NOTE_AT.y;
+            note.style.minHeight = WardrobeRules.NOTE_H;
+            note.style.unityTextAlign = TextAnchor.MiddleLeft;
+            layer.Add(note);
+            // The categories down the left.
+            tabs = new UiBox(true) { name = "WardTabs" };
+            tabs.style.position = Position.Absolute;
+            tabs.style.left = WardrobeRules.TABS_AT.x;
+            tabs.style.top = WardrobeRules.TABS_AT.y;
+            tabs.Separation = WardrobeRules.TABS_GAP;
+            layer.Add(tabs);
+            foreach (var (k, caption) in WardrobeRules.KINDS)
+            {
+                var tb = UiKit.SideTab(caption, string.Equals(k, Kind, StringComparison.Ordinal), WardrobeRules.TAB_FONT, WardrobeRules.TAB_SIZE);
+                tb.name = WardrobeRules.TabNode(k);
+                tb.Pressed += () => ShowKind(k);
+                tabs.AddChild(tb);
+            }
+            // Item grid with the item info strip under it.
+            var col = new UiBox(true);
+            UiKit.Anchor(col, 0f, 0f, 0f, 1f, WardrobeRules.COL_LEFT, WardrobeRules.COL_TOP, WardrobeRules.COL_RIGHT, WardrobeRules.COL_BOTTOM);
+            col.Separation = WardrobeRules.GRID_GAP;
+            UiLayout.SetMouseFilter(col, UiLayout.MOUSE_FILTER_IGNORE);
+            layer.Add(col);
+            scroll = new UiScroll();                            // (horizontal_scroll_mode DISABLED: the port's only mode)
+            UiLayout.SetSizeFlagsVertical(scroll, UiLayout.SIZE_EXPAND_FILL);
+            col.AddChild(scroll);
+            grid = new UiGrid { Columns = 3, HSeparation = WardrobeRules.GRID_GAP, VSeparation = WardrobeRules.GRID_GAP };
+            scroll.Add(grid);
+            var info = new UiBox(true) { Separation = 0 };
+            col.AddChild(info);
+            var ih = new UiPanel();
+            ih.AddThemeStyleboxOverride("panel", UiKit.Chamfer(WardrobeRules.INFO_HEAD, 8, 0, Color.clear, 14f, TL));
+            var ihh = new UiBox(false) { Separation = 12 };
+            ihh.AddChild(UiKit.Icon("v_wardrobe", 24f, UiKit.TEXT));
+            infoName = UiKit.Label("", 24, UiKit.TEXT, "bold");
+            UiLayout.SetSizeFlagsHorizontal(infoName, UiLayout.SIZE_EXPAND_FILL);
+            ihh.AddChild(infoName);
+            infoState = UiKit.Label("", 16, UiKit.ACCENT, "heavy");
+            infoState.style.unityTextAlign = TextAnchor.MiddleLeft;
+            ihh.AddChild(infoState);
+            ih.AddChild(ihh);
+            info.AddChild(ih);
+            var ib = new UiPanel();
+            ib.AddThemeStyleboxOverride("panel", UiKit.Chamfer(WardrobeRules.INFO_BODY, 8, 0, Color.clear, 14f, BR));
+            infoDesc = UiKit.Label("", 17, UiKit.TEXT, "semi");
+            infoDesc.style.whiteSpace = WhiteSpace.Normal;      // autowrap_mode WORD_SMART
+            ib.AddChild(infoDesc);
+            info.AddChild(ib);
+            // EQUIP / BACK under the preview.
+            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End, Separation = WardrobeRules.ROW_GAP };
+            var ro = WardrobeRules.ROW_OFFSETS;
+            UiKit.Anchor(row, 1f, 1f, 1f, 1f, ro.xMin, ro.yMin, ro.xMax, ro.yMax);
+            UiLayout.SetMouseFilter(row, UiLayout.MOUSE_FILTER_IGNORE);
+            layer.Add(row);
+            var back = UiKit.Button(WardrobeRules.BACK, WardrobeRules.BACK_FONT, "light", WardrobeRules.BACK_SIZE);
+            back.name = "BackButton";
+            back.Pressed += Leave;
+            row.AddChild(back);
+            equipButton = UiKit.HeroButton(WardrobeRules.EQUIP, WardrobeRules.EQUIP_FONT, WardrobeRules.EQUIP_SIZE);
+            equipButton.name = "EquipButton";
+            equipButton.Pressed += Equip;
+            row.AddChild(equipButton);
+            // the shown item's name on a tag by the character (over EQUIP / BACK)
+            tag = new WardrobeTag { name = "WardrobeTag" };
+            UiKit.SetFont(tag, "heavy");
+            tag.style.fontSize = WardrobeRules.TAG_FONT;
+            tag.style.color = UiKit.TEXT;
+            tag.style.unityTextAlign = TextAnchor.MiddleCenter;
+            var tagBox = UiKit.Chamfer(WardrobeRules.TAG_BG, 8, 0, Color.clear, 14f, TL_BR);
+            tagBox.BorderWidthBottom = WardrobeRules.TAG_EDGE;
+            tag.Box = tagBox;
+            var to = WardrobeRules.TAG_OFFSETS;
+            UiKit.Anchor(tag, WardrobeRules.WARD_X, 1f, WardrobeRules.WARD_X, 1f, to.xMin, to.yMin, to.xMax, to.yMax);
+            layer.Add(tag);
+            Fill();
+            UiKit.FadeIn(layer, WardrobeRules.FADE_S);
+        }
+
+        /// <summary>show_kind: "Another category: its items, the info strip and EQUIP follow."</summary>
+        public void ShowKind(string k)
+        {
+            Kind = k ?? "outfit";
+            if (tabs != null)
+            {
+                string on = WardrobeRules.TabNode(Kind);
+                for (int i = 0; i < tabs.childCount; i++)
+                    if (tabs[i] is UiButton tb)
+                        UiKit.StyleSideTab(tb, string.Equals(tb.name, on, StringComparison.Ordinal));
+            }
+            Fill();
+        }
+
+        /// <summary>equip: "the shown item of the open category is saved (it stays on; EQUIP turns into
+        /// EQUIPPED)"; a LOBBY POSE is the hero's pose_choice from now on.</summary>
+        public void Equip()
+        {
+            var g = Game;
+            switch (Kind)
+            {
+                case "outfit":
+                    if (g != null)
+                        g.Profile["bundle"] = PreviewBundle;
+                    break;
+                case "lobby":
+                    if (g != null)
+                        g.Profile["lobby_pose"] = Previewed("lobby");
+                    Stage?.SetPoseChoice(WardrobeRules.LobbyPoseClip(Previewed("lobby")));
+                    break;
+                case "victory":
+                    if (g != null)
+                        g.Profile["victory_pose"] = Previewed("victory");
+                    break;
+            }
+            g?.SaveProfile();
+            UpdateInfo();
+            RedrawItems();
+        }
+
+        /// <summary>leave: "X, BACK and Android back: closes; what was not equipped goes back to the saved
+        /// choice."</summary>
+        public void Leave() => Close();
+
+        /// <summary>
+        /// close: the layer goes; what was not equipped goes back (the saved outfit and the lobby's own pose, the
+        /// lobby's loop with its cheer); the lobby's controls come back and the camera goes back to the main view
+        /// (these two also when it was not open, as Godot's).
+        /// </summary>
+        public void Close()
+        {
+            if (Layer != null)
+            {
+                lobby.Dialogs.ModalClosed -= closedUnder;
+                var l = Layer;
+                var h = host;
+                Layer = null;
+                host = null;
+                grid = null;
+                scroll = null;
+                infoName = null;
+                infoState = null;
+                infoDesc = null;
+                equipButton = null;
+                tabs = null;
+                tag = null;
+                items.Clear();
+                if (h != null && lobby.Dialogs.Modal == h)
+                {
+                    lobby.Dialogs.CloseModal();
+                }
+                else
+                {
+                    lobby.ForgetDrawn(l);
+                    l.RemoveFromHierarchy();
+                }
+                // what was not equipped goes back: the saved outfit and the lobby's own pose
+                string saved = Equipped("outfit");
+                var st = Stage;
+                if (st != null && st.Worn != null)
+                {
+                    if (!string.Equals(st.Worn, saved, StringComparison.Ordinal))
+                        st.Wear(saved);
+                    st.SetPoseChoice(WardrobeRules.LobbyPoseClip(Equipped("lobby")));
+                    st.PlayLobby(true);
+                }
+                PreviewBundle = saved;
+                Kind = "outfit";
+            }
+            if (lobby.MainUi != null)
+                UiLayout.SetVisible(lobby.MainUi, true);
+            Stage?.MoveCamera(false);
+        }
+
+        /// <summary>process: "Every frame: EQUIP is a hero button, which animates." Allocates nothing.</summary>
+        public void Process()
+        {
+            equipButton?.MarkDirtyRepaint();
+        }
+
+        /// <summary>Whether a drag may turn the hero now: open, with nothing over it (the TEAM box, SETTINGS, the match
+        /// card: lobby.gd _modal_open without the wardrobe's own page).</summary>
+        public bool DragAllowed() =>
+            Layer != null && lobby.Dialogs.Modal == host && lobby.Dialogs.SizeBox == null && lobby.FindSettings() == null && lobby.Match == null;
+
+        // The lobby closed the page under it (close_layers, or a popup in its place): it closes as by BACK.
+        void OnModalClosed()
+        {
+            if (Layer == null || (host != null && lobby.Dialogs.Modal == host))
+                return;
+            Close();
+        }
+
+        /// <summary>_fill_wardrobe: "The open category's items: every outfit in the game's order (the starter first),
+        /// or the poses."</summary>
+        void Fill()
+        {
+            if (grid == null)
+                return;
+            lobby.ForgetDrawn(grid);
+            grid.Clear();
+            items.Clear();
+            var group = new UiButtonGroup();
+            if (string.Equals(Kind, "outfit", StringComparison.Ordinal))
+            {
+                grid.Columns = 3;
+                foreach (var o in WardrobeRules.OUTFITS)
+                    items.Add(grid.AddChild(Card(o.id, o.name, group)));
+            }
+            else
+            {
+                grid.Columns = 2;
+                foreach (var clip in WardrobeRules.PosesOf(Kind))
+                    items.Add(grid.AddChild(Tile(Kind, clip, group)));
+            }
+            UiKit.DragScroll(scroll, grid);        // a drag that starts on a card scrolls the items
+            UpdateInfo();
+        }
+
+        void RedrawItems()
+        {
+            for (int i = 0; i < items.Count; i++)
+                lobby.RedrawOf(items[i]);
+        }
+
+        /// <summary>_pose_tile: "A pose tile: its name and line; a tap plays it on the character."</summary>
+        UiButton Tile(string k, string clip, UiButtonGroup group)
+        {
+            var info = WardrobeRules.PoseInfo(k, clip);
+            var t = lobby.DrawnButton(WardrobeRules.PoseNode(k, clip), (ci, b) =>
+                DrawTile(ci, info.name, info.line, string.Equals(clip, Equipped(k), StringComparison.Ordinal), b.ButtonPressed));
+            t.ToggleMode = true;
+            t.ButtonGroup = group;
+            t.ButtonPressed = string.Equals(clip, Previewed(k), StringComparison.Ordinal);
+            t.CustomMinimumSize = WardrobeRules.POSE_SIZE;
+            t.Toggled += _ => lobby.RedrawOf(t);
+            t.Pressed += () =>
+            {
+                UiKit.Play("ui_select", -6.0);
+                previewPose[k] = clip;
+                PlayPose(k, clip);
+                UpdateInfo();
+                RedrawItems();
+            };
+            return t;
+        }
+
+        /// <summary>A pose tile's drawing on a canvas of its size: the chamfered ground, the name and line; the
+        /// equipped one framed yellow with the tick, the shown one white, any other a faint edge.</summary>
+        public static void DrawTile(ICanvas2D ci, string name, string line, bool equipped, bool pressed)
+        {
+            var sz = ci.Size;
+            ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, sz), 10f, BR), WardrobeRules.ITEM_BG);
+            HudDraw.Text(ci, name, new Vector2(16f, 30f), 22, UiKit.TEXT, 0, 0, "heavy");
+            HudDraw.Text(ci, line, new Vector2(16f, 62f), 14, UiKit.TEXT_DIM, 0, 0, "semi");
+            if (equipped)
+            {
+                ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
+                LobbyDialogs.DrawTickCorner(ci, sz, WardrobeRules.TILE_TICK);
+            }
+            else if (pressed)
+            {
+                ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), new Color(1f, 1f, 1f, 0.95f), false, 3f);
+            }
+            else
+            {
+                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+            }
+        }
+
+        /// <summary>_play_pose: "The pose on the character now: a LOBBY POSE as the lobby would play it (STAND TALL, or
+        /// the idle with a gesture played at once), or the VICTORY POSE ("" the cheer of the results)."</summary>
+        void PlayPose(string k, string clip)
+        {
+            var st = Stage;
+            if (st == null || st.Worn == null)
+                return;
+            if (string.Equals(k, "victory", StringComparison.Ordinal))
+            {
+                st.PlayVictory(clip.Length != 0 ? clip : "victory_pose");
+                return;
+            }
+            st.SetPoseChoice(WardrobeRules.LobbyPoseClip(clip));
+            st.PlayLobby(true);
+            if (WardrobeRules.IsGesture(clip))
+                st.PlayClip(clip, 0.3);
+        }
+
+        /// <summary>_bundle_card: an outfit's card (Bundle_&lt;id&gt;): its portrait over its own colour's glow, its name
+        /// on a strip with the colour's bar under it; a tap puts it on the hero.</summary>
+        UiButton Card(string id, string name, UiButtonGroup group)
+        {
+            Color rc = WardrobeRules.OutfitColor(id);
+            Texture portrait = UiKit.Texture("bundle_" + id + ".png");
+            Texture glow = UiKit.RadialGlow(UiColor.WithAlpha(rc, WardrobeRules.GLOW_A)).Texture;
+            Texture floorGlow = UiKit.RadialGlow(UiColor.WithAlpha(UiColor.Lightened(rc, WardrobeRules.FLOOR_LIGHTEN), WardrobeRules.FLOOR_A)).Texture;
+            var card = lobby.DrawnButton(WardrobeRules.CardNode(id), (ci, b) =>
+                DrawCard(ci, rc, portrait, glow, floorGlow, string.Equals(id, Equipped("outfit"), StringComparison.Ordinal),
+                    b.ButtonPressed, b.IsHovered()));
+            card.ToggleMode = true;
+            card.ButtonGroup = group;
+            card.ButtonPressed = string.Equals(id, PreviewBundle, StringComparison.Ordinal);
+            card.CustomMinimumSize = WardrobeRules.CARD_SIZE;
+            var nm = UiKit.Ellipsis(UiKit.Label(name, 18, UiKit.TEXT, "bold"));
+            nm.style.unityTextAlign = TextAnchor.MiddleLeft;
+            Lobby.Place(nm, 9f, WardrobeRules.CARD_SIZE.y - 52f, WardrobeRules.CARD_SIZE.x - 18f, 47f);
+            card.Add(nm);
+            card.Toggled += _ => lobby.RedrawOf(card);
+            card.Pressed += () =>
+            {
+                UiKit.Play("ui_select", -6.0);
+                PreviewBundle = id;
+                Stage?.Wear(id);
+                UpdateInfo();
+                RedrawItems();
+            };
+            return card;
+        }
+
+        /// <summary>An outfit card's drawing on a canvas of its size: the ground, the colour's glow and the brighter pool
+        /// at the feet, the portrait (3:4, 58 px shorter than the card), the name strip and the colour's bar; the
+        /// equipped one framed yellow with the tick, the shown one white, a hovered one half white, any other a faint
+        /// edge.</summary>
+        public static void DrawCard(ICanvas2D ci, Color rc, Texture portrait, Texture glow, Texture floorGlow, bool worn,
+            bool pressed, bool hovered)
+        {
+            var s = ci.Size;
+            ci.DrawRect(new Rect(Vector2.zero, s), WardrobeRules.ITEM_BG);
+            // the outfit's colour as a glow: a smooth radial gradient behind it, inside the card, plus a brighter pool at
+            // the feet
+            if (glow != null)
+                ci.DrawTextureRect(glow, new Rect(0f, 0f, s.x, s.y - 46f), Color.white);
+            if (floorGlow != null)
+                ci.DrawTextureRect(floorGlow, new Rect(s.x * 0.12f, s.y * 0.62f, s.x * 0.76f, s.y * 0.2f), Color.white);
+            ci.DrawRect(new Rect(0f, 0f, s.x, s.y * 0.5f), new Color(1f, 1f, 1f, 0.02f));
+            if (portrait != null)
+            {
+                float ph = s.y - 58f;
+                float pw = ph * 0.75f;
+                ci.DrawTextureRect(portrait, new Rect((s.x - pw) * 0.5f, 8f, pw, ph), Color.white);
+            }
+            // name strip + the outfit's colour bar
+            ci.DrawRect(new Rect(0f, s.y - 52f, s.x, 48f), new Color(0f, 0f, 0f, WardrobeRules.STRIP_A));
+            ci.DrawRect(new Rect(0f, s.y - 5f, s.x, 5f), rc);
+            // equipped: yellow outline + tick; previewed: white outline
+            if (worn)
+            {
+                ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
+                LobbyDialogs.DrawTickCorner(ci, new Vector2(s.x, s.y - 5f), WardrobeRules.CARD_TICK);
+            }
+            if (pressed && !worn)
+                ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), new Color(1f, 1f, 1f, 0.95f), false, 3f);
+            else if (hovered && !worn)
+                ci.DrawRect(new Rect(new Vector2(1f, 1f), s - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.5f), false, 2f);
+            else if (!worn)
+                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+        }
+
+        /// <summary>_update_ward_info: the info strip, the tag and EQUIP follow the shown item: its name and line, the
+        /// mark EQUIPPED, the tag's edge in the outfit's colour (yellow for a pose); "the equipped item: a grey EQUIPPED
+        /// that does nothing; another one: the yellow EQUIP".</summary>
+        void UpdateInfo()
+        {
+            if (infoName == null)
+                return;
+            string shown = Previewed(Kind);
+            string title, desc;
+            bool outfit = string.Equals(Kind, "outfit", StringComparison.Ordinal);
+            if (outfit)
+                (title, desc) = WardrobeRules.OutfitInfo(shown);
+            else
+                (title, desc) = WardrobeRules.PoseInfo(Kind, shown);
+            infoName.text = title;
+            bool on = string.Equals(shown, Equipped(Kind), StringComparison.Ordinal);
+            infoState.text = on ? WardrobeRules.EQUIPPED : "";
+            infoDesc.text = desc;
+            if (tag != null)
+            {
+                tag.text = title;
+                tag.BorderColor = outfit ? WardrobeRules.OutfitColor(shown) : UiKit.ACCENT;
+            }
+            if (equipButton != null)
+            {
+                UiKit.SetCaption(equipButton, on ? WardrobeRules.EQUIPPED : WardrobeRules.EQUIP);
+                equipButton.Disabled = on;
+                equipButton.HeroStyle = on ? "dark" : "primary";
+                if (UiKit.Child(equipButton, "Caption") is Label cap)
+                    cap.style.color = on ? UiKit.TEXT_DIM : UiKit.INK;
+                equipButton.MarkDirtyRepaint();
+            }
+        }
+    }
+}
