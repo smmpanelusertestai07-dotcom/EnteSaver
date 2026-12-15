@@ -730,22 +730,26 @@ namespace WolfArena.Game.Online
         }
 
         // the deciding round ended on the fight's clock (_timeout): its time ran out and two sides or more still had
-        // someone up (an elimination leaves one side at most, whenever its settling ended)
+        // someone up (an elimination leaves one side at most, whenever its settling ended). A side is a team in the
+        // team modes and a fighter's own slot in the 1 vs 1, whose fighters have no team (-1 each).
         bool TimedOut()
         {
             if (!HasRound || Elapsed < RoundRules.FightTime(Stage2()) - 0.1)
                 return false;
-            int sides = 0;
-            int first = -1;
+            bool seen = false;
+            int first = 0;
             for (int i = 0; i < fighters.Count; i++)
             {
                 var f = (OnlineFighterView)fighters[i];
-                if (!f.Alive || f.Knocked || f.Team == first)
+                if (!f.Alive || f.Knocked)
                     continue;
-                if (first < 0)
-                    first = f.Team;
-                sides++;
-                if (sides >= 2)
+                int side = TeamMode ? f.Team : f.Slot;
+                if (!seen)
+                {
+                    seen = true;
+                    first = side;
+                }
+                else if (side != first)
                     return true;
             }
             return false;
