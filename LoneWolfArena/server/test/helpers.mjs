@@ -300,6 +300,47 @@ export function give(env, p, deposit = 0, win = 0) {
     .run(deposit + win, win, Date.now(), p.id);
 }
 
+// Coins p bought, as a paid coin order leaves them for the gift rules (src/giftrules.js): the
+// balance and a 'buy' ledger row at `at` (ref: an order id no order has; a negative amount writes a
+// purchase taken back). bought_paise is left alone (the BOUGHT audit works it out from the paid
+// orders): for tests whose point is not the purchase (buyCoins makes a real one).
+let fakeOrders = 0;
+export function bought(env, p, coins, at = Date.now()) {
+  const ref = `WA${(++fakeOrders).toString(16).toUpperCase().padStart(24, 'F')}`;
+  env.DB.db.prepare('UPDATE accounts SET coins = coins + ? WHERE id = ?').run(coins, p.id);
+  env.DB.db
+    .prepare("INSERT INTO ledger (pid, d, w, kind, ref, at, bal) SELECT id, ?, 0, 'buy', ?, ?, coins FROM accounts WHERE id = ?")
+    .run(coins, ref, at, p.id);
+}
+
+// A gift as the server wrote it before only bought coins could be sent: both ledger rows and the
+// gift's row, from the sender's DEPOSIT (the test makes sure it has the coins).
+export function legacyGift(env, from, to, amount, op, at = Date.now()) {
+  const db = env.DB.db;
+  db.prepare('UPDATE accounts SET coins = coins - ? WHERE id = ?').run(amount, from.id);
+  db.prepare('UPDATE accounts SET coins = coins + ? WHERE id = ?').run(amount, to.id);
+  const both = 'FROM accounts s JOIN accounts r ON r.id = ? WHERE s.id = ?';
+  db.prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note) SELECT s.id, ?, 0, 'gift', r.id, ?, s.coins, r.name ${both}`).run(-amount, at, to.id, from.id);
+  db.prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note) SELECT r.id, ?, 0, 'gift', s.id, ?, r.coins, s.name ${both}`).run(amount, at, to.id, from.id);
+  db.prepare(`INSERT INTO gifts (pid, op, rid, amount, name, at, coins, win_coins) SELECT s.id, ?, r.id, ?, r.name, ?, s.coins, s.win_coins ${both}`).run(op, amount, at, to.id, from.id);
+}
+
+// The gift rule over the whole database: no account sent more coins as gifts in this life (since
+// its row's created) than its 'buy' rows of this life bought (a purchase taken back left out) plus
+// its gifts of this life given back. Not part of audit(): gifts made before the rule need not keep
+// it.
+export function giftsWithinBought(env) {
+  const over = q(
+    env,
+    `SELECT a.id,
+       (SELECT COALESCE(SUM(-l.d), 0) FROM ledger l WHERE l.pid = a.id AND l.kind = 'gift' AND l.d < 0 AND l.at >= a.created) AS sent,
+       (SELECT COALESCE(SUM(l.d), 0) FROM ledger l WHERE l.pid = a.id AND l.kind = 'buy' AND l.d > 0 AND l.at >= a.created) AS bought,
+       (SELECT COALESCE(SUM(b.amount), 0) FROM gift_backs b WHERE b.pid = a.id AND b.gat >= a.created) AS back
+     FROM accounts a`,
+  ).filter((r) => r.sent > r.bought + r.back);
+  assert.deepEqual(over, [], 'no account sent more coins as gifts than it bought, plus its gifts given back');
+}
+
 // ---- coin orders -------------------------------------------------------------------------------
 // TranzUPI's hosted payment page as far as the server reads it: the QR (POST /v1/buy answers 502
 // "pay" for a page without one: MONEY_AUTO D9).
@@ -384,7 +425,8 @@ export async function startWith(env, host, tid, roster) {
 // Per account: coins = SUM(d), win_coins = SUM(w), paid_coins = SUM(pd) of its ledger rows, the
 // last row's bal = coins, 0 <= win_coins <= coins. Per entry: its fee comes back (refund) or out
 // (prize) at most once, each part to its wallet. Per challenge: its escrow matches its state and a
-// settled one created or lost nothing. Gifts: two rows each (sender -, receiver +), DEPOSIT only.
+// settled one created or lost nothing. Gifts: two rows each (sender -, receiver +), DEPOSIT only;
+// a gift given back (gift_backs) at most in full, its coins moved by two DEPOSIT rows.
 // Withdrawals: the diamonds taken once, given back at most once, and only for a rejected request.
 // BOUGHT (migration 0009 on): each account's bought_paise, which the server keeps in step batch by
 // batch, = what tools/fill_bought.sql works out from nothing (the paid orders, the recover_in rows,
@@ -473,6 +515,26 @@ export function audit(env) {
        (SELECT COUNT(*) FROM ledger WHERE kind = 'gift' AND (w != 0 OR d = 0)) AS odd`,
   );
   assert.deepEqual([gifts.rows, gifts.net, gifts.sent, gifts.odd], [2 * gifts.g, 0, gifts.amt, 0], 'gifts: two DEPOSIT rows each, nothing made or lost');
+  // Gifts given back (gift_backs, migration 0014 on): a gift there is, never more than its amount in
+  // all; each row's coins moved by exactly two 'admin' rows of its admin action (ref 'L' || log):
+  // one of -amount and one of +amount, DEPOSIT only.
+  if (q(env, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'gift_backs'").length > 0) {
+    const over = q(
+      env,
+      `SELECT b.pid, b.op, SUM(b.amount) AS back, g.amount FROM gift_backs b LEFT JOIN gifts g ON g.pid = b.pid AND g.op = b.op
+       GROUP BY b.pid, b.op HAVING g.amount IS NULL OR SUM(b.amount) > g.amount`,
+    );
+    assert.deepEqual(over, [], 'gifts given back: a gift there is, at most its amount');
+    const moved = q(
+      env,
+      `SELECT b.n, b.amount,
+         (SELECT COUNT(*) FROM ledger l WHERE l.kind = 'admin' AND l.ref = 'L' || b.log) AS rows,
+         (SELECT COUNT(*) FROM ledger l WHERE l.kind = 'admin' AND l.ref = 'L' || b.log AND l.d = -b.amount AND l.w = 0) AS outs,
+         (SELECT COUNT(*) FROM ledger l WHERE l.kind = 'admin' AND l.ref = 'L' || b.log AND l.d = b.amount AND l.w = 0) AS ins
+       FROM gift_backs b`,
+    ).filter((r) => r.rows !== 2 || r.outs !== 1 || r.ins !== 1);
+    assert.deepEqual(moved, [], 'each gift given back moved its coins with two DEPOSIT rows of its admin action');
+  }
 
   // Withdrawals: each request took its diamonds once (one withdraw row of -amount, from WINNING); a
   // waiting or paid one has no coins-back row, a rejected one (REJECT, returned, cancelled, bounced)

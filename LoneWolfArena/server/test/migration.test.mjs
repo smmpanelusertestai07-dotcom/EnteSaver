@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { IST_OFFSET, ORDERS_WATCHED_FROM, WITHDRAW_WAIT } from '../src/config.js';
 import { DUE_SQL } from '../src/pay.js';
-import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, IP_KEY, MIGRATION_FILES, Player, T0, audit, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
+import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, IP_KEY, MIGRATION_FILES, Player, T0, audit, bought, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -141,6 +141,7 @@ test('0006 on a lived database: every row kept, the new tables and columns there
   assert.equal((await hello(env, b)).body.err, 'closed');
   const h = await hello(env, c);
   assert.deepEqual([h.status, h.body.coins, h.body.bonus], [200, 240, 0], 'an old account gets no welcome bonus');
+  bought(env, c, 10); // (only coins an account bought can be sent)
   assert.equal((await post(env, c, '/v1/gift', { to: a.id, amount: 10, op: 'first-gift-after-0006' })).status, 200);
   assert.deepEqual((await post(env, a, '/v1/t/fedcba9876543210/leave')).body.coins, 335);
   const s = await post(env, a, '/v1/restore/save', { dev: 'ab'.repeat(32), blob: 'QUJDRA==' });
