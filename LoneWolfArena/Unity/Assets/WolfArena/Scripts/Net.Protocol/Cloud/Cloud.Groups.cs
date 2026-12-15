@@ -713,7 +713,7 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd _on_gjoin: the leader: an invited player joins (a new member gets its default side or the first
         /// free slot); a member that says it again gets the roster again.
-        void OnGjoin(string f, GDict d)
+        internal void OnGjoin(string f, GDict d)
         {
             List<object> members = GroupList();
             bool room = InRoom();
@@ -752,7 +752,7 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd _on_groster: a member: the leader's roster (checked by NetGroup.members_from) replaces what this
         /// phone had. Without this phone in it the leader dropped it (unless it is still joining).
-        void OnGroster(GDict d)
+        internal void OnGroster(GDict d)
         {
             long size = GV.IsNum(d.Get("size")) ? GV.Int(d["size"]) : 2;
             if (!(size == 1 || size == 2 || size == 4))
