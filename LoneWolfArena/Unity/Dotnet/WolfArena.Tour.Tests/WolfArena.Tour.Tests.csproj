@@ -4,7 +4,7 @@
        a tour's coroutines (and Godot's physics_frame: TourTicks), the tours' lookup, the harness's own runs' lines,
        numbers and verdicts (RunRules, AimRules, PerfRules), the thumb model of the measuring tools (tests/thumb.gd:
        ThumbCore, ThumbPress, GodotVariant; FakeThumb plays it into a record), AIM LAB's rules (tests/aim_lab.gd:
-       AimLabRules) and their unit tests. The rest of Tests/Tour needs the engine (Unity compiles and runs
+       AimLabRules), their unit tests and their golden suite (ThumbGoldenTests: Goldens/Tour, Godot's own numbers). The rest of Tests/Tour needs the engine (Unity compiles and runs
        it). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -31,6 +31,7 @@
     <Compile Include="$(WolfArenaAssets)Tests/Tour/ThumbCore.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/AimLabRules.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/FakeThumb.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/ThumbGoldenTests.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/GodotVariantTests.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/ThumbCoreTests.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/AimLabRulesTests.cs" />

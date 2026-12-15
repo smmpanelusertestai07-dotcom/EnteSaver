@@ -1,0 +1,8 @@
+{
+"about": "Goldens/Tour's golden files, how many cases each holds, and the SHA-256 of the game files they come from.",
+"godot": "4.7.2-stable (official)",
+"pin": "0f78631",
+"maker": "Goldens/Tour/make_tour.gd",
+"files": [["thumb.json",1686]],
+"sources": {"tests/aim_lab.gd":"66cd0e3e4a6c62feb542475d51fe93f5da07f92f855721cc4f3b64850d089c03","tests/thumb.gd":"e00e6b23485520d61395ea5a1b1867d608acd2e53964ad83f9cd4ddabc0a776f"}
+}
