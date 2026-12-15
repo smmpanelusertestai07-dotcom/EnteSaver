@@ -8,6 +8,7 @@
 // Pages (the part after # in the address):
 //   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
+//   #/crashes?view=  #/crash/<hash>
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
 // bottom bar (HOME, WITHDRAWALS, PLAYERS, MORE). A page shows grey shapes where it will be until its
 // first answer comes (nothing jumps), and keeps what it shows while REFRESH reads it again.
@@ -846,6 +847,7 @@
     ['settings', 'SETTINGS', 'settings'],
     ['admin', 'ADMIN', 'admin'],
     ['log', 'AUDIT LOG', 'log'],
+    ['crashes', 'CRASHES', 'alert'],
   ];
   const TABS = [
     ['home', 'HOME', 'home'],
@@ -858,6 +860,7 @@
     ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, notice'],
     ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
     ['log', 'AUDIT LOG', 'log', 'Every change and login'],
+    ['crashes', 'CRASHES', 'alert', 'Crash reports from the game'],
   ];
 
   function frame() {
@@ -2928,6 +2931,7 @@
     ['logout', 'Logged out'],
     ['logout_all', 'Logged out everywhere'],
     ['session_end', 'Ended a login'],
+    ['crash_state', 'Crash state'],
   ];
   const ACTION_TEXT = Object.fromEntries(ACTIONS);
   const ACTION_LOOK = {
@@ -2947,6 +2951,7 @@
     logout: ['logout', ''],
     logout_all: ['logout', 'bad'],
     session_end: ['logout', ''],
+    crash_state: ['alert', 'info'],
   };
   const DETAIL_KEYS = {
     name: 'Player',
@@ -2973,6 +2978,10 @@
     withdrawals_rejected: 'Withdrawals rejected',
     written_off: 'Written off',
     in_room: 'In a room',
+    crash: 'Crash',
+    fixed_in: 'Fixed in code',
+    back_again: 'Was BACK AGAIN',
+    note: 'Note',
   };
 
   function plain(v) {
@@ -3012,6 +3021,7 @@
     if (ID_RE.test(l.target)) return who(l.target, l.name === undefined ? null : l.name);
     if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
     if (l.action === 'room_refund') return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    if (l.action === 'crash_state' && HASH_RE.test(l.target)) return h('a.mono.ref', { href: crashHref(l.target), text: l.target });
     return h('span.mono.dim', { text: l.target });
   }
 
@@ -3068,6 +3078,220 @@
     view.show(h('p.lede', { text: 'Every change and login in this panel, newest first. The panel never edits or deletes it.' }), form, list, more);
   }
 
+  // ---------------------------------------------------------------- CRASHES
+  // The crash reports of the Unity game, which wa-diag keeps in a database of its own (old Godot
+  // games send none). Every field of a report comes from an address anyone can send to: like
+  // everything else here it goes into the page as text only, never as markup.
+  const CRASH_TABS = [
+    ['new', 'NEW'],
+    ['all', 'ALL'],
+    ['fixed', 'FIXED'],
+    ['ignored', 'IGNORED'],
+  ];
+  const CRASH_LOOK = { new: ['NEW', 'bad'], fixed: ['FIXED', 'good'], ignored: ['IGNORED', ''] };
+  const CRASH_KIND = {
+    exception: 'Script error',
+    crash: 'Crash',
+    native: 'Native crash',
+    anr: 'Froze (ANR)',
+    oom: 'Out of memory',
+    killed: 'Closed by Android',
+    start_fail: 'Did not start',
+  };
+  const HASH_RE = /^[0-9a-f]{16}$/;
+  const CODE_MAX = 1000000;
+  const crashHref = (hash) => `#/crash/${encodeURIComponent(hash)}`;
+  const crashBadge = (st) => badge(...(CRASH_LOOK[st] || [st, '']));
+  const kindText = (k) => CRASH_KIND[k] || k;
+  const crashName = (g) => g.type || kindText(g.kind);
+  const stateText = (g) => (g.state === 'fixed' ? `FIXED in code ${g.fixed_in}` : (CRASH_LOOK[g.state] || [g.state])[0]);
+  // a tab's number: the server counts up to 10,001
+  const countText = (n) => (n > 10000 ? '10,000+' : num(n));
+  const linesBox = (list) => h('ol.lines', null, list.map((t) => h('li', { text: t })));
+
+  const crashOff = () => emptyBox('alert', 'CRASH SERVER NOT SET UP', 'The crash database is not connected to this panel yet.');
+
+  async function pageCrashes(view, params) {
+    const v = CRASH_TABS.some(([k]) => k === params.get('view')) ? params.get('view') : 'new';
+    const first = await api('GET', 'crashes', { view: v });
+    if (!view.live()) return;
+    if (first.off) {
+      view.show(crashOff());
+      return;
+    }
+    const c = { ...first.counts, all: first.counts.new + first.counts.fixed + first.counts.ignored };
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'crashes', { view: v, after }),
+      row: crashRow,
+      empty: emptyBox(v === 'new' ? 'check' : 'alert', 'NO CRASHES HERE', v === 'new' ? 'Nothing new to look at.' : ''),
+    });
+    view.show(
+      h(
+        'nav.seg',
+        { 'aria-label': 'Crashes by state' },
+        CRASH_TABS.map(([k, label]) => h('a.seg-a', { href: hrefOf('crashes', { view: k === 'new' ? '' : k }), cls: k === v ? 'on' : '', 'aria-current': k === v ? 'page' : null }, label, h('span.seg-n', { text: countText(c[k]) }))),
+      ),
+      h('p.lede', { text: 'Crash reports from the Unity game, the most in the last 7 days first.' }),
+      h('p.help', { text: 'Counts are lower bounds (per-address daily caps).' }),
+      list,
+      more,
+    );
+  }
+
+  function crashRow(g) {
+    return h(
+      'a.row.crow',
+      { href: crashHref(g.hash) },
+      h('div.c-what', null, h('div.name', { text: crashName(g) }), h('div.meta.mono', { text: g.top || '-' })),
+      h('div.cell-r', null, h('div.c-week', { text: num(g.week) }), h('div.meta', { text: 'in 7 days' })),
+      h(
+        'div.c-meta.meta',
+        null,
+        crashBadge(g.state),
+        g.back ? [' ', badge('BACK AGAIN', 'bad')] : null,
+        h('span.dotsep', { text: kindText(g.kind) }),
+        h('span.dotsep', { text: `${num(g.total)} in all` }),
+        h('span.dotsep', { text: `first ${dateOf(g.first_at)}` }),
+        h('span.dotsep', { text: `last ${when(g.last_at)}` }),
+        h('span.dotsep', { text: `code ${(g.codes.length ? g.codes : [g.last_code]).join(', ')}` }),
+        g.state === 'fixed' ? h('span.dotsep', { text: `fixed in ${g.fixed_in}` }) : null,
+      ),
+    );
+  }
+
+  async function pageCrash(view, params, id) {
+    if (!HASH_RE.test(id)) throw new ApiError(400, { msg: 'That is not a crash id (16 characters 0-9 a-f).' });
+    const d = await api('GET', 'crash', { hash: id });
+    if (!view.live()) return;
+    if (d.off) {
+      view.show(crashOff());
+      return;
+    }
+    const g = d.group;
+    view.title('CRASH', crashName(g));
+    const reload = () => route(true);
+    const hero = h(
+      'section.card.hero',
+      null,
+      h(
+        'div.hero-text',
+        null,
+        h('div.hero-name', { text: crashName(g) }),
+        h('div.hero-badges', null, crashBadge(g.state), g.back ? badge('BACK AGAIN', 'bad') : null, badge(kindText(g.kind), 'info')),
+        h('div.meta.mono', { text: g.top || '-' }),
+      ),
+    );
+    const about = card(
+      'THIS CRASH',
+      'info',
+      kv([
+        ['REPORTS', `${num(g.total)} in all`],
+        ['FIRST SEEN', `${when(g.first_at)}, code ${g.first_code}`],
+        ['LAST SEEN', `${when(g.last_at)}, code ${g.last_code}`],
+        ['STATE', stateText(g)],
+        ['NOTE', g.note || h('span.dim', { text: 'No note' })],
+        ['ID', h('span.mono', { text: g.hash })],
+      ]),
+      h('p.help', { text: 'Counts are lower bounds (per-address daily caps).' }),
+      h('div.btns', null, button('CHANGE STATE', 'settings', 'btn-sm', () => crashSheet(g, reload))),
+    );
+    const days = card(
+      'LAST 30 DAYS',
+      'calendar',
+      d.days.length ? kv(d.days.map((x) => [dayText(x.day), plural(x.n, 'report', 'reports')])) : h('p.help', { text: 'No reports in the last 30 days.' }),
+    );
+    const codes = card(
+      'BY VERSION',
+      'tag',
+      d.codes.length
+        ? kv(d.codes.map((x) => [`CODE ${x.code}`, `${plural(x.n, 'report', 'reports')}, ${x.first === x.last ? dayText(x.first) : `${dayText(x.first)} to ${dayText(x.last)}`}`]))
+        : h('p.help', { text: 'No counts kept (they go after 90 days).' }),
+    );
+    const sample = (s, i) =>
+      h(
+        'section.card',
+        null,
+        h('div.card-head', null, h('h2.card-title', { text: `REPORT ${i + 1} OF ${d.samples.length}` }), h('span.meta', { text: when(s.got) })),
+        h(
+          'div.card-body',
+          null,
+          kv([
+            ['GAME', `v${s.ver}, code ${s.code}`],
+            ['PHONE', s.model],
+            ['ANDROID', `${s.os}, API ${s.api}`],
+            ['GRAPHICS', s.gfx],
+            ['MEMORY', `${num(s.mem)} MB`],
+            ['SCENE', s.scene],
+            ['PHONE CLOCK', when(s.at)],
+            s.reason ? ['ANDROID SAID', s.reason] : null,
+          ]),
+          s.frames.length ? [h('div.lbl', { text: 'TOP FRAMES' }), linesBox(s.frames)] : null,
+          s.log.length ? [h('div.lbl', { text: `LAST LOG LINES (${s.log.length})` }), linesBox(s.log)] : null,
+        ),
+      );
+    view.show(
+      h(
+        'div.player',
+        null,
+        h('div.player-main', null, hero, about, days, codes),
+        h(
+          'div.player-side',
+          null,
+          sectionHead('REPORTS KEPT', h('span.meta', { text: 'A few whole reports, the newest first' })),
+          d.samples.length ? h('div.stack', null, d.samples.map(sample)) : emptyBox('info', 'NO REPORT KEPT', 'Whole reports go after 30 days.'),
+          d.log.length ? [sectionHead('CHANGES'), rowsOf(d.log, (l) => logRow({ ...l, target: '' }, true), null)] : null,
+        ),
+      ),
+    );
+  }
+
+  // NEW, FIXED in a versionCode (a report from it or a later one makes it NEW again, BACK AGAIN),
+  // or IGNORED (still counted, never in NEW); a note.
+  function crashSheet(g, after) {
+    const state = choice(
+      'STATE',
+      [
+        ['new', 'NEW', 'Shown under NEW'],
+        ['fixed', 'FIXED', 'NEW again if it comes from that code or later'],
+        ['ignored', 'IGNORED', 'Still counted, never under NEW'],
+      ],
+      g.state,
+    );
+    const code = numInput({ maxLength: 7, value: g.state === 'fixed' ? String(g.fixed_in) : '', placeholder: `e.g. ${num(g.last_code + 1)}`, enterKeyHint: 'next' });
+    const fCode = field('FIXED IN (VERSIONCODE)', code, { hint: `The first build with the fix. The newest report came from code ${g.last_code}.` });
+    const note = textInput({ maxLength: 200, value: g.note, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept with the crash and in the audit log.' });
+    const showCode = () => {
+      fCode.hidden = state.value !== 'fixed';
+    };
+    state.el.addEventListener('change', showCode);
+    showCode();
+    changeSheet({
+      title: 'CRASH STATE',
+      oneStep: true,
+      key: `crash:${g.hash}`,
+      top: [h('p.help', { text: crashName(g) })],
+      fields: [state.el, fCode, fNote],
+      submit: 'SAVE',
+      check() {
+        const p = { hash: g.hash, state: state.value, note: note.value.trim() };
+        if (p.state === 'fixed') {
+          const v = intOf(code.value, 1, CODE_MAX);
+          if (v === null) throw new Problem(rangeErr(code.value, 1, CODE_MAX), fCode);
+          p.fixed_in = v;
+        }
+        return { payload: p, sig: JSON.stringify(p) };
+      },
+      run: (p, op) => api('POST', 'crash/state', { ...p, op }),
+      fieldOf: { fixed_in: fCode, note: fNote },
+      done(res) {
+        after();
+        return res.again ? 'Saved already: nothing more changed.' : `Saved: ${stateText(res)}.`;
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- start
   // tab: a page of the phone's bottom bar (no back arrow); parent: where the back arrow goes when
   // the panel was opened on this page
@@ -3081,6 +3305,8 @@
     settings: { title: 'SETTINGS', nav: 'settings', skel: 'cards', page: pageSettings },
     admin: { title: 'ADMIN', nav: 'admin', skel: 'cards', page: pageAdmin },
     log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'log', page: pageLog },
+    crashes: { title: 'CRASHES', nav: 'crashes', skel: 'queue', page: pageCrashes },
+    crash: { title: 'CRASH', nav: 'crashes', parent: '#/crashes', skel: 'player', page: pageCrash },
   };
 
   document.body.append(toastBox);

@@ -251,8 +251,11 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   panel says so; phones on 1.13.0 or older read none of them and keep
   their own fees, packs and withdrawal amounts, and their packs are no longer sold, so they cannot
   buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
-  ADMIN (the password, the sessions, the audit log). One Worker on the game's D1 database; it serves
-  its own page (plain HTML, CSS and JavaScript: no framework, nothing loaded from anywhere else).
+  ADMIN (the password, the sessions, the audit log), CRASHES (the Unity game's crash reports from
+  wa-diag's own database, the binding DIAG: NEW, FIXED in a versionCode, IGNORED; every field shown
+  as text only; CRASH SERVER NOT SET UP while the binding is not there: diag/README.txt). One Worker
+  on the game's D1 database; it serves its own page (plain HTML, CSS and JavaScript: no framework,
+  nothing loaded from anywhere else).
 
   THE PRIVATE LINK
     https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/
