@@ -6,10 +6,11 @@
 // live server: tools/qa/run_checks.sh's closed local ports; the studio mark skipped; AUTO graphics at a fixed level;
 // the boot goes on to the lobby), waits until the boot screen has handed over, then runs the mode: a script test
 // (MODE "script:res://tests/<name>.gd": the C# port of that script, a ScriptTour) with the verdict of
-// AutoTour.Verdict.cs, or one of the harness's own runs (screens, sim, death, pose, victory, perf, aim: the qa lane's
-// STEP 2; until then each says so and exits 2). get_tree().quit(code) is ExitCode, which the test checks.
+// AutoTour.Verdict.cs, or one of the harness's own runs (screens, sim, death, pose, victory, perf, aim: AutoTour.Runs.cs
+// and ScreensTour.cs ... AimTour.cs, the qa lane's STEP 2). get_tree().quit(code) is ExitCode, which the test checks.
 // The verdict and the SCRIPT ERROR logger are engine-free (AutoTour.Verdict.cs, AutoTour.ScriptErrors.cs, dotnet
-// tests); a tour's coroutines run under TourDriver (GDScript's await).
+// tests); a tour's coroutines run under TourDriver (GDScript's await) and TourTicks (Godot's physics_frame:
+// AutoTour.Ticks.cs).
 // Helpers for the tours, as autotest.gd's: Shot(name), Wait(sec), Touch(index, pos, pressed), Drag(index, pos,
 // rel), Win(canvasPos), LogLine(t), WaitForPhase(arena, want, timeout); and the aim helpers of its aim checks:
 // AimAt, AimHeight, CrosshairHits (their combat parts: TourGaps, TODO(combat)).
@@ -41,7 +42,7 @@ namespace WolfArena.Tour.Tests
         /// <summary>The relay likewise (LW_MQTT_URL, run_checks.sh's).</summary>
         public const string RUN_RELAY_URL = "ws://127.0.0.1:9";
 
-        /// <summary>The runs of the harness itself (autotest.gd's match: _run_screens ... _run_aim), not ported yet.</summary>
+        /// <summary>The runs of the harness itself (autotest.gd's match: _run_screens ... _run_aim; RunFor).</summary>
         public static readonly string[] RUNS = { "screens", "sim", "death", "pose", "victory", "perf", "aim" };
 
         /// <summary>Game.autotest: the run's mode.</summary>
@@ -194,20 +195,9 @@ namespace WolfArena.Tour.Tests
                 || string.Equals(s.name, BOOT_SCENE, StringComparison.Ordinal);
         }
 
-        /// <summary>The harness's own runs (autotest.gd's match): the qa lane's STEP 2 ports them.</summary>
-        IEnumerator RunMode(string mode)
-        {
-            if (Array.IndexOf(RUNS, mode) >= 0)
-                Log("autotest mode=" + mode + ": this run is not ported yet (the qa lane's STEP 2)");
-            else
-                Log("autotest mode=" + mode + ": no such run (screens, sim, death, pose, victory, perf, aim or script:res://tests/<name>.gd)");
-            Quit(EXIT_CANNOT_RUN);
-            yield break;
-        }
-
         /// <summary>
-        /// _run_script: the script test's Run(this) under TourDriver, its SCRIPT ERRORs counted (the logger watches
-        /// Run() in its source file), then the harness's FAIL lines, its last line and its exit code.
+        /// _run_script: the script test's Run(this) under TourDriver (and TourTicks), its SCRIPT ERRORs counted (the
+        /// logger watches Run() in its source file), then the harness's FAIL lines, its last line and its exit code.
         /// </summary>
         public IEnumerator RunScript(string path)
         {
@@ -227,7 +217,7 @@ namespace WolfArena.Tour.Tests
             }
             Errors?.Watch(Tour.SourceFile, "Run");
             var driver = new TourDriver(Tour.Run(this), ReportScriptError, () => QuitAsked);
-            yield return driver.Drive();
+            yield return DriveTicks(driver);
             if (QuitAsked)
                 yield break;                         // the tour quit itself: its code stands (the process ended there)
             object result = driver.Result;
@@ -252,6 +242,7 @@ namespace WolfArena.Tour.Tests
             if (!begun || closed)
                 yield break;
             closed = true;
+            TickStart.Tour = null;                   // (a run cut short: its tour stops here)
             StopListening();
             yield return ClearStage("AutoTour end");
             ResetTheApp();

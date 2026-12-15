@@ -2,7 +2,8 @@
 // pin f469903): the harness every script test trusts, run end to end as a script test runs (the app started as an
 // automated run, its boot, then the fixture under the harness's verdict). A run that a SCRIPT ERROR stops before its
 // end exits 101, one whose helper stops exits 1, each with its FAIL lines; a push_error() alone fails nothing. And
-// _run_script's refusals: a script outside res://tests/ and one with no port exit 2. PlayMode (the app's scenes).
+// _run_script's refusals: a script outside res://tests/ and one with no port exit 2, as a mode with no run does.
+// PlayMode (the app's scenes). The harness's own runs: AutoTourRunsTests.
 // The unit side: AutoTourUnitTests.
 using System;
 using System.Collections;
@@ -109,13 +110,15 @@ namespace WolfArena.Tour.Tests
         }
 
         [UnityTest, Timeout(RunMs)]
-        public IEnumerator ARunOfTheHarnessNotPortedYetSaysSoAndExits2()
+        public IEnumerator AModeWithNoRunSaysSoAndExits2()
         {
+            // (the port's own line: Godot's harness waits for ever on a mode it has no run for)
             Environment.SetEnvironmentVariable("LW_FIXTURE", null);
-            at = new AutoTour("screens", shots);
+            at = new AutoTour("no_such_mode", shots);
             yield return at.Run();
             Assert.That(at.ExitCode, Is.EqualTo(AutoTour.EXIT_CANNOT_RUN), at.OutputText);
-            Assert.That(at.LogLines.Last(), Is.EqualTo("autotest mode=screens: this run is not ported yet (the qa lane's STEP 2)"));
+            Assert.That(at.LogLines.Last(), Is.EqualTo(
+                "autotest mode=no_such_mode: no such run (screens, sim, death, pose, victory, perf, aim or script:res://tests/<name>.gd)"));
         }
     }
 }
