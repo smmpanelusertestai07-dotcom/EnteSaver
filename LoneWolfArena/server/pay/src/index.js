@@ -4,7 +4,8 @@
 // URL: https://wa-pay.wolfarena.workers.dev/ntoaa/api/payment-webhook (also /api/payment-webhook)
 //
 // TRANZUPI (the gateway in use): every POST on those paths goes on, as it came (body, type,
-// headers), to the game API (the service binding API = wa-api), which owns the orders and the coins:
+// headers; a body of at most WEBHOOK_MAX bytes, else 413 and nothing goes on), to the game API (the
+// service binding API = wa-api), which owns the orders and the coins:
 // its word alone adds nothing there (the order must be ours, its verify_key must match, and
 // TranzUPI's check-order-status decides; src/pay.js webhook). TranzUPI does not document its
 // webhook's form, so a form, JSON or multipart body all go on (design/MONEY_AUTO.txt D15); wa-api
@@ -21,6 +22,8 @@
 
 const PATHS = new Set(["/ntoaa/api/payment-webhook", "/api/payment-webhook"]);
 const MAX_BODY = 64 * 1024;
+// A TranzUPI call's body at most (it posts a few short fields): wa-api keeps the same limit.
+const WEBHOOK_MAX = 8192;
 const UNVERIFIED_PER_DAY = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,7 +35,7 @@ export default {
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     if (PATHS.has(path)) {
       if (request.method === "POST" && env.API && !otherGateway(request)) {
-        return env.API.fetch(new Request("https://wa-api/ntoaa/api/payment-webhook", request));
+        return forward(request, env, "/ntoaa/api/payment-webhook");
       }
       if (request.method === "POST") return webhook(request, env);
       if (request.method === "GET" || request.method === "HEAD") {
@@ -44,6 +47,46 @@ export default {
     return json(404, { ok: false, err: "path" });
   },
 };
+
+// A TranzUPI call goes on to wa-api with its method, its headers (its type, a multipart boundary
+// too) and the bytes read here: at most WEBHOOK_MAX of them, else 413 and nothing goes on.
+async function forward(request, env, path) {
+  const bytes = await bodyWithin(request, WEBHOOK_MAX);
+  if (bytes === null) return json(413, { ok: false, err: "big" });
+  return env.API.fetch(new Request("https://wa-api" + path, { method: "POST", headers: request.headers, body: bytes }));
+}
+
+// A body's bytes, at most `max` of them: null when its Content-Length says more or it sends more
+// (nothing more is read then).
+async function bodyWithin(request, max) {
+  const len = request.headers.get("content-length");
+  if (len !== null && !(/^\d{1,9}$/.test(len) && Number(len) <= max)) return null;
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) {
+      try {
+        await reader.cancel();
+      } catch {
+        // the body is dropped either way
+      }
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
+}
 
 async function webhook(request, env) {
   if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return json(413, { ok: false, err: "big" });

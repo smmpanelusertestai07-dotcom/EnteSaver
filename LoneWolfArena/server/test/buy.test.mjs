@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
 import { ORDERS_PER_DAY } from '../src/config.js';
 import worker from '../src/index.js';
+import { WEBHOOK_MAX } from '../src/pay.js';
 import { T0, audit, challenge, clock, get, makeEnv, makeKeys, players, post, q, q1 } from './helpers.mjs';
 
 before(async () => {
@@ -284,4 +285,40 @@ test('a no-QR order is stored closed as before (502)', async (t) => {
   assert.deepEqual(rows, [{ oid: rows[0].oid, created: T0, expires: T0, next_check: 0, closed_at: T0 }]);
   assert.equal(warn.mock.calls.length, 0, 'not the day cap');
   assert.deepEqual((await get(env, a, '/v1/tx')).body.orders, []);
+});
+
+// ---- the webhook's limits
+
+const HOOK_URL = 'https://wa-api.example/ntoaa/api/payment-webhook';
+const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
+
+// A form body of exactly n bytes with these fields (a padding field fills it up).
+function formOf(fields, n) {
+  const base = `${new URLSearchParams(fields)}&pad=`;
+  return base + 'x'.repeat(n - base.length);
+}
+
+test('webhook: a body over 8192 bytes is 413 and no order is read', async () => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'BIG');
+  const { oid } = (await post(env, a, '/v1/buy', { pack: 'p10' })).body;
+  const fields = { order_id: oid, verify_key: gw.order.verify_key };
+  gw.status = 'SUCCESS';
+  const calls = env.DB.calls;
+  const asked = gw.calls.length;
+  // too big by its Content-Length, or by what it sends (no length given)
+  for (const headers of [{ ...FORM, 'content-length': String(WEBHOOK_MAX + 1) }, FORM]) {
+    const r = await worker.fetch(new Request(HOOK_URL, { method: 'POST', body: formOf(fields, WEBHOOK_MAX + 1), headers }), env);
+    assert.equal(r.status, 413);
+    assert.equal((await r.json()).err, 'big');
+  }
+  assert.equal(env.DB.calls, calls, 'no D1 call');
+  assert.equal(gw.calls.length, asked, 'TranzUPI not asked');
+  assert.equal(paidCoins(env, a), 0);
+  // a body of exactly the limit is read as before
+  const r = await worker.fetch(new Request(HOOK_URL, { method: 'POST', body: formOf(fields, WEBHOOK_MAX), headers: FORM }), env);
+  assert.equal(r.status, 200);
+  assert.equal(paidCoins(env, a), 10);
+  audit(env);
 });

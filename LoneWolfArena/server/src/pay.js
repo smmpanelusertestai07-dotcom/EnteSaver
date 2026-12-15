@@ -54,13 +54,16 @@ import {
   SWEEP_MISSES,
   returnCredit,
 } from './config.js';
-import { HttpError, bad, ok, parseJson } from './http.js';
+import { HttpError, bad, ok, parseJson, readBody } from './http.js';
 import { INR_MAX, cfgOf } from './settings.js';
 import { randomHex, rupeesOf, toHex, utf8 } from './util.js';
 import { withdrawalView } from './withdraw.js';
 
 export const OID_RE = /^WA[0-9A-F]{24}$/;
 export const WEBHOOK_PATHS = new Set(['/ntoaa/api/payment-webhook', '/api/payment-webhook']);
+// The most a webhook's body may hold (TranzUPI posts a few short fields): past it the call is
+// answered 413 "big" before anything is read from the database (wa-pay keeps the same limit).
+export const WEBHOOK_MAX = 8192;
 
 // A fetch that gives up after `wait` ms, its answer read by `read` within the same time: null when
 // it fails, does not answer in time or its answer cannot be read.
@@ -406,10 +409,10 @@ export function creditOnReturn(db, id, op, now, on) {
 export async function webhook(req, env, now) {
   if (req.method !== 'POST') return text(405, 'POST only');
   const type = req.headers.get('content-type') || '';
+  // (past WEBHOOK_MAX: 413 "big" through the caller's catch, as any call with too big a body)
+  const raw = new TextDecoder().decode(await readBody(req, WEBHOOK_MAX));
   let f;
   try {
-    const raw = await req.text();
-    if (raw.length > 8192) return text(413, 'too big');
     f = await fieldsOf(raw, type);
   } catch {
     f = null;

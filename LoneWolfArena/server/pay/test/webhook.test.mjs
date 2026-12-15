@@ -165,7 +165,8 @@ function fakeApi(answer = () => new Response("OK", { status: 200 })) {
   return {
     seen,
     async fetch(req) {
-      seen.push({ url: req.url, method: req.method, type: req.headers.get("content-type") || "", body: await req.text() });
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      seen.push({ url: req.url, method: req.method, type: req.headers.get("content-type") || "", body: new TextDecoder().decode(bytes), bytes });
       return answer(req);
     },
   };
@@ -222,4 +223,62 @@ test("Razorpay and Cashfree calls are recorded here, never sent on to wa-api", a
   assert.equal((await worker.fetch(post(body, { "x-webhook-signature": cf, "x-webhook-timestamp": ts }), env)).status, 200);
   assert.deepEqual(env.DB.rows().map((x) => [x.gateway, x.verified]), [["razorpay", 1], ["cashfree", 1]]);
   assert.equal(API.seen.length, 0);
+});
+
+// ---- the size of a TranzUPI call
+
+const WEBHOOK_MAX = 8192;
+
+test("a TranzUPI call over 8192 bytes is 413 and not forwarded", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API };
+  const big = "order_id=WA0123456789ABCDEF01234567&verify_key=k&pad=" + "x".repeat(WEBHOOK_MAX);
+  // too big by its Content-Length, or by what it sends (no length given)
+  for (const r of [post(big, { "content-type": "application/x-www-form-urlencoded", "content-length": String(big.length) }), post(big)]) {
+    const res = await worker.fetch(r, env);
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { ok: false, err: "big" });
+  }
+  assert.equal(API.seen.length, 0, "nothing went on");
+  assert.equal(env.DB.rows().length, 0, "nothing recorded here");
+});
+
+test("a TranzUPI call is forwarded with the same bytes", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API };
+  // any bytes (not UTF-8 text either), up to exactly the limit
+  const odd = Uint8Array.from({ length: 300 }, (_, i) => (i * 37 + 11) % 256);
+  const full = new TextEncoder().encode("order_id=WA0123456789ABCDEF01234567&pad=" + "y".repeat(WEBHOOK_MAX - 40));
+  assert.equal(full.length, WEBHOOK_MAX);
+  for (const body of [odd, full]) {
+    const res = await worker.fetch(new Request(URL_MAIN, { method: "POST", body, headers: { "content-type": "application/octet-stream", "x-other": "1" } }), env);
+    assert.equal(res.status, 200);
+  }
+  assert.deepEqual(API.seen.map((s) => [s.method, s.type]), [["POST", "application/octet-stream"], ["POST", "application/octet-stream"]]);
+  assert.deepEqual(API.seen[0].bytes, odd);
+  assert.deepEqual(API.seen[1].bytes, full);
+});
+
+test("a multipart call is forwarded with its content-type and boundary", async () => {
+  const seen = [];
+  const API = {
+    async fetch(req) {
+      const type = req.headers.get("content-type");
+      const bytes = new Uint8Array(await req.clone().arrayBuffer());
+      seen.push({ type, bytes, fields: Object.fromEntries(await req.formData()) });
+      return new Response("OK");
+    },
+  };
+  const parts = new FormData();
+  parts.append("order_id", "WA0123456789ABCDEF01234567");
+  parts.append("verify_key", "k");
+  const call = new Request(URL_MAIN, { method: "POST", body: parts });
+  const type = call.headers.get("content-type");
+  assert.match(type, /^multipart\/form-data; boundary=/);
+  const bytes = new Uint8Array(await call.clone().arrayBuffer());
+  assert.equal((await worker.fetch(call, { DB: d1(), API })).status, 200);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].type, type, "the same type and boundary");
+  assert.deepEqual(seen[0].bytes, bytes);
+  assert.deepEqual(seen[0].fields, { order_id: "WA0123456789ABCDEF01234567", verify_key: "k" }, "wa-api reads the same fields");
 });
