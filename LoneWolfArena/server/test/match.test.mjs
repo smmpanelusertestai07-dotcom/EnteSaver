@@ -7,6 +7,7 @@
 // each player who took a seat in it, which the other votes wait for), a whole match from the ticket
 // to the reports in D1, and migrations 0011 and 0013 changing nothing that was there.
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { handle, makeRoomObject } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
@@ -16,14 +17,16 @@ import { NodeHost } from '../match/src/node/server.js';
 import { NodeStore } from '../match/src/node/store.js';
 import { decodeServer } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
-import { signedJson } from '../match/src/host/sign.js';
+import { checkSigned, signedJson } from '../match/src/host/sign.js';
+import * as hostSign from '../match/src/host/sign.js';
 import { readTicket } from '../match/src/host/ticket.js';
 import { MATCH_MAX, NOSTART, REPORT_WAIT } from '../src/config.js';
 import worker from '../src/index.js';
+import { hostKey, roomPass } from '../src/match.js';
 import { DUE_ROOMS_SQL, dueParams } from '../src/settle.js';
 import {
   D1Shim, MIGRATION_FILES, MIN, SEC, T0, audit, challenge, clock, coins, get, makeEnv, makeKeys, migrationSql, players, post, q, q1,
-  startWith, sweep,
+  setCfg, startWith, sweep,
 } from './helpers.mjs';
 
 before(async () => {
@@ -43,11 +46,11 @@ class Base {
   }
 }
 
-/** A host as wa-match is: its Worker, one matchmaker object, the rooms' objects recording make(). */
-function fakeHost() {
+/** A host as wa-match is: its Worker, one matchmaker object, the rooms' objects recording make(); key: its server key. */
+function fakeHost(key = SERVER_KEY) {
   const made = [];
   const env = {
-    MATCH_SERVER_KEY: SERVER_KEY,
+    MATCH_SERVER_KEY: key,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (made.push(config), true) }) },
   };
   const mm = new (makeMatchmakerObject(Base))({}, env);
@@ -639,12 +642,19 @@ test('reports: signed with MATCH_SERVER_KEY only, well formed only', async () =>
   const nokey = setup({ MATCH_SERVER_KEY: undefined }).env;
   assert.equal((await report(nokey, body)).status, 401, 'no key: no report is taken');
   for (const bad of [
-    { ...body, id: 'short' }, { ...body, host: 'x' }, { ...body, kind: 'x' }, { ...body, row: null }, { ...body, row: { ...body.row, room: 'a b' } },
+    { ...body, id: 'short' }, { ...body, kind: 'x' }, { ...body, row: null }, { ...body, row: { ...body.row, room: 'a b' } },
     { ...body, row: { ...body.row, players: [{ ...body.row.players[0], account: 'x' }] } },
     { ...body, row: { ...body.row, players: [body.row.players[0], body.row.players[0]] } },
     { ...body, row: { ...body.row, reason: 3 } }, { id: reportId(), host: 'cf', kind: 'tamper', room: 'q-1', account: a.id, reason: 'AIM' },
     { id: reportId(), host: 'cf', kind: 'tamper', room: 'q-1', account: a.id, reason: 'NOPE' },
   ]) assert.equal((await report(env, bad)).status, 400, JSON.stringify(bad).slice(0, 120));
+  // a report is checked with its host's key (src/match.js hostKey): a body that names neither host,
+  // or is no JSON object, has no key to be checked with, as an unsigned one (401 "sig")
+  for (const other of [{ ...body, host: 'x' }, { ...body, host: '__proto__' }, { ...body, host: undefined }, [body], 'text', null, 5]) {
+    const r = await report(env, other);
+    assert.deepEqual([r.status, r.body.err], [401, 'sig'], JSON.stringify(other)?.slice(0, 60));
+  }
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_results').n, 0, 'nothing written before the good one');
   const ok1 = await report(env, body);
   assert.deepEqual([ok1.status, ok1.body.applied], [200, true]);
   assert.equal((await report(env, body)).body.applied, false, 'the same report again: nothing');
@@ -731,6 +741,313 @@ test('aim bans count with the breaker too', async () => {
   await result(env, 'q-b1', [[a, 0, AIMBOT], [b, 1]]);
   assert.deepEqual(q1(env, 'SELECT level, until FROM match_actions WHERE account = ?', a.id), { level: 0, until: -1 });
   assert.equal((await ask(env, a, { mode: MODE.SOLO })).status, 200);
+});
+
+// ------------------------------------------------------------ each host's own key; the room pass
+
+// wa-api and a host sign with that host's own key once it is set (MATCH_SERVER_KEY_CF,
+// MATCH_SERVER_KEY_NODE), else with the shared MATCH_SERVER_KEY, by the hosts' rule (src/match.js
+// hostKey; match/src/host/sign.js). A paid room's report counts from the host it is bound to only.
+// With the runtime setting room_pass on, a seat on the Cloudflare host comes with the room's pass in
+// its url (src/match.js roomPass).
+
+const CF_KEY = 'test-only-cf-host-key-0123456789abcdef';
+const NODE_KEY = 'test-only-node-host-key-0123456789abcdef';
+const OWN_KEYS = { MATCH_SERVER_KEY_CF: CF_KEY, MATCH_SERVER_KEY_NODE: NODE_KEY };
+
+/** fn run with a Node host stand-in at https://node.test (wa-api reaches it with fetch). */
+async function withNode(node, fn) {
+  const real = globalThis.fetch;
+  globalThis.fetch = (req) => (new URL(req.url).host === 'node.test' ? node.fetch(req) : real(req));
+  try {
+    return await fn();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+/** The lines console[name] gets while fn runs (and not printed). */
+async function linesOf(name, fn) {
+  const lines = [];
+  const real = console[name];
+  console[name] = (...x) => lines.push(x.join(' '));
+  try {
+    await fn();
+  } finally {
+    console[name] = real;
+  }
+  return lines;
+}
+
+/** A room's pass as the hosts check it (match/src/host/sign.js roomPass), with node:crypto. */
+const passOf = (key, room) => createHmac('sha256', key).update(`WAM1-ROOM\n${room}`).digest().subarray(0, 16).toString('base64url');
+
+/** A quick 1 v 1 on env: the seat of its second player. */
+async function quickSeat(env, prefix) {
+  const [a, b] = await players(env, 2, prefix);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO })).body.wait, true);
+  clock.add(1000);
+  const s = await ask(env, b, { mode: MODE.SOLO });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  return s.body;
+}
+
+test('reports: a host\'s own key once set; the other host\'s key is refused', async () => {
+  const { env } = setup(OWN_KEYS);
+  const [a, b] = await players(env, 2);
+  // each host's report verifies with its own key only: neither the other host's nor the shared one
+  const seen = [];
+  for (const [i, [host, key]] of [['cf', NODE_KEY], ['cf', SERVER_KEY], ['node', CF_KEY], ['node', SERVER_KEY], ['cf', CF_KEY], ['node', NODE_KEY]].entries()) {
+    const r = await report(env, { id: reportId(), host, kind: 'result', row: row(`q-own${i}`, [[a, 0], [b, 1]]) }, { key });
+    seen.push([host, r.status, r.body.err ?? r.body.applied]);
+  }
+  assert.deepEqual(seen, [['cf', 401, 'sig'], ['cf', 401, 'sig'], ['node', 401, 'sig'], ['node', 401, 'sig'], ['cf', 200, true], ['node', 200, true]]);
+  assert.deepEqual(q(env, 'SELECT room, host FROM match_results ORDER BY room'), [{ room: 'q-own4', host: 'cf' }, { room: 'q-own5', host: 'node' }]);
+  // a tampering report the same: the Node host's, signed with the Cloudflare host's key, bans nobody
+  const t = { id: reportId(), host: 'node', kind: 'tamper', room: 'q-1', account: a.id, reason: 'FLOOD', evidence: 'FLOOD' };
+  assert.equal((await report(env, t, { key: CF_KEY })).status, 401);
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_actions').n, 0);
+  assert.equal((await report(env, t, { key: NODE_KEY })).body.applied, true);
+  // one host with its own key: the other one keeps the shared key, and only that
+  const half = setup({ MATCH_SERVER_KEY_CF: CF_KEY }).env;
+  const [c, d] = await players(half, 2, 'HALF');
+  const statuses = [];
+  for (const [i, [host, key]] of [['node', SERVER_KEY], ['node', CF_KEY], ['cf', SERVER_KEY], ['cf', CF_KEY]].entries()) {
+    statuses.push((await report(half, { id: reportId(), host, kind: 'result', row: row(`q-half${i}`, [[c, 0], [d, 1]]) }, { key })).status);
+  }
+  assert.deepEqual(statuses, [200, 401, 401, 200]);
+});
+
+test('a report from the other host changes nothing and the bound host\'s report still applies', async () => {
+  // (the shared key: both hosts' reports are signed right) the room is bound to the Cloudflare host
+  const { env } = setup();
+  const { a, b, tid } = await paidPair(env);
+  const before = [coins(env, a), coins(env, b)];
+  clock.add(SEC);
+  for (const p of [a, b]) assert.equal((await ask(env, p, { tid })).status, 200);
+  const room = paidRoomOf(env, tid);
+  assert.equal(q1(env, 'SELECT host FROM match_paid WHERE tid = ?', tid).host, 'cf');
+  let r;
+  const lines = await linesOf('warn', async () => {
+    r = await report(env, { id: reportId(), host: 'node', kind: 'result', row: row(room, [[a, 0, AIMBOT], [b, 1]], { winner: 0 }) });
+  });
+  assert.deepEqual([r.status, r.body.applied], [200, false]);
+  assert.deepEqual(lines, [`wa-api: report from a host the room is not bound to (room ${room})`]);
+  for (const t of ['match_results', 'match_trust', 'match_actions']) assert.equal(q1(env, `SELECT COUNT(*) AS n FROM ${t}`).n, 0, t);
+  assert.deepEqual(votesOf(env, tid), [null, null]);
+  assert.deepEqual(q1(env, 'SELECT verdict, reported FROM match_paid WHERE tid = ?', tid), { verdict: null, reported: 0 });
+  assert.deepEqual(q1(env, 'SELECT state, first_report FROM challenges WHERE tid = ?', tid), { state: 'started', first_report: 0 });
+  // the bound host's report of the room: its result, its verdict, the challenge settled
+  const ok1 = await result(env, room, [[a, 0], [b, 1]], { winner: 1 });
+  assert.deepEqual([ok1.status, ok1.body.applied], [200, true]);
+  assert.deepEqual(q1(env, 'SELECT host, winner FROM match_results WHERE room = ?', room), { host: 'cf', winner: 1 });
+  assert.deepEqual(stateOf(env, tid), ['done', 1, 'votes']);
+  assert.deepEqual([coins(env, a), coins(env, b)], [before[0], before[1] + 20]);
+  audit(env);
+  clock.set(T0);
+});
+
+test('a verdict from another host than the room\'s is ignored (votes unchanged)', async () => {
+  // the Node host reports a paid room not bound yet; between that report's first read and its
+  // writes, a ticket binds the room to the Cloudflare host and both players take their seats
+  const { env } = setup();
+  const { a, b, tid } = await paidPair(env);
+  const room = `t-${tid}-0123456789abcdef`;
+  const batch = env.DB.batch.bind(env.DB);
+  let bound = false;
+  env.DB.batch = async (list) => {
+    if (!bound) {
+      bound = true;
+      env.DB.db.prepare("INSERT INTO match_paid (tid, room, host, at) VALUES (?, ?, 'cf', ?)").run(tid, room, Date.now());
+      for (const p of [a, b]) env.DB.db.prepare('INSERT INTO match_seats (tid, account, at) VALUES (?, ?, ?)').run(tid, p.id, Date.now());
+    }
+    return batch(list);
+  };
+  let r;
+  try {
+    r = await report(env, { id: reportId(), host: 'node', kind: 'result', row: row(room, [[a, 0], [b, 1]], { winner: 0 }) });
+  } finally {
+    env.DB.batch = batch;
+  }
+  assert.equal(bound, true);
+  assert.deepEqual([r.status, r.body.applied], [200, true], 'its row kept: the room was bound to nobody when it came');
+  assert.deepEqual(votesOf(env, tid), [null, null], 'the seated players\' votes are not its to give');
+  assert.deepEqual(q1(env, 'SELECT host, verdict, reported FROM match_paid WHERE tid = ?', tid), { host: 'cf', verdict: null, reported: 0 });
+  assert.deepEqual(q1(env, 'SELECT state, first_report FROM challenges WHERE tid = ?', tid), { state: 'started', first_report: 0 });
+});
+
+test('asks are signed with the host\'s own key', async () => {
+  // hosts that take their own key only (each stand-in has one key), the asks they get kept
+  const cf = fakeHost(CF_KEY);
+  const node = fakeHost(NODE_KEY);
+  const asked = [];
+  const keep = (name, h) => ({
+    fetch: async (req) => {
+      asked.push({ name, headers: req.headers, body: new Uint8Array(await req.clone().arrayBuffer()) });
+      return h.fetch(req);
+    },
+  });
+  await withNode(keep('node', node), async () => {
+    const { env } = setup({ MATCH: keep('cf', cf), MATCH_NODE_URL: 'https://node.test', ...OWN_KEYS });
+    const [a, b, c] = await players(env, 3);
+    assert.equal((await ask(env, a, { mode: MODE.SOLO })).body.wait, true);
+    assert.equal((await ask(env, b, { mode: MODE.BR })).body.wait, true);
+    assert.deepEqual([cf.mm.stats().waiting, node.mm.stats().waiting], [{ '1:n': 1 }, { '4:n': 1 }]);
+    clock.add(1000);
+    const sc = await ask(env, c, { mode: MODE.SOLO });
+    assert.equal(sc.body.room, cf.made[0].id, 'a seat on the Cloudflare host');
+    const signer = async (x) => {
+      for (const [name, key] of [['cf', CF_KEY], ['node', NODE_KEY], ['shared', SERVER_KEY]]) {
+        if (await checkSigned(key, x.headers, 'POST', '/v1/mm', x.body, Date.now())) return name;
+      }
+      return null;
+    };
+    assert.deepEqual(await Promise.all(asked.map(async (x) => [x.name, await signer(x)])), [['cf', 'cf'], ['node', 'node'], ['cf', 'cf']]);
+    // wa-api with the shared key only: neither host takes its asks
+    const shared = setup({ MATCH: cf, MATCH_NODE_URL: 'https://node.test' }).env;
+    const [x, y] = await players(shared, 2, 'SHR');
+    const errs = [];
+    const lines = await linesOf('error', async () => {
+      errs.push((await ask(shared, x, { mode: MODE.SOLO })).body.err, (await ask(shared, y, { mode: MODE.BR })).body.err);
+    });
+    assert.deepEqual(errs, ['match_off', 'match_off']);
+    assert.deepEqual(lines, ['wa-api: the match host cf answered 401', 'wa-api: the match host node answered 401']);
+  });
+  clock.set(T0);
+});
+
+test('without own keys the shared key works as before', async () => {
+  // nothing set, or set empty: both hosts' asks and reports with MATCH_SERVER_KEY, as before
+  for (const vars of [{}, { MATCH_SERVER_KEY_CF: '', MATCH_SERVER_KEY_NODE: '' }]) {
+    const node = fakeHost();
+    await withNode(node, async () => {
+      const { env, cf } = setup({ MATCH_NODE_URL: 'https://node.test', ...vars });
+      const [a, b, c] = await players(env, 3);
+      assert.equal((await ask(env, a, { mode: MODE.SOLO })).body.wait, true);
+      assert.equal((await ask(env, b, { mode: MODE.BR })).body.wait, true);
+      assert.deepEqual([cf.mm.stats().waiting, node.mm.stats().waiting], [{ '1:n': 1 }, { '4:n': 1 }]);
+      clock.add(1000);
+      const sc = await ask(env, c, { mode: MODE.SOLO });
+      assert.equal(sc.body.url, `wss://wa-match.test/v1/match/${cf.made[0].id}`);
+      for (const host of ['cf', 'node']) {
+        const r = await report(env, { id: reportId(), host, kind: 'result', row: row(`q-shared-${host}`, [[a, 0], [b, 1]]) });
+        assert.deepEqual([r.status, r.body.applied], [200, true], host);
+      }
+      const other = await report(env, { id: reportId(), host: 'cf', kind: 'result', row: row('q-shared-x', [[a, 0], [b, 1]]) }, { key: CF_KEY });
+      assert.equal(other.status, 401, 'a key nobody set is no key');
+    });
+    clock.set(T0);
+  }
+});
+
+test('hostKey: the local rule matches the hosts\' rule for every env combination', () => {
+  // [MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE, MATCH_SERVER_KEY] (null: not in env) -> [the
+  // Cloudflare host's key, the Node host's key]: the known answers of match/src/host/sign.js hostKey
+  const TABLE = [
+    [['cf1', 'nd1', 'sh'], ['cf1', 'nd1']],
+    [['cf1', 'nd1', null], ['cf1', 'nd1']],
+    [['cf1', '', 'sh'], ['cf1', 'sh']],
+    [['cf1', '', null], ['cf1', undefined]],
+    [['cf1', null, 'sh'], ['cf1', 'sh']],
+    [['cf1', null, null], ['cf1', undefined]],
+    [['', 'nd1', 'sh'], ['sh', 'nd1']],
+    [['', 'nd1', null], [undefined, 'nd1']],
+    [['', '', 'sh'], ['sh', 'sh']],
+    [['', '', null], [undefined, undefined]],
+    [['', null, 'sh'], ['sh', 'sh']],
+    [['', null, null], [undefined, undefined]],
+    [[null, 'nd1', 'sh'], ['sh', 'nd1']],
+    [[null, 'nd1', null], [undefined, 'nd1']],
+    [[null, '', 'sh'], ['sh', 'sh']],
+    [[null, '', null], [undefined, undefined]],
+    [[null, null, 'sh'], ['sh', 'sh']],
+    [[null, null, null], [undefined, undefined]],
+  ];
+  const envOf = (vals) =>
+    Object.fromEntries(['MATCH_SERVER_KEY_CF', 'MATCH_SERVER_KEY_NODE', 'MATCH_SERVER_KEY'].map((k, i) => [k, vals[i]]).filter(([, v]) => v !== null));
+  // (once the hosts' sign.js has its hostKey, the two copies are held to the same answers)
+  const rules = [['src/match.js', hostKey], ...(typeof hostSign.hostKey === 'function' ? [['match/src/host/sign.js', hostSign.hostKey]] : [])];
+  for (const [where, rule] of rules) {
+    for (const [vals, want] of TABLE) assert.deepEqual([rule(envOf(vals), 'cf'), rule(envOf(vals), 'node')], want, `${where} ${JSON.stringify(vals)}`);
+    const all = { ...OWN_KEYS, MATCH_SERVER_KEY: 'sh' };
+    for (const name of ['other', 'CF', 'toString', '__proto__', 'hasOwnProperty', undefined, null]) assert.equal(rule(all, name), undefined, `${where} ${String(name)}`);
+    assert.equal(rule(undefined, 'cf'), undefined, where);
+    assert.equal(rule({ MATCH_SERVER_KEY_CF: 5, MATCH_SERVER_KEY: 'sh' }, 'cf'), 'sh', `${where}: an own key that is not text is not set`);
+  }
+});
+
+test('room pass: the url carries the pass when room_pass is on', async () => {
+  // the known answer of match/test/sign.test.mjs (its key is this file's SERVER_KEY)
+  const ROOM = 'q-0123456789abcdef01234567';
+  assert.equal(await roomPass(SERVER_KEY, ROOM), 'syYGfhnPXuBAKP8nz76vXw');
+  assert.equal(passOf(SERVER_KEY, ROOM), 'syYGfhnPXuBAKP8nz76vXw');
+  assert.equal((await roomPass(SERVER_KEY, 'a'.repeat(41))).length, 22, 'the longest id with a pass fills the 64 characters');
+  for (const id of ['a'.repeat(42), '', 'a b', null]) assert.equal(await roomPass(SERVER_KEY, id), null, String(id));
+  for (const key of [undefined, '', 'short']) assert.equal(await roomPass(key, ROOM), null, String(key));
+  // the shared key, then the Cloudflare host's own: a quick room's seat and a paid room's
+  for (const [key, vars] of [[SERVER_KEY, {}], [CF_KEY, { MATCH_SERVER_KEY_CF: CF_KEY }]]) {
+    const cf = fakeHost(key);
+    const { env } = setup({ MATCH: cf, ...vars });
+    setCfg(env, 'room_pass', true);
+    const seat = await quickSeat(env, 'PASS');
+    const room = cf.made[0].id;
+    assert.equal(seat.url, `wss://wa-match.test/v1/match/${room}_${passOf(key, room)}`);
+    assert.equal(seat.room, room, 'the room id itself as before');
+    assert.equal((await readTicket(TICKET_KEY, seat.ticket)).room, room, 'the ticket names the room, without its pass');
+    const { a, tid } = await paidPair(env);
+    const sa = await ask(env, a, { tid });
+    const paid = paidRoomOf(env, tid);
+    assert.equal(sa.body.url, `wss://wa-match.test/v1/match/${paid}_${passOf(key, paid)}`);
+    assert.equal(sa.body.url.length - 'wss://wa-match.test/v1/match/'.length, 35 + 1 + 22);
+    clock.set(T0);
+  }
+  // a room id with no room for its pass: no seat while room_pass is on (the host would refuse it)
+  const long = 'r'.repeat(42);
+  const host = { fetch: async () => new Response(JSON.stringify({ ok: true, room: long, slot: 0, team: 0, mode: MODE.SOLO })) };
+  const { env } = setup({ MATCH: host });
+  const [p] = await players(env, 1, 'LONG');
+  setCfg(env, 'room_pass', true);
+  assert.deepEqual([(await ask(env, p, { mode: MODE.SOLO })).status, (await ask(env, p, { mode: MODE.SOLO })).body.err], [503, 'match_off']);
+  setCfg(env, 'room_pass', false);
+  assert.equal((await ask(env, p, { mode: MODE.SOLO })).body.url, `wss://wa-match.test/v1/match/${long}`);
+});
+
+test('off: the url is as before', async () => {
+  for (const v of [undefined, false]) {
+    const { env, cf } = setup();
+    if (v !== undefined) setCfg(env, 'room_pass', v);
+    const seat = await quickSeat(env, 'OFF');
+    assert.equal(seat.url, `wss://wa-match.test/v1/match/${cf.made[0].id}`);
+    const { a, tid } = await paidPair(env);
+    assert.equal((await ask(env, a, { tid })).body.url, `wss://wa-match.test/v1/match/${paidRoomOf(env, tid)}`);
+    clock.set(T0);
+  }
+});
+
+test('node-host urls never carry a pass', async () => {
+  const node = fakeHost();
+  await withNode(node, async () => {
+    // the Node host alone: a quick room's seat and a paid room's
+    const alone = setup({ MATCH_CF_URL: undefined, MATCH: undefined, MATCH_NODE_URL: 'https://node.test' }).env;
+    setCfg(alone, 'room_pass', true);
+    const seat = await quickSeat(alone, 'NODE');
+    assert.equal(seat.url, `wss://node.test/v1/match/${node.made[0].id}`);
+    const { a, tid } = await paidPair(alone);
+    assert.equal((await ask(alone, a, { tid })).body.url, `wss://node.test/v1/match/${paidRoomOf(alone, tid)}`);
+    clock.set(T0);
+    // next to a Cloudflare host: a paid room bound to the Node host has no pass, the Cloudflare one has
+    const both = setup({ MATCH_NODE_URL: 'https://node.test' });
+    setCfg(both.env, 'room_pass', true);
+    const { a: p, tid: t } = await paidPair(both.env);
+    const room = `t-${t}-00112233445566aa`;
+    both.env.DB.db.prepare("INSERT INTO match_paid (tid, room, host, at) VALUES (?, ?, 'node', ?)").run(t, room, Date.now());
+    const sp = await ask(both.env, p, { tid: t });
+    assert.equal(sp.status, 200, JSON.stringify(sp.body));
+    assert.equal(sp.body.url, `wss://node.test/v1/match/${room}`);
+    const next = await quickSeat(both.env, 'NEXT');
+    assert.equal(next.url, `wss://wa-match.test/v1/match/${next.room}_${passOf(SERVER_KEY, next.room)}`);
+  });
+  clock.set(T0);
 });
 
 test('end to end: a ticket lets a phone into the real room; its kick bans, its result lands; the next ticket is refused', async () => {
