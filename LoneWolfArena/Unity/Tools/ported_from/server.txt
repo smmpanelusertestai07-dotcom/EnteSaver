@@ -169,6 +169,9 @@ scripts/server_api.gd 19eeff1 ab0fb96
   create_challenge's room name: RoomRules.CleanName, cut at RoomRules.NAME_MAX (the foundation lane's, round 4);
   next_invite's Game.is_blocked: the data lane's GameState.IsBlocked and Profile (the tests' probes Golden.NeedBlocked
   and NeedRoomNames check them against Godot's answers).
+  unity/ua (Not as Godot, OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind UI's LobbyRules.LAN_SHOWN, so
+  UPDATE_OFFLINE is "TRAINING STILL WORKS." (Godot's "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.":
+  ServerConstsTests NOT_AS_GODOT holds both) and full_note's last sentence "TRAINING still works." (CoinsTexts.FullNote)
 scripts/device_restore.gd 19eeff1 93d2704
   STEP 3a, Scripts/Server/DeviceRestore.cs: every const (27: Goldens/Server/restore.json "consts"; game.gd's
   COUNTER_MAX, which clean_fields and _count read, as DeviceRestore.COUNTER_MAX), pbkdf2_sha256 (Pbkdf2Sha256: each

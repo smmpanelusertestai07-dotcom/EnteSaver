@@ -857,9 +857,13 @@ namespace WolfArena.UI
             return null;
         }
 
-        /// <summary>_open_friends(kind) (lobby_friends.gd open): the online lane's pages; a stand-in without it.</summary>
+        /// <summary>_open_friends(kind) (lobby_friends.gd open): the online lane's pages; a stand-in without it. Not as Godot
+        /// (OWNER CHANGE 15 Dec): "local" (PLAY WITHOUT INTERNET) opens nothing while LobbyRules.LAN_SHOWN is off, even
+        /// when a lane's LobbyHooks.OpenFriends would open it.</summary>
         public void OpenFriends(string kind)
         {
+            if (string.Equals(kind, "local", StringComparison.Ordinal) && !LobbyRules.LAN_SHOWN)
+                return;
             if (LobbyHooks.OpenRooms != null
                 && (string.Equals(kind, "rooms", StringComparison.Ordinal) || string.Equals(kind, "room", StringComparison.Ordinal)))
             {

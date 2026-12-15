@@ -132,12 +132,38 @@ namespace WolfArena.UI
         /// <summary>lobby_dialogs.gd MODE_ORDER: the mode page's cards, LONE WOLF first.</summary>
         public static readonly ReadOnlyCollection<string> MODE_ORDER = Array.AsReadOnly(new[] { "lonewolf", "training" });
 
-        /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's bottom row [kind, caption, icon].</summary>
-        public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = Array.AsReadOnly(new[]
+        /// <summary>
+        /// PLAY WITHOUT INTERNET stays hidden until the LAN lane's U3 turns it on (owner, 15 Dec). Not as Godot on purpose
+        /// (OWNER CHANGE 15 Dec): while it is false the mode page has no PLAY WITHOUT INTERNET (MODE_WAYS) and
+        /// Lobby.OpenFriends("local") opens nothing. A static readonly, not a const: a const would make the code it
+        /// guards unreachable (warning CS0162, and the compile gate allows none). Declared above MODE_WAYS, which reads
+        /// it: static fields are set in the order of the text.
+        /// </summary>
+        public static readonly bool LAN_SHOWN = false;
+
+        /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's bottom row [kind, caption, icon]. Not as Godot (OWNER
+        /// CHANGE 15 Dec): PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN, so the row is CUSTOM ROOM | TRAINING |
+        /// HOW TO PLAY.</summary>
+        public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = ModeWays(LAN_SHOWN);
+
+        /// <summary>lobby_dialogs.gd MODE_WAYS in Godot's order, without its "local" way (PLAY WITHOUT INTERNET) unless
+        /// `lanShown`. (The list is made here, not read from another static field: MODE_WAYS calls this while the
+        /// class's static fields are still being set.)</summary>
+        public static ReadOnlyCollection<(string kind, string text, string icon)> ModeWays(bool lanShown)
         {
-            ("rooms", "CUSTOM ROOM", "v_friends"), ("local", "PLAY WITHOUT INTERNET", "v_online"),
-            ("training", "TRAINING", "v_crosshair"), ("help", "HOW TO PLAY", "v_info"),
-        });
+            var godot = new[]
+            {
+                ("rooms", "CUSTOM ROOM", "v_friends"), ("local", "PLAY WITHOUT INTERNET", "v_online"),
+                ("training", "TRAINING", "v_crosshair"), ("help", "HOW TO PLAY", "v_info"),
+            };
+            var ways = new List<(string kind, string text, string icon)>(godot.Length);
+            foreach (var w in godot)
+            {
+                if (lanShown || !string.Equals(w.Item1, "local", StringComparison.Ordinal))
+                    ways.Add(w);
+            }
+            return ways.AsReadOnly();
+        }
 
         /// <summary>
         /// lobby.gd mode_line: "The mode card's second line, the arena's name in light grey as the reference's map line:

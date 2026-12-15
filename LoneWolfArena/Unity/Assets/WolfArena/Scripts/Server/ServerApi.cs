@@ -148,7 +148,9 @@ namespace WolfArena.Server
         /// A version too old for the server (UpdateNeeded): what the online parts say instead.
         public const string UPDATE_TITLE = "UPDATE NEEDED";
         public const string UPDATE_TEXT = "A NEW VERSION OF THE GAME IS OUT. UPDATE IT TO PLAY ONLINE AND USE YOUR COINS AND DIAMONDS: THEY ARE SAFE ON THE SERVER.";
-        public const string UPDATE_OFFLINE = "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.";
+        /// Not as Godot (OWNER CHANGE 15 Dec: PLAY WITHOUT INTERNET is hidden): Godot's "PRACTICE AND PLAY WITHOUT
+        /// INTERNET STILL WORK." says TRAINING, the lobby's own word (ServerConstsTests holds both).
+        public const string UPDATE_OFFLINE = "TRAINING STILL WORKS.";
         /// The welcome bonus once shown (the account and its row), and how old a row may be to be shown.
         public const string BONUS_PATH = "user://server_bonus.json";
         public const long BONUS_SHOW_MS = 3L * 24 * 3600 * 1000;

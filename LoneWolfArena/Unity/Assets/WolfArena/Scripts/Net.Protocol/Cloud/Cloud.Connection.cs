@@ -281,7 +281,9 @@ namespace WolfArena.Net.Protocol
             return helloOk ? "refused" : "hello";
         }
 
-        /// The ONLINE window's line while this phone is not online: what it waits for, in the player's words.
+        /// The ONLINE window's line while this phone is not online: what it waits for, in the player's words. Not as
+        /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden (UI's LobbyRules.LAN_SHOWN), so these lines say
+        /// TRAINING, the lobby's own word, where Godot's say PLAY WITHOUT INTERNET.
         public string OfflineLine()
         {
             if (Status == "preparing")
@@ -291,16 +293,16 @@ namespace WolfArena.Net.Protocol
             switch (RelayRefused)
             {
                 case "full":
-                    return "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. PLAY WITHOUT INTERNET STILL WORKS";
+                    return "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. TRAINING STILL WORKS";
                 case "closed":
-                    return "THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. PLAY WITHOUT INTERNET STILL WORKS";
+                    return "THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. TRAINING STILL WORKS";
                 case "blocked":
-                    return "THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. PLAY WITHOUT INTERNET STILL WORKS";
+                    return "THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. TRAINING STILL WORKS";
                 case "hello":
                 case "refused":
                     return "THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...";
             }
-            return "NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET";
+            return "NO INTERNET: RETRYING... TRAINING STILL WORKS";
         }
 
         /// (_reconnect) Drops a link that went dead without closing and connects again (_link_failed); a match
