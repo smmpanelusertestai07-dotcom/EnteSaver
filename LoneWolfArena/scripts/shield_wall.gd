@@ -27,6 +27,7 @@ func _ready() -> void:
 	collision_layer = Fighter.LAYER_SHIELD
 	collision_mask = 0
 	add_to_group("shield_walls")
+	Fighter.room_changed()                # (the bodies look at their room again: it may stand in one)
 	# Three boxes along the curve keep hits on the visible faces.
 	var seg := SIZE.x / 3.0
 	for k in 3:
@@ -207,6 +208,10 @@ func take_bullet(damage: float, _from: Fighter = null) -> void:
 	_flash = maxf(_flash, 0.55)
 	if hp <= 0.0:
 		_break()
+
+
+func _exit_tree() -> void:
+	Fighter.room_changed()                # (gone: a body it held may have a way out of the map now)
 
 
 func take_explosion(damage: float) -> void:

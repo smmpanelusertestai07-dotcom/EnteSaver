@@ -94,7 +94,14 @@ const FORCE_REACH := [0.25, 0.5, 1.0, 1.5]
 ## a wall) eases out at half of it per tick, at most SOFT_PUSH m (a light push, no jerk; the other
 ## takes its half).
 const SOFT_PUSH := 0.04
-const NEAR := 3.2                # m: feet farther apart than this (flat) never touch (a lying body reaches 1.26 m)
+## m: how far a lying body reaches from its feet (its farthest pad, PRONE_PADS[2], turned and leaning
+## any way, plus PRONE_PAD_R: 1.258); standing or crouched it reaches its capsule's radius. Two bodies
+## whose feet are farther apart on the floor than the two reach never touch, and are never looked at
+## closer (the match server's PRONE_REACH and far()).
+const LIE_REACH := 1.26
+## m: _keep_apart looks at the bodies within the two reach plus twice the tick's move (back to where
+## it began, and a push as far) plus this (the soft pushes, two passes of them).
+const NEAR_SLACK := 0.25
 const EASE_S := 0.25             # s a nudged body's drawn offset takes to ease out (smoothstep: at most 0.54 m/s for a nudge)
 const TILT_MIN := 0.0785         # rad (4.5 degrees): a slope under a prone body flatter than this: it lies level
 const PRONE_FIRE_CONE := 0.6     # rad: lying, a shot goes once the body is within this of the aim
@@ -230,6 +237,19 @@ var _pads: Array[CollisionShape3D] = []
 var bodies_on := true
 ## How many times a body was taken out of the map after its move (_keep_out_of_room), all fighters.
 static var room_fixes := 0
+## The room (MASK_ROOM: the map and the walls) changes only when a wall is put down or goes (ShieldWall
+## bumps this); anything else that changes it at run time must bump it too (room_changed).
+static var room_version := 0
+## The room checks run (collide_shape queries: _overlaps), all fighters: the checks read the cost.
+static var room_queries := 0
+## What _keep_out_of_room last looked at and left the body where it was (free of the map, or no way
+## out): its feet, stance, lie and the room's version. Nothing of it changed: the same answer, so it
+## is not asked again.
+var _room_at := Vector3.INF
+var _room_stance := -1
+var _room_yaw := 0.0
+var _room_tilt := Vector3.ZERO
+var _room_ver := -1
 var _probe := {}                 # shapes for the room checks: stance -> capsule, -1 -> a pad
 var _room_q: PhysicsShapeQueryParameters3D     # the room checks' query (_overlaps), made once
 ## Each fighter it touches (instance id): the flat way out of it at the first touch. A push out of it
@@ -1284,9 +1304,8 @@ func room_depth(s: int, pos: Vector3, yaw: float, tilt := Vector3.ZERO, pads_onl
 func _overlaps(s: int, pos: Vector3, yaw: float, tilt: Vector3, pads_only := false, fighters := true) -> Array:
 	var out: Array = []
 	var mine := _parts(s, pos, yaw, tilt)
-	if pads_only:
-		mine = mine.slice(1)
-	if mine.is_empty() or not is_inside_tree():
+	var first := 1 if pads_only else 0          # (pads only: mine from its first pad on)
+	if mine.size() <= first or not is_inside_tree():
 		return out
 	var space := get_world_3d().direct_space_state
 	if _room_q == null:
@@ -1295,11 +1314,12 @@ func _overlaps(s: int, pos: Vector3, yaw: float, tilt: Vector3, pads_only := fal
 		_room_q.exclude = [get_rid()]
 		_room_q.margin = 0.0
 	var q := _room_q
-	for part: Array in mine:
-		var a: Vector3 = part[0]
-		var b: Vector3 = part[1]
+	for i in range(first, mine.size()):
+		var a: Vector3 = mine[i][0]
+		var b: Vector3 = mine[i][1]
 		q.shape = _probe_shape(s if a != b else -1)
 		q.transform = Transform3D(Basis.IDENTITY, (a + b) * 0.5)
+		room_queries += 1
 		var pts := space.collide_shape(q, 16)
 		for k in range(0, pts.size() - 1, 2):
 			var on_me: Vector3 = pts[k]
@@ -1308,8 +1328,12 @@ func _overlaps(s: int, pos: Vector3, yaw: float, tilt: Vector3, pads_only := fal
 			if d > 0.00001:
 				out.append([(on_it - on_me) / d, d])
 	if fighters:
-		for f: Fighter in _other_bodies():
-			_contacts_with(mine, f, out)
+		# (the others within reach only: their parts are worked out for those alone)
+		var reach := _reach_of(s)
+		for n in _all_fighters(get_tree()):
+			var f := _solid_other(n)
+			if f != null and _may_touch(f, pos, reach):
+				_contacts_with(mine, f, out, first)
 	return out
 
 
@@ -1329,29 +1353,73 @@ func _other_bodies() -> Array:
 	if not is_inside_tree():
 		return out
 	for n in _all_fighters(get_tree()):
-		if not is_instance_valid(n):
-			continue
-		var f := n as Fighter
-		if f != null and f != self and f.alive and f.collision_layer != 0 and f._capsule != null and f.is_inside_tree():
+		var f := _solid_other(n)
+		if f != null:
 			out.append(f)
 	return out
 
 
-## The other bodies near enough to `pos` to touch a body there (_contacts_in's reach), as they are
-## or on their way ahead (ahead_motion).
-func _near_bodies(pos: Vector3) -> Array:
+## `n` (one of _all_fighters) as a fighter this body keeps clear of (_other_bodies), else null.
+func _solid_other(n: Variant) -> Fighter:
+	if not is_instance_valid(n):
+		return null
+	var f := n as Fighter
+	if f == null or f == self or not f.alive or f.collision_layer == 0 or f._capsule == null or not f.is_inside_tree():
+		return null
+	return f
+
+
+## How far a body of stance s reaches from its feet on the floor (lying: LIE_REACH).
+func _reach_of(s: int) -> float:
+	return LIE_REACH if s == Stance.PRONE else _stance_radius(s)
+
+
+## Whether fighter f's body as it is now may touch a body that reaches `reach` from its feet at `at`:
+## their feet no farther apart on the floor than the two reach, nor more than `up` m up or down (the
+## match server's far(); _contacts_in's own test, _apart, passes no pair this one does not).
+func _may_touch(f: Fighter, at: Vector3, reach: float, up := 3.05) -> bool:
+	var fp := f.global_position
+	var d := reach + f._reach_of(f.stance) + 0.001
+	var dx := fp.x - at.x
+	var dz := fp.z - at.z
+	return dx * dx + dz * dz <= d * d and absf(fp.y - at.y) <= up
+
+
+## The other bodies that may touch this one in _keep_apart after its move from feet `from`: within
+## the two reach of it (_may_touch) plus twice the move and NEAR_SLACK, as they are or anywhere on
+## their way ahead (ahead_motion). Most fighters are farther: then nothing more is worked out.
+func _near_bodies(from: Vector3) -> Array:
 	var out: Array = []
-	for f: Fighter in _other_bodies():
-		var at := [f.global_position]
+	if not is_inside_tree():
+		return out
+	var at := global_position
+	var extra := 2.0 * at.distance_to(from) + NEAR_SLACK
+	var reach := _reach_of(stance) + extra
+	for n in _all_fighters(get_tree()):
+		var f := _solid_other(n)
+		if f == null:
+			continue
+		if _may_touch(f, at, reach, 3.05 + extra):
+			out.append(f)
+			continue
 		var motion := f.ahead_motion()
-		if not motion.is_empty():
-			at.append(motion[0])
-			at.append((motion[0] as Vector3) + (motion[1] as Vector3) * float(motion[2]))
-		for fp: Vector3 in at:
-			if Vector2(fp.x - pos.x, fp.z - pos.z).length() <= NEAR + 0.2 and absf(fp.y - pos.y) <= 3.0:
-				out.append(f)
-				break
+		if motion.is_empty():
+			continue
+		var a: Vector3 = motion[0]
+		var b: Vector3 = a + (motion[1] as Vector3) * float(motion[2])
+		if _flat_to_segment(at, a, b) <= reach + f._reach_of(f.stance) + 0.001 \
+				and minf(absf(a.y - at.y), absf(b.y - at.y)) <= 3.05 + extra:
+			out.append(f)
 	return out
+
+
+## How far point p is on the floor (x, z) from the segment a-b.
+static func _flat_to_segment(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := Vector2(b.x - a.x, b.z - a.z)
+	var ap := Vector2(p.x - a.x, p.z - a.z)
+	var l2 := ab.length_squared()
+	var t := clampf(ap.dot(ab) / l2, 0.0, 1.0) if l2 > 1e-9 else 0.0
+	return (ap - ab * t).length()
 
 
 ## The fighters in the tree (the group, fetched once a physics frame for everyone: the bodies ask for
@@ -1412,23 +1480,21 @@ func parts() -> Array:
 	return _parts(stance, global_position, prone_yaw, _prone_tilt)
 
 
-## Appends the overlaps of `mine` (_parts) with fighter f's body as it is now to `out`:
-## [the way out of f (unit), depth] each.
-func _contacts_with(mine: Array, f: Fighter, out: Array) -> void:
-	_contacts_in(mine, f.parts(), f, out)
+## Appends the overlaps of `mine` (_parts; from its part `first` on) with fighter f's body as it is
+## now to `out`: [the way out of f (unit), depth] each.
+func _contacts_with(mine: Array, f: Fighter, out: Array, first := 0) -> void:
+	_contacts_in(mine, f.parts(), f, out, first)
 
 
-## Appends the overlaps of `mine` with `theirs` (fighter f's parts, as it is or ahead) to `out`:
-## [the way out of it (unit), depth] each.
-func _contacts_in(mine: Array, theirs: Array, f: Fighter, out: Array) -> void:
-	var fp: Vector3 = theirs[0][0]
-	var at: Vector3 = mine[0][0]
-	if Vector2(fp.x - at.x, fp.z - at.z).length() > NEAR or absf(fp.y - at.y) > 3.0:
+## Appends the overlaps of `mine` (from its part `first` on) with `theirs` (fighter f's parts, as it
+## is or ahead) to `out`: [the way out of it (unit), depth] each.
+func _contacts_in(mine: Array, theirs: Array, f: Fighter, out: Array, first := 0) -> void:
+	if _apart(mine, theirs):
 		return
 	for pb: Array in theirs:
-		for pa: Array in mine:
-			var cp := closest_points(pa[0], pa[1], pb[0], pb[1])
-			var v: Vector3 = cp[0] - cp[1]
+		for k in range(first, mine.size()):
+			var pa: Array = mine[k]
+			var v := _gap(pa[0], pa[1], pb[0], pb[1])
 			var dist := v.length()
 			var depth := float(pa[2]) + float(pb[2]) - dist
 			if depth > 0.0:
@@ -1440,15 +1506,33 @@ func _deepest_with(mine: Array, f: Fighter) -> Array:
 	return _deepest_in(mine, f.parts(), f)
 
 
-## The deepest overlap of `mine` with `theirs` (fighter f's parts): [the way out, depth], or empty.
+## The deepest overlap of `mine` with `theirs` (fighter f's parts): [the way out, depth], or empty
+## (the first of the deepest, as _contacts_in lists them).
 func _deepest_in(mine: Array, theirs: Array, f: Fighter) -> Array:
-	var found: Array = []
-	_contacts_in(mine, theirs, f, found)
-	var best: Array = []
-	for c: Array in found:
-		if best.is_empty() or float(c[1]) > float(best[1]):
-			best = c
-	return best
+	if _apart(mine, theirs):
+		return []
+	var best := 0.0
+	var way := Vector3.ZERO
+	for pb: Array in theirs:
+		for pa: Array in mine:
+			var v := _gap(pa[0], pa[1], pb[0], pb[1])
+			var dist := v.length()
+			var depth := float(pa[2]) + float(pb[2]) - dist
+			if depth > best:
+				best = depth
+				way = v / dist if dist > 0.0001 else _apart_from(f)
+	return [way, best] if best > 0.0 else []
+
+
+## Whether two bodies' parts (_parts: the capsule first, at the feet) cannot touch: their feet
+## farther apart on the floor than the two reach (LIE_REACH with pads), or more than 3 m up or down.
+static func _apart(mine: Array, theirs: Array) -> bool:
+	var fp: Vector3 = theirs[0][0]
+	var at: Vector3 = mine[0][0]
+	var d := (LIE_REACH if mine.size() > 1 else float(mine[0][2])) + (LIE_REACH if theirs.size() > 1 else float(theirs[0][2])) + 0.001
+	var dx := fp.x - at.x
+	var dz := fp.z - at.z
+	return dx * dx + dz * dz > d * d or absf(fp.y - at.y) > 3.0
 
 
 ## Away from f, flat (a fixed side per fighter when right on top of it).
@@ -1462,6 +1546,20 @@ func _apart_from(f: Fighter) -> Vector3:
 
 ## The closest points [on p1-q1, on p2-q2] of two segments (either may be a point).
 static func closest_points(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> Array:
+	var st := _closest_st(p1, q1, p2, q2)
+	return [p1 + (q1 - p1) * st.x, p2 + (q2 - p2) * st.y]
+
+
+## From the closest point on p2-q2 to the closest on p1-q1 (closest_points, with nothing allocated:
+## the contact checks run it for every pair of parts near enough).
+static func _gap(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> Vector3:
+	var st := _closest_st(p1, q1, p2, q2)
+	return (p1 + (q1 - p1) * st.x) - (p2 + (q2 - p2) * st.y)
+
+
+## Where the closest points of two segments are along them (closest_points): (s on p1-q1, t on p2-q2),
+## each 0 to 1.
+static func _closest_st(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> Vector2:
 	var d1 := q1 - p1
 	var d2 := q2 - p2
 	var r := p1 - p2
@@ -1471,7 +1569,7 @@ static func closest_points(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -
 	var s := 0.0
 	var t := 0.0
 	if a <= 1e-9 and e <= 1e-9:
-		return [p1, p2]
+		return Vector2.ZERO
 	if a <= 1e-9:
 		t = clampf(f / e, 0.0, 1.0)
 	else:
@@ -1489,7 +1587,7 @@ static func closest_points(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -
 			elif t > 1.0:
 				t = 1.0
 				s = clampf((b - c) / a, 0.0, 1.0)
-	return [p1 + d1 * s, p2 + d2 * t]
+	return Vector2(s, t)
 
 
 ## The lean (x, 0, z in the lying body's frame) that lays a body facing `yaw` on a floor of normal
@@ -1522,7 +1620,9 @@ func _pose_pads() -> void:
 		if pad.disabled == on:
 			pad.disabled = not on
 		if on:
-			pad.position = rel * (PRONE_PADS[i] as Vector3)
+			var at := rel * (PRONE_PADS[i] as Vector3)
+			if pad.position != at:
+				pad.position = at        # (only when it moved: each move is the physics server's work)
 
 
 ## Prone, the lying body turns toward _prone_goal_yaw() at PRONE_TURN_RATE, as far as its pads fit
@@ -1708,8 +1808,24 @@ func _made_at(pos: Vector3, solids: Array, was: Array[float], through: Array[boo
 ## FIT_SLOP is taken out along its own way out (as the engine's recovery, all of it at once), and
 ## the velocity into it goes; room_fixes counts them (the checks show it). Never across a wall
 ## (_way_clear) and only further out (a pad pressed through a thin wall points out of its far
-## side: it would go through, or back and forth), else it stays.
+## side: it would go through, or back and forth), else it stays. A body left where it was is not
+## looked at again until it moves, stands, lies or turns otherwise, or the room changes
+## (room_version): the answer would be the same (the room checks see the map and the walls only).
 func _keep_out_of_room() -> void:
+	if global_position == _room_at and int(stance) == _room_stance and prone_yaw == _room_yaw and _prone_tilt == _room_tilt \
+			and room_version == _room_ver:
+		return
+	if _push_out_of_room():
+		return
+	_room_at = global_position
+	_room_stance = int(stance)
+	_room_yaw = prone_yaw
+	_room_tilt = _prone_tilt
+	_room_ver = room_version
+
+
+## _keep_out_of_room's push: true when it moved the body.
+func _push_out_of_room() -> bool:
 	var push := Vector3.ZERO
 	var before := 0.0
 	for i in 3:
@@ -1725,20 +1841,27 @@ func _keep_out_of_room() -> void:
 			break
 		push += step
 	if push == Vector3.ZERO:
-		return
+		return false
 	if (push.x != 0.0 or push.z != 0.0) and not _way_clear(global_position, global_position + Vector3(push.x, 0.0, push.z), stance):
-		return
+		return false
 	var after := 0.0
 	for c: Array in _overlaps(stance, global_position + push, prone_yaw, _prone_tilt, false, false):
 		after = maxf(after, float(c[1]))
 	if after > before - 0.0005:
-		return
+		return false
 	room_fixes += 1
 	global_position += push
 	var n := push.normalized()
 	var into := -velocity.dot(n)
 	if into > 0.0:
 		velocity += n * into
+	return true
+
+
+## The room changed at run time (a wall put down or gone: ShieldWall): every body's room is looked at
+## again (_keep_out_of_room).
+static func room_changed() -> void:
+	room_version += 1
 
 
 ## A stance change moved the body by `by` for room (the player's drawn tick follows: Player).
