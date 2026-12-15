@@ -133,7 +133,7 @@ namespace WolfArena.Server
         }
 
         /// A whole number at least 0 (JSON's numbers read as doubles), else 0.
-        static long Whole(object v)
+        internal static long Whole(object v)
         {
             if (v is long l)
                 return Math.Max(0, l);

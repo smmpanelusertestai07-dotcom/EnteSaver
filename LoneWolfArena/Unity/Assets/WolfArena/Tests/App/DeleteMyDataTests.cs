@@ -29,13 +29,14 @@ namespace WolfArena.App.Tests
         const string User = "user://";
 
         /// Every save the game keeps on the phone, by the names its code writes them under: GameState's, NetChat's,
-        /// ServerApi's, DeviceRestore's state, Cloud's identity key and session file (also as a test run's role names
-        /// them: LW_NET_ROLE, an Editor's or a Godot debug build's). EveryFileTheGamesCodeNamesIsOneThisTestKnows holds
-        /// the game's code to this list.
+        /// ServerApi's, DeviceRestore's state, the crash reports' choice and running marker, Cloud's identity key and
+        /// session file (also as a test run's role names them: LW_NET_ROLE, an Editor's or a Godot debug build's).
+        /// EveryFileTheGamesCodeNamesIsOneThisTestKnows holds the game's code to this list.
         static readonly string[] Saves =
         {
             GameState.SETTINGS_PATH, GameState.PROFILE_PATH, GameState.HUD_PATH, NetChat.CHAT_PATH,
             ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, DeviceRestore.STATE_PATH,
+            DiagPrefs.PATH, DiagLog.MARKER,
             "user://net_identity.key", "user://net_identity_host.key", "user://match_resume.bin", "user://match_resume_host.bin",
         };
 
@@ -336,6 +337,7 @@ namespace WolfArena.App.Tests
             NetChat.ResetForTest();
             KeyboardLift.ResetForTests();
             SettingsAccount.ResetForTests();
+            CrashLog.Stop();
         }
 
         // ------------------------------------------------------------ the game's files are this test's

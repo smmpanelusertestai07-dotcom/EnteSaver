@@ -81,12 +81,14 @@ namespace WolfArena.Server
             return p.Save(files);
         }
 
-        /// Queues a report (QUEUED), or raises the count of the queued report with its hash (COUNTED); or nothing:
-        /// OFF, REPEAT (its hash went today already), DAY_FULL (MADE_DAY_MAX new reports today), NOT_WRITTEN.
+        /// Queues a report (QUEUED), or raises the count of the queued report with its hash by the report's own count
+        /// (COUNTED: 1, or the repeats CrashLog counted meanwhile; at most COUNT_MAX); or nothing: OFF, REPEAT (its
+        /// hash went today already), DAY_FULL (MADE_DAY_MAX new reports today), NOT_WRITTEN.
         public string Add(DiagReport report)
         {
             if (report == null)
                 return NOT_WRITTEN;
+            report.Count = Math.Min(Math.Max(report.Count, 1), DiagReport.COUNT_MAX);
             DiagPrefs p = DiagPrefs.Load(files);
             if (!p.On)
                 return OFF;
@@ -97,7 +99,7 @@ namespace WolfArena.Server
                 DiagReport same = DiagReport.Parse(files.ReadText(path));
                 if (same == null || !string.Equals(same.Hash, report.Hash, StringComparison.Ordinal))
                     continue;
-                same.Count = Math.Min(same.Count + 1, DiagReport.COUNT_MAX);
+                same.Count = Math.Min(same.Count + report.Count, DiagReport.COUNT_MAX);
                 if (!files.WriteText(path, same.ToJson()))
                     return NOT_WRITTEN;
                 if (!p.HashesToday.Contains(report.Hash))
