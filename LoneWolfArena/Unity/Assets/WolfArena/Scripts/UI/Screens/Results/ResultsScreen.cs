@@ -723,9 +723,11 @@ namespace WolfArena.UI
             StartMatch();
         }
 
-        /// <summary>Android back: page 2 back to page 1; page 1 LOBBY, except while PLAY AGAIN's (or a rematch's) match loads.</summary>
+        /// <summary>Android back: an open REPORT sheet closes; page 2 back to page 1; page 1 LOBBY, except while PLAY AGAIN's (or a
+        /// rematch's) match loads.</summary>
         public void GoBack()
         {
+            if (ReportHooks.Back()) return;       // an open REPORT sheet closes first
             if (!built) return;
             if (Page == 2)
             {
