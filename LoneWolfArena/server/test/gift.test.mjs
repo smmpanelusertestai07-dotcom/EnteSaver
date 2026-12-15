@@ -1,6 +1,8 @@
 // GIFTS (SERVER.txt, GIFTS; the contract's part E): the spectator's SEND COINS. DEPOSIT coins only,
 // to an open account that is not the sender, one batch with both ledger rows, idempotent by op,
-// at most gift_daily_max coins given an IST day, and only coins the account bought (src/giftrules.js).
+// at most gift_daily_max coins given an IST day, and only coins the account bought (src/giftrules.js);
+// the gift rules' waits (coins just bought, a new account, after RESTORE COINS), the most coins a
+// player gets a day as gifts, and the admin panel's gift switches.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, IST_OFFSET } from '../src/config.js';
@@ -533,6 +535,390 @@ describe('only bought coins can be sent', () => {
     assert.deepEqual(wallet(env, a), W(10, 0));
     assert.equal((await gift(env, a, b, 10)).status, 200);
     assert.deepEqual([wallet(env, a), wallet(env, b)], [W(0, 0), W(20, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+});
+
+const HOUR = 60 * MIN;
+const made = (env, p) => q1(env, 'SELECT created FROM accounts WHERE id = ?', p.id).created;
+const waiting = (r, err, until, sendable) =>
+  assert.deepEqual([r.status, r.body.err, r.body.until, r.body.sendable], [403, err, until, sendable], JSON.stringify(r.body));
+// the first moment of the IST day after T0's (the IST day ends at 18:30 UTC)
+const nextIstDay = (Math.floor((T0 + IST_OFFSET) / DAY) + 1) * DAY - IST_OFFSET;
+const blockGifts = (env, p, bits) => q(env, 'UPDATE accounts SET gift_block = ? WHERE id = ?', bits, p.id);
+
+describe('waits: coins just bought, a new account', () => {
+  test('coins just bought wait gift_hold_h hours: 403 "held" {until: the purchase + the wait}; then they go', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_hold_h: 2 });
+    const [a, b] = await players(env, 2, 'HA');
+    await buyCoins(env, a, 'p10');
+    const at = q1(env, "SELECT at FROM ledger WHERE pid = ? AND kind = 'buy'", a.id).at;
+    waiting(await gift(env, a, b, 10), 'held', at + 2 * HOUR, 0);
+    waiting(await gift(env, a, b, 1), 'held', at + 2 * HOUR, 0);
+    clock.set(at + 2 * HOUR - 1);
+    waiting(await gift(env, a, b, 10), 'held', at + 2 * HOUR, 0);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(10, 0), W(0, 0)], 'nothing moved');
+    clock.set(at + 2 * HOUR);
+    assert.equal((await gift(env, a, b, 10)).status, 200);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(0, 0), W(10, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('coins bought earlier and coins just bought: no more than the DEPOSIT less the coins still waiting', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_hold_h: 2 });
+    const [a, b] = await players(env, 2, 'HB');
+    bought(env, a, 10);
+    clock.add(3 * HOUR);
+    give(env, a, -5); // 5 of its DEPOSIT taken off (the admin's MINUS)
+    const t = Date.now();
+    bought(env, a, 10); // DEPOSIT 15, 10 of it still waiting
+    waiting(await gift(env, a, b, 10), 'held', t + 2 * HOUR, 5);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    waiting(await gift(env, a, b, 5), 'held', t + 2 * HOUR, 0);
+    clock.set(t + 2 * HOUR);
+    assert.equal((await gift(env, a, b, 10)).status, 200);
+    const r = await gift(env, a, b, 1);
+    assert.deepEqual([r.status, r.body.err, r.body.deposit], [402, 'deposit', 0]);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(0, 0), W(15, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('purchases at different times: until is when enough of them have waited', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_hold_h: 2 });
+    const [a, b] = await players(env, 2, 'HC');
+    bought(env, a, 5);
+    clock.set(T0 + 30 * MIN);
+    bought(env, a, 5);
+    clock.set(T0 + HOUR);
+    bought(env, a, 10);
+    waiting(await gift(env, a, b, 5), 'held', T0 + 2 * HOUR, 0);
+    waiting(await gift(env, a, b, 10), 'held', T0 + 30 * MIN + 2 * HOUR, 0);
+    clock.set(T0 + 2 * HOUR);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    waiting(await gift(env, a, b, 10), 'held', T0 + 3 * HOUR, 0); // the first 5 went: it needs the third purchase
+    clock.set(T0 + 3 * HOUR);
+    assert.equal((await gift(env, a, b, 10)).status, 200);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    refused(await gift(env, a, b, 1), 0);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(0, 0), W(20, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('an account sends gift_min_age_d days after it was made: 403 "new" {until}; after an admin DELETE the new account waits again', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_min_age_d: 1 });
+    const [a, b] = await players(env, 2, 'HD');
+    const first = made(env, a);
+    bought(env, a, 10);
+    waiting(await gift(env, a, b, 5), 'new', first + DAY, 0);
+    clock.set(first + DAY - 1);
+    waiting(await gift(env, a, b, 5), 'new', first + DAY, 0);
+    clock.set(first + DAY);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    deleteAccount(env, a);
+    clock.add(MIN);
+    assert.equal((await hello(env, a)).body.fresh, true, 'the same phone: the same id, a new account');
+    bought(env, a, 10);
+    waiting(await gift(env, a, b, 5), 'new', made(env, a) + DAY, 0);
+    clock.set(made(env, a) + DAY);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(5, 0), W(10, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('gift_hold_h and gift_min_age_d at 0: no wait', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_hold_h: 2, gift_min_age_d: 1 });
+    const [a, b] = await players(env, 2, 'HE');
+    await buyCoins(env, a, 'p10');
+    assert.equal((await gift(env, a, b, 5)).body.err, 'new');
+    setCfg(env, 'gift_min_age_d', 0);
+    assert.equal((await gift(env, a, b, 5)).body.err, 'held');
+    setCfg(env, 'gift_hold_h', 0);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(5, 0), W(5, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('two waits at once: until is when the later one ends, and the error names that one', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_hold_h: 2, gift_min_age_d: 1 });
+    const [a, b, c] = await players(env, 3, 'HF');
+    const t = made(env, a) + 23 * HOUR; // the new-account waits end in 1 h
+    clock.set(t);
+    bought(env, a, 10); // a's purchase waits 2 h: after its new-account wait
+    bought(env, c, 10, t - 90 * MIN); // c's waits 30 min more: before its new-account wait ends
+    waiting(await gift(env, a, b, 10), 'held', t + 2 * HOUR, 0);
+    waiting(await gift(env, c, b, 10), 'new', made(env, c) + DAY, 0);
+    clock.set(made(env, c) + DAY);
+    assert.equal((await gift(env, c, b, 10)).status, 200);
+    waiting(await gift(env, a, b, 10), 'held', t + 2 * HOUR, 0);
+    clock.set(t + 2 * HOUR);
+    assert.equal((await gift(env, a, b, 10)).status, 200);
+    assert.deepEqual([wallet(env, a), wallet(env, b), wallet(env, c)], [W(0, 0), W(20, 0), W(0, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+});
+
+describe('the most coins a player gets a day as gifts', () => {
+  test('gift_receive_max coins an IST day from all senders: 429 "to_full" (no numbers); the next IST day it starts again', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_receive_max: 15 });
+    const [a, b, c, r] = await players(env, 4, 'RA');
+    for (const p of [a, b, c]) bought(env, p, 50);
+    assert.equal((await gift(env, a, r, 10)).status, 200);
+    assert.equal((await gift(env, b, r, 5)).status, 200);
+    const full = await gift(env, c, r, 1);
+    assert.deepEqual([full.status, full.body.err, Object.keys(full.body).sort()], [429, 'to_full', ['err', 'now', 'ok']]);
+    assert.equal((await gift(env, c, a, 10)).status, 200, 'another player still gets gifts');
+    clock.set(nextIstDay - 1);
+    assert.equal((await gift(env, c, r, 1)).body.err, 'to_full');
+    clock.set(nextIstDay);
+    assert.equal((await gift(env, c, r, 10)).status, 200);
+    assert.equal((await gift(env, a, r, 5)).status, 200);
+    assert.equal((await gift(env, b, r, 1)).body.err, 'to_full');
+    assert.deepEqual(wallet(env, r), W(30, 0));
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('12 senders at once to one player: it gets no more than gift_receive_max', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_receive_max: 15 });
+    const [r, ...senders] = await players(env, 13, 'RB');
+    for (const p of senders) bought(env, p, 10);
+    const out = await Promise.all(senders.map((p) => gift(env, p, r, 5)));
+    assert.equal(out.filter((x) => x.status === 200).length, 3);
+    assert.ok(out.filter((x) => x.status !== 200).every((x) => x.status === 429 && x.body.err === 'to_full'), JSON.stringify(out.map((x) => x.body.err)));
+    assert.deepEqual(wallet(env, r), W(15, 0));
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('after an admin DELETE the player\'s new account starts its day again', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_receive_max: 15 });
+    const [a, b, r] = await players(env, 3, 'RC');
+    bought(env, a, 50);
+    bought(env, b, 50);
+    assert.equal((await gift(env, a, r, 10)).status, 200);
+    assert.equal((await gift(env, a, r, 5)).status, 200);
+    assert.equal((await gift(env, b, r, 1)).body.err, 'to_full');
+    deleteAccount(env, r);
+    clock.add(MIN);
+    assert.equal((await hello(env, r)).body.fresh, true);
+    assert.equal((await gift(env, b, r, 10)).status, 200);
+    assert.equal((await gift(env, b, r, 5)).status, 200);
+    assert.equal((await gift(env, a, r, 1)).body.err, 'to_full');
+    assert.deepEqual(wallet(env, r), W(15, 0));
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('gift_receive_max 0: no limit', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_receive_max: 15 });
+    const [a, b, r] = await players(env, 3, 'RD');
+    bought(env, a, 50);
+    bought(env, b, 50);
+    assert.equal((await gift(env, a, r, 10)).status, 200);
+    assert.equal((await gift(env, b, r, 10)).body.err, 'to_full');
+    setCfg(env, 'gift_receive_max', 0);
+    for (const p of [b, a, b, a]) assert.equal((await gift(env, p, r, 10)).status, 200);
+    assert.deepEqual(wallet(env, r), W(50, 0));
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('the sender\'s day cap and the receiver\'s both reached: 429 "cap" comes first', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_receive_max: 15, gift_daily_max: 10 });
+    const [a, b, r] = await players(env, 3, 'RE');
+    bought(env, a, 50);
+    bought(env, b, 50);
+    assert.equal((await gift(env, a, r, 10)).status, 200);
+    assert.equal((await gift(env, b, r, 5)).status, 200);
+    const both = await gift(env, a, r, 5);
+    assert.deepEqual([both.status, both.body.err, both.body.left], [429, 'cap', 0]);
+    assert.equal((await gift(env, b, r, 5)).body.err, 'to_full');
+    assert.deepEqual(wallet(env, r), W(15, 0));
+    audit(env);
+    giftsWithinBought(env);
+  });
+});
+
+describe('a wait after RESTORE COINS', () => {
+  // An old account (its recovery code) holding `deposit` DEPOSIT and `win` WINNING coins.
+  async function oldAccount(env, name, ip, deposit, win = 0) {
+    const x = new Player(name, { ip });
+    const code = (await hello(env, x)).body.recovery;
+    if (deposit > 0 || win > 0) give(env, x, deposit, win);
+    return code;
+  }
+
+  test('RESTORE COINS moved DEPOSIT coins in: 403 "restored" {until: the restore + gift_restore_wait_h}; then it sends', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_restore_wait_h: 3 });
+    const [y, b] = await players(env, 2, 'TA');
+    const code = await oldAccount(env, 'TX1', '198.51.100.41', 10);
+    bought(env, y, 10);
+    clock.add(HOUR);
+    const t = Date.now();
+    assert.equal((await post(env, y, '/v1/recover', { code })).status, 200);
+    waiting(await gift(env, y, b, 10), 'restored', t + 3 * HOUR, 0);
+    clock.set(t + 3 * HOUR - 1);
+    waiting(await gift(env, y, b, 5), 'restored', t + 3 * HOUR, 0);
+    assert.deepEqual([wallet(env, y), wallet(env, b)], [W(20, 0), W(0, 0)], 'nothing moved');
+    clock.set(t + 3 * HOUR);
+    assert.equal((await gift(env, y, b, 10)).status, 200);
+    refused(await gift(env, y, b, 1), 0); // the coins moved in were not bought by y
+    assert.deepEqual([wallet(env, y), wallet(env, b)], [W(10, 0), W(10, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('the wait belongs to one life of the account: after an admin DELETE the new account has none', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_restore_wait_h: 3 });
+    const [y, b] = await players(env, 2, 'TB');
+    const code = await oldAccount(env, 'TX2', '198.51.100.42', 10);
+    assert.equal((await post(env, y, '/v1/recover', { code })).status, 200);
+    bought(env, y, 10);
+    assert.equal((await gift(env, y, b, 10)).body.err, 'restored');
+    deleteAccount(env, y);
+    clock.add(MIN);
+    assert.equal((await hello(env, y)).body.fresh, true);
+    bought(env, y, 10);
+    assert.equal((await gift(env, y, b, 10)).status, 200);
+    assert.deepEqual([wallet(env, y), wallet(env, b)], [W(0, 0), W(10, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('gift_restore_wait_h 0: no wait', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_restore_wait_h: 3 });
+    const [y, b] = await players(env, 2, 'TC');
+    const code = await oldAccount(env, 'TX3', '198.51.100.43', 10);
+    bought(env, y, 10);
+    assert.equal((await post(env, y, '/v1/recover', { code })).status, 200);
+    assert.equal((await gift(env, y, b, 10)).body.err, 'restored');
+    setCfg(env, 'gift_restore_wait_h', 0);
+    assert.equal((await gift(env, y, b, 10)).status, 200);
+    assert.deepEqual([wallet(env, y), wallet(env, b)], [W(10, 0), W(10, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('RESTORE COINS that moved no DEPOSIT coins (none at all, or WINNING only) starts no wait', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_restore_wait_h: 3 });
+    const [y, b] = await players(env, 2, 'TD');
+    const none = await oldAccount(env, 'TX4', '198.51.100.44', 0);
+    const winning = await oldAccount(env, 'TX5', '198.51.100.45', 0, 10);
+    bought(env, y, 20);
+    assert.equal((await post(env, y, '/v1/recover', { code: none })).status, 200);
+    assert.equal((await gift(env, y, b, 10)).status, 200);
+    assert.equal((await post(env, y, '/v1/recover', { code: winning })).status, 200);
+    assert.deepEqual(wallet(env, y), W(20, 10));
+    assert.equal((await gift(env, y, b, 10)).status, 200);
+    assert.deepEqual([wallet(env, y), wallet(env, b)], [W(10, 10), W(20, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+});
+
+describe('gift switches (admin panel)', () => {
+  test('sending switched off: 403 "nosend", nothing moved; the account still gets gifts', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'SA');
+    bought(env, a, 10);
+    bought(env, b, 10);
+    blockGifts(env, a, 1);
+    for (const amount of [10, 1]) {
+      const r = await gift(env, a, b, amount);
+      assert.deepEqual([r.status, r.body.err], [403, 'nosend']);
+    }
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(10, 0), W(10, 0)], 'nothing moved');
+    assert.equal((await gift(env, b, a, 5)).status, 200);
+    blockGifts(env, a, 0);
+    assert.equal((await gift(env, a, b, 10)).status, 200);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(5, 0), W(15, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('getting switched off: 404 "to", like a closed account; the account still sends', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'SB');
+    bought(env, a, 10);
+    bought(env, b, 10);
+    blockGifts(env, b, 2);
+    const r = await gift(env, a, b, 5);
+    assert.deepEqual([r.status, r.body.err], [404, 'to']);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(10, 0), W(10, 0)], 'nothing moved');
+    assert.equal((await gift(env, b, a, 5)).status, 200);
+    blockGifts(env, b, 3);
+    assert.deepEqual([(await gift(env, a, b, 5)).body.err, (await gift(env, b, a, 5)).body.err], ['to', 'nosend']);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(15, 0), W(5, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('the switches are checked inside the gate', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a, b] = await players(env, 2, 'SC');
+    bought(env, a, 30);
+    // the admin panel's switch lands between the call's checks and its batch
+    let block = null;
+    const realBatch = env.DB.batch;
+    env.DB.batch = async (list) => {
+      if (block && list.some((st) => st.sql.includes('INSERT INTO gifts'))) blockGifts(env, ...block);
+      return realBatch.call(env.DB, list);
+    };
+    try {
+      block = [a, 1];
+      const r1 = await gift(env, a, b, 10);
+      assert.deepEqual([r1.status, r1.body.err], [403, 'nosend']);
+      blockGifts(env, a, 0);
+      block = [b, 2];
+      const r2 = await gift(env, a, b, 10);
+      assert.deepEqual([r2.status, r2.body.err], [404, 'to']);
+    } finally {
+      env.DB.batch = realBatch;
+    }
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(30, 0), W(0, 0)], 'nothing moved');
+    assert.equal(giftRows(env).length + q(env, 'SELECT * FROM gifts').length, 0);
+    audit(env);
+  });
+
+  test('RESTORE COINS keeps the switches: the account restored into gets the old account\'s too', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [y, b] = await players(env, 2, 'SD');
+    const x = new Player('SX1', { ip: '198.51.100.46' });
+    const code = (await hello(env, x)).body.recovery;
+    blockGifts(env, x, 1);
+    blockGifts(env, y, 2);
+    bought(env, y, 10);
+    bought(env, b, 10);
+    assert.equal((await post(env, y, '/v1/recover', { code })).status, 200);
+    assert.equal(q1(env, 'SELECT gift_block FROM accounts WHERE id = ?', y.id).gift_block, 3);
+    assert.deepEqual([(await gift(env, y, b, 5)).body.err, (await gift(env, b, y, 5)).body.err], ['nosend', 'to']);
+    assert.deepEqual([wallet(env, y), wallet(env, b)], [W(10, 0), W(10, 0)], 'nothing moved');
     audit(env);
     giftsWithinBought(env);
   });

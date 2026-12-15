@@ -15,7 +15,7 @@
 import { DAY, MINUTE } from './config.js';
 
 export const NEVER = Number.MAX_SAFE_INTEGER; // an edge no time reaches: that wait is off
-const HOUR = 60 * MINUTE;
+export const HOUR = 60 * MINUTE;
 
 // The edges of the three waits at `now` (NEVER when the setting is 0 or not there):
 //   age      an account made after it cannot send yet (gift_min_age_d)
