@@ -28,6 +28,7 @@ namespace WolfArena.App.Tests
     {
         LobbyEntry entry;
         RecordingFlow flow;
+        Func<Transform, ICharacterModel> heroWas;
 
         sealed class RecordingFlow : ISceneFlow
         {
@@ -49,6 +50,14 @@ namespace WolfArena.App.Tests
             LobbyStage.HeroYaw = LobbyStage.MODEL_YAW;
             Game.World.GraphicsLevels.Scale3D = 1f;
         }
+
+        // The app's hero hook as the class found it (IntegrationHooks sets it before the first scene loads; each test here
+        // starts from none), put back once the class is done, for the scenes later tests load.
+        [OneTimeSetUp]
+        public void KeepTheHeroHook() => heroWas = LobbyStage.NewHero;
+
+        [OneTimeTearDown]
+        public void PutBackTheHeroHook() => LobbyStage.NewHero = heroWas;
 
         [SetUp]
         public void OnlyTheTestsServices()
@@ -260,6 +269,8 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator WithTheIntegrationsHookTheHeroIsTheCharacterModel()
         {
+            Assert.That(heroWas, Is.EqualTo((Func<Transform, ICharacterModel>)IntegrationHooks.NewLobbyHero),
+                "IntegrationHooks set it before the first scene loaded (as the scenes' entries register)");
             IntegrationHooks.InstallHero();
             yield return LoadTheLobby();
             var stage = entry.Stage;
