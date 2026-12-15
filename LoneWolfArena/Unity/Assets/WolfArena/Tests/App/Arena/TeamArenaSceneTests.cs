@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using WolfArena.Game.World;
@@ -145,6 +146,49 @@ namespace WolfArena.App.Tests
             Assert.That(arena.Spectated(), Is.SameAs(arena.SlotFighter(2)), "the nearest teammate UP");
             arena.SpectateNext();
             Assert.That(player.Spectating, Is.SameAs(arena.SlotFighter(3)), "NEXT");
+        }
+
+        [UnityTest]
+        public IEnumerator TheBotsWearOutfitsOnlyTheOtherTeamIsOutlinedAndTheReviverKneels()
+        {
+            TeamArenaEntry entry = null;
+            yield return LoadTheScene(e => entry = e);
+            Arena arena = entry.Arena;
+            Player p = arena.Player;
+            // _spawn_fighters' setup_fighter(outfit, pick): the player in the profile's outfit, each bot of an offline
+            // match in the one BundleBody.pick_bot_bundle draws
+            Assert.That(p.Model, Is.Not.Null, "the player's character model");
+            Assert.That(p.Model.Bundle, Is.EqualTo(Player.ProfileBundle()));
+            string[] outfits = CharacterBundles.BotBundlesFor((int)Player.Setting("graphics", 1.0));
+            for (int s = 1; s < 4; s++)
+            {
+                Assert.That(arena.SlotFighter(s).Model, Is.Not.Null, "bot " + s + "'s character model");
+                Assert.That(outfits, Does.Contain(arena.SlotFighter(s).Model.Bundle), "bot " + s + " wears a bot outfit");
+            }
+            // apply_outlines over team_arena.gd is_enemy (ENEMY OUTLINE on, as a new install has it): the other team only
+            Assert.That(p.Model.Outlined, Is.False, "never the player's own");
+            Assert.That(arena.SlotFighter(1).Model.Outlined, Is.False, "never a teammate");
+            Assert.That(arena.SlotFighter(2).Model.Outlined && arena.SlotFighter(3).Model.Outlined, Is.True, "the other team");
+
+            // start_revive's model.play_heal(true): the reviver kneels; _end_revive's play_heal(false) stands it up
+            arena.PrepLeft = 0.05;
+            float until = Time.realtimeSinceStartup + 5f;
+            while (arena.Phase != ArenaPhase.Fight)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the fight starts");
+                yield return new WaitForFixedUpdate();
+            }
+            for (int s = 1; s < 4; s++)
+                ((Bot)arena.SlotFighter(s)).Frozen = true;
+            var mate = (Bot)arena.SlotFighter(1);
+            mate.Place(Vector3.Lerp(mate.transform.localPosition, p.transform.localPosition, 0.5f));   // within REVIVE_RANGE
+            FighterBase foe = arena.SlotFighter(2);
+            mate.TakeDamage(9999.0, "head", foe, foe.transform.position);
+            Assert.That(mate.Knocked, Is.True, "knocked, its teammate UP");
+            Assert.That(arena.StartRevive(p, mate), Is.True, "the player starts the revive");
+            Assert.That(p.Model.Locomotion.Healing, Is.True, "the reviver kneels (the heal's loop)");
+            arena.CancelRevive(p);
+            Assert.That(p.Model.Locomotion.Healing, Is.False, "and stands when the revive ends");
         }
     }
 }

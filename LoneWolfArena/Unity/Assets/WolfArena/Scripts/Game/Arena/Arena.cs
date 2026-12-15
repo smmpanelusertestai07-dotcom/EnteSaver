@@ -1084,7 +1084,7 @@ namespace WolfArena.Game
         /// <summary>
         /// arena.gd apply_outlines(): ENEMY OUTLINE (setting enemy_outline, colour outline_color): the outline on every
         /// fighter of the other side (CharacterModel.SetOutline; is_enemy: in the 1 vs 1, the fighter that is not the
-        /// player).
+        /// player; in a team match the other team's, team_arena.gd is_enemy: TeamIsEnemy).
         /// </summary>
         public void ApplyOutlines()
         {
@@ -1094,7 +1094,7 @@ namespace WolfArena.Game
             {
                 CharacterModel model = ModelOf(f);
                 if (model != null)
-                    model.SetOutline(on && !ReferenceEquals(f, Player));
+                    model.SetOutline(on && (IsTeamArena ? TeamIsEnemy(f as FighterBase) : !ReferenceEquals(f, Player)));
             }
         }
 

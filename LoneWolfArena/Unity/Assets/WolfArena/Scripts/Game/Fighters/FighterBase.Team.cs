@@ -292,10 +292,10 @@ namespace WolfArena.Game
         {
         }
 
-        // `if model: model.play_heal(on)`: the revive's kneel (the heal's loop). TODO(chars): `Drawn?.PlayHeal(on);` (main's
-        // FighterBase.Drawn) once the character model merges; until then no model draws it.
+        // `if model: model.play_heal(on)`: the revive's kneel (the heal's loop)
         void PlayHealModel(bool on)
         {
+            Drawn?.PlayHeal(on);
         }
 
         /// <summary>`arena`: the arena this fighter is in (its parent's Arena, found once), or null.</summary>

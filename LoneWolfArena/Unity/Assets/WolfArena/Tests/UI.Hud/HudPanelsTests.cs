@@ -388,6 +388,22 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(texts, Does.Contain("EVERY FIGHTER PICKS ").And.Contain("THEIR OWN WEAPON"));
         }
 
+        [Test]
+        public void AOneVsOneOnAnArenaThatCanPlayTeamsKeepsTheOneVsOnesPick()
+        {
+            // the Arena is an ITeamArenaView in every mode, with team size 0 in the 1 vs 1: its board and its pick stay
+            // the 1 vs 1's (hud_panels.gd: arena is TeamArena)
+            var duel = new FakeTeamArena { PhaseNow = 0, PrepLeftNow = 14f, TeamSizeNow = 0 };
+            hud.Bind(player, duel);
+            Assert.That(hud.Panels.TeamBoard(), Is.False);
+            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
+            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR WEAPON"), "not DUO / SQUAD's header");
+            Frame();                           // (the pick fades in: nothing shows before its first frame)
+            List<string> texts = Texts(hud.Panels.DrawOn);
+            Assert.That(texts, Does.Contain("BOTH FIGHTERS USE THE ").And.Contain("SELECTED WEAPON"));
+            Assert.That(texts, Does.Not.Contain("EVERY FIGHTER PICKS "));
+        }
+
         // ------------------------------------------------------------------ the pick's drawing
 
         [Test]

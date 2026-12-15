@@ -18,6 +18,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Save;
@@ -261,17 +262,20 @@ namespace WolfArena.Game
                 int s = (int)GV.Int(entry.Get("slot", -1L));
                 if (s < 0 || s >= teamSlots.Count)
                     continue;
-                FighterBase f = FighterFor(entry, camera);
+                // var outfit := the entry's bundle, else BundleBody.pick_bot_bundle(_rng, graphics): drawn before the
+                // fighter is made, which wears it from the start (making it draws nothing of the arena's generator)
+                string outfit = GV.Str(entry.Get("bundle", ""));
+                if (outfit == "")
+                    outfit = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0));
+                FighterBase f = FighterFor(entry, camera, outfit, pick);
                 f.Team = (int)GMath.Clampi(GV.Int(entry.Get("team", 0L)), 0, 1);
                 f.Slot = s;
                 f.gameObject.name = s == MySlot ? "Player" : GStr.Format("Fighter%d", s);
                 string nm = GV.Str(entry.Get("name", ""));
                 SetDisplayName(f, nm != "" ? nm : "BOT " + names[s % names.Count]);
                 // f.arena = self; add_child(f): FighterFor made it under the arena (a fighter finds its parent's Arena)
-                if (GV.Str(entry.Get("bundle", "")) == "")
-                    _ = Rng.Randi();                    // BundleBody.pick_bot_bundle(_rng, graphics)'s one draw (TODO(chars))
                 PlaceFighter(f, SpawnFor(f), YawFor(f.Team));        // global_position = _spawn_for(f); aim_yaw = _yaw_for
-                f.SetLoadout(pick);                     // setup_fighter(outfit, pick): the gun (the outfit: TODO(chars))
+                f.SetLoadout(pick);                     // setup_fighter(outfit, pick): the gun (the outfit: FighterFor)
                 f.HoldFire = true;
                 teamSlots[s] = f;
                 teamFighters.Add(f);
@@ -382,14 +386,14 @@ namespace WolfArena.Game
         // _yaw_for(t): the facing of team t's alcove (into the hall)
         double YawFor(int t) => t == 0 ? Map.SpawnAYaw : Map.SpawnBYaw;
 
-        // _fighter_for(entry) offline: the Player for my_slot, a Bot for the others, under the arena (add_child); online
-        // also a RemoteFighter for a fighter the other phone runs (the online lanes'). TODO(chars): the bot drawn in its
-        // outfit with the gun's model (main's Bot.Create(transform, World, bundle, CharacterModel.GunModel(pick))).
-        FighterBase FighterFor(GDict entry, Camera camera)
+        // _fighter_for(entry) offline: the Player for my_slot (in the profile's outfit, which this phone's roster entry
+        // carries), a Bot for the others in `outfit` holding the gun's model, under the arena (add_child); online also a
+        // RemoteFighter for a fighter the other phone runs (the online lanes').
+        FighterBase FighterFor(GDict entry, Camera camera, string outfit, string pick)
         {
             if (GV.Int(entry.Get("slot", -1L)) == MySlot)
                 return Player.Create(transform, camera, World);
-            return Bot.Create(transform, World);
+            return Bot.Create(transform, World, outfit, CharacterModel.GunModel(pick));
         }
 
         // f.global_position and f.aim_yaw (Unity space, the arena's own; Godot radians): standing there, still

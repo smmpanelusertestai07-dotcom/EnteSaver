@@ -142,7 +142,7 @@ namespace WolfArena.Game
 
         // _conclude (the team's): the match is over (phase END): the team with more rounds wins (Arena.Winner: the player,
         // or the 1 vs 1's bot, the first enemy, for the other team), level is a DRAW (online a forfeit decides: the online
-        // lanes'). A winning player still UP holds the victory camera (and plays the victory: TODO(chars)).
+        // lanes'). A winning player still UP plays the victory and holds the victory camera.
         void TeamConclude()
         {
             Phase = ArenaPhase.End;
