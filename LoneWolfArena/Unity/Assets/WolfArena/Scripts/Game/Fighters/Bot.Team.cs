@@ -99,11 +99,16 @@ namespace WolfArena.Game
             moved = RunTeamErrand(delta, mayFollow);
         }
 
+        partial void Crawl(double delta)
+        {
+            RunCrawl(delta);
+        }
+
         /// <summary>
         /// _crawl(delta): knocked, toward the nearest teammate still up (no gun, no items); still when there is none, it is
-        /// within CRAWL_NEAR_M, or someone revives it.
+        /// within CRAWL_NEAR_M, or someone revives it. (_think runs it for a knocked bot; the knock is the squad lane's.)
         /// </summary>
-        partial void Crawl(double delta)
+        public void RunCrawl(double delta)
         {
             FighterBase best = null;
             double bestD = double.PositiveInfinity;
