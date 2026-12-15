@@ -142,13 +142,14 @@ namespace WolfArena.Game.Online
         /// A wall or grenade in hand is held down on FIRE (player.gd _item_held).
         public bool ItemHeld => itemHeld;
 
-        /// The weapon in hand (OnlineGuns; the fists before YOUR STATE).
+        /// The weapon in hand (OnlineGuns; the fists before YOUR STATE, and in the gun's place while the kit has none).
         public OnlineGun Gun
         {
             get
             {
-                MatchSelf me = Me;
-                return OnlineGuns.Of(OnlineGuns.IndexOfHand(CurrentHand(), me.Gun)) ?? OnlineGuns.Of(OnlineGuns.FistsIndex);
+                if (!HasMe)
+                    return OnlineGuns.Of(OnlineGuns.FistsIndex);      // (a default YOUR STATE's gun 0 is no M4A1)
+                return OnlineGuns.Of(OnlineGuns.IndexOfHand(CurrentHand(), Me.Gun)) ?? OnlineGuns.Of(OnlineGuns.FistsIndex);
             }
         }
 
