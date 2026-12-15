@@ -1273,6 +1273,52 @@
     );
   }
 
+  // BACKUP AND CRASHES: wa-backup's weekly copy of the money database (its own database) and the new
+  // kinds of crash of the last 7 days (wa-diag's). Each says NOT SET UP while its database is not
+  // connected to the panel (admin/wrangler.toml).
+  const BACKUP_DB_MB = 500; // a D1 database's size limit (Free)
+
+  function sizeText(b) {
+    if (!(b > 0)) return '0 MB';
+    if (b >= 1e6) return `${(b / 1e6).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(b / 1e3))} KB`;
+  }
+
+  // the red and amber lines over HOME: the newest run failed, no good copy for more than 8 days, the
+  // newest good copy left tables out for size
+  function backupBanners(bk) {
+    if (!bk || bk.err) return [];
+    const banner = (cls, ico, title, text) => h(`div.banner.${cls}`, null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text })));
+    const out = [];
+    const n = bk.newest;
+    if (n && (n.state === 'failed' || n.state === 'too_big')) {
+      out.push(banner('banner-bad', 'alert', `BACKUP FAILED: ${n.error || n.state}`, `The copy of ${when(n.at)} (run ${n.run}). The next night tries again.`));
+    }
+    if (bk.late) {
+      const title = bk.last ? `BACKUP LATE: THE LAST GOOD COPY IS ${plural(Math.floor((Date.now() - bk.last.at) / DAY_MS), 'DAY', 'DAYS')} OLD` : 'BACKUP LATE: NO GOOD COPY YET';
+      out.push(banner('banner-bad', 'clock', title, 'wa-backup copies the money database every Sunday, 2:53 AM India time.'));
+    }
+    if (bk.last && bk.last.state === 'partial') {
+      out.push(banner('banner-warm', 'info', `BACKUP PARTIAL: ${bk.last.skipped_size.join(', ') || '-'}`, 'Left out of the last copy for size. Every money table was copied.'));
+    }
+    return out;
+  }
+
+  function backupStat(bk) {
+    if (!bk) return stat(null, 'LAST BACKUP', 'clock', 'NOT SET UP', 'The backup database is not connected yet.');
+    if (bk.err) return stat(null, 'LAST BACKUP', 'clock', '-', 'The backup database did not answer.');
+    const l = bk.last;
+    const db = h('div.stat-sub', { text: `Backup database ${sizeText(bk.db_size)} of ${BACKUP_DB_MB} MB` });
+    if (!l) return stat(null, 'LAST BACKUP', 'clock', 'NONE YET', 'No good copy yet.', db);
+    return stat(null, 'LAST BACKUP', 'clock', dateOf(l.at), `${timeOf(l.at)}, ${plural(l.rows, 'row', 'rows')}: ${sizeText(l.bytes)} in ${num(l.took_ms)} ms`, db);
+  }
+
+  function crashStat(c) {
+    if (!c) return stat(null, 'NEW CRASHES', 'alert', 'NOT SET UP', 'The crash database is not connected yet.');
+    if (c.err) return stat(null, 'NEW CRASHES', 'alert', '-', 'The crash database did not answer.');
+    return stat('#/crashes', 'NEW CRASHES', 'alert', num(c.new), 'kinds of crash, last 7 days');
+  }
+
   async function pageHome(view) {
     const d = await api('GET', 'home');
     if (!view.live()) return;
@@ -1315,6 +1361,7 @@
     const give = button('GIVE A BONUS', 'gift', 'btn-primary', () => bonusSheet(() => route(true)));
     view.show(
       banner,
+      ...backupBanners(d.backup),
       h('section.section', null, sectionHead('NEEDS YOU', h('span.meta', { text: `As of ${timeOf(Date.now())}, India time` })), needBox),
       h(
         'section.section',
@@ -1342,6 +1389,7 @@
         ),
       ),
       downloadsSection(d.downloads),
+      h('section.section', null, sectionHead('BACKUP AND CRASHES'), h('div.grid.grid-2', null, backupStat(d.backup), crashStat(d.crashes))),
       // (a box, not a section: its two cards are the sections, each with its heading)
       h(
         'div.section',

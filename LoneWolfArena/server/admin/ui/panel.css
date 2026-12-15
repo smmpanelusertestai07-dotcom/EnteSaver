@@ -3396,3 +3396,14 @@ a.ref:focus-visible {
 .lines li + li {
   margin-top: var(--s-1);
 }
+
+/* HOME: BACKUP PARTIAL (amber, as what needs the owner) */
+.banner-warm {
+  border-color: var(--ember-line);
+  background: linear-gradient(var(--ember-soft), var(--ember-soft)), var(--card);
+}
+
+.banner-warm > .ico,
+.banner-warm .banner-body b {
+  color: var(--ember);
+}
