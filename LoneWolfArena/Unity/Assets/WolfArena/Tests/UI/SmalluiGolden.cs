@@ -1,6 +1,7 @@
 // Test helpers (smallui lane): Goldens/UI/smallui_help.json (make_smallui.gd: Godot 4.7.2 running the game's own
-// hud_question.gd, how_to_play.gd and mode_help.gd at main b2353d6), Godot's text metrics from it, a recorded drawing
-// compared with Godot's, and the services the screens use (as SettingsPanelTests registers them).
+// hud_question.gd, how_to_play.gd, mode_help.gd and room_list.gd's draw_row at main b2353d6), Godot's text metrics
+// from it, a recorded drawing compared with Godot's, and the services the screens use (as SettingsPanelTests registers
+// them).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
