@@ -14,14 +14,17 @@
 //   - a new socket goes on the same MatchClient (MatchSocket.Connect with the seat's url and ticket: the clock keeps D,
 //     the view keeps the match, READY goes again on the new socket in the LOBBY; never MatchSession.Begin, which starts a
 //     new match), at once, then REJOIN_RETRY_MS after each one that ended without its WELCOME, until its WELCOME came
-//     (back) or REJOIN_WINDOW_MS passed since the line was lost (the room's 30 s: the slot is out then, and a socket for
-//     it gets KICK LEFT);
+//     (back) or REJOIN_WINDOW_MS passed since the line was lost here (the room's 30 s: the slot is out then, and a socket
+//     for it gets KICK LEFT, a final end that closes the way back whenever the room's 30 s began);
+//   - the match stays Over while the way back's socket is under way, Playing again with that socket's own WELCOME (the
+//     view keeps the first socket's, so Joining would read as back at once); StepRejoin reads that socket's end;
 //   - a ticket the room refuses on the way back (KICK BAD_TICKET, TICKET_EXPIRED, TICKET_USED) asks wa-api for a fresh
 //     one for the same q (MatchSearch.Again: the same seat), once a lost line, and the next socket takes it;
 //   - every other end is final: the match is Over, with End and Kick (OnlineEnd says what it was).
 // Rejoining is true from the line lost until back (or the end final): the HUD's own "RECONNECTING..." (hud.gd: while
 // Cloud.rejoining()), through OnlineNetView.Rejoining. Quit leaves from anywhere, the way back too (Leave does nothing
-// while the match is Over between two sockets). OnlineEnd (OnlineEnd.cs) runs StepRejoin each frame and says the end.
+// while the match is Over on the way back; Quit closes a socket of it under way). OnlineEnd (OnlineEnd.cs) runs
+// StepRejoin each frame and says the end.
 // (OnlineMatch.cs's head still says the match is Over after a lost line: its "Not yet" is this file's now.)
 // WHO TELLS THE END: HoldEnd (OnlineEnd's, once the match's screens are attached) keeps Done from being told when the
 // socket ends: a lost line is no end while the way back is open, a RESULT's results keep the scene until the player
@@ -82,8 +85,9 @@ namespace WolfArena.Game.Online
         }
 
         /// Leaving for good from wherever the match is (QUIT MATCH, the results' way out): Leave, and while the way back is
-        /// open (the match is Over until its next socket, where Leave does nothing) the way back closed, {leave: true} to
-        /// wa-api and nothing more to the room (no socket: it ends the slot after its 30 s). Once only.
+        /// open (the match is Over until a new socket's WELCOME, where Leave does nothing) the way back closed, a socket of
+        /// it under way left (LEAVE if it is in) and closed, {leave: true} to wa-api, and nothing more to the room (without
+        /// a socket in, it ends the slot after its 30 s). Once only.
         public void Quit()
         {
             if (Left)
@@ -91,6 +95,8 @@ namespace WolfArena.Game.Online
             if (State == OnlineMatchState.Over && !OverForGood)
             {
                 Left = true;
+                if (rejoinSocket)
+                    Session.Leave();        // (the way back's socket under way: LEAVE if it is in, then closed here)
                 StopRejoin();
                 rejoinClosed = true;
                 Search.Leave();
@@ -152,21 +158,34 @@ namespace WolfArena.Game.Online
             if (c == null || Search == null)
                 return;
             MatchSocket s = c.Socket;
+            if (rejoinSocket)
+            {
+                // the way back's socket: the match stays Over until this socket's own WELCOME (the view still has the
+                // first socket's, so Step's Joining would read as Playing at once), and its end is read here (Step reads
+                // only a Joining or Playing match's)
+                if (s.State == MatchSocketState.Open && s.Welcomed)
+                {
+                    StopRejoin();
+                    Rejoined++;
+                    State = OnlineMatchState.Playing;
+                    Debug.Log("WolfArena: online: back in the match (round " + (c.View.HasRound ? c.View.Round.Round : 0) + ", phase "
+                        + (c.View.HasRound ? c.View.Phase.ToString() : "-") + ")");
+                    return;
+                }
+                if (s.State != MatchSocketState.Closed)
+                    return;                 // (under way: its HELLO, the room's answer)
+                rejoinSocket = false;
+                End = s.End;
+                Kick = s.Kick;
+                Debug.Log("WolfArena: online: the way back's socket ended: " + End + (End == MatchSocketEnd.Kicked ? " (" + Kick + ")" : ""));
+            }
             if (Left || c.View.HasEnded)
             {
                 StopRejoin();               // (the player left, or the RESULT is in: nothing to come back to)
                 return;
             }
-            if (rejoining && rejoinSocket && s.State == MatchSocketState.Open && s.Welcomed)
-            {
-                StopRejoin();
-                Rejoined++;
-                Debug.Log("WolfArena: online: back in the match (round " + (c.View.HasRound ? c.View.Round.Round : 0) + ", phase "
-                    + (c.View.HasRound ? c.View.Phase.ToString() : "-") + ")");
-                return;
-            }
             if (State != OnlineMatchState.Over || !endHeld || rejoinClosed)
-                return;                     // (a socket under way, the match on: Step's; or the way back given up)
+                return;                     // (the match on: Step's; or the way back given up)
             bool lost = LineLost(End, Kick);
             bool refused = TicketRefused(End, Kick);
             if (!rejoining)
@@ -229,10 +248,9 @@ namespace WolfArena.Game.Online
                 return;
             }
             RejoinSockets++;
-            rejoinSocket = true;
+            rejoinSocket = true;            // (the match stays Over: Playing again with this socket's WELCOME, above)
             freshUsed = freshAsked;
             retryAt = nowMs + REJOIN_RETRY_MS;
-            State = OnlineMatchState.Joining;   // (Step: Playing again as the view has its WELCOME; Over if this one ends too)
         }
 
         void StopRejoin()

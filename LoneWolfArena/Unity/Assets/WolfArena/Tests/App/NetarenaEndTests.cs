@@ -8,7 +8,8 @@
 // flow's own):
 // - the line lost and the way back: a new socket with the seat's ticket at once, another a second after one that ended
 //   without its WELCOME, the HUD's RECONNECTING... meanwhile, back with the new socket's WELCOME (nothing said, nothing
-//   recorded, the match on);
+//   recorded, the match on), and not before it (the match Over while the socket is under way: the view keeps the first
+//   socket's WELCOME); QUIT MATCH then leaves the socket under way (LEAVE, closed here);
 // - a ticket refused on the way back (TICKET_USED): a fresh one asked for the same q (MatchSearch.Again: a second ask),
 //   the next socket's HELLO with it; refused again: the way back given up: CONNECTION LOST;
 // - the room's 30 s gone by: CONNECTION LOST / THE MATCH COUNTS AS LEFT, the LEFT record (record_left), cloud.gd's
@@ -286,6 +287,48 @@ namespace WolfArena.App.Tests
             Assert.That(History().Count, Is.EqualTo(0), "nothing recorded");
             Assert.That(done, Is.EqualTo(0));
             Assert.That(asks.Count, Is.EqualTo(1), "the seat's ticket: no fresh one asked");
+        }
+
+        [Test]
+        public void TheWayBackIsNotBackBeforeTheNewSocketsOwnWelcomeAndQuitClosesASocketUnderWay()
+        {
+            ScriptedPeer first = InRoundOnesFight();
+            Close(first, 1006);
+            Frame();
+            ScriptedPeer back = net.Last;
+            back.Open();
+            Run(1500);                          // HELLO sent; the room says nothing yet
+            Assert.That(back.Out.Count, Is.GreaterThan(0));
+            Assert.That(back.Out[0][0], Is.EqualTo(ClientMsg.Hello));
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over), "the view's WELCOME is the first socket's: not back yet");
+            Assert.That(match.Rejoining, Is.True, "RECONNECTING... still");
+            Assert.That(match.Rejoined, Is.EqualTo(0));
+            Assert.That(net.Peers.Count, Is.EqualTo(2), "no other socket while this one is under way");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.None));
+            Join(back, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            Assert.That(match.Rejoined, Is.EqualTo(1), "back with its own WELCOME");
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Playing));
+
+            // the line lost again; QUIT MATCH while the way back's socket is in (HELLO sent, no WELCOME)
+            Close(back, 1006);
+            Frame();
+            ScriptedPeer third = net.Last;
+            Assert.That(net.Peers.Count, Is.EqualTo(3));
+            third.Open();
+            Frame();
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over));
+            arena.RecordLeft();
+            match.Quit();
+            Assert.That(match.Left, Is.True);
+            Assert.That(match.Rejoining, Is.False);
+            Assert.That(third.Out[third.Out.Count - 1][0], Is.EqualTo(ClientMsg.Leave), "LEAVE on the socket under way");
+            Assert.That(third.ClosedHere, Is.True, "and it closed here");
+            int sockets = net.Peers.Count;
+            Run(3000);
+            Assert.That(net.Peers.Count, Is.EqualTo(sockets), "no more sockets");
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over), "never back");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Left));
+            Assert.That(History().Count, Is.EqualTo(1), "LEFT once");
         }
 
         [Test]
