@@ -183,8 +183,10 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// fighter.gd _physics_process's bleed (alive, after the stance lock's count): knocked, not frozen and nobody
-        /// reviving it, the knock HP runs out over BLEED_S; at 0 it is finished with no killer ("bleed").
+        /// fighter.gd _physics_process's bleed (alive): knocked, not frozen and nobody reviving it, the knock HP runs out
+        /// over BLEED_S; at 0 it is finished with no killer ("bleed"). CombatTick runs it before the weapon's timers, as
+        /// Godot's; Godot bleeds before _think too, the player's Think comes first here: that one tick's order shows only
+        /// when a bleed-out ends the fighter (the referee's die()) and its _think then ran for the dead body in Godot.
         /// </summary>
         void Bleed(double delta)
         {
@@ -198,7 +200,10 @@ namespace WolfArena.Game
             }
         }
 
-        /// <summary>die()'s knock lines (after knocked = false): no knock HP, no revive either way.</summary>
+        /// <summary>
+        /// die()'s knock lines (Godot's follow knocked = false; nothing reads it in between): no knock HP, no revive
+        /// either way.
+        /// </summary>
         void DieKnock()
         {
             KnockHp = 0.0;

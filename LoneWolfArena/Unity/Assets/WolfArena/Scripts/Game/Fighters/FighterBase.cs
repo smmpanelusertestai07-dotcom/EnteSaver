@@ -419,8 +419,8 @@ namespace WolfArena.Game
             motion.Sprinting = false;
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
             SetHitZones(false);
+            DieKnock();                     // (knock_hp, the revives: nothing reads knocked in between)
             motion.Knocked = false;
-            DieKnock();
             if (!QuietDeath && LastHitCause != "left")
                 Effects.Eliminated(this, transform.position);
             Died?.Invoke(this, killer, headshot);
