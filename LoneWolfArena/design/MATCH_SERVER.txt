@@ -409,9 +409,17 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
 - A body: its movement capsule (MOVEMENT); lying prone also three pads (balls of 0.28 m) at
   fighter.gd's PRONE_PADS in the lying body's frame (the head and the arms with the gun, the hips,
   the legs: the lying body reaches 0.72 m ahead of its feet and 1.24 m behind). The pads clear a
-  flat floor by 2 cm, so on the flat the lying body moves as its capsule alone; a wall or a
-  fighter stops them. They lie along the body yaw: lying down it lies along the aim, and then turns
-  toward the aim at 3.5 rad/s, only as far as its pads fit (never into a wall or a fighter).
+  flat floor by 2 cm, so on the flat the lying body moves as its capsule alone; a wall, a low
+  ceiling or a fighter stops them (the step moves the capsule alone, so what the move made of a
+  pad's overlap with the map is taken back along the move). They lie along the body yaw: lying
+  down it lies along the aim, and then turns toward the aim at 3.5 rad/s, only as far as its pads
+  fit (never into a wall or a fighter). On a slope steeper than 4.5 degrees the lying body leans
+  with the floor under its capsule (fighter.gd _tilt_for, from the floor normal as YOUR STATE
+  carries it, so the phone leans its own the same), so its pads clear a ramp as they clear the
+  flat. A pad touching the map from above (within 50 degrees of straight up: a stair, a curb, the
+  foot or the crest of a ramp) rests on it: the floor under the lying body is its capsule's, so
+  such a touch neither pushes nor stops it nor counts as inside (a push off a slope would lift the
+  body for the step's snap to pull it straight back down: a creep downhill, tick by tick).
 - Room for a stance (set_stance): where the new body would overlap the map, a wall or a fighter
   by more than 2 mm it is moved sideways to where it fits, at most 9 cm (all of a tick's stance
   changes together), never through a wall, and stops there; lying down it may lie turned off the
@@ -428,7 +436,9 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   against the map. Then the body is put out of anything of the map or a wall it is in by more than
   2 mm (a rounding of the step, a pad brushing what the capsule passed), and the velocity into it
   goes; never across a wall, and only further out (a pad pressed through a thin wall points out of
-  its far side: it would go through, or back and forth), else it stays.
+  its far side: it would go through, or back and forth), else it stays. Only the fighters whose
+  bodies can reach it are looked at (a standing body reaches its radius from its feet, a lying one
+  1.26 m), and with nothing touched nothing more is done.
 - None of it moves a body faster than a sprint: a nudge and the tick's move from a stop stay
   within one tick of one. A knock with no room at hand is the one fall that may.
 - test/collide.test.mjs (a stage of its own: a wall, a corner, a thin corner, a doorway, stairs, a
@@ -436,7 +446,11 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   crouching and crawling into each other head on and off centre, four into one spot, sprinting
   with jumps; standing on a head, lying down beside a fighter; a knock at a wall and in a tight
   corner (a thin one too: it falls out of it, never through, then lies still); a quick wall before
-  a fighter: after every tick no overlap of 1 cm, nobody through or over anybody.
+  a fighter; lying still on CARGO's steel ramp (28.6 degrees) facing up, down and across it and
+  knocked down there (it never creeps), crawling onto it head and legs first, up and back down
+  (never in the air), lying across its foot and its crest; crawling under ceilings 0.56 and 0.5 m
+  up (the head stops out of them, the feet stay on the floor): after every tick no overlap of 1 cm,
+  nobody through or over anybody.
   tests/collide_check.gd checks the same in the game, with the other phone's fighter.
 - A quick wall never lands inside a fighter: before one that stands in the way, none (and none
   spent) when one is right there.

@@ -6,7 +6,8 @@
 // head on and off centre, four into one spot, a knock against a wall and in a tight corner (it
 // falls out of it), a quick wall in front of a fighter. Each tick of each case: no overlap of 1 cm
 // or more, and nobody through anybody. And a lying body found through a thin wall is never pushed
-// across it, nor back and forth.
+// across it, nor back and forth; one on CARGO's steel ramp lies still and crawls up and down it, and
+// one under a ceiling lower than its head stops with its head out of it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match, MAPS, ticksOf } from '../src/core/rules.js';
@@ -15,6 +16,7 @@ import { PHASE, MODE, BTN } from '../src/core/codec.js';
 import { STAND, CROUCH, PRONE } from '../src/core/motion.js';
 import {
   PART, PRONE_PADS, PRONE_PAD_R, NUDGE_MAX, FIT_SLOP, SOFT_PUSH, FORCE_REACH, partsAt, depthAmong, depthInRoom, wrapAngle,
+  tiltFor,
 } from '../src/core/bodies.js';
 import CARGO from '../src/core/gen/map_cargo.js';
 
@@ -43,15 +45,17 @@ const STAGE = {
     ...STAIRS,
     box([37, 1.5, -2.1], [6, 3, 0.2]),          // a thin corner (walls 0.2 m, a container's): a face at z = -2 ...
     box([40.1, 1.5, 0.8], [0.2, 3, 6]),         // ... and one at x = 40
+    box([-28, 0.56 + 0.15, 20], [4, 0.3, 4]),   // ceilings lower than a lying head (0.58 m): 0.56 m up from x = -30 ...
+    box([-18, 0.5 + 0.15, 20], [4, 0.3, 4]),    // ... and 0.5 m up from x = -20
   ],
 };
 MAPS[99] = STAGE;
 
-/** A match on the stage in its FIGHT, n fighters (two teams), everyone's body solid. */
-function fight(n = 2, seed = 5) {
+/** A match on the stage (or another map) in its FIGHT, n fighters (two teams), everyone's body solid. */
+function fight(n = 2, seed = 5, map = 99) {
   const players = [];
   for (let i = 0; i < n; i++) players.push({ slot: i, team: i % 2 });
-  const m = new Match({ mode: n > 2 ? MODE.SQUAD : MODE.SOLO, map: 99, teams: 2, maxPlayers: n, players, rules: { zone: false }, seed });
+  const m = new Match({ mode: n > 2 ? MODE.SQUAD : MODE.SOLO, map, teams: 2, maxPlayers: n, players, rules: { zone: false }, seed });
   m.begin(0);
   for (let i = 0; i < ticksOf(60) && m.phase !== PHASE.FIGHT; i++) m.step(m.tick + 1, (s) => input(m, s));
   assert.equal(m.phase, PHASE.FIGHT);
@@ -344,16 +348,25 @@ test('a lying body found through a thin wall (as with no room anywhere) is never
   }
 });
 
-test('out of the map at once: a body put into a wall is out after its next tick, the velocity into it gone, counted', () => {
+test('out of the map at once: a body put into a wall is out after its next tick, the velocity into it gone; a pad the step cannot free is pushed out, counted', () => {
   const m = fight();
-  const f = m.fighters[0];
+  const f = m.fighters[0], b = f.m.body;
   put(m, 0, 0, -2 + 0.36 - 0.05, 0);             // 5 cm into the wall
   put(m, 1, 10, 30, 0);
-  const fixes = m.mover.stats.fixes;
   m.step(m.tick + 1, (s) => input(m, s, { 0: { my: 1, yaw: 0 } }));
   assert.ok(depthInRoom(m.world, f.m) <= FIT_SLOP + 1e-9, `${depthInRoom(m.world, f.m)} m in`);
-  assert.ok(f.m.body.vz >= -1e-6, 'no velocity into the wall');
-  assert.ok(m.mover.stats.fixes >= fixes, 'counted when the step itself did not free it');
+  assert.ok(b.vz >= -1e-6, 'no velocity into the wall');
+  // lying facing the wall with the head pad 5 cm into it, the capsule clear of it: the step moves
+  // the capsule alone, so only the push out of the map frees it, and counts it once
+  const reach = -PRONE_PADS[0][2] + PRONE_PAD_R;
+  put(m, 0, 0, -2 + reach - 0.05, 0);
+  f.m.stance = PRONE; b.r = C.N.radii[PRONE]; b.h = C.N.heights[PRONE]; f.wantStance = PRONE;
+  assert.ok(depthInRoom(m.world, f.m) > 0.04, 'the head pad in the wall');
+  const fixes = m.mover.stats.fixes;
+  m.step(m.tick + 1, (s) => input(m, s, { 0: { yaw: 0, stance: PRONE } }));
+  assert.ok(depthInRoom(m.world, f.m) <= FIT_SLOP + 1e-9, `the head pad ${depthInRoom(m.world, f.m)} m in`);
+  assert.equal(m.mover.stats.fixes, fixes + 1, 'the push out counted once');
+  assert.ok(Math.abs(b.z - (-2 + reach + FIT_SLOP)) < 0.01, `pushed straight out (feet at z ${b.z.toFixed(4)})`);
 });
 
 test('a quick wall never lands inside a fighter: in front of one in the way, none when one is right there', () => {
@@ -373,4 +386,109 @@ test('a quick wall never lands inside a fighter: in front of one in the way, non
   assert.ok(!m.walls.some((w) => w.on), 'no wall');
   assert.equal(a.walls, left, 'and none spent');
   assert.ok(flat(b.m.body, { x: 0, z: 10 - 0.8 }) < 0.01, 'the other where it was');
+});
+
+// CARGO's steel ramp (map 1, box 29): 28.6 degrees, rising toward +x from its foot at x -11.45 to
+// its crest at x -6.69 (2.59 m up), across z 1.55 .. 3.95
+const RAMP_Z = 2.75, UP = -Math.PI / 2, DOWN = Math.PI / 2;
+
+/** A fighter lying on CARGO at (x, z), dropped from y, its aim yaw; the match and it. */
+function lieOnCargo(x, z, y, yaw, knock = false) {
+  const m = fight(2, 5, 1);
+  const f = m.fighters[0], b = f.m.body;
+  put(m, 1, 20, -10, 0);
+  put(m, 0, x, z, yaw, y);
+  b.floor = false;
+  play(m, 40, () => ({ 0: { yaw } }));
+  if (knock) C.knock(m.mover, f, null);
+  else play(m, 30, () => ({ 0: { yaw, stance: PRONE } }));
+  assert.equal(f.m.stance, PRONE);
+  return { m, f, b };
+}
+
+test('lying on a steel ramp (28.6 degrees) facing up, down or across it, knocked down there too: the body leans with it and lies still, never creeps down it', () => {
+  for (const knock of [false, true]) {
+    for (const [name, yaw] of [['up', UP], ['down', DOWN], ['across', 0], ['across the other way', Math.PI], ['up at a slant', UP + 0.6]]) {
+      const what = `${knock ? 'knocked down' : 'lying'} facing ${name}`;
+      const { m, f, b } = lieOnCargo(-9.3, RAMP_Z, 2.0, yaw, knock);
+      play(m, 20, () => ({ 0: { yaw } }));
+      assert.ok(b.floor && b.fny < 0.95, `${what}: on the ramp (floor ${b.floor}, normal y ${b.fny.toFixed(3)})`);
+      const tilt = tiltFor(b, f.m.bodyYaw, new Float64Array(2));
+      assert.ok(Math.abs(tilt[0]) + Math.abs(tilt[1]) > 0.3, `${what}: leaning with it (${tilt[0].toFixed(3)}, ${tilt[1].toFixed(3)})`);
+      const at = { x: b.x, y: b.y, z: b.z }, fixes = m.mover.stats.fixes;
+      let most = 0;
+      const r = play(m, 120, () => ({ 0: { yaw } }), () => {
+        most = Math.max(most, Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z));
+      });
+      assert.ok(r.worst < PEN, `${what}: ${r.where}`);
+      assert.ok(most < 0.001, `${what}: moved ${most.toFixed(4)} m lying still`);
+      assert.equal(m.mover.stats.fixes, fixes, `${what}: pushed out of the ramp while lying still`);
+      assert.ok(depthInRoom(m.world, f.m) <= FIT_SLOP, `${what}: in the ramp by ${depthInRoom(m.world, f.m).toFixed(4)} m`);
+    }
+  }
+});
+
+test('crawling onto a steel ramp from the floor, head or legs first, along it to its top and back down: never in the air, never in it, always on its way', () => {
+  for (const [name, yaw, my] of [['head first', UP, 1], ['legs first', DOWN, -1]]) {
+    const { m, b } = lieOnCargo(-13.6, RAMP_Z, 0, yaw);
+    let lastX = b.x, stalls = 0;
+    const r = play(m, 420, () => ({ 0: { yaw, my, stance: PRONE } }), (t) => {
+      assert.ok(b.floor, `${name}: in the air at tick ${t}, feet at ${b.x.toFixed(3)}, ${b.y.toFixed(3)}`);
+      if (b.x - lastX < 0.005) stalls++;
+      lastX = b.x;
+    });
+    assert.ok(r.worst < PEN, `${name}: ${r.where}`);
+    assert.ok(stalls < 5, `${name}: held up ${stalls} ticks on its way`);
+    assert.ok(b.y > 1.0 && b.x > -10, `${name}: up the ramp, feet at ${b.x.toFixed(3)}, ${b.y.toFixed(3)}`);
+    const back = play(m, 420, () => ({ 0: { yaw, my: -my, stance: PRONE } }), (t) => {
+      assert.ok(b.floor, `${name}, back down: in the air at tick ${t}, feet at ${b.x.toFixed(3)}, ${b.y.toFixed(3)}`);
+    });
+    assert.ok(back.worst < PEN, `${name}, back down: ${back.where}`);
+    assert.ok(b.y < 0.05 && b.x < -12, `${name}: back down on the floor, feet at ${b.x.toFixed(3)}, ${b.y.toFixed(3)}`);
+  }
+});
+
+test('lying across the foot and the crest of a steel ramp: still, never in it, never lifted off and dropped', () => {
+  for (const [name, x, y, yaw] of [
+    ['on the floor, the head over the foot', -11.75, 0, UP], ['on the floor, the legs over the foot', -11.75, 0, DOWN],
+    ['just up the ramp, the legs over the floor', -11.0, 0.3, UP], ['just up the ramp, the head over the floor', -11.0, 0.3, DOWN],
+    ['below the crest, the head over the platform', -7.2, 2.4, UP], ['on the platform, the legs over the ramp', -6.4, 2.6, UP],
+  ]) {
+    const { m, b } = lieOnCargo(x, RAMP_Z, y, yaw);
+    const at = { x: b.x, y: b.y, z: b.z }, fixes = m.mover.stats.fixes;
+    let most = 0;
+    const r = play(m, 120, () => ({ 0: { yaw } }), (t) => {
+      assert.ok(b.floor, `${name}: in the air at tick ${t}`);
+      most = Math.max(most, Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z));
+    });
+    assert.ok(r.worst < PEN, `${name}: ${r.where}`);
+    assert.ok(most < 0.001, `${name}: moved ${most.toFixed(4)} m lying still`);
+    assert.equal(m.mover.stats.fixes, fixes, `${name}: pushed about lying still`);
+  }
+});
+
+test('crawling under a ceiling lower than the lying head (0.56 m, 0.5 m): it stops with its head out of it, its feet on the floor, and stands up there', () => {
+  for (const [name, face] of [['0.56 m', -30], ['0.5 m', -20]]) {
+    for (const [how, yaw, my] of [['head first', UP, 1], ['legs first', DOWN, -1], ['at a slant', UP + 0.5, 1]]) {
+      const what = `${name}, ${how}`;
+      const m = fight();
+      const f = m.fighters[0], b = f.m.body;
+      put(m, 0, face - 2, 20, yaw);
+      put(m, 1, 10, 30, 0);
+      play(m, 30, () => ({ 0: { yaw, stance: PRONE } }));
+      assert.equal(f.m.stance, PRONE, `${what}: lying`);
+      let deepest = 0, lowest = 0;
+      const r = play(m, 240, () => ({ 0: { yaw, my, stance: PRONE } }), () => {
+        deepest = Math.max(deepest, depthInRoom(m.world, f.m));
+        lowest = Math.min(lowest, b.y);
+      });
+      assert.ok(r.worst < PEN, `${what}: ${r.where}`);
+      assert.ok(deepest <= FIT_SLOP + 1e-6, `${what}: in the ceiling by ${deepest.toFixed(4)} m`);
+      assert.ok(lowest > -0.001, `${what}: feet into the floor, ${lowest.toFixed(4)} m`);
+      assert.ok(b.x < face, `${what}: under it, feet at x ${b.x.toFixed(3)}`);
+      play(m, 30, () => ({ 0: { yaw, stance: STAND } }));
+      assert.equal(f.m.stance, STAND, `${what}: stands up where it stopped`);
+      assert.ok(depthInRoom(m.world, f.m) <= FIT_SLOP, `${what}: standing in the ceiling`);
+    }
+  }
 });
