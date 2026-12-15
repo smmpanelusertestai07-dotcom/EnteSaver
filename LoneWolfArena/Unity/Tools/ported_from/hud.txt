@@ -204,3 +204,7 @@ scripts/fighter.gd 041233d 65f9cbc, scripts/weapon_state.gd 041233d 7ecf593
   (IKitView: Scripts/Game/Contracts/HudKitContracts.cs, the hud lane's contract for the player to implement) or,
   until the player gives it, from the weapon in hand. HudPlayer leaves out a Player member that still throws
   NotSupportedException (logged once) and the HUD goes on without it.
+  unity/integrate: the player gives the HUD its kit (IKitView) and IHudPlayerView, and every fighter its
+  IHudFighterView (Scripts/Game/Fighters/Player.cs, FighterBase.cs: the combat.txt fighter.gd and player.gd lines);
+  spectating_now() stays null until the arena lane's eliminated camera. Test:
+  Tests/Game/Fighters/FighterCombatTests.cs (TheFightersTellTheHudWhatHudGdReadsOfThem).

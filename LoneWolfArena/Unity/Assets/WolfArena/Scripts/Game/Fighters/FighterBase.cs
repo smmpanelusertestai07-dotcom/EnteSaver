@@ -10,7 +10,9 @@
 // bones the aim assist reads (model.bone_position, head_up) and the model's cues (play_hit, play_throw: events until
 // the hero lane's character model plays them). The integration (unity/integrate): the fight plays its actions on the
 // chars lane's CharacterModel (Model) where fighter.gd calls character_model.gd: set_loadout, await_pick, the swap,
-// the reload, the heal, the shot's kick, the punch, the hit, the throw, the death and reset_for_round's revive.
+// the reload, the heal, the shot's kick, the punch, the hit, the throw, the death and reset_for_round's revive; every
+// fighter tells the HUD what hud.gd reads of it (IHudFighterView: hp_max, healing, heal_left, head_position,
+// chest_position, aim_yaw, velocity).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -47,7 +49,7 @@ namespace WolfArena.Game
     /// gun, the fists, the sidearm), the HP, the items, the hit zones and the shots. Places are Unity space; the shots'
     /// spread is drawn in Godot space (Weapons.SpreadDir) from the fighter's own generator, as Godot's.
     /// </summary>
-    public abstract class FighterBase : MonoBehaviour
+    public abstract class FighterBase : MonoBehaviour, IHudFighterView
     {
         protected FighterMotionState motion;
         protected MotionWorld world;
@@ -829,6 +831,16 @@ namespace WolfArena.Game
 
         /// <summary>chest_position(): the chest's hit zone (Unity space).</summary>
         public Vector3 ChestPosition() => zones[2].transform.position;
+
+        // ------------------------------------------------------------------ IHudFighterView: what hud.gd reads of a fighter
+
+        float IHudFighterView.HpMax => (float)HpMax;
+        bool IHudFighterView.Healing => motion.Healing;
+        float IHudFighterView.HealLeft => (float)HealLeft;
+        Vector3 IHudFighterView.HeadPosition => HeadPosition();
+        Vector3 IHudFighterView.ChestPosition => ChestPosition();
+        float IHudFighterView.AimYawGodot => (float)motion.AimYaw;
+        Vector3 IHudFighterView.Velocity => GodotSpace.ToUnity(motion.Velocity);
 
         /// <summary>model.muzzle_position() (Unity space): the stance's muzzle, turned with the body.</summary>
         public Vector3 MuzzlePosition() =>

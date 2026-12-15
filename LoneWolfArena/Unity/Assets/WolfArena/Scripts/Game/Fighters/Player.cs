@@ -40,9 +40,11 @@ namespace WolfArena.Game
     /// shot's wait, _try_fire along the camera's line, the sniper's held scope), the sight (toggle_ads, the gun's zoom),
     /// the reload and the weapon buttons, the medkit, and the recoil (PlayerRecoil: the climb on the camera and the
     /// aim's line, the kick, the shake). Combat STEP 2: the aim assist and the drag headshot (Player.Assist.cs), the wall
-    /// and the grenade in hand (Player.Items.cs).
+    /// and the grenade in hand (Player.Items.cs). The integration (unity/integrate): what hud.gd reads of the player
+    /// beyond IPlayerControls, its kit (IKitView) and player.gd's kit_at_death, can_see, grenade_arc, arc_normal and
+    /// last_shot_time (IHudPlayerView); the spectating comes with the eliminated's camera (unity/arena STEP 2b).
     /// </summary>
-    public sealed partial class Player : FighterBase, IPlayerControls, IFighterView
+    public sealed partial class Player : FighterBase, IPlayerControls, IFighterView, IKitView, IHudPlayerView
     {
         // player.gd LOOK: the full look rate in degrees per screen height of drag at sensitivity 0, what each 100 of
         // sensitivity adds, and pitch's share of the yaw's rate; game.gd's defaults of sens_general and sens_fire.
@@ -1015,10 +1017,15 @@ namespace WolfArena.Game
             base.OnWeaponSwitched();
         }
 
-        /// <summary>player.gd die(): the item in hand goes away, then fighter.gd's (the spectating: the arena's).</summary>
+        /// <summary>
+        /// player.gd die(): the item in hand goes away, what the player still carried is kept for the SPECTATING card
+        /// (kit_at_death), then fighter.gd's (the spectating: the arena's).
+        /// </summary>
         public override void Die(FighterBase killer, bool headshot = false)
         {
             PutAwayItem();
+            if (motion.Alive)
+                KitAtDeath = new GDict { ["walls"] = (long)Shields, ["frags"] = (long)Grenades, ["medkits"] = (long)Medkits };
             base.Die(killer, headshot);
         }
 
@@ -1203,5 +1210,46 @@ namespace WolfArena.Game
 
         /// <summary>fighter.gd drawn_yaw() (aim_yaw + body_turn) as the view takes it: a float, Godot radians.</summary>
         public float DrawnYawGodot => (float)DrawnYaw();
+
+        // ------------------------------------------------------------------ IKitView and IHudPlayerView: what hud.gd reads
+
+        int IKitView.KitSize => WeaponCount;
+        int IKitView.AmmoOf(int index) => index >= 0 && index < WeaponCount ? WeaponAt(index).Ammo : 0;
+        int IKitView.ReserveOf(int index) => index >= 0 && index < WeaponCount ? WeaponAt(index).Reserve : 0;
+
+        /// <summary>
+        /// player.gd kit_at_death: {"walls", "frags", "medkits"} the player still carried when eliminated (Die), {} before
+        /// its first elimination; the HUD shows it only while the player is out of the round.
+        /// </summary>
+        public GDict KitAtDeath { get; private set; } = new GDict();
+
+        // spectating_now(): nobody is watched until the eliminated's camera follows the killer (player.gd spectating,
+        // _spectate_wait: unity/arena STEP 2b); the HUD then shows no SPECTATING card
+        IFighterView IHudPlayerView.SpectatingNow() => null;
+
+        // last_shot_time on the app's clock, as the HUD reads it (UiTime.TicksMs / 1000: the registered IClock's, else the
+        // whole milliseconds of realtimeSinceStartupAsDouble, as Godot's get_ticks_msec): FighterBase.LastShotTime is on
+        // FighterBase.Clock, so the shot's age carries over; -99 before the first shot
+        double IHudPlayerView.LastShotTime => LastShotTime <= -99.0 ? -99.0 : AppSeconds() - (Now() - LastShotTime);
+
+        static double AppSeconds() =>
+            (Services.TryGet<IClock>(out var clock) ? clock.TicksMs : (long)(Time.realtimeSinceStartupAsDouble * 1000.0)) / 1000.0;
+
+        bool IHudPlayerView.CanSee(Vector3 point) => CanSee(point);
+
+        // grenade_arc() as the HUD's array: GrenadeArc's points, in an array of that length kept for the next call of the
+        // same length (the arc is drawn every frame a grenade is in hand: nothing allocated per frame once seen)
+        Vector3[][] arcArrays;
+
+        Vector3[] IHudPlayerView.GrenadeArc()
+        {
+            var points = GrenadeArc();
+            int n = points.Count;
+            arcArrays ??= new Vector3[GrenadeRules.ARC_STEPS + 2][];
+            Vector3[] a = arcArrays[n] ??= new Vector3[n];
+            for (int i = 0; i < n; i++)
+                a[i] = points[i];
+            return a;
+        }
     }
 }
