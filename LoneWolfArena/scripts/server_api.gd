@@ -132,8 +132,9 @@ const CFG_SOON_S := 30.0
 const CFG_NOW_S := 2.0
 const CFG_BAD_PATHS := ["/v1/t/create", "/v1/buy", "/v1/withdraw"]
 ## This build's Android version code (export_presets.cfg's version/code: tests/server_unit.gd keeps
-## the two the same), which cfg.min_version_code is compared with (update_needed).
-const VERSION_CODE := 31
+## the two the same), which cfg.min_version_code is compared with (update_needed). A new one for
+## every build that leaves the machine (tools/build_apk.sh's version rule).
+const VERSION_CODE := 32
 ## What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/
 ## settings.js): anything else is dropped, and a list left empty is the default.
 const FEE_MAX := 100000                       # an entry fee, in coins (also a CARD's: clean_card)
