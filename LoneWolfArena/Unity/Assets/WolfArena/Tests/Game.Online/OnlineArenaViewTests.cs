@@ -21,6 +21,7 @@
 //   zone, REVIVED with the reviver's gun, the knock and kill banners for the player's own, the scoreboard's rows;
 // - HIT and HURT to the controls' hit_landed and damaged (a hidden attacker put where the room says the hurt came from);
 // - another's shot heard and an enemy's revealed (never an ally's), NOISE's sound and marks, a frag's throw and blast;
+//   the player's own shot (the kick's kept share in the aim, perform_shot's sound, _melee's swish and hit);
 // - the match result's keys (team_arena.gd's in a team match), the mode's name;
 // - a frame allocating nothing;
 // - and on the loopback room (Tests/Net.Protocol/Match), with the session's own frames: the view moved over to a new
@@ -734,6 +735,23 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(audio.Calls, Has.Member("PlayAt grenade_throw -4"));
             arena.TellBoom(new MatchBoom { Id = 3, X = 2, Y = 0, Z = 2 });
             Assert.That(audio.Calls, Has.Member("PlayAt explosion 4"));
+        }
+
+        [Test]
+        public void TheOwnShotKicksTheAimAndSoundsAsPerformShotDoes()
+        {
+            Duo();
+            ToRoundOnesFight();
+            double pitch = session.Wish.Pitch;
+            arena.TellShot(new MatchShot { Shooter = 0, Weapon = 0, X = 0, Y = 1, Z = -20, What = ShotWhat.Nothing, Mine = true });
+            Assert.That(audio.Calls, Has.Member("Play ar_shot -1"), "fighter.gd perform_shot: the player's own at -1 dB");
+            Assert.That(session.Wish.Pitch, Is.GreaterThan(pitch), "the kick's kept share in the aim (MatchControls.OwnShot)");
+            Assert.That(controls.LastShotTime, Is.GreaterThan(-99.0), "the HUD's noise clock");
+            Assert.That(hud.Calls, Has.No.Member("ShotHeard WOLF"), "no mark of the player's own shot");
+
+            arena.TellShot(new MatchShot { Shooter = 0, Weapon = OnlineGuns.FistsIndex, X = 0, Y = 1, Z = -1, What = ShotWhat.Fighter, Mine = true });
+            Assert.That(audio.Calls, Has.Member("PlayAt punch_swish -8"), "_melee: the swish");
+            Assert.That(audio.Calls, Has.Member("PlayAt punch_hit -4"), "and the hit on a fighter");
         }
 
         // ------------------------------------------------------------------ the mode, a frame
