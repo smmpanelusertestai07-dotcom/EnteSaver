@@ -29,6 +29,7 @@ var _shot_at := -99.0      # when its last shot showed (_now)
 var _net_floor := true
 var _net_y := INF          # the height in the last state (a rise off the floor is a jump)
 var _net_heal := false
+var _lay_seen := false     # lying since the last tick (_lean_on_floor: its lean taken at once the first one)
 ## Its HP as this phone's own hits leave it: its reports come back a round trip late, so a hit
 ## shows (and counts) what it will really take there, never more than is left (hit_points: the
 ## same armour and whole points its phone applies). Back in step with its reports once no hit
@@ -251,6 +252,7 @@ func _physics_process(delta: float) -> void:
 	rotation.y = aim_yaw
 	model.rotation.y = body_turn
 	prone_yaw = wrapf(aim_yaw + body_turn, -PI, PI)      # (lying, its pads lie the way it is drawn)
+	_lean_on_floor(delta)
 	_pose_pads()
 	var w := weapon()
 	w.tick(delta)
@@ -262,6 +264,31 @@ func _physics_process(delta: float) -> void:
 	# Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its
 	# footprints on the minimap: the other phone sends no steps, they follow its movement here.
 	_footsteps(delta, _net_floor)
+
+
+## Lying, it leans with the floor under it as its phone has it (Fighter._update_lean without the
+## room checks: its phone made them): the floor's normal from a short ray down (off the floor, level),
+## eased as there; the first tick it lies, taken at once (its phone kept the floor's normal all along,
+## and lies down leaning). Not lying: nothing looked up.
+func _lean_on_floor(delta: float) -> void:
+	if stance != Stance.PRONE:
+		_lay_seen = false
+		_floor_n = Vector3.UP
+		return
+	var n := Vector3.UP
+	if _net_floor and is_inside_tree():
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.4, global_position + Vector3.DOWN * 0.5,
+			MASK_ROOM, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			n = hit.normal
+	if not _lay_seen:
+		_lay_seen = true
+		_floor_n = n
+		_prone_tilt = _tilt_for(prone_yaw, n)
+		return
+	_floor_n = _floor_n.lerp(n, 1.0 - exp(-12.0 * delta)).normalized()
+	_prone_tilt = _prone_tilt.move_toward(_tilt_for(prone_yaw, _floor_n), 2.0 * delta)
 
 
 ## Hits from this phone's player (DUO / SQUAD: from any fighter running here, never a teammate) are
