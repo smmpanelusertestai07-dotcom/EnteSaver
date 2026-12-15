@@ -10,15 +10,15 @@ namespace WolfArena.Game
     public partial class Bot
     {
         /// <summary>
-        /// Bot.Create(parent, world) for a fighter that stands in for the bot (arena.gd: `RemoteFighter.new() if online
-        /// else Bot.new()`): the same "Bot" object on Layers.Body under `parent` moving through `world`, the capsule in
-        /// the other side's colour, the kit and the hit zones. (Whatever Bot.Create sets up for the bot's brain is not
-        /// made here: the brain does not run for a T.) TODO(chars): main's Bot.Create draws the character model
-        /// (CharacterModel.Create with the bundle, SetLoadout with the gun's model) where this draws the capsule; this
-        /// follows it once the model is in this branch (arena.gd _spawn_fighters: the other phone's fighter wears its
-        /// player's bundle, Game.session.opponent.bundle: STEP 2).
+        /// Bot.Create(parent, world, bundle, gunModel) for a fighter that stands in for the bot (arena.gd:
+        /// `RemoteFighter.new() if online else Bot.new()`, then setup_fighter(bot_bundle, pick)): the same "Bot" object on
+        /// Layers.Body under `parent` moving through `world`, the kit and the hit zones. (Whatever Bot.Create sets up for
+        /// the bot's brain is not made here: the brain does not run for a T.) TODO(chars): main's Bot.Create draws the
+        /// character model wearing `bundle` with `gunModel` in its hands (CharacterModel.Create, SetLoadout), the capsule
+        /// only without it; this branch has no CharacterModel yet: the capsule in the other side's colour. The
+        /// integration takes main's body here (Tools/ported_from/duelnet.txt, "integration").
         /// </summary>
-        protected static T CreateAs<T>(Transform parent, MotionWorld world) where T : Bot
+        protected static T CreateAs<T>(Transform parent, MotionWorld world, string bundle, string gunModel) where T : Bot
         {
             if (world == null)
                 throw new ArgumentNullException(nameof(world));

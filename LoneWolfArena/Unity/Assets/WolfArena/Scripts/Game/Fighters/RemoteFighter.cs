@@ -104,8 +104,13 @@ namespace WolfArena.Game
         /// <summary>model.on_fire(): its shot or punch. TODO(chars): the character model plays it.</summary>
         public event Action ModelFired;
 
-        /// <summary>RemoteFighter.new() under `parent` (arena.gd _spawn_fighters, online), moving through `world`, named "Bot".</summary>
-        public static new RemoteFighter Create(Transform parent, MotionWorld world) => CreateAs<RemoteFighter>(parent, world);
+        /// <summary>
+        /// RemoteFighter.new() under `parent` (arena.gd _spawn_fighters, online), moving through `world`, named "Bot",
+        /// drawn wearing the other player's `bundle` (Game.session.opponent.bundle) with `gunModel` in its hands
+        /// (setup_fighter(bot_bundle, pick); TODO(chars): Bot.CreateAs draws the capsule until the model is here).
+        /// </summary>
+        public static RemoteFighter Create(Transform parent, MotionWorld world, string bundle = "default", string gunModel = "") =>
+            CreateAs<RemoteFighter>(parent, world, bundle, gunModel);
 
         /// <summary>pack(f, round_index): `f`'s state into `state` (STATE_SIZE floats): FighterBase.PackState.</summary>
         public static void Pack(FighterBase f, float[] state, long roundIndex = 1)

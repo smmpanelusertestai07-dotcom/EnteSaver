@@ -405,7 +405,7 @@ namespace WolfArena.Game
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Player.SetLoadout(pick);
             Player.HoldFire = true;
-            Bot = Online ? RemoteFighter.Create(transform, World) : Bot.Create(transform, World);
+            Bot = Online ? RemoteFighter.Create(transform, World, NetOpponentBundle()) : Bot.Create(transform, World);
             Bot.DisplayName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
             _ = BotBundles[Rng.Randi() % (uint)BotBundles.Length];      // bot_bundles[_rng.randi() % bot_bundles.size()]
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
