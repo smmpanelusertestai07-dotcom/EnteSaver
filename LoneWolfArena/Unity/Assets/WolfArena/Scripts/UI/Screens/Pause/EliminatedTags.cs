@@ -29,8 +29,10 @@ using WolfArena.Game;
 
 namespace WolfArena.UI
 {
+    // LateUpdate after the scenes' scripts (the tags' timers and tweens step after every node's process, as Godot's
+    // scene tree steps them), and just before the effects runner, which stays the frame's last script (as Audio's).
     [DisallowMultipleComponent]
-    [DefaultExecutionOrder(EffectsRunner.ORDER)]
+    [DefaultExecutionOrder(EffectsRunner.ORDER - 1)]
     public sealed class EliminatedTags : MonoBehaviour
     {
         public const string TEXT = "ELIMINATED";
