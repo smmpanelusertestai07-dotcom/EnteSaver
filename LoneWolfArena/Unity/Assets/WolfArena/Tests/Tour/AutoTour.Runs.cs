@@ -162,11 +162,12 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>get_viewport().get_visible_rect().size: the canvas (Godot's stretch of the screen over 1280 x 720,
         /// CanvasSpace); without a screen (the Editor under -nographics, as run_checks.sh runs the tours headless)
-        /// Godot's headless window, 1280 x 720.</summary>
+        /// Godot's headless canvas: its headless window is square (64 x 64), so the canvas (canvas_items, expand) is
+        /// 1280 x 1280, as Godot 4.7.2 shows it (the aim run's drags and the aim lab's thumb are sized on its height).</summary>
         public static Vector2 ViewSize()
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || Screen.width <= 0 || Screen.height <= 0)
-                return new Vector2(CanvasSpace.BASE_WIDTH, CanvasSpace.BASE_HEIGHT);
+                return new Vector2(CanvasSpace.BASE_WIDTH, CanvasSpace.BASE_WIDTH);
             float k = CanvasSpace.OfScreen(Screen.width, Screen.height).Scale;
             return new Vector2(Screen.width / k, Screen.height / k);
         }
