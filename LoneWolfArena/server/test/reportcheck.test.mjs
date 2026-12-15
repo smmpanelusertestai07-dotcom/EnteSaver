@@ -49,7 +49,7 @@ test('REPORT_RULES: every field checked; one missing or out of range turns every
     ['rep_prior', [1]], ['rep_prior', [0, 0]], ['rep_prior', [-1, 2]], ['recheck_h', 1000], ['days', 15], ['last_n', 0], ['min_matches_t', 0],
     ['min_events', { r: 1, s: 1, h: 1 }], ['min_events', { r: -1, s: 1, h: 1, a: 1 }], ['pool', { R: [1, 2], S: [1, 2], H: [1, 2] }],
     ['pool', { R: [3, 2], S: [1, 2], H: [1, 2], A: [1, 2] }], ['pool', { R: [1, 0], S: [1, 2], H: [1, 2], A: [1, 2] }], ['ban_points', 0],
-    ['clear_points', -1], ['leave', { last_n: 4, min: 5, clear_max: 0 }], ['leave', { last_n: 4, min: 2 }], ['reveal_h', '6'],
+    ['clear_points', -1], ['leave', { last_n: 4, min: 6, clear_max: 1 }], ['leave', { last_n: 4, min: 2 }], ['reveal_h', '6'],
   ]) {
     const off = rulesOf(text({ ...TEST_RULES, [k]: v }));
     assert.deepEqual([off.auto, off.bad, off.day_max], [false, k, 40], `${k} ${JSON.stringify(v)}`);
