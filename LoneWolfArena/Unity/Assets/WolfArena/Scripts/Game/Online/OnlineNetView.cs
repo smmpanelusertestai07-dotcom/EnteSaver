@@ -14,7 +14,8 @@
 //   Opponent          the 1 vs 1's other player {"id", "name", "bundle": its outfit} ({} in a team match)
 //   MatchPing         the round trip to the room (MatchClock's, smoothed over its PONGs), ms; -1 before the first
 //   LinkTag           "": the state goes through the room, neither DIRECT nor RELAY, so no tag shows under the ping
-//   Rejoining         RECONNECTING... over the HUD: Rejoin (STEP 3's reconnect sets it; false until then)
+//   Rejoining         RECONNECTING... over the HUD: Rejoin (NetarenaHooks: OnlineMatch.Rejoining, the way back of a
+//                     lost line)
 //   FriendAsked, RequestFriend   the Cloud's (Game.cloud_service()), for the HUD's ADD FRIEND while spectating
 // The net marks over the fighters are theirs: AWAY (OnlineFighterView.Away: the ROSTER's player not connected, the HUD's
 // "<NAME> RECONNECTING...", team_arena_net.gd _on_peer_away) and LEFT (OnlineTeamView: _on_member_left's "<NAME> LEFT" and
@@ -49,7 +50,7 @@ namespace WolfArena.Game.Online
         /// The online match played now (null: no session).
         public OnlineArenaView Arena { get; set; }
 
-        /// Whether this phone is rejoining its match (STEP 3's reconnect; null: never).
+        /// Whether this phone is rejoining its match (NetarenaHooks: OnlineMatch.Rejoining; null: never).
         public Func<bool> Rejoin;
 
         MatchView View

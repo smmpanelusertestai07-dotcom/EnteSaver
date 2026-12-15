@@ -32,8 +32,28 @@
 //     ERROR NOT_NOW (wrong phase, or not yours): the panel closes. No new text: Godot never meets either.
 // THE ROUND'S FLOW: a new round's PREP (the HUD's match_over off, the first match's tips), the countdown's beeps in its
 // last 3 s, the FIGHT (round 1's: the match counted, GameState.CountMatch, and its band; "countdown_go"), the BREAK
-// (show_break: VICTORY, DEFEAT or DRAW with the scores, the next round and its sub-line; the stings), the END (the
-// stings; its results are STEP 3's). The pause menu closes at the BREAK and the END (close_pause).
+// (show_break: VICTORY, DEFEAT or DRAW with the scores, the next round and its sub-line; the stings), the END (the HUD
+// lets go; the match's band and stings come with the RESULT: THE END). The pause menu closes at the BREAK and the END
+// (close_pause).
+// THE END (the room's RESULT, which comes right after the END's ROUND; OnlineEnd drives the rest of the end):
+//   TellEnded        arena.gd _end_round / team_arena.gd _end_team_round for the deciding round: TIME UP (the fight's
+//                    clock ran out: the 1 vs 1's DRAW or HIGHER HP WINS: <NAME>, the team's DRAW, YOUR TEAM HAS MORE HP
+//                    or THE OTHER TEAM HAS MORE HP, the score), the 1 vs 1's DEFEAT ELIMINATED <how> when the player is
+//                    down, else VICTORY!, DEFEAT or DRAW with the score (_show_match_end), the round's sting; the other
+//                    side left (RESULT OtherSideLeft): OPPONENT LEFT / YOU WIN (the 1 vs 1's VICTORY! band and sting
+//                    too, as its remote's death ends the round); a VOID says nothing here (OnlineEnd's MATCH CALLED OFF)
+//   the numbers      RESULT's per player (kills, deaths, damage, headshots, left) as team_arena_net.gd fin_from checks a
+//                    "fin" (FinOf: out of range, the phone's own count instead): the scoreboard's and the results' tables
+//                    show the room's numbers for everyone once it is in; accuracy is the player's own (shots and hits
+//                    told); knocks and revives as told (RESULT has none)
+//   FinalResult      _final_result: won (the RESULT's team), draw, invalid, XP (the 1 vs 1's arena.gd formula,
+//                    team_arena.gd's for a team; none for a match not counted or voided), opponent_left (a forfeit win)
+//   RecordDecided    _record_decided: once, a counted valid match into the profile (GameState.RecordMatch), when the
+//                    results open or sooner when the app goes to the background at the END (AppPaused)
+//   ShowResults      _show_results: the pause closes, the record, the results over the match (Screens.ShowResults(result,
+//                    null): no Arena behind; the app's OnlineScreens opens flow's ResultsScreen with this view's rows)
+//   RecordEnded      _end_as_ended's record: a counted match called off (a VOID) as ENDED, no win, no loss
+//   Invalidate       _on_tampered: the room banned this phone's socket: INTEGRITY CHECK FAILED, the match does not count
 // THE EVENTS, as the Godot game draws them for its fighters:
 //   SHOT     another's: remote_fighter.gd remote_shot (its model's kick, the tracer from the muzzle to where the room's
 //            bullet stopped, the impact and its sound on the map or a wall, the whiz past the player's head, the muzzle
@@ -69,8 +89,8 @@
 // WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
 // opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
 // so with PlayerIdOf unset there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id.
-// Not here: the match's end and its results (STEP 3), the minimap's picture (null: the HUD draws without it), the
-// camera's shake on a blast (PlayerCamera has none yet).
+// Not here: the minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none
+// yet), the winner's victory pose and camera (_conclude's play_victory, victory_cam: TODO(chars), the player's model).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -106,6 +126,8 @@ namespace WolfArena.Game.Online
         const int Ids = 256;
         const int UnseenCount = 8;
         static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
+        /// UI.BAD (ui.gd): INTEGRITY CHECK FAILED's and CONNECTION LOST's words.
+        public static readonly Color BAD = new Color(0.95f, 0.30f, 0.24f);
         static readonly string[] Pickable = OnlineGuns.Pickable();
         static readonly Dictionary<string, int> NoCooldowns = new Dictionary<string, int>(StringComparer.Ordinal);
         static readonly string[] Footsteps = { "footstep_1", "footstep_2", "footstep_3", "footstep_4" };
@@ -152,6 +174,7 @@ namespace WolfArena.Game.Online
         MatchHandler<MatchWelcomed> onWelcomed;
         MatchHandler<MatchRoundInfo> onRound;
         MatchHandler<MatchRefused> onRefused;
+        MatchHandler<MatchEnded> onEnded;
         Action onRoster;
         Action<string> onPicked;
         Action onPause;
@@ -183,6 +206,8 @@ namespace WolfArena.Game.Online
 
         // the match so far, as this phone was told it
         bool counted, resultShown;
+        bool invalid, endTold, resultsOpen, forfeit;
+        GDict result;
         bool wasOver;
         double matchTimeDone;
         int shots, shotHits, headshots;
@@ -275,6 +300,7 @@ namespace WolfArena.Game.Online
             onWelcomed ??= TellWelcomed;
             onRound ??= TellRound;
             onRefused ??= TellRefused;
+            onEnded ??= TellEnded;
             onRoster ??= RebuildFighters;
             v.Shot += onShot;
             v.Hit += onHit;
@@ -290,10 +316,13 @@ namespace WolfArena.Game.Online
             v.Welcomed += onWelcomed;
             v.RoundChanged += onRound;
             v.Refused += onRefused;
+            v.Ended += onEnded;
             v.RosterChanged += onRoster;
             RebuildFighters();
             if (v.HasRound)
                 TellRound(in v.Round);
+            if (v.HasEnded)
+                TellEnded(in v.End);
         }
 
         void Unsubscribe(MatchView v)
@@ -312,6 +341,7 @@ namespace WolfArena.Game.Online
             v.Welcomed -= onWelcomed;
             v.RoundChanged -= onRound;
             v.Refused -= onRefused;
+            v.Ended -= onEnded;
             v.RosterChanged -= onRoster;
         }
 
@@ -583,8 +613,8 @@ namespace WolfArena.Game.Online
             Play("countdown_go", 0.0);
         }
 
-        // _end_round / _end_team_round: the pause closes, the HUD lets go and stops, the break's show (not at the
-        // match's end: its show is STEP 3's), the 1 vs 1's banner, the stings.
+        // _end_round / _end_team_round: the pause closes, the HUD lets go and stops, the break's show and stings (the
+        // match's end: its band and stings come with the RESULT, right after: TellEnded), the 1 vs 1's banner.
         void EndRound(in MatchRoundInfo r, bool decided)
         {
             ClosePause();
@@ -610,6 +640,8 @@ namespace WolfArena.Game.Online
             roundEnded = true;
             roundWon = won;
             SoloBanner();
+            if (decided)
+                return;
             if (won)
                 Play("victory_sting", 0.0);
             else if (!draw)
@@ -627,6 +659,113 @@ namespace WolfArena.Game.Online
                 Hud.KillBanner(bot.DisplayName, oppOutHeadshot);
             else if (oppOutCause == "zone" || oppOutCause == "fall" || oppOutCause == "self")
                 Hud.OutBanner(bot.DisplayName, oppOutCause);
+        }
+
+        /// RESULT (MatchView.Ended; once): the deciding round's show as arena.gd _end_round and team_arena.gd
+        /// _end_team_round give a decided match, or the other side's leaving (see the file's head: THE END). The room's
+        /// numbers are the tables' from here on.
+        public void TellEnded(in MatchEnded e)
+        {
+            if (endTold)
+                return;
+            endTold = true;
+            ClosePause();
+            if (Hud != null)
+            {
+                Hud.MatchOver = true;
+                Hud.ReleaseAll();
+                if (pickPanel)
+                    Hud.CloseWeaponPick();
+            }
+            pickPanel = false;
+            if (e.Void)
+            {
+                Mark("match over: void");
+                return;                     // (nobody wins: OnlineEnd's words, MATCH CALLED OFF)
+            }
+            bool draw = e.Draw;
+            bool won = e.Won && !draw;
+            Mark("match over: " + (draw ? "draw" : (won ? "won" : "lost")));
+            string line = GStr.Format("%d  -  %d", (long)ScorePlayer, (long)ScoreBot);
+            if (e.Reason == ResultReason.OtherSideLeft)
+            {
+                if (!won || !counted)
+                    return;                 // (this side left: nothing to show it; before the first fight: OnlineEnd's
+                                            // OPPONENT LEFT, THE MATCH DID NOT START)
+                // _on_net_ended's forfeit: the match is ours (the 1 vs 1's remote dies of it: _end_round's VICTORY!)
+                forfeit = true;
+                if (!TeamMode)
+                {
+                    Hud?.ShowResult("VICTORY!", line);
+                    Play("victory_sting", 0.0);
+                }
+                Hud?.ShowCenter("OPPONENT LEFT", 2.5f, Color.white, 80, "YOU WIN");
+                return;
+            }
+            // the rounds decided it: the deciding round's winner is ROUND's last winner
+            MatchView v = View;
+            byte roundWinner = v != null && v.HasRound ? v.Round.LastWinner : MatchProtocol.None;
+            bool roundDraw = roundWinner == MatchProtocol.Draw || roundWinner == MatchProtocol.None;
+            bool roundMine = !roundDraw && v != null && v.HasWelcome && roundWinner == v.Team;
+            if (TimedOut())
+            {
+                string who = roundMine ? (player != null ? player.DisplayName : "") : (bot != null ? bot.DisplayName : "");
+                string sub = TeamMode ? (roundDraw ? "DRAW" : (roundMine ? "YOUR TEAM HAS MORE HP" : "THE OTHER TEAM HAS MORE HP"))
+                    : (roundDraw ? "DRAW" : "HIGHER HP WINS: " + who);
+                Hud?.ShowResult("TIME UP", sub + "    " + line, 0f);
+            }
+            else if (!TeamMode && !roundDraw && !roundMine && player != null && !player.Alive)
+                Hud?.ShowResult("DEFEAT", "ELIMINATED " + HowDown() + "    " + line);
+            else if (draw)
+                Hud?.ShowResult("DRAW", line);
+            else if (won)
+                Hud?.ShowResult("VICTORY!", line);
+            else
+                Hud?.ShowResult("DEFEAT", line);
+            if (roundMine)
+                Play("victory_sting", 0.0);
+            else if (!roundDraw)
+                Play("defeat_sting", 0.0);
+        }
+
+        // the deciding round ended on the fight's clock (_timeout): its time ran out and two sides or more still had
+        // someone up (an elimination leaves one side at most, whenever its settling ended)
+        bool TimedOut()
+        {
+            if (!HasRound || Elapsed < RoundRules.FightTime(Stage2()) - 0.1)
+                return false;
+            int sides = 0;
+            int first = -1;
+            for (int i = 0; i < fighters.Count; i++)
+            {
+                var f = (OnlineFighterView)fighters[i];
+                if (!f.Alive || f.Knocked || f.Team == first)
+                    continue;
+                if (first < 0)
+                    first = f.Team;
+                sides++;
+                if (sides >= 2)
+                    return true;
+            }
+            return false;
+        }
+
+        // _how_down(player, killer): how the player went down, for the ELIMINATED line (ELIMINATED BY's cause and name;
+        // without them, by the opponent)
+        string HowDown()
+        {
+            switch (GV.Str(eliminatedBy.Get("cause", "gun")))
+            {
+                case "fall":
+                    return "in a fall";
+                case "self":
+                    return "by your own frag";
+                case "zone":
+                case "bleed":
+                    return "in the zone";
+            }
+            string name = GV.Str(eliminatedBy.Get("name", ""));
+            return "by " + (name.Length > 0 ? name : (bot != null ? bot.DisplayName : ""));
         }
 
         // the countdown's beeps in the PREP's last 3 s, once a whole second (the HUD draws the count)
@@ -1280,47 +1419,220 @@ namespace WolfArena.Game.Online
         }
 
         /// NOTIFICATION_APPLICATION_PAUSED: an open pause menu saves its settings; in a fight the HUD lets go (online the
-        /// match runs on: a returning player sees it, not a menu). (A decided match's record: STEP 3.)
+        /// match runs on: a returning player sees it, not a menu); at a decided match's END its record goes in now
+        /// (_notification: the app may never come back to open the results).
         public void AppPaused()
         {
             Screens?.AppPaused();
             if (Phase == 1)
                 Hud?.ReleaseAll();
+            MatchView v = View;
+            if (v != null && v.HasEnded && !v.End.Void && !CalledOff)
+                RecordDecided();
         }
 
         /// The match was counted (its first fight began on this phone): the pause menu's QUIT MATCH question.
         public bool Counted => counted;
 
-        /// record_left() (QUIT MATCH): a counted match before its result goes into the profile now as LEFT, a defeat, with
-        /// what was played so far (no XP). Not one whose result is in (STEP 3 records the RESULT), nor a voided one.
+        /// The match does not count (Invalidate: _invalid).
+        public bool Invalid => invalid;
+
+        /// The match ended with no result to show (_called_off: OnlineEnd's MATCH CALLED OFF, CONNECTION LOST and the
+        /// others): its END records nothing more.
+        public bool CalledOff { get; set; }
+
+        /// The result of the match as recorded or shown (null before RecordDecided, RecordEnded or RecordLeft).
+        public GDict Result => result;
+
+        /// The results are open (ShowResults).
+        public bool ResultsOpen => resultsOpen;
+
+        /// The match went into the profile, or will not (_result_shown).
+        public bool ResultShown => resultShown;
+
+        /// record_left() (QUIT MATCH, the line lost for good): a counted match before its result goes into the profile now
+        /// as LEFT, a defeat, with what was played so far (no XP); one whose RESULT is in keeps its own (RecordDecided). Not
+        /// a voided one, nor one recorded already.
         public void RecordLeft()
         {
-            if (!counted || resultShown || Phase == 2)
+            if (!counted || resultShown || invalid)
+                return;
+            MatchView v = View;
+            if (v != null && v.HasEnded)
+            {
+                if (!v.End.Void)
+                    RecordDecided();
+                return;
+            }
+            if (v != null && v.HasRound && v.Phase == MatchPhase.Void)
                 return;
             resultShown = true;
             GDict r = MatchResult(false, 0L, GMath.Roundi(player != null ? player.Hp : 0f));
             r["left"] = true;
+            result = r;
             if (Services.TryGet(out GameState game))
                 game.RecordMatch(r);
             Mark("match left");
         }
 
-        /// arena.gd _match_result with team_arena.gd's keys: the match as this phone was told it.
+        /// _end_as_ended's record: a counted match called off goes into the profile as ENDED (no win, no loss), once.
+        public void RecordEnded()
+        {
+            if (!counted || resultShown || invalid)
+                return;
+            resultShown = true;
+            GDict r = MatchResult(false, 0L, ShownHp());
+            r["ended"] = true;
+            result = r;
+            if (Services.TryGet(out GameState game))
+                game.RecordMatch(r);
+        }
+
+        /// _record_decided: the decided match into the profile once (GameState.RecordMatch: a counted match that stands),
+        /// when the results open or sooner (AppPaused at the END); its result stays for the results (Result).
+        public void RecordDecided()
+        {
+            if (resultShown)
+                return;
+            result = FinalResult();
+            if (!invalid && counted && Services.TryGet(out GameState game))
+                game.RecordMatch(result);
+        }
+
+        /// _show_results: the pause closes, the record (RecordDecided), then the results over the match (Screens: the app's
+        /// OnlineScreens opens flow's ResultsScreen with no Arena behind it). Once.
+        public void ShowResults()
+        {
+            if (resultsOpen)
+                return;
+            ClosePause();
+            resultsOpen = true;
+            RecordDecided();
+            result ??= FinalResult();
+            Screens?.ShowResults(result, null);
+            Mark("results shown");
+        }
+
+        /// results_delay(): seconds from the match's end to its results (a match that does not count: RESULTS_DELAY_VOID_S;
+        /// else RoundRules.results_at of the HUD's band).
+        public double ResultsDelay() =>
+            invalid ? Arena.RESULTS_DELAY_VOID_S : RoundRules.ResultsAt(Hud != null && Hud.ResultWon());
+
+        /// _on_tampered: the match does not count (the room banned this phone's socket: OnlineEnd), INTEGRITY CHECK FAILED
+        /// with `reason`, unless its end was told already. Nothing once its result is in.
+        public void Invalidate(string reason)
+        {
+            if (resultShown)
+                return;
+            invalid = true;
+            if (endTold)
+                return;
+            ClosePause();
+            if (Hud != null)
+            {
+                Hud.MatchOver = true;
+                Hud.ReleaseAll();
+            }
+            Hud?.ShowCenter("INTEGRITY CHECK FAILED", 3.0f, BAD, 60, GStr.Format("this match will not count (%s)", reason));
+        }
+
+        /// _final_result (team_arena.gd's for a team): the decided match from the room's RESULT (won: its team; a draw; a
+        /// forfeit win: opponent_left), the player's numbers the room's (FinOk), the XP (XpFor) of a counted match that
+        /// stands; from here on it counts as shown.
+        public GDict FinalResult()
+        {
+            long hpLeft = ShownHp();
+            resultShown = true;
+            MatchView v = View;
+            bool ended = v != null && v.HasEnded;
+            bool draw = ended && v.End.Draw;
+            bool won = ended && v.End.Won && !draw && !v.End.Void && !invalid;
+            int me = v != null ? v.Slot : -1;
+            bool room = RoomRow(me, out MatchResultPlayer rp);
+            long kills = room ? rp.Kills : (v != null ? v.Kills(me) : 0);
+            long damage = room ? rp.Damage : GMath.Roundi(v != null ? v.MyDamage : 0.0);
+            long hs = room ? rp.Headshots : headshots;
+            long xp = 0;
+            if (!invalid && counted)
+                xp = XpFor(TeamMode, won, kills, RoundIndex, me >= 0 ? knocksOf[me] : 0, me >= 0 ? revivesOf[me] : 0, damage, hs);
+            GDict r = MatchResult(won, xp, hpLeft);
+            r["draw"] = draw;
+            r["invalid"] = invalid;
+            r["opponent_left"] = forfeit && won;
+            return r;
+        }
+
+        /// A match's XP: arena.gd _final_result's for the 1 vs 1 (40, 120 for a win, 30 a kill (at most one a round of the
+        /// longest match), damage / 4 (at most 250), 8 a headshot (at most 25)); team_arena.gd's for a team (30 a kill at
+        /// most 4 a round played, 15 a knock, 20 a revive besides).
+        public static long XpFor(bool team, bool won, long kills, long roundIndex, long knocks, long revives, long damage, long headshots)
+        {
+            long xp = 40 + (won ? 120 : 0) + Math.Min(damage / 4, 250L) + Math.Min(headshots, 25L) * 8;
+            if (team)
+                return xp + Math.Min(kills, 4L * roundIndex) * 30 + knocks * 15 + revives * 20;
+            return xp + Math.Min(kills, 2L * GameState.ROUNDS_TO_WIN - 1) * 30;
+        }
+
+        /// team_arena_net.gd fin_from's checks on one fighter's numbers: whole numbers from 0 to 100000, kills, knocks and
+        /// revives at most 8 a round of the longest match (MAX_ROUNDS), deaths at most MAX_ROUNDS, hits within shots. Here
+        /// the kills, deaths, damage and headshots are the room's (RESULT), the knocks, revives, shots and hits what this
+        /// phone was told (the shots only the player's own; the room's headshots against the phone's hits: two counts, not
+        /// checked).
+        public static bool FinOk(long kills, long knocks, long revives, long damage, long headshots, long shots, long hits, long deaths)
+        {
+            const long most = 100000;
+            if (kills < 0 || knocks < 0 || revives < 0 || damage < 0 || headshots < 0 || shots < 0 || hits < 0 || deaths < 0
+                || kills > most || knocks > most || revives > most || damage > most || headshots > most || shots > most
+                || hits > most || deaths > most)
+                return false;
+            const long perRounds = 8 * Arena.MAX_ROUNDS;
+            return kills <= perRounds && knocks <= perRounds && revives <= perRounds && hits <= shots && deaths <= Arena.MAX_ROUNDS;
+        }
+
+        // RESULT's row for `slot` once the room's RESULT is in, when its numbers pass FinOk (else the phone's own count)
+        bool RoomRow(int slot, out MatchResultPlayer row)
+        {
+            row = default;
+            MatchView v = View;
+            if (v == null || !v.HasEnded || (uint)slot >= Ids)
+                return false;
+            bool mine = v.HasWelcome && slot == v.Slot;
+            for (int i = 0; i < v.End.Count; i++)
+            {
+                ref readonly MatchResultPlayer p = ref v.ResultPlayer(i);
+                if (p.Slot != slot)
+                    continue;
+                if (!FinOk(p.Kills, knocksOf[slot], revivesOf[slot], p.Damage, p.Headshots, mine ? shots : 0, mine ? shotHits : 0, p.Deaths))
+                    return false;
+                row = p;
+                return true;
+            }
+            return false;
+        }
+
+        // _shown_hp(player): the player's HP as the results show it, 0 once down
+        long ShownHp() => player != null && player.Alive ? GMath.Roundi(player.Hp) : 0L;
+
+        /// arena.gd _match_result with team_arena.gd's keys: the match as this phone was told it, the player's kills,
+        /// damage, headshots and deaths the room's once its RESULT is in (RoomRow).
         public GDict MatchResult(bool won, long xp, long hpLeft)
         {
             MatchView v = View;
             int me = v != null ? v.Slot : -1;
+            bool room = RoomRow(me, out MatchResultPlayer rp);
             OnlineGun g = v != null && v.HasMe ? OnlineGuns.Of(v.Me.Gun) : null;
             var r = new GDict
             {
-                { "won", won }, { "draw", false }, { "invalid", false }, { "kills", (long)(v != null ? v.Kills(me) : 0) },
-                { "damage", GMath.Roundi(v != null ? v.MyDamage : 0.0) }, { "headshots", (long)headshots },
+                { "won", won }, { "draw", false }, { "invalid", invalid },
+                { "kills", room ? (long)rp.Kills : (long)(v != null ? v.Kills(me) : 0) },
+                { "damage", room ? (long)rp.Damage : GMath.Roundi(v != null ? v.MyDamage : 0.0) },
+                { "headshots", room ? (long)rp.Headshots : (long)headshots },
                 { "accuracy", shots == 0 ? 0.0 : (double)shotHits / shots * 100.0 }, { "time", (double)MatchTime }, { "xp", xp },
                 { "enemy", bot != null ? bot.DisplayName : "" }, { "mode", ModeName }, { "mode_id", Mode }, { "map", MapName },
                 { "weapon", g != null ? g.Name : "" }, { "score_player", (long)ScorePlayer }, { "score_bot", (long)ScoreBot },
                 { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", (long)shots },
-                { "hits", (long)shotHits }, { "deaths", (long)(v != null ? v.Deaths(me) : 0) }, { "enemy_id", "" },
-                { "local", false }, { "opponent_left", false },
+                { "hits", (long)shotHits }, { "deaths", room ? (long)rp.Deaths : (long)(v != null ? v.Deaths(me) : 0) },
+                { "enemy_id", "" }, { "local", false }, { "opponent_left", false },
             };
             if (TeamMode)
             {
@@ -1416,11 +1728,14 @@ namespace WolfArena.Game.Online
 
         public string PickNote => pickNote;
 
-        /// team_match's mode_id; else the room's mode ("duo", "squad"; the 1 vs 1 "lonewolf").
+        /// team_match's mode_id; else the room's mode ("duo", "squad"; the 1 vs 1 "lonewolf"). A SOLO room (or team_match's
+        /// "solo") is the 1 vs 1's "lonewolf", the mode GameState counts and records it under.
         public string Mode
         {
             get
             {
+                if (RoomMode == MatchMode.Solo || string.Equals(ModeId, "solo", StringComparison.Ordinal))
+                    return "lonewolf";
                 if (!string.IsNullOrEmpty(ModeId))
                     return ModeId;
                 switch (RoomMode)
@@ -1531,6 +1846,10 @@ namespace WolfArena.Game.Online
         public IFighterView Player => player;
         public IFighterView Bot => bot;
 
+        /// The other side by name, as team_arena_net.gd's _on_net_ended names who left before the match began: the 1 vs
+        /// 1's opponent ("PLAYER" when none), a team match's ENEMY_TEAM_NAME (the whole other team left).
+        public string OtherSideName => TeamMode ? ENEMY_TEAM_NAME : (bot != null ? bot.DisplayName : "PLAYER");
+
         public string MapName => Map != null ? Map.MapName : "";
         public Rect MapRect => Map != null ? Map.MapRect : default;
 
@@ -1540,7 +1859,9 @@ namespace WolfArena.Game.Online
         public IReadOnlyList<Rect> Obstacles => Map != null ? Map.Obstacles : (IReadOnlyList<Rect>)Array.Empty<Rect>();
 
         /// [{name, me, alive, hp, kills, damage, headshots, accuracy, rounds, weapon, deaths}] and team_arena.gd's keys: the
-        /// player first, then the player's team, then the others (what this phone was told: the room's own are RESULT's).
+        /// player first, then the player's team, then the others: what this phone was told (damage and headshots its own
+        /// only) until the room's RESULT is in, then the room's kills, deaths, damage, headshots and leavers for every
+        /// fighter (RoomRow: team_arena_net.gd's tables from the "fin" numbers, the same on every phone); accuracy its own.
         public IReadOnlyList<GDict> ScoreboardRows()
         {
             var rows = new List<GDict>(fighters.Count);
@@ -1558,15 +1879,19 @@ namespace WolfArena.Game.Online
                         continue;
                     int team = v.TeamOf(f.Slot);
                     OnlineGun g = me && v.HasMe ? OnlineGuns.Of(v.Me.Gun) : WeaponOf(f);
-                    bool left = v.TryGetPlayer(f.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0;
+                    bool room = RoomRow(f.Slot, out MatchResultPlayer rp);
+                    bool left = (v.TryGetPlayer(f.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0)
+                        || (room && (rp.Flags & ResultFlags.Left) != 0);
                     rows.Add(new GDict
                     {
                         { "name", f.DisplayName }, { "me", me }, { "alive", f.Alive }, { "hp", f.Alive ? GMath.Roundi(f.Hp) : 0L },
-                        { "hp_max", (double)f.HpMax }, { "kills", (long)v.Kills(f.Slot) },
-                        { "damage", me ? GMath.Roundi(v.MyDamage) : 0L }, { "headshots", me ? (long)headshots : 0L },
+                        { "hp_max", (double)f.HpMax }, { "kills", room ? (long)rp.Kills : (long)v.Kills(f.Slot) },
+                        { "damage", room ? (long)rp.Damage : (me ? GMath.Roundi(v.MyDamage) : 0L) },
+                        { "headshots", room ? (long)rp.Headshots : (me ? (long)headshots : 0L) },
                         { "accuracy", me && shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L },
                         { "rounds", (long)(team >= 0 ? v.Score(team) : 0) }, { "weapon", g != null ? g.Name : "" },
-                        { "deaths", (long)v.Deaths(f.Slot) }, { "team", (long)team }, { "ally", ally }, { "slot", (long)f.Slot },
+                        { "deaths", room ? (long)rp.Deaths : (long)v.Deaths(f.Slot) }, { "team", (long)team }, { "ally", ally },
+                        { "slot", (long)f.Slot },
                         { "status", left ? "left" : (!f.Alive ? "out" : (f.Knocked ? "knocked" : "up")) },
                         { "knocks", (long)knocksOf[f.Slot] }, { "revives", (long)revivesOf[f.Slot] }, { "bot", false },
                     });

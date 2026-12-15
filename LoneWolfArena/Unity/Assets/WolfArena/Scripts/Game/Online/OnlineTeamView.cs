@@ -33,7 +33,7 @@
 //   team match before the END, "<NAME> LEFT" in the centre (2 s, white, 64) and, its fighter still in the round, out with
 //   the team feed's LEFT line (team_arena.gd _feed "left"; fighter.gd die: no elimination burst for one who left); out every
 //   round after (OnlineFighterView.MarkUp). The first ROSTER of a view (a phone that joins or rejoins) marks who already
-//   left without a word (_put_gone_down). The 1 vs 1's leaver ends the match (the room's RESULT: STEP 3).
+//   left without a word (_put_gone_down). The 1 vs 1's leaver ends the match (the room's RESULT: OnlineArenaView.TellEnded).
 // Not here: stand_in_id and its referee (all-human phones decided an away host's fighter on a stand-in): the room decides
 // every fighter, away or not, so there is no stand-in to show.
 // Allocates nothing per frame: the team lists are made again on a ROSTER only.
