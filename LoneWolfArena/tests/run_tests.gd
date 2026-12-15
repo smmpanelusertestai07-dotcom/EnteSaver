@@ -81,6 +81,7 @@ func _ready() -> void:
 	_test_settings_panel()
 	_test_in_match_question()
 	_test_delete_my_data()
+	_test_delete_money()
 	_test_auto_graphics()
 	_test_perf_governor()
 	_test_modes()
@@ -1819,6 +1820,147 @@ func _test_delete_my_data() -> void:
 	Game.settings = saved_settings
 	Game.autotest = at
 	Game.auto_graphics_pending = pending
+	Game.apply_settings()
+
+
+## DELETE MY DATA and the money (SettingsAccount.ask_delete, money_note): with coins or diamonds on
+## the game's server the first question says that they stay there and that only the recovery code
+## brings them back; while that code is kept on this phone SAVE RECOVERY CODE comes before DELETE
+## (its I SAVED IT asks again, the code stays kept), and with diamonds while WITHDRAW is open it says
+## that they can be withdrawn first. Empty wallets, no player ID, no account on the server
+## (Server.full) or coins moved to another phone (Server.closed): no word on the money.
+func _test_delete_money() -> void:
+	var have := SettingsAccount.MONEY_HAVE
+	_check(SettingsAccount.money_note(true, 0, 0, true, true) == "", "DELETE MY DATA: empty wallets, no word on the money")
+	_check(SettingsAccount.money_note(true, 120, 35, true, true) == (have % "120 coins and 35 diamonds") + " " + SettingsAccount.MONEY_SAVE
+		+ " " + SettingsAccount.MONEY_WITHDRAW, "coins and diamonds: where they stay, the code first, the diamonds can be withdrawn first")
+	_check(SettingsAccount.money_note(true, 1, 0, false, true) == (have % "1 coin") + " " + SettingsAccount.MONEY_NO_CODE,
+		"1 coin with no code kept here: have it written down (no diamonds: no WITHDRAW)")
+	_check(SettingsAccount.money_note(true, 0, 1, true, false) == (have % "1 diamond") + " " + SettingsAccount.MONEY_SAVE,
+		"1 diamond while WITHDRAW is closed: no WITHDRAW")
+	_check(SettingsAccount.money_note(false, 0, 0, false, true) == SettingsAccount.MONEY_TEXT + " " + SettingsAccount.MONEY_NO_CODE
+		and SettingsAccount.money_note(false, 5, 9, true, true) == SettingsAccount.MONEY_TEXT + " " + SettingsAccount.MONEY_SAVE,
+		"wallets not known: coins and diamonds in general, no numbers")
+	# The question itself (automated: nothing is saved; the code in a file of its own).
+	var saved_cfg := Server.cfg
+	var saved_wallets := [Server.coins, Server.win_coins, Server.paid_coins, Server._win_known]
+	var saved_flags := [Server.full, Server.closed, Server.account_blocked]
+	var saved_path := Server.recovery_path
+	var saved_cloud := Game.cloud
+	var saved_settings := Game.settings.duplicate(true)
+	var saved_at := Game.autotest
+	var saved_pending := Game.auto_graphics_pending
+	Game.autotest = "unit"
+	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
+	Game.settings.merge(Game.FIXED_SETTINGS, true)
+	Server.cfg = ServerApi.default_cfg()
+	Server.recovery_path = "user://delete_money_check.json"
+	Server.full = false
+	Server.closed = false
+	Server.account_blocked = false
+	Server.paid_coins = 0
+	Server._set_coins(150, 40)
+	Server._win_known = true
+	var me := "money-me".sha256_text().left(32)
+	var cl := RecordingCloud.new()
+	cl.my_id = me
+	Game.cloud = cl
+	var code := "ABCD-EFGH-JKLM"
+	ServerApi.keep_recovery(code, me, Server.recovery_path)
+	var panel := SettingsPanel.new()
+	add_child(panel)
+	panel._show_tab(5)
+	var open_delete := func() -> Control:
+		(panel.find_child("DeleteData", true, false) as Button).pressed.emit()
+		return panel._ask_layer
+	var buttons := func(layer: Control) -> Array:
+		var out := []
+		var yes := layer.find_child("ConfirmOk", true, false) if layer else null
+		if yes:
+			for b in yes.get_parent().get_children():
+				out.append(String(b.name))
+		return out
+	var q: Control = open_delete.call()
+	var note := q.find_child("DeleteMoney", true, false) as Label if q else null
+	var ok := q.find_child("ConfirmOk", true, false) if q else null
+	var row := ok.get_parent() if ok else null
+	_check(Server.closed_why("withdraw") == "" and note != null and note.text.begins_with(have % "110 coins and 40 diamonds")
+		and note.text.contains(SettingsAccount.MONEY_SAVE) and note.text.ends_with(SettingsAccount.MONEY_WITHDRAW),
+		"DELETE MY DATA with coins and diamonds on the server: they stay there, the code brings them back, save it first, WITHDRAW first")
+	_check(note != null and row != null and note.get_parent() == row.get_parent() and note.get_index() == row.get_index() - 1,
+		"the word on the money sits right above the buttons")
+	_check(buttons.call(q) == ["ConfirmCancel", "SaveRecovery", "ConfirmOk"], "SAVE RECOVERY CODE comes before DELETE (%s)" % str(buttons.call(q)))
+	var save := q.find_child("SaveRecovery", true, false) as Button if q else null
+	if save:
+		save.pressed.emit()
+	var shown := panel._ask_layer
+	var shown_code := shown.find_child("DeleteRecoveryCode", true, false) as Label if shown else null
+	var saved_it := shown.find_child("ConfirmOk", true, false) as Button if shown else null
+	_check(save != null and shown != null and shown != q and _label_under(shown, "RECOVERY CODE") and shown_code != null
+		and shown_code.text == code and saved_it != null and saved_it.text == "I SAVED IT",
+		"SAVE RECOVERY CODE shows the code kept on this phone, to write down")
+	if saved_it:
+		saved_it.pressed.emit()
+	var again := panel._ask_layer
+	_check(again != null and again != shown and _label_under(again, "DELETE MY DATA") and again.find_child("SaveRecovery", true, false) != null
+		and ServerApi.kept_recovery(me, Server.recovery_path) == code, "its I SAVED IT asks DELETE MY DATA again; the code stays kept")
+	if again:
+		(again.find_child("ConfirmOk", true, false) as Button).pressed.emit()
+	var sure := panel._ask_layer
+	_check(sure != null and _label_under(sure, "ARE YOU SURE?") and sure.find_child("DeleteMoney", true, false) == null,
+		"DELETE still asks a second time")
+	if sure:
+		(sure.find_child("ConfirmCancel", true, false) as Button).pressed.emit()
+	_check(panel._ask_layer == null and panel.find_child("Erasing", false, false) == null and not panel.busy
+		and ServerApi.kept_recovery(me, Server.recovery_path) == code, "CANCEL deletes nothing and keeps the code")
+	# No code kept here (written down already), WITHDRAW switched off.
+	ServerApi.drop_recovery(Server.recovery_path)
+	Server.cfg.features.withdraw = false
+	q = open_delete.call()
+	note = q.find_child("DeleteMoney", true, false) as Label if q else null
+	_check(note != null and note.text.ends_with(SettingsAccount.MONEY_NO_CODE) and buttons.call(q) == ["ConfirmCancel", "ConfirmOk"],
+		"no code kept here: no SAVE RECOVERY CODE, have it written down; WITHDRAW off: no word on it")
+	Server.cfg.features.withdraw = true
+	Server.closed = true
+	Server.account_blocked = true
+	q = open_delete.call()
+	note = q.find_child("DeleteMoney", true, false) as Label if q else null
+	_check(note != null and note.text.begins_with(have % "110 coins and 40 diamonds") and not note.text.contains(SettingsAccount.MONEY_WITHDRAW),
+		"a blocked account's coins still stay on the server (no WITHDRAW)")
+	Server.account_blocked = false
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null, "coins moved to another phone (closed): no word on the money")
+	Server.closed = false
+	Server._set_coins(0, 0)
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null and buttons.call(q) == ["ConfirmCancel", "ConfirmOk"],
+		"empty wallets: the question as before")
+	Server._set_coins(-1)
+	q = open_delete.call()
+	note = q.find_child("DeleteMoney", true, false) as Label if q else null
+	_check(note != null and note.text == SettingsAccount.MONEY_TEXT + " " + SettingsAccount.MONEY_NO_CODE, "wallets not known: the word in general")
+	Server.full = true
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null, "no account on the server for this phone: no word on the money")
+	Server.full = false
+	cl.my_id = ""
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null, "no player ID: no word on the money")
+	panel.free()
+	ServerApi.drop_recovery(Server.recovery_path)
+	Game.cloud = saved_cloud
+	cl.free()
+	Server.cfg = saved_cfg
+	Server.recovery_path = saved_path
+	Server.full = saved_flags[0]
+	Server.closed = saved_flags[1]
+	Server.account_blocked = saved_flags[2]
+	Server.paid_coins = saved_wallets[2]
+	Server._set_coins(saved_wallets[0], saved_wallets[1])
+	Server._win_known = saved_wallets[3]
+	Game.settings = saved_settings
+	Game.autotest = saved_at
+	Game.auto_graphics_pending = saved_pending
 	Game.apply_settings()
 
 
