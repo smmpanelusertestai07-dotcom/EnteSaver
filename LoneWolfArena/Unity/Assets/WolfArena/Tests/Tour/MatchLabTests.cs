@@ -113,7 +113,7 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>One TRAINING GROUND match, first to one round, the smg in both hands, played to its result.</summary>
-        [Category(Needs.Combat), Category(Needs.Brain), Category(Needs.Hud2)]
+        [Category(Needs.Brain)]
         [UnityTest, Timeout(MatchMs)]
         public IEnumerator ASoloMatchIsPlayedToItsResult()
         {

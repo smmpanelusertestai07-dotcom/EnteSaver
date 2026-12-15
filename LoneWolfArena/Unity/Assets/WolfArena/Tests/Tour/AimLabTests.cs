@@ -162,7 +162,7 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>run_checks.sh's step aim_lab_repeat.</summary>
-        [Category(Needs.Combat), Category(Needs.Brain), Category(Needs.Hud2)]
+        [Category(Needs.Brain)]
         [UnityTest, Timeout(RepeatMs)]
         public IEnumerator EveryCellPlayedAgainMeetsTheSamePresses()
         {
@@ -207,7 +207,7 @@ namespace WolfArena.Tour.Tests
         /// breaks, never on the numbers. The tables: tools/qa/aim_lab_report.py over the JSON lines (the Godot tree's
         /// tool: the last line says how). LW_LAB_WRAP (a wrapper of each game's command line) has no counterpart here.
         /// </summary>
-        [Category(Needs.Combat), Category(Needs.Brain), Category(Needs.Hud2)]
+        [Category(Needs.Brain)]
         [UnityTest, Timeout(GunByGunMs)]
         public IEnumerator EveryGunInItsOwnRun()
         {

@@ -40,7 +40,7 @@ namespace WolfArena.Tour.Tests
                 Directory.Delete(shots, true);
         }
 
-        [Category(Needs.Chars), Category(Needs.Squad), Category(Needs.Combat)]
+        [Category(Needs.Squad), Category(Needs.Integration)]
         [UnityTest, Timeout(900000)]
         public IEnumerator TheNewOutfitsCostASquadFrameNoMoreThanTodays()
         {
