@@ -20,8 +20,9 @@
 // (OnlineFighters: the character puppets, TODO(chars) until CharacterModel is in: MatchSession's capsules stay) go on the
 // match too.
 // Android back (Escape) over the results is theirs (OnlineScreens: results_screen.gd's back, page 2 to page 1, then the
-// lobby). Not here: during the match it still leaves the match from TeamArenaNetEntry.Update (the online lane's line),
-// where arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).
+// lobby). Before them it is Back's (arena.gd _notification: the pause menu while the match is on, out at once before it),
+// which TeamArenaNetEntry.Update calls in its Match.Leave's place: the online lane's line, so the integrator's change
+// (until then back during the match still leaves it at once, with no question).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -101,6 +102,46 @@ namespace WolfArena.App
             }
             arena.Bind();
             return arena;
+        }
+
+        /// Android back (Escape) on the online match's scene, for TeamArenaNetEntry.Update in its Match.Leave's place (the
+        /// integrator's one-line change; see the file's head): arena.gd _notification. While the match is on, the pause menu
+        /// (QUIT MATCH asks first; an open menu takes back itself, pause_menu.gd), also on the way back of a lost line
+        /// (RECONNECTING...: the match is still on); at the match's end nothing (its words, then the results, whose own back
+        /// is OnlineScreens'). Before the match is on (the search, a socket before its WELCOME: no match to quit yet) out at
+        /// once, as the entry's line did; also without the match's view (no Attach).
+        public static void Back(OnlineMatch match)
+        {
+            if (match == null)
+                return;
+            OnlineArenaView arena = match.GetComponent<OnlineArenaView>();
+            if (arena == null)
+            {
+                match.Leave();
+                return;
+            }
+            if (arena.ResultsOpen)
+                return;
+            if (arena.PauseOpen)
+            {
+                arena.GoBack();
+                return;
+            }
+            switch (match.State)
+            {
+                case OnlineMatchState.Playing:
+                    arena.GoBack();
+                    return;
+                case OnlineMatchState.Over:
+                    if (match.Rejoining)
+                        arena.GoBack();
+                    return;
+                case OnlineMatchState.Failed:
+                    return;
+                default:
+                    match.Leave();
+                    return;
+            }
         }
 
         // the way out of the match's scene (QUIT MATCH, a match called off, the results' LOBBY; `again`: PLAY AGAIN): the
@@ -251,7 +292,8 @@ namespace WolfArena.App
         void Update()
         {
             // results_screen.gd's back (NOTIFICATION_WM_GO_BACK_REQUEST) while the results are open: the scene's entry has
-            // its own Escape for the match (OnlineMatch.Leave), which does nothing more once the match is over
+            // its own Escape for the match (NetarenaHooks.Back, which leaves the results to this; before the integrator's
+            // change OnlineMatch.Leave, which does nothing more once the match is over)
             if (results != null && Input.GetKeyDown(KeyCode.Escape))
                 results.GoBack();
             Process(Time.unscaledDeltaTime);

@@ -24,6 +24,9 @@
 // - PLAY AGAIN's way out (OnlineRematch.LeaveSession): LEAVE in the 10 s after RESULT, {leave: true} to wa-api;
 // - QUIT MATCH while the line is lost: the way back closed, {leave: true}, no more sockets, LEFT recorded once;
 // - the entry's back (OnlineMatch.Leave) and no seat at all: Done told at once (TeamArenaNetEntry's way back);
+// - Android back as the entry is to call it (NetarenaHooks.Back): the pause menu in the match and on the way back of a lost
+//   line (an open one takes the next back), nothing at the match's end or over its results, out at once before the match
+//   is on (the search, a socket before its WELCOME);
 // - the match's talk (OnlineTalk, over a stand-in for the Cloud's relay match room: TODO(lan)): its room keyed by the
 //   seat's server room from the WELCOME, kept through the way back of a lost line, left on the way back to the lobby.
 // Nothing here leaves the machine: the sockets are the test's, the asks never leave it.
@@ -628,6 +631,99 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void AndroidBackInTheMatchOpensThePauseAlsoOnTheWayBackAndNothingAtTheEnd()
+        {
+            ScriptedPeer first = InRoundOnesFight();
+            NetarenaHooks.Back(match);
+            Assert.That(screens.Opens, Is.EqualTo(1), "the pause menu (arena.gd _notification)");
+            Assert.That(match.Left, Is.False, "nothing left without QUIT MATCH's question");
+            Assert.That(first.Out[first.Out.Count - 1][0], Is.Not.EqualTo(ClientMsg.Leave), "no LEAVE");
+            NetarenaHooks.Back(match);
+            Assert.That(screens.Backs, Is.EqualTo(1), "an open pause menu takes the next back itself (pause_menu.gd)");
+            Assert.That(screens.Opens, Is.EqualTo(1));
+            Assert.That(screens.PauseOpen, Is.False);
+            Run(1000);
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Playing));
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.None));
+            Assert.That(History().Count, Is.EqualTo(0), "nothing recorded");
+
+            // the line lost: RECONNECTING... is the match still on (Over only until the new socket's WELCOME)
+            Close(first, 1006);
+            Frame();
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over));
+            Assert.That(match.Rejoining, Is.True);
+            NetarenaHooks.Back(match);
+            Assert.That(screens.Opens, Is.EqualTo(2), "the pause menu on the way back too");
+            Assert.That(match.Left, Is.False);
+            Assert.That(match.Rejoining, Is.True, "the way back still open");
+            NetarenaHooks.Back(match);
+            Assert.That(screens.Backs, Is.EqualTo(2));
+
+            // back in; the match's end: nothing (its band, then the results, whose own back is OnlineScreens')
+            ScriptedPeer back = net.Last;
+            Join(back, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Playing));
+            Round(back, MatchPhase.End, 1, 1200, 1800, 600, winner: 0, score0: 5);
+            Say(back, m =>
+            {
+                m.Type = RoomMsg.Result;
+                m.Result.Winner = 0;
+                m.Result.Reason = (byte)ResultReason.RoundsWon;
+                m.Result.Tick = 1200;
+                m.Result.Count = 2;
+                m.Result.Players[0] = new MatchResultPlayer { Slot = 0, Team = 0, Kills = 4, Deaths = 1, Damage = 640, Headshots = 3 };
+                m.Result.Players[1] = new MatchResultPlayer { Slot = 2, Team = 1, Kills = 1, Deaths = 3, Damage = 200 };
+            });
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Result));
+            NetarenaHooks.Back(match);
+            Assert.That(screens.Opens, Is.EqualTo(2), "not at the match's end");
+            Run(4500);
+            Assert.That(screens.Results.Count, Is.EqualTo(1));
+            NetarenaHooks.Back(match);
+            Assert.That(screens.Opens, Is.EqualTo(2));
+            Assert.That(screens.Backs, Is.EqualTo(2), "over the results: theirs");
+            Assert.That(match.Left, Is.False);
+            Assert.That(History().Count, Is.EqualTo(1), "the win, once");
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("won"));
+        }
+
+        [Test]
+        public void AndroidBackWhileSearchingLeavesAtOnce()
+        {
+            NetarenaHooks.Back(match);
+            Assert.That(match.Left, Is.True, "no match to quit yet: out at once, as the entry's own line did");
+            Assert.That(screens.Opens, Is.EqualTo(0), "no pause menu");
+            Run(300);
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over));
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Left));
+            Assert.That(done, Is.EqualTo(1), "Done told: TeamArenaNetEntry's way back");
+            Assert.That(net.Peers.Count, Is.EqualTo(0), "no socket");
+            Assert.That(History().Count, Is.EqualTo(0), "nothing recorded");
+        }
+
+        [Test]
+        public void AndroidBackOnASocketBeforeItsWelcomeLeavesAtOnce()
+        {
+            Seat();
+            Frame();
+            ScriptedPeer p = net.Last;
+            p.Open();
+            Frame();
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Joining));
+            NetarenaHooks.Back(match);
+            Assert.That(match.Left, Is.True, "no match to quit yet: out at once");
+            Assert.That(screens.Opens, Is.EqualTo(0), "no pause menu");
+            Assert.That(p.Out[p.Out.Count - 1][0], Is.EqualTo(ClientMsg.Leave), "LEAVE after the HELLO");
+            Assert.That(p.ClosedHere, Is.True);
+            Run(300);
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over));
+            Assert.That(done, Is.EqualTo(1));
+            Assert.That(net.Peers.Count, Is.EqualTo(1), "no way back for a player who left");
+            Assert.That(History().Count, Is.EqualTo(0), "nothing counted, nothing recorded");
+        }
+
+        [Test]
         public void NoSeatTellsDoneAtOnce()
         {
             replies[0](new ServerReply { Ok = false, Err = "banned" });
@@ -813,16 +909,41 @@ namespace WolfArena.App.Tests
             public string GetSelectedProtocol() => "";
         }
 
-        /// The screens over the match: the results opened, each with its result.
+        /// The screens over the match: the results opened, each with its result; the pause menus opened (Opens) and the
+        /// backs an open one took (Backs: it closes, as flow's PauseMenu does without its settings open).
         sealed class EndScreens : IMatchScreens
         {
             public readonly List<GDict> Results = new List<GDict>();
-            public bool PauseOpen => false;
+            public int Opens, Backs;
+            bool open;
+            Action closed;
+            public bool PauseOpen => open;
             public void ShowResults(GDict result, Arena arena) => Results.Add(result);
-            public void OpenPause(Arena arena, Action closed) { }
-            public void ClosePause() { }
+
+            public void OpenPause(Arena arena, Action closed)
+            {
+                Opens++;
+                open = true;
+                this.closed = closed;
+            }
+
+            public void ClosePause()
+            {
+                if (!open)
+                    return;
+                open = false;
+                Action c = closed;
+                closed = null;
+                c?.Invoke();
+            }
+
             public void AppPaused() { }
-            public void Back() { }
+
+            public void Back()
+            {
+                Backs++;
+                ClosePause();
+            }
         }
     }
 }
