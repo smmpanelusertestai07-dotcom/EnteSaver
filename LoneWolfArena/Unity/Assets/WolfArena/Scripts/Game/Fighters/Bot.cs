@@ -104,6 +104,7 @@ namespace WolfArena.Game
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             FaceAim();
             ShowStance();
+            ResetBrain();                           // bot.gd's own part (Bot.Brain.cs)
         }
 
         /// <summary>
@@ -130,12 +131,13 @@ namespace WolfArena.Game
         {
             // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
             bool alive = motion.Alive;
+            BrainTick(FighterMotion.Dt);            // stance_lock, then _think unless frozen (Bot.Brain.cs)
             CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
             // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3), after the weapon's timers and the heal
             bool takeOff = CharacterLocomotion.TakesOff(motion);
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
-            Landing();                              // fighter.gd: if _was_air and now_floor: _land()
+            Landing();                              // fighter.gd: if _was_air and now_floor: _land(); then _footsteps
             FaceAim();
             ShowStance();
             PlaceHitZones(0.0);

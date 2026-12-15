@@ -587,19 +587,14 @@ namespace WolfArena.Game
 
         // ---------------------------------------------------------------- the senses (brain's Arena.Senses.cs takes these)
 
-        // TODO(brain): with the brain lane's Arena.Senses.cs merged (ulane/brain: OnGunshot, OnFootstep, IsEnemy), they
-        // start with these three one-line guards:
-        //     public void OnGunshot(FighterBase shooter) { if (TeamOnGunshot(shooter)) return; ...
-        //     public void OnFootstep(FighterBase f) { if (TeamOnFootstep(f)) return; ...
-        //     public bool IsEnemy(IFighterView f) => IsTeamArena ? TeamIsEnemy(f as FighterBase) : !ReferenceEquals(f, Player);
-        // Its SpawnFighters' subscriptions are the 1 vs 1's only (TeamSpawnFighters replaces SpawnFighters): the team's
-        // fighters' Gunshot is wired in TeamSpawnFighters' roster loop already (TeamGunshot, below: add no second one);
-        // its Footstep (brain's FighterBase.Steps.cs) goes there too, as `f.Footstep += TeamFootstep;`.
+        // Arena.Senses.cs's OnGunshot, OnFootstep and IsEnemy start with these (a team match's); its SpawnFighters'
+        // subscriptions are the 1 vs 1's only (TeamSpawnFighters replaces SpawnFighters): the team's fighters' Gunshot and
+        // Footstep are wired in TeamSpawnFighters' roster loop.
 
         // fighter.gd perform_shot's arena.on_gunshot(self): every team fighter's shot (TeamSpawnFighters' wiring)
         void TeamGunshot(FighterBase shooter) => TeamOnGunshot(shooter);
 
-        // fighter.gd _footsteps' arena.on_footstep(self): TODO(brain) wires it to the Footstep event (see above)
+        // fighter.gd _footsteps' arena.on_footstep(self): every team fighter's step (TeamSpawnFighters' wiring)
         void TeamFootstep(FighterBase f) => TeamOnFootstep(f);
 
         /// <summary>

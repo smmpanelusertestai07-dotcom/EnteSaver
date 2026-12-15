@@ -404,6 +404,7 @@ namespace WolfArena.Game
             Bot.DisplayName = botName;
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.SetLoadout(pick);
+            Bot.Configure(GV.Int(Setting("difficulty")), Player);      // bot.configure(Game.settings.difficulty, player)
             Bot.HoldFire = true;
             Bot.Frozen = true;
             if (Practice)
@@ -415,6 +416,10 @@ namespace WolfArena.Game
             Fighters = Array.AsReadOnly(new IFighterView[] { Player, Bot });
             Player.Died += FighterDied;
             Bot.Died += FighterDied;
+            Player.Gunshot += OnGunshot;                // fighter.gd: arena.on_gunshot(self), arena.on_footstep(self)
+            Bot.Gunshot += OnGunshot;                   // (the arena's senses: Arena.Senses.cs)
+            Player.Footstep += OnFootstep;
+            Bot.Footstep += OnFootstep;
         }
 
         // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null
@@ -1059,7 +1064,7 @@ namespace WolfArena.Game
             }
             int g = (int)GV.Int(Setting("graphics"));
             Hud?.ReloadLayout();
-            ApplyOutlines();
+            ApplyOutlines();                        // apply_outlines() (Arena.Senses.cs)
             bool effects = GV.Truthy(Setting("visual_effects"));
             if (graphicsOn.HasValue && graphicsOn.Value.level == g && graphicsOn.Value.effects == effects)
                 return;
@@ -1081,24 +1086,8 @@ namespace WolfArena.Game
             Map.ApplyQuality(g);
         }
 
-        /// <summary>
-        /// arena.gd apply_outlines(): ENEMY OUTLINE (setting enemy_outline, colour outline_color): the outline on every
-        /// fighter of the other side (CharacterModel.SetOutline; is_enemy: in the 1 vs 1, the fighter that is not the
-        /// player; in a team match the other team's, team_arena.gd is_enemy: TeamIsEnemy).
-        /// </summary>
-        public void ApplyOutlines()
-        {
-            bool on = GV.Truthy(Setting("enemy_outline"));
-            CharacterModel.SetOutlineColor((int)GV.Int(Setting("outline_color")));
-            foreach (IFighterView f in Fighters)
-            {
-                CharacterModel model = ModelOf(f);
-                if (model != null)
-                    model.SetOutline(on && (IsTeamArena ? TeamIsEnemy(f as FighterBase) : !ReferenceEquals(f, Player)));
-            }
-        }
-
-        // f.model: a fighter's character model (null while it is drawn as a capsule)
+        // f.model: a fighter's character model (null while it is drawn as a capsule): the glow here, the enemy outline
+        // in apply_outlines (Arena.Senses.cs)
         static CharacterModel ModelOf(IFighterView f) => f is Player p ? p.Model : f is Bot b ? b.Model : null;
 
         /// <summary>

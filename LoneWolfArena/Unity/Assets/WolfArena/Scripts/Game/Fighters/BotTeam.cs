@@ -1,8 +1,9 @@
-// TODO(brain): the squad lane's stand-in for the brain lane's own BotTeam.cs (the same path, the same interface:
-// ulane/brain e1dd966), which is not on this lane's base yet. What scripts/bot.gd asks of team_arena.gd in DUO / SQUAD:
-// the teams (team_of, ally, members, team_leader), the knocked teammates (a fighter's knocked, revived_by and slot) and
-// the revives (revive_candidate, start_revive, cancel_revive). The team arena (Arena.Team.cs) implements it and hands it
-// to each of its bots (Bot.JoinTeam). At the brain lane's merge take brain's file and its .meta.
+// Brain lane: Assets/WolfArena/Scripts/Game/Fighters/BotTeam.cs, assembly WolfArena.Game. What scripts/bot.gd (main
+// b2353d6; its last commit 3508844) asks of team_arena.gd in DUO / SQUAD: the teams (team_of, ally, members,
+// team_leader), the knocked teammates (a fighter's knocked, revived_by and slot) and the revives (revive_candidate,
+// start_revive, cancel_revive). The squad lane's team arena implements it and hands it to each of its bots
+// (Bot.JoinTeam, as team_arena.gd _spawn_fighters sets b.enemies and b.allies); a bot without one plays the 1 vs 1:
+// no enemies or allies, its target the one opponent configure gave it.
 using System.Collections.Generic;
 
 namespace WolfArena.Game
