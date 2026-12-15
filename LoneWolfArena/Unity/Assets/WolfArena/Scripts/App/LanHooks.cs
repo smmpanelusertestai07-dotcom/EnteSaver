@@ -10,7 +10,10 @@
 // STEP 3: the LAN tab's side of Game (TabGame: Game.lan, lan_service(), the GameState, Game.session = lan), Game.session
 // as the tab sets it (SetSession: a LanSession, the arena's ISession by its names; TODO(duelnet): Arena.GameSession
 // too), and the page PLAY WITHOUT INTERNET over a lobby (OpenPage: UI's LanPage in the lobby's popup stack, its Process
-// in App's Pump; TODO(social): SocialEnv.OpenOther("local") opens it; TODO(lobby): the lobby's exit calls LobbyExit).
+// in App's Pump; TODO(social): SocialEnv.OpenOther("local") opens it), let go when the lobby leaves (LobbyExit: lobby.gd's
+// _exit_tree calls friends.on_lobby_exit(); here the Lobby scene's unload, SceneManager.sceneUnloaded, calls it), so a
+// lobby that comes back after a match gets a new page whose START is enabled; the lobby's own START, while it is greyed
+// (a match against the bot loading), refuses a pairing too (StartBusy; TODO(lobby): main's Lobby sets it).
 // local_match() is `online and session is Lan`: GameState.Online (which the arena reads) and that session, unless the
 // Online or Session hook says otherwise (TODO(duelnet): Session reads Arena.GameSession, which the online and rematch
 // paths set too).
@@ -20,6 +23,7 @@
 // Hooks are set here, never in AppRoot (the lane rule); nothing is made before something asks for the Lan.
 using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net;
@@ -43,6 +47,7 @@ namespace WolfArena.App
         static LanPage page;
         static VisualElement pageHost;
         static Action<double> pageStep;
+        static bool hearsScenes;
 
         /// <summary>Game.lan: the Lan once something asked for it (LanService), else null.</summary>
         public static Lan Lan => lan;
@@ -67,6 +72,12 @@ namespace WolfArena.App
         /// <summary>The page PLAY WITHOUT INTERNET of the lobby it last opened over (null before, and once that lobby
         /// left).</summary>
         public static LanPage Page => page;
+
+        /// <summary>lobby.start_btn.disabled of the lobby a page opens over (`host`): START pressed, a match against the
+        /// bot loading, so a pairing that completes then is left (lobby_lan.gd _on_session). Null: that lobby has no START
+        /// (this branch's). TODO(lobby): `host => host is Lobby l &amp;&amp; l.StartButton.Disabled`, until main's Lobby gives
+        /// the tab its own ILanLobby.</summary>
+        public static Func<VisualElement, bool> StartBusy { get; set; }
 
         /// <summary>
         /// Game.lan_service(): the Lan, made on first use with the registered services (MakeLan), its Ready() run, its
@@ -146,18 +157,41 @@ namespace WolfArena.App
             {
                 LobbyExit();
                 IPopupFrame frame = CoinsFrame.For(host);
-                var tab = new LanTab(null, new LanMatchStart(frame.CloseModal, Services.Get<ISceneFlow>()), TabGame);
+                var start = new LanMatchStart(frame.CloseModal, Services.Get<ISceneFlow>(), () => StartBusy != null && StartBusy(host));
+                var tab = new LanTab(null, start, TabGame);
                 page = new LanPage(frame, tab);
                 pageHost = host;
                 pageStep = page.Process;
                 Pump.Add(pageStep);
+                HearScenes();
             }
             page.Open();
             return page;
         }
 
+        /// <summary>lobby.gd _exit_tree's friends.on_lobby_exit(): from the first page on, the scenes that leave are heard
+        /// (SceneManager.sceneUnloaded), the Lobby scene's is the lobby's exit.</summary>
+        static void HearScenes()
+        {
+            if (hearsScenes)
+                return;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            hearsScenes = true;
+        }
+
+        static void OnSceneUnloaded(Scene scene) => SceneLeft(scene.name);
+
+        /// <summary>A scene left (its name: SceneManager.sceneUnloaded): the Lobby scene's is the lobby leaving the tree
+        /// (lobby.gd _exit_tree), so LobbyExit; any other changes nothing.</summary>
+        public static void SceneLeft(string scene)
+        {
+            if (scene == SceneNames.Lobby)
+                LobbyExit();
+        }
+
         /// <summary>lobby_friends.gd on_lobby_exit's lan part: discovery stops, the tab no longer listens, the page's step
-        /// leaves the Pump. TODO(lobby): the lobby's exit calls it.</summary>
+        /// leaves the Pump, and the page and its match start are let go (the next lobby gets its own, START enabled). The
+        /// Lobby scene's unload calls it (SceneLeft).</summary>
         public static void LobbyExit()
         {
             if (page == null)
@@ -172,8 +206,8 @@ namespace WolfArena.App
         /// <summary>
         /// Tests only (with Services.Reset and Pump.ResetForTests): the Lan stopped (HOST and JOIN closed; a test that
         /// paired leaves the room first) and forgotten, its step out of the Pump, its object gone, the page and its step
-        /// forgotten, Game.session, Online and Session unset (and the voice's Game.lan and Game.session), at once. The next
-        /// LanService makes a new Lan.
+        /// forgotten, the scenes no longer heard, Game.session, Online, Session and StartBusy unset (and the voice's
+        /// Game.lan and Game.session), at once. The next LanService makes a new Lan.
         /// </summary>
         public static void ResetForTests()
         {
@@ -192,6 +226,10 @@ namespace WolfArena.App
             page = null;
             pageHost = null;
             pageStep = null;
+            if (hearsScenes)
+                SceneManager.sceneUnloaded -= OnSceneUnloaded;
+            hearsScenes = false;
+            StartBusy = null;
             session = null;
             Online = null;
             Session = null;

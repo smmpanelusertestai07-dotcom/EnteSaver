@@ -5,12 +5,16 @@
 // the Editor. STEP 3: Game.session = lan (SetSession: the Lan's session), local_match() on GameState.Online, and the
 // page PLAY WITHOUT INTERNET over a lobby (OpenPage: made once a lobby, its Process in the Pump, the match start going
 // to the arena, the lobby leaving). STEP 4: Game.lan and Game.session as the voice hub reads them (NetVoice's seams).
+// The review's fixes: the Lobby scene's unload is the lobby's exit (a lobby that comes back after a match pairs and loads
+// the arena again), the lobby's START greyed refuses a pairing (StartBusy), a phone without the multicast lock says why.
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net;
@@ -243,6 +247,63 @@ namespace WolfArena.App.Tests
             Assert.That(next, Is.Not.SameAs(page), "a new lobby, a new page");
             LanHooks.OpenPage(new VisualElement());
             Assert.That(Stepped(next), Is.False, "another lobby: the last one's page let go");
+        }
+
+        [Test]
+        public void BackInTheLobbyAfterAMatchTheNextPairingLoadsTheArenaAgain()
+        {
+            var lobby = new VisualElement();
+            LanPage page = LanHooks.OpenPage(lobby);
+            page.Lan.Tab.OnSession(true);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "the first match");
+            LanHooks.SceneLeft(SceneNames.Arena);
+            Assert.That(LanHooks.Page, Is.SameAs(page), "another scene leaving is not the lobby's exit");
+            LanHooks.SceneLeft(SceneNames.Lobby);              // (the arena loads: the lobby scene leaves)
+            Assert.That(LanHooks.Page, Is.Null, "the lobby left: its page let go");
+            Assert.That(Stepped(page), Is.False, "its step left the Pump");
+            Assert.That(page.Lan.Tab.Connected, Is.False, "its tab no longer listens");
+            LanHooks.SceneLeft(SceneNames.Arena);              // (the match over: back to the lobby)
+            LanPage next = LanHooks.OpenPage(lobby);           // (the same element, as a lobby kept across scenes would give)
+            Assert.That(next, Is.Not.SameAs(page), "the lobby that came back has its own page");
+            Assert.That(Stepped(next), Is.True);
+            next.Lan.Tab.OnSession(true);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena", "arena" }), "START enabled again: the next pairing loads the arena");
+        }
+
+        [Test]
+        public void APairingWhileTheLobbysStartIsGreyedIsLeft()
+        {
+            var lobby = new VisualElement();
+            bool loading = true;                               // (START tapped: a match against the bot is loading)
+            LanHooks.StartBusy = host => ReferenceEquals(host, lobby) && loading;
+            LanPage page = LanHooks.OpenPage(lobby);
+            page.Lan.Tab.OnSession(true);
+            Assert.That(flow.Calls, Is.Empty, "no LAN match over the bot's");
+            Assert.That(LanHooks.GameSession, Is.Null, "Game.session untouched");
+            Assert.That(game.Online, Is.False);
+            loading = false;
+            page.Lan.Tab.OnSession(true);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "START enabled: the pairing loads the arena");
+            Assert.That(LanHooks.GameSession, Is.Not.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator TheLobbySceneLeavingIsTheLobbysExit()
+        {
+            LanPage page = LanHooks.OpenPage(new VisualElement());
+            Scene other = SceneManager.CreateScene(SceneNames.HudEditor);
+            yield return SceneManager.UnloadSceneAsync(other);
+            Assert.That(LanHooks.Page, Is.SameAs(page), "another scene leaving changes nothing");
+            Scene lobbyScene = SceneManager.CreateScene(SceneNames.Lobby);
+            yield return SceneManager.UnloadSceneAsync(lobbyScene);
+            Assert.That(LanHooks.Page, Is.Null, "the Lobby scene unloaded: lobby.gd _exit_tree's on_lobby_exit");
+            Assert.That(Stepped(page), Is.False);
+            LanHooks.ResetForTests();                          // (the scenes no longer heard, until the next page)
+            LanPage again = LanHooks.OpenPage(new VisualElement());
+            Scene back = SceneManager.CreateScene(SceneNames.Lobby);
+            yield return SceneManager.UnloadSceneAsync(back);
+            Assert.That(LanHooks.Page, Is.Null, "the next page after ResetForTests is let go by the lobby's exit too");
+            Assert.That(Stepped(again), Is.False);
         }
 
         [Test]

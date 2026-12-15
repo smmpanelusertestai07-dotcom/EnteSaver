@@ -463,5 +463,45 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             new LanMatchStart(null, flow).CloseModal();
             Assert.Throws<ArgumentNullException>(() => new LanMatchStart(null, null));
         }
+
+        [Test]
+        public void TheMatchStartReadsTheLobbysStartEachTime()
+        {
+            var flow = new ArenaFlow();
+            bool loading = false;
+            var start = new LanMatchStart(null, flow, () => loading);
+            Assert.That(start.StartDisabled, Is.False);
+            loading = true;                                    // (START tapped: a match against the bot is loading)
+            Assert.That(start.StartDisabled, Is.True, "the lobby's START greyed");
+            loading = false;
+            Assert.That(start.StartDisabled, Is.False, "and enabled again");
+            start.StartMatch();
+            Assert.That(start.StartDisabled, Is.True, "its own match loading");
+            start.StartDisabled = false;
+            Assert.That(start.StartDisabled, Is.False);
+        }
+
+        [Test]
+        public void APairingWhileTheLobbysStartIsGreyedIsLeft()
+        {
+            TwoPhones();
+            bool loading = true;                               // (START tapped on the host: a match against the bot loads)
+            host.Lobby = new LanMatchStart(() => host.Closes++, host.Flow, () => loading);
+            host.Tab = new LanTab(host.Window, host.Lobby, host.Game);
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => host.Ended.Count > 0, 5.0), Is.True, "the host's session ended");
+            Assert.That(host.Ended, Is.EqualTo(new[] { "left" }), "lan.end_session(\"left\"): the other phone is told");
+            Assert.That(host.Flow.Calls, Is.Empty, "no LAN match over the bot's");
+            Assert.That(host.Game.Sessions, Is.Empty);
+            Assert.That(Until(() => guest.Ended.Count > 0, 5.0), Is.True, "the guest hears it");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE OTHER PLAYER LEFT"));
+            host.Lan.Stop();
+            guest.Lan.Stop();
+        }
     }
 }
