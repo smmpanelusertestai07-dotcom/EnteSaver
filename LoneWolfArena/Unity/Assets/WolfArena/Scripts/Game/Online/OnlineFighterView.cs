@@ -8,7 +8,8 @@
 // Its name is the ROSTER's; its team the room's (-1 in the 1 vs 1, as fighter.gd's team there); its HP the room's
 // (another fighter's is whole points; 0 while knocked, the knock HP being its own); HpMax the room's HP rule (WELCOME).
 // The hit boxes' places (head_position, chest_position) are a standing body's (the HUD's own HEAD_Y and CHEST_Y over
-// the feet), lowered by the stance's eye height. TODO(chars): the character model's own hit boxes when it merges.
+// the feet), lowered by the stance's eye height; the muzzle is character_model.gd's fallback (MUZZLE_Y over the feet,
+// lowered alike) a little ahead along the aim. TODO(chars): the character model's own hit boxes and muzzle socket.
 // The account id behind a fighter (PlayerId, for ADD FRIEND) is "" here (STEP 2: watched_player_id).
 using UnityEngine;
 using WolfArena.Core;
@@ -24,14 +25,20 @@ namespace WolfArena.Game.Online
         /// A standing fighter's head and chest over its feet (fighter.gd's skeleton at rest; the HUD's own numbers).
         public const float HEAD_Y = 1.62f;
         public const float CHEST_Y = 1.28f;
+        /// character_model.gd's muzzle without a weapon model: 1.4 m over the feet; MUZZLE_AHEAD along the aim.
+        public const float MUZZLE_Y = 1.4f;
+        public const float MUZZLE_AHEAD = 0.3f;
 
         readonly MatchSession session;
         bool alive = true;
         bool knocked;
         float hp;
         Vector3 feet;
+        Vector3 feetBefore;             // the feet as the frame before ended (the velocity's, however often Refresh runs)
+        int frameSeen = -1;
         Vector3 velocity;
         float yaw;
+        float pitch;
         MatchStance stance;
         bool healing;
         float healLeft;
@@ -82,6 +89,7 @@ namespace WolfArena.Game.Online
                 feet = GodotSpace.ToUnity(new GVec3((float)own.X, (float)own.Y, (float)own.Z));
                 velocity = GodotSpace.ToUnity(new GVec3((float)me.Vx, (float)me.Vy, (float)me.Vz));
                 yaw = (float)session.Wish.Yaw;
+                pitch = (float)session.Wish.Pitch;
                 stance = me.Stance;
                 healing = me.Healing;
                 healLeft = (float)me.HealS;
@@ -93,11 +101,17 @@ namespace WolfArena.Game.Online
             alive = !f.Dead;
             knocked = f.Knocked;
             hp = knocked || f.Dead ? 0f : f.Hp;
-            Vector3 was = feet;
+            int frame = Time.frameCount;
+            if (frame != frameSeen)
+            {
+                feetBefore = feet;
+                frameSeen = frame;
+            }
             feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
             float dt = Time.deltaTime;
-            velocity = dt > 0f ? (feet - was) / dt : Vector3.zero;
+            velocity = dt > 0f ? (feet - feetBefore) / dt : Vector3.zero;
             yaw = (float)f.Yaw;
+            pitch = (float)f.Pitch;
             stance = f.Stance;
             healing = (f.Flags & OtherFlags.Healing) != 0;
             healLeft = 0f;
@@ -131,6 +145,7 @@ namespace WolfArena.Game.Online
         public void Place(double x, double y, double z)
         {
             feet = GodotSpace.ToUnity(new GVec3((float)x, (float)y, (float)z));
+            feetBefore = feet;
             velocity = Vector3.zero;
             Shown = false;
         }
@@ -178,6 +193,19 @@ namespace WolfArena.Game.Online
         public Vector3 ChestPosition => feet + Vector3.up * (CHEST_Y * StanceShare());
         public float AimYawGodot => yaw;
         public Vector3 Velocity => velocity;
+
+        /// The aim's direction, Unity space (the yaw and pitch the room shows; the player's own look for the player).
+        public Vector3 AimForward
+        {
+            get
+            {
+                float c = Mathf.Cos(pitch);
+                return GodotSpace.ToUnity(new GVec3(-Mathf.Sin(yaw) * c, Mathf.Sin(pitch), -Mathf.Cos(yaw) * c));
+            }
+        }
+
+        /// Where its shots leave the gun (see the file's head).
+        public Vector3 MuzzlePosition => feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
 
         // the stance's eye height against the standing one's (the hit boxes come down with the body)
         float StanceShare() => (float)(FighterMotion.EyeHeight((MotionStance)(int)stance) / FighterMotion.EYE_HEIGHT);

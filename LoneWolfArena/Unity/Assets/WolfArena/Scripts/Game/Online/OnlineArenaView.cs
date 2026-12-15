@@ -1,0 +1,1556 @@
+// netarena lane: Assets/WolfArena/Scripts/Game/Online/OnlineArenaView.cs, assembly WolfArena.Game (namespace WolfArena.Game.Online).
+// The online match on the match server as the HUD, the pause menu and the effects read it: the HUD's IArenaView (arena.gd's
+// and team_arena.gd's state) over MatchView (the room's word: WELCOME, ROSTER, ROUND, YOUR STATE) and MatchOwnFighter, the
+// round's flow as arena.gd and team_arena.gd show it, and every event the room tells (MatchTold) as the Godot game draws,
+// plays and lists it. The room decides everything; nothing here decides a hit, a death, a pick or a winner.
+// WHAT IT READS (the room's numbers; the clocks at the room's tick now, MatchClock.TickNow):
+//   Phase                 ROUND's phase as arena.gd's Phase: the LOBBY and a PREP are PREP 0, the FIGHT 1, END and VOID
+//                         END 2, the BREAK 3
+//   PrepLeft, TimeLeft    the phase's seconds left (PREP), the fight's (RoundRules.FightTime with ROUND's stage2_s)
+//   Elapsed, Stage(),     the fight's seconds (standing still from the round's decision), round_rules.gd's stage and
+//   StageLeft()           top clock (MatchView.Stage, StageLeftS)
+//   the zone              MatchView.ZoneAt: "stationary" through stage 1 (and in a round whose zone does not close),
+//                         "shrinking", "closed"; team_arena.gd's warning (SAFE ZONE SHRINKS IN n s) and ZONE SHRINKING line
+//                         with its beep (quiet_stage_change: the 1 vs 1 says nothing); the zone's wall (ZoneWall) on it
+//   the score             ROUND's scores: your team's (ScorePlayer) and the best other side's (ScoreBot)
+//   RoundIndex, RoundsToWin  ROUND's round, WELCOME's rounds
+//   Mode, ModeName        team_match's mode_id (ModeId), else the room's mode: "duo" / "squad" as LONE WOLF · DUO / SQUAD
+//                         (team_arena.gd _spawn_fighters), the 1 vs 1 "lonewolf" as LONE WOLF
+//   the fighters          one OnlineFighterView a roster slot (the player's own first); Bot: the 1 vs 1's opponent, a
+//                         team match's first enemy
+// THE PICK (design/MATCH_SERVER.txt PICK, ROUND's gun, picker and pick mask; arena.gd _start_prep and team_arena.gd's):
+//   - a team match: every fighter picks in the PREP ("EVERY FIGHTER PICKS A GUN"), the panel on the player's last_pick,
+//     PREP - 1 s, no cooldowns; a pick (or the panel's time out) saves last_pick and goes as PICK (picking again before
+//     the fight is the room's rule too);
+//   - the 1 vs 1: the round's picker picks (the panel on preselected_pick(), the guns on cooldown marked, the rounds'
+//     strip); the other one watches ("<NAME> IS PICKING THE WEAPON", then "<NAME> PICKED: <GUN>"); a round that keeps its
+//     gun says "WEAPON: <GUN>";
+//   - a room's fixed or drawn gun (GunMode Fixed, Random): no panel, "WEAPON: <GUN>";
+//   - the fight closes a panel still open (the room took the gun the fighter had, or DEFAULT_PICK: a PICK in the fight
+//     is NOT_NOW, so the Godot game's late pick of last_pick at the fight has no room counterpart);
+//   - ERROR BAD_PICK (not offered, or on cooldown): the panel again on the first gun the room allows, for the PREP left;
+//     ERROR NOT_NOW (wrong phase, or not yours): the panel closes. No new text: Godot never meets either.
+// THE ROUND'S FLOW: a new round's PREP (the HUD's match_over off, the first match's tips), the countdown's beeps in its
+// last 3 s, the FIGHT (round 1's: the match counted, GameState.CountMatch, and its band; "countdown_go"), the BREAK
+// (show_break: VICTORY, DEFEAT or DRAW with the scores, the next round and its sub-line; the stings), the END (the
+// stings; its results are STEP 3's). The pause menu closes at the BREAK and the END (close_pause).
+// THE EVENTS, as the Godot game draws them for its fighters:
+//   SHOT     another's: remote_fighter.gd remote_shot (the tracer from the muzzle to where the room's bullet stopped, the
+//            impact and its sound on the map or a wall, the whiz past the player's head, the muzzle flash, the shot's
+//            sound there at 2 dB heard to 120 m, on_gunshot's reveal and shot mark for an enemy); yours: fighter.gd
+//            perform_shot's drawing (the tracer, the spark on a fighter, the shield's hit on a wall, the impact on the
+//            map, the flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the HUD's noise clock);
+//            the fists: _melee's swish and hit
+//   HIT      yours: hit_landed for the hit marker, the numbers and the kill's confirmation (MatchControls.TellHit: a
+//            shot's head part and body part, the kill with the last); a wall's hit is the shield's own
+//   HURT     yours: damaged (MatchControls.TellDamaged: the flash and the damage's direction; the zone, a fall and
+//            bleeding are the edge glow); ELIMINATED BY's damage counts it
+//   DOWN     the kill feed (arena.gd _on_fighter_died's lines in the 1 vs 1, team_arena.gd _feed's with KNOCKED in
+//            teams), the knock and kill banners (team_arena.gd _apply_knock / _apply_out at once; the 1 vs 1's kill or
+//            out banner at the round's end the player won, arena.gd _end_round, whichever of the two the room's word
+//            brings last), Effects.eliminated, ELIMINATED BY (the 1 vs 1)
+//   REVIVED  the feed's REVIVED (team_arena.gd _apply_revive)
+//   FRAG     fighter.gd's throw sound where it left the hand
+//   BOOM     grenade.gd _explode (0.25 m up: Effects.explosion, the explosion's sound at 4 dB heard to 140 m)
+//   WALL*    shield_wall.gd's wall (ShieldWall, its boxes in the map's MotionWorld): up, worn to the room's HP (its
+//            flash; at 0 it breaks), down; a new round's or an expired one goes quietly
+//   NOISE    someone the room does not show (rounded to 2 m): on_gunshot's or on_footstep's marks on a stand-in fighter
+//            placed there, and the sound (a footstep's as fighter.gd's loud run; a shot's, whose gun the room does not
+//            say, as the M4A1's: NOISE_SHOT_SOUND)
+// THE PAUSE (arena.gd open_pause / close_pause online, pause_menu.gd _process): the gear opens flow's PauseMenu through
+// Screens (IMatchScreens: the app's OnlineScreens) and the match never stands still: the HUD lets go of everything and the
+// controls take nothing while it is open; the end of a round (a BREAK) or of the match (END) closes it, as arena.gd
+// _end_round and _show_results do (close_pause); QUIT MATCH records the match as LEFT (RecordLeft: a counted match before
+// its result, with what was played so far), then the app's screens leave (NetarenaHooks: OnlineMatch.Leave, the lobby).
+// Godot's pause menu hides the match's HUD while it is open (_hide_match_hud): TODO(hud2), IHud has no way to yet.
+// Not here: the team layer, the net marks and watched_player_id (STEP 2), the match's end and its results (STEP 3), the
+// minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none yet).
+// Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.World;
+using WolfArena.Net.Protocol.Match;
+using WolfArena.Save;
+
+namespace WolfArena.Game.Online
+{
+    /// The online match for the HUD, the pause menu and the effects (see the file's head).
+    [DefaultExecutionOrder(10)]
+    public sealed class OnlineArenaView : MonoBehaviour, IArenaView
+    {
+        /// team_arena.gd ENEMY_TEAM_NAME: the other side in a team match's results.
+        public const string ENEMY_TEAM_NAME = "ORANGE TEAM";
+        /// team_arena.gd _start_prep's line under PREPARE.
+        public const string TEAM_PICK_NOTE = "EVERY FIGHTER PICKS A GUN";
+        /// arena.gd's tips on the profile's first match (hud.tips_time).
+        public const float FIRST_TIPS_S = 9f;
+        /// A shot NOISE's sound: the room does not say the gun (see the file's head).
+        public const string NOISE_SHOT_SOUND = "ar_shot";
+        /// How far a hidden attacker is put along a HURT's direction, metres (a frag's blast: FRAG_FROM_M).
+        public const float HIDDEN_FROM_M = 10f;
+        public const float FRAG_FROM_M = 3f;
+        /// arena.gd's shot reveal and footstep reveal, seconds (on_gunshot, on_footstep).
+        public const float SHOT_REVEAL_S = 2.5f;
+        public const float STEP_REVEAL_S = 1.0f;
+
+        const int Ids = 256;
+        const int UnseenCount = 8;
+        static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
+        static readonly string[] Pickable = OnlineGuns.Pickable();
+        static readonly Dictionary<string, int> NoCooldowns = new Dictionary<string, int>(StringComparer.Ordinal);
+        static readonly string[] Footsteps = { "footstep_1", "footstep_2", "footstep_3", "footstep_4" };
+
+        /// The match drawn (its Client: the room's word).
+        public MatchSession Session;
+        /// The player's controls (the HUD's IPlayerControls): told the hits and the damage, deaf while the pause is open.
+        public MatchControls Controls;
+        /// The match's HUD (null: none yet; TODO(hud2)). BindHud binds it.
+        public IHud Hud;
+        /// The screens over the match (the pause menu: the app's OnlineScreens).
+        public IMatchScreens Screens;
+        /// The map built (the zone's wall, the walls' movement boxes, the minimap's rect).
+        public IMapBuilder Map;
+        /// The room's tick now, with its fraction (null: the client's clock; the tests' own).
+        public Func<double> TickClock;
+        /// team_match's mode_id when the lobby gave one ("duo" | "squad" | "training"; "" the room's mode).
+        public string ModeId = "";
+
+        readonly OnlineFighterView[] bySlot = new OnlineFighterView[Ids];
+        readonly List<IFighterView> fighters = new List<IFighterView>();
+        readonly OnlineFighterView[] unseen = new OnlineFighterView[UnseenCount];
+        int unseenNext;
+        OnlineFighterView player, bot;
+        readonly ShieldWall[] walls = new ShieldWall[Ids];
+        Transform wallsRoot;
+        MotionWorld wallWorld;
+        bool noWallWorld;
+        ZoneWall zoneWall;
+
+        // the room's view the handlers are on
+        MatchView bound;
+        MatchHandler<MatchShot> onShot;
+        MatchHandler<MatchHit> onHit;
+        MatchHandler<MatchHurt> onHurt;
+        MatchHandler<MatchDown> onDown;
+        MatchHandler<MatchRevived> onRevived;
+        MatchHandler<MatchFragThrown> onFrag;
+        MatchHandler<MatchBoom> onBoom;
+        MatchHandler<MatchWall> onWallUp;
+        MatchHandler<MatchWallHp> onWallHp;
+        MatchHandler<MatchWallGone> onWallGone;
+        MatchHandler<MatchNoise> onNoise;
+        MatchHandler<MatchWelcomed> onWelcomed;
+        MatchHandler<MatchRoundInfo> onRound;
+        MatchHandler<MatchRefused> onRefused;
+        Action onRoster;
+        Action<string> onPicked;
+        Action onPause;
+
+        // the round as last told
+        bool hasPhase;
+        MatchPhase phase;
+        int round;
+        int lastCount;
+        byte lastGun = MatchProtocol.None;
+        string zoneState = "stationary";
+        string zoneWarning = "";
+        double zoneX, zoneZ, zoneR;
+        bool fought;                    // a fight was seen: the zone's wall shows from then on
+
+        // the pick
+        int sentRound = -1;             // the round of the last PICK sent
+        int sentGun = -1;               // its weapon index (-1: none, or the room refused it)
+        bool pickPanel;                 // the pick panel (or the watching one) is open this PREP
+        string pickNote = "";
+        readonly Dictionary<long, string> pickHistory = new Dictionary<long, string>();
+        readonly Dictionary<int, string> picks = new Dictionary<int, string>();
+        readonly Dictionary<string, int> cooldowns = new Dictionary<string, int>(StringComparer.Ordinal);
+        readonly List<bool> strip = new List<bool>();
+
+        // the 1 vs 1's banner at the round's end: the opponent's out as told, and the round's end as told
+        bool oppOut, oppOutByMe, oppOutHeadshot, roundEnded, roundWon, bannerShown;
+        string oppOutCause = "";
+
+        // the match so far, as this phone was told it
+        bool counted, resultShown;
+        bool wasOver;
+        double matchTimeDone;
+        int shots, shotHits, headshots;
+        readonly int[] knocksOf = new int[Ids];
+        readonly int[] revivesOf = new int[Ids];
+        double taken;
+        readonly double[] takenFrom = new double[Ids];
+        GDict eliminatedBy = new GDict();
+        string modeName = "";
+        int modeNameKey = -1;
+        string modeNameMode;
+
+        // ------------------------------------------------------------------ the view the room's word is in
+
+        /// The match as the phone knows it (null before the session's first Begin).
+        public MatchView View => Session != null && Session.Client != null ? Session.Client.View : null;
+
+        MatchClient Client => Session != null ? Session.Client : null;
+
+        /// The room's tick now (TickClock; else MatchClock.TickNow at the session's clock, YOUR STATE's before it).
+        public double RoomTick()
+        {
+            if (TickClock != null)
+                return TickClock();
+            MatchClient c = Client;
+            if (c == null)
+                return 0;
+            double now = Session.Clock != null ? Session.Clock() : Time.realtimeSinceStartupAsDouble * 1000.0;
+            double t = c.Clock.TickNow(now);
+            if (!double.IsNaN(t))
+                return t;
+            return c.View.HasMe ? c.View.Me.Tick : 0;
+        }
+
+        bool HasRound => View != null && View.HasRound;
+
+        bool TeamMode => View != null && View.TeamMode;
+
+        MatchMode RoomMode => View != null && View.HasWelcome ? View.Mode : MatchMode.Squad;
+
+        // ------------------------------------------------------------------ the frame
+
+        void Update()
+        {
+            Bind();
+            for (int i = 0; i < fighters.Count; i++)
+                ((OnlineFighterView)fighters[i]).Refresh();
+            MatchView v = View;
+            if (v != null && v.HasRound)
+            {
+                double tick = RoomTick();
+                if (v.Phase == MatchPhase.Prep)
+                    PrepBeeps(v.PhaseLeftS(tick));
+                UpdateZone(v, tick);
+            }
+            PauseRule();
+        }
+
+        /// The handlers on the session's view (a new client: moved over), its fighters and its round as they stand.
+        public void Bind()
+        {
+            MatchView v = View;
+            if (ReferenceEquals(v, bound))
+                return;
+            if (bound != null)
+                Unsubscribe(bound);
+            bound = v;
+            if (v == null)
+                return;
+            onShot ??= TellShot;
+            onHit ??= TellHit;
+            onHurt ??= TellHurt;
+            onDown ??= TellDown;
+            onRevived ??= TellRevived;
+            onFrag ??= TellFrag;
+            onBoom ??= TellBoom;
+            onWallUp ??= TellWallUp;
+            onWallHp ??= TellWallHp;
+            onWallGone ??= TellWallGone;
+            onNoise ??= TellNoise;
+            onWelcomed ??= TellWelcomed;
+            onRound ??= TellRound;
+            onRefused ??= TellRefused;
+            onRoster ??= RebuildFighters;
+            v.Shot += onShot;
+            v.Hit += onHit;
+            v.Hurt += onHurt;
+            v.Down += onDown;
+            v.Revived += onRevived;
+            v.FragThrown += onFrag;
+            v.Boom += onBoom;
+            v.WallUp += onWallUp;
+            v.WallHp += onWallHp;
+            v.WallGone += onWallGone;
+            v.Noise += onNoise;
+            v.Welcomed += onWelcomed;
+            v.RoundChanged += onRound;
+            v.Refused += onRefused;
+            v.RosterChanged += onRoster;
+            RebuildFighters();
+            if (v.HasRound)
+                TellRound(in v.Round);
+        }
+
+        void Unsubscribe(MatchView v)
+        {
+            v.Shot -= onShot;
+            v.Hit -= onHit;
+            v.Hurt -= onHurt;
+            v.Down -= onDown;
+            v.Revived -= onRevived;
+            v.FragThrown -= onFrag;
+            v.Boom -= onBoom;
+            v.WallUp -= onWallUp;
+            v.WallHp -= onWallHp;
+            v.WallGone -= onWallGone;
+            v.Noise -= onNoise;
+            v.Welcomed -= onWelcomed;
+            v.RoundChanged -= onRound;
+            v.Refused -= onRefused;
+            v.RosterChanged -= onRoster;
+        }
+
+        /// arena.gd _ready's HUD: bound to the player's controls and this view, its pause button opening the pause menu.
+        public void BindHud(IHud hud)
+        {
+            if (Hud != null && onPause != null)
+                Hud.PausePressed -= onPause;
+            Hud = hud;
+            if (hud == null)
+                return;
+            onPause ??= OpenPause;
+            hud.PausePressed += onPause;
+            hud.Bind(Controls, this);
+        }
+
+        void OnDestroy()
+        {
+            if (Hud != null && onPause != null)
+                Hud.PausePressed -= onPause;
+            if (bound != null)
+                Unsubscribe(bound);
+            bound = null;
+            zoneWall?.Dispose();
+            zoneWall = null;
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused && Application.isPlaying)
+                AppPaused();
+        }
+
+        // ------------------------------------------------------------------ the fighters
+
+        /// The fighter of roster slot `slot` (made the first time it is asked for; null for no slot).
+        public OnlineFighterView FighterAt(int slot)
+        {
+            if ((uint)slot >= Ids || slot == MatchProtocol.None)
+                return null;
+            return bySlot[slot] ??= new OnlineFighterView(Session, slot);
+        }
+
+        /// The fighters again from the roster: the player first, then everyone else in the roster's order.
+        public void RebuildFighters()
+        {
+            fighters.Clear();
+            player = null;
+            bot = null;
+            MatchView v = View;
+            if (v == null || !v.HasWelcome)
+                return;
+            int me = v.Slot;
+            player = FighterAt(me);
+            if (player != null)
+                fighters.Add(player);
+            for (int i = 0; i < v.RosterCount; i++)
+            {
+                int s = v.Player(i).Slot;
+                if (s == me)
+                    continue;
+                OnlineFighterView f = FighterAt(s);
+                if (f == null)
+                    continue;
+                fighters.Add(f);
+                if (bot == null && !v.IsMate(s))
+                    bot = f;
+            }
+            for (int i = 0; i < fighters.Count; i++)
+                ((OnlineFighterView)fighters[i]).Refresh();
+        }
+
+        void TellWelcomed(in MatchWelcomed w) => RebuildFighters();
+
+        // a fighter nobody can name, put where a sound or a hit came from (a few of them in turn: the HUD's marks fade)
+        OnlineFighterView Unseen(double x, double y, double z)
+        {
+            OnlineFighterView f = unseen[unseenNext] ??= new OnlineFighterView(Session, MatchProtocol.None);
+            unseenNext = (unseenNext + 1) % UnseenCount;
+            f.Place(x, y, z);
+            return f;
+        }
+
+        // the gun in a fighter's hand (fighter.gd weapon(): the kill feed's and the revive line's)
+        OnlineGun WeaponOf(OnlineFighterView f)
+        {
+            if (f == null)
+                return null;
+            if (f.IsPlayer)
+                return Controls != null ? Controls.Gun : (View != null && View.HasMe ? OnlineGuns.Of(View.Me.Gun) : null);
+            MatchClient c = Client;
+            return c != null && c.Others.TryGet(f.Slot, out MatchShownFighter s) ? OnlineGuns.Of(s.Weapon) : null;
+        }
+
+        // ------------------------------------------------------------------ the round's flow
+
+        /// ROUND (as it arrives): a new PREP, the FIGHT, the BREAK and the END as arena.gd and team_arena.gd show them;
+        /// the 1 vs 1's picks kept for the cooldowns.
+        public void TellRound(in MatchRoundInfo r)
+        {
+            bool had = hasPhase;
+            MatchPhase was = phase;
+            int wasRound = round;
+            hasPhase = true;
+            phase = r.Phase;
+            round = r.Round;
+            if (!TeamMode && r.Round > 0 && r.Gun < MatchProtocol.PickableCount)
+                NotePick(RoundRules.PickRoundOf(r.Round), OnlineGuns.Of(r.Gun).Id);
+            bool newRound = !had || r.Round != wasRound || r.NewRound;
+            if (had && was == MatchPhase.Fight && r.Phase != MatchPhase.Fight)
+            {
+                double e = View != null ? View.FightElapsedS(RoomTick()) : double.NaN;
+                if (!double.IsNaN(e) && e > 0)
+                    matchTimeDone += e;
+            }
+            switch (r.Phase)
+            {
+                case MatchPhase.Prep:
+                    if (newRound || was != MatchPhase.Prep)
+                        StartPrep(in r, had && r.Round > 1);
+                    else
+                        PickChanged(in r);
+                    break;
+                case MatchPhase.Fight:
+                    if (newRound || was != MatchPhase.Fight)
+                        StartFight(in r, had);
+                    break;
+                case MatchPhase.Break:
+                    if (had && (was != MatchPhase.Break || newRound))
+                        EndRound(in r, false);
+                    break;
+                case MatchPhase.End:
+                case MatchPhase.Void:
+                    if (had && was != MatchPhase.End && was != MatchPhase.Void)
+                        EndRound(in r, true);
+                    break;
+            }
+        }
+
+        void NotePick(long pickRound, string id)
+        {
+            pickHistory[pickRound] = id;
+            picks[(int)pickRound] = id;
+        }
+
+        // _next_round's mark and _start_prep: the HUD's match_over off, the pick, the first match's tips.
+        void StartPrep(in MatchRoundInfo r, bool next)
+        {
+            lastCount = 0;
+            pickPanel = false;
+            sentGun = -1;
+            lastGun = r.Gun;
+            Array.Clear(takenFrom, 0, Ids);
+            eliminatedBy = new GDict();
+            oppOut = oppOutByMe = oppOutHeadshot = roundEnded = roundWon = bannerShown = false;
+            oppOutCause = "";
+            for (int i = 0; i < fighters.Count; i++)
+                ((OnlineFighterView)fighters[i]).MarkUp();
+            if (next)
+                Mark(GStr.Format("round %d", (long)r.Round));
+            if (Hud != null)
+                Hud.MatchOver = false;
+            MatchView v = View;
+            float seconds = v != null ? (float)v.PhaseLeftS(RoomTick()) - 1f : 0f;
+            pickNote = "";
+            OnlineGun forced = ForcedGun(in r);
+            if (TeamMode)
+            {
+                pickNote = TEAM_PICK_NOTE;
+                if (forced != null)
+                    pickNote = "WEAPON: " + forced.Name;
+                else if (Hud != null && seconds > 0f)
+                {
+                    pickPanel = true;
+                    Hud.OpenWeaponPick(Pickable, RawLastPick(), seconds, onPicked ??= Picked);
+                }
+            }
+            else if (forced != null)
+                pickNote = "WEAPON: " + forced.Name;
+            else if (r.Picker != MatchProtocol.None && v != null && v.HasWelcome)
+            {
+                RefreshCooldowns(in r);
+                bool mine = r.Picker == v.Slot;
+                bool firstPair = (r.Round - 1) / RoundRules.PICK_ROUNDS % 2 == 0;
+                strip.Clear();
+                strip.AddRange(RoundRules.PickerRows(LastRound(), firstPair == mine));
+                if (mine)
+                {
+                    if (Hud != null && seconds > 0f)
+                    {
+                        pickPanel = true;
+                        Hud.OpenWeaponPick(Pickable, PreselectedPick(), seconds, onPicked ??= Picked, cooldowns, strip);
+                    }
+                }
+                else
+                {
+                    string name = v.NameOf(r.Picker);
+                    pickNote = GStr.Format("%s IS PICKING THE WEAPON", name);
+                    if (Hud != null && seconds > 0f)
+                    {
+                        pickPanel = true;
+                        Hud.WatchWeaponPick(Pickable, seconds, name, cooldowns, strip);
+                    }
+                }
+            }
+            else
+            {
+                OnlineGun g = OnlineGuns.Of(r.Gun) ?? (v != null && v.HasMe ? OnlineGuns.Of(v.Me.Gun) : null);
+                if (g != null && !g.Melee)
+                    pickNote = "WEAPON: " + g.Name;
+            }
+            if (Hud != null && r.Round == 1 && ProfileMatches() < 1)
+                Hud.TipsTime = FIRST_TIPS_S;
+            Mark("prep started");
+        }
+
+        // The 1 vs 1's gun picked in this PREP (_apply_pick, as ROUND brings it): "<NAME> PICKED: <GUN>" when the other
+        // side picked, nothing when the player did.
+        void PickChanged(in MatchRoundInfo r)
+        {
+            MatchView v = View;
+            if (TeamMode || v == null || !v.HasWelcome || r.Gun == lastGun)
+                return;
+            lastGun = r.Gun;
+            RefreshCooldowns(in r);
+            OnlineGun g = r.Gun < MatchProtocol.PickableCount ? OnlineGuns.Of(r.Gun) : null;
+            if (g == null || r.Picker == MatchProtocol.None)
+                return;
+            pickNote = r.Picker == v.Slot ? "" : GStr.Format("%s PICKED: %s", v.NameOf(r.Picker), g.Name);
+            Mark("weapon picked: " + g.Id);
+        }
+
+        // A room's fixed or drawn gun (WELCOME's GunMode): every fighter gets it, no panel.
+        OnlineGun ForcedGun(in MatchRoundInfo r)
+        {
+            MatchView v = View;
+            if (v == null || !v.HasWelcome || v.Welcome.GunMode == (byte)GunMode.Pick)
+                return null;
+            return OnlineGuns.Of(r.Gun != MatchProtocol.None ? r.Gun : v.Welcome.Gun);
+        }
+
+        // _start_fight: round 1's counts the match, a pick panel still open closes, round 1's band, the go sound. A
+        // phone that first hears of the match in a fight (it joined late) shows none of it.
+        void StartFight(in MatchRoundInfo r, bool seenBefore)
+        {
+            if (seenBefore && r.Round == 1 && !counted)
+            {
+                counted = true;
+                if (Services.TryGet(out GameState game))
+                    game.CountMatch(Mode);
+            }
+            if (Hud != null && (pickPanel || !string.IsNullOrEmpty(Hud.WeaponPicking())))
+                Hud.CloseWeaponPick();
+            pickPanel = false;
+            pickNote = "";
+            fought = true;
+            Mark("match started");
+            if (!seenBefore)
+                return;
+            if (r.Round == 1)
+                Hud?.ShowRoundBanner(1, MapName, RoundSub(1));
+            Play("countdown_go", 0.0);
+        }
+
+        // _end_round / _end_team_round: the pause closes, the HUD lets go and stops, the break's show (not at the
+        // match's end: its show is STEP 3's), the 1 vs 1's banner, the stings.
+        void EndRound(in MatchRoundInfo r, bool decided)
+        {
+            ClosePause();
+            if (Hud != null)
+            {
+                Hud.MatchOver = true;
+                Hud.ReleaseAll();
+                if (pickPanel)
+                    Hud.CloseWeaponPick();
+            }
+            pickPanel = false;
+            int mine = ScorePlayer, theirs = ScoreBot;
+            MatchView v = View;
+            int myTeam = v != null ? v.Team : -1;
+            bool draw = r.LastWinner == MatchProtocol.Draw || r.LastWinner == MatchProtocol.None;
+            bool won = !draw && r.LastWinner == myTeam;
+            if (!decided)
+            {
+                Mark("round over");
+                Hud?.ShowBreak(draw ? "DRAW" : (won ? "VICTORY" : "DEFEAT"), mine, theirs, draw ? 0 : (won ? 1 : -1), r.Round + 1,
+                    MapName, RoundSub(r.Round + 1));
+            }
+            roundEnded = true;
+            roundWon = won;
+            SoloBanner();
+            if (won)
+                Play("victory_sting", 0.0);
+            else if (!draw)
+                Play("defeat_sting", 0.0);
+        }
+
+        // arena.gd _end_round's banner (the 1 vs 1): the player's kill of the opponent, or the line of an opponent gone by
+        // itself, once the round is the player's and its last DOWN is told
+        void SoloBanner()
+        {
+            if (TeamMode || bannerShown || !roundEnded || !roundWon || !oppOut || Hud == null || bot == null)
+                return;
+            bannerShown = true;
+            if (oppOutByMe)
+                Hud.KillBanner(bot.DisplayName, oppOutHeadshot);
+            else if (oppOutCause == "zone" || oppOutCause == "fall" || oppOutCause == "self")
+                Hud.OutBanner(bot.DisplayName, oppOutCause);
+        }
+
+        // the countdown's beeps in the PREP's last 3 s, once a whole second (the HUD draws the count)
+        void PrepBeeps(double prepLeft)
+        {
+            long n = GMath.Ceili(prepLeft);
+            if (prepLeft <= 3.0 && n > 0 && n != lastCount)
+            {
+                lastCount = (int)n;
+                Play("countdown_beep", -2.0);
+            }
+        }
+
+        // _update_zone's state, warning and line (the team modes'), the zone's wall on its circle once fought
+        void UpdateZone(MatchView v, double tick)
+        {
+            if (!v.ZoneAt(tick, out zoneX, out zoneZ, out zoneR))
+                return;
+            double e = v.FightElapsedS(tick);
+            bool closes = v.Round.ZoneCloses && !double.IsNaN(e);
+            string state = "stationary";
+            if (closes && e >= RoundRules.STAGE1_S)
+                state = RoundRules.ZoneT(e, Stage2()) >= 1.0 ? "closed" : "shrinking";
+            bool quiet = QuietStageChange();
+            bool fight = v.Phase == MatchPhase.Fight;
+            zoneWarning = fight && closes ? ArenaRules.ZoneWarning(e, quiet) : "";
+            if (fight && closes && !quiet && zoneState == "stationary" && state != "stationary")
+            {
+                Hud?.ShowCenter("ZONE SHRINKING", 1.6f, ZoneBlue, 64);
+                Play("countdown_beep", -6.0, 0.7);
+            }
+            zoneState = state;
+            if (fought && Map != null)
+            {
+                zoneWall ??= ZoneWall.Build(transform);
+                zoneWall.Visible = true;
+                zoneWall.Place(GodotSpace.ToUnity(new GVec3((float)zoneX, 0f, (float)zoneZ)), (float)zoneR);
+            }
+        }
+
+        double Stage2()
+        {
+            MatchView v = View;
+            if (v != null && v.HasRound && v.Round.Stage2S > 0)
+                return v.Round.Stage2S;
+            return RoomMode == MatchMode.Squad ? RoundRules.SQUAD_STAGE2_S : RoundRules.STAGE2_S;
+        }
+
+        /// arena.gd last_round(): the round the match ends with at the latest.
+        public int LastRound() => (int)ArenaRules.LastRound(RoundsToWin);
+
+        // arena.gd round_sub(r): FINAL ROUND, MATCH POINT! or ""
+        string RoundSub(int r) => RoundRules.RoundSub(r, LastRound(), ScorePlayer, ScoreBot, RoundsToWin);
+
+        // ------------------------------------------------------------------ the pick
+
+        // the player's pick (or the panel's time out): last_pick saved, PICK to the room (team_arena.gd and arena.gd
+        // _on_weapon_picked)
+        void Picked(string id)
+        {
+            pickPanel = false;
+            if (TeamMode)
+                id = Array.IndexOf(Pickable, id) >= 0 ? id : OnlineGuns.DEFAULT_PICK;
+            else
+                id = LegalPick(OnlineGuns.Of(id) != null ? id : OnlineGuns.DEFAULT_PICK);
+            if (Services.TryGet(out GameState game))
+            {
+                game.Settings["last_pick"] = id;
+                game.SaveSettings();
+            }
+            SendPick(id);
+        }
+
+        /// PICK `id` to the room (its weapon index); false when nothing went (no socket, not a pickable gun).
+        public bool SendPick(string id)
+        {
+            int gun = OnlineGuns.IndexOf(id);
+            MatchClient c = Client;
+            if (gun < 0 || gun >= MatchProtocol.PickableCount || c == null)
+                return false;
+            sentRound = round;
+            sentGun = gun;
+            return c.Socket.SendPick((byte)gun);
+        }
+
+        /// ERROR (as it arrives): about a PICK, BAD_PICK opens the panel again on the first gun the room allows, for the
+        /// PREP left; NOT_NOW closes it.
+        public void TellRefused(in MatchRefused e)
+        {
+            if (e.About != ClientMsg.Pick)
+                return;
+            int wasSent = sentGun;
+            sentGun = -1;
+            if (Hud == null)
+                return;
+            MatchView v = View;
+            if (e.Code == MatchErrorCode.NotNow)
+            {
+                if (pickPanel)
+                    Hud.CloseWeaponPick();
+                pickPanel = false;
+                return;
+            }
+            if (e.Code != MatchErrorCode.BadPick || v == null || !v.HasRound || v.Phase != MatchPhase.Prep)
+                return;
+            float seconds = (float)v.PhaseLeftS(RoomTick()) - 1f;
+            if (seconds <= 0.5f)
+                return;
+            string again = LegalPick(wasSent >= 0 ? OnlineGuns.Of(wasSent).Id : LastPick());
+            pickPanel = true;
+            if (TeamMode)
+                Hud.OpenWeaponPick(Pickable, again, seconds, onPicked ??= Picked);
+            else
+            {
+                RefreshCooldowns(in v.Round);
+                Hud.OpenWeaponPick(Pickable, again, seconds, onPicked ??= Picked, cooldowns, strip);
+            }
+        }
+
+        // Game.settings.last_pick as saved (team_arena.gd opens the panel on it as it is)
+        static string RawLastPick() =>
+            Services.TryGet(out GameState game) ? GV.Str(game.Settings.Get("last_pick", OnlineGuns.DEFAULT_PICK)) : OnlineGuns.DEFAULT_PICK;
+
+        // last_pick when it is a pickable gun, else DEFAULT_PICK
+        static string LastPick()
+        {
+            string id = RawLastPick();
+            return Array.IndexOf(Pickable, id) >= 0 ? id : OnlineGuns.DEFAULT_PICK;
+        }
+
+        // the guns on cooldown at this round's pick (the 1 vs 1): the picks seen, and the room's mask for what it does not
+        // allow that this phone did not see picked (a phone that came back: one round left, the least it can be)
+        void RefreshCooldowns(in MatchRoundInfo r)
+        {
+            cooldowns.Clear();
+            if (TeamMode)
+                return;
+            foreach (KeyValuePair<string, long> kv in RoundRules.Cooldowns(Pickable, r.Round, pickHistory))
+                cooldowns[kv.Key] = (int)kv.Value;
+            if (r.PickMask == 0)
+                return;
+            for (int i = 0; i < Pickable.Length; i++)
+            {
+                if (!r.MayPick(i) && !cooldowns.ContainsKey(Pickable[i]))
+                    cooldowns[Pickable[i]] = 1;
+            }
+        }
+
+        // ------------------------------------------------------------------ the events
+
+        /// SHOT: another's as remote_fighter.gd remote_shot draws it, yours as fighter.gd perform_shot does (see the file's
+        /// head).
+        public void TellShot(in MatchShot e)
+        {
+            OnlineGun d = OnlineGuns.Of(e.Weapon);
+            if (d == null)
+                return;
+            Vector3 end = U(e.X, e.Y, e.Z);
+            if (e.Mine)
+            {
+                OwnShot(in e, d, end);
+                return;
+            }
+            OnlineFighterView f = FighterAt(e.Shooter);
+            if (f == null)
+                return;
+            f.Refresh();
+            if (!f.Alive || d.Melee)
+                return;                      // (remote_shot: the fists are the model's punch only)
+            Vector3 muzzle = f.MuzzlePosition;
+            Effects.Tracer(this, muzzle, end);
+            if (e.What == ShotWhat.Map || e.What == ShotWhat.Wall)
+            {
+                Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
+                Effects.Impact(this, end, normal);
+                Effects.ImpactSound(this, end, col);
+            }
+            NearMiss(f, end, e.What == ShotWhat.Fighter);
+            Effects.MuzzleFlash(this, muzzle, f.AimForward, d.Pellets > 1);
+            PlayAt(d.Sound, muzzle, 2.0, d.Pitch * UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
+            Gunshot(f);
+        }
+
+        // your own shot as the room made it: the recoil and the noise clock (MatchControls), then perform_shot's drawing
+        void OwnShot(in MatchShot e, OnlineGun d, Vector3 end)
+        {
+            shots++;
+            if (e.What == ShotWhat.Fighter)
+                shotHits++;
+            Controls?.OwnShot(e.Weapon, AppSeconds());
+            OnlineFighterView me = player ?? FighterAt(View != null ? View.Slot : -1);
+            if (me == null)
+                return;
+            me.Refresh();
+            Vector3 feet = me.Position;
+            if (d.Melee)
+            {
+                if (e.What == ShotWhat.Fighter)
+                    Effects.HitSpark(this, end, (me.HeadPosition - end).normalized, false);
+                PlayAt("punch_swish", feet, -8.0, UnityEngine.Random.Range(0.95f, 1.08f));
+                if (e.What == ShotWhat.Fighter)
+                    PlayAt("punch_hit", end, -4.0, UnityEngine.Random.Range(0.95f, 1.05f));
+                return;
+            }
+            Vector3 muzzle = me.MuzzlePosition;
+            Effects.Tracer(this, muzzle, end);
+            Vector3 back = (muzzle - end).normalized;
+            switch (e.What)
+            {
+                case ShotWhat.Fighter:
+                    Effects.HitSpark(this, end, back, false);
+                    break;
+                case ShotWhat.Wall:
+                    Effects.ShieldHit(this, end, back);
+                    break;
+                case ShotWhat.Map:
+                    Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
+                    Effects.Impact(this, end, normal);
+                    Effects.ImpactSound(this, end, col);
+                    break;
+            }
+            Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
+            Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
+        }
+
+        // fighter.gd _near_miss / whiz_point: a shot whose line passes the player's head 0.25 .. 1.5 m away, 2 m or more
+        // from where it was fired, whizzes there (not the shot that met the player)
+        void NearMiss(OnlineFighterView shooter, Vector3 end, bool metFighter)
+        {
+            OnlineFighterView me = player;
+            if (me == null || !me.Alive)
+                return;
+            if (metFighter && Vector3.Distance(end, me.ChestPosition) < 1.0f)
+                return;                      // (the shot met the player: a HURT, no whiz)
+            Vector3 from = shooter.HeadPosition;
+            Vector3 dir = end - from;
+            float len = dir.magnitude;
+            if (len < 0.01f)
+                return;
+            dir /= len;
+            Vector3 head = me.HeadPosition;
+            float along = Vector3.Dot(head - from, dir);
+            if (along < 2f)
+                return;
+            Vector3 closest = from + dir * along;
+            float dist = Vector3.Distance(closest, head);
+            if (dist <= 1.5f && dist > 0.25f)
+                PlayAt("bullet_whiz", closest, -6.0, UnityEngine.Random.Range(0.92f, 1.1f), 30.0);
+        }
+
+        // on_gunshot: another's shot shows it (reveal) and marks it (the minimap): arena.gd's for anyone but the player,
+        // team_arena.gd's for the other team
+        void Gunshot(OnlineFighterView f)
+        {
+            if (Hud == null || f == null || (TeamMode ? IsAlly(f) : f.IsPlayer))
+                return;
+            Hud.Reveal(f, SHOT_REVEAL_S);
+            Hud.ShotHeard(f);
+        }
+
+        // Where a shot's line meets the map or a wall at its end: the surface's normal and collider (straight back along
+        // the shot when no collider is there).
+        static Vector3 SurfaceAt(Vector3 from, Vector3 end, out Collider col)
+        {
+            Vector3 d = end - from;
+            float len = d.magnitude;
+            col = null;
+            if (len < 0.01f)
+                return Vector3.up;
+            d /= len;
+            if (Physics.Raycast(from, d, out RaycastHit hit, len + 0.3f, Layers.CamMask, QueryTriggerInteraction.Ignore)
+                && Vector3.Distance(hit.point, end) < 0.6f)
+            {
+                col = hit.collider;
+                return hit.normal;
+            }
+            return -d;
+        }
+
+        /// HIT (yours, as it arrives): hit_landed for the HUD, once a part (the head's, the body's), the kill with the last.
+        public void TellHit(in MatchHit e)
+        {
+            if (e.Wall)
+                return;                      // (a wall's: the shield's own flash, from its WALL_HP)
+            if (e.Headshot)
+                headshots++;
+            OnlineFighterView f = FighterAt(e.Victim);
+            if (f == null)
+                return;
+            f.Refresh();
+            Vector3 pos = e.Headshot ? f.HeadPosition : f.ChestPosition;
+            Controls?.TellHit(f, (float)e.Damage, e.Headshot, pos, e.Killed);
+        }
+
+        /// HURT (yours, as it arrives): damaged for the HUD, from the attacker (or where the room says it came from).
+        public void TellHurt(in MatchHurt e)
+        {
+            taken += e.Damage;
+            OnlineFighterView me = player;
+            Vector3 at = me != null ? me.Position : Vector3.zero;
+            if (!e.HasSource)
+            {
+                Controls?.TellDamaged((float)e.Damage, at, false, null);
+                return;
+            }
+            if (e.From != MatchProtocol.None)
+                takenFrom[e.From] += e.Damage;
+            OnlineFighterView by = FighterAt(e.From);
+            Vector3 from;
+            if (by != null && by.Shown && e.Cause != HurtCause.Frag)
+                from = by.Position;
+            else
+            {
+                float far = e.Cause == HurtCause.Frag ? FRAG_FROM_M : HIDDEN_FROM_M;
+                GVec3 g = GodotSpace.ToGodot(at);
+                double x = g.x - Math.Sin(e.Dir) * far, z = g.z - Math.Cos(e.Dir) * far;
+                from = U(x, g.y, z);
+                by ??= Unseen(x, g.y, z);
+            }
+            Controls?.TellDamaged((float)e.Damage, from, e.Zone == HitZone.Head, by);
+        }
+
+        /// DOWN: the kill feed, the banners, the fighter's mark and its elimination's burst (see the file's head).
+        public void TellDown(in MatchDown e)
+        {
+            OnlineFighterView victim = FighterAt(e.Victim);
+            if (victim == null)
+                return;
+            victim.Refresh();
+            string cause = Cause(in e);
+            // who did it as the Godot game names it: its own frag is the victim's; nobody is null
+            OnlineFighterView by = e.ByNobody ? (cause == "self" ? victim : null) : FighterAt(e.By);
+            bool enemy = by != null && by != victim && (!TeamMode || by.Team != victim.Team);
+            if (e.Knocked && !e.Out)
+            {
+                // team_arena.gd _apply_knock
+                victim.MarkKnocked(true);
+                if (enemy)
+                {
+                    knocksOf[by.Slot]++;
+                    if (by.IsPlayer)
+                        Hud?.KnockBanner(victim.DisplayName);
+                }
+                TeamFeed(by, victim, cause, e.Headshot, "KNOCKED", e.Weapon);
+                Mark(GStr.Format("knocked: slot %d", (long)e.Victim));
+                return;
+            }
+            victim.MarkOut();
+            Effects.Eliminated(this, victim.Position);
+            if (TeamMode)
+            {
+                // team_arena.gd _apply_out (its own frag: nobody's)
+                if (by == victim)
+                    by = null;
+                if (enemy && by.IsPlayer)
+                    Hud?.KillBanner(victim.DisplayName, e.Headshot);
+                TeamFeed(by, victim, cause, e.Headshot, "", e.Weapon);
+                Mark(GStr.Format("out: slot %d", (long)e.Victim));
+                return;
+            }
+            // the 1 vs 1: arena.gd _on_fighter_died
+            Mark(victim.IsPlayer ? "player eliminated" : "bot eliminated");
+            if (victim.IsPlayer)
+                NoteEliminatedBy(cause, by, e.Weapon);
+            else
+            {
+                oppOut = true;
+                oppOutByMe = by != null && by.IsPlayer;
+                oppOutHeadshot = e.Headshot;
+                oppOutCause = cause;
+                SoloBanner();
+            }
+            if (Hud == null)
+                return;
+            if (cause == "zone" || cause == "fall")
+                Hud.AddKillFeed(victim.DisplayName, "", "", "", false, false, "ELIMINATED");
+            else if (cause == "self" || by == null)
+                Hud.AddKillFeed(victim.DisplayName, victim.DisplayName, "FRAG", "item_grenade", false, false);
+            else
+            {
+                bool frag = cause == "frag";
+                OnlineGun g = KillGun(e.Weapon, by);
+                Hud.AddKillFeed(by.DisplayName, victim.DisplayName, frag ? "FRAG" : (g != null ? g.Name : ""),
+                    frag ? "item_grenade" : (g != null ? g.Icon : ""), e.Headshot, by.IsPlayer);
+            }
+        }
+
+        /// arena.gd death_cause as the room's DOWN says it: "gun" (the fists too), "frag", "self" (its own frag), "zone",
+        /// "fall", "bleed" (team_arena.gd's bled out).
+        public static string Cause(in MatchDown e)
+        {
+            switch (e.Weapon)
+            {
+                case MatchProtocol.DownByZone: return "zone";
+                case MatchProtocol.DownByFall: return "fall";
+                case MatchProtocol.DownByBleeding: return "bleed";
+                case MatchProtocol.DownByFrag: return e.ByNobody || e.By == e.Victim ? "self" : "frag";
+            }
+            return e.ByNobody ? "zone" : "gun";
+        }
+
+        // the gun a kill names: the DOWN's weapon, else the one in the killer's hand (fighter.gd weapon())
+        OnlineGun KillGun(byte weapon, OnlineFighterView by) =>
+            weapon < OnlineGuns.Count ? OnlineGuns.Of(weapon) : WeaponOf(by);
+
+        // team_arena.gd _feed: the team kill feed's line
+        void TeamFeed(OnlineFighterView by, OnlineFighterView victim, string cause, bool headshot, string verb, byte weapon)
+        {
+            if (Hud == null || victim == null)
+                return;
+            bool victimAlly = IsAlly(victim);
+            if (by == null && cause == "bleed")
+                Hud.AddTeamFeed(victim.DisplayName, victimAlly, "", false, "", "", false, false, "BLED OUT");
+            else if (by == null)
+                Hud.AddTeamFeed(GStr.ToUpper(cause), false, victim.DisplayName, victimAlly, "", "", false, false, verb);
+            else if (cause == "self" || by == victim)
+                Hud.AddTeamFeed(victim.DisplayName, victimAlly, victim.DisplayName, victimAlly, "FRAG", "item_grenade", false, false, verb);
+            else
+            {
+                bool frag = cause == "frag";
+                OnlineGun g = KillGun(weapon, by);
+                Hud.AddTeamFeed(by.DisplayName, IsAlly(by), victim.DisplayName, victimAlly, frag ? "FRAG" : (g != null ? g.Name : ""),
+                    frag ? "item_grenade" : (g != null ? g.Icon : ""), headshot, by.IsPlayer, verb);
+            }
+        }
+
+        // team_arena.gd ally(f): on the player's team
+        bool IsAlly(IFighterView f)
+        {
+            MatchView v = View;
+            return f != null && v != null && v.HasWelcome && (f.IsPlayer || f.Team == v.Team);
+        }
+
+        // arena.gd _note_eliminated_by: who took the player out, with what, and the damage the player took from them
+        void NoteEliminatedBy(string cause, OnlineFighterView killer, byte weapon)
+        {
+            OnlineFighterView by = killer != null && !killer.IsPlayer ? killer : bot;
+            OnlineGun g = by == null ? null : (cause == "gun" ? KillGun(weapon, by) : WeaponOf(by));
+            eliminatedBy = new GDict
+            {
+                { "cause", cause }, { "name", by != null ? by.DisplayName : "" },
+                { "gun", cause == "frag" ? "FRAG" : (g != null ? g.Name : "") },
+                { "gun_id", cause == "gun" && g != null ? g.Id : "" },
+                { "damage", by != null ? GMath.Roundi(takenFrom[by.Slot]) : 0L },
+            };
+        }
+
+        /// REVIVED: team_arena.gd _apply_revive's feed line.
+        public void TellRevived(in MatchRevived e)
+        {
+            OnlineFighterView f = FighterAt(e.Slot);
+            if (f == null)
+                return;
+            f.MarkKnocked(false);
+            OnlineFighterView by = FighterAt(e.By);
+            if (by != null)
+                revivesOf[by.Slot]++;
+            if (Hud != null)
+            {
+                if (by == null)
+                    Hud.AddTeamFeed("", false, f.DisplayName, IsAlly(f), "", "", false, false, "REVIVED");
+                else
+                {
+                    OnlineGun g = WeaponOf(by);
+                    Hud.AddTeamFeed(by.DisplayName, IsAlly(by), f.DisplayName, IsAlly(f), g != null ? g.Name : "",
+                        g != null ? g.Icon : "", false, by.IsPlayer, "REVIVED");
+                }
+            }
+            Mark(GStr.Format("revived: slot %d", (long)e.Slot));
+        }
+
+        /// FRAG: fighter.gd's throw sound where it left the hand.
+        public void TellFrag(in MatchFragThrown e) => PlayAt("grenade_throw", U(e.X, e.Y, e.Z), -4.0);
+
+        /// BOOM: grenade.gd _explode's burst and sound, 0.25 m above the frag.
+        public void TellBoom(in MatchBoom e)
+        {
+            Vector3 pos = U(e.X, e.Y + 0.25, e.Z);
+            Effects.Explosion(this, pos);
+            PlayAt("explosion", pos, 4.0, 1.0, 140.0);
+            // (arena.gd shake_camera(pos, 1.0): PlayerCamera has no shake yet)
+        }
+
+        /// WALL: shield_wall.gd's wall where the room put it, facing its yaw.
+        public void TellWallUp(in MatchWall e)
+        {
+            MotionWorld world = WallWorld();
+            if (world == null)
+                return;
+            ShieldWall had = walls[e.Id];
+            if (had != null && !had.Queued)
+                had.QueueFree();
+            if (wallsRoot == null)
+            {
+                wallsRoot = new GameObject("Shield walls").transform;
+                wallsRoot.SetParent(transform, false);
+            }
+            var forward = GodotSpace.ToUnity(new GVec3((float)-Math.Sin(e.Yaw), 0f, (float)-Math.Cos(e.Yaw)));
+            ShieldWall w = ShieldWall.Place(wallsRoot, world, U(e.X, e.Y, e.Z), forward);
+            walls[e.Id] = w;
+            // TODO(arena): shield_wall.gd _announce's foam, while ShieldWall does not draw it itself
+            Effects.ShieldForm(this, w.transform);
+            Wear(w, e.Hp);
+        }
+
+        // the map's movement world for the walls' boxes (made once; none for a map Arena.WorldFor does not know)
+        MotionWorld WallWorld()
+        {
+            if (wallWorld != null || noWallWorld || Map == null)
+                return wallWorld;
+            try
+            {
+                wallWorld = Arena.WorldFor(Map);
+            }
+            catch (ArgumentException)
+            {
+                noWallWorld = true;
+            }
+            return wallWorld;
+        }
+
+        /// WALL_HP: the wall worn to the room's HP (its flash; at 0 it breaks).
+        public void TellWallHp(in MatchWallHp e)
+        {
+            ShieldWall w = walls[e.Id];
+            if (w != null && !w.Queued)
+                Wear(w, e.Hp);
+        }
+
+        void Wear(ShieldWall w, int hp)
+        {
+            double down = w.Hp - hp;
+            if (down <= 0.0)
+                return;
+            Vector3 at = w.transform.position;
+            w.TakeBullet(down);
+            if (w.Queued)
+                Effects.ShieldBreak(this, at);       // TODO(arena): shield_wall.gd _break's shards, as for the foam
+        }
+
+        /// WALL_GONE: the room's (its HP or its 45 s ran out), a new round's or an expired one: the wall goes.
+        public void TellWallGone(in MatchWallGone e)
+        {
+            ShieldWall w = walls[e.Id];
+            walls[e.Id] = null;
+            if (w != null && !w.Queued)
+                w.QueueFree();
+        }
+
+        /// NOISE: someone the room does not show, rounded to 2 m: on_gunshot's or on_footstep's marks there, and the sound.
+        public void TellNoise(in MatchNoise e)
+        {
+            OnlineFighterView f = Unseen(e.X, e.Y, e.Z);
+            Vector3 at = f.Position;
+            if (e.What == NoiseWhat.Footsteps)
+            {
+                PlayAt(Footsteps[UnityEngine.Random.Range(0, Footsteps.Length)], at, 1.0, UnityEngine.Random.Range(0.9f, 1.1f), 48.0);
+                if (Hud != null)
+                {
+                    Hud.Reveal(f, STEP_REVEAL_S);
+                    Hud.Footstep(f);
+                }
+                return;
+            }
+            PlayAt(NOISE_SHOT_SOUND, at, 2.0, UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
+            Gunshot(f);
+        }
+
+        // ------------------------------------------------------------------ the pause
+
+        /// open_pause() (the HUD's pause_pressed): the pause menu once, never at the match's end; the HUD and the controls
+        /// let go first, and the match goes on under it.
+        public void OpenPause()
+        {
+            if (Phase == 2 || Screens == null || Screens.PauseOpen)
+                return;
+            Hud?.ReleaseAll();
+            if (Controls != null)
+            {
+                Controls.MoveDir = Vector2.zero;
+                Controls.SetSprint(false);
+                Controls.CancelInput();
+                Controls.LookEnd();
+                Controls.EndFreeLook();
+                Controls.Deaf = true;
+            }
+            wasOver = Phase == 3;
+            Mark("pause opened");
+            Screens.OpenPause(null, PauseClosed);
+        }
+
+        void PauseClosed()
+        {
+            if (Controls != null)
+                Controls.Deaf = false;
+            Mark("pause closed");
+            Hud?.ReloadLayout();
+        }
+
+        /// close_pause(): an open pause menu closes (the end of a round or of the match).
+        public void ClosePause()
+        {
+            if (Screens != null && Screens.PauseOpen)
+                Screens.ClosePause();
+        }
+
+        /// The pause menu is open.
+        public bool PauseOpen => Screens != null && Screens.PauseOpen;
+
+        // pause_menu.gd _process online: the end of a round or of the match closes the menu (never drawn under it)
+        void PauseRule()
+        {
+            if (Screens == null || !Screens.PauseOpen)
+                return;
+            int ph = Phase;
+            bool over = ph == 2 || ph == 3;
+            if ((over && !wasOver) || ph == 2)
+            {
+                Screens.ClosePause();
+                return;
+            }
+            wasOver = over;
+        }
+
+        /// NOTIFICATION_WM_GO_BACK_REQUEST: back opens the pause menu (an open one takes it itself), not at the match's end.
+        public void GoBack()
+        {
+            if (Screens != null && Screens.PauseOpen)
+                Screens.Back();
+            else if (Phase != 2)
+                OpenPause();
+        }
+
+        /// NOTIFICATION_APPLICATION_PAUSED: an open pause menu saves its settings; in a fight the HUD lets go (online the
+        /// match runs on: a returning player sees it, not a menu). (A decided match's record: STEP 3.)
+        public void AppPaused()
+        {
+            Screens?.AppPaused();
+            if (Phase == 1)
+                Hud?.ReleaseAll();
+        }
+
+        /// The match was counted (its first fight began on this phone): the pause menu's QUIT MATCH question.
+        public bool Counted => counted;
+
+        /// record_left() (QUIT MATCH): a counted match before its result goes into the profile now as LEFT, a defeat, with
+        /// what was played so far (no XP). Not one whose result is in (STEP 3 records the RESULT), nor a voided one.
+        public void RecordLeft()
+        {
+            if (!counted || resultShown || Phase == 2)
+                return;
+            resultShown = true;
+            GDict r = MatchResult(false, 0L, GMath.Roundi(player != null ? player.Hp : 0f));
+            r["left"] = true;
+            if (Services.TryGet(out GameState game))
+                game.RecordMatch(r);
+            Mark("match left");
+        }
+
+        /// arena.gd _match_result with team_arena.gd's keys: the match as this phone was told it.
+        public GDict MatchResult(bool won, long xp, long hpLeft)
+        {
+            MatchView v = View;
+            int me = v != null ? v.Slot : -1;
+            OnlineGun g = v != null && v.HasMe ? OnlineGuns.Of(v.Me.Gun) : null;
+            var r = new GDict
+            {
+                { "won", won }, { "draw", false }, { "invalid", false }, { "kills", (long)(v != null ? v.Kills(me) : 0) },
+                { "damage", GMath.Roundi(v != null ? v.MyDamage : 0.0) }, { "headshots", (long)headshots },
+                { "accuracy", shots == 0 ? 0.0 : (double)shotHits / shots * 100.0 }, { "time", (double)MatchTime }, { "xp", xp },
+                { "enemy", bot != null ? bot.DisplayName : "" }, { "mode", ModeName }, { "mode_id", Mode }, { "map", MapName },
+                { "weapon", g != null ? g.Name : "" }, { "score_player", (long)ScorePlayer }, { "score_bot", (long)ScoreBot },
+                { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", (long)shots },
+                { "hits", (long)shotHits }, { "deaths", (long)(v != null ? v.Deaths(me) : 0) }, { "enemy_id", "" },
+                { "local", false }, { "opponent_left", false },
+            };
+            if (TeamMode)
+            {
+                r["team"] = true;
+                r["team_size"] = RoomMode == MatchMode.Squad ? 4L : 2L;
+                r["rows"] = new List<object>(ScoreboardRows());
+                r["knocks"] = (long)(me >= 0 ? knocksOf[me] : 0);
+                r["revives"] = (long)(me >= 0 ? revivesOf[me] : 0);
+                r["bots"] = 0L;
+                r["enemy"] = ENEMY_TEAM_NAME;
+            }
+            return r;
+        }
+
+        // ------------------------------------------------------------------ IArenaView
+
+        public int Phase
+        {
+            get
+            {
+                if (!HasRound)
+                    return 0;
+                switch (View.Phase)
+                {
+                    case MatchPhase.Fight: return 1;
+                    case MatchPhase.Break: return 3;
+                    case MatchPhase.End:
+                    case MatchPhase.Void: return 2;
+                    default: return 0;
+                }
+            }
+        }
+
+        public float PrepLeft => HasRound && Phase == 0 ? (float)View.PhaseLeftS(RoomTick()) : 0f;
+
+        public float TimeLeft => (float)Math.Max(RoundRules.FightTime(Stage2()) - Elapsed, 0.0);
+
+        public float Elapsed
+        {
+            get
+            {
+                if (!HasRound)
+                    return 0f;
+                double e = View.FightElapsedS(RoomTick());
+                return double.IsNaN(e) ? 0f : (float)Math.Max(e, 0.0);
+            }
+        }
+
+        public float MatchTime => (float)matchTimeDone + (Phase == 1 ? Elapsed : 0f);
+
+        public int RoundIndex => HasRound ? Math.Max(View.Round.Round, 1) : 1;
+
+        public int RoundsToWin => View != null && View.HasWelcome && View.Welcome.Rounds > 0 ? View.Welcome.Rounds : GameState.ROUNDS_TO_WIN;
+
+        public int ScorePlayer => View != null && View.HasWelcome && View.HasRound ? View.Score(View.Team) : 0;
+
+        public int ScoreBot
+        {
+            get
+            {
+                MatchView v = View;
+                if (v == null || !v.HasWelcome || !v.HasRound)
+                    return 0;
+                int best = 0;
+                for (int t = 0; t < v.Round.Teams; t++)
+                {
+                    if (t != v.Team && v.Score(t) > best)
+                        best = v.Score(t);
+                }
+                return best;
+            }
+        }
+
+        /// picked_weapon: the 1 vs 1's round gun (ROUND's); a team match's the player's pick this PREP, then the kit's gun.
+        public string PickedWeapon
+        {
+            get
+            {
+                MatchView v = View;
+                if (v == null || !v.HasRound)
+                    return "";
+                if (TeamMode)
+                {
+                    if (v.Phase == MatchPhase.Prep || v.Phase == MatchPhase.Lobby)
+                        return sentRound == round && sentGun >= 0 ? OnlineGuns.Of(sentGun).Id : "";
+                    if (!v.HasMe || v.Me.AwaitingPick || v.Me.Gun >= MatchProtocol.PickableCount)
+                        return "";
+                    return OnlineGuns.Of(v.Me.Gun).Id;
+                }
+                return v.Round.Gun < MatchProtocol.PickableCount ? OnlineGuns.Of(v.Round.Gun).Id : "";
+            }
+        }
+
+        public string PickNote => pickNote;
+
+        /// team_match's mode_id; else the room's mode ("duo", "squad"; the 1 vs 1 "lonewolf").
+        public string Mode
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(ModeId))
+                    return ModeId;
+                switch (RoomMode)
+                {
+                    case MatchMode.Solo: return "lonewolf";
+                    case MatchMode.Duo: return "duo";
+                    default: return "squad";
+                }
+            }
+        }
+
+        /// team_arena.gd's mode_name: TRAINING GROUND or LONE WOLF, then · DUO or · SQUAD; the 1 vs 1's LONE WOLF.
+        public string ModeName
+        {
+            get
+            {
+                string m = Mode;
+                int key = View != null && View.HasWelcome && View.Mode == MatchMode.Solo ? 0 : (RoomMode == MatchMode.Squad ? 4 : 2);
+                if (key != modeNameKey || !ReferenceEquals(m, modeNameMode))
+                {
+                    modeNameKey = key;
+                    modeNameMode = m;
+                    modeName = key == 0 ? GameState.MODE_NAMES["lonewolf"]
+                        : (string.Equals(m, "training", StringComparison.Ordinal) ? "TRAINING GROUND" : "LONE WOLF")
+                          + " · " + (key == 4 ? "SQUAD" : "DUO");
+                }
+                return modeName;
+            }
+        }
+
+        public bool Practice => false;
+        public bool Online => true;
+
+        public int Stage() => HasRound ? View.Stage(RoomTick()) : 1;
+
+        public float StageLeft() => HasRound ? (float)View.StageLeftS(RoomTick()) : 0f;
+
+        public string ZoneState => zoneState;
+        public float ZoneRadius => (float)zoneR;
+        public Vector3 ZoneCenter => GodotSpace.ToUnity(new GVec3((float)zoneX, 0f, (float)zoneZ));
+        public string ZoneWarning => zoneWarning;
+
+        public float ZoneNext()
+        {
+            if (zoneState == "closed" || !HasRound)
+                return 0f;
+            double e = View.FightElapsedS(RoomTick());
+            return double.IsNaN(e) ? 0f : (float)RoundRules.ZoneNext(e, Stage2());
+        }
+
+        public bool InZone(Vector3 pos)
+        {
+            if (!HasRound)
+                return true;
+            GVec3 g = GodotSpace.ToGodot(pos);
+            return View.InZone(g.x, g.z, RoomTick());
+        }
+
+        /// quiet_stage_change(): the 1 vs 1 says nothing when stage 2 begins; the team modes do (team_arena.gd).
+        public bool QuietStageChange() => !TeamMode;
+
+        public IReadOnlyDictionary<int, string> Picks => picks;
+
+        public IReadOnlyDictionary<string, int> PickCooldowns() => TeamMode ? NoCooldowns : cooldowns;
+
+        /// preselected_pick(): the player's last pick when the room allows it, else the first gun it does.
+        public string PreselectedPick() => LegalPick(LastPick());
+
+        /// legal_pick(id): `id` when it may be picked now (the room's pick mask; before the room says, RoundRules' cooldowns
+        /// over the picks seen), else the first gun that may; any pickable gun in a team match.
+        public string LegalPick(string id)
+        {
+            int i = Array.IndexOf(Pickable, id);
+            MatchView v = View;
+            if (TeamMode || v == null || !v.HasRound)
+                return i >= 0 ? id : OnlineGuns.DEFAULT_PICK;
+            if (v.Round.PickMask == 0)
+                return RoundRules.LegalPick(id, Pickable, Math.Max(v.Round.Round, 1), pickHistory);
+            if (i >= 0 && v.Round.MayPick(i))
+                return id;
+            for (int k = 0; k < Pickable.Length; k++)
+            {
+                if (v.Round.MayPick(k))
+                    return Pickable[k];
+            }
+            return OnlineGuns.DEFAULT_PICK;
+        }
+
+        public GDict EliminatedBy => eliminatedBy;
+
+        /// watched_player_id(f): STEP 2's (the account behind a watched opponent); none yet.
+        public string WatchedPlayerId(IFighterView f) => "";
+
+        public IReadOnlyList<IFighterView> Fighters => fighters;
+        public IFighterView Player => player;
+        public IFighterView Bot => bot;
+
+        public string MapName => Map != null ? Map.MapName : "";
+        public Rect MapRect => Map != null ? Map.MapRect : default;
+
+        /// The minimap's picture: not drawn here yet (the HUD draws without it).
+        public Texture MinimapTexture => null;
+
+        public IReadOnlyList<Rect> Obstacles => Map != null ? Map.Obstacles : (IReadOnlyList<Rect>)Array.Empty<Rect>();
+
+        /// [{name, me, alive, hp, kills, damage, headshots, accuracy, rounds, weapon, deaths}] and team_arena.gd's keys: the
+        /// player first, then the player's team, then the others (what this phone was told: the room's own are RESULT's).
+        public IReadOnlyList<GDict> ScoreboardRows()
+        {
+            var rows = new List<GDict>(fighters.Count);
+            MatchView v = View;
+            if (v == null || !v.HasWelcome)
+                return rows;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                for (int i = 0; i < fighters.Count; i++)
+                {
+                    var f = (OnlineFighterView)fighters[i];
+                    bool me = f.IsPlayer;
+                    bool ally = IsAlly(f);
+                    if ((pass == 0) != me || (pass == 1 && !ally) || (pass == 2 && ally))
+                        continue;
+                    int team = v.TeamOf(f.Slot);
+                    OnlineGun g = me && v.HasMe ? OnlineGuns.Of(v.Me.Gun) : WeaponOf(f);
+                    bool left = v.TryGetPlayer(f.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0;
+                    rows.Add(new GDict
+                    {
+                        { "name", f.DisplayName }, { "me", me }, { "alive", f.Alive }, { "hp", f.Alive ? GMath.Roundi(f.Hp) : 0L },
+                        { "hp_max", (double)f.HpMax }, { "kills", (long)v.Kills(f.Slot) },
+                        { "damage", me ? GMath.Roundi(v.MyDamage) : 0L }, { "headshots", me ? (long)headshots : 0L },
+                        { "accuracy", me && shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L },
+                        { "rounds", (long)(team >= 0 ? v.Score(team) : 0) }, { "weapon", g != null ? g.Name : "" },
+                        { "deaths", (long)v.Deaths(f.Slot) }, { "team", (long)team }, { "ally", ally }, { "slot", (long)f.Slot },
+                        { "status", left ? "left" : (!f.Alive ? "out" : (f.Knocked ? "knocked" : "up")) },
+                        { "knocks", (long)knocksOf[f.Slot] }, { "revives", (long)revivesOf[f.Slot] }, { "bot", false },
+                    });
+                }
+            }
+            return rows;
+        }
+
+        /// repick() (TRAINING GROUND's CHANGE GUN): never online.
+        public void Repick() { }
+
+        // ------------------------------------------------------------------ helpers
+
+        static Vector3 U(double x, double y, double z) => GodotSpace.ToUnity(new GVec3((float)x, (float)y, (float)z));
+
+        // the HUD's clock in seconds (IHudPlayerView.last_shot_time: Services' IClock, else the real time)
+        static double AppSeconds() =>
+            Services.TryGet(out IClock clock) ? clock.TicksMs / 1000.0 : Time.realtimeSinceStartupAsDouble;
+
+        static long ProfileMatches() =>
+            Services.TryGet(out GameState game) ? GV.Int(game.Profile.Get("matches", 0L)) : 0L;
+
+        static void Mark(string what)
+        {
+            if (Services.TryGet(out GameState game))
+                game.Mark(what);
+        }
+
+        static void Play(string sound, double db, double pitch = 1.0)
+        {
+            if (Services.TryGet(out IAudio audio))
+                audio.Play(sound, db, pitch);
+        }
+
+        static void PlayAt(string sound, Vector3 at, double db, double pitch = 1.0, double reach = 90.0)
+        {
+            if (Services.TryGet(out IAudio audio))
+                audio.PlayAt(sound, GodotSpace.ToGodot(at), db, pitch, reach);
+        }
+    }
+}
