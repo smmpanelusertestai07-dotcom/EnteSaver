@@ -15,6 +15,8 @@ FILES
                                DIAG (wa-diag's, deletes only)
   src/index.js                 the handlers: fetch 404; scheduled: the backup, then the prune
   src/snapshot.js              when a run starts, what it copies, the run itself
+  src/restore.js               a run back into SQL for a new database (RESTORE DRILL)
+  tools/restore.mjs            the drill's tool: run.json and schema.json in, restore.sql out
   src/prune.js                 the crash database's retention
   migrations/0001_backup.sql   backup_runs, backup_parts, backup_marks
   test/                        node --test (npm test in server/ runs them)
@@ -84,6 +86,38 @@ MANIFEST (backup_runs.manifest, JSON)
   migrations      d1_migrations' names in order (the money database's schema); migrations_pay:
                   d1_migrations_pay's (wa-pay's pay_events)
   schema          [[type, name, sql], ...]: the CREATE sql of every copied table and of its indexes
+
+RESTORE DRILL (into a NEW database, never into wolf-arena; the owner, or Claude only on his go;
+from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state FROM backup_runs)
+  For "undo the last hours" D1 Time Travel is the tool (npx wrangler d1 time-travel restore
+  wolf-arena --timestamp=...: in place, within 7 days on Free, 30 on Paid). This drill is for older
+  history, or a second copy to compare with, and leaves wolf-arena alone.
+  1. npx wrangler d1 create wolf-arena-restore-<date>
+  2. The schema of run N on it: server/migrations up to the manifest's last "migrations" entry, then
+     server/pay/migrations up to its last "migrations_pay" entry (pay_events lives in the money
+     database with its own migrations table). From a checkout whose migrations folders end there:
+       server/:     a copy of wrangler.toml next to it whose d1 block names the new database
+                    (database_name, database_id), then
+                    npx wrangler d1 migrations apply wolf-arena-restore-<date> --remote -c <that copy>
+       server/pay/: the same with a copy of pay/wrangler.toml next to it (it keeps
+                    migrations_table "d1_migrations_pay")
+     (delete the copies afterwards: they are not for git)
+  3. The run and the new database's schema, then the SQL:
+       npx wrangler d1 execute wolf-arena-backup --remote --json --command "SELECT run, state, manifest FROM backup_runs WHERE run <= <N> AND state IN ('ok', 'partial') ORDER BY run; SELECT run, part, tbl, kind, lo, rows, data FROM backup_parts WHERE run = <N> OR (run < <N> AND kind = 'append') ORDER BY run, part" > run.json
+       npx wrangler d1 execute wolf-arena-restore-<date> --remote --json --command "SELECT type, name, tbl_name, sql FROM sqlite_master" > schema.json
+       node tools/restore.mjs run.json schema.json restore.sql <N>
+     It writes nothing when the new database's schema (every copied table and index) is not the
+     run's, or when run.json lacks rows of the run (an APPEND table needs every good run from its
+     last base: the SELECT above takes them all). It prints the rows per table.
+  4. npx wrangler d1 execute wolf-arena-restore-<date> --remote --file=restore.sql
+  5. npx wrangler d1 execute wolf-arena-restore-<date> --remote --command "$(cat restore.check.sql)"
+     No rows: every table has the rows of run N.
+  6. Only then, and only on the owner's word: point wa-api at it (its wrangler.toml database_id, then
+     deploy), and wa-backup's DB block too. wa-backup notices the other database by itself: its marks'
+     rows are not there any more, so its next run copies the APPEND tables whole once.
+  Not in a copy (SKIP): match_results, ip_days and the admin log-ins (make them again with
+  ../admin/tools/make_admin.mjs). AUTOINCREMENT tables (pay_events, match_actions) go on from their
+  highest restored id.
 
 DEPLOY (only on the owner's go; from server/backup; needs a Cloudflare login: npx wrangler login)
   1. npx wrangler d1 create wolf-arena-backup
