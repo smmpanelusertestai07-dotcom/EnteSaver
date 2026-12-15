@@ -11,11 +11,11 @@ namespace WolfArena.UI
     /// straight away (SettingsPanel, in a match) with QUIT MATCH at the foot of their tab column; it asks first, all but
     /// the target dummy (QuitQuestion). The settings' X (or back) closes the menu and the match goes on; the arena stands
     /// still while it is open (Arena.OpenPause). QUIT MATCH records a counted match as LEFT (Arena.RecordLeft), then goes
-    /// to the lobby. Emits Closed when it goes away. The HUD editor over the match (the HUD page's CUSTOM) and the online
-    /// team host's warning's source (a TEAM INVITE match's host) come with their lanes: the warning is read from
-    /// GameState.TeamMatch as host_of_team does.
+    /// to the lobby. Emits Closed when it goes away. The HUD editor over the match (the HUD page's CUSTOM) and the match's
+    /// HUD hidden under the menu are PauseMenu.HudEditor.cs. The online team host's warning's source (a TEAM INVITE match's
+    /// host) comes with its lane: the warning is read from GameState.TeamMatch as host_of_team does.
     /// </summary>
-    public sealed class PauseMenu : VisualElement
+    public sealed partial class PauseMenu : VisualElement
     {
         public const string HOST_WARNING = "YOU ARE THE HOST: QUITTING ENDS THE MATCH FOR YOUR TEAMMATE";
         public const string HOST_WARNING_ALL = "YOU ARE THE HOST: QUITTING ENDS THE MATCH FOR EVERYONE";
@@ -90,8 +90,11 @@ namespace WolfArena.UI
         /// Builds the menu: the shade, then the settings in a match and QUIT MATCH under their tabs (_ready, _open_settings).
         /// `leave` runs when the match is left (QUIT MATCH's answer: the arena records it, then the lobby).
         /// </summary>
-        public void Ready(Vector2 viewport, Arena arena, Action leave) =>
+        public void Ready(Vector2 viewport, Arena arena, Action leave)
+        {
+            MatchHud = arena.Hud;             // the scene's hud (_hide_match_hud: PauseMenu.HudEditor.cs)
             Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted), arena.RecordLeft, leave);
+        }
 
         /// <summary>Ready with the match's state and its record_left given (a test's, or any other match).</summary>
         public void Ready(Vector2 viewport, Func<QuitState> state, Action recordLeft, Action leave)
@@ -103,6 +106,7 @@ namespace WolfArena.UI
             name = "PauseMenu";
             UiKit.FullRect(this);
             UiLayout.SetMouseFilter(this, UiLayout.MOUSE_FILTER_STOP);
+            HideMatchHud();
             var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.5f) };
             UiKit.FullRect(shade);
             UiLayout.SetMouseFilter(shade, UiLayout.MOUSE_FILTER_IGNORE);
@@ -115,6 +119,7 @@ namespace WolfArena.UI
         {
             if (closing) return;
             settings = new SettingsPanel { name = "Settings" };
+            settings.EditHud = OpenHudEditor;     // (before Ready, which builds the HUD page)
             settings.Ready(viewport, true);
             settings.Closed += () =>
             {
@@ -173,6 +178,7 @@ namespace WolfArena.UI
             if (closing) return;
             if (settings != null) settings.GoBack();
             else Close();
+            EditorBack();                         // the HUD editor over the settings takes it (they are covered)
         }
 
         /// <summary>Each frame (the settings' timers; unscaled time: the match is paused while the menu is open).</summary>
@@ -185,6 +191,7 @@ namespace WolfArena.UI
             closing = true;
             if (settings != null && Services.TryGet<WolfArena.Save.GameState>(out var game))
                 game.SaveSettings();         // closed from outside: the panel did not save itself
+            RestoreMatchHud();
             RemoveFromHierarchy();
             Closed?.Invoke();
         }

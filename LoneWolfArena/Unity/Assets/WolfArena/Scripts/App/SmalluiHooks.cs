@@ -7,6 +7,9 @@
 // ShieldWall.warm_up_node, the arena lane's).
 // The licence notice (licences.gd: the Godot game's Game prints Licences.publish() at start): a player prints it to the
 // system log once the first scene is loaded (Licences.cs; not in the Editor).
+// The custom HUD editor (hud_editor.gd: the HudEditor scene, and over a match the in-match menu's) shows the widgets on
+// the HUD lane's HUD in its editor mode (HudEditor.NewHud), and the in-match menu hides the match's HUD while it is open
+// (PauseMenu.HudShown, PauseMenu.ShowHud): their lines wait for that HUD (TODO(hud2), in Install).
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Game;
@@ -29,6 +32,18 @@ namespace WolfArena.App
         {
             Effects.WarmUpExtra = WarmUpWall;
             Effects.EliminatedTag = EliminatedTags.Show;
+            // TODO(hud2): the HUD (WolfArena.UI.Hud.HUD, hud.gd) is the HUD lane's; once it is merged in, these lines (with
+            // `using WolfArena.UI.Hud;`) hand it to the HUD editor (HUD.new() with editor_mode, and HudNet.attach(hud,
+            // true, true): an online match's buttons at their places) and give the in-match menu its visibility:
+            // HudEditor.NewHud = parent =>
+            // {
+            //     var h = HUD.Create(parent);
+            //     h.EditorMode = true;
+            //     h.AttachNetPreview();
+            //     return h;
+            // };
+            // PauseMenu.HudShown = h => h is HUD x && x.Visible;
+            // PauseMenu.ShowHud = (h, on) => { if (h is HUD x) x.Visible = on; };
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
