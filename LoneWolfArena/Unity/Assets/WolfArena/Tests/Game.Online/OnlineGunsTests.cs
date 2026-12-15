@@ -5,7 +5,8 @@
 // pellets, the four spreads, the recoil's kick and ramp, the scope and the sight's field of view as weapons.gd has them;
 // the fists the melee row with no magazine (infinite); the kit's hands to protocol indexes (the gun, the sidearm 12, the
 // fists 13); Pickable() the pick panel's twelve, a new array each time; nothing for an index or an id the table does not
-// know; the sights as player.gd sight_of names them (a red dot with SCOPE 2X among its attachments is "2x").
+// know; the sights as player.gd sight_of names them (a red dot with SCOPE 2X among its attachments is "2x"); each row's
+// model in the hands ("" the fists) and equip time, the puppets' (OnlineFighters).
 using NUnit.Framework;
 using WolfArena.Net.Protocol.Match;
 
@@ -126,6 +127,39 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(OnlineGuns.Of("ar").Sight, Is.EqualTo("reddot"));
             Assert.That(OnlineGuns.Of("lever").Sight, Is.EqualTo("none"));
             Assert.That(OnlineGuns.Of("sg").Sight, Is.EqualTo("none"));
+        }
+
+        // weapons.gd DEFS on main: id, model, equip (seconds), in the protocol's order
+        static readonly object[][] ModelsGd =
+        {
+            new object[] { "ar", "weapon_ar", 0.35 },
+            new object[] { "smg", "weapon_smg", 0.3 },
+            new object[] { "lever", "weapon_lever", 0.45 },
+            new object[] { "sg", "weapon_sg", 0.45 },
+            new object[] { "pistol", "weapon_pistol", 0.25 },
+            new object[] { "sniper", "weapon_sniper", 0.6 },
+            new object[] { "ak", "weapon_ak", 0.38 },
+            new object[] { "groza", "weapon_groza", 0.4 },
+            new object[] { "bizon", "weapon_bizon", 0.32 },
+            new object[] { "m1917", "weapon_m1917", 0.25 },
+            new object[] { "sks", "weapon_sks", 0.45 },
+            new object[] { "kar98k", "weapon_kar98k", 0.55 },
+            new object[] { "sidearm", "weapon_sidearm", 0.15 },
+            new object[] { "fists", "", 0.2 },
+        };
+
+        [Test]
+        public void EachWeaponsModelAndEquipTimeAreWeaponsGds()
+        {
+            Assert.That(ModelsGd.Length, Is.EqualTo(OnlineGuns.Count));
+            for (int i = 0; i < ModelsGd.Length; i++)
+            {
+                OnlineGun g = OnlineGuns.Of(i);
+                Assert.That(g.Id, Is.EqualTo(ModelsGd[i][0]));
+                Assert.That(g.Model, Is.EqualTo(ModelsGd[i][1]), g.Id + ": the model in the hands");
+                Assert.That(g.Equip, Is.EqualTo(ModelsGd[i][2]), g.Id + ": the swap's time");
+            }
+            Assert.That(OnlineGuns.Of(OnlineGuns.FistsIndex).Model, Is.Empty, "the fists: no model (empty_hands)");
         }
     }
 }
