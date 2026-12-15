@@ -50,7 +50,7 @@ namespace WolfArena.Game.Online
     }
 
     /// An online team match on the match server (see the file's head).
-    public sealed class OnlineMatch : MonoBehaviour
+    public sealed partial class OnlineMatch : MonoBehaviour
     {
         INetFactory net;
         bool allowLocalWs;

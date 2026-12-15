@@ -1,0 +1,744 @@
+// matchmake lane: Assets/WolfArena/Scripts/UI/Screens/Search/LobbyOnline.cs, assembly WolfArena.UI.
+// lobby.gd's search side on the match server (design/MATCH_SERVER.txt): START's online routes (quick, duel, duel_invite,
+// team_search) and what the lobby asks of the searches every frame (search_kind, cancel_search, _follow_search's time,
+// line and PLAYERS n/N, duel_waiting), with LobbyTeam's group answers (players, is_member, leader_name) and
+// in_room_now. The searches are Game/Online/Searches.cs's (QuickSearch: net_match.gd; TeamSearch: cloud.gd
+// group_start for a player in no group); a seat loads the match as LobbyFriends._on_net_session did (Searches.Hand, the
+// TeamArenaNet scene plays it). ulane/lobby draws the search tab (its SearchTab, Lobby.FollowSearch) from these answers.
+// A group (cloud.gd group_start, _search_begin, group_search_stop): the leader's START searches with the group's accounts
+// (each member's phone asks with the same list while the leader's roster says it searches: Cloud.search_needed, as
+// _on_groster sets it) or, both teams holding a player, plays the group's own match in a custom room; the group's DUEL
+// too (RoomTickets.cs: the rooms, an accepted challenge, a custom room's START). The paid invites over a bare lobby are
+// PaidInvitePopup.cs's.
+// TODO(lobby): at the merge LobbyOnline implements ILobbyOnline (ulane/lobby's LobbyHooks.cs) and App/MatchmakeHooks.cs
+// sets LobbyHooks.Online: ILobbyOnline.Start(Lobby, ...) and CodeRow(Lobby, ...) call these with the lobby as an
+// ISearchLobby (its Dialogs, StartButton.Disabled, LoadMatch, CloseLayers, UpdateStartGate, OpenFriends, lobby_bare,
+// LobbyFriends.join_invite, LobbyNet.toast), and the lobby calls Attach(itself) when it shows (a room's START and the
+// invites need the lobby that loads the match).
+using System;
+using System.Collections.Generic;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Game.Online;
+using WolfArena.Net.Protocol;
+using WolfArena.Save;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    /// What the search side asks of the lobby (lobby.gd's dialogs, start_btn, load_match, update_start_gate and
+    /// _open_friends). TODO(lobby): ulane/lobby's Lobby answers it at the merge (LobbyDialogs as IPopupFrame, or
+    /// CoinsFrame.For(lobby)).
+    public interface ISearchLobby
+    {
+        /// The lobby's element (its leaving ends a search still running: NetMatch's _exit_tree).
+        VisualElement Root { get; }
+
+        /// lobby.dialogs: the lobby's popups (notices, UPDATE NEEDED, the DUO / SQUAD popup).
+        IPopupFrame Dialogs { get; }
+
+        /// start_btn.disabled: a match is loading.
+        bool StartDisabled { get; }
+
+        /// load_match with Game.team_match set: false the match on this phone (Game.online false), true an online one as
+        /// LobbyFriends._on_net_session loads it (every window on the lobby closed first: close_layers; Game.online).
+        void LoadMatch(bool online);
+
+        /// update_start_gate: START, or the MATCHING... plate while a search or a DUEL waits.
+        void UpdateStartGate();
+
+        /// _open_friends(kind) / social.open("friends") ("social": the social panel's friends).
+        void OpenFriends(string kind);
+
+        /// lobby_coins.gd lobby_bare: nothing open over the lobby (no popup or page, panel, window or TEAM box).
+        bool Bare { get; }
+
+        /// LobbyFriends.join_invite(card): an invite's JOIN (the PAID list, then that room's JOIN: RoomsFlow.JoinInvite).
+        void JoinInvite(GDict card);
+
+        /// LobbyNet.toast(lobby, text, caption, noop): a short line over the lobby.
+        void Toast(string text, string caption);
+    }
+
+    /// lobby.gd's search side (the file's head). One for the app (App/MatchmakeHooks.cs; its Process in App's Pump), the
+    /// lobby it serves the one START came from.
+    public sealed partial class LobbyOnline
+    {
+        public const string DUEL_TITLE = "DUEL";
+        /// duel_waiting's notice.
+        public const string DUEL_NOT_TAKEN = "%s did not take the duel: it did not start.";
+        /// cloud.gd group_start's and group_duel's refusals.
+        public const string ONLY_LEADER = "ONLY THE LEADER CAN START";
+        public const string GROUP_NO_1V1 = "A GROUP CANNOT PLAY 1 VS 1: EXIT GROUP OR PICK DUO / SQUAD";
+        public const string DUEL_NEEDS_TWO = "A DUEL NEEDS A GROUP OF TWO";
+        public const string OFFLINE = "OFFLINE: THE MATCH NEEDS THE INTERNET";
+        /// start_group's notice when FILL EMPTY PLACES is off and the team needs players.
+        public const string FILL_OFF = "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card).";
+        /// The match_found sound of the search tab's _on_found (the seat handed over to the match).
+        public const double FOUND_DB = -2.0;
+
+        static readonly GDict NoGroup = new GDict();
+
+        readonly Func<MatchSearch> newSearch;
+        readonly Func<Cloud> cloudOf;
+        readonly EventCallback<DetachFromPanelEvent> onDetach;
+        readonly Action<QuickSearch> onQuickFound, onQuickFailed;
+        readonly Action<TeamSearch> onTeamFound, onTeamFailed;
+        readonly Action<TeamMatchPopup> onPopupFound;
+        QuickSearch quick;
+        TeamSearch team;
+        TeamMatchPopup teamMatch;
+        ISearchLobby lobby;
+        bool lobbyInPanel;
+        bool mate;                       // the team search is a member's, following its leader's
+        bool mateEnded;                  // a member's search ended by itself (a seat, a refusal): not again this search
+        long foundSaid;                  // the leader's PLAYERS n written to Cloud.search_found last
+        // what belongs to one lobby (lobby.gd's _duel_with, LobbyFriends' _match_loading): a new lobby starts without them
+        string duelWith = "";
+        bool matchLoading;               // this lobby is loading an online match: any other seat is given back
+
+        /// `newSearch`: a search through the game's ServerApi (null without one: START says NOT AVAILABLE RIGHT NOW);
+        /// `cloud`: the Cloud (Game.cloud: the registered one, null before it is made: no group).
+        public LobbyOnline(Func<MatchSearch> newSearch = null, Func<Cloud> cloud = null)
+        {
+            this.newSearch = newSearch ?? ServerSearch;
+            cloudOf = cloud ?? RegisteredCloud;
+            onDetach = OnDetach;
+            onQuickFound = q => OnFound(q.Search);
+            onQuickFailed = q => OnFailed(q.Search, QuickSearch.TITLE);
+            onTeamFound = t => OnFound(t.Search);
+            onTeamFailed = t => OnFailed(t.Search, TeamTitle(t.Size));
+            onPopupFound = p => OnFound(p.Bots.Search);
+        }
+
+        static MatchSearch ServerSearch() => Services.TryGet(out ServerApi api) ? new MatchSearch(api) : null;
+
+        static Cloud RegisteredCloud() => Services.TryGet(out Cloud c) ? c : null;
+
+        static GameState Game => Services.TryGet(out GameState g) ? g : null;
+
+        /// The QUICK MATCH search (null before the first START, and after its seat went to the match).
+        public QuickSearch Quick => quick;
+
+        /// The DUO / SQUAD search of a player in no group (null before the first).
+        public TeamSearch Team => team;
+
+        /// net_team_match.gd's popup (null until OpenTeamMatch).
+        public TeamMatchPopup TeamMatch => teamMatch;
+
+        /// The lobby START last came from (null: none, or it went).
+        public ISearchLobby CurrentLobby => lobby;
+
+        // ------------------------------------------------------------------------------------- START
+
+        /// START on an online route ("quick" QUICK MATCH, "duel" the group's DUEL, "duel_invite" the friends to invite,
+        /// "team_search" DUO / SQUAD with `size` its team size; UPDATE NEEDED already checked by the lobby): "" when
+        /// the search or the match goes on (or the route showed its own popup), else the notice's text (the lobby shows
+        /// it under its title: DUEL, LONE WOLF SOLO / DUO / SQUAD).
+        public string Start(ISearchLobby lobby, string route, int size)
+        {
+            Attach(lobby);
+            switch (route)
+            {
+                case "quick":
+                    return StartQuick();
+                case "duel":
+                    return StartDuel();
+                case "duel_invite":
+                    InviteForDuel();
+                    return "";
+                case "team_search":
+                    return StartGroup(size);
+                default:
+                    return "";
+            }
+        }
+
+        /// _start's "quick": Game.team_match = {}, NetMatch.open (its own notice under QUICK MATCH when DUEL CHALLENGES
+        /// FROM is NOBODY).
+        string StartQuick()
+        {
+            var game = Game;
+            if (game != null)
+                game.TeamMatch = new GDict();
+            if (quick == null)
+            {
+                MatchSearch s = newSearch();
+                if (s == null)
+                    return ServerApi.CLOSED_TEXT;
+                quick = new QuickSearch(s);
+                quick.Found += onQuickFound;
+                quick.Failed += onQuickFailed;
+            }
+            string why = quick.Start(game);
+            if (why.Length != 0)
+                lobby?.Dialogs?.Notice(QuickSearch.TITLE, why);
+            return "";
+        }
+
+        /// start_group(size): LONE WOLF DUO / SQUAD of the leader or a solo (FILL EMPTY PLACES off and places to fill:
+        /// the notice instead).
+        string StartGroup(int size)
+        {
+            var game = Game;
+            if (game != null)
+                game.TeamMatch = new GDict();
+            Cloud c = cloudOf();
+            int n = InGroup(c) ? Members(c).Count : 1;
+            // (Cloud.in_room, not in_room_now: a code join still pending gets the notice)
+            if (game != null && !GV.Truthy(game.Settings.Get("team_fill", true)) && FillNeeded(size, n) && !(c != null && c.InRoom()))
+                return GStr.Format(FILL_OFF, NetGroup.PerTeam(size), TypeWord(size));
+            return GroupStart(game, c, size);
+        }
+
+        /// cloud.gd group_start(size): "" when it goes, else the notice's text. A solo's 1 VS 1 is QUICK MATCH: "" and
+        /// nothing started. In a room: room_start (the room's own START: RoomsHooks.Link; the lobby's START opens the
+        /// room page there instead).
+        string GroupStart(GameState game, Cloud c, int size)
+        {
+            if (c != null && c.InRoom())
+                return RoomsHooks.Link != null ? RoomsHooks.Link.RoomStart() : RoomTickets.NOT_READY;
+            if (!IsLeader(c))
+                return ONLY_LEADER;
+            if (size == 1)
+                return InGroup(c) ? GROUP_NO_1V1 : "";
+            if (size != 2 && size != 4)
+                return TeamSearch.PICK_TEXT;
+            bool starting = c != null && (c.InSession || c.SessionMulti) || RoomBusy();
+            if (starting)
+                return TeamSearch.STARTING_TEXT;
+            if (!InGroup(c))
+                return SearchBegin(game, c, size, null);
+            if (GV.Int(c.Group.Get("size", (long)size)) != size)
+                SetGroupMode(GV.Str(c.Group.Get("mode", "")), size, false);
+            List<object> members = Members(c);
+            string plan = NetGroup.Plan(members, size);
+            if (plan == "search")
+            {
+                if (members.Count > NetGroup.PerTeam(size))
+                    return GStr.Format(RoomTickets.TOO_MANY, size == 2 ? "DUO" : "SQUAD");
+                return SearchBegin(game, c, size, GroupIds(c));
+            }
+            if (plan != "match")
+                return plan;
+            if (!Connected(c))
+                return OFFLINE;
+            return OwnRoom("group", null, MyTeam(c), members.Count, size, "");     // (_group_launch: the group's own match)
+        }
+
+        /// _search_begin: the search for the rest of the match (a solo, or a group whole: its accounts in `ids`), PLAYERS
+        /// n/N in Cloud.search_found / search_needed and the group's status "searching" for its roster (TODO(social): the
+        /// roster sent at once, group_changed).
+        string SearchBegin(GameState game, Cloud c, int size, List<string> ids)
+        {
+            if (team == null)
+            {
+                MatchSearch s = newSearch();
+                if (s == null)
+                    return ServerApi.CLOSED_TEXT;
+                team = new TeamSearch(s);
+                team.Seated += onTeamFound;
+                team.Failed += onTeamFailed;
+            }
+            team.Stop();                                // (_search_begin: a search running starts again)
+            string why = team.Start(game, size, false, ids);
+            if (why.Length != 0 || c == null)
+                return why;
+            mate = false;
+            c.SearchNeeded = team.Needed;
+            c.SearchFound = team.Found;
+            foundSaid = team.Found;
+            if (!c.Group.IsEmpty())
+                c.Group["status"] = "searching";
+            return "";
+        }
+
+        /// group_search_stop: the search stops (a member's mate search too), PLAYERS n/N gone, the leader's group
+        /// "idle" again.
+        void StopTeam(Cloud c)
+        {
+            if (team != null && team.Searching)
+                team.Stop();
+            TeamEnded(c);
+        }
+
+        /// fill_needed: whether START in DUO / SQUAD with a group of `groupN` needs players from outside the group in its
+        /// own team (a DUO group of 4 plays 2 VS 2 among itself).
+        public static bool FillNeeded(int size, int groupN) => !(size == 2 && groupN == 4) && groupN < NetGroup.PerTeam(size);
+
+        /// start_duel: the group of two's DUEL (cloud.gd group_duel); the MATCHING... plate while it waits.
+        string StartDuel()
+        {
+            var game = Game;
+            if (game != null)
+                game.TeamMatch = new GDict();
+            Cloud c = cloudOf();
+            string why = GroupDuel(game, c, out string other);
+            if (why.Length != 0)
+                return why;
+            duelWith = other;
+            lobby?.UpdateStartGate();
+            return "";
+        }
+
+        /// cloud.gd group_duel: its refusals, then the duel in the leader's custom room ("new"; the other member joins
+        /// team 1 with the code: RoomTickets.CodeReady, TODO(social) the "gd" challenge carrying it).
+        string GroupDuel(GameState game, Cloud c, out string otherName)
+        {
+            otherName = "";
+            if (c == null || !c.InGroup() || Members(c).Count != 2 || c.InRoom())
+                return DUEL_NEEDS_TWO;
+            if (!string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal))
+                return ONLY_LEADER;
+            if (c.InSession || c.SessionMulti || c.WaitingForId().Length != 0 || RoomBusy())
+                return TeamSearch.STARTING_TEXT;
+            if (!Connected(c))
+                return OFFLINE;
+            GDict other = null;
+            foreach (object o in Members(c))
+                if (o is GDict m && !string.Equals(m.Get("id") as string, c.MyId, StringComparison.Ordinal))
+                    other = m;
+            string oid = other != null ? other.Get("id") as string ?? "" : "";
+            string name = other != null && other.Get("name") is string n ? n : RoomTickets.OTHER_PLAYER;
+            if (game != null && game.IsBlocked(oid))
+                return GStr.Format(RoomTickets.CANNOT_REACH, name);
+            string why = OwnRoom("duel", null, 0, 2, 1, name);
+            if (why.Length == 0)
+                otherName = name;
+            return why;
+        }
+
+        /// invite_for_duel: the social panel's friends (online teams on, not in a room; else FRIENDS).
+        void InviteForDuel() => lobby?.OpenFriends(GameState.TEAMS_ONLINE && !InRoom() ? "social" : "friends");
+
+        /// duel_waiting: true while the leader's DUEL waits for the member's phone or its match is starting; once it ended
+        /// otherwise, false and a notice (unless another popup is up or a match loads).
+        public bool DuelWaiting()
+        {
+            if (duelWith.Length == 0)
+                return false;
+            if (RoomBusy() && string.Equals(room.Kind, "duel", StringComparison.Ordinal))
+                return true;
+            Cloud c = cloudOf();
+            if (c != null && (c.InSession || c.WaitingForId().Length != 0))
+                return true;
+            string who = duelWith;
+            duelWith = "";
+            if (lobby != null && !lobby.StartDisabled && lobby.Dialogs != null && lobby.Dialogs.Modal == null)
+                lobby.Dialogs.Notice(DUEL_TITLE, GStr.Format(DUEL_NOT_TAKEN, who));
+            return false;
+        }
+
+        /// net_team_match.gd TeamMatch.open(lobby, size): the DUO / SQUAD popup whose search fills with bots after
+        /// FillS. Not a START route on the Godot game's main (start_group searches real players only: design/GROUPS.txt
+        /// 1); kept for the owner's choice.
+        public TeamMatchPopup OpenTeamMatch(ISearchLobby lobby, int size)
+        {
+            Attach(lobby);
+            if (teamMatch == null)
+            {
+                MatchSearch s = newSearch();
+                if (s == null)
+                {
+                    lobby?.Dialogs?.Notice(GStr.Format("%s MATCH", BotFill.Word(size)), ServerApi.CLOSED_TEXT);
+                    return null;
+                }
+                teamMatch = new TeamMatchPopup(s);
+                teamMatch.Found += onPopupFound;
+                teamMatch.UseGroup(cloudOf, size2 => GroupStart(Game, cloudOf(), size2), () => StopTeam(cloudOf()), MatchStarting);
+            }
+            teamMatch.Open(lobby, Game, size);
+            return teamMatch;
+        }
+
+        // ------------------------------------------------------------------------------------- the search tab's answers
+
+        /// search_kind: "quick" (QUICK MATCH searching), "group" (a DUO / SQUAD search: this phone's, or its leader's that
+        /// the group's roster says runs: Cloud.search_needed), "" nothing.
+        public string SearchKind()
+        {
+            if (quick != null && quick.Searching)
+                return "quick";
+            Cloud c = cloudOf();
+            if (c != null && (c.InSession || c.SessionMulti))
+                return "";
+            if ((team != null && team.Searching) || (c != null && c.SearchNeeded > 0))
+                return "group";
+            return "";
+        }
+
+        /// cancel_search: the search tab's X and Android back (a member's search is the leader's).
+        public void CancelSearch()
+        {
+            switch (SearchKind())
+            {
+                case "quick":
+                    quick.Cancel();
+                    break;
+                case "group":
+                    if (!IsMember())
+                        StopTeam(cloudOf());            // (friends.cancel_search: Cloud.group_search_stop)
+                    break;
+            }
+        }
+
+        /// The search tab's time: QUICK MATCH's seconds (NetMatch.elapsed); -1 for a group search (the tab counts).
+        public double SearchElapsed() => quick != null && quick.Searching ? quick.Elapsed : -1.0;
+
+        /// The search tab's line: NetMatch.status_line for QUICK MATCH, CONNECTING... for a group search before the
+        /// match server answers it; "" the tab's own.
+        public string SearchStatus()
+        {
+            switch (SearchKind())
+            {
+                case "quick":
+                    return quick.StatusLine();
+                case "group":
+                    return team != null && team.Searching && Searches.Connecting(team.Search) ? QuickSearch.CONNECTING : "";
+                default:
+                    return "";
+            }
+        }
+
+        /// The search tab's PLAYERS n/N (Cloud.search_found / search_needed; a search with no Cloud: its own): 0, 0 but
+        /// for a group search.
+        public void SearchPlayers(out int found, out int needed)
+        {
+            found = needed = 0;
+            if (!string.Equals(SearchKind(), "group", StringComparison.Ordinal))
+                return;
+            Cloud c = cloudOf();
+            if (c != null && c.SearchNeeded > 0)
+            {
+                found = (int)Math.Min(c.SearchFound, c.SearchNeeded);
+                needed = (int)c.SearchNeeded;
+            }
+            else if (team != null)
+            {
+                found = (int)team.Found;
+                needed = (int)team.Needed;
+            }
+        }
+
+        // ------------------------------------------------------------------------------------- the group (LobbyTeam)
+
+        /// LobbyTeam.group(): Cloud.group ({} in none: not to be changed).
+        public GDict Group()
+        {
+            Cloud c = cloudOf();
+            return c != null ? c.Group : NoGroup;
+        }
+
+        /// Cloud.set_group_mode(mode, size, duel): the leader's SELECT MODE pick in the group, the members on the size's
+        /// default sides when it changes (CloudGroupMode.cs until the social lane's Cloud.SetGroupMode is merged, which
+        /// also sends the roster to the members: TODO(social)).
+        public void SetGroupMode(string mode, int size, bool duel) => cloudOf()?.SetGroupMode(mode, size, duel);
+
+        /// LobbyTeam.players(): the group's players (0 in none).
+        public int GroupPlayers()
+        {
+            Cloud c = cloudOf();
+            return c != null && c.Group.Get("members") is List<object> m ? m.Count : 0;
+        }
+
+        /// LobbyTeam.is_member(): in a group led by another player.
+        public bool IsMember()
+        {
+            Cloud c = cloudOf();
+            return InGroup(c) && !IsLeader(c);
+        }
+
+        /// LobbyTeam.leader_name(group_members()): the leader's name ("" none).
+        public string LeaderName()
+        {
+            Cloud c = cloudOf();
+            if (c == null || c.Group.IsEmpty())
+                return "";
+            string leader = GV.Str(c.Group.Get("leader", ""));
+            foreach (object o in Members(c))
+                if (o is GDict m && string.Equals(GV.Str(m.Get("id", "")), leader, StringComparison.Ordinal))
+                    return GV.Str(m.Get("name", "PLAYER"));
+            return "";
+        }
+
+        /// lobby.gd in_room_now: hosting a CUSTOM ROOM or sitting in one.
+        public bool InRoom()
+        {
+            Cloud c = cloudOf();
+            return c != null && (c.InRoom() || c.RoomCode.Length != 0);
+        }
+
+        /// Cloud.code_open(). TODO(social): the group code (Cloud.GroupCode.cs).
+        public bool CodeOpen() => false;
+
+        /// Cloud.set_code_join(on). TODO(social): the group code (Cloud.GroupCode.cs).
+        public void SetCodeJoin(bool on)
+        {
+        }
+
+        /// The TEAM box's code row (LobbyTeam.code_row / code_note). TODO(social): none until the group code.
+        public VisualElement CodeRow(ISearchLobby lobby, bool member) => null;
+
+        // ------------------------------------------------------------------------------------- every frame
+
+        /// Every frame (App's Pump): the searches' asks (NetMatch._process: a QUICK MATCH stops when a match started
+        /// another way or the player joined a group), the leader's PLAYERS n for its roster, a member's phone following
+        /// its leader's search, the room tickets, the DUO / SQUAD popup, the paid invites; the lobby gone, a search still
+        /// running stops. Allocates nothing but for the asks it starts.
+        public void Process(double delta)
+        {
+            if (lobby != null && lobby.Root != null)
+            {
+                if (lobby.Root.panel != null)
+                    lobbyInPanel = true;
+                else if (lobbyInPanel)
+                    LobbyGone();
+            }
+            Cloud c = cloudOf();
+            if (quick != null && quick.Searching)
+            {
+                if ((c != null && (c.InSession || c.InGroup())) || RoomBusy())
+                    quick.Stop();
+                else
+                    quick.Process(delta);
+            }
+            if (team != null && team.Searching)
+            {
+                team.Process(delta);
+                if (c != null && !mate && team.Searching && team.Found != foundSaid)
+                {
+                    foundSaid = team.Found;
+                    c.SearchFound = foundSaid;
+                }
+            }
+            if (c != null)
+                FollowLeader(c);
+            ProcessRooms(c, delta);
+            if (teamMatch != null)
+                teamMatch.Process(delta);
+        }
+
+        /// A member's phone in the lobby: the leader's roster says the group searches (Cloud.search_needed, _on_groster):
+        /// this phone asks with the group's accounts too (the matchmaker forms a group once every member waits); the
+        /// search over, it stops. One that ended by itself (its seat, a refusal) is not asked again until the roster
+        /// says the leader's search is over.
+        void FollowLeader(Cloud c)
+        {
+            if (c.SearchNeeded == 0)
+                mateEnded = false;
+            bool following = mate && team != null && team.Searching;
+            int size = (int)(c.SearchNeeded / 2);
+            bool wanted = !mateEnded && lobby != null && c.SearchNeeded > 0 && (size == 2 || size == 4) && InGroup(c) && !IsLeader(c)
+                && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy();
+            if (wanted && (!following || team.Size != size))
+            {
+                if (team == null)
+                {
+                    MatchSearch s = newSearch();
+                    if (s == null)
+                        return;
+                    team = new TeamSearch(s);
+                    team.Seated += onTeamFound;
+                    team.Failed += onTeamFailed;
+                }
+                team.Stop();
+                mate = string.IsNullOrEmpty(team.Start(Game, size, false, GroupIds(c)));
+            }
+            else if (!wanted && following)
+                StopTeam(c);
+        }
+
+        /// The lobby went (NetMatch's and TeamMatch's _exit_tree): a search still running stops; a seat already handed to
+        /// the match stays.
+        public void LobbyGone()
+        {
+            quick?.ExitTree();
+            if (team != null && team.Searching)
+                StopTeam(cloudOf());
+            room?.Stop();
+            ForgetRoom();
+            teamMatch?.ExitTree();
+            if (lobby?.Root != null)
+                lobby.Root.UnregisterCallback(onDetach);
+            lobby = null;
+            lobbyInPanel = false;
+            duelWith = "";                              // (lobby.gd's _duel_with and _match_loading go with their lobby)
+            matchLoading = false;
+        }
+
+        // ------------------------------------------------------------------------------------- a search's end
+
+        /// LobbyFriends._on_net_session for the match server's seat: a match loading already (_match_loading, START
+        /// greyed) gives the seat back ({leave: true}); else the online team match (Searches.SeatMatch), the seat handed
+        /// to the TeamArenaNet scene, match_found, every window closed and the match card.
+        void OnFound(MatchSearch s)
+        {
+            if (team != null && team.Search == s)
+            {
+                mateEnded = mate;
+                TeamEnded(cloudOf());                   // (the search is over either way: PLAYERS n/N gone)
+            }
+            ISearchLobby l = lobby;
+            if (l == null || matchLoading || l.StartDisabled)
+            {
+                s.Leave();
+                return;
+            }
+            var game = Game;
+            if (game != null)
+            {
+                game.TeamMatch = Searches.SeatMatch(s.Seat);
+                game.RoomRules = new GDict();           // (Game.room_rules: a quick match's are none)
+            }
+            Searches.Hand(s);
+            Forget(s);
+            UiKit.Play("match_found", FOUND_DB);
+            matchLoading = true;
+            l.LoadMatch(true);
+        }
+
+        /// A search that ended without a seat: an old version UPDATE NEEDED (lobby_coins.gd update_panel), a ban the
+        /// notice saying until when, the rest why (new texts: the Godot game had no match server).
+        void OnFailed(MatchSearch s, string title)
+        {
+            if (team != null && team.Search == s)
+            {
+                mateEnded = mate;
+                TeamEnded(cloudOf());
+            }
+            ISearchLobby l = lobby;
+            if (l == null || l.Dialogs == null || l.StartDisabled)
+                return;
+            if (string.Equals(s.Err, "version", StringComparison.Ordinal))
+            {
+                CoinsPage.UpdatePanel(l.Dialogs);
+                return;
+            }
+            l.Dialogs.Notice(title, string.Equals(s.Err, "banned", StringComparison.Ordinal) ? Searches.BannedText(s.BanUntil) : Searches.FailText(s.Err));
+        }
+
+        // a group search ended (a seat, or an error): PLAYERS n/N gone, the leader's group "idle" (a member's are its
+        // leader's: its roster says)
+        void TeamEnded(Cloud c)
+        {
+            bool wasMate = mate;
+            mate = false;
+            if (c == null || wasMate)
+                return;
+            c.SearchNeeded = 0;
+            c.SearchFound = 0;
+            if (!c.Group.IsEmpty() && string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal)
+                && string.Equals(GV.Str(c.Group.Get("status", "")), "searching", StringComparison.Ordinal))
+                c.Group["status"] = "idle";
+        }
+
+        // the search whose seat went to the match is the match's now: the next START makes a new one
+        void Forget(MatchSearch s)
+        {
+            if (quick != null && quick.Search == s)
+            {
+                quick.Found -= onQuickFound;
+                quick.Failed -= onQuickFailed;
+                quick = null;
+            }
+            if (team != null && team.Search == s)
+            {
+                team.Seated -= onTeamFound;
+                team.Failed -= onTeamFailed;
+                team = null;
+            }
+            if (teamMatch != null && teamMatch.Bots.Search == s)
+            {
+                teamMatch.Found -= onPopupFound;
+                teamMatch = null;
+            }
+        }
+
+        // ------------------------------------------------------------------------------------- helpers
+
+        // the group's match is starting (cloud.gd in_session or session_multi; here also a room ticket running)
+        bool MatchStarting()
+        {
+            Cloud c = cloudOf();
+            return (c != null && (c.InSession || c.SessionMulti)) || RoomBusy();
+        }
+
+        /// The lobby this side serves (START's, a room's match, the invites over it). TODO(lobby): the lobby calls it when
+        /// it shows. A new lobby (another element: the same lobby handed again is not one) starts with no DUEL waiting and
+        /// no match loading, the group's match over (NewLobby).
+        public void Attach(ISearchLobby l)
+        {
+            if (ReferenceEquals(lobby, l) || l == null)
+                return;
+            bool same = lobby != null && lobby.Root != null && ReferenceEquals(lobby.Root, l.Root);
+            if (lobby?.Root != null)
+                lobby.Root.UnregisterCallback(onDetach);
+            lobby = l;
+            lobbyInPanel = l.Root != null && l.Root.panel != null;
+            l.Root?.RegisterCallback(onDetach);
+            if (!same)
+                NewLobby();
+        }
+
+        // a lobby shown anew (the first, or back after a match): lobby.gd's _duel_with and LobbyFriends' _match_loading
+        // belong to one lobby; a group match that is no longer starting is over (cloud.gd _multi_reset: GroupMatchOver)
+        void NewLobby()
+        {
+            duelWith = "";
+            matchLoading = false;
+            if (!RoomBusy())
+                GroupMatchOver(cloudOf());
+        }
+
+        /// cloud.gd _multi_abort / _multi_reset for the group: its match did not start, or it is over: "starting" or
+        /// "in_match" (the room's START: the social lane's _group_launch_with and _on_gstart) back to "idle".
+        /// TODO(social): the roster sent at once (_group_roster) and group_changed.
+        static void GroupMatchOver(Cloud c)
+        {
+            if (c == null || c.Group.IsEmpty())
+                return;
+            string s = GV.Str(c.Group.Get("status", ""));
+            if (string.Equals(s, "starting", StringComparison.Ordinal) || string.Equals(s, "in_match", StringComparison.Ordinal))
+                c.Group["status"] = "idle";
+        }
+
+        void OnDetach(DetachFromPanelEvent e)
+        {
+            if (lobby != null && e.target == lobby.Root)
+                LobbyGone();
+        }
+
+        /// The notices' title of a DUO / SQUAD search: LONE WOLF DUO / SQUAD.
+        public static string TeamTitle(int size) => GStr.Format("LONE WOLF %s", TypeWord(size));
+
+        // LobbyDialogs.type_name(Game.SIZE_TYPES.get(size, "duo"))
+        static string TypeWord(int size)
+        {
+            string t = GameState.SIZE_TYPES.TryGetValue(size, out string s) ? s : "duo";
+            return GameState.TEAM_TYPE_NAMES.TryGetValue(t, out string w) ? w : "SOLO";
+        }
+
+        static readonly List<object> NoMembers = new List<object>();
+
+        static List<object> Members(Cloud c) => c != null && c.Group.Get("members") is List<object> m ? m : NoMembers;
+
+        static bool InGroup(Cloud c) => c != null && c.InGroup();
+
+        // cloud.gd _connected (the relay's CONNACK), as group_start and group_duel test it. Cloud.Connected is internal to
+        // its assembly (TODO(core): a public accessor, then this reads it); in a group status "online" holds exactly
+        // while it does: CONNACK sets both, every drop of the link in a group sets "offline" in the same call (only
+        // stop_lobby's leaves "online", and it needs no group)
+        static bool Connected(Cloud c) => c != null && string.Equals(c.Status, "online", StringComparison.Ordinal);
+
+        // cloud.gd is_group_leader: the group's leader, or a player in no group (a solo leads itself)
+        static bool IsLeader(Cloud c) =>
+            c == null || c.Group.IsEmpty() || string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal);
+
+        /// Tests: the lobby forgotten, the searches' state left as it is.
+        public void ResetLobbyForTests()
+        {
+            lobby = null;
+            lobbyInPanel = false;
+        }
+    }
+}
