@@ -64,6 +64,7 @@ namespace WolfArena.UI.Tests
             Assert.That(StubOpen(), Is.True, "... and PROFILE");
             view.Dialogs.CloseModal();
 
+            kit.Env.Env.ShowLobby = null;       // (the lobby's own, as the app's env leaves it: LobbyEnv fills each hook left null)
             social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
             Assert.That(SocialHooks.Current, Is.SameAs(social));
             Assert.That(view.IndexOf(view.SearchLayer), Is.EqualTo(view.childCount - 1), "the search tab stays on top");
