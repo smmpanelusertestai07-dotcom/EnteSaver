@@ -112,6 +112,8 @@ var _flash := 0.0
 var _zone_hurt := 0.0
 var _hurt_sound_t := 0.0
 var _center := {"text": "", "sub": "", "t": 0.0, "dur": 1.0, "col": Color.WHITE, "size": 96}
+var _room_note := {"id": "", "t": 0.0}   # NO ROOM over the button the body had no room for (_no_room)
+const NO_ROOM_S := 0.9
 var _round_banner := {"t": 0.0, "round": 1, "area": ""}
 var _break := {}                   # the break between rounds on screen (show_break), "age" in s
 var _streak := {"round": -1, "n": 0}  # the player's kills this round (kill_banner's DOUBLE / TRIPLE)
@@ -178,7 +180,7 @@ func bind(p: Player, a: Node) -> void:
 	panels.arena = a
 	player.hit_landed.connect(_on_hit_landed)
 	player.damaged.connect(_on_damaged)
-	player.stance_refused.connect(func(_s: int) -> void: _no_room())   # (JUMP from prone or a crouch)
+	player.stance_refused.connect(func(_s: int) -> void: _no_room("jump"))   # (JUMP from prone or a crouch)
 	_hp_lag = player.hp
 	_hp_last = player.hp
 	# The ping chip, chat and voice in an online (or LOCAL) match; nothing offline (scripts/hud_net.gd).
@@ -730,11 +732,11 @@ func _press(id: String, index: int) -> void:
 		"crouch":
 			_cancel_auto_sprint()
 			if not player.toggle_crouch():
-				_no_room()
+				_no_room(id)
 		"prone":
 			_cancel_auto_sprint()
 			if not player.toggle_prone():
-				_no_room()
+				_no_room(id)
 		"sprint":
 			_toggle_auto_sprint()
 		"medkit":
@@ -868,7 +870,7 @@ func _toggle_auto_sprint() -> void:
 	elif player.stance == Fighter.Stance.PRONE:
 		up = player.toggle_prone()
 	if not up:
-		_no_room()                       # (no head room to get up: no sprint)
+		_no_room("sprint")               # (no head room to get up: no sprint)
 		return
 	if player.ads:
 		player.toggle_ads()
@@ -876,9 +878,32 @@ func _toggle_auto_sprint() -> void:
 
 
 ## A stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance: a
-## ceiling, a wall, a fighter in the way): a short word in the middle of the screen.
-func _no_room() -> void:
-	show_center("NO ROOM", 0.9, Color(1.0, 0.82, 0.22), 48)
+## ceiling, a wall, a fighter in the way): a short word just above that button (no_room_spot), not
+## in the middle of the screen, where it would take the place of ZONE SHRINKING, a teammate's LEFT or
+## the training intro and, under a kill banner, sit on the crosshair.
+func _no_room(id: String) -> void:
+	_room_note = {"id": id, "t": NO_ROOM_S}
+
+
+## Where NO ROOM is drawn (its centre): just above its button, whole on the screen; not finite while
+## none is shown (or its button is not).
+func no_room_spot(vs: Vector2, u: float) -> Vector2:
+	var id := String(_room_note.id)
+	if float(_room_note.t) <= 0.0 or not layout.has(id) or not _button_visible(id):
+		return Vector2.INF
+	var w: Dictionary = layout[id]
+	var c := HudLayout.center(w, vs)
+	var fs := int(0.034 * u)
+	var half := HudDraw.text_width("NO ROOM", fs) * 0.5 + 0.012 * u
+	return Vector2(clampf(c.x, half, maxf(vs.x - half, half)), maxf(c.y - HudLayout.radius(w, vs) - 0.032 * u, fs * 0.6))
+
+
+func _draw_no_room(vs: Vector2, u: float) -> void:
+	var at := no_room_spot(vs, u)
+	if not at.is_finite():
+		return
+	var a := clampf(float(_room_note.t) / 0.25, 0.0, 1.0)
+	HudDraw.text(self, "NO ROOM", at, int(0.034 * u), Color(1.0, 0.82, 0.22, a), 1, 4, "bold")
 
 
 func _cancel_auto_sprint() -> void:
@@ -938,6 +963,7 @@ func _process(delta: float) -> void:
 	_zone_hurt = maxf(_zone_hurt - real, 0.0)
 	_hurt_sound_t = maxf(_hurt_sound_t - real, 0.0)
 	_center.t = maxf(float(_center.t) - real, 0.0)
+	_room_note.t = maxf(float(_room_note.t) - real, 0.0)
 	_round_banner.t = maxf(float(_round_banner.t) - real, 0.0)
 	if not _break.is_empty():
 		_break.age = float(_break.age) + real
@@ -1132,6 +1158,7 @@ func _draw() -> void:
 		if team == null or player.alive or match_over:
 			_draw_weapon_panel(vs)
 			_draw_controls(vs)
+			_draw_no_room(vs, u)
 		_draw_button("settings", vs)
 	if hp_subject() != null:
 		_draw_hp_block(vs, u)          # (out of the round: no HP 0/200; spectating: the watched fighter's)

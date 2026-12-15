@@ -26,6 +26,7 @@ static func run(runner: Node) -> void:
 	me._test_splash_reuse()
 	me._test_explosion_fade()
 	me._test_outline_meshes()
+	me._test_no_room()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -394,3 +395,38 @@ func _test_outline_meshes() -> void:
 			left = left or (bm != null and bm.next_pass != null)
 	_check(not left, "set_outline(false) clears every hull")
 	m.free()
+
+
+## NO ROOM (a stance, JUMP or SPRINT the body has no room for) sits just above its own button, whole on
+## the screen and away from the crosshair, and leaves the middle slot alone: ZONE SHRINKING stays,
+## a kill banner up or not.
+func _test_no_room() -> void:
+	var hud := _hud()
+	var run_was: Variant = Game.settings.get("run_mode", 2)
+	Game.settings["run_mode"] = 2             # (MIXED: the SPRINT button shows)
+	for id: String in ["prone", "crouch", "jump", "sprint"]:
+		for banner: float in [0.0, 1.0]:
+			hud.show_center("ZONE SHRINKING", 2.0, Color(1.0, 0.3, 0.3), 80)
+			hud._kill_banner.t = banner
+			hud._no_room(id)
+			_check(String(hud._center.text) == "ZONE SHRINKING" and float(hud._center.t) == 2.0,
+				"a refused %s keeps ZONE SHRINKING in the middle (kill banner %s)" % [id.to_upper(), str(banner > 0.0)])
+		for aspect: float in [16.0 / 9.0, 20.0 / 9.0, 22.0 / 9.0]:
+			var vs := Vector2(roundf(720.0 * aspect), 720.0)
+			var u := HudLayout.unit(vs)
+			var w: Dictionary = hud.layout[id]
+			var c := HudLayout.center(w, vs)
+			var r := HudLayout.radius(w, vs)
+			var at := hud.no_room_spot(vs, u)
+			var half := HudDraw.text_width("NO ROOM", int(0.034 * u)) * 0.5
+			_check(at.is_finite() and at.y < c.y - r and at.y > c.y - r - 0.08 * u and absf(at.x - c.x) <= half + r,
+				"aspect %.2f: NO ROOM for %s sits just above its button (%s, button %s r %.0f)" % [aspect, id.to_upper(), str(at), str(c), r])
+			_check(at.x - half >= 0.0 and at.x + half <= vs.x and at.y >= 0.0,
+				"aspect %.2f: NO ROOM for %s is whole on the screen" % [aspect, id.to_upper()])
+			_check(at.distance_to(vs * 0.5) > 0.2 * u, "aspect %.2f: NO ROOM for %s is away from the crosshair" % [aspect, id.to_upper()])
+	hud._room_note.t = 0.0
+	_check(not hud.no_room_spot(Vector2(1600, 720), 720.0).is_finite(), "NO ROOM gone once its time is up")
+	hud._no_room("nothing")
+	_check(not hud.no_room_spot(Vector2(1600, 720), 720.0).is_finite(), "no NO ROOM for a button the layout has not")
+	Game.settings["run_mode"] = run_was
+	hud.free()
