@@ -145,7 +145,9 @@ if [ "${1:-}" != "quick" ]; then
   step restore godot --headless --path . -- --autotest=script:res://tests/shots_restore.gd
   step anim godot --headless --path . -- --autotest=script:res://tests/anim_check.gd
   step bot godot --headless --path . -- --autotest=script:res://tests/bot_check.gd
-  step collide godot --headless --path . -- --autotest=script:res://tests/collide_check.gd
+  # (its clocks are the physics ticks: --fixed-fps runs them as fast as the machine goes, not 60 a second
+  # of wall clock as headless Godot does without it, a quarter of the time with the same results)
+  step collide godot --headless --fixed-fps 60 --path . -- --autotest=script:res://tests/collide_check.gd
   step soak env LW_ROUNDS=4 godot --headless --path . -- --autotest=script:res://tests/flow_soak.gd
   step rounds env LW_ROUNDS_TO_WIN=2 godot --headless --path . -- --autotest=script:res://tests/rounds_check.gd
   step guard godot --headless --path . -- --autotest=script:res://tests/guard_check.gd

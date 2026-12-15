@@ -1,6 +1,7 @@
 extends Node
-## Bodies never end up inside the map, walls, props or each other (headless is fine):
-##   godot --headless --path . -- --autotest=script:res://tests/collide_check.gd
+## Bodies never end up inside the map, walls, props or each other (headless is fine; its clocks are
+## the physics ticks, so --fixed-fps 60 runs it as fast as the machine goes, as tools/qa/run_checks.sh does):
+##   godot --headless --fixed-fps 60 --path . -- --autotest=script:res://tests/collide_check.gd
 ## In the TRAINING GROUND, on a stage of its own built beside the map (a wall, a corner, a doorway,
 ## stairs, a crate and a barrel, a low shelf, a thin wall, a slope, another fighter, a thin corner):
 ## - at each spot the player goes stand -> prone -> stand and stand -> crouch -> stand (the HUD's
