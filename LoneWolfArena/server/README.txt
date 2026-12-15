@@ -422,9 +422,10 @@ the admin panel's REPORTS page, admin/src/reports.js)
   REPORTS page shows WOULD BAN or WOULD CLEAR, and nothing happens by itself. With shadow false a
   CHEATING report can bring an automatic ban (the referee's own ladder: 1 day, 7 days, for good)
   when enough players who count reported him and his matches say so, or NO VIOLATION FOUND when
-  they clear him; QUITTING can be cleared, never banned; the rest waits for the owner, and so does
-  every report while a ban holds, a paid room of his is live or the AIM breaker is on. Reports
-  alone never ban. The numbers live in that secret only, never in this repository:
+  they clear him; QUITTING can be cleared, never banned; the rest waits for the owner. No automatic
+  ban while a ban holds, while a paid room of his is live or while the AIM breaker is on: those
+  reports wait for the owner too. Reports alone never ban. The numbers live in that secret only,
+  never in this repository:
     npx wrangler secret put REPORT_RULES      (in server/; paste the JSON when asked)
   THE REPORTS PAGE (the admin panel, under MORE): NEEDS YOU, AUTOMATIC, ALL; one player: every
   report (its words and lines as typed, put in as text), the automatic check, his refereed matches,
