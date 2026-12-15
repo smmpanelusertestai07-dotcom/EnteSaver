@@ -3,6 +3,7 @@ name = "wa-api"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+preview_urls = false
 
 [vars]
 # "true": START_COINS / DAILY_COINS are given. "false" (now): no free coins; coins are bought.
@@ -23,3 +24,11 @@ migrations_dir = "migrations"
 # REPORT_WAIT are decided, and the per-IP account counters older than two days are deleted.
 [triggers]
 crons = ["*/5 * * * *"]
+
+# Workers Logs: what the code writes (never a key, a signature, a recovery code, a UPI ID or an IP).
+# No invocation logs: those would keep every request's URL, headers and IP.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
