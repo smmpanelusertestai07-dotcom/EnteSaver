@@ -1,0 +1,309 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Net.Protocol;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Tests
+{
+    /// <summary>
+    /// The lobby's chat panel (UI/Screens/Social/SocialChat.cs) against lobby_net.gd on main, over a fake online service:
+    /// a friend's chat only (not a blocked one, not a stranger), the field's limit (NetChat.FRIEND_MAX), SEND and why a
+    /// message did not go out (REASONS: EMPTY, WAIT, OFFLINE, OFF, NOT A FRIEND, NO KEY, NO GROUP), the conversation's
+    /// rows and times, a message coming in (refilled, read), the quick phrases, the TEAM / ROOM channel (its tab first,
+    /// its players, unread on its tab, closed when the group goes), back to where it was opened, the player cards wanted
+    /// while a friend's key is missing, and chat_ticker_friend.
+    /// </summary>
+    public sealed class SocialChatTests
+    {
+        SocialTestKit kit;
+        VisualElement root;
+        SocialDialogs dialogs;
+        SocialLobby social;
+        string ann;
+
+        [SetUp]
+        public void Fresh()
+        {
+            kit = new SocialTestKit();
+            root = new VisualElement { name = "LobbyUi" };
+            dialogs = new SocialDialogs(root);
+            social = new SocialLobby(kit.Game, kit.Link, dialogs, kit.Env.Env);
+            social.Ready();
+            ann = Id("ann");
+            kit.Game.AddFriend(ann, "ANN");
+            kit.Link.Keys[ann] = "PUBLIC KEY";
+        }
+
+        [TearDown]
+        public void Drop()
+        {
+            SocialHooks.Detach(social);
+            social.Exit();
+            kit.Dispose();
+        }
+
+        static string Id(string seed) => SocialTestKit.Id(seed);
+
+        string Me => kit.Link.MyId;
+
+        T InChat<T>(string name) where T : VisualElement => dialogs.Modal?.Q<T>(name);
+
+        static void Tap(UiButton b, string what)
+        {
+            Assert.That(b, Is.Not.Null, what);
+            Assert.That(b.Disabled, Is.False, what + " can be tapped");
+            b.EmitPressed();
+        }
+
+        void Tap(string name) => Tap(InChat<UiButton>(name) ?? root.Q<UiButton>(name), name);
+
+        string NoteText => social.Chat.Note?.text;
+
+        /// <summary>The conversation's rows' names, in order.</summary>
+        List<string> Rows()
+        {
+            var names = new List<string>();
+            UiBox list = social.Chat.List;
+            if (list == null)
+                return names;
+            foreach (VisualElement c in list.Children())
+                names.Add(c.name);
+            return names;
+        }
+
+        static List<object> Msg(long ts, bool mine, string text) => new List<object> { ts, mine, text };
+
+        // ---------------------------------------------------------------- opening
+
+        [Test]
+        public void Open_AFriendOnly_TheWindowNamesThem()
+        {
+            social.Chat.Open(Id("stranger"), "STRANGER", "");
+            Assert.That(social.Chat.IsOpen, Is.False, "only friends can chat");
+            kit.Game.AddFriend(Id("bob"), "BOB");
+            kit.Game.Block(Id("bob"), "BOB");
+            social.Chat.Open(Id("bob"), "BOB", "");
+            Assert.That(social.Chat.IsOpen, Is.False, "never a blocked one");
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(social.Chat.IsOpen, Is.True);
+            VisualElement window = InChat<VisualElement>("ChatWindow");
+            Assert.That(window, Is.Not.Null);
+            Assert.That(UiLayout.GetMeta(window, "id"), Is.EqualTo(ann), "the notices check the friend on screen");
+            Assert.That(InChat<Label>("ChatWith").text, Is.EqualTo("ANN  #" + SocialTexts.FriendCode(ann)));
+            Assert.That(InChat<VisualElement>("ChatTab_friends"), Is.Not.Null);
+            Assert.That(InChat<VisualElement>("ChatTab_team"), Is.Null, "no group: no TEAM tab");
+            Assert.That(InChat<Label>("ChatEmpty").text, Is.EqualTo("NO MESSAGES YET. SAY HELLO!"));
+            Assert.That(InChat<Label>("ChatStatus").text, Is.EqualTo("OFFLINE"));
+            Assert.That(NoteText, Is.EqualTo("END-TO-END ENCRYPTED. WHILE YOUR FRIEND IS OFFLINE, YOUR LAST MESSAGE WAITS FOR THEM."));
+            Assert.That(kit.Link.MarkedRead, Does.Contain(ann), "opened: read");
+            kit.Link.Online(ann, "ANN");
+            social.Chat.Refresh();
+            Assert.That(InChat<Label>("ChatStatus").text, Is.EqualTo("ONLINE NOW"));
+            kit.Link.Peers.Erase(ann);
+            kit.Link.Status = "offline";
+            social.Chat.Refresh();
+            Assert.That(InChat<Label>("ChatStatus").text, Is.EqualTo("YOU ARE OFFLINE"));
+        }
+
+        [Test]
+        public void Field_KeepsToTheLimit()
+        {
+            social.Chat.Open(ann, "ANN", "");
+            UiLineEdit field = social.Chat.Field;
+            Assert.That(field.name, Is.EqualTo("ChatField"));
+            Assert.That(field.MaxLength, Is.EqualTo((int)NetChat.FRIEND_MAX));
+            Assert.That(field.PlaceholderText, Is.EqualTo("MESSAGE (100 CHARACTERS)"));
+        }
+
+        // ---------------------------------------------------------------- sending
+
+        [Test]
+        public void Send_GoesOut_OrSaysWhyNot()
+        {
+            social.Chat.Open(ann, "ANN", "");
+            social.Chat.Field.Text = "hello there";
+            Tap("ChatSend");
+            Assert.That(kit.Link.SentFriend, Is.EqualTo(new[] { ann + ":hello there" }));
+            Assert.That(social.Chat.Field.Text, Is.EqualTo(""), "sent: the field is cleared");
+            Assert.That(NoteText, Is.EqualTo("SENT, END-TO-END ENCRYPTED."));
+            Assert.That(social.Chat.Note.style.color.value, Is.EqualTo(UiKit.TEXT_DIM));
+            social.Chat.Field.Text = "   ";
+            social.Chat.Send();
+            Assert.That(NoteText, Is.EqualTo("TYPE A MESSAGE FIRST"));
+            Assert.That(social.Chat.Note.style.color.value, Is.EqualTo(UiKit.ACCENT));
+            var why = new Dictionary<string, string>
+            {
+                ["WAIT"] = "ONE MESSAGE A SECOND",
+                ["OFFLINE"] = "YOU ARE OFFLINE: TRY AGAIN WHEN CONNECTED",
+                ["OFF"] = "FRIENDS CHAT IS OFF (SETTINGS, ONLINE)",
+                ["NOT A FRIEND"] = "ONLY FRIENDS CAN CHAT",
+                ["NO KEY"] = "LOOKING FOR YOUR FRIEND'S PLAYER CARD: TRY AGAIN IN A MOMENT",
+                ["NO GROUP"] = "YOU ARE NOT IN A TEAM ANY MORE",
+                ["SOMETHING NEW"] = "SOMETHING NEW",
+            };
+            foreach (var kv in why)
+            {
+                kit.Link.SendWhy = kv.Key;
+                social.Chat.Field.Text = "again";
+                social.Chat.Send();
+                Assert.That(NoteText, Is.EqualTo(kv.Value), kv.Key);
+                Assert.That(social.Chat.Field.Text, Is.EqualTo("again"), "not sent: the text stays");
+            }
+            Assert.That(kit.Link.SentFriend.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void QuickPhrases_OneTapSendsOne()
+        {
+            social.Chat.Open(ann, "ANN", "");
+            Tap("ChatQuickButton");
+            Assert.That(social.Chat.QuickOpen, Is.True);
+            for (int i = 0; i < NetChat.QUICK.Count; i++)
+                Assert.That(root.Q<UiButton>("Quick_" + i).text, Is.EqualTo(NetChat.QUICK[i]));
+            Tap(root.Q<UiButton>("Quick_2"), "Quick_2");
+            Assert.That(kit.Link.SentFriend, Is.EqualTo(new[] { ann + ":" + NetChat.QUICK[2] }));
+            Assert.That(social.Chat.QuickOpen, Is.False, "the list closes");
+            Tap("ChatQuickButton");
+            Tap(root.Q<UiButton>("ChatQuickList"), "ChatQuickList");
+            Assert.That(social.Chat.QuickOpen, Is.False, "a tap beside the list closes it");
+            Assert.That(kit.Link.SentFriend.Count, Is.EqualTo(1));
+        }
+
+        // ---------------------------------------------------------------- the conversation
+
+        [Test]
+        public void Conversation_RowsAndTimes_AMessageComingInIsRead()
+        {
+            long now = kit.Env.Now;
+            kit.Link.Chats[ann] = new List<object> { Msg(now - 90000, false, "yesterday's"), Msg(now - 60, true, "mine") };
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(Rows(), Is.EqualTo(new[] { "ChatTheirs_0", "ChatMine_1" }));
+            int reads = kit.Link.MarkedRead.Count;
+            kit.Audio.Played.Clear();
+            kit.Link.Chats[ann].Add(Msg(now, false, "new one"));
+            kit.Link.FireChat(ann);
+            Assert.That(Rows(), Is.EqualTo(new[] { "ChatTheirs_0", "ChatMine_1", "ChatTheirs_2" }), "refilled");
+            Assert.That(kit.Link.MarkedRead.Count, Is.GreaterThan(reads), "and read");
+            Assert.That(kit.Audio.Played, Does.Contain(("ui_select", -6.0)));
+            kit.Link.FireChat(Id("someone"));
+            Assert.That(Rows().Count, Is.EqualTo(3), "another friend's message: only their unread count");
+        }
+
+        [Test]
+        public void TimeText_TodayYesterdayOrTheDate()
+        {
+            long now = 1790000000;                 // 2026-09-21 14:13:20 UTC
+            Assert.That(SocialChat.TimeText(now - 60, now, 0), Is.EqualTo("TODAY 14:12"));
+            Assert.That(SocialChat.TimeText(now - 86400, now, 0), Is.EqualTo("YESTERDAY 14:13"));
+            Assert.That(SocialChat.TimeText(now - 3 * 86400, now, 0), Is.EqualTo("18/09 14:13"));
+            Assert.That(SocialChat.TimeText(now - 60, now, 7200), Is.EqualTo("TODAY 16:12"), "the phone's own time zone");
+            Assert.That(SocialChat.TimeText(now - 15 * 3600, now, 0), Is.EqualTo("YESTERDAY 23:13"), "by the day, not 24 hours");
+        }
+
+        [Test]
+        public void TickerFriend_UnreadFirst_ThenTheLatest_NeverBlocked()
+        {
+            Assert.That(SocialChat.TickerFriend(kit.Game, kit.Link), Is.EqualTo(ann), "the only friend");
+            string bob = Id("bob"), cat = Id("cat");
+            kit.Game.AddFriend(bob, "BOB");
+            kit.Game.AddFriend(cat, "CAT");
+            kit.Link.Chats[bob] = new List<object> { Msg(500, false, "b") };
+            kit.Link.Chats[cat] = new List<object> { Msg(900, false, "c") };
+            Assert.That(SocialChat.TickerFriend(kit.Game, kit.Link), Is.EqualTo(cat), "the latest message");
+            kit.Link.UnreadBy[bob] = 1;
+            Assert.That(SocialChat.TickerFriend(kit.Game, kit.Link), Is.EqualTo(bob), "unread first");
+            kit.Game.Block(bob, "BOB");
+            Assert.That(SocialChat.TickerFriend(kit.Game, kit.Link), Is.EqualTo(cat));
+        }
+
+        // ---------------------------------------------------------------- the group's channel
+
+        [Test]
+        public void TeamChannel_TabFirst_ItsPlayers_SendAndLeave()
+        {
+            social.Chat.OpenGroup();
+            Assert.That(social.Chat.IsOpen, Is.False, "no group: no TEAM chat");
+            kit.Link.SetGroup("g7", (Me, "NEO WOLF 7"), (Id("bob"), "BOB"));
+            kit.Link.GroupUnreadBy["g7"] = 3;
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(InChat<UiButton>("ChatTab_team").text, Is.EqualTo("TEAM  3"), "the TEAM tab first, its unread count");
+            Tap("ChatTab_team");
+            Assert.That(social.Chat.IsGroup(), Is.True);
+            Assert.That(InChat<Label>("ChatWith").text, Is.EqualTo("TEAM CHAT"));
+            Assert.That(InChat<Label>("ChatStatus").text, Is.EqualTo("2 PLAYERS"));
+            Assert.That(kit.Link.GroupMarked, Does.Contain("g7"), "read");
+            Assert.That(InChat<VisualElement>("ChatMember_0"), Is.Not.Null, "its players in the column");
+            Assert.That(NoteText, Is.EqualTo("END-TO-END ENCRYPTED WITH YOUR TEAM'S OWN KEY: ONLY ITS PLAYERS READ IT."));
+            Assert.That(InChat<Label>("ChatEmpty").text, Is.EqualTo("NO MESSAGES YET: SAY HI TO YOUR TEAM!"));
+            kit.Link.GroupChats["g7"] = new List<object> { new List<object> { kit.Env.Now, false, "BOB", "hi team" } };
+            kit.Link.FireGroupChat();
+            Assert.That(Rows(), Is.EqualTo(new[] { "ChatTheirs_0" }));
+            social.Chat.Field.Text = "hey";
+            Tap("ChatSend");
+            Assert.That(kit.Link.SentGroup, Is.EqualTo(new[] { "hey" }));
+            Tap("ChatTab_friends");
+            Assert.That(social.Chat.Id, Is.EqualTo(ann), "FRIENDS: the ticker's friend");
+            Tap("ChatTab_team");
+            kit.Link.SetGroup("");
+            kit.Link.FireGroup();
+            Assert.That(social.Chat.IsOpen, Is.False, "out of the group: its channel closes");
+        }
+
+        [Test]
+        public void RoomChannel_IsNamedRoom()
+        {
+            kit.Link.SetGroup("r1", (Me, "NEO WOLF 7"), (Id("bob"), "BOB"));
+            kit.Link.Room = true;
+            social.Chat.OpenGroup();
+            Assert.That(InChat<UiButton>("ChatTab_room"), Is.Not.Null);
+            Assert.That(InChat<Label>("ChatWith").text, Is.EqualTo("ROOM CHAT"));
+        }
+
+        // ---------------------------------------------------------------- back, X, the player cards
+
+        [Test]
+        public void Back_ToWhereItWasOpened()
+        {
+            social.Chat.Open(ann, "ANN", "");
+            Tap("Close");
+            Assert.That(dialogs.Modal, Is.Null, "opened from the lobby: X just closes");
+            social.Chat.Open(ann, "ANN", "friends");
+            dialogs.Back();
+            Assert.That(social.Chat.IsOpen, Is.False);
+            Assert.That(dialogs.Modal, Is.Not.Null, "back to the FRIENDS tab");
+            social.Chat.Open(ann, "ANN", "");
+            Tap("ChatOutside");
+            Assert.That(dialogs.Modal, Is.Null, "a tap on the lobby beside it closes it");
+        }
+
+        [Test]
+        public void NoKey_WantsThePlayerCards_WhileOpen()
+        {
+            kit.Link.Keys.Remove(ann);
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(kit.Link.DirectoryCalls, Does.Contain("start chat"), "the friend's key comes with their card");
+            dialogs.CloseModal();
+            social.Process(0.016);
+            Assert.That(kit.Link.DirectoryCalls, Does.Contain("stop chat"), "closed: not wanted any more");
+            kit.Link.Keys[ann] = "PUBLIC KEY";
+            kit.Link.DirectoryCalls.Clear();
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(kit.Link.DirectoryCalls, Does.Not.Contain("start chat"), "a known key wants nothing");
+        }
+
+        [Test]
+        public void Process_RefreshesTwiceASecond_AndSlidesIn()
+        {
+            social.Chat.Open(ann, "ANN", "");
+            int reads = kit.Link.MarkedRead.Count;
+            social.Process(0.6);
+            Assert.That(kit.Link.MarkedRead.Count, Is.GreaterThan(reads), "refreshed");
+            social.Process(0.2);
+            VisualElement frame = InChat<VisualElement>("Frame");
+            Assert.That(frame.style.translate.value.x.value, Is.EqualTo(0f).Within(0.01f), "slid in");
+        }
+    }
+}
