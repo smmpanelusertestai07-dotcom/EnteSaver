@@ -629,7 +629,8 @@ namespace WolfArena.UI.Tests
             host = new GameObject("HudEditorTests");
             var doc = UiRoot.Create(host.transform, services.Fonts);
             godotScreen = UiCompositor.MakeTarget((int)canvas.x, (int)canvas.y);
-            Assert.That(godotScreen, Is.Not.Null, "a texture of Godot's window");
+            Assert.That(godotScreen, Is.Not.Null,
+                "UiCompositor.MakeTarget made no " + canvas.x + " x " + canvas.y + " texture for Godot's window (RenderTexture.Create failed)");
             godotWindow = UiRoot.MakePanelSettings();
             godotWindow.targetTexture = godotScreen;
             doc.panelSettings = godotWindow;
