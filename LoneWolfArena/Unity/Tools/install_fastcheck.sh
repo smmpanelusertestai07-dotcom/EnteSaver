@@ -20,11 +20,11 @@ out="$(bash "$here/test_fastcheck.sh" 2>&1)" || passed=0
 grep -v '^test_fastcheck: ok ' <<< "$out" || true
 [ "$passed" = 1 ] || { echo "install_fastcheck: the self-test failed: nothing installed"; exit 1; }
 mkdir -p "$UW_BIN"
-new="$(mktemp "$UW_BIN/.fastcheck.py.XXXXXX")"
+new="$(mktemp "$UW_BIN/.fastcheck.py.XXXXXX")" || { echo "install_fastcheck: cannot make a temp file in $UW_BIN: nothing installed"; exit 3; }
 cp "$here/fastcheck.py" "$new"
 chmod 644 "$new"
 mv -f "$new" "$UW_BIN/fastcheck.py"
-new="$(mktemp "$UW_BIN/.fastcheck.XXXXXX")"
+new="$(mktemp "$UW_BIN/.fastcheck.XXXXXX")" || { echo "install_fastcheck: cannot make a temp file in $UW_BIN: launcher not installed"; exit 3; }
 printf '#!/usr/bin/env bash\n# Wolf Arena fastcheck launcher (this machine only, made by Tools/install_fastcheck.sh).\nexport UW_ENV=%q\nexec python3 %q "$@"\n' \
   "$UW_ENV" "$UW_BIN/fastcheck.py" > "$new"
 chmod 755 "$new"
