@@ -10,7 +10,7 @@ import { handle, makeRoomObject, ROOM_ID, WATCH_MS } from '../src/cf/room_do.js'
 import { MAX_ASK, makeMatchmakerObject, readCapped } from '../src/cf/mm_do.js';
 import { MM } from '../src/core/matchmaker.js';
 import { PROTO } from '../src/core/codec.js';
-import { checkSigned, signHeaders } from '../src/host/sign.js';
+import { checkSigned, passedRoom, signHeaders } from '../src/host/sign.js';
 import { OUTBOX, REPORT_PATH } from '../src/host/report.js';
 import { encodeClient, C as CT, S, KICK, MODE, PHASE } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
@@ -62,6 +62,33 @@ test('wrangler.toml: wa-match, its room class with SQLite storage, the game\'s D
   assert.doesNotMatch(settings, /secret|token|password|_key/i, 'no secret in the file');
 });
 
+// The keys of a wrangler.toml as "table.key" -> its value's text (enough for these checks).
+function tomlKeys(text) {
+  const out = {};
+  let table = '';
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/\s+#.*$|^#.*$/, '').trim();
+    if (!line) continue;
+    const head = /^\[\[?\s*([^\]]+?)\s*\]\]?$/.exec(line);
+    if (head) table = head[1];
+    else {
+      const kv = /^([\w.-]+)\s*=\s*(.+)$/.exec(line);
+      if (kv) out[table ? `${table}.${kv[1]}` : kv[1]] = kv[2];
+    }
+  }
+  return out;
+}
+
+test('wrangler.toml: no preview URLs; Workers Logs on, without invocation logs (no request URL, room pass, header or IP in them), no traces', () => {
+  const keys = tomlKeys(tomlOf('match/'));
+  assert.equal(keys.preview_urls, 'false');
+  assert.equal(keys['observability.enabled'], 'true');
+  assert.equal(keys['observability.logs.invocation_logs'], 'false');
+  const more = Object.keys(keys).filter((k) => k.startsWith('observability.') && !['observability.enabled', 'observability.logs.invocation_logs'].includes(k));
+  assert.deepEqual(more, [], 'nothing else turned on (traces, sampling, other destinations)');
+  assert.equal(keys.name, '"wa-match"');
+});
+
 test('the main module exports only the handler and its Durable Object classes', () => {
   const toml = tomlOf('match/');
   const main = toml.match(/^main\s*=\s*"([^"]+)"/m)[1];
@@ -73,24 +100,38 @@ test('the main module exports only the handler and its Durable Object classes', 
   assert.deepEqual(named.sort(), classes.sort());
 });
 
-test('the Worker: GET /v1/match/<room id> with an upgrade goes to that room\'s object near India; nothing else', async () => {
+test('the Worker: GET /v1/match/<room id>_<pass> with an upgrade goes to that room\'s object near India; no other name reaches or makes one', async () => {
   const calls = [];
+  const named = [];
   const env = {
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
     ROOM: {
-      idFromName: (name) => ({ name }),
+      idFromName: (name) => (named.push(name), { name }),
       get: (id, opts) => ({ fetch: async (req) => (calls.push({ id, opts, req }), 'the object\'s answer') }),
     },
   };
   const ws = { upgrade: 'websocket' };
   const req = (path, { method = 'GET', headers = ws } = {}) => new Request(`https://wa-match.example/${path}`, { method, headers });
-  assert.equal(await handle(req('v1/match/Ab_9-x'), env), 'the object\'s answer');
+  const good = await passedRoom(SERVER_KEY, 'Ab_9-x');
+  assert.equal(await handle(req(`v1/match/${good}`), env), 'the object\'s answer');
   assert.deepEqual(calls.map((c) => [c.id, c.opts]), [[{ name: 'Ab_9-x' }, { locationHint: 'apac' }]]);
-  for (const path of ['', 'v1/match/', 'v1/match/a/b', 'v1/match/a.b', 'v1/match/%41', `v1/match/${'a'.repeat(65)}`, 'v1/matches/a', 'mqtt']) {
+  const flipped = good.slice(0, -1) + (good.at(-1) === 'A' ? 'B' : 'A');
+  for (const path of [
+    '', 'v1/match/', 'v1/match/Ab_9-x', `v1/match/${flipped}`, `v1/match/x${good}`, `v1/match/${good}/b`,
+    `v1/match/${await passedRoom('another-key-0123456789abcdefghijkl', 'Ab_9-x')}`,
+    'v1/match/a/b', 'v1/match/a.b', 'v1/match/%41', `v1/match/${'a'.repeat(65)}`, 'v1/matches/a', 'mqtt',
+  ]) {
     assert.equal((await handle(req(path), env)).status, 404, path);
   }
-  assert.equal((await handle(req('v1/match/a', { method: 'POST' }), env)).status, 405);
-  assert.equal((await handle(req('v1/match/a', { headers: {} }), env)).status, 426);
-  assert.equal(calls.length, 1, 'only the good request reached an object');
+  assert.equal((await handle(req(`v1/match/${good}`, { method: 'POST' }), env)).status, 405);
+  assert.equal((await handle(req(`v1/match/${good}`, { headers: {} }), env)).status, 426);
+  // no key (or a short one): no room is reached at all; the host's own key wins over the shared one
+  for (const keys of [{}, { MATCH_SERVER_KEY_CF: 'short' }, { MATCH_SERVER_KEY_CF: 'another-key-0123456789abcdefghijkl', MATCH_SERVER_KEY: SERVER_KEY }]) {
+    assert.equal((await handle(req(`v1/match/${good}`), { ROOM: env.ROOM, ...keys })).status, 404, JSON.stringify(keys));
+  }
+  // until wa-api signs with a key per host: the shared key, as before
+  assert.equal(await handle(req(`v1/match/${good}`), { ROOM: env.ROOM, MATCH_SERVER_KEY: SERVER_KEY }), 'the object\'s answer');
+  assert.deepEqual(named, ['Ab_9-x', 'Ab_9-x'], 'only the good requests named an object');
   assert.ok(ROOM_ID.test('a'.repeat(64)) && !ROOM_ID.test(''));
 });
 

@@ -41,7 +41,7 @@ import { Worker } from 'node:worker_threads';
 import { MODE, PHASE } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
 import { REPORT_PATH } from '../src/host/report.js';
-import { checkSigned } from '../src/host/sign.js';
+import { checkSigned, passedRoom } from '../src/host/sign.js';
 import { signTicket } from '../src/host/ticket.js';
 import { Phone, TICK_MS } from './phones.mjs';
 
@@ -284,7 +284,7 @@ async function nodeHost(keys, reports) {
   return {
     kind: 'node',
     pid: child.pid,
-    url: (room) => `ws://127.0.0.1:${first.port}/v1/match/${room}`,
+    url: async (room) => `ws://127.0.0.1:${first.port}/v1/match/${room}`,
     rss0: first.rss,
     logs,
     make: async (config) => (await ask({ make: config })).made,
@@ -341,7 +341,7 @@ ${mods}
   compatibilityDate = "${compat}",
   bindings = [
     (name = "MATCH_TICKET_KEY", text = "${keys.ticket}"),
-    (name = "MATCH_SERVER_KEY", text = "${keys.server}"),
+    (name = "MATCH_SERVER_KEY_CF", text = "${keys.server}"),
     (name = "API", service = "load"),
     (name = "ROOM", durableObjectNamespace = "MatchRoomObject"),
     (name = "MM", durableObjectNamespace = "MatchmakerObject"),
@@ -397,9 +397,10 @@ async function cfHost(keys, reports) {
   child.stderr.on('data', (d) => logs.push(String(d)));
   let up = false, last = 'no answer';
   const t0 = performance.now(), end = t0 + 60000;     // a busy machine starts it slowly
+  const probe = await passedRoom(keys.server, 'x');   // a room's url as wa-api makes it: 426 without the upgrade
   while (!up && performance.now() < end && child.exitCode === null && child.signalCode === null) {
     try {
-      const status = (await fetch(`http://127.0.0.1:${matchPort}/v1/match/x`, { signal: AbortSignal.timeout(5000) })).status;
+      const status = (await fetch(`http://127.0.0.1:${matchPort}/v1/match/${probe}`, { signal: AbortSignal.timeout(5000) })).status;
       up = status === 426;
       last = `HTTP ${status}`;
     } catch (e) {
@@ -419,7 +420,7 @@ async function cfHost(keys, reports) {
   return {
     kind: 'cf',
     pid: child.pid,
-    url: (room) => `ws://127.0.0.1:${matchPort}/v1/match/${room}`,
+    url: async (room) => `ws://127.0.0.1:${matchPort}/v1/match/${await passedRoom(keys.server, room)}`,
     rss0: rssOf(child.pid),
     logs,
     make: async (config) => {
@@ -476,11 +477,12 @@ export async function run(kind, n, { seconds = 20, warm = 3, seed = 1, batch = 0
     const config = roomConfig(n, `load-${kind}-${n}-${seed}`);
     if (!(await host.make(config))) throw new Error('load: the room was not made');
     const now = Date.now();
+    const url = await host.url(config.id);
     for (const p of config.players) {
       const ticket = await signTicket(keys.ticket, {
         room: config.id, account: p.account, slot: p.slot, team: p.team, mode: config.mode, name: `L${p.slot}`, outfit: 'night',
       }, now);
-      phones.push(new Phone({ url: host.url(config.id), ticket, slot: p.slot, seed: seed * 1000 + p.slot, batch, spots: Math.ceil(seconds * 40) + 64 }));
+      phones.push(new Phone({ url, ticket, slot: p.slot, seed: seed * 1000 + p.slot, batch, spots: Math.ceil(seconds * 40) + 64 }));
     }
     for (let i = 0; i < phones.length; i += 25) await Promise.all(phones.slice(i, i + 25).map((p) => p.open()));
     for (const p of phones) p.hello();
