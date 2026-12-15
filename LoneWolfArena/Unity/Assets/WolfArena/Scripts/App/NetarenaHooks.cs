@@ -12,10 +12,13 @@
 // flow's ResultsScreen with the match view's rows) go to the lobby the same way (LOBBY), or PLAY AGAIN on a new ticket
 // (OnlineRematch: the old room left, then game.gd's team_match kept and the scene flow's goto_arena: the TeamArenaNet
 // scene again, a new search). The HUD's RECONNECTING... is OnlineMatch.Rejoining (OnlineNetView.Rejoin).
-// The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests; talk is
-// STEP 4) is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at
-// each match attached (with the match's scene gone it is no session). The other fighters' bodies (OnlineFighters: the
-// character puppets, TODO(chars) until CharacterModel is in: MatchSession's capsules stay) go on the match too.
+// The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests, the talk)
+// is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at each match
+// attached (with the match's scene gone it is no session). The match's talk (OnlineTalk: the relay match room keyed by
+// the seat's server room, the Cloud's side TODO(lan)) goes on the match too: the session's talk, the ids it hears on the
+// seats as the match's PlayerIdOf; the way out leaves it first (arena.gd leave_session). The other fighters' bodies
+// (OnlineFighters: the character puppets, TODO(chars) until CharacterModel is in: MatchSession's capsules stay) go on the
+// match too.
 // Android back (Escape) over the results is theirs (OnlineScreens: results_screen.gd's back, page 2 to page 1, then the
 // lobby). Not here: during the match it still leaves the match from TeamArenaNetEntry.Update (the online lane's line),
 // where arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).
@@ -27,6 +30,7 @@ using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Save;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -81,6 +85,12 @@ namespace WolfArena.App
             Net.Rejoin = () => match != null && match.Rejoining;
             if (!Services.TryGet(out IHudNetLink link) || !ReferenceEquals(link, Net))
                 Services.Register<IHudNetLink>(Net);
+            var talk = go.AddComponent<OnlineTalk>();
+            talk.Arena = arena;
+            talk.Net = Net;
+            talk.ServerRoom = () => SeatRoom(match);
+            arena.PlayerIdOf = talk.IdOf;
+            Net.Talk = talk;
             go.AddComponent<OnlineFighters>().Arena = arena;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
             if (hud != null)
@@ -101,6 +111,9 @@ namespace WolfArena.App
             OnlineMatch match = end != null ? end.Match : null;
             if (end != null)
                 end.Leaving = true;
+            OnlineTalk talk = match != null ? match.GetComponent<OnlineTalk>() : null;
+            if (talk != null)
+                talk.Leave();                    // (arena.gd leave_session: out of the talk room for good)
             if (match != null)
                 match.Quit();
             if (!Services.TryGet(out ISceneFlow flow))
@@ -116,6 +129,13 @@ namespace WolfArena.App
                 flow.GotoLobby();
             else
                 flow.GotoArena();
+        }
+
+        // the server match's room id, the seat's ("" no seat yet): the talk room's key (OnlineTalk)
+        static string SeatRoom(OnlineMatch match)
+        {
+            MatchSeat seat = match != null && match.Search != null ? match.Search.Seat : null;
+            return seat != null ? seat.Room ?? "" : "";
         }
     }
 

@@ -88,7 +88,8 @@
 // THE TEAM LAYER, SPECTATING AND THE ROSTER'S MARKS: OnlineTeamView.cs (this class's other half: ITeamArenaView).
 // WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
 // opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
-// so with PlayerIdOf unset there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id.
+// so PlayerIdOf is the ids the match's talk room heard on the seats (NetarenaHooks: OnlineTalk.IdOf); with none known
+// (or PlayerIdOf unset) there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id.
 // Not here: the minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none
 // yet), the winner's victory pose and camera (_conclude's play_victory, victory_cam: TODO(chars), the player's model).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
@@ -1826,9 +1827,9 @@ namespace WolfArena.Game.Online
 
         public GDict EliminatedBy => eliminatedBy;
 
-        /// The account id behind a roster slot ("" when not known): none from the room (the file's head). TODO(netarena
-        /// STEP 4 / social): a group mate's id from the social lane's group; a stranger's needs the room or the seat to
-        /// say it (an owner question).
+        /// The account id behind a roster slot ("" when not known): none from the room (the file's head); NetarenaHooks sets
+        /// the match's talk's (OnlineTalk.IdOf: the ids its relay room heard on the seats). The match server's ROSTER
+        /// saying them is an owner question.
         public Func<int, string> PlayerIdOf;
 
         /// watched_player_id(f): the account id behind the opponent watched (arena.gd: the 1 vs 1's bot, online, a player
