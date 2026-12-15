@@ -30,6 +30,13 @@ extends Node
 ## - the other phone's fighter's states come into the standing player and stop inside it: the
 ##   player is eased out (at most Fighter.SOFT_PUSH a tick: a light push, no jerk) to no overlap,
 ##   on its own side;
+## - online, two phones in one (the other phone's fighter run by the same code on a copy of the
+##   stage, each phone drawing the other from its states, 20 a second, 0 / 100 / 250 ms on the way):
+##   the two run and sprint head on at each other: they stop where they really touch, never pass
+##   through each other on either phone, the drawn other never comes deeper than SHOW_MAX into
+##   either, and the player is never pushed back harder than a light push; with the trip 100 ms
+##   longer than the phones take it to be (their guess of it is all they have), the same but the
+##   drawn other up to SHOW_OFF_MAX deep;
 ## - TRAINING SQUAD's bots playing on their own (4 v 4, everyone invulnerable) for SQUAD_S: no
 ##   living fighter overlaps the map, a wall or another by PEN_MAX after any tick.
 ## Prints "COLLIDE CHECK DONE bad=N" and exits with N.
@@ -40,6 +47,9 @@ const PRONE := Fighter.Stance.PRONE
 const PEN_MAX := 0.01            # m: the deepest overlap allowed (contacts rest within a millimetre)
 const POP_MAX := 0.05            # m a tick the drawn body may move without the stick (a nudge eases over)
 const SQUAD_S := 20.0
+const SHOW_MAX := 0.12           # m: online, the deepest the other phone's fighter may be drawn into one
+const MEET_MAX := 0.15           # m: online, how far apart two that ran into each other may stop
+const SHOW_OFF_MAX := 0.35       # m: the same as SHOW_MAX with the trip 100 ms longer than the phones take it to be
 const SOLID := Fighter.MASK_ROOM | Fighter.LAYER_BODY | Fighter.LAYER_PUPPET
 ## The stage: beside the map (whose floor ends long before), on a floor of its own.
 const O := Vector3(150.0, 0.0, 150.0)
@@ -126,6 +136,14 @@ class Walker extends Bot:
 		move_dir = Vector2(0, 1)
 
 
+## The other phone's fighter as this check's two phones in one have it: its states drawn by the
+## physics ticks' clock (60 a second) rather than the wall clock, so a latency is as many ticks
+## however busy the machine is.
+class TickPuppet extends RemoteFighter:
+	func _clock_ms() -> float:
+		return float(Engine.get_physics_frames()) * 1000.0 / 60.0
+
+
 func run(autotest: Node) -> int:
 	at = autotest
 	Game.practice = true
@@ -174,6 +192,8 @@ func run(autotest: Node) -> int:
 		await _bots_into_each_other()
 	if _part("puppet"):
 		await _puppet_comes_in()
+	if _part("p2p"):
+		await _two_phones()
 	if _part("squad"):
 		await _squad()
 	return _done()
@@ -959,6 +979,91 @@ func _puppet_comes_in() -> void:
 		p.global_position.z - pup.global_position.z])
 	pup.queue_free()
 	await _tick(3)
+
+
+## Online (P2P): each phone runs its own fighter and draws the other's from the states it sends (20
+## a second, `lat` ms on the way, drawn NetSmoother.DELAY_MS later still). Two phones in one: this
+## phone's player on the stage at z 14, the other phone's player (a bot there, run by the same
+## Fighter code) on a copy of the stage 10 m over, each phone with a RemoteFighter of the other fed
+## its states (TickPuppet). They run, then sprint, head on at each other.
+func _two_phones() -> void:
+	for sprint: bool in [false, true]:
+		for lat: int in [0, 100, 250]:
+			await _head_on(lat, sprint, lat)
+		await _head_on(250, sprint, 150)
+
+
+## `trip`: the ms the phones take the way to be (RemoteFighter.trip_ms: in a match, the measured ping's).
+func _head_on(lat: int, sprint: bool, trip: int) -> void:
+	var gap := Vector3(0, 0, -10)            # the other phone's copy of the stage
+	_place(p, O + Vector3(30, 0, 14), -PI / 2.0)
+	var other := _walker("OTHER PLAYER", Vector3(40, 0, 14) + gap, PI / 2.0)
+	var pup_b := _tick_puppet("OTHER PLAYER HERE", Vector3(40, 0, 14), trip)         # this phone's of the other
+	var pup_a := _tick_puppet("THE PLAYER THERE", Vector3(30, 0, 14) + gap, trip)    # the other phone's of the player
+	var mail: Array = []                     # [arrives, sent (ms on the ticks' clock), puppet, state]
+	var post := func(i: int) -> void:
+		var now := float(Engine.get_physics_frames()) * 1000.0 / 60.0
+		if i % 3 == 0:
+			var sa := RemoteFighter.pack(p)
+			sa[2] += gap.z
+			mail.append([now + float(lat), now, pup_a, sa])
+			var sb := RemoteFighter.pack(other)
+			sb[2] -= gap.z
+			mail.append([now + float(lat), now, pup_b, sb])
+		while not mail.is_empty() and float(mail[0][0]) <= now + 0.5:
+			var m: Array = mail.pop_front()
+			(m[2] as RemoteFighter).apply_state(m[3], int(m[1]))
+	for i in 30:
+		await get_tree().physics_frame
+		post.call(i)
+	await _tick(int(float(lat) / 1000.0 * 60.0) + 15)
+	_begin("online, %d ms on the way%s: the player and the other phone's player %s head on at each other" % [
+		lat, "" if trip == lat else " (the phones take it to be %d)" % trip, "sprinting" if sprint else "running"])
+	var worst := [0.0, 0.0, 0.0, INF, 0.0]   # [deepest really, drawn here, drawn there; the least x apart of the three; the biggest step back]
+	var last_x := [p.global_position.x]
+	var drive := func(i: int) -> void:
+		p.move_dir = Vector2(0, 1)
+		p.set_sprint(sprint)
+		other.goal = pup_a.global_position
+		other.sprinting = sprint
+		post.call(i)
+		var me := p.global_position
+		var pairs := [[me, other.global_position - gap], [me, pup_b.global_position], [pup_a.global_position, other.global_position]]
+		for k in 3:
+			var a: Vector3 = pairs[k][0]
+			var b: Vector3 = pairs[k][1]
+			worst[k] = maxf(float(worst[k]), 0.72 - Vector2(b.x - a.x, b.z - a.z).length())
+			worst[3] = minf(float(worst[3]), b.x - a.x)
+		worst[4] = maxf(float(worst[4]), float(last_x[0]) - me.x)
+		last_x[0] = me.x
+	await _run(240, [], drive)
+	p.move_dir = Vector2.ZERO
+	p.set_sprint(false)
+	var apart := Vector2(other.global_position.x - p.global_position.x, other.global_position.z - gap.z - p.global_position.z).length()
+	# (the trip longer than taken: each phone stops its fighter where the other's states, that much
+	# older than it thinks, touch it; they meet deeper and keep bumping while both run on, never through)
+	var show := SHOW_MAX if trip == lat else SHOW_OFF_MAX
+	var met := (float(worst[0]) <= SHOW_MAX and apart <= 0.72 + MEET_MAX) if trip == lat else true
+	_end(float(worst[3]) > 0.0 and float(worst[1]) <= show and float(worst[2]) <= show and met
+			and float(worst[4]) <= Fighter.SOFT_PUSH + 0.005,
+		", deepest really %.3f m, drawn on this phone %.3f m, on the other %.3f m; at least %.2f m apart along the way (never through); pushed back at most %.3f m a tick; %.2f m apart at the end" % [
+			float(worst[0]), float(worst[1]), float(worst[2]), float(worst[3]), float(worst[4]), apart])
+	other.queue_free()
+	pup_a.queue_free()
+	pup_b.queue_free()
+	await _tick(3)
+
+
+func _tick_puppet(nm: String, local: Vector3, trip: int) -> TickPuppet:
+	var r := TickPuppet.new()
+	r.name = nm.replace(" ", "")
+	r.display_name = nm
+	arena.add_child(r)
+	r.global_position = O + local
+	r.setup_fighter("default", Weapons.DEFAULT_PICK)
+	r.invulnerable = true
+	r.trip_ms = float(trip)
+	return r
 
 
 ## TRAINING SQUAD's bots playing on their own for SQUAD_S: no living fighter overlaps the map, a

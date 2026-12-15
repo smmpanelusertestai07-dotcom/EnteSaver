@@ -94,6 +94,7 @@ const FORCE_REACH := [0.25, 0.5, 1.0, 1.5]
 ## a wall) eases out at half of it per tick, at most SOFT_PUSH m (a light push, no jerk; the other
 ## takes its half).
 const SOFT_PUSH := 0.04
+const NEAR := 3.2                # m: feet farther apart than this (flat) never touch (a lying body reaches 1.26 m)
 const EASE_S := 0.25             # s a nudged body's drawn offset takes to ease out (smoothstep: at most 0.54 m/s for a nudge)
 const TILT_MIN := 0.0785         # rad (4.5 degrees): a slope under a prone body flatter than this: it lies level
 const PRONE_FIRE_CONE := 0.6     # rad: lying, a shot goes once the body is within this of the aim
@@ -230,6 +231,15 @@ var bodies_on := true
 ## How many times a body was taken out of the map after its move (_keep_out_of_room), all fighters.
 static var room_fixes := 0
 var _probe := {}                 # shapes for the room checks: stance -> capsule, -1 -> a pad
+var _room_q: PhysicsShapeQueryParameters3D     # the room checks' query (_overlaps), made once
+## Each fighter it touches (instance id): the flat way out of it at the first touch. A push out of it
+## never goes toward that one's far side while they touch, nor does a move of its own (two bodies
+## coming at each other are never pushed through; the other phone's fighter, drawn late, may come in
+## deeper than its middle): _keep_apart.
+var _touch_side := {}
+## The group's fighters, fetched once a physics frame for all of them (_all_fighters).
+static var _all_at := -1
+static var _all: Array = []
 ## Where the drawn body is off the body (world): a stance change that moved the body for room
 ## (NUDGE_MAX; a knock out of a tight corner, FORCE_REACH) leaves the model where it was, and this
 ## eases it over in EASE_S (from _ease_from).
@@ -1279,10 +1289,12 @@ func _overlaps(s: int, pos: Vector3, yaw: float, tilt: Vector3, pads_only := fal
 	if mine.is_empty() or not is_inside_tree():
 		return out
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.collision_mask = MASK_ROOM
-	q.exclude = [get_rid()]
-	q.margin = 0.0
+	if _room_q == null:
+		_room_q = PhysicsShapeQueryParameters3D.new()
+		_room_q.collision_mask = MASK_ROOM
+		_room_q.exclude = [get_rid()]
+		_room_q.margin = 0.0
+	var q := _room_q
 	for part: Array in mine:
 		var a: Vector3 = part[0]
 		var b: Vector3 = part[1]
@@ -1316,11 +1328,70 @@ func _other_bodies() -> Array:
 	var out: Array = []
 	if not is_inside_tree():
 		return out
-	for n in get_tree().get_nodes_in_group("fighters"):
+	for n in _all_fighters(get_tree()):
+		if not is_instance_valid(n):
+			continue
 		var f := n as Fighter
 		if f != null and f != self and f.alive and f.collision_layer != 0 and f._capsule != null and f.is_inside_tree():
 			out.append(f)
 	return out
+
+
+## The other bodies near enough to `pos` to touch a body there (_contacts_in's reach), as they are
+## or on their way ahead (ahead_motion).
+func _near_bodies(pos: Vector3) -> Array:
+	var out: Array = []
+	for f: Fighter in _other_bodies():
+		var at := [f.global_position]
+		var motion := f.ahead_motion()
+		if not motion.is_empty():
+			at.append(motion[0])
+			at.append((motion[0] as Vector3) + (motion[1] as Vector3) * float(motion[2]))
+		for fp: Vector3 in at:
+			if Vector2(fp.x - pos.x, fp.z - pos.z).length() <= NEAR + 0.2 and absf(fp.y - pos.y) <= 3.0:
+				out.append(f)
+				break
+	return out
+
+
+## The fighters in the tree (the group, fetched once a physics frame for everyone: the bodies ask for
+## it several times a tick each).
+static func _all_fighters(tree: SceneTree) -> Array:
+	var frame := Engine.get_physics_frames()
+	if frame != _all_at or _all.is_empty():
+		_all_at = frame
+		_all = tree.get_nodes_in_group("fighters")
+	return _all
+
+
+## Where its phone has it now, if that is not where it is drawn: [its newest state's feet, its
+## movement (m/s, flat), for how long (s)] to be carried on from (_ahead_of). The other phone's
+## fighter (RemoteFighter) is drawn a little in the past; the fighters run here are where they are
+## (empty).
+func ahead_motion() -> Array:
+	return []
+
+
+## Where fighter f's phone has it now as this body (its feet at `me`) takes it: its newest state
+## carried on (ahead_motion), as far as where it would touch this body on the way (its phone stops
+## it there too: _keep_apart, so a guess is never run through), the capsules' reach apart.
+func _ahead_of(motion: Array, f: Fighter, me: Vector3) -> Vector3:
+	var p0: Vector3 = motion[0]
+	var vel: Vector3 = motion[1]
+	var t: float = motion[2]
+	var d := Vector2(p0.x - me.x, p0.z - me.z)
+	var v := Vector2(vel.x, vel.z)
+	var reach := _stance_radius(stance) + f._stance_radius(f.stance)
+	var a := v.dot(v)
+	var b := 2.0 * d.dot(v)
+	var c := d.dot(d) - reach * reach
+	if c <= 0.0:
+		t = 0.0                          # its newest state touches this body already
+	elif a > 0.000001 and b < 0.0:
+		var disc := b * b - 4.0 * a * c
+		if disc >= 0.0:
+			t = clampf((-b - sqrt(disc)) / (2.0 * a), 0.0, t)
+	return p0 + vel * t
 
 
 ## Stance s's solid body at feet `pos` (lying facing `yaw`, leaning by `tilt`), world space: the
@@ -1344,11 +1415,17 @@ func parts() -> Array:
 ## Appends the overlaps of `mine` (_parts) with fighter f's body as it is now to `out`:
 ## [the way out of f (unit), depth] each.
 func _contacts_with(mine: Array, f: Fighter, out: Array) -> void:
-	var fp := f.global_position
+	_contacts_in(mine, f.parts(), f, out)
+
+
+## Appends the overlaps of `mine` with `theirs` (fighter f's parts, as it is or ahead) to `out`:
+## [the way out of it (unit), depth] each.
+func _contacts_in(mine: Array, theirs: Array, f: Fighter, out: Array) -> void:
+	var fp: Vector3 = theirs[0][0]
 	var at: Vector3 = mine[0][0]
-	if Vector2(fp.x - at.x, fp.z - at.z).length() > 3.2 or absf(fp.y - at.y) > 3.0:
+	if Vector2(fp.x - at.x, fp.z - at.z).length() > NEAR or absf(fp.y - at.y) > 3.0:
 		return
-	for pb: Array in f.parts():
+	for pb: Array in theirs:
 		for pa: Array in mine:
 			var cp := closest_points(pa[0], pa[1], pb[0], pb[1])
 			var v: Vector3 = cp[0] - cp[1]
@@ -1360,8 +1437,13 @@ func _contacts_with(mine: Array, f: Fighter, out: Array) -> void:
 
 ## The deepest overlap of `mine` with fighter f now: [the way out (unit), depth], or empty.
 func _deepest_with(mine: Array, f: Fighter) -> Array:
+	return _deepest_in(mine, f.parts(), f)
+
+
+## The deepest overlap of `mine` with `theirs` (fighter f's parts): [the way out, depth], or empty.
+func _deepest_in(mine: Array, theirs: Array, f: Fighter) -> Array:
 	var found: Array = []
-	_contacts_with(mine, f, found)
+	_contacts_in(mine, theirs, f, found)
 	var best: Array = []
 	for c: Array in found:
 		if best.is_empty() or float(c[1]) > float(best[1]):
@@ -1449,11 +1531,14 @@ func _turn_prone(delta: float) -> void:
 	var diff := wrapf(_prone_goal_yaw() - prone_yaw, -PI, PI)
 	if absf(diff) < 0.001:
 		return
-	var now := room_depth(Stance.PRONE, global_position, prone_yaw, _prone_tilt, true)
+	var now := -1.0                      # (its pads' depth as it lies: looked up only when a turn is in something)
 	var step := clampf(diff, -PRONE_TURN_RATE * delta, PRONE_TURN_RATE * delta)
 	for k: float in [1.0, 0.5, 0.25]:
 		var yaw := wrapf(prone_yaw + step * k, -PI, PI)
-		if room_depth(Stance.PRONE, global_position, yaw, _prone_tilt, true) <= maxf(FIT_SLOP, now):
+		var d := room_depth(Stance.PRONE, global_position, yaw, _prone_tilt, true)
+		if d > FIT_SLOP and now < 0.0:
+			now = room_depth(Stance.PRONE, global_position, prone_yaw, _prone_tilt, true)
+		if d <= maxf(FIT_SLOP, now):
 			prone_yaw = yaw
 			return
 
@@ -1473,8 +1558,8 @@ func _update_lean(delta: float) -> void:
 	if want.distance_to(_prone_tilt) < 0.002:
 		return
 	var next := _prone_tilt.move_toward(want, 2.0 * delta)
-	var now := room_depth(Stance.PRONE, global_position, prone_yaw, _prone_tilt, true)
-	if room_depth(Stance.PRONE, global_position, prone_yaw, next, true) <= maxf(FIT_SLOP, now):
+	var d := room_depth(Stance.PRONE, global_position, prone_yaw, next, true)
+	if d <= FIT_SLOP or d <= room_depth(Stance.PRONE, global_position, prone_yaw, _prone_tilt, true):
 		_prone_tilt = next
 		_pose_pads()
 
@@ -1484,44 +1569,83 @@ func _update_lean(delta: float) -> void:
 ## back at once: against the other's side flat (a body is a wall: nobody climbs it; it slides
 ## along, never through), on top of it or under it along the way out; where a third body or the
 ## map blocks that, back along its own move as far as that frees it (the velocity along it goes).
-## What was there before (the other came into it: the other phone's fighter, a revive, a wall)
-## eases out at half its depth a tick, at most SOFT_PUSH, to the side (off a head too). The
-## velocity into the other goes. The match server does the same (bodies.js keepApart).
+## The other phone's fighter is drawn a little in the past: it is kept out of also where its phone
+## has it now (_ahead_of), which only holds a move back, never pushes (two players running at each
+## other stop where they really touch, not where one is drawn). What was there before (the
+## other came into it: the other phone's fighter, a revive, a wall) eases out at half its depth a
+## tick, at most SOFT_PUSH (a light push), to the side (off a head too), never toward the far side
+## of the first touch (_touch_side): one that came in deeper than its middle is never pushed
+## through, and no move of its own goes that way while they touch. The velocity into the other
+## goes. The match server does the same (bodies.js keepApart: it has every body where it is).
 func _keep_apart(from: Vector3) -> void:
-	var others := _other_bodies()
-	if others.is_empty():
+	var near := _near_bodies(from)
+	if near.is_empty():
+		_touch_side.clear()
 		return
+	# what it keeps out of: [fighter, its parts, ahead (where its phone has it: holds back, no push)]
+	var solids: Array = []
+	for f: Fighter in near:
+		solids.append([f, f.parts(), false])
+		var motion := f.ahead_motion()
+		if not motion.is_empty():
+			var ahead_at := _ahead_of(motion, f, from)
+			if ahead_at.distance_to(f.global_position) > 0.01:
+				solids.append([f, f._parts(f.stance, ahead_at, f.prone_yaw, f._prone_tilt), true])
 	var start := _parts(stance, from, prone_yaw, _prone_tilt)
 	var was: Array[float] = []
-	for f: Fighter in others:
-		var c := _deepest_with(start, f)
+	for e: Array in solids:
+		var c := _deepest_in(start, e[1], e[0])
 		was.append(float(c[1]) if not c.is_empty() else 0.0)
 	var wall_y := cos(floor_max_angle)
+	var sides := {}
+	var through: Array[bool] = []        # in deeper than the other's middle (its way out flipped)
+	through.resize(solids.size())
+	var touched := false
 	for pass_i in 2:
 		var mine := parts()
 		var push := Vector3.ZERO
-		for i in others.size():
-			var f: Fighter = others[i]
-			var c := _deepest_with(mine, f)
+		for i in solids.size():
+			var f: Fighter = solids[i][0]
+			var ahead: bool = solids[i][2]
+			var c := _deepest_in(mine, solids[i][1], f)
 			if c.is_empty():
 				continue
 			var out: Vector3 = c[0]
 			var depth := float(c[1]) - out.dot(push)
 			if depth <= 0.0005:
 				continue
-			var made := clampf(depth - was[i], 0.0, depth)
-			var soft := minf((depth - made) * 0.5, SOFT_PUSH) if pass_i == 0 else 0.0
+			touched = true
 			var flat := Vector3(out.x, 0.0, out.z)
 			var side := flat.length()
+			# (one it was in deeper than the middle of: the push took it out through that middle,
+			# none of the depth is its own move's)
+			var made := 0.0 if through[i] else clampf(depth - was[i], 0.0, depth)
+			var soft := minf((depth - made) * 0.5, SOFT_PUSH) if pass_i == 0 and not ahead else 0.0
+			var id := f.get_instance_id() * (-1 if ahead else 1)
+			var keep: Vector3 = sides.get(id, _touch_side.get(id, Vector3.ZERO))
+			if keep == Vector3.ZERO:
+				keep = flat / side if side >= 0.3 else _apart_from(f)
+			sides[id] = keep
+			if side >= 0.3 and flat.dot(keep) < 0.0:
+				# the other came in deeper than this one's middle: out toward the side of the first
+				# touch, softly, and this tick's move toward the far side taken back (what the push
+				# so far leaves of it: the other's two solids hold back one move once)
+				through[i] = true
+				var went := -(global_position + push - from).dot(keep)
+				push += keep * (maxf(went, 0.0) + soft)
+				var back := -velocity.dot(keep)
+				if back > 0.0:
+					velocity += keep * back
+				continue
 			if absf(out.y) < wall_y:
 				var h := flat / side
-				push += h * (made / side + soft)
+				push += h * (made / side) + _keep_side(h, keep) * soft
 				var into := -velocity.dot(h)
 				if into > 0.0:
 					velocity += h * into
 			else:
 				push += out * made
-				push += (flat / side if side >= 0.3 else _apart_from(f)) * soft
+				push += _keep_side(flat / side if side >= 0.3 else _apart_from(f), keep) * soft
 				var into := -velocity.dot(out)
 				if into > 0.0:
 					velocity += out * into
@@ -1530,15 +1654,18 @@ func _keep_apart(from: Vector3) -> void:
 		if push.length() < 0.0001:
 			break
 		move_and_collide(push)
+	_touch_side = sides
+	if not touched:
+		return
 	# Squeezed: back the way it came, as far as that frees it (where it started it was free of this
 	# move's overlaps).
-	if _made_at(global_position, others, was) > FIT_SLOP:
+	if _made_at(global_position, solids, was, through) > FIT_SLOP:
 		var way := global_position - from
 		var lo := 0.0
 		var hi := 1.0
 		for i in 10:
 			var t := (lo + hi) * 0.5
-			if _made_at(from + way * t, others, was) > FIT_SLOP:
+			if _made_at(from + way * t, solids, was, through) > FIT_SLOP:
 				hi = t
 			else:
 				lo = t
@@ -1550,13 +1677,26 @@ func _keep_apart(from: Vector3) -> void:
 				velocity -= u * along
 
 
-## The deepest overlap of this body with its feet at `pos` with any of `others` beyond what it had
-## where its move began (`was`: _keep_apart's).
-func _made_at(pos: Vector3, others: Array, was: Array[float]) -> float:
+## Direction h with no part toward the far side of a touch whose way out was `keep` at the first
+## touch (ZERO: any way).
+static func _keep_side(h: Vector3, keep: Vector3) -> Vector3:
+	var k := h.dot(keep)
+	if k >= 0.0:
+		return h
+	var v := h - keep * k
+	return v.normalized() if v.length() > 0.1 else keep
+
+
+## The deepest overlap of this body with its feet at `pos` with any of `solids` (_keep_apart's)
+## beyond what it had where its move began (`was`); one it is in deeper than the middle of
+## (`through`) is left to the soft push out.
+func _made_at(pos: Vector3, solids: Array, was: Array[float], through: Array[bool]) -> float:
 	var mine := _parts(stance, pos, prone_yaw, _prone_tilt)
 	var worst := 0.0
-	for i in others.size():
-		var c := _deepest_with(mine, others[i])
+	for i in solids.size():
+		if through[i]:
+			continue
+		var c := _deepest_in(mine, solids[i][1], solids[i][0])
 		if not c.is_empty():
 			worst = maxf(worst, float(c[1]) - was[i])
 	return worst

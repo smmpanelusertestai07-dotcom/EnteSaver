@@ -38,6 +38,10 @@ var _hp_reported := MAX_HP
 var _hit_sent_at := -99.0
 const RESYNC_S := 0.8
 var _smooth := NetSmoother.new()
+## The trip its states take to this phone (ms) beyond what the smoother's clock offset holds: half
+## the round trip to that phone (arena._one_way); < 0: ask the arena then (none: 0). For ahead.
+var trip_ms := -1.0
+var _ahead := []           # its newest state and how to carry it on (NetSmoother.ahead), empty: none
 ## Its player is AWAY (Cloud.peer_away_changed: no link, the app in the background): it stands
 ## where its last state left it, moves and shoots no more. `decided_here`: this phone decides its HP
 ## meanwhile (1 vs 1: the phone still there; DUO / SQUAD: the host): hits and the zone take it here
@@ -68,6 +72,27 @@ func set_away(on: bool, here: bool) -> void:
 	_net_pos = global_position
 	if not on and alive:
 		hp_cap = hp
+	_ahead = []
+
+
+## Where its phone has it now, to be carried on from (the fighters run here keep out of it there too:
+## Fighter._keep_apart): [its newest state's feet, its movement (m/s, flat), for how long (s)];
+## empty while it is still or away.
+func ahead_motion() -> Array:
+	return _ahead
+
+
+## This phone's clock (ms) its states are drawn by (NetSmoother: they carry the other phone's).
+func _clock_ms() -> float:
+	return float(Time.get_ticks_msec())
+
+
+func _trip_ms() -> float:
+	if trip_ms >= 0.0:
+		return trip_ms
+	if Game.session != null and arena != null and arena.has_method("_one_way"):
+		return float(arena.call("_one_way")) * 1000.0
+	return 0.0
 
 
 ## Whether its states had weapon `index` in hand now or within HELD_GRACE_MS.
@@ -128,6 +153,7 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	hp_cap = -1.0
 	_held_ms.clear()
 	_smooth.clear()
+	_ahead = []
 
 
 ## A state from the other phone; `sent_ms` is its clock when it sent it (-1: an older build).
@@ -139,7 +165,7 @@ func apply_state(s: PackedFloat32Array, sent_ms := -1) -> void:
 			or not is_finite(s[4]):
 		return
 	var flags := int(s[6])
-	_smooth.push(pos, s[3], clampf(s[4], -1.5, 1.5), float(sent_ms), float(Time.get_ticks_msec()), facing_from(flags))
+	_smooth.push(pos, s[3], clampf(s[4], -1.5, 1.5), float(sent_ms), _clock_ms(), facing_from(flags))
 	var st := clampi(int(s[5]), 0, 2)
 	if st != int(stance):
 		set_stance(st as Fighter.Stance, true, true)
@@ -185,6 +211,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if away:
 		velocity = Vector3.ZERO          # frozen where it was (its phone sends nothing)
+		_ahead = []
 		model.update_locomotion(Vector2.ZERO, stance, _net_floor, delta)
 		if decided_here and knocked and revived_by == null and knock_hp > 0.0:
 			# Knocked and away, decided here: it bleeds out as a fighter run here does (the referee
@@ -197,7 +224,7 @@ func _physics_process(delta: float) -> void:
 	if _net_pos == Vector3.INF:
 		_net_pos = global_position
 		_net_yaw = aim_yaw
-	var at := _smooth.sample(float(Time.get_ticks_msec()))
+	var at := _smooth.sample(_clock_ms())
 	if not at.is_empty():
 		_net_pos = at.pos
 		_net_yaw = float(at.yaw)
@@ -211,6 +238,10 @@ func _physics_process(delta: float) -> void:
 		# Already smooth (NetSmoother): a quick blend only takes the edge off a correction.
 		global_position = global_position.lerp(_net_pos, 1.0 - exp(-30.0 * delta))
 	velocity = (global_position - prev) / maxf(delta, 0.0001)
+	var ahead := _smooth.ahead(_clock_ms(), _trip_ms())
+	_ahead = []
+	if not ahead.is_empty() and ((ahead.vel as Vector3).length() > 0.01 or (ahead.pos as Vector3).distance_to(global_position) > 0.01):
+		_ahead = [ahead.pos, ahead.vel, ahead.age]
 	aim_yaw = lerp_angle(aim_yaw, _net_yaw, 1.0 - exp(-30.0 * delta))
 	aim_pitch = lerpf(aim_pitch, _net_pitch, 1.0 - exp(-30.0 * delta))
 	# Its body faces where its phone draws it: where it runs, or still while its camera goes round
