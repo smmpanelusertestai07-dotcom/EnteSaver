@@ -1,13 +1,12 @@
 // Brain lane: Assets/WolfArena/Tests/Game/Arena/ArenaSensesTests.cs. scripts/arena.gd's senses (Arena.Senses.cs:
-// on_gunshot, on_footstep, is_enemy, apply_outlines) and scripts/fighter.gd's _footsteps (FighterBase.Steps.cs) on main
-// b2353d6, on the greybox's counted match: a HUD that writes down what the senses show it, a sound log with each
-// sound's volume, pitch and reach, the fighters' clock held. The outline's hooks stand in for the chars lane's
-// CharacterModel (TODO(chars)).
+// on_gunshot, on_footstep, is_enemy, apply_outlines) on main 63d87e2 and scripts/fighter.gd's _footsteps
+// (FighterBase.Steps.cs) on main b2353d6 (unchanged since), on the greybox's counted match: a HUD that writes down what the
+// senses show it, a sound log with each sound's volume, pitch and reach, the fighters' clock held. The outline's hook
+// stands in for the chars lane's CharacterModel (TODO(chars)).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -32,7 +31,6 @@ namespace WolfArena.Game.Tests
         SensesHud hud;
         SoundLog audio;
         Func<double> keepClock;
-        Action<int> keepColour;
         Action<FighterBase, bool> keepOutline;
         float scale3D;
         double now;
@@ -54,15 +52,13 @@ namespace WolfArena.Game.Tests
             audio = new SoundLog();
             Services.Register<IAudio>(audio);
             game = new GameState(new EmptyFiles(), null, null, new MatchLog());
-            game.LoadAll();                         // (a running game's settings: ENEMY OUTLINE on, RED)
+            game.LoadAll();                         // (a running game's settings)
             Services.Register(game);
             keepClock = FighterBase.Clock;
             now = 100.0;
             FighterBase.Clock = () => now;
-            keepColour = Arena.OutlineColorHook;
             keepOutline = Arena.OutlineHook;
             outlines.Clear();
-            Arena.OutlineColorHook = i => outlines.Add("colour " + N(i));
             Arena.OutlineHook = (f, on) => outlines.Add(Who(f) + (on ? " on" : " off"));
             parent = new GameObject("ArenaSensesTests");
             camera = new GameObject("ArenaSensesTests camera", typeof(Camera)).GetComponent<Camera>();
@@ -76,7 +72,6 @@ namespace WolfArena.Game.Tests
         [TearDown]
         public void RemoveTheScene()
         {
-            Arena.OutlineColorHook = keepColour;
             Arena.OutlineHook = keepOutline;
             foreach (EffectsRunner r in Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
@@ -118,43 +113,25 @@ namespace WolfArena.Game.Tests
             return f.PerformShot(f.EyePosition(), dir);
         }
 
-        // p.rng.seed = seed (fighter.gd's own generator: the steps' sound and pitch)
-        static void SeedFighter(FighterBase f, ulong seed)
-        {
-            FieldInfo rng = typeof(FighterBase).GetField("rng", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(rng, Is.Not.Null, "FighterBase's generator");
-            ((Pcg32)rng.GetValue(f)).Seed = seed;
-        }
-
         // --- is_enemy and apply_outlines --------------------------------------------------------------------------
 
         [Test]
-        public void TheOutlineIsOnTheOtherSideInTheChosenColourAndFollowsTheSettings()
+        public void TheOutlineIsAlwaysOnTheOtherSideAndNoSettingTurnsItOff()
         {
-            // arena.gd _ready -> apply_graphics -> apply_outlines: the colour, then each fighter (the player's off)
-            Assert.That(outlines, Is.EqualTo(new[] { "colour 0", "player off", "bot on" }), "as the match was made");
+            // arena.gd _ready -> apply_graphics -> apply_outlines: each fighter, the player's off, the other side's on
+            Assert.That(outlines, Is.EqualTo(new[] { "player off", "bot on" }), "as the match was made");
             Assert.That(arena.IsEnemy(arena.Player), Is.False);
             Assert.That(arena.IsEnemy(arena.Bot), Is.True);
 
-            // Game.settings_changed -> apply_graphics -> apply_outlines
+            // Game.settings_changed -> apply_graphics -> apply_outlines: the same whatever an old settings file holds (the
+            // settings' version 12 dropped enemy_outline and outline_color: always on since 1.14, a fixed red)
             outlines.Clear();
             game.Settings["enemy_outline"] = false;
             game.Settings["outline_color"] = 3L;
             game.EmitSettingsChanged();
-            Assert.That(outlines, Is.EqualTo(new[] { "colour 3", "player off", "bot off" }), "ENEMY OUTLINE off");
-            outlines.Clear();
-            game.Settings["enemy_outline"] = true;
-            game.EmitSettingsChanged();
-            Assert.That(outlines, Is.EqualTo(new[] { "colour 3", "player off", "bot on" }), "back on, in its colour");
+            Assert.That(outlines, Is.EqualTo(new[] { "player off", "bot on" }), "the old ENEMY OUTLINE off: still on");
 
-            // settings without the keys (Game.settings.get(key, default)): the defaults, on and RED
-            outlines.Clear();
-            Assert.That(game.Settings.Erase("enemy_outline") && game.Settings.Erase("outline_color"), Is.True);
-            game.EmitSettingsChanged();
-            Assert.That(outlines, Is.EqualTo(new[] { "colour 0", "player off", "bot on" }), "no keys: the defaults");
-
-            // no character models yet (the hooks unset): nothing to draw, nothing breaks
-            Arena.OutlineColorHook = null;
+            // no character models yet (the hook unset): nothing to draw, nothing breaks
             Arena.OutlineHook = null;
             Assert.DoesNotThrow(() => arena.ApplyOutlines());
         }
@@ -216,7 +193,7 @@ namespace WolfArena.Game.Tests
             Player p = arena.Player;
             Bot b = BotAway(10f);
             const ulong Seed = 4242UL;
-            SeedFighter(p, Seed);
+            p.SeedRng(Seed);
             var twin = new Pcg32 { Seed = Seed };
             p.MoveDir = new Vector2(0f, 1f);             // forward: along the hall toward the bot
             double shadow = p.StepTimer;

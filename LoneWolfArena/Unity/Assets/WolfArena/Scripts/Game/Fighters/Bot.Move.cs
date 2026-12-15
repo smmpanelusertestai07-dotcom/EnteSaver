@@ -27,6 +27,9 @@ namespace WolfArena.Game
         /// <summary>... and less than this far (m) is stuck.</summary>
         public const double STUCK_M = 0.5;
 
+        /// <summary>m: how far off the mesh a path's end still finds its closest point (past any map: Godot's has no limit).</summary>
+        public const float NAV_FAR_M = 1000f;
+
         double stuckTimer;              // _stuck_timer
         GVec3 lastPos;                  // _last_pos
         GVec3 detour = GVec3.INF;       // _detour
@@ -210,11 +213,10 @@ namespace WolfArena.Game
 
         // NavigationServer3D.query_path(from, to) on the arena's map, as the agent asks it: Unity's path between the mesh's
         // closest points to `from` and `to` (partial when the mesh does not join them: to the reachable point closest to
-        // `to`, as Godot's), its corners lifted to Godot's mesh; none without the mesh within Arena.NAV_REACH.
+        // `to`, as Godot's), its corners lifted to Godot's mesh; none without a mesh.
         void QueryPath(GVec3 from, GVec3 to, List<GVec3> into)
         {
-            if (!NavMesh.SamplePosition(W(from), out NavMeshHit a, Arena.NAV_REACH, NavMesh.AllAreas)
-                || !NavMesh.SamplePosition(W(to), out NavMeshHit b, Arena.NAV_REACH, NavMesh.AllAreas))
+            if (!ClosestOnMesh(W(from), out NavMeshHit a) || !ClosestOnMesh(W(to), out NavMeshHit b))
                 return;
             if (navPath == null)
                 navPath = new NavMeshPath();
@@ -226,6 +228,12 @@ namespace WolfArena.Game
             for (int i = 0; i < n; i++)
                 into.Add(OnGodotMesh(G(corners[i])));
         }
+
+        // Godot's query_path snaps each end to the mesh's closest point however far off it is: Unity's SamplePosition
+        // within Arena.NAV_REACH, else (an end far off the mesh: high over it, out past the walls) within NAV_FAR_M
+        static bool ClosestOnMesh(Vector3 p, out NavMeshHit hit) =>
+            NavMesh.SamplePosition(p, out hit, Arena.NAV_REACH, NavMesh.AllAreas)
+            || NavMesh.SamplePosition(p, out hit, NAV_FAR_M, NavMesh.AllAreas);
 
         // a Godot-space direction of the arena as a Unity one
         Vector3 WDir(GVec3 godot)

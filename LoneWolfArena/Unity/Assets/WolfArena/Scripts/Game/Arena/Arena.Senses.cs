@@ -1,8 +1,9 @@
-// Brain lane: scripts/arena.gd's parts for the fighters' senses on main (b2353d6; the file's last commit f706aaf):
+// Brain lane: scripts/arena.gd's parts for the fighters' senses on main (63d87e2; the file's last commit 3935ea0):
 // random_nav_point (the bot's _search and _check_stuck wander to it: Bot.Move.cs lifts a point of the mesh to Godot's
 // height), on_gunshot and on_footstep (the fighters' Gunshot and Footstep, which the arena takes as it spawns them: the
-// bots hear them, the HUD shows another's), is_enemy and apply_outlines (ENEMY OUTLINE: run by apply_graphics, as the
-// match starts and on every Game.settings_changed; the character models draw it: TODO(chars)).
+// bots hear them, the HUD shows another's), is_enemy and apply_outlines (the enemy outline, always on since 1.14: run
+// by apply_graphics, as the match starts and on every Game.settings_changed; the character models draw it:
+// TODO(chars)).
 // TODO(squad): team_arena.gd's own on_gunshot, on_footstep (only the bots this phone runs hear, runs_here; the HUD shows
 // the other team's, not ally) and is_enemy (the other team's fighters).
 using System;
@@ -10,13 +11,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using WolfArena.Core;
-using WolfArena.Save;
+using WolfArena.Game.World;
 
 namespace WolfArena.Game
 {
     public sealed partial class Arena
     {
-        // random_nav_point's mesh: the baked navigation's triangles in the arena's Godot space, read once it has baked
+        // random_nav_point's mesh: the baked navigation's triangles in the arena's Godot space (this map's only), read
+        // once it has baked
         GVec3[] navVerts;
         int[] navTris;
 
@@ -53,19 +55,14 @@ namespace WolfArena.Game
         /// its area), then Face3.get_random_point_inside() on it (two draws, the smaller first), all from the global
         /// generator (Godot's Math::random). Godot draws one of its polygons and a triangle of its fan, Unity's mesh comes
         /// as triangles: the same rule on Unity's pieces. Its height is Unity's mesh's (closest_nav_point's too).
-        /// Vector3.ZERO when the mesh has none.
+        /// Vector3.ZERO when the mesh has none, as Godot's answer while the map has none (before the bake: NavReady).
         /// </summary>
         public GVec3 NavRandomPoint()
         {
+            if (!NavReady)
+                return GVec3.ZERO;
             if (navTris == null)
-            {
-                NavMeshTriangulation mesh = NavMesh.CalculateTriangulation();
-                navTris = mesh.indices ?? new int[0];
-                Vector3[] v = mesh.vertices ?? new Vector3[0];
-                navVerts = new GVec3[v.Length];
-                for (int i = 0; i < v.Length; i++)
-                    navVerts[i] = GodotSpace.ToGodot(transform.InverseTransformPoint(v[i]));
-            }
+                ReadNavMesh();
             int n = navTris.Length / 3;
             if (n == 0)
                 return GVec3.ZERO;
@@ -80,6 +77,37 @@ namespace WolfArena.Game
                 r2 = swap;
             }
             return a * r1 + b * (float)(r2 - r1) + c * (float)(1f - r2);
+        }
+
+        // The baked mesh's triangles that are this map's: NavMesh.CalculateTriangulation gives every mesh loaded (another
+        // arena's, one a test left), Godot's nav_map only this map's region. A triangle is this map's when its middle lies
+        // in the map's baking box (Nav: MapNavMesh's own space, a cell more all round); its corners in the arena's Godot
+        // space.
+        void ReadNavMesh()
+        {
+            NavMeshTriangulation mesh = NavMesh.CalculateTriangulation();
+            int[] tris = mesh.indices ?? new int[0];
+            Vector3[] v = mesh.vertices ?? new Vector3[0];
+            MapNavMesh nav = Nav;               // (NavReady: the map's MapNavMesh has baked)
+            Bounds box = nav.LocalBounds;
+            box.Expand(2f * nav.Settings.CellSize);
+            Quaternion toBox = Quaternion.Inverse(nav.DataRotation);
+            Vector3 origin = nav.DataPosition;
+            var keep = new List<int>(tris.Length);
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                Vector3 mid = (v[tris[t]] + v[tris[t + 1]] + v[tris[t + 2]]) / 3f;
+                if (box.Contains(toBox * (mid - origin)))
+                {
+                    keep.Add(tris[t]);
+                    keep.Add(tris[t + 1]);
+                    keep.Add(tris[t + 2]);
+                }
+            }
+            navTris = keep.ToArray();
+            navVerts = new GVec3[v.Length];
+            for (int i = 0; i < v.Length; i++)
+                navVerts[i] = GodotSpace.ToGodot(transform.InverseTransformPoint(v[i]));
         }
 
         // ------------------------------------------------------------------ hearing (on_gunshot, on_footstep)
@@ -128,45 +156,23 @@ namespace WolfArena.Game
         public bool IsEnemy(IFighterView f) => !ReferenceEquals(f, Player);
 
         /// <summary>
-        /// CharacterModel.set_outline_color(i): the outline's colour for every enemy (OUTLINE_COLORS[i], one shared material).
-        /// TODO(chars): set by the chars lane's hooks (App/CharsHooks.cs) once the fighters wear its character models; until
-        /// then (null) the stand-in capsules draw no outline.
-        /// </summary>
-        public static Action<int> OutlineColorHook;
-
-        /// <summary>
-        /// f.model.set_outline(on) for the fighter `f` (only one with a character model: f.model != null). TODO(chars): as
-        /// OutlineColorHook.
+        /// f.model.set_outline(on) for the fighter `f` (only one with a character model: f.model != null), in the outline's
+        /// one colour (CharacterModel.OUTLINE_COLOR, a fixed red). TODO(chars): set by the chars lane's hooks once the
+        /// fighters wear its character models; until then (null) the stand-in capsules draw no outline.
         /// </summary>
         public static Action<FighterBase, bool> OutlineHook;
 
         /// <summary>
-        /// arena.gd apply_outlines(): ENEMY OUTLINE (the setting enemy_outline, on by default) in its colour (outline_color,
-        /// 0: RED): the outline's colour first, then the outline on every fighter of the other side (is_enemy) and off on
-        /// the rest. ApplyGraphics runs it (as the match starts and on every Game.settings_changed). Both are read as
-        /// Game.settings.get(key, default) reads them: a settings file or defaults without the key give true and 0
-        /// (later mains drop both settings and keep 1.13's default look: on, the red).
+        /// arena.gd apply_outlines(): the enemy outline (always on since 1.14, a fixed red) on every fighter of the other
+        /// side (is_enemy), none on the player's. ApplyGraphics runs it (as the match starts and on every
+        /// Game.settings_changed); no setting changes it (the settings' version 12 dropped enemy_outline and outline_color).
         /// </summary>
         public void ApplyOutlines()
         {
-            bool on = GV.Truthy(SettingOr("enemy_outline", true));       // bool(Game.settings.get("enemy_outline", true))
-            OutlineColorHook?.Invoke((int)GV.Int(SettingOr("outline_color", 0L)));
             IReadOnlyList<IFighterView> all = Fighters;
             for (int i = 0; i < all.Count; i++)
                 if (all[i] is FighterBase f && f != null)                 // (is_instance_valid(f))
-                    OutlineHook?.Invoke(f, on && IsEnemy(all[i]));
-        }
-
-        /// <summary>Game.settings.get(key, fallback): Setting(key) where the game's settings or their defaults hold the key,
-        /// else `fallback` (never the unknown key's exception).</summary>
-        static object SettingOr(string key, object fallback)
-        {
-            object v;
-            if (Services.TryGet<GameState>(out var game) && game.Settings.TryGetValue(key, out v))
-                return v;
-            if (GameState.FIXED_SETTINGS.TryGetValue(key, out v) || GameState.DEFAULT_SETTINGS.TryGetValue(key, out v))
-                return v;
-            return fallback;
+                    OutlineHook?.Invoke(f, IsEnemy(all[i]));
         }
     }
 }
