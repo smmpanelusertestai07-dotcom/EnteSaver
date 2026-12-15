@@ -358,6 +358,32 @@ test('the object: a restarted object with a report due sends it at once', async 
   assert.equal(obj.outbox.size, 0);
 });
 
+test('the object: with its own key MATCH_SERVER_KEY_CF the reports are signed with it, never with the shared key', async () => {
+  const CF_KEY = 'test-only-cf-host-key-0123456789abcdef';
+  for (const keys of [{ MATCH_SERVER_KEY_CF: CF_KEY }, { MATCH_SERVER_KEY_CF: CF_KEY, MATCH_SERVER_KEY: SERVER_KEY }]) {
+    const got = [];
+    const env = {
+      ...keys,
+      API: {
+        fetch: async (req) => {
+          const body = new Uint8Array(await req.arrayBuffer());
+          const ok = async (key) => checkSigned(key, req.headers, req.method, new URL(req.url).pathname, body, Date.now());
+          got.push([await ok(CF_KEY), await ok(SERVER_KEY)]);
+          return new Response('{"ok":true}', { status: 200 });
+        },
+      },
+    };
+    const storage = new FakeStorage();
+    storage.sql.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
+    const report = { id: 'r1:r', host: 'cf', kind: 'result', row: { room: 'r1', players: [] } };
+    storage.sql.exec('INSERT INTO kv VALUES (?, ?)', 'out:r1:r', JSON.stringify({ report, at: Date.now(), tries: 0, next: Date.now() }));
+    const obj = new (makeRoomObject(Base))(new FakeCtx(storage), env);
+    await until(() => got.length === 1 && storage.kept() === null, 'sent, then the storage emptied');
+    assert.deepEqual(got, [[true, false]], Object.keys(keys).join(' '));
+    assert.equal(obj.outbox.size, 0);
+  }
+});
+
 test('the object: the result and its tampering kicks go to wa-api through API, signed, kept until wa-api has them; then the storage is emptied', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const logged = [];
@@ -512,6 +538,27 @@ test('the Worker: a signed POST /v1/mm goes to the one matchmaker object near In
   assert.equal(await status(await signedReq(null, { raw: new Uint8Array([0xff, 0xfe]) })), 400, 'not UTF-8');
   assert.equal(await status(await signedReq({ pad: 'x'.repeat(MAX_ASK) })), 413);
   assert.equal(calls.length, 1, 'only the good request reached the object');
+});
+
+test('the Worker: with its own key MATCH_SERVER_KEY_CF an ask is checked with it only; the shared key and the other host\'s key are not taken', async () => {
+  const CF_KEY = 'test-only-cf-host-key-0123456789abcdef';
+  const NODE_KEY = 'test-only-node-host-key-0123456789abcd';
+  let asks = 0;
+  const MM = { idFromName: (name) => ({ name }), get: () => ({ ask: async () => (asks++, { ok: true, wait: true }) }) };
+  const status = async (key, env) => (await handle(await signedReq(askBody(1), { key }), { MM, ...env })).status;
+  // only its own key set
+  assert.equal(await status(CF_KEY, { MATCH_SERVER_KEY_CF: CF_KEY }), 200);
+  assert.equal(await status(SERVER_KEY, { MATCH_SERVER_KEY_CF: CF_KEY }), 401);
+  // both set, and different: the shared one is never read
+  assert.equal(await status(CF_KEY, { MATCH_SERVER_KEY_CF: CF_KEY, MATCH_SERVER_KEY: SERVER_KEY }), 200);
+  assert.equal(await status(SERVER_KEY, { MATCH_SERVER_KEY_CF: CF_KEY, MATCH_SERVER_KEY: SERVER_KEY }), 401);
+  // the other host's key is never this host's
+  assert.equal(await status(NODE_KEY, { MATCH_SERVER_KEY_NODE: NODE_KEY }), 401);
+  assert.equal(await status(NODE_KEY, { MATCH_SERVER_KEY_NODE: NODE_KEY, MATCH_SERVER_KEY: SERVER_KEY }), 401);
+  assert.equal(await status(SERVER_KEY, { MATCH_SERVER_KEY_NODE: NODE_KEY, MATCH_SERVER_KEY: SERVER_KEY }), 200, 'without its own key: the shared one');
+  // an empty own key is no key
+  assert.equal(await status(SERVER_KEY, { MATCH_SERVER_KEY_CF: '', MATCH_SERVER_KEY: SERVER_KEY }), 200);
+  assert.equal(asks, 4);
 });
 
 test('readCapped: the body up to its cap, streamed or not', async () => {
