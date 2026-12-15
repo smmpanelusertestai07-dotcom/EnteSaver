@@ -356,6 +356,7 @@ func _check_delete_my_data() -> void:
 	while old.my_id == "" and t < 60.0:          # (its key is made on a worker thread)
 		await _at.wait(0.2)
 		t += 0.2
+	var relay_was := OS.get_environment("LW_MQTT_URL")
 	OS.set_environment("LW_MQTT_URL", "ws://127.0.0.1:9")
 	old.free()
 	Game.cloud = null
@@ -417,7 +418,7 @@ func _check_delete_my_data() -> void:
 		ok.pressed.emit()
 	var s := await _wait_scene("Login", 15.0)
 	_check(s != null and s.scene_file_path == "res://scenes/login.tscn", "OK opens the guest login")
-	OS.set_environment("LW_MQTT_URL", "")
+	OS.set_environment("LW_MQTT_URL", relay_was)      # (put back as it was)
 
 
 ## Every label text under `root`, joined with "|".

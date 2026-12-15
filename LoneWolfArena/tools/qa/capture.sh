@@ -11,9 +11,10 @@ mkdir -p "$OUT"
 # checks never touch the player's own data and parallel runs share nothing (Linux).
 export XDG_DATA_HOME="$(mktemp -d)"
 # No capture talks to the game's live relay (as tools/qa/run_checks.sh): the lobby goes online by
-# itself, before a tour can point it anywhere, so a walkthrough would otherwise join the real
-# topics. The default is a closed local port (its connection fails at once, the game plays
-# offline); a caller that runs a tour against tests/mqtt_mock.gd sets LW_MQTT_URL to it first.
+# itself, before a tour can point it anywhere. The default is a closed local port (its connection
+# fails at once, the game plays offline; the game's own default outside an exported build too:
+# Cloud.DEAD_RELAY_URL); a caller that runs a tour against tests/mqtt_mock.gd sets LW_MQTT_URL to
+# it first.
 export LW_MQTT_URL="${LW_MQTT_URL:-ws://127.0.0.1:9}"
 # ... and the game's own server (scripts/server_api.gd) the same: a tour fakes its answers
 # (ServerApi.transport) or sets LW_SERVER_URL itself.
