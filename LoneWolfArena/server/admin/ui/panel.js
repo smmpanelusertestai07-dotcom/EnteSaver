@@ -1500,7 +1500,17 @@
         'div.who',
         null,
         avatar(w.pid, w.name),
-        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, bought ? ` · ${bought}` : null, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
+        h(
+          'div',
+          null,
+          h('div.name', null, who(w.pid, w.name)),
+          h('div.meta', null, `Asked ${when(w.created)}`, bought ? ` · ${bought}` : null, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null),
+          // (its player's last GIFTS_SEEN_D days on this account, GET withdrawals: none on a player's page)
+          w.gifts_in > 0 ? h('div.meta', { text: `Got ${num(w.gifts_in)} coins as gifts from ${plural(w.gifts_from, 'player', 'players')} in ${GIFTS_SEEN_D} days` }) : null,
+          w.won > 0
+            ? h('div.meta', null, `Won ${num(w.won)} coins in ${GIFTS_SEEN_D} days. `, `In those rooms, players who never bought coins paid ${num(w.won_free)} coins.`)
+            : null,
+        ),
       );
       let end;
       if (waiting) {
@@ -3139,6 +3149,7 @@
   // The coins players sent each other (GET gifts: newest first; one player's: the ones it sent and
   // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
   const TOP_DAYS = 31; // the most days GET gifts/top reads at a time (admin/src/gifts.js)
+  const GIFTS_SEEN_D = 30; // the days the gift and win lines of a withdrawal look back (admin/src/withdrawals.js)
 
   // One side of a gift: a link to the player, and its state when it is not open (a later life of
   // the same id reads as the deleted player the gift was about).

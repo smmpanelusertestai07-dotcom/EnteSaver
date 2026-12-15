@@ -11,6 +11,7 @@ import { SETTINGS_TTL } from '../../src/config.js';
 import { WHY } from '../../src/pay.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
 import { TOP_DAYS } from '../src/gifts.js';
+import { GIFTS_SEEN_D } from '../src/withdrawals.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
 
@@ -247,4 +248,11 @@ test("the player page: COINS BOUGHT (THIS ACCOUNT) is what its 'buy' rows bought
   const card = quoted(body('giftCard'));
   for (const k of ['CAN STILL SEND', 'CAN SEND NOW', 'WAITING', 'SENT', 'GOT']) assert.ok(card.includes(k), k);
   assert.ok(card.includes('MINUS does not change what this player can send. To stop gifts, use GIFT SWITCHES.'));
+});
+
+test('WITHDRAWALS: the gifts a player got and its paid-room wins, over the days GET withdrawals counts', () => {
+  assert.match(js, new RegExp(`\\n {2}const GIFTS_SEEN_D = ${GIFTS_SEEN_D};`));
+  const row = body('wdRow');
+  assert.match(row, /w\.gifts_in > 0 \? h\('div\.meta', \{ text: `Got \$\{num\(w\.gifts_in\)\} coins as gifts from \$\{plural\(w\.gifts_from, 'player', 'players'\)\} in \$\{GIFTS_SEEN_D\} days` \}\)/);
+  assert.match(row, /w\.won > 0\s*\? h\('div\.meta', null, `Won \$\{num\(w\.won\)\} coins in \$\{GIFTS_SEEN_D\} days\. `, `In those rooms, players who never bought coins paid \$\{num\(w\.won_free\)\} coins\.`\)/);
 });
