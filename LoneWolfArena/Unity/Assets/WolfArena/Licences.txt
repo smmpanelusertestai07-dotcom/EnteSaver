@@ -12,16 +12,17 @@ not name. Tools/build_apk.sh refuses an APK holding a Java class or a native lib
 
 THE GAME'S LICENCE NOTICE. Entries marked NOTICE need their copyright lines and licence text to go with
 the game. The Unity game prints them as the Godot game does (scripts/licences.gd: Licences.publish()
-prints the notices to the system log, logcat on Android, at start): the port of licences.gd (not yet
-written) prints, in this order, the game's own line ("an original game ... except the parts credited
+prints the notices to the system log, logcat on Android, at start): the port of licences.gd
+(Scripts/App/Licences.cs) prints, in this order, the game's own line ("an original game ... except the parts credited
 below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
 then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
 musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions, ThorVG), NVIDIA's FXAA licence (its conditions and
 disclaimer word for word), the Boost and zlib
 licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
-Notices" and LICENSE files (Library/PackageCache), for the Android libraries the Apache License 2.0, and
-for the Unicode License v3 WolfArena.Core's GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
+Notices" and LICENSE files (Library/PackageCache; copied word for word into Resources/Licences/LicenceTexts.txt),
+for the Android libraries the Apache License 2.0, and for the Unicode License v3 WolfArena.Core's
+GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
 Godot runtime's parts with their copyright lines); they are shipped inside the game, never downloaded.
 
 SHIPPED IN THE APK
@@ -199,6 +200,9 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     back::out and linear::in (scene/animation/tween.cpp, easing_equations.h). The engine credits its easing
     equations as Robert Penner's Easing Functions, MIT: Copyright (c) 2001 Robert Penner, a copyright line
     that goes with the game too
+  - Scripts/UI/Screens/Pause/EliminatedTags.cs: a fixed-size billboard Label3D's place, size and outline on the
+    screen (scene/3d/label_3d.cpp; BaseMaterial3D's billboard and fixed_size code, scene/resources/material.cpp)
+    and a PropertyTweener's delayed fade (scene/animation/tween.cpp)
   - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
     control under the pointer to the first that takes the focus, ended by one that stops the mouse)
     (scene/main/viewport.cpp)

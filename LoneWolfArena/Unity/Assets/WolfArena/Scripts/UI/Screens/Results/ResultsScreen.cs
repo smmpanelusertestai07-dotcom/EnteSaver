@@ -218,6 +218,7 @@ namespace WolfArena.UI
             var low = UiKit.GradientRect(new[] { (0f, new Color(0, 0, 0, 0f)), (0.6f, new Color(0, 0, 0, 0f)), (1f, new Color(0, 0, 0, 0.7f)) });
             UiKit.FullRect(low);
             Add(low);
+            FitCutout(shade, side, low);       // _fit_cutout: ResultsScreen.Fit.cs
             sides = PickSides();
             page1 = PageLayer("Page1");
             page2 = PageLayer("Page2");
@@ -243,6 +244,7 @@ namespace WolfArena.UI
             medal.style.transformOrigin = new TransformOrigin(190f, 85f, 0f);
             medal.style.scale = new Scale(new Vector3(ResultsRules.MEDAL_SCALE, ResultsRules.MEDAL_SCALE, 1f));
             medal.OnDraw = DrawMedal;
+            if (kind == "defeat") Desaturate(medal);       // _medal.material = _desaturate(): ResultsScreen.Fit.cs
             page1.Add(medal);
             var tc = Color.Lerp(pal[0], pal[1], 0.45f);       // (the gradient text: one blend of its two colours)
             title = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), 80, tc, "italic"), 11, new Color(0.06f, 0.04f, 0.02f, 0.95f)), new Vector2(0f, 6f), new Color(0, 0, 0, 0.45f));
@@ -274,6 +276,7 @@ namespace WolfArena.UI
             page2.Add(SideScore());
             if (team) BuildTeamTables();
             else BuildTable();
+            FollowTable();                     // resized.connect(_layout_table): ResultsScreen.Fit.cs
             BuildFooter();
         }
 

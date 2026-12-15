@@ -32,7 +32,8 @@ namespace WolfArena.UI
     /// SettingsOnline) and ACCOUNT (settings_account.gd: SettingsAccount, with the cache row, CacheRow and
     /// cache_cleaner.gd's CacheCleaner, and DELETE MY DATA, stepped in Process while it runs). HOW TO PLAY's page is
     /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
-    /// (HudQuestion, not ported yet): the port asks with the panel's own question there too. The owner builds it
+    /// (HudQuestion): so does the port (AskQuestion: SettingsPanel.Band.cs). The smallui lane ports both: the band, and
+    /// HOW TO PLAY's sheet, which OpenHelp fills with HowToPlay.Page(). The owner builds it
     /// (Ready), steps it once a frame (Process: the save timer) and hands it Android back (GoBack) and the app going
     /// to the background (AppPaused). AUTO graphics is the world lane's AutoGraphics service. The port's own addition:
     /// while a save of the Godot game could not be read (GameState.Unreadable: kept read-only, never written over), a
@@ -1708,7 +1709,8 @@ namespace WolfArena.UI
 
         /// <summary>ask: "A question over the panel (the in-match QUIT MATCH asks with it too): ok_text runs on_ok,
         /// CANCEL (or back) only closes it; `danger` makes the OK button red (a step that cannot be undone)." Returns
-        /// the question's column for a caller's extra line (above its last child, the buttons' row).</summary>
+        /// the question's column for a caller's extra line (above its last child, the buttons' row; in a match the
+        /// band's, HudQuestion.Column, whose buttons are not in it: the line goes last, SettingsPanel.Band.cs).</summary>
         public UiBox Ask(string title, string text, string okText, Action onOk, bool danger = false)
         {
             AskQuestion(title, text, okText, onOk, danger);
@@ -1718,6 +1720,7 @@ namespace WolfArena.UI
         void AskQuestion(string title, string text, string okText, Action onOk, bool danger = false)
         {
             CloseAsk();
+            if (InMatch) { AskBand(title, text, okText, onOk); return; }    // in a match: the band (smallui: SettingsPanel.Band.cs)
             var layer = new VisualElement { name = "Confirm" };
             UiKit.FullRect(layer);
             UiLayout.SetMouseFilter(layer, UiLayout.MOUSE_FILTER_STOP);
@@ -1761,6 +1764,7 @@ namespace WolfArena.UI
         /// <summary>_close_ask: the open question goes (CANCEL, back, or before its OK runs).</summary>
         public void CloseAsk()
         {
+            (askLayer as HudQuestion)?.Dismiss();     // (as CANCEL: renamed, hidden, gone)
             askLayer?.RemoveFromHierarchy();
             askLayer = null;
         }
@@ -1808,10 +1812,10 @@ namespace WolfArena.UI
         }
 
         /// <summary>"HOW TO PLAY (the button under the tabs): the game's help as a page over the panel" (1060 px wide).
-        /// Its content is how_to_play.gd's page (HowToPlay.page(): ui lane STEP 3); until then the page is empty.</summary>
+        /// Its content is how_to_play.gd's page (HowToPlay.Page()).</summary>
         public void OpenHelp()
         {
-            OpenSheet("HOW TO PLAY", 1060f);
+            OpenSheet("HOW TO PLAY", 1060f).AddChild(HowToPlay.Page());
         }
 
         /// <summary>open_doc: "A document (Login.terms_sections / privacy_sections: [title, text] sections) as a page over
