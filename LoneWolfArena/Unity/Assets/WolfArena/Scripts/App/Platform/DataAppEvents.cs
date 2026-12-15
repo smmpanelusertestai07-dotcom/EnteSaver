@@ -56,7 +56,8 @@ namespace WolfArena.App
             }
             catch (Exception e)
             {
-                log?.Error("[Guard] the APK signature check failed: " + e);
+                if (guard.LogsMarks)             // (as the check's results: only in the builds that log them)
+                    log?.Error("[Guard] the APK signature check failed: " + e);
             }
             if (LaunchCheck.Asked(platform))
                 LaunchCheck.Run(platform, Services.TryGet(out IAudio audio) ? audio : null, log);

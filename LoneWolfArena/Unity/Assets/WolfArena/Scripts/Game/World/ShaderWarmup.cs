@@ -334,6 +334,8 @@ namespace WolfArena.Game.World
         {
             if (Services.TryGet<GameState>(out GameState game))
                 game.Mark(what);
+            else if (!Guard.MarksLogged())
+                return;                 // (as GameState.Mark: the markers only in the builds that log them)
             else if (Services.TryGet<ILog>(out ILog log))
                 log.Print("[LoneWolf] " + what);
             else
