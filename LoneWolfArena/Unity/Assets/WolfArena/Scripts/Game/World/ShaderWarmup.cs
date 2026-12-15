@@ -37,9 +37,10 @@
 //    46 materials (the golden's map_not_kept: the crates', barrels', pallets', containers' paint, the wall panels'...) are
 //    freed with the stage. A Godot bug ported as it is (the doc says every drawn material stays); here it costs no second
 //    compile, since the world shaders stay loaded for the session (MapMaterials' and MapLook's static shaders).
-// NOT HERE YET (lanes/world.txt STEP 2, the characters, after the hero merge): the player's fighter (outfit and gun) in
-// front of the spawn camera, an outlined enemy beside it, NIGHT ALPHA's skins on two more (one outlined) unless the
-// player wears it, and finish()'s release of the skins' textures (tests/bundle_unit.gd _warmup).
+// The fighters (the wardrobe lane's ShaderWarmup.Fighters.cs, BuildFighters / ReleaseFighters): the player's fighter
+// (outfit and gun) in front of the spawn camera, an outlined enemy beside it, NIGHT ALPHA and BLAZE RUNNER (WARM_OPEN_BODY)
+// on two more each, the second outlined, unless the player wears it; finish()'s release of the skins' textures has no
+// counterpart (the chars lane ported no skins: the fighters' bodies are let go instead; tests/bundle_unit.gd _warmup).
 // Who starts it: loading.gd _finish_boot, unless hold_for_test, an autotest or a headless run, under the root (it
 // outlives the boot screen): the ui lane's Loading.FinishBoot, ShaderWarmup.Create() when ShaderWarmup.CanRun. Unity has
 // a ShaderWarmup of its own (UnityEngine.Experimental.Rendering: its experimental prewarm API), so a file that imports
@@ -54,7 +55,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Game.World
 {
-    public sealed class ShaderWarmup : MonoBehaviour
+    public sealed partial class ShaderWarmup : MonoBehaviour
     {
         /// Frames drawn from each camera.
         public const int FRAMES = 4;
@@ -163,6 +164,7 @@ namespace WolfArena.Game.World
             stage.position = STAGE;
             map = new MapBuilder();
             map.Build(stage);
+            BuildFighters();                       // (the fighters: ShaderWarmup.Fighters.cs)
             foreach (Collider c in stage.GetComponentsInChildren<Collider>(true))
                 c.enabled = false;
             lights = stage.GetComponentsInChildren<Light>(true);
@@ -254,6 +256,7 @@ namespace WolfArena.Game.World
             target = null;
             map?.Dispose(Kept);
             map = null;
+            ReleaseFighters();
             Kill(stage != null ? stage.gameObject : null);
             stage = null;
             cam = null;
