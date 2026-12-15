@@ -51,8 +51,9 @@
 // Cloud.Rooms.cs names one of them otherwise).
 // THE PORT'S OWN FIELDS (no cloud.gd var; CloudFieldsTests lists each with its reason): KeyUnreadable (the
 // carry-over rules of the key file, Cloud.Identity), deferred (call_deferred's queue: CallDeferred, RunDeferred),
-// randf (Godot's global randf(): the connection's jitter, Cloud.Connection) and publishTap (what _on_publish is
-// handed, for the tests: Cloud.Mqtt).
+// randf (Godot's global randf(): the connection's jitter, Cloud.Connection), publishTap (what _on_publish is
+// handed, for the tests: Cloud.Mqtt) and GrpBeatT / GrpJoinT (_grp.beat_t and _grp.join_t, counted down every frame
+// in a group: Cloud.Groups' TickGroup; asked for by the social lane's review, the rule "nothing allocated a frame").
 // THE CALLS BELOW THE FIELDS: CallDeferred / RunDeferred (Godot's call_deferred: Process runs the queue at the
 // start of the next frame), then THE CALLS NOT PORTED YET: what the ported functions call before the step that
 // ports it, each a stub that does nothing (or gives the empty value) under the name of that step, whose commit
@@ -707,6 +708,13 @@ namespace WolfArena.Net.Protocol
         /// What _on_publish is handed (topic, payload, kept), as it comes, before any section takes it: tests only
         /// (Godot's tests replace the section's function; a C# class is sealed), null in the game (Cloud.Mqtt).
         internal Action<string, byte[], bool> publishTap;
+        /// _grp.beat_t and _grp.join_t (cloud.gd keeps them in _grp): the seconds to this phone's next beat in its group
+        /// and, while it joins, to its next "gjoin". Fields, not _grp's values: _tick_group counts them down every frame
+        /// in a group, and a GDict would box a double a frame (AGENTS.txt). Set where Godot makes _grp (Cloud.Groups'
+        /// GroupCreate and AnswerGroupInvite, Cloud.GroupCode's OnCodeAnswer, Cloud.Rooms' RoomEnter), beat_t 0 at the
+        /// CONNACK (Cloud.Mqtt), both 0 when the group closes (GroupClose).
+        internal double GrpBeatT;
+        internal double GrpJoinT;
 
         // ---------------------------------------------------------------- the services (Godot's autoloads and engine)
 
@@ -757,59 +765,5 @@ namespace WolfArena.Net.Protocol
                 }
             }
         }
-
-        // ---------------------------------------------------------------- the calls not ported yet
-
-        // What the ported functions call (the connection, Cloud.Connection.cs: STEP 2c; the MQTT layer,
-        // Cloud.Mqtt.cs: STEP 2d) before the step that ports it: each does nothing, or gives the empty value, until
-        // then, and that step's commit deletes its line here. While they stand, the lobby is idle (no announce, no
-        // card, no presence) and what the relay hands over reaches no section (_on_publish: nothing takes it).
-        // social STEP 3, Cloud.Rooms.cs, Cloud.GroupCode.cs, Cloud.Seek.cs:
-        internal void PumpRooms(long ticks) { }                                  // _pump_rooms
-        // (what the group voice reads of the groups: Godot's own bodies until social STEP 3 ports them and deletes these
-        // lines; ulane/social's stubs of InGroup, GroupHas (Cloud.Lobby.cs) and GroupSend (Cloud.Chat.cs) were
-        // removed when the integrator merged both)
-        public bool InRoom() => !Grp.IsEmpty() && GV.Str(Group.Get("room", "")) != "";   // in_room
-        public bool InGroup() => !Group.IsEmpty() && Group.Get("members") is List<object> m && m.Count > 1;   // in_group
-        internal bool GroupHas(string id)                                        // _group_has
-        {
-            if (Group.IsEmpty() || !(Group.Get("members") is List<object> members))
-                return false;
-            foreach (object m in members)
-            {
-                if (m is GDict d && d.Has("id") && GV.Str(d["id"]) == id)
-                    return true;
-            }
-            return false;
-        }
-        internal string MemberKey(string f)                                      // _member_key
-        {
-            string known = GV.Str((Grp.Get("msk", new GDict()) as GDict)?.Get(f, "") ?? "");
-            if (known != "")
-                return known;
-            if (Peers.Get(f, new GDict()) is GDict p && IsIntable(p.Get("ts", 0L)) && GV.Int(p.Get("ts", 0L)) > 0
-                && p.Get("pk") is string pk && GStr.Left(GStr.Sha256Text(pk), 32) == f)
-                return pk;
-            return "";
-        }
-        internal void GroupSend(GDict d) { }                                     // _group_send (its _group_packet: social STEP 3)
-        public bool RoomWaitingHost() => false;                                  // room_waiting_host
-        public bool RoomHeld() => false;                                         // room_held
-        public string AwayCode() => "";                                          // away_code
-        internal void RoomAnswerLate(long now) { }                               // _room_answer_late
-        internal string RoomTag(byte[] key, string what, string sender) => "";   // _room_tag
-        internal void TickCode(double delta, long now) { }                       // _tick_code
-        internal void TickGroup(double delta, long now) { }                      // _tick_group
-        internal void ListenRooms() { }                                          // _listen_rooms
-        internal void OnRoomCard(string id, byte[] payload, bool kept) { }       // _on_room_card
-        internal void RoomCardBack() { }                                         // _room_card_back
-        internal void OnRoomAskAway(GDict d) { }                                 // _on_room_ask_away
-        internal void OnRoomAsk(GDict d) { }                                     // _on_room_ask
-        internal GDict OnCodeAsk(GDict d, bool accepted = false) => new GDict(); // _on_code_ask
-        internal void OnGroup(byte[] payload) { }                                // _on_group
-        // the social lane's NetGroup (net_group.gd, social STEP 1c), not on this branch yet: throwing until it is merged
-        // here; relay's catch-up then points Cloud.SessionFile's MultiFromFile at NetGroup.RosterFrom and deletes this line
-        // (CATCH-UP social):
-        static List<object> NetGroupRosterFrom(object v, long size) => throw new NotImplementedException();   // NetGroup.roster_from
     }
 }

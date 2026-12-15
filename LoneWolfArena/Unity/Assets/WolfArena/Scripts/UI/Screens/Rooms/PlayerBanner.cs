@@ -3,9 +3,9 @@
 // shows as a banner on the CUSTOM ROOM pages (the room's top bar, its seats, the list and create pages' own strip).
 // Make(info, w, h): info {"name", "avatar", "banner", "level" or "xp"} plus, optional: "style" "strip" (default: the DP, the
 // name over a thin XP line, the level in a badge on the DP) or "seat" (a room's place: the DP, the name centred, the level at
-// the right end); "me" the name in yellow; "host" a small solid yellow triangle in the bottom-left corner; "id" the player's id.
+// the right end); "me" the name in yellow; "host" a small solid yellow triangle in the bottom-left corner; "id" the player's id
+// (VoiceButtons' SpeakingMark: the talking / muted mark at the right, seats only).
 // A missing or unknown banner or picture shows the defaults; a level of 0 or none shows no level.
-// Not ported: the voice channel's talking / muted mark (the social lane's voice; seats only).
 // Node names: PlayerBanner, PlayerBannerName (the name's Label), HostTag (the host's corner).
 using System;
 using System.Collections.Generic;
@@ -84,6 +84,15 @@ namespace WolfArena.UI
             else
                 UiKit.Anchor(NameLabel, 0f, 0f, 1f, 0f, pad + dp + 12f, 2f, -10f, h - 14f);
             Add(NameLabel);
+            string id = GV.Str(Info.Get("id", ""));
+            if (Seat && id != "" && !VoiceButtons.Voice.IsMuted(id))
+            {
+                var mark = new SpeakingMark(id);      // (talking, as the voice channel's rows show it)
+                float left = -(Look.Level > 0 ? 84f : 26f);
+                float top = (h - 30f) * 0.5f;
+                UiKit.Anchor(mark, 1f, 0f, 1f, 0f, left, top, left + 18f, top + 30f);
+                Add(mark);
+            }
             if (GV.Truthy(Info.Get("host", false)))
                 Add(HostCorner(Mathf.Min(h * 0.42f, 22f)));
         }
@@ -119,6 +128,12 @@ namespace WolfArena.UI
             long level = lk.Level;
             if (seat)
             {
+                string id = info != null ? GV.Str(info.Get("id", "")) : "";
+                if (id != "" && VoiceButtons.Voice.IsMuted(id))
+                {
+                    // muted here: the speaker with its slash where the talking mark would be
+                    VoiceButtons.DrawSpeaker(ci, new Vector2(sz.x - (level > 0 ? 75f : 17f), sz.y * 0.5f), 11f, new Color(1f, 1f, 1f, 0.75f), true);
+                }
                 if (level > 0)
                 {
                     HudDraw.Text(ci, level.ToString(System.Globalization.CultureInfo.InvariantCulture), new Vector2(sz.x - 34f, sz.y * 0.5f + 6f), 15, UiKit.TEXT, 1, 0, "number");
