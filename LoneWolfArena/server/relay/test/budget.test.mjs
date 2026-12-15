@@ -67,7 +67,7 @@ const writes = (ctx) => ctx.storage.sql.log.filter((x) => /INSERT INTO budget/.t
 const nextIstDay = (ms) => (istDay(ms) + 1) * DAY - IST; // the first ms of the next IST day
 
 describe('the daily budget', () => {
-  test('limitsOf: the secret\'s JSON; no secret: none; a secret that cannot be read: none, and one line in the log without its value', async () => {
+  test('limitsOf: the secret\'s JSON; no secret: none; a secret that cannot be read: none, and one line in the log (once per isolate) without its value', async () => {
     assert.equal(limitsOf({}), null);
     assert.equal(limitsOf({ RELAY_LIMITS: ' ' }), null);
     assert.equal(limitsOf(undefined), null);
@@ -78,11 +78,12 @@ describe('the daily budget', () => {
     for (const bad of ['nope', '[]', 'null', '7', '{"day": 0}', '{"day": -5}', '{"day": 1.5}', '{"day": "40"}', '{"day": 40, "save": 0}', '{"save": 3}']) {
       assert.equal(limitsOf({ RELAY_LIMITS: bad }), undefined, bad);
     }
-    let hub;
+    let hub, again;
     const lines = await logged(async () => {
-      ({ hub } = await setup('{"day": "abc-the-value"}'));
+      const { env } = ({ hub } = await setup('{"day": "abc-the-value"}'));
+      again = await makeHubFor(env, new FakeCtx()); // a hub made again in the same isolate (it woke)
     });
-    assert.equal(hub.lim, null);
+    assert.deepEqual([hub.lim, again.lim], [null, null]);
     assert.deepEqual(lines, ['wa-relay: RELAY_LIMITS cannot be read: no daily budget']);
   });
 
@@ -100,6 +101,7 @@ describe('the daily budget', () => {
     assert.equal(a.closed, false);
     assert.equal(a.take().length, 40 * RATE_PER_S, 'a PINGRESP for each');
     assert.deepEqual([rows(ctx), writes(ctx), lines], [[], 0, []]);
+    assert.deepEqual(Object.keys(a.ws.att).sort(), ['at', 'id', 'subs'], 'the attachment as without a budget');
     assert.deepEqual(await new Client(hub).login(ps[0]), CONNACK_OK);
   });
 
@@ -143,24 +145,83 @@ describe('the daily budget', () => {
     assert.equal(again.closed, false);
   });
 
-  test('the counts are written down every "save" packets and once past the budget; a hub that was evicted goes on from them', async () => {
-    const { env, ps, ctx } = await setup({ day: 50, save: 10 }, 1);
+  test('a hub that wakes (a new one on the same storage and sockets) goes on from what each socket counted: the account is refused exactly past its budget', async () => {
+    const { env, ps, ctx } = await setup({ day: 40, save: 10 }, 2);
+    const [a, b] = ps;
+    const today = istDay(Date.now());
+    let hub = await makeHubFor(env, ctx);
+    const s1 = await online(hub, a);
+    const s2 = await online(hub, a);
+    const o = await online(hub, b);
+    const mine = () => rows(ctx).filter((r) => r.id === a.id);
+    // bursts below "save", the hub waking after each one
+    const burst = async (s, n) => {
+      for (let i = 0; i < n; i++) await s.send(PINGREQ);
+      hub = await makeHubFor(env, ctx);
+      for (const c of [s1, s2, o]) c.hub = hub;
+    };
+    await burst(s1, 7); // 7
+    await burst(s2, 9); // 16
+    assert.deepEqual(mine(), [], 'nothing written down yet');
+    await burst(s1, 9); // 25: s1 wrote down 10
+    await burst(s2, 9); // 34: s2 wrote down 10
+    await burst(o, 30); // the other account's own
+    await burst(s1, 6); // 40: s1 wrote down 10 more
+    assert.deepEqual(mine(), [{ id: a.id, day: today, n: 30 }]);
+    assert.deepEqual([s1.ws.att.u, s2.ws.att.u], [2, 8], 'the rest is in the sockets\' attachments');
+    assert.deepEqual([s1.closed, s2.closed], [false, false], 'the budget itself is allowed');
+    const lines = await logged(() => s2.send(PINGREQ)); // 41
+    assert.deepEqual([s1.closed, s2.closed, o.closed], [true, true, false]);
+    assert.deepEqual(lines, [USED_UP]);
+    assert.deepEqual(mine(), [{ id: a.id, day: today, n: 41 }], 'each socket wrote its count down as it closed');
+    // the hub wakes again: still refused; the other account goes on
+    hub = await makeHubFor(env, ctx);
+    assert.deepEqual(await new Client(hub).login(a), CONNACK_REFUSED);
+    o.hub = hub;
+    await o.send(PINGREQ);
+    assert.equal(o.closed, false);
+  });
+
+  test('a socket the phone closes, or one that breaks, writes its count down; the account goes on from it', async () => {
+    const { env, ps, hub, ctx } = await setup({ day: 20, save: 10 }, 1);
     const [a] = ps;
     const today = istDay(Date.now());
-    const s = await online(await makeHubFor(env, ctx), a);
-    for (let i = 0; i < 25; i++) await s.send(PINGREQ);
-    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 20 }]);
-    assert.equal(writes(ctx), 2);
-    // evicted: a new hub on the same storage and sockets forgets the 5 not written down
-    s.hub = await makeHubFor(env, ctx);
-    for (let i = 0; i < 30; i++) await s.send(PINGREQ); // 20 + 30 = 50
-    assert.equal(s.closed, false);
-    await logged(() => s.send(PINGREQ)); // 51
-    assert.equal(s.closed, true);
-    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 51 }]);
-    assert.equal(writes(ctx), 2 + 3 + 1);
-    // evicted again: still refused
-    assert.deepEqual(await new Client(await makeHubFor(env, ctx)).login(a), CONNACK_REFUSED);
+    const s1 = await online(hub, a);
+    const s2 = await online(hub, a);
+    for (let i = 0; i < 7; i++) await s1.send(PINGREQ);
+    for (let i = 0; i < 3; i++) await s2.send(PINGREQ);
+    assert.deepEqual(rows(ctx), []);
+    await hub.webSocketClose(s1.ws);
+    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 7 }]);
+    const woken = await makeHubFor(env, ctx);
+    await woken.webSocketError(s2.ws);
+    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 10 }]);
+    const s3 = await online(woken, a);
+    for (let i = 0; i < 10; i++) await s3.send(PINGREQ); // 20
+    assert.equal(s3.closed, false);
+    await logged(() => s3.send(PINGREQ)); // 21
+    assert.equal(s3.closed, true);
+    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 21 }]);
+  });
+
+  test('sockets the runtime does not list as the hub wakes still add what they counted before, once', async () => {
+    const { env, ps, ctx } = await setup({ day: 30, save: 10 }, 1);
+    const [a] = ps;
+    let hub = await makeHubFor(env, ctx);
+    const [s1, s2, s3] = [await online(hub, a), await online(hub, a), await online(hub, a)];
+    for (const s of [s1, s2, s3]) for (let i = 0; i < 8; i++) await s.send(PINGREQ); // 24, nothing written down
+    hub = await makeHubFor(env, ctx);
+    for (const s of [s1, s2, s3]) s.hub = hub;
+    const list = ctx.getWebSockets;
+    ctx.getWebSockets = () => list.call(ctx).filter((w) => w === s1.ws);
+    await s1.send(PINGREQ); // 25
+    ctx.getWebSockets = list;
+    await hub.webSocketClose(s3.ws); // its 8 written down
+    for (let i = 0; i < 5; i++) await s2.send(PINGREQ); // 30 (s2 wrote down 10)
+    assert.deepEqual([s1.closed, s2.closed], [false, false]);
+    await logged(() => s1.send(PINGREQ)); // 31
+    assert.deepEqual([s1.closed, s2.closed], [true, true]);
+    assert.deepEqual(rows(ctx).map((r) => r.n), [31]);
   });
 
   test('a refused login or one to another account costs nothing; the retention run deletes the counts of the days before', async () => {

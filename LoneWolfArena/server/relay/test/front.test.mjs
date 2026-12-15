@@ -41,6 +41,30 @@ test('every answer but the WebSocket\'s says nosniff: /status, 404, 426; only /m
   assert.deepEqual(NOSNIFF, { 'x-content-type-options': 'nosniff' });
 });
 
+test('a hub that does not answer: 503 with nosniff, and one line in the log without the request', async () => {
+  const boom = () => {
+    throw new Error('hub gone for https://relay.example/mqtt?who=x');
+  };
+  for (const HUB of [
+    { idFromName: boom },
+    { idFromName: (n) => n, get: boom },
+    { idFromName: (n) => n, get: () => ({ fetch: boom }) },
+    { idFromName: (n) => n, get: () => ({ fetch: async () => boom() }) },
+  ]) {
+    const lines = [];
+    const was = console.error;
+    console.error = (...a) => lines.push(a.join(' '));
+    let r;
+    try {
+      r = await front(new Request('https://relay.example/mqtt?who=x', { headers: { upgrade: 'websocket' } }), { HUB });
+    } finally {
+      console.error = was;
+    }
+    assert.deepEqual([r.status, await r.text(), r.headers.get('x-content-type-options')], [503, 'try later', 'nosniff']);
+    assert.deepEqual(lines, ['wa-relay: the hub did not answer']);
+  }
+});
+
 test('the hub\'s 503 (full) says nosniff too', async () => {
   const had = globalThis.WebSocketPair;
   globalThis.WebSocketPair = class {

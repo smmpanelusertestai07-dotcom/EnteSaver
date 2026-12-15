@@ -5,7 +5,7 @@
 // the packets and the topic rules; src/front.js: the HTTP answers). It reads the accounts and the
 // runtime settings from the game's D1 database (no migrations of its own). Its log has no IP, key,
 // code or account id: a line when an account uses up its daily budget, when the secret
-// RELAY_LIMITS cannot be read, or when an alarm run fails.
+// RELAY_LIMITS cannot be read, when an alarm run fails, or when the hub does not answer.
 //
 // This main module exports only the fetch handler and the Durable Object class: workerd refuses to
 // start a Worker whose main module exports anything else (a number, a helper), so the constants and

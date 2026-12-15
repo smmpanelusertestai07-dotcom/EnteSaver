@@ -19,8 +19,9 @@
 // signed-in socket sends (a WebSocket message without a whole packet in it: one) counts against
 // its account's budget for the day (IST). Past it every socket of the account is closed and its
 // logins are refused (CONNACK 5) until the next day. The numbers live in the secret only; without
-// it, or with one that cannot be read, there is no budget. The counts are kept in the hub's own
-// SQLite (table budget), written down every so often (not at every packet).
+// it, or with one that cannot be read, there is no budget. A socket keeps what it counted in its
+// attachment (as its account id and subscriptions: a hub that hibernates goes on from there) and
+// writes it down in the hub's own SQLite (table budget) every so often and when it closes.
 //
 // Retention (alarm, every PRUNE_EVERY): a chat line (fm/) older than the runtime setting
 // chat_keep_h, any other retained message older than KEEP_MAX, and every retained message of an
@@ -76,15 +77,15 @@ export const relayText = (ts) => `WA1\nRELAY\n/mqtt\n${ts}\n${EMPTY_SHA}`;
 
 const IST_OFFSET = 330 * 60 * 1000; // IST = UTC+5:30 (as ../../src/config.js)
 export const istDay = (ms) => Math.floor((ms + IST_OFFSET) / (24 * HOUR));
-// Without a "save" in the secret, an account's count is written down every 1/SAVE_PARTS of the
-// budget: what a hub that is evicted forgets.
+// Without a "save" in the secret, a socket's count is written down every 1/SAVE_PARTS of the budget.
 const SAVE_PARTS = 16;
 const PRUNE_KEY = 'pruneAt'; // the hub's storage: when the next retention run is due
+let unreadable = false; // the line about a secret that cannot be read: once per isolate
 
 /**
  * The daily budget from the Worker secret RELAY_LIMITS (JSON {"day": packets an account may send
- * a day, "save": optional, packets between two writes of its count}): {day, save}; null when there
- * is no secret, undefined when it cannot be read (no budget either way).
+ * a day, "save": optional, packets a socket counts between two writes of its count}): {day, save};
+ * null when there is no secret, undefined when it cannot be read (no budget either way).
  */
 export function limitsOf(env) {
   const text = env?.RELAY_LIMITS;
@@ -113,14 +114,19 @@ export function makeHub(Base) {
       super(ctx, env);
       this.ctx = ctx;
       this.env = env;
-      this.conns = new Map(); // ws -> {id, subs, at, buf, n, sec, chain}
+      this.conns = new Map(); // ws -> {id, subs, at, buf, n, sec, chain, u, ud, in}
       this.dropped = new WeakSet(); // sockets closed by the hub: what still comes from them is ignored
       this.count = null; // retained messages (counted once, then kept up to date)
-      this.budget = new Map(); // account id -> {day, n, saved}: today's count, n as last written
+      // account id -> {day, n: its count written down (undefined: not read yet), u: what its open
+      // sockets counted since}; null until the budget is first needed after the hub woke
+      this.budget = null;
       this.alarmAt = undefined; // the alarm set (ms; null none; undefined not read yet)
       this.pruneAt = undefined; // when the next retention run is due (undefined: not read yet)
       const lim = limitsOf(env);
-      if (lim === undefined) console.error('wa-relay: RELAY_LIMITS cannot be read: no daily budget');
+      if (lim === undefined && !unreadable) {
+        unreadable = true;
+        console.error('wa-relay: RELAY_LIMITS cannot be read: no daily budget');
+      }
       this.lim = lim || null;
       ctx.blockConcurrencyWhile(async () => {
         const sql = ctx.storage.sql;
@@ -165,18 +171,26 @@ export function makeHub(Base) {
       let c = this.conns.get(ws);
       if (!c) {
         const a = ws.deserializeAttachment() || {};
-        c = { id: a.id || '', subs: a.subs || [], at: a.at || 0, buf: new Uint8Array(0), n: 0, sec: 0, chain: Promise.resolve() };
+        // u, ud: as save(); in: whether u is in its account's count (this.budget) already
+        c = { id: a.id || '', subs: a.subs || [], at: a.at || 0, buf: new Uint8Array(0), n: 0, sec: 0, chain: Promise.resolve(), u: a.u || 0, ud: a.ud || 0, in: false };
         this.conns.set(ws, c);
       }
       return c;
     }
 
+    // The socket's attachment: its account, subscriptions and accept time; with a budget, what it
+    // counted and has not written down (u) and the day of that count (ud).
     save(ws, c) {
-      ws.serializeAttachment({ id: c.id, subs: c.subs, at: c.at });
+      const a = { id: c.id, subs: c.subs, at: c.at };
+      if (c.ud) {
+        a.u = c.u;
+        a.ud = c.ud;
+      }
+      ws.serializeAttachment(a);
     }
 
     drop(ws) {
-      this.conns.delete(ws);
+      this.closing(ws);
       this.dropped.add(ws);
       try {
         ws.close(1000, 'bye');
@@ -212,7 +226,7 @@ export function makeHub(Base) {
       const { packets, rest, bad } = split(buf, MAX_PAYLOAD + 512);
       if (bad) return this.drop(ws);
       c.buf = rest.length ? rest.slice() : new Uint8Array(0);
-      if (c.id && packets.length === 0 && !this.spend(c.id, now)) return this.cut(c.id);
+      if (c.id && packets.length === 0 && !this.spend(ws, c, now)) return this.cut(c.id);
       for (const p of packets) {
         if (++c.n > RATE_PER_S) return this.drop(ws);
         if (!c.id) {
@@ -229,7 +243,7 @@ export function makeHub(Base) {
           await this.soon(now);
           continue;
         }
-        if (!this.spend(c.id, now)) return this.cut(c.id);
+        if (!this.spend(ws, c, now)) return this.cut(c.id);
         switch (p.type) {
           case T.PUBLISH: {
             const m = parsePublish(p.flags, p.body);
@@ -291,43 +305,109 @@ export function makeHub(Base) {
       return m.user;
     }
 
-    // The account's count for the day: from memory, else from storage (a new day starts at 0).
-    // keep: remember it (only for a signed-in account: a login's claimed id is not kept).
-    tally(id, day, keep) {
-      const b = this.budget.get(id);
-      if (b && b.day === day) return b;
-      const row = this.ctx.storage.sql.exec('SELECT day, n FROM budget WHERE id = ?', id).toArray()[0];
-      const n = row && row.day === day ? row.n : 0;
-      const fresh = { day, n, saved: n };
-      if (keep) this.budget.set(id, fresh);
-      return fresh;
+    // The accounts' counts: built at the first need after the hub woke, from what the open sockets
+    // counted and have not written down (their attachments), summed by account.
+    accounts(now) {
+      if (this.budget === null) {
+        this.budget = new Map();
+        const day = istDay(now);
+        for (const w of this.ctx.getWebSockets()) {
+          const c = this.conn(w);
+          if (!c.id || c.ud !== day || c.u <= 0 || c.in) continue;
+          const b = this.budget.get(c.id) ?? { day, n: undefined, u: 0 };
+          b.u += c.u;
+          c.in = true;
+          this.budget.set(c.id, b);
+        }
+      }
+      return this.budget;
     }
 
-    // One packet of the account's budget: false when it went past the budget (none: always true).
-    // The count is written down every lim.save packets, and once when it goes past.
-    spend(id, now) {
+    // The account's count for the day: {day, n (written down: read from storage once; a new day
+    // starts at 0), u (counted by its open sockets since)}. keep: remember it (only for a
+    // signed-in account: a login's claimed id is not kept).
+    tally(id, now, keep) {
+      const day = istDay(now);
+      const all = this.accounts(now);
+      let b = all.get(id);
+      if (!b || b.day !== day) {
+        b = { day, n: undefined, u: 0 };
+        if (keep) all.set(id, b);
+      }
+      if (b.n === undefined) {
+        const row = this.ctx.storage.sql.exec('SELECT day, n FROM budget WHERE id = ?', id).toArray()[0];
+        b.n = row && row.day === day ? row.n : 0;
+      }
+      return b;
+    }
+
+    // One packet of the account's budget, counted by the socket that sent it: false when the
+    // account went past the budget (none: always true). The socket writes its count down every
+    // lim.save packets (and when it closes: flush).
+    spend(ws, c, now) {
       const lim = this.lim;
       if (!lim) return true;
-      const b = this.tally(id, istDay(now), true);
-      b.n++;
-      if (b.n - b.saved >= lim.save || (b.n > lim.day && b.saved <= lim.day)) {
+      const day = istDay(now);
+      const b = this.tally(c.id, now, true);
+      if (c.ud !== day) {
+        c.u = 0; // what it counted on a day before
+        c.ud = day;
+      } else if (!c.in) b.u += c.u; // what it counted before, not in the account's count yet
+      c.in = true;
+      c.u++;
+      b.u++;
+      if (c.u >= lim.save) this.flush(ws, c, now);
+      else this.save(ws, c);
+      return b.n + b.u <= lim.day;
+    }
+
+    // Writes down what a socket counted and has not written yet; its attachment says so.
+    flush(ws, c, now) {
+      if (!this.lim || !c.id) return;
+      const day = istDay(now);
+      if (c.u > 0 && c.ud === day) {
         this.ctx.storage.sql.exec(
-          'INSERT INTO budget (id, day, n) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET day = excluded.day, n = excluded.n',
-          id,
-          b.day,
-          b.n,
+          'INSERT INTO budget (id, day, n) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET n = CASE WHEN day = excluded.day THEN n + excluded.n ELSE excluded.n END, day = excluded.day',
+          c.id,
+          day,
+          c.u,
         );
-        b.saved = b.n;
+        const b = this.budget?.get(c.id);
+        if (b && b.day === day) {
+          if (b.n !== undefined) b.n += c.u;
+          if (c.in) b.u -= c.u;
+        }
       }
-      return b.n <= lim.day;
+      c.u = 0;
+      c.ud = day;
+      c.in = true;
+      try {
+        this.save(ws, c);
+      } catch {
+        /* closed */
+      }
+    }
+
+    // A socket that closes: what it counted is written down (when the storage fails it is lost,
+    // the socket closes all the same) and the hub forgets the socket.
+    closing(ws) {
+      try {
+        this.flush(ws, this.conn(ws), Date.now());
+      } catch {
+        /* not written down */
+      }
+      this.conns.delete(ws);
     }
 
     // Whether the account's budget for the day is used up (then its logins are refused).
     spent(id, now) {
-      return this.lim !== null && this.tally(id, istDay(now), false).n > this.lim.day;
+      if (this.lim === null) return false;
+      const b = this.tally(id, now, false);
+      return b.n + b.u > this.lim.day;
     }
 
-    // Past the budget: every socket of the account closes. One line in the log, without the id.
+    // Past the budget: every socket of the account closes (each writes its count down). One line in
+    // the log, without the id.
     cut(id) {
       for (const w of this.ctx.getWebSockets()) if (this.conn(w).id === id) this.drop(w);
       console.error('wa-relay: an account used up its daily budget');
@@ -419,7 +499,7 @@ export function makeHub(Base) {
     }
 
     async webSocketClose(ws) {
-      this.conns.delete(ws);
+      this.gone(ws);
       try {
         ws.close(1000, 'bye');
       } catch {
@@ -428,7 +508,13 @@ export function makeHub(Base) {
     }
 
     async webSocketError(ws) {
-      this.conns.delete(ws);
+      this.gone(ws);
+    }
+
+    // A socket the phone closed (or that broke); one the hub closed (drop) is done with already.
+    gone(ws) {
+      if (this.dropped.has(ws)) this.conns.delete(ws);
+      else this.closing(ws);
     }
 
     // The alarm: the retention run when it is due (every PRUNE_EVERY), else the re-check of the
@@ -462,7 +548,7 @@ export function makeHub(Base) {
       // the budgets of the days before
       const today = istDay(now);
       sql.exec('DELETE FROM budget WHERE day < ?', today);
-      for (const [id, b] of this.budget) if (b.day < today) this.budget.delete(id);
+      for (const [id, b] of this.budget ?? []) if (b.day < today) this.budget.delete(id);
       // whose: the retained topics' accounts and the signed-in sockets' accounts
       const topics = new Map(); // topic -> its ids (null: nothing may keep it)
       for (const r of sql.exec('SELECT topic FROM retained')) topics.set(r.topic, retainedIds(r.topic));
