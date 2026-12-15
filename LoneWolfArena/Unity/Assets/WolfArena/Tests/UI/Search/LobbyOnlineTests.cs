@@ -388,8 +388,12 @@ namespace WolfArena.UI.Tests
         [Test]
         public void EveryFrameOfASearchAllocatesNothing()
         {
-            // (each frame measured after one run of it, as main's allocation tests warm theirs: a method's first call,
-            // its JIT and its statics, is no frame's)
+            // Each frame is measured after one run of it, as main's allocation tests warm theirs. That run's allocations
+            // are once per process: Mono's JIT makes a string for each string literal ("ldstr") of a method at its first
+            // call, then finds it interned. Counted call by call (GC.Alloc samples), the first group search's first frame
+            // has SearchKind 4, SearchStatus 5, SearchPlayers 1 and DuelWaiting 4, each method's number of literals, and
+            // the first QUICK MATCH's has QuickSearch.StatusLine's 2. Every later frame has 0, and so has a new search's
+            // first frame on the same lobby: nothing is made again per search.
             online.Start(lobby, "team_search", 2);
             desk.Wait(2, 30000);
             online.Process(0.0);
