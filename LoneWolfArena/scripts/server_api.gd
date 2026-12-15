@@ -44,7 +44,8 @@ extends Node
 ## update, from GET /v1/status's "cfg", cleaned (clean_cfg: a wrong type, a number out of range or a
 ## list too long never reaches a page; anything missing is the built-in default): the entry fees
 ## (fees), the coin packs (packs), the amounts WITHDRAW offers (withdraw_amounts), the parts switched
-## on (feature: "buy", "paid", "withdraw", "gift"), the lobby's one-line notice, the maintenance
+## on (feature: "buy", "paid", "withdraw", "gift"; and direct_strangers: a free match's direct path
+## with players who are not friends), the lobby's one-line notice, the maintenance
 ## text (the paid parts closed: closed_why), the lowest version code that may play online
 ## (update_needed, against VERSION_CODE, with update_url), the server's account limit (full_text),
 ## the welcome bonus, the gift amounts and the gifts' daily cap. Asked when the lobby first shows,
@@ -148,7 +149,10 @@ const AMOUNT_MAX := 100000
 const CFG_TEXT_MAX := 160                     # the notice's and the maintenance text's length
 const URL_MAX := 300
 const VERSION_MAX := 1000000
-const FEATURES := ["buy", "paid", "withdraw", "gift"]
+## The switches of cfg.features (each true or false; one not said is on): the parts of the server
+## ("buy", "paid", "withdraw", "gift") and the game's own "direct_strangers" (a free match's direct
+## path, Cloud.direct_peer_ok, also with players who are not friends; direct_strangers).
+const FEATURES := ["buy", "paid", "withdraw", "gift", "direct_strangers"]
 const CHAT_KEEP_H := 24                       # cfg.chat_keep_h's default (1 .. CHAT_KEEP_H_MAX)
 const CHAT_KEEP_H_MAX := 720
 const MAX_ACCOUNTS := 100                     # cfg.max_accounts' default (the server's limit of accounts)
@@ -266,7 +270,7 @@ var paid_coins := 0             # an older server's apart-kept bought coins (now
 var test_mode := false
 var daily := 0
 ## The RUNTIME SETTINGS as the pages use them (clean_cfg's Dictionary: every key always there):
-## {fees, packs, withdraw_amounts, features {buy, paid, withdraw, gift}, notice, maintenance,
+## {fees, packs, withdraw_amounts, features {buy, paid, withdraw, gift, direct_strangers}, notice, maintenance,
 ## min_version_code, update_url, chat_keep_h, max_accounts, signup_bonus, gift_amounts,
 ## gift_daily_max}. The built-in defaults until GET /v1/status answers (cfg_ms: when it last did,
 ## ticks; -1 never this run).
@@ -1035,8 +1039,8 @@ func _bonus_gone() -> void:
 ## The settings when the server has said nothing (or has no `cfg`): the game's own defaults.
 static func default_cfg() -> Dictionary:
 	return {"fees": FEES.duplicate(), "packs": PACKS.duplicate(true), "withdraw_amounts": WITHDRAW_AMOUNTS.duplicate(),
-		"features": {"buy": true, "paid": true, "withdraw": true, "gift": true}, "notice": "", "maintenance": "",
-		"min_version_code": 0, "update_url": "", "chat_keep_h": CHAT_KEEP_H, "max_accounts": MAX_ACCOUNTS,
+		"features": {"buy": true, "paid": true, "withdraw": true, "gift": true, "direct_strangers": true},
+		"notice": "", "maintenance": "", "min_version_code": 0, "update_url": "", "chat_keep_h": CHAT_KEEP_H, "max_accounts": MAX_ACCOUNTS,
 		"signup_bonus": SIGNUP_BONUS, "gift_amounts": GIFT_AMOUNTS.duplicate(), "gift_daily_max": GIFT_DAILY_MAX}
 
 
@@ -1224,6 +1228,13 @@ func withdraw_amounts() -> Array:
 ## Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on).
 func feature(what: String) -> bool:
 	return bool((cfg.features as Dictionary).get(what, true))
+
+
+## Whether a free match's direct path may go to a player who is not a friend (Cloud.direct_peer_ok):
+## cfg.features' "direct_strangers", on unless the owner switched it off (a server that does not say
+## it: on, as before 1.14.1). Off, only friends play over the direct path; everyone else over the relay.
+func direct_strangers() -> bool:
+	return feature("direct_strangers")
 
 
 ## The lobby's one-line notice ("" none).

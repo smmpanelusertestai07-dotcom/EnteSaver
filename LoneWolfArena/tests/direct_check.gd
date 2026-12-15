@@ -7,7 +7,8 @@ extends RefCounted
 ## TIMEOUT_MS after the last packet, the path coming back by itself), and Cloud's part: the hello
 ## before any address, candidates only for a phone that said hello, nothing with the setting off,
 ## and a state that both paths bring taken once; a PAID CUSTOM room's match never takes the path
-## (no socket, no address, no pair; the session file keeps it for a restart), a free one does.
+## (no socket, no address, no pair; the session file keeps it for a restart), a free one does; with
+## the server's direct_strangers off, only friends do (the session file keeps that too).
 
 var t: Node
 
@@ -30,6 +31,7 @@ static func run(runner: Node) -> void:
 	me._loopback()
 	me._cloud_part()
 	me._paid_part()
+	me._strangers_part()
 
 
 func _check(cond: bool, what: String) -> void:
@@ -428,6 +430,109 @@ func _paid_part() -> void:
 	f.clear_resume()
 	for x: Cloud in [c, other, m, f, again, unpaid]:
 		x.free()
+	Server.paid = saved_paid
+	Server.active_tid = saved_active
+	Game.profile = saved_profile
+	Game.autotest = at
+	if env == "":
+		OS.unset_environment("LW_DIRECT")
+	else:
+		OS.set_environment("LW_DIRECT", env)
+
+
+## The server's switch for the direct path with players who are not friends (ServerApi
+## direct_strangers, Cloud.direct_peer_ok): on (the default, as before 1.14.1) a free match with
+## anyone opens it; off, a 1 vs 1 with a player who is not a friend opens nothing and answers its
+## hello and candidates with nothing, a friend's opens it, and an all-human match opens pairs to
+## its friends only. A match entered again from the session file keeps the switch it was saved
+## with, before the server has answered this run. (LW_DIRECT=local: loopback only, no STUN.)
+func _strangers_part() -> void:
+	var env := OS.get_environment("LW_DIRECT")
+	OS.set_environment("LW_DIRECT", "local")
+	var saved_cfg: Dictionary = Server.cfg
+	var saved_paid: Dictionary = Server.paid
+	var saved_active := Server.active_tid
+	var saved_profile := Game.profile.duplicate(true)
+	var at := Game.autotest
+	Game.autotest = "unit"
+	Game.profile = Game.DEFAULT_PROFILE.duplicate(true)
+	Server.paid = {}
+	Server.active_tid = ""
+	var crypto := Crypto.new()
+	var friend := "friend-id".sha256_text().left(32)
+	var stranger := "stranger-id".sha256_text().left(32)
+	Game.add_friend(friend, "FRIEND")
+	var start := func(cl: Cloud, opp: String) -> void:
+		cl.in_session = true
+		cl._room = crypto.generate_random_bytes(16).hex_encode()
+		cl.is_host = false
+		cl._aes = crypto.generate_random_bytes(32)
+		cl._mac = crypto.generate_random_bytes(32)
+		cl.opponent = {"id": opp, "name": "OPPONENT", "bundle": "default"}
+		cl._in_match_unix = Time.get_unix_time_from_system()
+	var c := RoomRecorder.new()
+	start.call(c, stranger)
+	c._direct_begin()
+	_check(Server.direct_strangers() and c.direct_peer_ok(stranger) and c.direct != null,
+		"the switch on (the default): a free match with a player who is not a friend opens the direct path, as before")
+	c._direct_end()
+	Server.cfg = ServerApi.clean_cfg({"features": {"direct_strangers": false}})
+	_check(not Server.direct_strangers() and not c.direct_peer_ok(stranger) and c.direct_peer_ok(friend) and c.direct_allowed(),
+		"the switch off: the direct path only with friends")
+	start.call(c, stranger)
+	c._direct_begin()
+	_check(c.direct == null, "... a 1 vs 1 with a player who is not a friend: no socket, nothing gathered")
+	var other := Cloud.new()
+	other.my_id = stranger
+	other._aes = c._aes
+	other._mac = c._mac
+	c.said.clear()
+	c._on_room(other._room_packet({"k": "dh", "v": 2}))
+	c._on_room(other._room_packet({"k": "dc", "c": [["127.0.0.1", 40000]], "v": 2}))
+	for i in 3:
+		c._process(0.1)
+	var said := c.said.filter(func(d: Dictionary) -> bool: return String(d.get("k", "")) in ["dh", "dc"])
+	_check(said.is_empty() and c.direct == null, "... its hello and candidates get no hello and no address back")
+	start.call(c, friend)
+	c._direct_begin()
+	_check(c.direct != null and c.direct.local_mode, "... a friend's 1 vs 1 opens it as before")
+	c._direct_end()
+	var m := RoomRecorder.new()
+	m.my_id = "me-id".sha256_text().left(32)
+	m.in_session = true
+	m._room = "team"
+	m.session_multi = true
+	m._mac = crypto.generate_random_bytes(32)
+	m._multi = {"ids": {m.my_id: 0, friend: 1, stranger: 2}, "left": {}}
+	m._pairs_begin()
+	_check(m.pairs().keys() == [friend], "... an all-human match opens a pair to its friend only (%s)" % str(m.pairs().keys()))
+	m._pairs_end()
+	# The session file keeps the switch: entered again before the server has answered (the defaults:
+	# on), a match saved with it off still opens nothing to a player who is not a friend.
+	var key := crypto.generate_rsa(1024)
+	var f := Cloud.new()
+	f._use_key(key)
+	start.call(f, stranger)
+	f._save_resume()
+	_check(f.load_resume().get("strangers") == false, "the session file says the switch was off")
+	Server.cfg = ServerApi.default_cfg()
+	var again := Cloud.new()
+	again._use_key(key)
+	_check(again.try_resume() and not again.session_strangers and again.direct == null and Server.direct_strangers(),
+		"entered again after a restart (the settings not asked yet): still no direct path with a player who is not a friend")
+	again.end_session("left")
+	_check(again.session_strangers, "the session's end forgets it")
+	start.call(f, stranger)
+	f._save_resume()
+	_check(f.load_resume().get("strangers") == true, "saved with the switch on, the file says so")
+	var on := Cloud.new()
+	on._use_key(key)
+	_check(on.try_resume() and on.session_strangers and on.direct != null, "and entered again, the path opens as before")
+	on.end_session("left")
+	f.clear_resume()
+	for x: Cloud in [c, other, m, f, again, on]:
+		x.free()
+	Server.cfg = saved_cfg
 	Server.paid = saved_paid
 	Server.active_tid = saved_active
 	Game.profile = saved_profile

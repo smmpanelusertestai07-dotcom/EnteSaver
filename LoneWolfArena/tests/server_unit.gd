@@ -964,7 +964,7 @@ func _cfg_clean() -> void:
 	_check(ServerApi.clean_cfg(null) == d and ServerApi.clean_cfg("x") == d and ServerApi.clean_cfg({}) == d and ServerApi.clean_cfg([1]) == d,
 		"cfg: nothing (an old server) or not a Dictionary: the built-in defaults")
 	_check(d.fees == ServerApi.FEES and d.packs == ServerApi.PACKS and d.withdraw_amounts == [100]
-		and d.features == {"buy": true, "paid": true, "withdraw": true, "gift": true} and d.notice == "" and d.maintenance == ""
+		and d.features == {"buy": true, "paid": true, "withdraw": true, "gift": true, "direct_strangers": true} and d.notice == "" and d.maintenance == ""
 		and int(d.min_version_code) == 0 and d.update_url == "" and int(d.signup_bonus) == 10 and d.gift_amounts == [1, 5, 10]
 		and int(d.gift_daily_max) == 50 and int(d.max_accounts) == 100 and int(d.chat_keep_h) == 24,
 		"cfg: the defaults (withdraw 100 only, a welcome bonus of 10, gifts of 1, 5, 10 up to 50 a day, everything on)")
@@ -975,7 +975,7 @@ func _cfg_clean() -> void:
 	var c := ServerApi.clean_cfg(good)
 	_check(c.fees == [10, 25, 50] and c.withdraw_amounts == [100, 200] and c.gift_amounts == [1, 5], "cfg: number lists kept once each, in rising order")
 	_check(c.packs == [{"id": "p_1", "coins": 120, "inr": 12.5}, {"id": "big-2", "coins": 1000, "inr": 99.0}], "cfg: the packs taken, the price a number")
-	_check(c.features == {"buy": false, "paid": true, "withdraw": true, "gift": false}, "cfg: a part not said stays on")
+	_check(c.features == {"buy": false, "paid": true, "withdraw": true, "gift": false, "direct_strangers": true}, "cfg: a part not said stays on")
 	_check(c.notice == "Double prizes tonight!" and int(c.min_version_code) == 31 and c.update_url == "https://example.com/wolf-arena"
 		and int(c.chat_keep_h) == 48 and int(c.max_accounts) == 250 and int(c.signup_bonus) == 0 and int(c.gift_daily_max) == 20
 		and not c.has("something_new") and c.keys().size() == d.keys().size(), "cfg: texts on one line, numbers in range kept, keys this build does not know left out")
@@ -983,6 +983,21 @@ func _cfg_clean() -> void:
 		"notice": 42, "maintenance": ["x"], "min_version_code": "31", "update_url": "http://example.com", "chat_keep_h": 0,
 		"max_accounts": -1, "signup_bonus": 2.5, "gift_amounts": [1, 2, 3, 4, 5, 6, 7, 8, 9], "gift_daily_max": 1e12}
 	_check(ServerApi.clean_cfg(bad) == d, "cfg: a wrong type, a number out of range or a list too long: that key's default")
+	# The game's own switch in cfg.features: a free match's direct path with players who are not
+	# friends (Cloud.direct_peer_ok). Only false switches it off; not said, or not a bool: on.
+	_check(not bool(ServerApi.clean_cfg({"features": {"direct_strangers": false}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"direct_strangers": true}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"direct_strangers": "false"}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"direct_strangers": 0}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"buy": false}}).features.direct_strangers),
+		"cfg: features.direct_strangers: false switches it off; true, not said or not a bool: on")
+	var sw := _api()
+	_check(sw.direct_strangers(), "cfg: the direct path with players who are not friends is on by default (no settings yet)")
+	sw.set_cfg(ServerApi.clean_cfg({"features": {"direct_strangers": false, "buy": true}}))
+	_check(not sw.direct_strangers() and sw.feature("buy") and sw.closed_why("buy") == "", "cfg: switched off by the server, nothing else changes")
+	sw.set_cfg(ServerApi.clean_cfg({}))
+	_check(sw.direct_strangers(), "cfg: a server that does not say it: on (as before 1.14.1)")
+	sw.free()
 	_check(ServerApi.clean_amounts([1, 2.0, 3], 10, 8) == [1, 2, 3] and ServerApi.clean_amounts([1, 2.5], 10, 8).is_empty()
 		and ServerApi.clean_amounts([11], 10, 8).is_empty() and ServerApi.clean_amounts([], 10, 8).is_empty() and ServerApi.clean_amounts(null, 10, 8).is_empty()
 		and ServerApi.clean_amounts([1, null], 10, 8).is_empty() and ServerApi.clean_amounts([true], 10, 8).is_empty(), "cfg: a list of whole numbers in range, else none")
