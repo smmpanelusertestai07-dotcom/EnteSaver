@@ -21,10 +21,18 @@ scripts/server_api.gd 19eeff1 ab0fb96
   servers): outside a player build base_url() without LW_SERVER_URL is ServerConfig.DeadUrl (http://127.0.0.1:9,
   where nothing listens), never BASE_URL; a player build talks to BASE_URL and reads no variable
   (ServerConfig.BaseUrlFrom, ServerConfig.PlayerBuild): ServerQueueTests (the dead port without the variable, the
-  variable over it, a player build's BASE_URL), StatusProbeUrlTests (the debug overlay's probe asks BaseUrl() too).
-  An answer's "ok" or "test_mode" that is not a bool (no server sends one) is
-  false and the queue goes on, as in the players' release-built Godot; Godot's debug build stops there with a script
-  error (no answer, no _pump), as a release build does the first time that line runs in the app (ServerApi.OnReply).
+  variable over it, a player build's BASE_URL), StatusProbeUrlTests (the debug overlay's probe asks BaseUrl() too);
+  a player build's own wiring (the #else of ServerConfig.PlayerBuild and EnvUrl, which only an APK runs):
+  Dotnet/WolfArena.PlayerBuild.Tests PlayerBuildServerTests (Server built with a player's defines). CATCH-UP gguard
+  (the Godot game's own dead default, outside an exported game): signing.json's base and signed cases without
+  LW_SERVER_URL were made at the pin, where base_url() gave BASE_URL wherever it ran, so
+  ServerSigningTests.GoldenBaseUrl reads them as a player build's (BaseUrlFrom(env, env == "")). When make_server.gd
+  makes them again at a pin with Godot's guard and they say http://127.0.0.1:9, GoldenBaseUrl reads every case as a
+  run's that is no player build (BaseUrlFrom(env, false); ServerConfig.DeadUrl without the variable) and BASE_URL
+  stays with ServerQueueTests' APlayerBuildTalksToBaseUrlWhateverTheEnvironmentSays and PlayerBuildServerTests.
+  An answer's "ok" or "test_mode" that is not a bool (no server sends one) is false and the queue goes on, as in the
+  players' release-built Godot; Godot's debug build stops there with a script error (no answer, no _pump), as a
+  release build does the first time that line runs in the app (ServerApi.OnReply).
   Called by STEP 1c and 2a and ported with their own step: follow_paid, _forget_played, drop_paid, _beat and
   take_invites (STEP 2d, below; till then a guard line in ServerApi.cs's last section), check_orders (STEP 2b).
   STEP 1d, Scripts/Net/Http/UnityHttp.cs (engine: WolfArena.Net): _http (an HTTPRequest per call: HTTP_TIMEOUT_S,

@@ -145,9 +145,18 @@ scripts/cloud.gd 19eeff1 ab0fb96
   (ws://127.0.0.1:9, where nothing listens), never RELAY_URL; a player build talks to RELAY_URL and reads no
   variable (RelayConfig, Cloud.Connection.cs: RelayUrlFrom, PlayerBuild): CloudConnectionEnvTests, NetHostTests
   WithoutLwMqttUrlTheEditorsCloudAsksForTheDeadPortOnly, StatusProbeUrlTests (the seam is Application.isEditor's
-  in the Editor). CATCH-UP data:
-  _tick_room's room join ask takes its
-  name and bundle from GameState.ProfileToShare() (the data lane's rule 1, data 33f93e0 on; until the merge
+  in the Editor); a player build's own wiring (the #else of RelayConfig.PlayerBuild and of Cloud.RelayUrl's read,
+  which only an APK runs): Dotnet/WolfArena.PlayerBuild.Tests PlayerBuildRelayTests (Net.Protocol built with a
+  player's defines). CATCH-UP gguard (the Godot game's own dead default, outside an exported game): relay_login.txt's
+  relay_url case without LW_MQTT_URL was made at the pin, where relay_url() gave RELAY_URL wherever it ran, so
+  CloudConnectionEnvTests.LwMqttUrlNamesTheChecksRelay reads that case as a player build's (RelayUrlFrom(env,
+  env == "")). When make_relay_login.gd makes it again at a pin with Godot's guard and it says ws://127.0.0.1:9,
+  that test reads every case as a run's that is no player build (RelayUrlFrom(env, false); RelayConfig.DeadUrl
+  without the variable) and leaves RELAY_URL to APlayerBuildTalksToRelayUrlWhateverTheEnvironmentSays and
+  PlayerBuildRelayTests. CATCH-UP direct: net_direct.gd is not ported (its STUN_SERVERS' hosts are only the privacy
+  text's, Login.STUN_HOSTS); its port gives a run that is no player build the same dead default for those hosts as
+  Godot's guard gives its direct link, and a player build Godot's hosts. CATCH-UP data: _tick_room's room join ask
+  takes its name and bundle from GameState.ProfileToShare() (the data lane's rule 1, data 33f93e0 on; until the merge
   Profile, the line marked "CATCH-UP data: ProfileToShare"), with a test at the merge: a profile that did not
   verify asks with its name and Godot's "default" bundle.
   call_deferred runs at the start of the next Process (App's Pump runs before every scene script), one frame

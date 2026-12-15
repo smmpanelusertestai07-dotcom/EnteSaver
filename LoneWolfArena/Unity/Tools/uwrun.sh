@@ -84,8 +84,11 @@
 # http(s):// (the server) or ws(s):// (the relay), then 127.0.0.1, localhost or [::1], a port or none, a path or
 # none (a lane's mock, a local wrangler dev). Any other address (the live servers' above all) stops the run (exit
 # 2) before it waits for a slot: no Editor starts. An APK never holds them: a player build compiles their read
-# out (ServerConfig.PlayerBuild, RelayConfig.PlayerBuild) and talks to the live servers as the released game
-# does, and the build reads no LW_ variable; the Editor that builds it has the dead ones too.
+# out (the #if of ServerConfig.EnvUrl and Cloud.RelayUrl) and talks to the live servers as the released game
+# does (ServerConfig.PlayerBuild, RelayConfig.PlayerBuild), and the build reads no LW_ variable; the Editor that
+# builds it has the dead ones too. The one exception is a person's, for one run: `uwrun test` with
+# LW_LIVE_STATUS=1 lets Tests/Net/Http/LiveStatusTests name the live server in-process, past this check, and ask
+# it for GET /v1/status (read only); uwrun says so when it is set. No gate, script or agent sets it.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -1036,6 +1039,10 @@ case "$CMD" in
     if ! this_machine 'wss?' "$LW_MQTT_URL"; then
       say "LW_MQTT_URL is not a relay on this machine: an Editor run talks only to ws(s)://127.0.0.1, localhost or [::1] (a port and a path or none), never to a live relay (the owner's rule: local runs never touch the live servers). Unset it (uwrun then gives the Editor $DEAD_RELAY_URL, where nothing listens) or name your local relay; nothing started"
       exit 2
+    fi
+    # (a person's opt-in for one run: LiveStatusTests name the live server in-process, past the check above)
+    if [ "$CMD" = test ] && [ "${LW_LIVE_STATUS:-}" = 1 ]; then
+      say "LW_LIVE_STATUS=1: LiveStatusTests ask the live server for GET /v1/status (read only), on purpose: the one call of this run that leaves the machine; unset it unless you mean that"
     fi
     ;;
 esac

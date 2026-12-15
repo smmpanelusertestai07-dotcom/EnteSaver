@@ -40,7 +40,8 @@
 #    (compile, test, apk, shot, setup) gives it LW_SERVER_URL=http://127.0.0.1:9 and LW_MQTT_URL=ws://127.0.0.1:9
 #    when the caller has none (or an empty one), passes the caller's own on this machine (127.0.0.1, localhost,
 #    [::1]) as they are, and refuses any other (the live servers', a test name, a look-alike) with exit 2 before
-#    anything starts: no Editor, no slot; status needs neither.
+#    anything starts: no Editor, no slot; status needs neither. uwrun test says so when a person's LW_LIVE_STATUS=1
+#    (LiveStatusTests' one live call, GET /v1/status) is set.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -254,8 +255,9 @@ with zipfile.ZipFile(out, "w") as apk:
 EOF
 chmod 755 "$T/fake/Unity" "$T/fake/unity-cli"
 export UW_ENV="$T/env.sh"
-# (the caller's own server and relay never reach these runs: section 13 gives each run its own)
-unset LW_SERVER_URL LW_MQTT_URL
+# (the caller's own server and relay, and a person's LW_LIVE_STATUS, never reach these runs: section 13 gives each
+# run its own)
+unset LW_SERVER_URL LW_MQTT_URL LW_LIVE_STATUS
 # (checks 1 to 8 do not depend on this machine's free disk; check 9 sets its own limits)
 export UW_MIN_FREE_GB=0
 SLOT="$T/slots/1"
@@ -894,6 +896,19 @@ check "  no build ran" gone "$T/keys.seen" "$SLOT/$KEYS" "$SLOT/uwrun-release.wi
 check "  the slot is untouched" test -e "$SLOT/Assets/untouched.probe"
 with_env LW_SERVER_URL="$LIVE_SERVER" LW_MQTT_URL="$LIVE_RELAY" -- status
 check "status starts no Editor and needs neither: it works with any" test "$rc" = 0
+# LW_LIVE_STATUS=1, a person's opt-in for one run (Tests/Net/Http/LiveStatusTests name the live server in-process
+# and ask it for GET /v1/status): uwrun test says so, and the Editor still gets the dead two (the stand-ins' test
+# run ends 1: its probe fails on purpose, section 4)
+LIVE_STATUS_SAID="uwrun: LW_LIVE_STATUS=1: LiveStatusTests ask the live server for GET /v1/status (read only), on purpose"
+with_env LW_LIVE_STATUS=1 -- test "$T/wt"
+check "uwrun test with LW_LIVE_STATUS=1 says that LiveStatusTests will ask the live server" grep -qF -- "$LIVE_STATUS_SAID" <<< "$out"
+check "  and runs: its Editor gets the dead server and relay all the same" test "$(seen)" = "$DEAD"
+with_env -- test "$T/wt"
+check "  without it nothing is said" bash -c '[ -n "$1" ] && ! grep -qF LW_LIVE_STATUS <<< "$0"' "$out" "$(seen)"
+with_env LW_LIVE_STATUS=yes -- test "$T/wt"
+check "  nor for another value (LiveStatusTests open for 1 alone)" bash -c '! grep -qF LW_LIVE_STATUS <<< "$0"' "$out"
+with_env LW_LIVE_STATUS=1 -- compile "$T/wt"
+check "  nor by a run that runs no test" bash -c '[ "$0" = 0 ] && ! grep -qF LW_LIVE_STATUS <<< "$1"' "$rc" "$out"
 check "nothing of the dead servers' runs is left" none_left
 check "the slot is free after them" lock_free
 
