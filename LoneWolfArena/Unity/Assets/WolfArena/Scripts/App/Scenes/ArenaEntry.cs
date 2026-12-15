@@ -57,7 +57,7 @@ namespace WolfArena.App
             Arena = Arena.Create(transform, new MapBuilder(), camera, Hud);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
-            if (Hud == null)
+            if (Hud == null && Arena.Player != null)        // (no player: the session ended during the load)
                 Driver = TempTouchDriver.Attach(gameObject, Arena.Player);
             Debug.Log("WolfArena: TRAINING GROUND on " + Arena.Map.MapName + " against the target dummy, the player at spawn A, "
                 + (Hud == null ? "the temporary touch driver on" : "the HUD bound"));

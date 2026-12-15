@@ -16,7 +16,7 @@ using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game
 {
-    public sealed partial class Bot
+    public partial class Bot
     {
         /// <summary>m: _move_to sprints toward a point farther than this with nothing in sight.</summary>
         public const double SPRINT_FAR_M = 8.0;

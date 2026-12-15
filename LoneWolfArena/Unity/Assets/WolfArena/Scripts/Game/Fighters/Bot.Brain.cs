@@ -18,7 +18,7 @@ using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game
 {
-    public sealed partial class Bot
+    public partial class Bot
     {
         /// <summary>bot.gd target: the fighter it fights (the 1 vs 1's player; DUO / SQUAD: _retarget's pick).</summary>
         public FighterBase Target { get; set; }
