@@ -70,6 +70,7 @@ namespace WolfArena.UI
                 "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"));
             body.AddChild(panel.Plate("Vibration out of a match", panel.Toggle("vibration"),
                 "A buzz when a duel challenge or a friend request comes in while you are in the lobby"));
+            MyReports.AddSettingsRows(panel);       // REPORTS: My reports (new in Unity: Report/MyReports.cs)
             panel.Hint.text = HINT;
         }
     }

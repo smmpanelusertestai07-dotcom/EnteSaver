@@ -1623,10 +1623,21 @@ namespace WolfArena.UI.Tests
             return page;
         }
 
+        /// <summary>The ONLINE rows new in Unity (no Godot source: OWNER CHANGE 15 Dec), after Godot's, each marked
+        /// MyReports.NEW_IN_UNITY (REPORTS and My reports: MyReportsTests), taken out of the page so that the rest can be
+        /// held to Godot's.</summary>
+        static void LeaveOutNewInUnity(SettingsPanel p)
+        {
+            for (int i = p.Body.childCount - 1; i >= 0; i--)
+                if (UiLayout.HasMeta(p.Body[i], MyReports.NEW_IN_UNITY))
+                    p.Body.RemoveAt(i);
+            p.Body.Sort();
+        }
+
         /// <summary>settings_online.gd's page: CHAT, PROFILE and WHO CAN REACH YOU with their rows in Godot's order (no
         /// CONNECTION: the owner's rule),
         /// texts and widths, over the default settings; its hint; RESET; no picture, no sub-tabs (make_ui.gd's order before
-        /// it: the panel opened, SENSITIVITY, CONTROLS, SOUND).</summary>
+        /// it: the panel opened, SENSITIVITY, CONTROLS, SOUND). The rows new in Unity are left out (LeaveOutNewInUnity).</summary>
         [Test]
         public void TheOnlinePageIsGodots()
         {
@@ -1635,6 +1646,7 @@ namespace WolfArena.UI.Tests
             p.ShowTab(2);
             p.ShowTab(3);
             p.ShowTab(4);
+            LeaveOutNewInUnity(p);
             AssertPage(p, OnlineTree(), "settings ONLINE");
         }
 
@@ -1642,7 +1654,7 @@ namespace WolfArena.UI.Tests
         /// row's control named Toggle_&lt;setting&gt;, and no VOICE CHAT (the voice is under the character, in a match and
         /// in SOUND); the sections and the titles top to bottom; the column's ONLINE opens it, without sub-tabs or picture,
         /// with RESET and the hint. All of TAB_KEYS[4] but direct_connect: no DIRECT CONNECTION row (the owner's rule:
-        /// the port has no direct path).</summary>
+        /// the port has no direct path). The rows new in Unity come after Godot's (MyReports.NEW_IN_UNITY).</summary>
         [Test]
         public void TheOnlineRowsAreInGodotsOrder()
         {
@@ -1657,9 +1669,16 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsOnline.HINT, Is.EqualTo(ONLINE_HINT));
             var seen = new List<string>();
             var controls = new List<string>();
+            bool newInUnity = false;
             for (int i = 0; i < p.Body.childCount; i++)
             {
                 var c = p.Body[i];
+                if (UiLayout.HasMeta(c, MyReports.NEW_IN_UNITY))
+                {
+                    newInUnity = true;
+                    continue;
+                }
+                Assert.That(newInUnity, Is.False, "row " + i + ": Godot's rows come before the ones new in Unity");
                 var labels = c.Query<Label>().ToList();
                 Assert.That(labels.Count, Is.GreaterThan(0), "row " + i + " has a title");
                 seen.Add(labels[0].text);

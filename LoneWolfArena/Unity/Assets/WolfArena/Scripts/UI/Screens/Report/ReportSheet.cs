@@ -3,10 +3,11 @@
 // rows, TELL US MORE (OPTIONAL) with its counter (200 characters; the keyboard lift serves the field as every field),
 // for a chat line the lines it will send (ADD THEIR LAST MESSAGES, on), ALSO BLOCK <NAME> (off; the game's own
 // block), SEND (once a reason is picked; once per sheet; SENDING... while it goes) and CANCEL. The server's answer
-// replaces the form with its line (ReportRules.AnswerText) and CLOSE. Words and rules: Server/ReportRules.cs; the
-// door: ReportHooks.
+// replaces the form with its line (ReportRules.AnswerText) and CLOSE; after a report that went, MY REPORTS shows the
+// list in the sheet (MyReports). Words and rules: Server/ReportRules.cs; the door: ReportHooks.
 // Node names: ReportSheet, Frame, Close (the X), ReportReason_<code>, ReportWordsHead, ReportWords, ReportCount,
-// ReportLinesToggle, ReportLines (ReportLine_<n>), ReportBlock, ReportAnswer, ReportCancel, ReportSend.
+// ReportLinesToggle, ReportLines (ReportLine_<n>), ReportBlock, ReportAnswer, ReportCancel, ReportSend, ReportMine,
+// MyReports.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -29,7 +30,8 @@ namespace WolfArena.UI
         readonly IReportLink link;
         readonly Dictionary<string, UiButton> reasons = new Dictionary<string, UiButton>(StringComparer.Ordinal);
         readonly List<string> lines;
-        readonly UiBox form;
+        readonly UiBox form, column, buttons;
+        readonly Label titleLabel;
 
         /// <summary>The sheet has gone (CANCEL, CLOSE, the X, Android back, or the screen under it went).</summary>
         public event Action Closed;
@@ -58,6 +60,11 @@ namespace WolfArena.UI
         public Label AnswerLine { get; }
         public UiButton SendButton { get; }
         public UiButton CancelButton { get; }
+        /// <summary>MY REPORTS under the thank-you line (shown once a report went) and the list it shows (null until).</summary>
+        public UiButton MineButton { get; }
+        public MyReports Mine { get; private set; }
+        /// <summary>The header's title (REPORT <NAME>; MY REPORTS once the list shows).</summary>
+        public Label TitleLabel => titleLabel;
 
         public ReportSheet(ReportTarget t, IReportLink link)
         {
@@ -83,6 +90,7 @@ namespace WolfArena.UI
             Add(frame);
             var head = UiKit.PopupHeader(ReportRules.Title(Target.Name), 26, 56f);
             X = (UiButton)UiKit.Child(head, "Close");
+            titleLabel = (Label)UiKit.Child(UiKit.Child(head, "Strip"), "Title");
             X.Pressed += Close;
             frame.AddChild(head);
             var panel = UiKit.PopupBody();
@@ -90,6 +98,7 @@ namespace WolfArena.UI
             var v = new UiBox(true);
             v.Separation = 8;
             panel.AddChild(v);
+            column = v;
 
             form = new UiBox(true) { name = "ReportForm" };
             form.Separation = 8;
@@ -167,8 +176,9 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(AnswerLine, new Vector2(TEXT_W, 0f));
             UiLayout.SetVisible(AnswerLine, false);
             v.AddChild(AnswerLine);
-            // CANCEL, SEND
+            // CANCEL, SEND (MY REPORTS once a report went)
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End, name = "ReportButtons" };
+            buttons = row;
             row.Separation = 12;
             CancelButton = UiKit.Button(ReportRules.CANCEL, 20, "light", new Vector2(190f, UiKit.TOUCH_MIN));
             CancelButton.name = "ReportCancel";
@@ -179,6 +189,11 @@ namespace WolfArena.UI
             SendButton.Disabled = true;
             SendButton.Pressed += Send;
             row.AddChild(SendButton);
+            MineButton = UiKit.Button(ReportRules.MY_REPORTS, 20, "primary", new Vector2(230f, UiKit.TOUCH_MIN));
+            MineButton.name = "ReportMine";
+            MineButton.Pressed += ShowMine;
+            UiLayout.SetVisible(MineButton, false);
+            row.AddChild(MineButton);
             v.AddChild(row);
             RegisterCallback<DetachFromPanelEvent>(_ => Gone());
             UiKit.FadeIn(this, FADE_S);
@@ -282,7 +297,7 @@ namespace WolfArena.UI
             link.Send(sent, Reason, Words.Text, OnAnswer);
         }
 
-        /// <summary>The server's answer: its line in the form's place, CLOSE for CANCEL.</summary>
+        /// <summary>The server's answer: its line in the form's place, CLOSE for CANCEL, MY REPORTS when it went.</summary>
         void OnAnswer(ReportAnswer a)
         {
             if (IsClosed)
@@ -293,7 +308,22 @@ namespace WolfArena.UI
             AnswerLine.style.color = Answer.Ok ? UiKit.TEXT : UiKit.BAD;
             UiLayout.SetVisible(AnswerLine, true);
             UiLayout.SetVisible(SendButton, false);
+            UiLayout.SetVisible(MineButton, Answer.Ok);
             CancelButton.text = ReportRules.CLOSE;
+        }
+
+        /// <summary>MY REPORTS (the thank-you line's button): the list in the answer's place, read at once; CLOSE stays.</summary>
+        public void ShowMine()
+        {
+            if (IsClosed || Mine != null || Answer == null || !Answer.Ok)
+                return;
+            titleLabel.text = ReportRules.MY_REPORTS;
+            UiLayout.SetVisible(AnswerLine, false);
+            UiLayout.SetVisible(MineButton, false);
+            Mine = new MyReports(link, MyReports.SHEET_LIST_H);
+            column.Insert(column.IndexOf(buttons), Mine);
+            column.Sort();
+            Mine.Load();
         }
 
         /// <summary>Android back: the sheet goes.</summary>
