@@ -1740,7 +1740,7 @@
 
   async function pageUser(view, params, id) {
     if (!ID_RE.test(id)) throw new ApiError(400, { msg: 'That is not a player id (32 characters 0-9 a-f).' });
-    const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'ledger', { pid: id, kind: 'gift' })]);
+    const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'gifts', { pid: id })]);
     if (!view.live()) return;
     const a = d.account;
     const name = a ? a.name || '(no name)' : d.deleted && d.deleted.name ? d.deleted.name : `deleted player ${short(id)}`;
@@ -1803,7 +1803,7 @@
         'div.hero-text',
         null,
         h('h2.hero-name', { text: name }),
-        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), a && a.active ? badge('IN A ROOM', 'warm') : null),
+        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), a && a.active ? badge('IN A ROOM', 'warm') : null, giftBadges(d.gift)),
         a ? h('p.meta', null, `Game ${verText(a.ver)}`, h('span.dotsep', { text: `seen ${ago(a.seen)}` })) : null,
         copyBox(id, 'the player id'),
       ),
@@ -1826,6 +1826,8 @@
       if (a.state === 'blocked') acts.push(button('UNBLOCK', 'unlock', '', () => unblockSheet(a, reload)));
       // never DELETE a blocked player: its phone would be back at once as a new player
       if (a.state !== 'blocked') acts.push(button('DELETE', 'trash', 'btn-soft-bad', () => deleteSheet(a, reload)));
+      // (an account RESTORE COINS closed: the switches are on the account it moved to)
+      if (a.state !== 'moved' && d.gift) acts.push(button('GIFT SWITCHES', 'gift', '', () => giftSwitchesSheet(a, d.gift, reload)));
       main.push(h('div.acts', null, acts));
       if (a.state === 'blocked') main.push(h('p.help', { text: NO_DELETE_BLOCKED.join(' ') }));
       // DETAILS folds away on a phone (the history tabs come first there); open on a wide screen
@@ -1840,7 +1842,7 @@
             ['JOINED', when(a.created)],
             ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`],
             ['GAME', verText(a.ver)],
-            ['COINS BOUGHT', num(a.paid_coins)],
+            ['COINS BOUGHT (THIS ACCOUNT)', d.gift ? num(d.gift.bought) : null],
             ['SPENT ON COINS', a.bought_inr === null || a.bought_inr === undefined ? '-' : rupees(a.bought_inr)],
             ['RECOVERY CODE', a.has_code ? 'Set' : 'Not set'],
             ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'None'],
@@ -1855,6 +1857,7 @@
         detailsOpen = det.open;
       });
       main.push(det);
+      if (d.gift) main.push(giftCard(d.gift));
     }
 
     const mineHead = h('div.rows-head.lhead', { 'aria-hidden': 'true' }, ['WHEN', 'WHAT', 'COINS', 'DIAMONDS', 'BALANCE'].map((t, i) => h('span', { cls: i > 1 ? 'cell-r' : '', text: t })));
@@ -1869,8 +1872,7 @@
       {
         key: 'gifts',
         text: 'GIFTS',
-        build: () =>
-          pager({ first: gifts, more: (before) => api('GET', 'ledger', { pid: id, kind: 'gift', before }), row: (r) => ledgerRow(r, true), head: mineHead.cloneNode(true), cls: 'mine', empty: emptyBox('gift', 'NO GIFTS', 'None sent or received.') }),
+        build: () => pager({ first: gifts, more: (after) => api('GET', 'gifts', { pid: id, after }), row: (g) => giftRow(g, reload), empty: emptyBox('gift', 'NO GIFTS', 'None sent or received.') }),
       },
       {
         key: 'withdrawals',
@@ -3299,6 +3301,46 @@
         return `Saved. Gift switches: ${giftSwitchText((b.send ? 1 : 0) | (b.receive ? 2 : 0))}.`;
       },
     });
+  }
+
+  // A player's GIFT SWITCHES as badges by its name (GET user: gift).
+  const giftBadges = (g) => (g ? [g.block_send ? badge('NO GIFT SENDING', 'warm') : null, g.block_receive ? badge('NO GIFT GETTING', 'warm') : null] : null);
+
+  // the player page's GIFTS card: open or folded as the owner left it (null: by the screen's width)
+  let giftsOpen = null;
+
+  // The GIFTS card of a player (GET user: gift): what it may still send of the coins it bought on
+  // this account, what the game lets it send now, its bought coins that still wait, what it sent
+  // and got (this account).
+  function giftCard(g) {
+    const det = h(
+      'details.card.fold',
+      null,
+      h('summary.fold-head', null, h('h2.card-title', { text: 'GIFTS' }), h('span.fold-sum', { text: `Can send ${num(g.can_send_now)} now · sent ${num(g.sent)} · got ${num(g.got)}` }), icon('chev', 'fold-chev')),
+      h(
+        'div.card-body',
+        null,
+        kv([
+          ['CAN STILL SEND', money(Math.max(0, g.may), 'deposit')],
+          ['CAN SEND NOW', money(g.can_send_now, 'deposit')],
+          ['WAITING', money(g.held, 'deposit')],
+          ['SENT', money(g.sent, 'deposit')],
+          ['GOT', money(g.got, 'deposit')],
+        ]),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'Only coins bought on this account can be sent.' }),
+          h('li', { text: 'WAITING: bought less than BOUGHT COINS WAIT ago (SETTINGS).' }),
+          h('li', { text: 'MINUS does not change what this player can send. To stop gifts, use GIFT SWITCHES.' }),
+        ),
+      ),
+    );
+    det.open = giftsOpen === null ? window.matchMedia('(min-width: 1000px)').matches : giftsOpen;
+    det.addEventListener('toggle', () => {
+      giftsOpen = det.open;
+    });
+    return det;
   }
 
   function topRow(id, name, coins, line) {

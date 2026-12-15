@@ -234,3 +234,17 @@ test('GIFTS: REVERSE takes from COINS only and says so; the AUDIT LOG names REVE
   assert.match(js, /\n {4}\['gift_back', 'GIFT REVERSED'\],\n {4}\['gift_block', 'GIFT SWITCHES'\],\n/, 'ACTIONS');
   assert.match(js, /\n {4}gift_back: \['[a-z]+', '[a-z]+'\],\n {4}gift_block: \['[a-z]+', '[a-z]+'\],\n/, 'ACTION_LOOK');
 });
+
+test("the player page: COINS BOUGHT (THIS ACCOUNT) is what its 'buy' rows bought (GET user: gift), its GIFTS card, GIFT SWITCHES and the gifts with REVERSE", () => {
+  const page = body('pageUser');
+  assert.match(page, /\['COINS BOUGHT \(THIS ACCOUNT\)', d\.gift \? num\(d\.gift\.bought\) : null\],/, 'DETAILS');
+  assert.ok(!page.includes('paid_coins'), 'never the legacy column paid_coins');
+  assert.match(page, /giftBadges\(d\.gift\)/, 'NO GIFT SENDING / NO GIFT GETTING by the name');
+  assert.match(page, /button\('GIFT SWITCHES', [^\n]*giftSwitchesSheet\(a, d\.gift, reload\)/, 'the action');
+  assert.match(page, /main\.push\(giftCard\(d\.gift\)\)/, 'the GIFTS card');
+  assert.match(page, /api\('GET', 'gifts', \{ pid: id \}\)/, 'the GIFTS tab reads GET gifts (rows that REVERSE can name)');
+  assert.match(page, /row: \(g\) => giftRow\(g, reload\)/);
+  const card = quoted(body('giftCard'));
+  for (const k of ['CAN STILL SEND', 'CAN SEND NOW', 'WAITING', 'SENT', 'GOT']) assert.ok(card.includes(k), k);
+  assert.ok(card.includes('MINUS does not change what this player can send. To stop gifts, use GIFT SWITCHES.'));
+});

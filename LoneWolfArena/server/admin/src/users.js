@@ -5,6 +5,8 @@ import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, UPI_SHOWN, amountOf, bad, cha
 import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
 import { courseOf } from './withdrawals.js';
 import { waitsForAnswer, watchEnd } from '../../src/pay.js';
+import { settings } from '../../src/settings.js';
+import { NEVER, allowSql, boughtSql, giftEdges, heldSql, movedSql, sendableOf, sentSql } from '../../src/giftrules.js';
 import { ORDERS_WATCHED_FROM } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
 
@@ -59,8 +61,8 @@ function idOf(v) {
   return v;
 }
 
-// GET user?id= -> everything about one account: {account, moved_from, withdrawals, orders, rooms,
-// log, ledger: {list, next}}; account null for a deleted one ({deleted} says when and why).
+// GET user?id= -> everything about one account: {account, gift, moved_from, withdrawals, orders,
+// rooms, log, ledger: {list, next}}; account null for a deleted one ({deleted} says when and why).
 // account.bought_inr: its BOUGHT total ("10.00": the price of its paid coin orders and of those of
 // the accounts restored into it), which a withdrawal needs to reach the setting withdraw_min_bought.
 // account.waiting = {count, amount, to, to_name}: its withdrawals still waiting (every one, not only
@@ -70,9 +72,15 @@ function idOf(v) {
 // many of them an admin is paying now (withdrawals.js claim): the delete waits for their answer.
 // account.open_orders = {count, until}: its open coin orders, which the delete waits for too
 // (openOf below). Its withdrawals (the 20 newest) each with their course (withdrawals.js courseOf).
+// gift (null for a deleted one): its GIFTS card, by the gift rules (src/giftrules.js) of this life:
+// {block_send, block_receive (its GIFT SWITCHES), bought (its 'buy' rows), may (what it may still
+// send: bought - sent + given back; below 0 after gifts made before the rule), can_send_now (what
+// the game lets it send now, sendableOf: the waits and its DEPOSIT too, never the day's limit; 0
+// while it is blocked or moved), held (coins bought less than gift_hold_h ago), sent, got}.
 export async function user(cx) {
   const id = idOf(cx.url.searchParams.get('id'));
   const db = cx.env.DB;
+  const e = giftEdges(await settings(cx.env, cx.now), cx.now);
   const r = await db.batch([
     db
       .prepare(`SELECT a.id, a.name, a.ver, a.coins, a.win_coins, a.paid_coins, a.bought_paise, a.created, a.seen, a.closed, a.closed_at, a.blocked,
@@ -101,8 +109,18 @@ export async function user(cx) {
       .bind(id),
     db.prepare('SELECT n, at, user, action, detail, reason FROM admin_log WHERE target = ?1 ORDER BY n DESC LIMIT 20').bind(id),
     db.prepare(OPEN_ORDERS).bind(id, ORDERS_WATCHED_FROM),
+    // (the names sendableOf reads, then the card's numbers)
+    db
+      .prepare(`SELECT a.gift_block AS block, a.coins, a.win_coins, a.created,
+          ${boughtSql('a', '?1', NEVER)} AS bought, ${allowSql('a', '?1', NEVER)} AS may,
+          ${allowSql('a', '?1', '?2')} AS may_now, ${heldSql('a', '?1', '?2')} AS held,
+          ${movedSql('a', '?1')} AS moved_at, ${sentSql('a', '?1')} AS sent,
+          (SELECT COALESCE(SUM(l.d), 0) FROM ledger l WHERE l.pid = ?1 AND l.kind = 'gift' AND l.d > 0 AND l.at >= a.created) AS got
+        FROM accounts a WHERE a.id = ?1`)
+      .bind(id, e.hold),
   ]);
   const a = r[0].results[0];
+  const g = r[6].results[0];
   const log = r[4].results.map((x) => ({ ...x, detail: parseDetail(x.detail) }));
   const [ledger, orders] = await Promise.all([ledgerPage(db, { pid: id }), ordersPage(db, cx.now, { pid: id })]);
   const account = a
@@ -121,6 +139,12 @@ export async function user(cx) {
     account,
     block: blockRow ? { at: blockRow.at, by: blockRow.user, reason: blockRow.reason } : null,
     deleted: deletedRow ? { at: deletedRow.at, by: deletedRow.user, reason: deletedRow.reason, name: deletedRow.detail.name ?? '' } : null,
+    gift: g
+      ? {
+          block_send: (g.block & 1) !== 0, block_receive: (g.block & 2) !== 0, bought: g.bought, may: g.may,
+          can_send_now: a.closed ? 0 : sendableOf(g, e), held: g.held, sent: g.sent, got: g.got,
+        }
+      : null,
     moved_from: r[1].results,
     withdrawals: r[2].results.map((x) => ({ ...x, ...courseOf(x) })),
     rooms: r[3].results.map((x) => ({ ...x, host: x.host === 1 })),
