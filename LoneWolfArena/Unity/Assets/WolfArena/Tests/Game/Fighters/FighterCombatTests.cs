@@ -161,6 +161,93 @@ namespace WolfArena.Game.Tests
             Assert.That(p.HoldFire, Is.True, "the prep");
         }
 
+        sealed class StubClock : IClock
+        {
+            public long TicksMs { get; set; }
+            public long TicksUs => TicksMs * 1000;
+            public double UnixTime => 0.0;
+            public long UnixMs => 0;
+        }
+
+        /// <summary>
+        /// The HUD's views (HudKitContracts; unity/integrate): the player tells its kit (IKitView: weapons.size(),
+        /// weapons[i].ammo and .reserve, awaiting_pick), every fighter its full health, heal, hit boxes, aim and velocity
+        /// (IHudFighterView), and the player what it carried when eliminated, its line of sight, its grenade's arc and its
+        /// last shot (IHudPlayerView). last_shot_time is on the app's clock the HUD reads (UiTime: the IClock's TicksMs /
+        /// 1000), not on FighterBase.Clock (the hud lane's F7): the noise cue's 0.6 s count from the shot either way. No
+        /// spectating yet (the eliminated's camera: unity/arena STEP 2b).
+        /// </summary>
+        [Test]
+        public void TheFightersTellTheHudWhatHudGdReadsOfThem()
+        {
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            var kit = (IKitView)p;
+            Assert.That(kit.KitSize, Is.EqualTo(3), "the gun, the fists, the sidearm");
+            Assert.That(kit.AwaitingPick, Is.False, "round 1's pick landed");
+            Assert.That(kit.AmmoOf(Weapons.GUN), Is.EqualTo(30));
+            Assert.That(kit.ReserveOf(Weapons.GUN), Is.EqualTo(120));
+            Assert.That(kit.AmmoOf(Weapons.SIDE), Is.EqualTo(17));
+            Assert.That(kit.ReserveOf(Weapons.SIDE), Is.EqualTo(34));
+            Assert.That(kit.AmmoOf(3) + kit.ReserveOf(-1), Is.Zero, "past the kit: 0");
+            foreach (FighterBase f in new FighterBase[] { p, b })
+            {
+                var body = (IHudFighterView)f;
+                Assert.That(body.HpMax, Is.EqualTo(200f), "hp_max");
+                Assert.That(body.HeadPosition, Is.EqualTo(f.HeadPosition()), "head_position()");
+                Assert.That(body.ChestPosition, Is.EqualTo(f.ChestPosition()), "chest_position()");
+                Assert.That(body.Healing, Is.False);
+                Assert.That(body.Velocity, Is.EqualTo(Vector3.zero), "standing");
+            }
+            Assert.That(((IHudFighterView)b).AimYawGodot, Is.EqualTo((float)(Math.PI * 0.5)), "aim_yaw: facing the player");
+            Assert.That(((IHudFighterView)p).AimYawGodot, Is.EqualTo((float)p.AimYaw));
+            Assert.That(((IHudFighterView)b).Velocity, Is.EqualTo(GodotSpace.ToUnity(b.Motion.Velocity)));
+
+            // the shot: the magazine, and last_shot_time on the app's clock
+            var view = (IHudPlayerView)p;
+            Assert.That(view.LastShotTime, Is.EqualTo(-99.0), "before the first shot");
+            p.HoldFire = false;
+            Assert.That(ShootAt(b.HeadPosition()), Is.True);
+            Assert.That(kit.AmmoOf(Weapons.GUN), Is.EqualTo(29), "weapons[GUN].ammo");
+            var app = new StubClock { TicksMs = 5000000 };
+            Services.Register<IClock>(app);
+            now += 0.25;
+            Assert.That(view.LastShotTime, Is.EqualTo(5000.0 - 0.25).Within(1e-9), "0.25 s ago on the app's clock");
+            app.TicksMs += 1000;
+            now += 1.0;
+            Assert.That(app.TicksMs / 1000.0 - view.LastShotTime, Is.EqualTo(1.25).Within(1e-9), "the cue's clock: 1.25 s since");
+
+            // the line of sight, the grenade's arc: the player's own, in one array a length (nothing allocated a frame)
+            Assert.That(view.CanSee(b.HeadPosition()), Is.EqualTo(p.CanSee(b.HeadPosition())));
+            Assert.That(view.CanSee(b.HeadPosition()), Is.True, "10 m of open floor");
+            Vector3[] arc = view.GrenadeArc();
+            IReadOnlyList<Vector3> own = p.GrenadeArc();
+            Assert.That(arc, Is.EqualTo(own), "grenade_arc()");
+            Assert.That(arc.Length, Is.GreaterThan(2));
+            Assert.That(view.GrenadeArc(), Is.SameAs(arc), "the same arc: the same array");
+            Assert.That(view.ArcNormal, Is.EqualTo(p.ArcNormal));
+
+            // the heal: healing and heal_left
+            p.TakeDamage(54.0 * 1.08, "body", b, b.transform.position);
+            p.UseMedkit();
+            Assert.That(((IHudFighterView)p).Healing, Is.True);
+            for (int i = 0; i < 30; i++)
+                p.Tick();
+            Assert.That(((IHudFighterView)p).HealLeft, Is.EqualTo((float)p.HealLeft));
+            Assert.That(p.HealLeft, Is.LessThan(FighterRules.HEAL_TIME), "counting down");
+
+            // eliminated: kit_at_death (what it still carried), and no spectating yet
+            Assert.That(view.KitAtDeath, Is.Empty, "{} while it was never eliminated");
+            p.SetGrenades(0);
+            p.TakeDamage(1000.0, "body", b, b.transform.position);
+            Assert.That(p.Alive, Is.False);
+            Assert.That(view.KitAtDeath["walls"], Is.EqualTo((long)p.Shields));
+            Assert.That(view.KitAtDeath["frags"], Is.EqualTo(0L));
+            Assert.That(view.KitAtDeath["medkits"], Is.EqualTo((long)p.Medkits));
+            Assert.That(view.KitAtDeath.Count, Is.EqualTo(3));
+            Assert.That(view.SpectatingNow(), Is.Null, "no spectating yet");
+        }
+
         [Test]
         public void TheHitZonesAreTriggersOnTheHitboxLayerWhereTheSkeletonHasThem()
         {
