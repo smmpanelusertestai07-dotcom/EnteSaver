@@ -414,6 +414,51 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(lan.DirectAllowed(), Is.False);
             Assert.That(lan.LinkTag(), Is.EqualTo("LOCAL"));
         }
+
+        [Test]
+        public void TheLansCloudLeavesTheOnlineMatchsSessionFileAlone()
+        {
+            // A session file the online Cloud reads (one cloud.gd's own _save_resume wrote: Goldens/Relay), on the phone
+            // whose key the Lan uses: lan.gd's resume_allowed() is false on the Lan itself, so its load_resume and
+            // try_resume never open, quarantine or remove the file.
+            GoldenLine written = RelayGolden.SessionCases("load").Find(c => c.Get("json_hex") != "" && !RelayGolden.Bool(c, "roster"));
+            Assert.That(written, Is.Not.Null, "session_file.txt has a file that reads");
+            byte[] bytes = GStr.FromBase64(written.Get("file_b64"));
+            string path = Cloud.ResumePath();
+            files.Files[path] = bytes;
+            var online = new Cloud(null, clock, files, game, null, log);
+            online.UseKey(RelayGolden.Key((int)RelayGolden.Long(written, "key")));
+            var lan = new Lan(null, clock, files, game, null, log, () => online);
+            Assert.That(lan.Identity(), Is.True, "the online mode's key");
+            Assert.That(lan.Cloud.ResumeAllowed(), Is.False, "the Lan's own Cloud answers as the Lan");
+            Assert.That(lan.Cloud.LoadResume().Count, Is.EqualTo(0), "load_resume: {}");
+            Assert.That(lan.Cloud.TryResume(), Is.False, "try_resume: nothing to rejoin");
+            Assert.That(files.Files[path], Is.EqualTo(bytes), "the file as it was");
+            Assert.That(files.Ops, Has.None.Contains(path), "nothing copied, written or removed");
+            Assert.That(CarryOver.Lines(), Is.Empty, "no error to show");
+            Assert.That(online.ResumeAllowed(), Is.True, "the online Cloud's answer is cloud.gd's");
+            Assert.That(online.LoadResume().Count, Is.GreaterThan(0), "and the online Cloud reads that same file");
+        }
+
+        [Test]
+        public void TheLansFrameRunsItsCloudsDeferredCallsFirst()
+        {
+            // lan.gd's _process replaces Cloud's, but call_deferred is the engine's queue: what the Lan's Cloud deferred
+            // runs at the start of the Lan's next frame, in order, with what those calls defer meanwhile.
+            Lan lan = NewLan(null);
+            var ran = new List<string>();
+            lan.Cloud.CallDeferred(() => ran.Add("first"));
+            lan.Cloud.CallDeferred(() =>
+            {
+                ran.Add("second");
+                lan.Cloud.CallDeferred(() => ran.Add("deferred by the second"));
+            });
+            Assert.That(ran, Is.Empty, "not before the Lan's next frame");
+            lan.Process(0.016);
+            Assert.That(ran, Is.EqualTo(new[] { "first", "second", "deferred by the second" }));
+            lan.Process(0.016);
+            Assert.That(ran.Count, Is.EqualTo(3), "each one once");
+        }
     }
 
     static class BytesExtensions

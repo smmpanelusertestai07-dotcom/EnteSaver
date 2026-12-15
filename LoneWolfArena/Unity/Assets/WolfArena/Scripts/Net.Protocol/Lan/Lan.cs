@@ -261,7 +261,8 @@ namespace WolfArena.Net.Protocol
         /// and this phone away AWAY_MS has dropped out (Cloud's relay grace is for the relay).
         public long GraceMs() => Cloud.SILENCE_MS;
 
-        /// PLAY WITHOUT INTERNET keeps no session file: a closed app cannot come back to its match.
+        /// PLAY WITHOUT INTERNET keeps no session file: a closed app cannot come back to its match. [C#: its Cloud's
+        /// ResumeAllowed() asks this one (IRoomTransport), so load_resume and try_resume leave the file alone there too.]
         public bool ResumeAllowed() => false;
 
         public long SelfGraceMs() => Cloud.AWAY_MS;

@@ -86,6 +86,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
             public void LeftRoom() => Left++;
 
+            public bool ResumeAllowed() => false;   // (a Lan's answer; the talk never asks)
+
             internal int Count(string kind) => Kinds.FindAll(k => k == kind).Count;
         }
 

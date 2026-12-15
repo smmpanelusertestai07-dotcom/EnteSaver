@@ -11,7 +11,9 @@
 //     lan.gd's _leave_room as the lobby calls it. grace_ms and self_grace_ms: the Lan's Cloud has GraceOverride
 //     SILENCE_MS (Lan.cs), so Cloud's CheckAway waits lan.gd's self_grace_ms (AWAY_MS).
 //   - _process is Process(delta), which App's LanHooks puts in its Pump once the Lan is made (Godot: the node's
-//     _process, PROCESS_MODE_ALWAYS); Time.get_ticks_msec() is the IClock's.
+//     _process, PROCESS_MODE_ALWAYS); Time.get_ticks_msec() is the IClock's. It replaces Cloud's _process, so it first
+//     runs the calls the Lan's Cloud deferred (Cloud.RunDeferred, as Cloud.Process does): Godot's call_deferred is the
+//     engine's queue, which runs for a Lan as for any node.
 //   - StreamPeerTCP.new() is the ILanNet's (the game's Net UnityTcpPeer: Godot's non-blocking socket, its status
 //     changes only in poll(); a test's on loopback and ephemeral ports).
 //   - A PackedByteArray is a byte[] (append_array and slice make new ones, as Godot's copy on write does).
@@ -278,6 +280,7 @@ namespace WolfArena.Net.Protocol
         /// address).
         public void Process(double delta)
         {
+            Cloud.RunDeferred();                     // (call_deferred: the engine's queue, Cloud.Process's first line)
             long now = clock.TicksMs;
             Cloud.CheckAway(now);                    // before anything that waits is read
             if (Want != "" && Identity())
