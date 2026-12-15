@@ -444,9 +444,13 @@ namespace WolfArena.UI.Tests
                 if (st.TryGetValue("saved", out var gs))
                 {
                     AssertSaved(services.Game.HudLayout, gs, what);
-                    Assert.That(services.Audio.Played.Count, Is.EqualTo(sounds + 1), what + ": one sound");
-                    Assert.That(services.Audio.Played[sounds].name, Is.EqualTo("ui_select"), what + ": SAVE's sound");
-                    Assert.That(services.Audio.Played[sounds].volumeDb, Is.EqualTo(-4.0), what + ": at -4 dB");
+                    // the golden called _on_save itself; this presses SAVE, so the kit button's own click comes
+                    // first (ui.gd button: ui_click at -4 dB, connected before hud_editor.gd's _on_save)
+                    Assert.That(services.Audio.Played.Count, Is.EqualTo(sounds + 2), what + ": the click and SAVE's sound");
+                    Assert.That(services.Audio.Played[sounds].name, Is.EqualTo("ui_click"), what + ": the button's click");
+                    Assert.That(services.Audio.Played[sounds].volumeDb, Is.EqualTo(-4.0), what + ": the click at -4 dB");
+                    Assert.That(services.Audio.Played[sounds + 1].name, Is.EqualTo("ui_select"), what + ": SAVE's sound");
+                    Assert.That(services.Audio.Played[sounds + 1].volumeDb, Is.EqualTo(-4.0), what + ": at -4 dB");
                 }
             }
             Assert.That(flow.Calls, Is.Empty, "no BACK of the session left for the lobby");
