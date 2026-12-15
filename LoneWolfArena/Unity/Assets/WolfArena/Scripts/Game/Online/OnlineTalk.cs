@@ -16,7 +16,9 @@
 // The phones of a match on the match server share no relay room (the match's room is the match server's), so the talk
 // takes one: the relay match room keyed by the server match (IMatchTalkRoom: the Cloud's side, TODO(lan)), its members
 // the match's seats. Its name and keys come from the server room's id (MatchTalkKeys), which the match's seats (and the
-// servers) know: the relay sees a hash of it, never the id; the team lines are end to end on top (GROUP keys).
+// servers) know: the relay sees a hash of it, never the id; the team lines are end to end on top (GROUP keys). Those
+// keys only open the room: Godot's match room keys are random and reach each player wrapped in its card key (cloud.gd
+// _mm_offer's "gmatch"), so the Cloud's side re-keys the same way once the seats' ids are told (see IMatchTalkRoom).
 // HOW IT RUNS (NetarenaHooks puts it on the match): the room entered at the match's WELCOME (cloud.gd _multi_enter and
 // _multi_start: the name, the keys, a team's size and the seats as session_roster's dictionaries {"slot", "id", "name",
 // "bundle", "team", "left"}: this phone's own id on its seat, on the others the ids the room heard, "" before), the seats
@@ -45,8 +47,11 @@ namespace WolfArena.Game.Online
     /// IMatchTalkRoom: lan's Cloud.MatchRoom and Cloud.MatchRoom.Talk with an entry for a match the match server runs
     /// (_multi_enter and _multi_start with no host, no state, no resume file and no direct paths), _multi_take's talk
     /// kinds and "vp" / "vk", and the seats' ids (each phone tells its own seat in the room until the match server's
-    /// ROSTER says them: an owner question). Until then there is none: no talk. Read every frame (InSession, IdOf,
-    /// LiveMarkers, VoiceMate, VoiceMates, TeamLineMates): those allocate nothing.
+    /// ROSTER says them: an owner question). Until then there is none: no talk. The keys Enter gets open the room (any
+    /// holder of the server room id can make them); Godot's sealing (the owner's answer) wants the room's lines under
+    /// keys only the players hold: once the seats' ids are told, the lowest live slot sends new random keys wrapped in
+    /// each seat's card key, as cloud.gd _mm_offer's "gmatch" does (which also proves each id told). Read every frame
+    /// (InSession, IdOf, LiveMarkers, VoiceMate, VoiceMates, TeamLineMates): those allocate nothing.
     /// </summary>
     public interface IMatchTalkRoom
     {
@@ -83,7 +88,7 @@ namespace WolfArena.Game.Online
     /// <summary>
     /// The talk room's name and keys from the server match's room id (the seat's MatchSeat.Room): HMAC-SHA256 under the
     /// id's UTF-8 of "talk room" (its first 16 bytes in hex: a room's name as cloud.gd makes one), "talk aes" and "talk
-    /// mac" (32 bytes each, as a room's keys). No id: "" and empty keys.
+    /// mac" (32 bytes each, as a room's keys: the first ones, see IMatchTalkRoom). No id: "" and empty keys.
     /// </summary>
     public static class MatchTalkKeys
     {
