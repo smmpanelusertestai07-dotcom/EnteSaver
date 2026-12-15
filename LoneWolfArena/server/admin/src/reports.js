@@ -102,13 +102,14 @@ export async function reports(cx) {
 // reports (the DETAIL_REPORTS newest: reporter and his name, reason, words, lines (the chat lines
 // he copied: the server cannot check them), ctx, ctx_id, ctx_t, seen (the referee's room where the
 // server saw both; '': none), weight, at, state, why (the rule that sent it to the owner), decider,
-// decided, shown), total (all his reports), check (the newest automatic check: verdict, matches and
-// its detail, the pooled sums and flags; null: none), shadow (a report waits only because the
-// check runs in shadow: the page shows the verdict as WOULD BAN / WOULD CLEAR), matches (his
-// DETAIL_MATCHES newest refereed matches of POOL_DAYS days with each one's flags as the referee
-// counts them, anticheat.js flagsOf) and sums, bans {auto, owner} (newest first, holds: it holds
-// now), paid (the tid of a paid room he is in now: a ban keeps him out of the match he paid for),
-// breaker (until when, unix ms, the AIM breaker only kicks: 0 when off), log (the decisions)}.
+// decided, shown), total (all his reports) and waiting (of them, those that wait for the owner),
+// check (the newest automatic check: verdict, matches and its detail, the pooled sums and flags;
+// null: none), shadow (a report waits only because the check runs in shadow: the page shows the
+// verdict as WOULD BAN / WOULD CLEAR), matches (his DETAIL_MATCHES newest refereed matches of
+// POOL_DAYS days with each one's flags as the referee counts them, anticheat.js flagsOf) and sums,
+// bans {auto, owner} (newest first, holds: it holds now), paid (the tid of a paid room he is in
+// now: a ban keeps him out of the match he paid for), breaker (until when, unix ms, the AIM breaker
+// only kicks: 0 when off), log (the decisions)}.
 export async function report(cx) {
   const target = targetOf(cx.url.searchParams.get('target'));
   const db = cx.env.DB;
@@ -120,7 +121,7 @@ export async function report(cx) {
           r.why, r.decider, r.decided, r.shown
         FROM reports r LEFT JOIN accounts a ON a.id = r.reporter WHERE r.target = ?1 ORDER BY r.at DESC, r.id DESC LIMIT ?2`)
       .bind(target, DETAIL_REPORTS),
-    db.prepare('SELECT COUNT(*) AS n FROM reports WHERE target = ?1').bind(target),
+    db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(state IN ('open', 'owner')), 0) AS waiting FROM reports WHERE target = ?1").bind(target),
     db.prepare('SELECT at, verdict, matches, detail FROM report_checks WHERE target = ?1').bind(target),
     db
       .prepare(`SELECT id, at, reason, level, until, evidence, room, lifted, lifted = 0 AND (until = 0 OR until > ?2) AS holds
@@ -138,7 +139,7 @@ export async function report(cx) {
       .bind(target, JSON.stringify(ACTIONS)),
   ]);
   const a = r[0].results[0] ?? null;
-  const total = r[2].results[0].n;
+  const { n: total, waiting } = r[2].results[0];
   if (!a && total === 0) throw new HttpError(404, 'none', { msg: 'Nobody reported this player.' });
   const list = await matchesOf(db, target, DETAIL_MATCHES, POOL_DAYS, cx.now);
   const c = r[3].results[0] ?? null;
@@ -149,6 +150,7 @@ export async function report(cx) {
     account: a ? { id: a.id, name: a.name, ver: a.ver, created: a.created, seen: a.seen, state: stateOf(a) } : null,
     reports: rows,
     total,
+    waiting,
     check: c ? { at: c.at, verdict: c.verdict, matches: c.matches, detail: parseDetail(c.detail) } : null,
     shadow: rows.some((x) => (x.state === 'owner' || x.state === 'open') && x.why === 'shadow'),
     matches: list.map((m) => ({ ...m, flags: flagsOf(m) })),
@@ -213,7 +215,7 @@ export async function banPlayer(cx) {
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
-        SELECT ?3, ?4, 'reports_ban', ?5, json_object('name', ${NAME('?5')}, 'days', ?9, 'until', ?6, 'ban_reason', ?7,
+        SELECT ?3, ?4, 'reports_ban', ?5, json_object('name', ${NAME('?5')}, 'days', ?9, 'ends', ?6, 'ban_reason', ?7,
             'reports', (SELECT COUNT(*) FROM reports WHERE ${WAITING}),
             'in_room', (SELECT tid FROM entries WHERE pid = ?5 AND st IN ('paid', 'in'))), ?8, ?1, ?2
         WHERE (EXISTS (SELECT 1 FROM accounts WHERE id = ?5) OR EXISTS (SELECT 1 FROM reports WHERE target = ?5)) AND ${NEW_OP}`, P),
@@ -251,7 +253,7 @@ export async function liftBan(cx) {
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
-        SELECT ?3, ?4, 'bans_lift', ?5, json_object('name', ${NAME('?5')}, 'kind', ?9, 'ban', x.id, 'at', x.at, 'until', x.until, 'ban_reason', x.reason,
+        SELECT ?3, ?4, 'bans_lift', ?5, json_object('name', ${NAME('?5')}, 'kind', ?9, 'ban', x.id, 'given', x.at, 'ends', x.until, 'ban_reason', x.reason,
             'told', CASE WHEN ?7 = 1 THEN (SELECT COUNT(*) FROM reports WHERE target = ?5 AND state = 'action') ELSE 0 END), ?8, ?1, ?2
         FROM (${ban}) x WHERE ${NEW_OP}`, P),
       auto

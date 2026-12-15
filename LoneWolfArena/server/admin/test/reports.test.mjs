@@ -2,6 +2,7 @@
 // one of them with everything about him, and the owner's decisions NO VIOLATION, BAN and LIFT:
 // each a guarded change with its one admin_log row, never done twice for the same op.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { PROTO } from '../../match/src/core/codec.js';
 import { NUMBERS_V } from '../../match/src/core/gen/weapons.js';
@@ -122,7 +123,7 @@ test('one player: his reports with the words and copied lines as typed, the chec
   assert.equal(r.status, 200);
   const x = r.body;
   assert.deepEqual(x.account, { id: b.id, name: 'P2', ver: '1.11.1', created: T0, seen: T0 + MIN, state: 'open' });
-  assert.equal(x.total, 2);
+  assert.deepEqual([x.total, x.waiting], [2, 2]);
   assert.deepEqual(x.reports.map((y) => [y.reporter, y.reporter_name, y.reason, y.state, y.why, y.weight, y.seen]), [
     [c.id, 'P3', 'cheat', 'owner', 'shadow', 1, ROOM], [a.id, 'P1', 'abuse_chat', 'owner', 'kind', 0, ''],
   ]);
@@ -141,7 +142,8 @@ test('one player: his reports with the words and copied lines as typed, the chec
   assert.equal(x.breaker, T0 + 61 * MIN);
   assert.deepEqual(x.log, []);
   // a player nobody reported, but one that exists: his page (to ban him); an id nobody knows: 404
-  assert.deepEqual([(await admin.get('report', { target: d.id })).status, (await admin.get('report', { target: d.id })).body.total], [200, 0]);
+  const none = await admin.get('report', { target: d.id });
+  assert.deepEqual([none.status, none.body.total, none.body.waiting], [200, 0, 0]);
   assert.equal((await admin.get('report', { target: 'e'.repeat(32) })).status, 404);
   assert.equal((await admin.get('report', { target: 'E'.repeat(32) })).status, 400);
   env.DB.db.prepare('DELETE FROM match_breaker').run();
@@ -204,7 +206,7 @@ test('BAN: a player_bans row the ticket reads (403 with the reason), the waiting
   const rows = logRows(env, 'reports_ban');
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].target, rows[0].reason, rows[0].detail], [b.id, 'insults in chat', {
-    name: 'P2', days: 7, until: nowS() + 7 * DAY_S, ban_reason: 'abuse_chat', reports: 1, in_room: null,
+    name: 'P2', days: 7, ends: nowS() + 7 * DAY_S, ban_reason: 'abuse_chat', reports: 1, in_room: null,
   }]);
   // for good, a player nobody reported (in a paid room: the log says so)
   give(env, c, 20);
@@ -250,7 +252,7 @@ test('LIFT: the owner\'s ban or an automatic one, once; with tell the reporters 
   const rows = logRows(env, 'bans_lift');
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].target, rows[0].reason, rows[0].detail], [b.id, 'the video was of someone else', {
-    name: 'P2', kind: 'owner', ban: id, at: T0, until: nowS() - 60 + 30 * DAY_S, ban_reason: 'cheat', told: 1,
+    name: 'P2', kind: 'owner', ban: id, given: T0, ends: nowS() - 60 + 30 * DAY_S, ban_reason: 'cheat', told: 1,
   }]);
   // an automatic ban, without telling: the reports stay as they are
   addReport(env, a, c, { state: 'action', decider: 'auto', decided: T0, shown: T0 });
@@ -261,7 +263,40 @@ test('LIFT: the owner\'s ban or an automatic one, once; with tell the reporters 
   assert.equal(q1(env, 'SELECT lifted FROM match_actions WHERE id = ?', auto).lifted, 1);
   assert.deepEqual(states(env, c).map((x) => x.state), ['action']);
   assert.equal((await ticket(env, c)).body.err, 'match_off');
-  assert.deepEqual(logRows(env, 'bans_lift')[1].detail, { name: 'P3', kind: 'auto', ban: auto, at: T0 + MIN, until: nowS() + DAY_S, ban_reason: 'AIM', told: 0 });
+  assert.deepEqual(logRows(env, 'bans_lift')[1].detail, { name: 'P3', kind: 'auto', ban: auto, given: T0 + MIN, ends: nowS() + DAY_S, ban_reason: 'AIM', told: 0 });
   // the detail page lists the decisions
   assert.deepEqual((await admin.get('report', { target: b.id })).body.log.map((x) => x.action), ['bans_lift', 'reports_ban']);
+});
+
+test("the AUDIT LOG has words for every decision of REPORTS and for everything its detail holds", async () => {
+  const env = fresh();
+  const [a, b, c] = await players(env, 3);
+  const admin = await loggedIn(env);
+  addReport(env, a, b);
+  addReport(env, a, c);
+  give(env, c, 20);
+  await challenge(env, c, [], { fee: 10 });
+  assert.equal((await admin.post('reports/clear', { target: b.id, note: 'fine', op: newOp() })).status, 200);
+  assert.equal((await admin.post('reports/ban', { target: c.id, days: 3, reason: 'name', note: 'a bad name', op: newOp() })).status, 200);
+  const id = q1(env, 'SELECT id FROM player_bans WHERE account = ?', c.id).id;
+  assert.equal((await admin.post('bans/lift', { target: c.id, kind: 'owner', id, tell: true, op: newOp() })).status, 200);
+  const keys = new Set();
+  for (const action of ['reports_clear', 'reports_ban', 'bans_lift']) {
+    const rows = logRows(env, action);
+    assert.equal(rows.length, 1, action);
+    for (const [k, v] of Object.entries(rows[0].detail)) if (v !== null) keys.add(k);
+  }
+  assert.deepEqual([...keys].sort(), ['ban', 'ban_reason', 'days', 'ends', 'given', 'in_room', 'kind', 'name', 'reports', 'told']);
+  // (the panel's tables, ui/panel.js: ACTIONS, ACTION_LOOK and DETAIL_KEYS)
+  const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
+  const part = (name, open, close) => {
+    const m = new RegExp(`\\n  const ${name} = \\${open}\\n([\\s\\S]*?)\\n  \\${close};\\n`).exec(js);
+    assert.ok(m, `${name} was found in panel.js`);
+    return m[1];
+  };
+  const actions = Object.fromEntries([...part('ACTIONS', '[', ']').matchAll(/\['([a-z_]+)', '([^']+)'\]/g)].map((x) => [x[1], x[2]]));
+  const looks = new Set([...part('ACTION_LOOK', '{', '}').matchAll(/^ {4}([a-z_]+): \['/gm)].map((x) => x[1]));
+  const words = Object.fromEntries([...part('DETAIL_KEYS', '{', '}').matchAll(/^ {4}(\w+): '([^']+)',$/gm)].map((x) => [x[1], x[2]]));
+  for (const action of ['reports_clear', 'reports_ban', 'bans_lift']) assert.ok(actions[action] && looks.has(action), action);
+  assert.deepEqual([...keys].filter((k) => !words[k]), [], 'a detail without words on the AUDIT LOG');
 });

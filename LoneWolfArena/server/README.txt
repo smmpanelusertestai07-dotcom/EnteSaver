@@ -12,6 +12,8 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
   migrations/0001..0010      the schema, applied in order (SERVER.txt TABLES)
+  migrations/0099_reports.sql  the tables of REPORT A PLAYER (REPORTS below; it gets the next free
+                             number before it is applied)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
   src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
@@ -27,6 +29,10 @@ FILES
   src/restore.js             restore after a reinstall
   src/iphash.js              the IP as a keyed hash (HMAC-SHA256 under the Worker secret IP_KEY):
                              all that the per-IP counters (new accounts, restore look-ups) keep
+  src/reports.js             REPORT A PLAYER (REPORTS below): its two routes, what the server
+                             decides by itself, the hourly upkeep
+  src/reportcheck.js         the automatic check: the secret REPORT_RULES, the pooled numbers of a
+                             player's refereed matches, the verdict
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
   relay/                     Worker "wa-relay" (relay/wrangler.toml: the D1 binding, the Durable
                              Object Hub): src/index.js the entry, src/hub.js the Durable Object
@@ -37,9 +43,10 @@ FILES
                              admin/wrangler.toml (the D1 binding; no secret in it); src/ the router
                              and the API (app.js, http.js: the private link, the headers, CSRF;
                              session.js, password.js: logging in; db.js: the guarded change; home.js,
-                             withdrawals.js, users.js, books.js, rooms.js, runtime.js, log.js: the
-                             pages); ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
-                             served by the Worker with the game's two fonts from dl/site/);
+                             withdrawals.js, users.js, books.js, rooms.js, runtime.js, log.js,
+                             reports.js: the pages); ui/ the page itself (index.html, panel.css,
+                             panel.js, icon.svg, served by the Worker with the game's two fonts
+                             from dl/site/);
                              tools/make_admin.mjs (an admin user);
                              tools/ui_smoke.mjs (an optional check in a real browser)
   dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
@@ -104,6 +111,11 @@ TEST
   suffixes, past the end, invalid ones, If-Range, 304, 416), the manifest switch and the rollback,
   a missing part, the counter, migration 0010, and pack.sh (publish, the previous build kept and
   older ones deleted, retries, --rollback, --show, and every refusal, with the token never printed).
+  For REPORTS (test/reports.test.mjs, reportcheck.test.mjs, banreason.test.mjs,
+  admin/test/reports.test.mjs): every refusal and cap, the place and the weight of a report, the
+  automatic check with the tests' own rules only (shadow, ban, clear, quitting, the breaker, the
+  cut after a ban), nothing automatic without REPORT_RULES, the ticket's reason, the upkeep, and
+  the REPORTS page's decisions (once each, in the audit log).
 
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
@@ -388,6 +400,55 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   payment that comes after a DELETE adds no coins anywhere: its order turns 'orphan' and HOME shows
   a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
   back by UPI by hand.
+
+REPORTS (REPORT A PLAYER: wa-api src/reports.js, src/reportcheck.js, migration 0099_reports.sql;
+the admin panel's REPORTS page, admin/src/reports.js)
+  A player reports another one from the new game: after an online match, in a room, from a player
+  card or a chat line. A reason (CHEATING OR HACKS, ABUSIVE CHAT, ABUSIVE VOICE CHAT, OFFENSIVE
+  NAME, QUITTING MATCHES ON PURPOSE, SOMETHING ELSE), his own words (200 characters at most) and,
+  from the chat, up to 5 of the other player's lines (copied by the reporter: the server cannot
+  check them). MY REPORTS shows his own reports of the last 30 days (the 20 newest): RECEIVED,
+  ACTION TAKEN, NO VIOLATION FOUND or CLOSED. Nobody is told who reported him. Games 1.13 and 1.14
+  never call this.
+    POST /v1/reports/send  one report, signed like every /v1 call: 10 a reporter and IST day (429
+                           "reports"), one per reporter, player and place (again: nothing
+                           changes), 404 "player", 409 "self", 503 "busy" (the game's reports of
+                           the day are in: 500 a day unless REPORT_RULES says otherwise)
+    GET  /v1/reports       MY REPORTS
+  WHAT THE SERVER DECIDES BY ITSELF: only with the data of the matches its own referee played
+  (relay, P2P and LAN matches leave none), and only when the wa-api secret REPORT_RULES (JSON; its
+  fields: src/reportcheck.js) says so. Without it, or with anything in it wrong, every report waits
+  for the owner. With it the check first runs in shadow (shadow true, also when missing): the
+  REPORTS page shows WOULD BAN or WOULD CLEAR, and nothing happens by itself. With shadow false a
+  CHEATING report can bring an automatic ban (the referee's own ladder: 1 day, 7 days, for good)
+  when enough players who count reported him and his matches say so, or NO VIOLATION FOUND when
+  they clear him; QUITTING can be cleared, never banned; the rest waits for the owner, and so does
+  every report while a ban holds, a paid room of his is live or the AIM breaker is on. Reports
+  alone never ban. The numbers live in that secret only, never in this repository:
+    npx wrangler secret put REPORT_RULES      (in server/; paste the JSON when asked)
+  THE REPORTS PAGE (the admin panel, under MORE): NEEDS YOU, AUTOMATIC, ALL; one player: every
+  report (its words and lines as typed, put in as text), the automatic check, his refereed matches,
+  his bans; NO VIOLATION, BAN (1, 3, 7 or 30 days, or for good; the reason his game shows; a note
+  for the audit log) and LIFT (which can tell the reporters NO VIOLATION FOUND). Every decision is
+  in the AUDIT LOG. A ban, automatic or given there, stops the tickets of the new game's online
+  matches only (403 "banned" with until, level and reason): games 1.13 and 1.14 ask for no
+  ticket, so BLOCK on PLAYERS keeps their players out.
+  KEPT: a report 90 days (one still waiting after 30 days is closed: its reporter reads CLOSED), a
+  stored check 90 days, the day counters 7 days (the cron's run in the first 5 minutes of each
+  hour, at most 100 rows a statement); the bans given on the REPORTS page for good (the account's
+  history). A report writes at most 8 rows; the day's cap keeps them far below the daily writes.
+  DEPLOY (only on the owner's go):
+    1. The migration: 0099_reports.sql first gets the next free number (0099 only sorts it last
+       while it waits), then npx wrangler d1 migrations apply wolf-arena --remote. New tables
+       only: the running wa-api and wa-admin never read them.
+    2. wa-api (npx wrangler deploy). It needs the tables: without them every report, MY REPORTS
+       and every ticket of an online match answer 500. REPORT_RULES may come later (until then
+       nothing is automatic); start with shadow.
+    3. wa-admin (cd admin && npx wrangler deploy): the REPORTS page.
+  THE WAY BACK: a rollback of wa-api or wa-admin works with the tables in place (nothing else
+  reads them). The automatic bans are match_actions rows, which the ticket of every wa-api reads;
+  the bans given on the REPORTS page hold only while this wa-api runs (an older one never reads
+  player_bans) and hold again once it is back.
 
 DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
