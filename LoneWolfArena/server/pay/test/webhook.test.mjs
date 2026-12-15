@@ -62,7 +62,23 @@ test("GET shows the webhook is live; other paths 404", async () => {
   assert.equal(put.status, 405);
 });
 
-test("without a secret: a call is kept, marked unverified", async () => {
+test("without PAY_WEBHOOK_SECRET another gateway's call is 404 and not stored", async () => {
+  const API = fakeApi();
+  const cashfree = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "wa_order_3", order_tags: { player: PLAYER } } } });
+  const calls = [
+    () => post(razorpayBody, { "x-razorpay-signature": createHmac("sha256", "any").update(razorpayBody).digest("hex"), "x-razorpay-event-id": "evt_3" }),
+    () => post(razorpayBody, { "x-razorpay-signature": "" }),
+    () => post(cashfree, { "x-webhook-signature": createHmac("sha256", "any").update("1" + cashfree).digest("base64"), "x-webhook-timestamp": "1" }),
+  ];
+  for (const env of [{ DB: d1() }, { DB: d1(), API }]) {
+    for (const call of calls) {
+      const r = await worker.fetch(call(), env);
+      assert.deepEqual([r.status, await r.json()], [404, { ok: false, err: "path" }]);
+    }
+    assert.equal(env.DB.rows().length, 0, "nothing kept");
+  }
+  assert.equal(API.seen.length, 0, "nor sent on");
+  // a call without their headers, while wa-pay has no API binding, is still kept marked unverified
   const env = { DB: d1() };
   const r = await worker.fetch(post(JSON.stringify({ event: "ping" })), env);
   assert.equal(r.status, 200);
@@ -140,7 +156,13 @@ test("Cashfree: timestamp + body signature, amount in rupees kept in paise", asy
 
 test("an unverified copy never blocks the signed event with the same id", async () => {
   const db = d1();
-  await worker.fetch(post(razorpayBody, { "x-razorpay-signature": "forged", "x-razorpay-event-id": "evt_9" }), { DB: db });
+  // (a forged copy is not kept any more without the secret; one an older wa-pay kept stays)
+  const forged = await worker.fetch(post(razorpayBody, { "x-razorpay-signature": "forged", "x-razorpay-event-id": "evt_9" }), { DB: db });
+  assert.equal(forged.status, 404);
+  assert.equal(db.rows().length, 0);
+  await db
+    .prepare("INSERT INTO pay_events (at, gateway, verified, event, event_id, body_sha) VALUES (1, 'razorpay', 0, 'payment.captured', 'evt_9', 'x')")
+    .run();
   const sig = createHmac("sha256", "s").update(razorpayBody).digest("hex");
   const r = await worker.fetch(post(razorpayBody, { "x-razorpay-signature": sig, "x-razorpay-event-id": "evt_9" }), {
     DB: db,

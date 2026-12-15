@@ -26,7 +26,9 @@
 // Workers & Pages > wa-pay > Settings > Variables and Secrets, type Secret) to the webhook secret
 // entered in the gateway. From then on only signed calls are taken: Razorpay (X-Razorpay-Signature
 // = hex HMAC-SHA256 of the body) and Cashfree (x-webhook-signature = base64 HMAC-SHA256 of
-// x-webhook-timestamp + body). Without the secret, calls are kept marked unverified (200 a day).
+// x-webhook-timestamp + body). Without the secret, a call with their signature headers answers 404
+// and nothing is kept; one without them while wa-pay has no API binding is kept marked unverified
+// (200 a day).
 
 const PATHS = new Set(["/ntoaa/api/payment-webhook", "/api/payment-webhook"]);
 const MAX_BODY = 64 * 1024;
@@ -124,11 +126,13 @@ async function bodyWithin(request, max) {
 }
 
 async function webhook(request, env) {
+  const secret = env.PAY_WEBHOOK_SECRET || "";
+  // (another gateway's call is taken only when its signature can be checked)
+  if (!secret && otherGateway(request)) return json(404, { ok: false, err: "path" });
   if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return json(413, { ok: false, err: "big" });
   const raw = new Uint8Array(await request.arrayBuffer());
   if (raw.byteLength > MAX_BODY) return json(413, { ok: false, err: "big" });
   const header = (name) => (request.headers.get(name) || "").trim();
-  const secret = env.PAY_WEBHOOK_SECRET || "";
 
   let gateway = "unknown";
   let signed = false;
