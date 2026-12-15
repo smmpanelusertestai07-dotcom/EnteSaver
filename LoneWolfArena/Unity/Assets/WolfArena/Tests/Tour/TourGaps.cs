@@ -1,16 +1,27 @@
 // The qa lane (STEPS 1 and 2): what the harness's helpers (scripts/autotest.gd _aim_at, _aim_height, _crosshair_hits,
-// touch and drag; pin f469903) and its own runs (_run_screens ... _run_aim) need from parts of the game that other
-// lanes bring and that are not in this lane's base yet. Each is named after its Godot counterpart and marked with the
-// lane that brings it: the integration pass puts the lane's member in its place (and deletes the stub). A stub that
-// throws stops the run there with a SCRIPT ERROR naming the lane (the run then ends without quitting: the runs can
-// only pass once those lanes are in).
+// touch and drag; pin f469903) and its own runs (_run_screens ... _run_aim) need from the rest of the game, each named
+// after its Godot counterpart. The tours lane (STEP 1) put main's members in the places of the stubs of the lanes main
+// has (combat, hud2, lobby, chars); a member the game keeps to itself, which the Godot tests reach as any script can
+// (p.call("_try_fire"), p.call("_aim_angles_for", point)), is reached by its name (ByName, below). What main does not
+// have yet is still a stub, marked with the lane that brings it (TODO(integration) where no lane's plan has it): the
+// integration pass puts the lane's member in its place (and deletes the stub). A stub that throws stops the run there
+// with a SCRIPT ERROR naming the lane (the run then ends without quitting: the runs can only pass once those lanes are
+// in).
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.App;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game;
+using WolfArena.Save;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
+using LobbyScreen = WolfArena.UI.Lobby;
 
 namespace WolfArena.Tour.Tests
 {
@@ -18,120 +29,180 @@ namespace WolfArena.Tour.Tests
     {
         // ------------------------------------------------------------------ the helpers (STEP 1)
 
-        /// <summary>Player.recoil_yaw (degrees): the camera's recoil offset across. TODO(combat): the combat lane's
-        /// player recoil (main: p.Recoil.Yaw). It throws as the other stubs do: a run that went on with no recoil
-        /// would aim and measure as if no gun kicked, and could pass.</summary>
-        public static double RecoilYaw(Player p) => throw Missing("combat", "Player.recoil_yaw");
+        /// <summary>Player.recoil_yaw (degrees): the camera's recoil offset across (the player's recoil).</summary>
+        public static double RecoilYaw(Player p) => p.Recoil.Yaw;
 
-        /// <summary>Player.recoil_pitch (degrees): the gun's climb. TODO(combat): as RecoilYaw (main:
-        /// p.Recoil.Pitch).</summary>
-        public static double RecoilPitch(Player p) => throw Missing("combat", "Player.recoil_pitch");
+        /// <summary>Player.recoil_pitch (degrees): the gun's climb (the player's recoil).</summary>
+        public static double RecoilPitch(Player p) => p.Recoil.Pitch;
 
-        /// <summary>Player.forget_aim_hold(). TODO(combat): the aim assist's p.ForgetAimHold() (main: Player.Assist.cs;
-        /// this base's throws NotSupportedException, unity/arena STEP 2c).</summary>
-        public static void ForgetAimHold(Player p) => throw Missing("combat", "Player.forget_aim_hold()");
+        /// <summary>Player.forget_aim_hold(): the aim assist's (Player.Assist.cs).</summary>
+        public static void ForgetAimHold(Player p) => p.ForgetAimHold();
 
-        /// <summary>Fighter.eye_position(). TODO(combat): the combat lane's fighter.</summary>
-        public static Vector3 EyePosition(Player p) => throw Missing("combat", "Fighter.eye_position()");
+        /// <summary>Fighter.eye_position() (Unity space).</summary>
+        public static Vector3 EyePosition(Player p) => p.EyePosition();
 
-        /// <summary>Fighter.chest_position(). TODO(combat): the combat lane's fighter.</summary>
-        public static Vector3 ChestPosition(IFighterView b) => throw Missing("combat", "Fighter.chest_position()");
+        /// <summary>Fighter.chest_position() (Unity space): its chest's hit zone.</summary>
+        public static Vector3 ChestPosition(IFighterView b) => Fighter(b).ChestPosition();
 
-        /// <summary>Fighter.head_position(). TODO(combat): the combat lane's fighter.</summary>
-        public static Vector3 HeadPosition(IFighterView b) => throw Missing("combat", "Fighter.head_position()");
-
-        /// <summary>Player._aim_angles_for(point): (yaw, pitch) in Godot radians that aim the camera at `point` (Unity
-        /// space). TODO(combat): the combat lane's Player.</summary>
-        public static Vector2 AimAnglesFor(Player p, Vector3 point) => throw Missing("combat", "Player._aim_angles_for()");
-
-        /// <summary>p.trace(from, dir, dist) and whether its collider is a hit zone of `b` (an Area3D whose meta
-        /// "fighter" is b): Player._try_fire's trace. TODO(combat): the combat lane's trace and hit zones.</summary>
-        public static bool TraceHitsFighter(Player p, Vector3 from, Vector3 dir, float dist, IFighterView b) =>
-            throw Missing("combat", "Player.trace() and the fighters' hit zones");
+        /// <summary>Fighter.head_position() (Unity space): its head's hit zone.</summary>
+        public static Vector3 HeadPosition(IFighterView b) => Fighter(b).HeadPosition();
 
         /// <summary>
-        /// The HUD's touch router (hud.gd _input takes the touches touch() and drag() make). TODO(hud2): the hud2 lane's
-        /// HUD reads its fingers through a TouchRouter: hand back its router (AutoTour gives it scripted fingers). Null
-        /// until then: the arena of this base drives the player with its TempTouchDriver, which reads
-        /// UnityEngine.Input itself and cannot be given fingers.
+        /// Player._aim_angles_for(point): (yaw, pitch) in Godot radians that aim the camera at `point` (Unity space), the
+        /// recoil taken off. The player's own (private: by its name), from where the camera is now (camera.global_position,
+        /// as AutoTour.AimAt reads it).
         /// </summary>
-        public static TouchRouter HudTouchRouter() => null;
+        public static Vector2 AimAnglesFor(Player p, Vector3 point)
+        {
+            aimAnglesFor ??= ByName.Method<AimAnglesForFn>(typeof(Player), "AimAnglesFor", typeof(Vector3), typeof(Vector3),
+                typeof(double).MakeByRefType(), typeof(double).MakeByRefType());
+            aimAnglesFor(p, point, p.Camera.transform.position, out double yaw, out double pitch);
+            return new Vector2((float)yaw, (float)pitch);
+        }
 
-        // ------------------------------------------------------------------ the runs (STEP 2): the fighters, TODO(combat)
+        delegate void AimAnglesForFn(Player self, Vector3 point, Vector3 camera, out double yaw, out double pitch);
 
-        /// <summary>fighter.gd take_damage(amount, zone, attacker, from_pos). TODO(combat): the combat lane's
-        /// FighterBase.TakeDamage(amount, zone, attacker, fromPos).</summary>
+        static AimAnglesForFn aimAnglesFor;
+
+        /// <summary>p.trace(from, dir, dist) (fighter.gd MASK_SHOT: Layers.HitscanMask, the player's own zones left out)
+        /// and whether its collider is a hit zone of `b` (an Area3D whose meta "fighter" is b): Player._try_fire's
+        /// trace.</summary>
+        public static bool TraceHitsFighter(Player p, Vector3 from, Vector3 dir, float dist, IFighterView b) =>
+            p.Trace(from, dir, dist, Layers.HitscanMask, out RaycastHit hit) && ReferenceEquals(HitZone.OwnerOf(hit.collider), b);
+
+        /// <summary>
+        /// The HUD's touch router (hud.gd _input takes the touches touch() and drag() make): the arena's HUD's (AutoTour
+        /// gives it scripted fingers), else the one HUD on the screen. Null while there is none (an arena made without a
+        /// HUD drives the player with its TempTouchDriver, which reads UnityEngine.Input itself and cannot be given
+        /// fingers).
+        /// </summary>
+        public static TouchRouter HudTouchRouter()
+        {
+            Arena arena = AutoTour.CurrentArena();
+            HUD hud = arena != null ? arena.Hud as HUD : null;
+            if (hud == null)
+                hud = AutoTour.Find<HUD>();
+            return hud != null ? hud.Router : null;
+        }
+
+        // ------------------------------------------------------------------ the runs (STEP 2): the fighters
+
+        /// <summary>fighter.gd take_damage(amount, zone, attacker, from_pos) (from_pos in Unity space).</summary>
         public static void TakeDamage(IFighterView target, double amount, string zone, IFighterView attacker, Vector3 fromPos) =>
-            throw Missing("combat", "Fighter.take_damage()");
+            Fighter(target).TakeDamage(amount, zone, attacker as FighterBase, fromPos);
 
-        /// <summary>fighter.gd can_see(point): a clear line from the fighter's eye to `point` (Unity space).
-        /// TODO(combat): FighterBase.CanSee(point).</summary>
-        public static bool CanSee(IFighterView f, Vector3 point) => throw Missing("combat", "Fighter.can_see()");
+        /// <summary>fighter.gd can_see(point): a clear line from the fighter's eye to `point` (Unity space).</summary>
+        public static bool CanSee(IFighterView f, Vector3 point) => Fighter(f).CanSee(point);
 
-        /// <summary>fighter.gd can_see(point, from): a clear line from `from` to `point`. TODO(combat):
-        /// FighterBase.CanSee(point, from).</summary>
-        public static bool CanSee(IFighterView f, Vector3 point, Vector3 from) => throw Missing("combat", "Fighter.can_see()");
+        /// <summary>fighter.gd can_see(point, from): a clear line from `from` to `point`.</summary>
+        public static bool CanSee(IFighterView f, Vector3 point, Vector3 from) => Fighter(f).CanSee(point, from);
 
-        /// <summary>fighter.gd stats (shots, hits, headshots, damage). TODO(combat): FighterBase.Stats.</summary>
-        public static ShotCount Stats(IFighterView f) => throw Missing("combat", "Fighter.stats");
+        /// <summary>fighter.gd stats (shots, hits, headshots, damage).</summary>
+        public static ShotCount Stats(IFighterView f)
+        {
+            FighterStats s = Fighter(f).Stats;
+            return new ShotCount(s.Shots, s.Hits, s.Headshots, s.Damage);
+        }
 
-        /// <summary>fighter.gd set_loadout(id). TODO(combat): FighterBase.SetLoadout(id).</summary>
-        public static void SetLoadout(IFighterView f, string loadout) => throw Missing("combat", "Fighter.set_loadout()");
+        /// <summary>fighter.gd set_loadout(id).</summary>
+        public static void SetLoadout(IFighterView f, string loadout) => Fighter(f).SetLoadout(loadout);
 
-        /// <summary>fighter.gd invulnerable, the tests' switch (hits on it do not count). TODO(combat): the combat lane's
-        /// fighter has no such switch yet.</summary>
-        public static void SetInvulnerable(IFighterView f, bool on) =>
-            throw Missing("combat", "Fighter.invulnerable (the tests' switch)");
+        /// <summary>
+        /// fighter.gd invulnerable, the tests' switch (take_damage takes nothing: hits on it do not count). Main's fighters
+        /// have no such switch (EndlessHp, practice's, counts the hits), so none is ever invulnerable: "off" is how they
+        /// are. TODO(integration): "on" waits for the switch, which no lane's plan brings.
+        /// </summary>
+        public static void SetInvulnerable(IFighterView f, bool on)
+        {
+            if (on)
+                throw NoLane("Fighter.invulnerable (the tests' switch)");
+        }
 
-        /// <summary>p.model.muzzle_position(): the gun's muzzle (Unity space). TODO(combat): FighterBase.MuzzlePosition().</summary>
-        public static Vector3 MuzzlePosition(Player p) => throw Missing("combat", "the fighter model's muzzle_position()");
+        /// <summary>p.model.muzzle_position(): where the shots leave from (Unity space): FighterBase.MuzzlePosition(),
+        /// the one the fighter's own shots leave from.</summary>
+        public static Vector3 MuzzlePosition(Player p) => p.MuzzlePosition();
 
-        /// <summary>player.gd aim_zone: "body", "head" or "" (the crosshair on neither). TODO(combat): Player.AimZone.</summary>
-        public static string AimZone(Player p) => throw Missing("combat", "Player.aim_zone");
+        /// <summary>player.gd aim_zone: "body", "head" or "" (the crosshair on neither).</summary>
+        public static string AimZone(Player p) => p.AimZone;
 
-        /// <summary>player.gd drag_shots: the drag headshots so far. TODO(combat): Player.DragShots.</summary>
-        public static long DragShots(Player p) => throw Missing("combat", "Player.drag_shots");
+        /// <summary>player.gd drag_shots: the drag headshots so far.</summary>
+        public static long DragShots(Player p) => p.DragShots;
 
-        /// <summary>player.gd assist_on: the aim assist on or off. TODO(combat): Player.AssistOn.</summary>
-        public static void SetAssistOn(Player p, bool on) => throw Missing("combat", "Player.assist_on");
+        /// <summary>player.gd assist_on: the aim assist on or off.</summary>
+        public static void SetAssistOn(Player p, bool on) => p.AssistOn = on;
 
-        /// <summary>p.weapon().cancel_reload(). TODO(combat): p.Weapon().CancelReload().</summary>
-        public static void CancelReload(Player p) => throw Missing("combat", "WeaponState.cancel_reload()");
+        /// <summary>p.weapon().cancel_reload().</summary>
+        public static void CancelReload(Player p) => p.Weapon().CancelReload();
 
-        /// <summary>p.weapon().ammo = n. TODO(combat): p.Weapon().Ammo.</summary>
-        public static void SetAmmo(Player p, int ammo) => throw Missing("combat", "WeaponState.ammo");
+        /// <summary>p.weapon().ammo = n.</summary>
+        public static void SetAmmo(Player p, int ammo) => p.Weapon().Ammo = ammo;
 
-        /// <summary>p.weapon().cooldown = s. TODO(combat): p.Weapon().Cooldown.</summary>
-        public static void SetCooldown(Player p, double cooldown) => throw Missing("combat", "WeaponState.cooldown");
+        /// <summary>p.weapon().cooldown = s.</summary>
+        public static void SetCooldown(Player p, double cooldown) => p.Weapon().Cooldown = cooldown;
 
-        /// <summary>p.fired.connect(handler) (a shot left the gun; the weapon's state is not read). TODO(combat): the
-        /// Fired event (Action&lt;WeaponState&gt;).</summary>
-        public static void ConnectFired(Player p, Action onFired) => throw Missing("combat", "Fighter.fired");
+        /// <summary>p.fired.connect(handler) (a shot left the gun; the weapon's state is not read): the Fired event,
+        /// through a relay DisconnectFired finds again by its handler.</summary>
+        public static void ConnectFired(Player p, Action onFired)
+        {
+            var relay = new FiredRelay(onFired);
+            firedRelays.GetOrCreateValue(p).Add(relay);
+            p.Fired += relay.On;
+        }
 
-        /// <summary>p.fired.disconnect(handler). TODO(combat): as ConnectFired.</summary>
-        public static void DisconnectFired(Player p, Action onFired) => throw Missing("combat", "Fighter.fired");
+        /// <summary>p.fired.disconnect(handler): the relay of that handler (the same method of the same object) taken off;
+        /// nothing when it is not connected.</summary>
+        public static void DisconnectFired(Player p, Action onFired)
+        {
+            if (!firedRelays.TryGetValue(p, out List<FiredRelay> relays))
+                return;
+            for (int i = 0; i < relays.Count; i++)
+            {
+                if (relays[i].Handler != onFired)
+                    continue;
+                p.Fired -= relays[i].On;
+                relays.RemoveAt(i);
+                return;
+            }
+        }
 
-        /// <summary>p._shot_ray(): the shot's ray, its origin and its direction (Unity space). TODO(combat):
-        /// Player.ShotRay(out origin, out forward).</summary>
-        public static void ShotRay(Player p, out Vector3 origin, out Vector3 dir) => throw Missing("combat", "Player._shot_ray()");
+        /// <summary>The relays ConnectFired put on each player's Fired (a player gone takes its own with it).</summary>
+        static readonly ConditionalWeakTable<Player, List<FiredRelay>> firedRelays = new ConditionalWeakTable<Player, List<FiredRelay>>();
 
-        /// <summary>p._crosshair_meets(b): the crosshair's own ray reaches b (no assist's help). TODO(combat):
-        /// Player.CrosshairMeets(b).</summary>
-        public static bool CrosshairMeets(Player p, IFighterView b) => throw Missing("combat", "Player._crosshair_meets()");
+        sealed class FiredRelay
+        {
+            public readonly Action Handler;
 
-        /// <summary>p._try_fire(): one shot, now. TODO(combat): Player.TryFire() (private on the combat lane's side).</summary>
-        public static void TryFire(Player p) => throw Missing("combat", "Player._try_fire()");
+            public FiredRelay(Action handler) => Handler = handler;
+
+            public void On(WeaponState _) => Handler();
+        }
+
+        /// <summary>p._shot_ray(): the shot's ray, its origin and its direction (Unity space).</summary>
+        public static void ShotRay(Player p, out Vector3 origin, out Vector3 dir) => p.ShotRay(out origin, out dir);
+
+        /// <summary>p._crosshair_meets(b): the crosshair's own ray reaches b (no assist's help).</summary>
+        public static bool CrosshairMeets(Player p, IFighterView b) => p.CrosshairMeets(Fighter(b));
+
+        /// <summary>p._try_fire(): one shot, now (the player's own, private: by its name).</summary>
+        public static void TryFire(Player p)
+        {
+            tryFire ??= ByName.Method<Action<Player>>(typeof(Player), "TryFire");
+            tryFire(p);
+        }
+
+        static Action<Player> tryFire;
 
         /// <summary>
         /// fighter.gd set_stance(s, instant): nothing when the fighter already stands so (the pose run stands its player
-        /// up instantly before it crouches; it stands from the fight's start). TODO(combat): any other change (the
-        /// instant one: no stance lock) comes with the combat lane's fighter.
+        /// up instantly before it crouches; it stands from the fight's start). TODO(brain): any other change (the
+        /// instant one: no stance lock) waits for the fighter's set_stance, which main's fighters do not have (the
+        /// player's crouch and prone toggles make the change, not instantly: SetCrouch) and the brain lane's bot brings.
         /// </summary>
         public static void SetStance(Player p, Stance s, bool instant)
         {
             if ((Stance)p.Stance == s)
                 return;
-            throw Missing("combat", "Fighter.set_stance(s, instant)");
+            throw Missing("brain", "Fighter.set_stance(s, instant)");
         }
 
         /// <summary>fighter.gd set_crouch(on): set_stance(CROUCH or STAND), not instant: the player's own crouch and
@@ -147,54 +218,87 @@ namespace WolfArena.Tour.Tests
                 p.ToggleProne();
         }
 
-        // ------------------------------------------------------------------ the runs (STEP 2): the HUD, TODO(hud2)
+        // ------------------------------------------------------------------ the runs (STEP 2): the HUD
 
         /// <summary>
-        /// HudLayout.center(HudLayout.current().fire_r, vs): FIRE's centre on a canvas `vs` (canvas units). TODO(hud2):
-        /// the saved layout's fire_r (HudLayout.Current) and HudLayout.Center.
+        /// HudLayout.center(HudLayout.current().fire_r, vs): FIRE's centre on a canvas `vs` (canvas units), from the
+        /// player's saved layout (GameState.HudLayout; none registered: the defaults).
         /// </summary>
-        public static Vector2 FireCenter(Vector2 vs) => throw Missing("hud2", "HudLayout.center(HudLayout.current().fire_r)");
+        public static Vector2 FireCenter(Vector2 vs)
+        {
+            GDict layout = HudLayout.Current(Services.TryGet<GameState>(out GameState game) ? game.HudLayout : new GDict());
+            var fire = layout.Get("fire_r") as GDict ?? (GDict)HudLayout.DEFAULTS["fire_r"];
+            GVec2 c = HudLayout.Center(fire, new GVec2(vs.x, vs.y));
+            return new Vector2(c.x, c.y);
+        }
 
         /// <summary>
-        /// hud.visible = false (the pose run's clean pictures). This base has no HUD: the arena's temporary touch
-        /// driver, whose controls are drawn over the view, is switched off instead. TODO(hud2): the HUD's Visible.
+        /// hud.visible = false (the pose run's clean pictures): the HUD's Visible. An arena made without a HUD has the
+        /// temporary touch driver, whose controls are drawn over the view: it is switched off instead.
         /// </summary>
         public static void HideHud(Arena arena)
         {
+            if (arena.Hud is HUD hud)
+            {
+                hud.Visible = false;
+                return;
+            }
             if (arena.Hud != null)
-                throw Missing("hud2", "the HUD's visible");
+                throw new InvalidOperationException("WolfArena: the arena's HUD is a " + arena.Hud.GetType().Name
+                    + ", not the game's HUD (Tests/Tour/TourGaps.cs HideHud)");
+            StopTouchDriver();
+        }
+
+        /// <summary>The arena's temporary touch driver switched off (an arena made without a HUD).</summary>
+        internal static void StopTouchDriver()
+        {
             foreach (TempTouchDriver driver in UnityEngine.Object.FindObjectsByType<TempTouchDriver>(FindObjectsSortMode.None))
                 driver.enabled = false;
         }
 
-        // ------------------------------------------------------------------ the runs (STEP 2): the lobby, TODO(lobby)
+        // ------------------------------------------------------------------ the runs (STEP 2): the lobby
 
-        /// <summary>The lobby on the screen (_scene() in the lobby): null in this base, which has no lobby (its boot goes
-        /// on to the arena). TODO(lobby): the Lobby scene's entry's view (LobbyEntry.View).</summary>
-        public static VisualElement Lobby() => null;
+        /// <summary>The lobby on the screen (_scene() in the lobby): the Lobby scene's entry's view (LobbyEntry.View);
+        /// null when the lobby is not on the screen.</summary>
+        public static VisualElement Lobby()
+        {
+            LobbyEntry entry = AutoTour.Find<LobbyEntry>();
+            return entry != null ? entry.View : null;
+        }
 
-        /// <summary>lobby._open_wardrobe(): false while there is none to open. TODO(lobby): the wardrobe page
-        /// (lobby_wardrobe.gd), which no lane has yet.</summary>
+        /// <summary>lobby._open_wardrobe(): false while there is none to open. TODO(wardrobe): the wardrobe page
+        /// (lobby_wardrobe.gd); main's Lobby.OpenWardrobe opens a stand-in page until it is in.</summary>
         public static bool OpenWardrobe(VisualElement lobby) => false;
 
         /// <summary>The wardrobe's bundle card `name` pressed (find_child("Bundle_neon"): button_pressed, pressed):
-        /// false when there is no such card. TODO(lobby): the wardrobe's cards.</summary>
+        /// false when there is no such card. TODO(wardrobe): the wardrobe's cards.</summary>
         public static bool PressBundleCard(VisualElement lobby, string name) => false;
 
-        /// <summary>lobby._close_wardrobe(). TODO(lobby): the wardrobe page.</summary>
+        /// <summary>lobby._close_wardrobe(). TODO(wardrobe): the wardrobe page.</summary>
         public static void CloseWardrobe(VisualElement lobby)
         {
         }
 
-        /// <summary>lobby.wear(bundle): the lobby's character wears the profile's bundle. TODO(lobby): the lobby's
-        /// stage (LobbyStage).</summary>
+        /// <summary>
+        /// lobby.wear(bundle): the lobby's character (model: LobbyStage.Hero) wears the bundle (model.apply_bundle);
+        /// nothing when it has none. TODO(wardrobe): then _dress_stage(), the aura of an outfit that has one.
+        /// </summary>
         public static void Wear(VisualElement lobby, string bundle)
         {
+            LobbyEntry entry = AutoTour.Find<LobbyEntry>();
+            ICharacterModel hero = entry != null && entry.Stage != null ? entry.Stage.Hero : null;
+            hero?.ApplyBundle(bundle);
         }
 
-        /// <summary>lobby._open_settings(): false while there is no lobby to open it over. TODO(lobby):
-        /// Lobby.OpenSettings().</summary>
-        public static bool OpenSettings(VisualElement lobby) => false;
+        /// <summary>lobby._open_settings(): the SETTINGS panel over the lobby (Lobby.OpenSettings); false while there is
+        /// no lobby to open it over.</summary>
+        public static bool OpenSettings(VisualElement lobby)
+        {
+            if (!(lobby is LobbyScreen screen))
+                return false;
+            screen.OpenSettings();
+            return true;
+        }
 
         /// <summary>The SETTINGS panels open over the lobby (lobby.ui's children that are a SettingsPanel; the port's
         /// lobby holds them itself, as its FindSettings reads them).</summary>
@@ -209,16 +313,69 @@ namespace WolfArena.Tour.Tests
             return found;
         }
 
+        // ------------------------------------------------------------------ the fighter behind a view
+
+        /// <summary>The fighter (fighter.gd's Fighter: main's FighterBase) a view of the arena's is.</summary>
+        internal static FighterBase Fighter(IFighterView f) =>
+            f as FighterBase ?? throw new InvalidOperationException("WolfArena: "
+                + (f == null ? "no fighter" : f.GetType().Name + " is no FighterBase") + " (Tests/Tour/TourGaps.cs)");
+
         static NotSupportedException Missing(string lane, string what) =>
             new NotSupportedException("WolfArena: " + what + " comes with the " + lane + " lane (TODO(" + lane
                 + ") in Tests/Tour/TourGaps.cs)");
+
+        static NotSupportedException NoLane(string what) =>
+            new NotSupportedException("WolfArena: " + what + " is in no lane's plan; the integration pass decides"
+                + " (TODO(integration) in Tests/Tour/TourGaps.cs)");
+    }
+
+    /// <summary>
+    /// The members the game keeps to itself that the Godot tests reach as any script can (a GDScript "_name" is no
+    /// one's own: p.call("_try_fire"), arena.call("_apply_pick", id), arena._bot_pick_t = t, p.rng.seed = s): found by
+    /// their names once, as LabGaps.SetByName does the round's clock. A method is called through a delegate of its own
+    /// (nothing allocated a call; what it throws comes as it is). A member renamed or changed stops the run there with a
+    /// SCRIPT ERROR naming it.
+    /// </summary>
+    internal static class ByName
+    {
+        const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        /// <summary>The instance method `name` of `type` with these parameters, as an open delegate (its first parameter
+        /// the instance).</summary>
+        public static TDelegate Method<TDelegate>(Type type, string name, params Type[] parameters) where TDelegate : Delegate
+        {
+            MethodInfo method = type.GetMethod(name, Members, null, parameters, null);
+            if (method == null)
+                throw Gone(type, name + "()");
+            try
+            {
+                return (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), method);
+            }
+            catch (ArgumentException e)
+            {
+                throw Gone(type, name + "() as " + typeof(TDelegate).Name + " (" + e.Message + ")");
+            }
+        }
+
+        /// <summary>The instance field `name` of `type` (declared there), of the type `fieldType`.</summary>
+        public static FieldInfo Field(Type type, string name, Type fieldType)
+        {
+            FieldInfo field = type.GetField(name, Members | BindingFlags.DeclaredOnly);
+            if (field == null || field.FieldType != fieldType)
+                throw Gone(type, name + " (a " + fieldType.Name + ")");
+            return field;
+        }
+
+        static InvalidOperationException Gone(Type type, string member) =>
+            new InvalidOperationException("WolfArena: " + type.Name + " has no " + member
+                + " to reach by its name (Tests/Tour/TourGaps.cs ByName)");
     }
 
     /// <summary>
     /// The [Category] of a PlayMode test that can only pass once another lane's parts are in (the TODO(lane) stubs of
     /// TourGaps.cs, LabGaps.cs and MatchGaps.cs it reaches): the test results list each test's categories, so the
     /// integration pass tells "needs lane X" from a regression (a red test with no mark is one), and takes a mark off
-    /// once that lane's members replace its stubs.
+    /// once that lane's members replace its stubs. Integration: a TODO(integration) stub, a part no lane's plan brings.
     /// </summary>
     public static class Needs
     {
@@ -228,5 +385,6 @@ namespace WolfArena.Tour.Tests
         public const string Lobby = "Needs.lobby";
         public const string Chars = "Needs.chars";
         public const string Squad = "Needs.squad";
+        public const string Integration = "Needs.integration";
     }
 }
