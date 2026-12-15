@@ -39,8 +39,10 @@ LIMITS OF THE FREE PLAN (design for them)
   nothing); its hourly alarm is a few cheap queries (THE RELAY, RETENTION).
 
 TRANSPORT
-- Base URL: ServerApi.BASE_URL (the Worker's workers.dev address); the environment variable
-  LW_SERVER_URL overrides it (tests, a local `wrangler dev` on http://127.0.0.1:8787).
+- Base URL: ServerApi.BASE_URL (the Worker's workers.dev address) in an exported build; any other run
+  takes the environment variable LW_SERVER_URL (tests, a local `wrangler dev` on http://127.0.0.1:8787)
+  or, with none, a closed local port (ServerApi.DEAD_BASE_URL): no local run contacts the live server
+  by accident.
 - JSON in and out (UTF-8). Success: HTTP 200 {"ok": true, ...}. Failure: HTTP 4xx/5xx
   {"ok": false, "err": "<code>", ...}; the client shows a short text per code (list at the end).
 - Every response carries "now" (server unix ms).
