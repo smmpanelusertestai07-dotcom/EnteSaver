@@ -2,16 +2,21 @@
 // the Lan made once, on first use, with the registered services (Ready() run: offline), its Process in App's Pump, the
 // object that gives it the app's pause (a phone's only), and `online and session is Lan`. No socket is opened here (HOST
 // and JOIN are LanLoopbackTests' and LanPlayTests'): the Lan is only made and asked. Android's multicast lock is none in
-// the Editor.
+// the Editor. STEP 3: Game.session = lan (SetSession: the Lan's session), local_match() on GameState.Online, and the
+// page PLAY WITHOUT INTERNET over a lobby (OpenPage: made once a lobby, its Process in the Pump, the match start going
+// to the arena, the lobby leaving).
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.UI;
 
 namespace WolfArena.App.Tests
 {
@@ -22,6 +27,8 @@ namespace WolfArena.App.Tests
         StillClock clock;
         FileStore files;
         GameState game;
+        ArenaFlow flow;
+        UiFonts fonts;
 
         [SetUp]
         public void Fresh()
@@ -38,12 +45,18 @@ namespace WolfArena.App.Tests
             Services.Register<IFileStore>(files);
             Services.Register(game);
             Services.Register<IServerLink>(new NoServer());
+            flow = new ArenaFlow();
+            Services.Register<ISceneFlow>(flow);
+            fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
         }
 
         [TearDown]
         public void Forget()
         {
             ResetAll();
+            fonts?.Dispose();
+            fonts = null;
             PlatformTestKit.RemoveFolder(folder);
         }
 
@@ -53,6 +66,7 @@ namespace WolfArena.App.Tests
             NetHost.ResetForTests();
             Services.Reset();
             Pump.ResetForTests();
+            CoinsFrame.LobbyFrame = null;
         }
 
         /// <summary>App's Pump has a step of `lan` (its Process).</summary>
@@ -103,7 +117,20 @@ namespace WolfArena.App.Tests
         public void ALocalMatchIsAnOnlineMatchWhoseSessionIsTheLan()
         {
             Lan lan = LanHooks.LanService();
-            Assert.That(LanHooks.LocalMatch(), Is.False, "TODO(duelnet): no Game.online or Game.session yet");
+            Assert.That(LanHooks.LocalMatch(), Is.False, "offline, no Game.session");
+            Assert.That(LanHooks.GameSession, Is.Null);
+            LanHooks.SetSession(lan);
+            Assert.That(LanHooks.GameSession, Is.Not.Null, "Game.session = lan");
+            Assert.That(LanHooks.GameSession.Lan, Is.SameAs(lan));
+            Assert.That(LanHooks.GameSession.Local, Is.True);
+            Assert.That(LanHooks.LocalMatch(), Is.False, "GameState.Online false");
+            game.Online = true;
+            Assert.That(LanHooks.LocalMatch(), Is.True, "online and session is Lan");
+            Assert.That(LanHooks.LocalMatch(true, LanHooks.GameSession), Is.True);
+            LanHooks.SetSession(null);
+            Assert.That(LanHooks.GameSession, Is.Null);
+            Assert.That(LanHooks.LocalMatch(), Is.False);
+            game.Online = false;
             LanHooks.Online = () => true;
             LanHooks.Session = () => lan;
             Assert.That(LanHooks.LocalMatch(), Is.True, "online and session is Lan");
@@ -126,8 +153,13 @@ namespace WolfArena.App.Tests
             Lan lan = LanHooks.LanService();
             GameObject host = LanHooks.Events.gameObject;
             LanHooks.Online = () => true;
+            LanHooks.SetSession(lan);
+            LanPage page = LanHooks.OpenPage(new VisualElement());
             LanHooks.ResetForTests();
             Assert.That(LanHooks.Lan, Is.Null);
+            Assert.That(LanHooks.GameSession, Is.Null, "Game.session forgotten");
+            Assert.That(LanHooks.Page, Is.Null);
+            Assert.That(Stepped(page), Is.False, "the page's step left the Pump");
             Assert.That(LanHooks.Events, Is.Null);
             Assert.That(host == null, Is.True, "its object is gone");
             Assert.That(Pumped(lan), Is.False, "its step left the Pump");
@@ -135,11 +167,82 @@ namespace WolfArena.App.Tests
             Assert.That(LanHooks.LanService(), Is.Not.SameAs(lan), "a new Lan next time");
         }
 
+        /// <summary>App's Pump has the page's Process as a step.</summary>
+        static bool Stepped(LanPage page)
+        {
+            FieldInfo steps = typeof(Pump).GetField("Steps", BindingFlags.NonPublic | BindingFlags.Static);
+            foreach (object s in (IEnumerable)steps.GetValue(null))
+            {
+                if (s is Action<double> step && ReferenceEquals(step.Target, page))
+                    return true;
+            }
+            return false;
+        }
+
+        [Test]
+        public void ThePageOpensOverTheLobbyAndItsMatchStartLoadsTheArena()
+        {
+            var lobby = new VisualElement();
+            LanPage page = LanHooks.OpenPage(lobby);
+            Assert.That(LanHooks.Page, Is.SameAs(page));
+            Assert.That(page.Alive, Is.True, "open(\"local\") in the lobby's popup stack");
+            Assert.That(page.Frame, Is.SameAs(CoinsFrame.For(lobby)), "one popup stack for the lobby");
+            Assert.That(lobby.Q<UiButton>("LanHost"), Is.Not.Null, "HOST");
+            Assert.That(lobby.Q<UiButton>("LanJoin"), Is.Not.Null, "JOIN");
+            Assert.That(page.Status.text, Is.EqualTo("PLAY WITHOUT INTERNET"));
+            Assert.That(Stepped(page), Is.True, "its process: a step of App's Pump");
+            Assert.That(LanHooks.Lan, Is.Not.Null, "the tab asked for the Lan (lan_service)");
+            Assert.That(LanHooks.OpenPage(lobby), Is.SameAs(page), "made once a lobby");
+
+            // Both phones paired (session_started): the match loads as an online one, over this Lan.
+            Lan lan = LanHooks.Lan;
+            game.TeamMatch = new GDict { ["size"] = 2L };
+            page.Lan.Tab.OnSession(true);
+            Assert.That(game.Online, Is.True, "Game.online");
+            Assert.That(game.TeamMatch.IsEmpty(), Is.True, "the 1 vs 1");
+            Assert.That(LanHooks.GameSession, Is.Not.Null);
+            Assert.That(LanHooks.GameSession.Lan, Is.SameAs(lan), "Game.session = lan");
+            Assert.That(LanHooks.LocalMatch(), Is.True, "Game.local_match()");
+            Assert.That(page.Frame.Modal, Is.Null, "the window closed");
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "SceneFlow.GotoArena");
+            page.Lan.Tab.OnSession(true);
+            Assert.That(flow.Calls.Count, Is.EqualTo(1), "START is greyed: a second session is left, not loaded");
+        }
+
+        [Test]
+        public void TheLobbyLeavingLetsThePageGo()
+        {
+            var lobby = new VisualElement();
+            LanPage page = LanHooks.OpenPage(lobby);
+            Lan lan = LanHooks.Lan;
+            Assert.That(page.Lan.Tab.Connected, Is.True, "the tab listens from its first build");
+            lan.Role = "join";             // (as JOIN leaves it: no socket is opened here)
+            LanHooks.LobbyExit();
+            Assert.That(lan.Role, Is.EqualTo(""), "discovery stopped");
+            Assert.That(page.Lan.Tab.Connected, Is.False, "the tab no longer listens");
+            Assert.That(LanHooks.Page, Is.Null);
+            Assert.That(Stepped(page), Is.False);
+            LanPage next = LanHooks.OpenPage(new VisualElement());
+            Assert.That(next, Is.Not.SameAs(page), "a new lobby, a new page");
+            LanHooks.OpenPage(new VisualElement());
+            Assert.That(Stepped(next), Is.False, "another lobby: the last one's page let go");
+        }
+
         [Test]
         public void ThereIsNoMulticastLockOffAPhone()
         {
             Assert.That(MulticastLock.Acquire(), Is.Null, "the Editor (Godot: OS.get_name() != \"Android\")");
             Assert.That(MulticastLock.TAG, Is.EqualTo("lonewolf"), "lan.gd's tag");
+        }
+
+        sealed class ArenaFlow : ISceneFlow
+        {
+            public readonly List<string> Calls = new List<string>();
+            public string Current => SceneNames.Lobby;
+            public void GotoLogin() => Calls.Add("login");
+            public void GotoLobby() => Calls.Add("lobby");
+            public void GotoArena() => Calls.Add("arena");
+            public void GotoHudEditor() => Calls.Add("hud_editor");
         }
 
         sealed class NoServer : IServerLink

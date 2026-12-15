@@ -7,16 +7,23 @@
 // UnityTcpPeer, UnityTcpServer and this phone's addresses) with Android's Wi-Fi multicast lock (App/Platform/
 // MulticastLock.cs); its key is the online mode's, from Game.cloud_service() (Net's NetHost.CloudService, behind THE
 // LIVE RELAY GATE as always), asked only while the Lan has none (lan.gd _identity).
-// local_match() is `online and session is Lan`. Game.online and Game.session are the duelnet lane's (the arena's
-// session over its ISession: TODO(duelnet), it sets Online and Session here); until then no match is local.
+// STEP 3: the LAN tab's side of Game (TabGame: Game.lan, lan_service(), the GameState, Game.session = lan), Game.session
+// as the tab sets it (SetSession: a LanSession, the arena's ISession by its names; TODO(duelnet): Arena.GameSession
+// too), and the page PLAY WITHOUT INTERNET over a lobby (OpenPage: UI's LanPage in the lobby's popup stack, its Process
+// in App's Pump; TODO(social): SocialEnv.OpenOther("local") opens it; TODO(lobby): the lobby's exit calls LobbyExit).
+// local_match() is `online and session is Lan`: GameState.Online (which the arena reads) and that session, unless the
+// Online or Session hook says otherwise (TODO(duelnet): Session reads Arena.GameSession, which the online and rematch
+// paths set too).
 // Hooks are set here, never in AppRoot (the lane rule); nothing is made before something asks for the Lan.
 using System;
 using UnityEngine;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
+using WolfArena.UI;
 
 namespace WolfArena.App
 {
@@ -29,6 +36,10 @@ namespace WolfArena.App
         static Lan lan;
         static Action<double> step;
         static LanAppEvents events;
+        static LanSession session;
+        static LanPage page;
+        static VisualElement pageHost;
+        static Action<double> pageStep;
 
         /// <summary>Game.lan: the Lan once something asked for it (LanService), else null.</summary>
         public static Lan Lan => lan;
@@ -36,12 +47,23 @@ namespace WolfArena.App
         /// <summary>The object that hears the app for the Lan (null before the Lan is made).</summary>
         public static LanAppEvents Events => events;
 
-        /// <summary>Game.online: the next arena run is a match against another phone. TODO(duelnet): the arena's.</summary>
+        /// <summary>Game.online for local_match(): null reads GameState.Online (which the arena reads too).</summary>
         public static Func<bool> Online { get; set; }
 
-        /// <summary>Game.session: the session that connected the two phones (the online Cloud or a Lan's, or what holds
-        /// it). TODO(duelnet): the arena's.</summary>
+        /// <summary>Game.session for local_match() (the online Cloud or a Lan's, or what holds it): null reads the session
+        /// the LAN tab set (GameSession). TODO(duelnet): `() => Arena.GameSession`.</summary>
         public static Func<object> Session { get; set; }
+
+        /// <summary>The Game autoload as the LAN tab reaches it (LanTab's ILanGame).</summary>
+        public static readonly ILanGame TabGame = new LanGame();
+
+        /// <summary>Game.session as the LAN tab set it (lobby_lan.gd _on_session: Game.session = lan): the Lan's session,
+        /// null before.</summary>
+        public static LanSession GameSession => session;
+
+        /// <summary>The page PLAY WITHOUT INTERNET of the lobby it last opened over (null before, and once that lobby
+        /// left).</summary>
+        public static LanPage Page => page;
 
         /// <summary>
         /// Game.lan_service(): the Lan, made on first use with the registered services (MakeLan), its Ready() run, its
@@ -73,17 +95,64 @@ namespace WolfArena.App
         public static Lan MakeLan(ILanNet net, IClock clock, IFileStore files, GameState game, IServerLink server, ILog log)
             => new Lan(net, clock, files, game, server, log, NetHost.CloudService);
 
-        /// <summary>Game.local_match(): the match against another phone is on the local network.</summary>
-        public static bool LocalMatch() => LocalMatch(Online != null && Online(), Session?.Invoke());
+        /// <summary>
+        /// Game.session = lan (lobby_lan.gd _on_session): the next arena plays its 1 vs 1 over this Lan's session (null:
+        /// none). TODO(duelnet): also `Arena.GameSession = new LanArenaSession(lan)` (null for none), with
+        /// `sealed class LanArenaSession : LanSession, ISession { public LanArenaSession(Lan lan) : base(lan) { } }`, and
+        /// the match HUD's link over it: `Services.Register&lt;IHudNetLink&gt;(new SessionHudLink(Arena.GameSession))`
+        /// (TODO(hud2): IHudNetLink). TODO(online): main's Loading.Session answers (the opponent's name, local true)
+        /// while it is this session (the match card's "1 VS 1 LOCAL").
+        /// </summary>
+        public static void SetSession(Lan lan) => session = lan != null ? new LanSession(lan) : null;
 
-        /// <summary>`online and session is Lan`: `session` a Lan, or a Lan's Cloud.</summary>
+        /// <summary>Game.local_match(): the match against another phone is on the local network.</summary>
+        public static bool LocalMatch()
+            => LocalMatch(Online != null ? Online() : Services.TryGet<GameState>(out var game) && game.Online, Session != null ? Session() : session);
+
+        /// <summary>`online and session is Lan`: `session` a Lan, a Lan's Cloud or a Lan's session.</summary>
         public static bool LocalMatch(bool online, object session)
-            => online && (session is Lan || (session is Cloud c && Lan.Of(c) != null));
+            => online && (session is Lan || session is LanSession || (session is Cloud c && Lan.Of(c) != null));
+
+        /// <summary>
+        /// lobby_friends.gd open("local") over `host` (the lobby: its popup stack, CoinsFrame.For): the page made once
+        /// for a lobby (as lobby_friends.gd makes its LobbyLan), its Process in App's Pump (the lobby's process, every
+        /// frame), and opened. Its match start is LanMatchStart: the window closed, the arena loaded (TODO(lobby): the
+        /// lobby's START and match card). TODO(social): SocialEnv.OpenOther("local") calls it (main's
+        /// LobbyHooks.OpenFriends(lobby, "local") goes there).
+        /// </summary>
+        public static LanPage OpenPage(VisualElement host)
+        {
+            if (page == null || pageHost != host)
+            {
+                LobbyExit();
+                IPopupFrame frame = CoinsFrame.For(host);
+                var tab = new LanTab(null, new LanMatchStart(frame.CloseModal, Services.Get<ISceneFlow>()), TabGame);
+                page = new LanPage(frame, tab);
+                pageHost = host;
+                pageStep = page.Process;
+                Pump.Add(pageStep);
+            }
+            page.Open();
+            return page;
+        }
+
+        /// <summary>lobby_friends.gd on_lobby_exit's lan part: discovery stops, the tab no longer listens, the page's step
+        /// leaves the Pump. TODO(lobby): the lobby's exit calls it.</summary>
+        public static void LobbyExit()
+        {
+            if (page == null)
+                return;
+            page.OnLobbyExit();
+            Pump.Remove(pageStep);
+            page = null;
+            pageHost = null;
+            pageStep = null;
+        }
 
         /// <summary>
         /// Tests only (with Services.Reset and Pump.ResetForTests): the Lan stopped (HOST and JOIN closed; a test that
-        /// paired leaves the room first) and forgotten, its step out of the Pump, its object gone, Online and Session
-        /// unset, at once. The next LanService makes a new Lan.
+        /// paired leaves the room first) and forgotten, its step out of the Pump, its object gone, the page and its step
+        /// forgotten, Game.session, Online and Session unset, at once. The next LanService makes a new Lan.
         /// </summary>
         public static void ResetForTests()
         {
@@ -97,9 +166,25 @@ namespace WolfArena.App
             if (events != null)
                 UnityEngine.Object.DestroyImmediate(events.gameObject);
             events = null;
+            if (pageStep != null)
+                Pump.Remove(pageStep);
+            page = null;
+            pageHost = null;
+            pageStep = null;
+            session = null;
             Online = null;
             Session = null;
         }
+    }
+
+    /// <summary>The Game autoload as the LAN tab reaches it (LanTab's ILanGame): Game.lan and lan_service() (LanHooks),
+    /// the registered GameState, Game.session = lan (LanHooks.SetSession).</summary>
+    sealed class LanGame : ILanGame
+    {
+        public Lan Lan => LanHooks.Lan;
+        public Lan LanService() => LanHooks.LanService();
+        public GameState State => Services.Get<GameState>();
+        public void SetSession(Lan lan) => LanHooks.SetSession(lan);
     }
 
     /// <summary>
