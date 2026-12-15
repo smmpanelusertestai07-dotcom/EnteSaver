@@ -11,7 +11,8 @@ extends Node
 ##   the near side of what it pressed against (no pass-through), the drawn body never jumps more
 ##   than POP_MAX in a tick without the stick, and a stance with no room is refused with nothing
 ##   moved (lying down in a tight corner: then it lies down a step out of it; lying under the low
-##   shelf, standing up, crouching and JUMP are refused, NO ROOM, until it crawls out); also on top of
+##   shelf, standing up, crouching and JUMP are refused, NO ROOM, until it crawls out; put standing
+##   under it, a resume's spot, it lies there at its next tick, Fighter.fit_after_placing); also on top of
 ##   another fighter, and a fighter knocked down against a wall and in a tight corner, a thick one
 ##   and a thin one, lying every way (no room there: it falls out to where it fits, never through
 ##   a wall, then lies still);
@@ -30,16 +31,19 @@ extends Node
 ##   bots walk into each other head on, off centre, four into one spot, one crawling: the same;
 ## - the other phone's fighter's states come into the standing player and stop inside it: the
 ##   player is eased out (at most Fighter.SOFT_PUSH a tick: a light push, no jerk) to no overlap,
-##   on its own side;
+##   on its own side; lying on the slope (up it, across it), it leans with it as its phone has it;
 ## - online, two phones in one (the other phone's fighter run by the same code on a copy of the
 ##   stage, each phone drawing the other from its states, 20 a second, 0 / 100 / 250 ms on the way):
 ##   the two run and sprint head on at each other: they stop where they really touch, never pass
 ##   through each other on either phone, the drawn other never comes deeper than SHOW_MAX into
 ##   either, and the player is never pushed back harder than a light push; with the trip 100 ms
 ##   longer than the phones take it to be (their guess of it is all they have), the same but the
-##   drawn other up to SHOW_OFF_MAX deep;
-## - TRAINING SQUAD's bots playing on their own (4 v 4, everyone invulnerable) for SQUAD_S: no
-##   living fighter overlaps the map, a wall or another by PEN_MAX after any tick.
+##   drawn other up to SHOW_OFF_MAX deep; with each state up to JITTER_MS early or late (in order,
+##   the trip taken right on average), the same as with it misjudged;
+## - TRAINING SQUAD's bots playing on their own (4 v 4, everyone invulnerable, two a side knocked
+##   down SQUAD_KNOCK_S in) for SQUAD_S: no living fighter overlaps the map, a wall or another by
+##   PEN_MAX after any tick, and the body rules ask the physics server at most QUERY_BUDGET room
+##   checks a fighter a tick (Fighter.room_queries: their cost on a phone, counted, not timed).
 ## Prints "COLLIDE CHECK DONE bad=N" and exits with N.
 
 const STAND := Fighter.Stance.STAND
@@ -48,6 +52,9 @@ const PRONE := Fighter.Stance.PRONE
 const PEN_MAX := 0.01            # m: the deepest overlap allowed (contacts rest within a millimetre)
 const POP_MAX := 0.05            # m a tick the drawn body may move without the stick (a nudge eases over)
 const SQUAD_S := 20.0
+const SQUAD_KNOCK_S := 5.0       # s into the squad's soak: two a side knocked down (lying, crawling, revived)
+const QUERY_BUDGET := 4.0        # room checks (collide_shape) a fighter a tick, the squad's soak on average
+const JITTER_MS := 50            # online: each state this much early or late at most (in order)
 const SHOW_MAX := 0.12           # m: online, the deepest the other phone's fighter may be drawn into one
 const MEET_MAX := 0.15           # m: online, how far apart two that ran into each other may stop
 const SHOW_OFF_MAX := 0.35       # m: the same as SHOW_MAX with the trip 100 ms longer than the phones take it to be
@@ -174,6 +181,7 @@ func run(autotest: Node) -> int:
 			await _spot(spot)
 	if _part("shelf"):
 		await _shelf()
+		await _placed_under_shelf()
 	if _part("top"):
 		await _on_top()
 	if _part("knock"):
@@ -193,6 +201,7 @@ func run(autotest: Node) -> int:
 		await _bots_into_each_other()
 	if _part("puppet"):
 		await _puppet_comes_in()
+		await _puppet_on_slope()
 	if _part("p2p"):
 		await _two_phones()
 	if _part("squad"):
@@ -279,6 +288,7 @@ func _solid(shape: Shape3D, xf: Transform3D) -> void:
 	body.add_child(cs)
 	stage.add_child(body)
 	body.global_transform = xf
+	Fighter.room_changed()             # (the map grew: the bodies look at their room again)
 
 
 func _walker(nm: String, local: Vector3, yaw := 0.0) -> Walker:
@@ -600,6 +610,35 @@ func _shelf() -> void:
 	var given_up := p.toggle_prone()
 	await _run(30, [p], Callable(), true)
 	_end(given_up and int(p.stance) == STAND and _pop <= POP_MAX, ", stood up: %s, drawn step at most %.3f m" % [str(given_up), _pop])
+
+
+## Put somewhere anew (a resume's spot where the others saw it, a round's): at its next tick the
+## player takes the first stance the map has room for there (Fighter.fit_after_placing): on the
+## open floor it stays standing where it is; standing under the low shelf, it lies there (never
+## left standing in the shelf), then stays lying still.
+func _placed_under_shelf() -> void:
+	_place(p, O + Vector3(50, 0, -1.0), PI / 2.0)
+	await _tick(10)
+	_begin("put standing on the open floor (fit after placing)")
+	var open_at := p.global_position
+	p.fit_after_placing()
+	await _run(10, [p], Callable(), true)
+	_end(int(p.stance) == STAND and p.global_position.distance_to(open_at) < 0.005,
+		", standing: %s, moved %.3f m" % [str(int(p.stance) == STAND), p.global_position.distance_to(open_at)])
+	p.global_position = O + Vector3(50, 0, -2.6)          # (standing, its head in the shelf)
+	p.velocity = Vector3.ZERO
+	p.fit_after_placing()
+	await _tick(1)                                         # (the tick it is fitted in)
+	_begin("put standing under the low shelf (fit after placing)")
+	var lay_at := p.global_position
+	await _run(30, [p], Callable(), true)
+	var z := p.global_position.z - O.z
+	_end(int(p.stance) == PRONE and z > -3.0 and z < -2.2 and p.global_position.distance_to(lay_at) < 0.02,
+		", lying: %s, %.2f m in front of the wall at z -3, moved %.3f m after" % [str(int(p.stance) == PRONE), z + 3.0,
+		p.global_position.distance_to(lay_at)])
+	p.set_stance(STAND, true, true)
+	_place(p, O + Vector3(50, 0, -1.0), 0.0)
+	await _tick(5)
 
 
 ## On top of another fighter (landed on its head): prone, then up again.
@@ -982,6 +1021,38 @@ func _puppet_comes_in() -> void:
 	await _tick(3)
 
 
+## The other phone's fighter lying on the slope, up it and across it, leans with it as its phone
+## has it (RemoteFighter._lean_on_floor: the floor under it from a ray down): its lean within 0.02
+## rad of its phone's (the bot it is fed from, lying beside it on the same slope), its pads on the
+## slope, never in it.
+func _puppet_on_slope() -> void:
+	var tan_a := tan(deg_to_rad(15.0))
+	for across: bool in [false, true]:
+		var yaw := PI / 2.0 if across else 0.0
+		var local := Vector3(70.0, 0.85, -3.0) if across else Vector3(69.2, 0.85, -3.6)
+		var off := Vector3(0.0, 1.8 * tan_a, -1.8) if across else Vector3(1.6, 0.0, 0.0)   # (the same spot on the slope)
+		var src := _walker("SLOPE OWNER", local, yaw)
+		var pup := _tick_puppet("SLOPE PUPPET", local + off, 0)
+		var feed := func(i: int) -> void:
+			if i % 3 == 0:
+				var st := RemoteFighter.pack(src)
+				st[0] += off.x
+				st[1] += off.y
+				st[2] += off.z
+				pup.apply_state(st, int(float(Engine.get_physics_frames()) * 1000.0 / 60.0))
+		await _run(40, [], feed)
+		src.set_stance(PRONE, true, true)
+		_begin("the other phone's fighter lying on the slope, %s: it leans with it" % ("across it" if across else "up it"))
+		await _run(60, [src, pup], feed)
+		var want := src._prone_tilt
+		var got := pup._prone_tilt
+		_end(int(pup.stance) == PRONE and want.length() > 0.2 and got.distance_to(want) <= 0.02,
+			", lying: %s, its lean (%.3f, %.3f), its phone's (%.3f, %.3f)" % [str(int(pup.stance) == PRONE), got.x, got.z, want.x, want.z])
+		src.queue_free()
+		pup.queue_free()
+		await _tick(3)
+
+
 ## Online (P2P): each phone runs its own fighter and draws the other's from the states it sends (20
 ## a second, `lat` ms on the way, drawn NetSmoother.DELAY_MS later still). Two phones in one: this
 ## phone's player on the stage at z 14, the other phone's player (a bot there, run by the same
@@ -992,34 +1063,41 @@ func _two_phones() -> void:
 		for lat: int in [0, 100, 250]:
 			await _head_on(lat, sprint, lat)
 		await _head_on(250, sprint, 150)
+		await _head_on(100, sprint, 100, JITTER_MS)
 
 
-## `trip`: the ms the phones take the way to be (RemoteFighter.trip_ms: in a match, the measured ping's).
-func _head_on(lat: int, sprint: bool, trip: int) -> void:
+## `trip`: the ms the phones take the way to be (RemoteFighter.trip_ms: in a match, the measured ping's);
+## `jitter`: each state up to that many ms early or late (a fixed seed), in the order sent.
+func _head_on(lat: int, sprint: bool, trip: int, jitter := 0) -> void:
 	var gap := Vector3(0, 0, -10)            # the other phone's copy of the stage
 	_place(p, O + Vector3(30, 0, 14), -PI / 2.0)
 	var other := _walker("OTHER PLAYER", Vector3(40, 0, 14) + gap, PI / 2.0)
 	var pup_b := _tick_puppet("OTHER PLAYER HERE", Vector3(40, 0, 14), trip)         # this phone's of the other
 	var pup_a := _tick_puppet("THE PLAYER THERE", Vector3(30, 0, 14) + gap, trip)    # the other phone's of the player
-	var mail: Array = []                     # [arrives, sent (ms on the ticks' clock), puppet, state]
+	var mail: Array = [[], []]               # each way: [arrives, sent (ms on the ticks' clock), state], in the order sent
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1009 + lat + (1 if sprint else 0)
 	var post := func(i: int) -> void:
 		var now := float(Engine.get_physics_frames()) * 1000.0 / 60.0
 		if i % 3 == 0:
 			var sa := RemoteFighter.pack(p)
 			sa[2] += gap.z
-			mail.append([now + float(lat), now, pup_a, sa])
+			mail[0].append([now + float(lat + rng.randi_range(-jitter, jitter)), now, sa])
 			var sb := RemoteFighter.pack(other)
 			sb[2] -= gap.z
-			mail.append([now + float(lat), now, pup_b, sb])
-		while not mail.is_empty() and float(mail[0][0]) <= now + 0.5:
-			var m: Array = mail.pop_front()
-			(m[2] as RemoteFighter).apply_state(m[3], int(m[1]))
+			mail[1].append([now + float(lat + rng.randi_range(-jitter, jitter)), now, sb])
+		for k in 2:
+			var box: Array = mail[k]
+			while not box.is_empty() and float(box[0][0]) <= now + 0.5:
+				var m: Array = box.pop_front()
+				([pup_a, pup_b][k] as RemoteFighter).apply_state(m[2], int(m[1]))
 	for i in 30:
 		await get_tree().physics_frame
 		post.call(i)
 	await _tick(int(float(lat) / 1000.0 * 60.0) + 15)
-	_begin("online, %d ms on the way%s: the player and the other phone's player %s head on at each other" % [
-		lat, "" if trip == lat else " (the phones take it to be %d)" % trip, "sprinting" if sprint else "running"])
+	_begin("online, %d ms on the way%s%s: the player and the other phone's player %s head on at each other" % [
+		lat, "" if jitter == 0 else " (+-%d)" % jitter, "" if trip == lat else " (the phones take it to be %d)" % trip,
+		"sprinting" if sprint else "running"])
 	var worst := [0.0, 0.0, 0.0, INF, 0.0]   # [deepest really, drawn here, drawn there; the least x apart of the three; the biggest step back]
 	var last_x := [p.global_position.x]
 	var drive := func(i: int) -> void:
@@ -1043,8 +1121,10 @@ func _head_on(lat: int, sprint: bool, trip: int) -> void:
 	var apart := Vector2(other.global_position.x - p.global_position.x, other.global_position.z - gap.z - p.global_position.z).length()
 	# (the trip longer than taken: each phone stops its fighter where the other's states, that much
 	# older than it thinks, touch it; they meet deeper and keep bumping while both run on, never through)
-	var show := SHOW_MAX if trip == lat else SHOW_OFF_MAX
-	var met := (float(worst[0]) <= SHOW_MAX and apart <= 0.72 + MEET_MAX) if trip == lat else true
+	# (each state early or late by up to `jitter`: the trip off by that much for it, held to the same)
+	var exact := trip == lat and jitter == 0
+	var show := SHOW_MAX if exact else SHOW_OFF_MAX
+	var met := (float(worst[0]) <= SHOW_MAX and apart <= 0.72 + MEET_MAX) if exact else true
 	_end(float(worst[3]) > 0.0 and float(worst[1]) <= show and float(worst[2]) <= show and met
 			and float(worst[4]) <= Fighter.SOFT_PUSH + 0.005,
 		", deepest really %.3f m, drawn on this phone %.3f m, on the other %.3f m; at least %.2f m apart along the way (never through); pushed back at most %.3f m a tick; %.2f m apart at the end" % [
@@ -1085,6 +1165,25 @@ func _squad() -> void:
 	var pl: Player = ta.get("player")
 	if pl != null:
 		pl.frozen = true
-	_begin("TRAINING SQUAD, %d fighters for %.0f s" % [fs.size(), SQUAD_S])
-	await _run(int(SQUAD_S * 60.0), fs)
-	_end()
+	_begin("TRAINING SQUAD, %d fighters for %.0f s, two a side knocked down %.0f s in" % [fs.size(), SQUAD_S, SQUAD_KNOCK_S])
+	var knock_at := int(SQUAD_KNOCK_S * 60.0)
+	var knocked := [0]
+	var knock := func(i: int) -> void:
+		if i != knock_at:
+			return
+		for side: int in [0, 1]:
+			var n := 0
+			for f: Fighter in fs:
+				if n < 2 and f != pl and f.team == side and f.alive and not f.knocked:
+					f.knock(null)
+					n += 1
+			knocked[0] += n
+	var ticks := int(SQUAD_S * 60.0)
+	var asked := Fighter.room_queries
+	var t0 := Time.get_ticks_usec()
+	await _run(ticks, fs, knock)
+	var per := float(Fighter.room_queries - asked) / float(ticks * maxi(fs.size(), 1))
+	at.log_line("  the squad's soak: %.2f room checks a fighter a tick (budget %.1f), %.2f ms of wall clock a tick (the whole game's, this machine's)" % [
+		per, QUERY_BUDGET, float(Time.get_ticks_usec() - t0) / 1000.0 / float(ticks)])
+	_end(int(knocked[0]) == 4 and per <= QUERY_BUDGET, ", %d knocked down, %.2f room checks a fighter a tick (budget %.1f)" % [
+		int(knocked[0]), per, QUERY_BUDGET])
