@@ -1,13 +1,13 @@
 // The account key in the phone's key store (Scripts/Net.Protocol/Identity: IIdentityKey, KeystoreIdentityKey,
 // IdentityKeys), against the golden vectors (Goldens/Crypto, make_crypto.gd; Goldens/Relay/relay_login.txt): a key the
 // store keeps gives the player id, the signatures and the relay password Godot's key file gives for the same key, and
-// opens what Godot sealed for it; its note brings the same account back, and every other note does not; the
-// match-resume keys come from the account's own random secret; DELETE MY DATA deletes the store's keys with their note;
-// THE SWITCH is off. Then Cloud's identity with it (Cloud.Identity): the switch off, a first run is what it always was
-// (the store never asked); on, a first run's key is the store's and the next run finds it by its note; a Godot key file
-// stays the account; a note that does not give its key is quarantined as a key file that does not load is; a store
-// that makes no key leaves a key file. The key store is FakeKeystore (Android Keystore's answers with the golden TEST
-// KEYS). [Category("Golden")]: it reads the goldens.
+// opens what Godot sealed for it (a new key that does not, as its public key says, is not used); its note brings the
+// same account back, and every other note does not; the match-resume keys come from the account's own random secret;
+// DELETE MY DATA deletes the store's keys with their note; THE SWITCH is off. Then Cloud's identity with it
+// (Cloud.Identity): the switch off, a first run is what it always was (the store never asked); on, a first run's key is
+// the store's and the next run finds it by its note; a Godot key file stays the account; a note that does not give its
+// key is quarantined as a key file that does not load is; a store that makes no key leaves a key file. The key store is
+// FakeKeystore (Android Keystore's answers with the golden TEST KEYS). [Category("Golden")]: it reads the goldens.
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -200,6 +200,43 @@ namespace WolfArena.Net.Protocol.Tests.Identity
             store.Broken = true;
             store.Next.Enqueue(1);
             Assert.That(IdentityKeys.Make(store), Is.Null, "a store that fails");
+        }
+
+        [Test]
+        public void ANewKeyIsUsedOnlyWhenItSignsAndDecryptsAsItsPublicKeySays()
+        {
+            KeystoreIdentityKey good = Made(1);
+            Assert.That(store.Calls, Is.EqualTo(new[] { "make " + good.Alias, "sign " + good.Alias, "decrypt " + good.Alias }),
+                "a new key signs once and opens one sealed secret before an account is made with it");
+            Assert.That(store.Signed.Count, Is.EqualTo(1));
+            Assert.That(RelayGolden.HexOf(store.Signed[0]), Does.StartWith(Sha256InfoHead), "a SHA-256 DigestInfo, as every signature");
+
+            store.Calls.Clear();
+            store.Next.Enqueue(1);
+            store.MakeGives = FakeKeystore.PublicDerOf(2);   // (key 1 kept, key 2's public key told)
+            Assert.That(IdentityKeys.Make(store), Is.Null, "its signatures are another key's");
+            Assert.That(store.Held, Is.EqualTo(new[] { good.Alias }), "and the new key is deleted from the store");
+            Assert.That(store.CallsOf("sign"), Is.EqualTo(1));
+            Assert.That(store.CallsOf("decrypt"), Is.EqualTo(0), "nothing more asked of it");
+            Assert.That(store.CallsOf("delete"), Is.EqualTo(1));
+
+            store.Calls.Clear();
+            store.MakeGives = null;
+            store.SignsOnly = true;
+            store.Next.Enqueue(1);
+            Assert.That(IdentityKeys.Make(store), Is.Null, "it signs but opens nothing sealed for it");
+            Assert.That(store.Held, Is.EqualTo(new[] { good.Alias }));
+            Assert.That(store.CallsOf("decrypt"), Is.EqualTo(1));
+            Assert.That(store.CallsOf("delete"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TheProofHoldsForTheKeyFileAndNotForAPublicKey()
+        {
+            Assert.That(IdentityKeys.Proves(RelayGolden.Key(1)), Is.True, "the key file's key signs and decrypts");
+            Assert.That(IdentityKeys.Proves(RelayGolden.Key(1, true)), Is.False, "a public key does neither");
+            Assert.That(IdentityKeys.Proves(null), Is.False);
+            Assert.That(IdentityKeys.Proves(Made(2).Key), Is.True, "the store's key, as the key file's");
         }
 
         // ---------------------------------------------------------------- the resume secret

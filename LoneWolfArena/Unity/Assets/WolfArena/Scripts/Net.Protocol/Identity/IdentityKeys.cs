@@ -1,7 +1,8 @@
 // Assets/WolfArena/Scripts/Net.Protocol/Identity/IdentityKeys.cs (the usec lane): THE SWITCH for keeping a new account's
 // key in the phone's key store, and the rules of that key (IdentityKey.cs says what it is). Cloud.Identity asks them:
 //  - which key a first run makes: StoreForNewKey (the registered IIdentityKeystore, only while the switch is on and the
-//    phone has a key store; else none: a key file, as always), Make (on the identity's worker thread);
+//    phone has a key store; else none: a key file, as always), Make (on the identity's worker thread; a key that does
+//    not sign and decrypt as its public key says is deleted, not used: Proves);
 //  - which account a run finds: the key file first (every account so far, and every one the Godot game carries over:
 //    they keep net_identity.key until the game's server can move an account to a new key), else the key store's note
 //    (NotePath), whose key Load checks against the store. A note is read whether the switch is on or off (an account
@@ -87,7 +88,8 @@ namespace WolfArena.Net.Protocol
 
         /// <summary>On the identity's worker thread: a new key in `store` under a new alias, with a new resume secret
         /// (both random). Null when the store made none, or one that is not RSA-2048 with e 65537 in Godot's one public
-        /// text (Cloud.PK_LEN, PK_PATTERN: then the store's key is deleted).</summary>
+        /// text (Cloud.PK_LEN, PK_PATTERN), or one that does not sign and decrypt as its public key says (Proves): then
+        /// the store's key is deleted.</summary>
         public static KeystoreIdentityKey Make(IIdentityKeystore store)
         {
             if (store == null)
@@ -97,10 +99,25 @@ namespace WolfArena.Net.Protocol
             if (publicKey == null)
                 return null;
             var made = new KeystoreIdentityKey(store, alias, publicKey, GCrypto.GenerateRandomBytes(SECRET_BYTES));
-            if (made.Key != null && Standard(made.Key.SaveToString(true)))
+            if (made.Key != null && Standard(made.Key.SaveToString(true)) && Proves(made.Key))
                 return made;
             store.Delete(alias);
             return null;
+        }
+
+        /// <summary>Whether a key that is not public only signs and decrypts as an account's key must, before an account
+        /// is made with it: a signature of a random SHA-256 digest (RSASSA-PKCS1-v1_5: GCrypto.Sign gives one only when
+        /// the public key verifies it) and a random secret sealed for its public key (RSAES-PKCS1-v1_5, as the game's
+        /// sealed secrets are) that comes back whole. A key store's key is asked once for each.</summary>
+        public static bool Proves(CryptoKey key)
+        {
+            if (key == null || key.IsPublicOnly())
+                return false;
+            if (GCrypto.Sign(HashType.Sha256, GCrypto.GenerateRandomBytes(32), key).Length == 0)
+                return false;
+            byte[] secret = GCrypto.GenerateRandomBytes(SECRET_BYTES);
+            byte[] box = GCrypto.Encrypt(key, secret);
+            return box.Length > 0 && GCrypto.ConstantTimeCompare(secret, GCrypto.Decrypt(key, box));
         }
 
         /// <summary>The account a key store's note names: its key in `store`, checked against the note (the same public

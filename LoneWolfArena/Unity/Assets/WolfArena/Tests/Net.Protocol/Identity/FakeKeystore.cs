@@ -33,6 +33,8 @@ namespace WolfArena.Net.Protocol.Tests.Identity
         public bool Broken;
         /// <summary>What Make gives instead of the key's public key (null: the key's own).</summary>
         public byte[] MakeGives;
+        /// <summary>Its keys sign but decrypt nothing (a key made for signing only).</summary>
+        public bool SignsOnly;
 
         public bool Available { get; set; } = true;
 
@@ -41,6 +43,9 @@ namespace WolfArena.Net.Protocol.Tests.Identity
 
         /// <summary>Puts golden key n under `alias` (as a key an earlier run made).</summary>
         public void Put(string alias, int n) => keys[alias] = KeyOf(n);
+
+        /// <summary>Golden key n's public key as the store gives it (DER).</summary>
+        public static byte[] PublicDerOf(int n) => KeyOf(n).PublicDer;
 
         public byte[] Make(string alias)
         {
@@ -76,7 +81,7 @@ namespace WolfArena.Net.Protocol.Tests.Identity
         public byte[] DecryptPkcs1(string alias, byte[] cipher)
         {
             Calls.Add("decrypt " + alias);
-            if (Broken || !keys.TryGetValue(alias, out Kept k) || cipher == null || cipher.Length != k.K)
+            if (Broken || SignsOnly || !keys.TryGetValue(alias, out Kept k) || cipher == null || cipher.Length != k.K)
                 return null;
             byte[] block = Bytes(BigInteger.ModPow(Number(cipher), k.D, k.N), k.K);
             if (block[0] != 0 || block[1] != 2)

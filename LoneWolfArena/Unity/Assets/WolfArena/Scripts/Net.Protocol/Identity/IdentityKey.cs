@@ -47,7 +47,8 @@ namespace WolfArena.Net.Protocol
         /// be asked.</summary>
         string[] Aliases();
 
-        /// <summary>Where the key under `alias` is kept, for the log: "strongbox", "tee", "software" or "unknown".</summary>
+        /// <summary>Where the key under `alias` is kept, for the log: "strongbox", "tee", "hardware" (one of them: a phone
+        /// before Android 12 does not say which), "software" or "unknown".</summary>
         string Where(string alias);
     }
 
@@ -145,7 +146,7 @@ namespace WolfArena.Net.Protocol
 
         public void Forget() => store.Delete(Alias);
 
-        /// <summary>Where the store keeps it ("strongbox", "tee", "software", "unknown"), for the log.</summary>
+        /// <summary>Where the store keeps it (IIdentityKeystore.Where), for the log.</summary>
         public string Where() => store.Where(Alias);
 
         public byte[] SignDigestInfo(byte[] digestInfo) => store.SignDigestInfo(Alias, digestInfo);
