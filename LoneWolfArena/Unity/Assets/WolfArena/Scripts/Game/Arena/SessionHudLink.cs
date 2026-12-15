@@ -1,8 +1,8 @@
 // duelnet lane (STEP 2): Game.session as the match HUD reads and calls it (scripts/hud_net.gd on main, 50e2852; the
 // file's last commit 5015257) in the 1 vs 1 against another phone (PLAY WITHOUT INTERNET): cloud.gd's members by the
 // mirror rule over the arena's ISession, as the HUD's IHudNetLink (Game/Contracts/HudNetContracts.cs; Voice is
-// NetVoice.hub(): HudNetRules.Hub()). TODO(lan): the LAN lobby registers it with the session it starts
-// (Services.Register<IHudNetLink>(new SessionHudLink(session))) and leaves it to the next one.
+// NetVoice.hub(): HudNetRules.Hub()). The LAN tab registers it with the session it starts (App's LanHooks.SetSession:
+// Services.Register<IHudNetLink>(new SessionHudLink(session))) and leaves it to the next one.
 using System;
 using System.Collections.Generic;
 using UnityEngine;

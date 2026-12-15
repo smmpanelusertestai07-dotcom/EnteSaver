@@ -7,6 +7,7 @@
 // to the arena, the lobby leaving). STEP 4: Game.lan and Game.session as the voice hub reads them (NetVoice's seams).
 // The review's fixes: the Lobby scene's unload is the lobby's exit (a lobby that comes back after a match pairs and loads
 // the arena again), the lobby's START greyed refuses a pairing (StartBusy), a phone without the multicast lock says why.
+// The integration: Game.session as the arena and the match HUD read it (Arena.GameSession, the registered IHudNetLink).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -17,6 +18,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -150,6 +152,36 @@ namespace WolfArena.App.Tests
             Assert.That(LanHooks.LocalMatch(), Is.False, "not online: no match against another phone");
             Assert.That(LanHooks.LocalMatch(true, lan.Cloud), Is.True);
             Assert.That(LanHooks.LocalMatch(false, lan.Cloud), Is.False);
+        }
+
+        [Test]
+        public void TheLanTabsSessionIsTheArenasWithTheMatchHudsLinkOverIt()
+        {
+            // lobby_lan.gd _on_session: Game.session = lan, which arena.gd _ready and hud_net.gd read
+            Lan lan = LanHooks.LanService();
+            LanHooks.SetSession(lan);
+            ISession s = Arena.GameSession;
+            Assert.That(s, Is.InstanceOf<LanArenaSession>(), "the arena's ISession");
+            Assert.That(s, Is.SameAs(LanHooks.GameSession));
+            Assert.That(((LanSession)s).Lan, Is.SameAs(lan));
+            Assert.That(s.Local, Is.True);
+            Assert.That(s.LinkTag(), Is.EqualTo("LOCAL"));
+            Assert.That(s.ResumeAllowed(), Is.False, "a LAN match never resumes");
+            Assert.That(s.InSession, Is.False, "not paired yet: an arena loaded now goes back to the lobby");
+            Assert.That(Services.TryGet(out IHudNetLink link), Is.True, "the match HUD's Game.session");
+            Assert.That(link, Is.InstanceOf<SessionHudLink>());
+            Assert.That(((SessionHudLink)link).Session, Is.SameAs(s));
+            Assert.That(link.LinkTag(), Is.EqualTo("LOCAL"));
+            game.Online = true;
+            Assert.That(LanHooks.LocalMatch(), Is.True, "local_match(): online and Game.session is the Lan's");
+            Arena.GameSession = null;
+            Assert.That(LanHooks.LocalMatch(), Is.False, "Game.session is the arena's");
+            LanHooks.SetSession(lan);
+            Assert.That(Arena.GameSession, Is.Not.SameAs(s), "the next pairing: a session of its own");
+            Assert.That(((SessionHudLink)Services.Get<IHudNetLink>()).Session, Is.SameAs(Arena.GameSession),
+                "and the HUD's link over it");
+            LanHooks.ResetForTests();
+            Assert.That(Arena.GameSession, Is.Null, "forgotten with the Lan");
         }
 
         [Test]

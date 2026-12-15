@@ -2,8 +2,8 @@
 // _on_session) as the arena reads it: the duelnet lane's ISession (Game/Arena/ISession.cs on its branch: cloud.gd's
 // members by the mirror rule) over a Lan's Cloud, member for member, with what the LAN changes of Cloud's rules (Local,
 // resume_allowed() false, link_tag() "LOCAL"). Its members have ISession's names and signatures, so the Game side only
-// adds the interface: TODO(duelnet): `sealed class LanArenaSession : LanSession, ISession` (App or Game), which App's
-// LanHooks.SetSession puts in Arena.GameSession (and the match HUD's SessionHudLink over it).
+// adds the interface: App's LanArenaSession (LanSession, ISession), which App's LanHooks.SetSession puts in
+// Arena.GameSession (and the match HUD's SessionHudLink over it).
 // STEP 4: send_chat, send_quick and send_sticker are the match room's talk (Cloud.MatchRoom.Talk.cs's sending half), on
 // the Lan's connection; the match's voice goes out through the voice hub (NetVoice's "match" channel: Cloud.SendVoice).
 using System;
