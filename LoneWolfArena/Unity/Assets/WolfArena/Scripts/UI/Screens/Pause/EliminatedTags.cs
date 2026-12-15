@@ -7,16 +7,20 @@
 // font_size 28, outline_size 8, modulate (1, 0.86, 0.3), outline_modulate (0.12, 0.05, 0.02, 0.9), UI.font("italic"),
 // at pos + UP * 1.9; a tween fades modulate:a and outline_modulate:a to 0 over 0.4 s after ELIMINATED_S - 0.45, and
 // _free_after frees it after ELIMINATED_S + 0.1 (a SceneTreeTimer, paused with the game, as the tween is).
-// What Godot draws of it, from scene/3d/label_3d.cpp and its material's fixed_size code (Godot Engine, MIT: the
-// licence notice in Licences.txt): a billboard faces the camera, so the text is upright on the screen around the
-// place's projection; fixed_size scales the label's model-view by the place's view depth (orthographic: by
-// 1 / P[1][1]), so one font pixel is PIXEL_SIZE x P[1][1] x half the viewport's height on the screen whatever the
-// distance (orthographic: PIXEL_SIZE x half the height); the line is centred on its width, and on its ascent and
-// descent (the baseline (ascent - descent) / 2 under the place, as HudDraw.Text puts it); the outline surface is drawn
-// under the text in outline_modulate alone (both alphas fade together, so it is HudDraw.Text's outline colour of
-// alpha 0.9 x the text's); a tag behind the camera, or past its near or far plane, is clipped; several tags are
-// sorted back to front, as transparent surfaces are. Text and outline are Canvas2D's (its font sizes and outline,
-// not Label3D's glyph textures).
+// What Godot draws of it (label_3d.cpp and the material's fixed_size code, ported: see below): a billboard faces the
+// camera, so the text is upright on the screen around the place's projection; fixed_size scales the label's model-view
+// by the place's view depth (orthographic: by 1 / P[1][1]), so one font pixel is PIXEL_SIZE x P[1][1] x half the
+// viewport's height on the screen whatever the distance (orthographic: PIXEL_SIZE x half the height); the line is
+// centred on its width, and on its ascent and descent (the baseline (ascent - descent) / 2 under the place, as
+// HudDraw.Text puts it); the outline surface is drawn under the text in outline_modulate alone (both alphas fade
+// together, so it is HudDraw.Text's outline colour of alpha 0.9 x the text's); a tag behind the camera, or past its
+// near or far plane, is clipped; several tags are sorted back to front, as transparent surfaces are. Text and outline
+// are Canvas2D's (its font sizes and outline, not Label3D's glyph textures).
+// Ported from the Godot Engine 4.7.2 (a fixed-size billboard Label3D's place, size and outline on the screen:
+// scene/3d/label_3d.cpp, and BaseMaterial3D's billboard and fixed_size code in scene/resources/material.cpp; the
+// delayed fade of PropertyTweener::step, scene/animation/tween.cpp), MIT: Copyright (c) 2014-present Godot Engine
+// contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game
+// (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
