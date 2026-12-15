@@ -34,6 +34,7 @@ namespace WolfArena.UI.Tests
         SmalluiServices services;
         FakeSceneFlow flow;
         GameObject host;
+        HudEditor hosted;
         Func<Transform, IHud> newHudWas;
         Func<IHud, bool> hudShownWas;
         Action<IHud, bool> showHudWas;
@@ -69,6 +70,10 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void DropTheServices()
         {
+            // the hosted editor leaves its screen first, its HUD's objects with it (queue_free, as at its scene's end), then
+            // the entry's objects: an EditMode DestroyImmediate cannot take those in the middle of their parent's deactivation
+            hosted?.Free();
+            hosted = null;
             if (host != null)
                 UnityEngine.Object.DestroyImmediate(host);
             host = null;
@@ -639,6 +644,7 @@ namespace WolfArena.UI.Tests
             screen.style.height = canvas.y;
             root.Add(screen);
             var ed = new HudEditor();
+            hosted = ed;
             screen.Add(ed);
             ed.Ready(canvas, host.transform);
             LayOut(ed);
