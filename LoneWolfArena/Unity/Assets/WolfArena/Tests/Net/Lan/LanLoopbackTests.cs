@@ -7,7 +7,8 @@
 // another run may hold): LoopbackLanNet binds every socket to 127.0.0.1 and sends nothing that would leave the machine
 // (the limited broadcast 255.255.255.255 is written down instead). The frames run on the test's clock, 16 ms each, with
 // a millisecond of real time between them for the sockets. The same flow in memory: LanPlayTests (Tests/Net.Protocol/
-// Lan). The arena, the result and HISTORY are the arena's (duelnet) and the LAN tab's (STEP 3).
+// Lan). The arena, the result and HISTORY are the arena's (duelnet) and the LAN tab's (STEP 3). STEP 4: a voice frame
+// each way over the loopback connection (the match room's voice, Cloud.SendVoice).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -260,6 +261,42 @@ namespace WolfArena.Net.Tests
             Run(5.0);
             Assert.That(host.Cloud.MatchPing(), Is.InRange(0L, 500L), "the host's ping");
             Assert.That(guest.Cloud.MatchPing(), Is.InRange(0L, 500L), "the guest's ping");
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True);
+            Assert.That(hostEnded.Count + guestEnded.Count, Is.EqualTo(0));
+        }
+
+        /// <summary>A voice frame as NetVoice sends one: FRAME_SAMPLES of 0.3 * sin(i * 0.35 + phase), encoded.</summary>
+        static byte[] VoiceFrame(double phase)
+        {
+            var samples = new float[NetVoice.FRAME_SAMPLES];
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = (float)(0.3 * Math.Sin(i * 0.35 + phase));
+            return NetVoice.Encode(samples);
+        }
+
+        [Test]
+        public void AVoiceFrameGoesEachWayOverTheLoopbackConnection()
+        {
+            OneMachine();
+            Paired();
+            var onGuest = new List<byte[]>();
+            var onHost = new List<byte[]>();
+            var from = new List<string>();
+            guest.Cloud.VoiceFrom += (f, id, mate) =>
+            {
+                onGuest.Add(f);
+                from.Add((id == host.Cloud.MyId ? "host" : id) + "|" + mate);
+            };
+            host.Cloud.VoiceFrom += (f, id, mate) => onHost.Add(f);
+            byte[] hostFrame = VoiceFrame(0.0);
+            byte[] guestFrame = VoiceFrame(1.0);
+            host.Cloud.SendVoice(hostFrame);
+            Assert.That(Until(() => onGuest.Count > 0, 1.0), Is.True, "the host's frame on the guest");
+            Assert.That(onGuest[0], Is.EqualTo(hostFrame), "as it was sent");
+            Assert.That(from, Is.EqualTo(new[] { "host|False" }), "from the host, no teammate in a 1 vs 1");
+            guest.Cloud.SendVoice(guestFrame);
+            Assert.That(Until(() => onHost.Count > 0, 1.0), Is.True, "the guest's frame on the host");
+            Assert.That(onHost[0], Is.EqualTo(guestFrame));
             Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True);
             Assert.That(hostEnded.Count + guestEnded.Count, Is.EqualTo(0));
         }

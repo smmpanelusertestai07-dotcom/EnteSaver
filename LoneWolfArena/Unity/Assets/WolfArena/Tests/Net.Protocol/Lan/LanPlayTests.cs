@@ -10,6 +10,8 @@
 // Wi-Fi multicast lock, HOST before the key is ready, the ways a pairing or a match ends (the other phone's "bye", its
 // silence, this phone away, its Wi-Fi gone, a closed connection, a refused one, a host that never answers, a third
 // phone while paired, a connection that never pairs, a frame of a bad size).
+// STEP 4: the match's voice between the two phones, a frame each way (Cloud.SendVoice in the match room) and the voice
+// hub's "match" channel end to end (the host's microphone in, the guest's talker out).
 // Real sockets on loopback: LanLoopbackTests (Tests/Net/Lan, EditMode).
 using System;
 using System.Collections.Generic;
@@ -262,6 +264,109 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(host.Cloud.RelayPing(), Is.EqualTo(-1), "no relay in a local match");
             Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True);
             Assert.That(hostEnded.Count + guestEnded.Count, Is.EqualTo(0));
+        }
+
+        /// relay_unit.gd's voice frame: FRAME_SAMPLES of 0.3 * sin(i * 0.35), encoded.
+        static byte[] VoiceFrame(double phase = 0.0)
+        {
+            var samples = new float[NetVoice.FRAME_SAMPLES];
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = (float)(0.3 * Math.Sin(i * 0.35 + phase));
+            return NetVoice.Encode(samples);
+        }
+
+        [TestCase(false, TestName = "LanCheck: two phones on one Wi-Fi carry a voice frame each way")]
+        [TestCase(true, TestName = "LanCheck: two copies on one machine carry a voice frame each way")]
+        public void AVoiceFrameGoesEachWay(bool oneMachine)
+        {
+            if (oneMachine)
+                OneMachine();
+            else
+                TwoPhones();
+            Paired();
+            var onGuest = new List<byte[]>();
+            var onHost = new List<byte[]>();
+            var from = new List<string>();
+            guest.Cloud.VoiceFrom += (f, id, mate) =>
+            {
+                onGuest.Add(f);
+                from.Add((id == host.Cloud.MyId ? "host" : id) + "|" + mate);
+            };
+            host.Cloud.VoiceFrom += (f, id, mate) => onHost.Add(f);
+            byte[] hostFrame = VoiceFrame();
+            byte[] guestFrame = VoiceFrame(1.0);
+            host.Cloud.SendVoice(hostFrame);
+            Assert.That(Until(() => onGuest.Count > 0, 1.0), Is.True, "the host's frame on the guest");
+            Assert.That(onGuest[0], Is.EqualTo(hostFrame), "as it was sent");
+            Assert.That(from, Is.EqualTo(new[] { "host|False" }), "from the host, no teammate in a 1 vs 1");
+            guest.Cloud.SendVoice(guestFrame);
+            Assert.That(Until(() => onHost.Count > 0, 1.0), Is.True, "the guest's frame on the host");
+            Assert.That(onHost[0], Is.EqualTo(guestFrame));
+            Assert.That(host.Cloud.RelayVoiceOut + guest.Cloud.RelayVoiceOut, Is.EqualTo(2), "each through the match room");
+            // A frame that waits for this phone's next state (_hold_voice) leaves with it.
+            float[] at = { 1.5f, 0f, -12.25f, 0.5f, 3.14159f, 100f, 1f, 0f, 0f, 0f };
+            Assert.That(host.Cloud.SendState(at, clock.TicksMs), Is.True);
+            host.Cloud.SendVoice(hostFrame);
+            Assert.That(host.Cloud.VoiceHeld.IsEmpty(), Is.False, "the frame waits for the next state");
+            Assert.That(Until(() => onGuest.Count > 1, 1.0), Is.True, "and goes (the next state, or VOICE_HOLD_MS)");
+            Assert.That(onGuest[1], Is.EqualTo(hostFrame));
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True);
+        }
+
+        [Test]
+        public void TheVoiceHubSpeaksInTheMatchAndTheOtherPhonePlaysIt()
+        {
+            TwoPhones();
+            Paired();
+            bool tone = NetVoice.ToneSource;
+            NetVoice.ToneSource = false;
+            NetVoice.ResetForTests();
+            try
+            {
+                var hostIo = new FakeVoiceIo { SourceRate = 8000.0 };
+                var guestIo = new FakeVoiceIo { SourceRate = 8000.0 };
+                var hostVoice = new NetVoice(hostGame, null, clock, log, hostIo);
+                var guestVoice = new NetVoice(guestGame, null, clock, log, guestIo);
+                hostVoice.Ready();
+                guestVoice.Ready();
+                hostGame.Settings["mic_mode"] = (long)NetVoice.ALL;
+                // Each phone's hub with its own Game.lan and Game.session (on a phone App's LanHooks sets the seams).
+                Func<Cloud> hostSession = () => host.Cloud;
+                Func<Cloud> guestSession = () => guest.Cloud;
+                void Voices(double delta)
+                {
+                    NetVoice.GameSession = NetVoice.GameLan = hostSession;
+                    hostVoice.Process(delta);
+                    NetVoice.GameSession = NetVoice.GameLan = guestSession;
+                    guestVoice.Process(delta);
+                }
+                Voices(1.0 / 60.0);
+                NetVoice.GameSession = hostSession;
+                Assert.That(hostVoice.Channel(), Is.EqualTo("match"), "Game.session in session: the match room");
+                Assert.That(hostVoice.Capturing, Is.True, "MIC MODE ALL: the microphone runs");
+                Assert.That(guestVoice.Capturing, Is.False, "the guest's mic is OFF");
+                for (int k = 0; k < 4; k++)
+                {
+                    for (int i = 0; i < NetVoice.FRAME_SAMPLES; i++)
+                        hostIo.Mic.Add((float)(0.3 * Math.Sin(Math.PI * 2.0 * 300.0 * i / 8000.0)));
+                    Voices(0.1);
+                    Frame();
+                }
+                Assert.That(hostVoice.FramesSent, Is.GreaterThan(1), "the host spoke into the match");
+                for (int i = 0; i < 10; i++)
+                {
+                    Frame();
+                    Voices(0.016);
+                }
+                Assert.That(guestVoice.Heard.ContainsKey(host.Cloud.MyId), Is.True, "the guest's hub heard the host (speaking)");
+                Assert.That(guestVoice.FramesHeard, Is.GreaterThan(0), "and played it");
+                Assert.That(guestVoice.FramesSent + hostVoice.FramesHeard, Is.EqualTo(0), "nothing the other way");
+            }
+            finally
+            {
+                NetVoice.ToneSource = tone;
+                NetVoice.ResetForTests();
+            }
         }
 
         [Test]

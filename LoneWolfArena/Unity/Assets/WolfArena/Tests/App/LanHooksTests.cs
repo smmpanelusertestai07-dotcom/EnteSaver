@@ -4,7 +4,7 @@
 // and JOIN are LanLoopbackTests' and LanPlayTests'): the Lan is only made and asked. Android's multicast lock is none in
 // the Editor. STEP 3: Game.session = lan (SetSession: the Lan's session), local_match() on GameState.Online, and the
 // page PLAY WITHOUT INTERNET over a lobby (OpenPage: made once a lobby, its Process in the Pump, the match start going
-// to the arena, the lobby leaving).
+// to the arena, the lobby leaving). STEP 4: Game.lan and Game.session as the voice hub reads them (NetVoice's seams).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -145,6 +145,22 @@ namespace WolfArena.App.Tests
             Assert.That(LanHooks.LocalMatch(), Is.False, "not online: no match against another phone");
             Assert.That(LanHooks.LocalMatch(true, lan.Cloud), Is.True);
             Assert.That(LanHooks.LocalMatch(false, lan.Cloud), Is.False);
+        }
+
+        [Test]
+        public void TheVoiceHearsTheLanAndTheLanTabsSession()
+        {
+            // net_voice.gd's Game.lan and Game.session: its "match" channel and the voice_from it connects.
+            Assert.That(NetVoice.GameLan == null || NetVoice.GameLan() == null, Is.True, "no Lan yet");
+            Lan lan = LanHooks.LanService();
+            Assert.That(NetVoice.GameLan(), Is.SameAs(lan.Cloud), "Game.lan: the Lan's Cloud");
+            Assert.That(NetVoice.GameSession(), Is.Null, "no Game.session yet");
+            LanHooks.SetSession(lan);
+            Assert.That(NetVoice.GameSession(), Is.SameAs(lan.Cloud), "Game.session = lan");
+            LanHooks.SetSession(null);
+            Assert.That(NetVoice.GameSession(), Is.Null);
+            LanHooks.ResetForTests();
+            Assert.That(NetVoice.GameLan == null && NetVoice.GameSession == null, Is.True, "forgotten with the Lan");
         }
 
         [Test]
