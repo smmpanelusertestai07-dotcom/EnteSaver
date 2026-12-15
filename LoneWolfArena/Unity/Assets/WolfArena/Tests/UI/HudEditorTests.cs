@@ -514,6 +514,42 @@ namespace WolfArena.UI.Tests
             Assert.That(ed.SelectedId, Is.EqualTo("jump"), "a freed editor takes no more touches");
         }
 
+        /// <summary>Godot's mouse drags only with its button down (a bare motion is no InputEventScreenDrag): when the
+        /// release never reached the panel (let go outside the window), the mouse moving on drags nothing and the drag
+        /// is over; a finger's drag goes on under a mouse that only moves.</summary>
+        [Test]
+        public void AMouseWithNoButtonDownDragsNothing()
+        {
+            RequireHud2();
+            var ed = Host(VIEW);
+            var vs = new GVec2(VIEW.x, VIEW.y);
+            var jump = HudLayout.Center(ed.Layout.Get("jump") as GDict, vs);
+            var at = new Vector2(jump.x, jump.y);
+            Press.Down(ed, at, false);
+            Assert.That(ed.DragIndex, Is.EqualTo(PointerId.mousePointerId), "the mouse picked JUMP up");
+            // The release outside the window: the pointer's state lets go (GetPooled records it), the panel never sees it.
+            PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp, mousePosition = at, button = 0 }).Dispose();
+            var to = at + new Vector2(-40f, -30f);
+            using (var move = PointerMoveEvent.GetPooled(new Event { type = EventType.MouseMove, mousePosition = to }))
+            {
+                Assert.That(move.pressedButtons, Is.Zero, "no button down");
+                ed.panel.visualTree.SendEvent(move);
+            }
+            var now = HudLayout.Center(ed.Layout.Get("jump") as GDict, vs);
+            Assert.That(now.x, Is.EqualTo(at.x).Within(0.01f), "JUMP stayed where it was");
+            Assert.That(now.y, Is.EqualTo(at.y).Within(0.01f), "JUMP stayed where it was");
+            Assert.That(ed.DragIndex, Is.EqualTo(-1), "the drag is over");
+            Assert.That(ed.Dirty, Is.False, "nothing moved");
+            Press.Down(ed, at, true);
+            int finger = ed.DragIndex;
+            Assert.That(finger, Is.Not.EqualTo(-1).And.Not.EqualTo(PointerId.mousePointerId), "a finger picked JUMP up");
+            using (var hover = PointerMoveEvent.GetPooled(new Event { type = EventType.MouseMove, mousePosition = to }))
+                ed.panel.visualTree.SendEvent(hover);
+            Assert.That(ed.DragIndex, Is.EqualTo(finger), "the finger still drags");
+            Press.Up(ed, at, true);
+            Assert.That(ed.DragIndex, Is.EqualTo(-1), "let go");
+        }
+
         /// <summary>
         /// hud_editor_overlay.gd in the in-match menu: CUSTOM (SettingsPanel.EditHud) opens the editor over the menu
         /// (one at a time), Android back goes to it (the settings are covered), BACK without changes closes it at once,

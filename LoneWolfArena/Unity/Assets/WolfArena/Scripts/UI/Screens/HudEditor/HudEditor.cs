@@ -661,7 +661,18 @@ namespace WolfArena.UI
                 e.StopPropagation();             // get_viewport().set_input_as_handled()
         }
 
-        void OnPointerMove(PointerMoveEvent e) => Drag(e.pointerId, e.position);
+        // Godot's mouse is finger 0 (emulate_touch_from_mouse) and drags only with a button down: a bare mouse moving is
+        // no InputEventScreenDrag. A release the panel never saw (let go outside the window) ends that drag here.
+        void OnPointerMove(PointerMoveEvent e)
+        {
+            if (e.pointerId == PointerId.mousePointerId && e.pressedButtons == 0)
+            {
+                if (dragIndex == e.pointerId)
+                    dragIndex = -1;
+                return;
+            }
+            Drag(e.pointerId, e.position);
+        }
 
         void OnPointerUp(PointerUpEvent e) => Touch(e.pointerId, false, e.position);
 
