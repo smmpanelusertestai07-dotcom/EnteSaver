@@ -10,6 +10,7 @@ using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -206,6 +207,41 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(p.StatTexts("ar"), Is.EqualTo(new[] { "54", "57", "79", "70", "", "51", "68", "8" }), "the numbers at the bars' ends");
             Assert.That(p.Chips("sniper"), Is.EqualTo(new[] { "ZOOM WHEN AIMING", "5 -> 7 ROUNDS" }), "the sniper's chips");
             Assert.That(p.Chips("smg"), Is.Empty, "no attachments");
+        }
+
+        /// <summary>
+        /// The integration (unity/integrate, the hud lane's F8): HudKit holds no copy of weapons.gd's DEFS but reads the
+        /// combat lane's port (Core.Rules Weapons): every weapon's name, class, icon, rounds, sight, crosshair and kit, the
+        /// pick grid, SWITCH's cycle, the stats and their bars, the icons the HUD preloads.
+        /// </summary>
+        [Test]
+        public void TheKitIsTheCombatLanesWeapons()
+        {
+            Assert.That(HudKit.PICKABLE, Is.EqualTo(Weapons.PICKABLE));
+            Assert.That(HudKit.CYCLE, Is.EqualTo(Weapons.CYCLE));
+            Assert.That(HudKit.STATS, Is.EqualTo(Weapons.STATS));
+            Assert.That(HudKit.Icons(), Is.EqualTo(Weapons.Icons()));
+            foreach (string id in Weapons.DEF_ORDER)
+            {
+                WeaponDef w = Weapons.DEFS[id];
+                Assert.That(HudKit.Has(id), Is.True, id);
+                Assert.That(HudKit.Name(id), Is.EqualTo(w.Name), id);
+                Assert.That(HudKit.Class(id), Is.EqualTo(w.Class), id);
+                Assert.That(GV.Str(HudKit.Def(id)["icon"]), Is.EqualTo(w.Icon), id);
+                Assert.That(HudKit.Mag(id), Is.EqualTo(w.Mag), id);
+                Assert.That(HudKit.Reserve(id), Is.EqualTo(w.Reserve), id);
+                Assert.That(HudKit.Crosshair(id), Is.EqualTo(w.Crosshair), id);
+                Assert.That(HudKit.Attach(id), Is.EqualTo(w.Attach), id);
+                Assert.That(HudKit.Sight(id), Is.EqualTo(Player.SightOf(w)), id + ": player.gd sight_of");
+                Assert.That(HudKit.IsMelee(id), Is.EqualTo(w.Melee), id);
+                Assert.That(HudKit.MoveMult(HudKit.Def(id)), Is.EqualTo(Weapons.MoveMult(w)), id);
+                GDict bars = Weapons.StatBars(id);
+                double[] mine = HudKit.StatBars(id);
+                for (int i = 0; i < HudKit.STATS.Length; i++)
+                    Assert.That(mine[i], Is.EqualTo(GV.Float(bars[HudKit.STATS[i]])), id + " " + HudKit.STATS[i]);
+            }
+            Assert.That(HudKit.Has("nope"), Is.False);
+            Assert.That(HudKit.Name("nope"), Is.EqualTo(Weapons.DEFS[HudKit.DEFAULT_PICK].Name), "the default pick");
         }
 
         // ------------------------------------------------------------------ taps through the HUD
