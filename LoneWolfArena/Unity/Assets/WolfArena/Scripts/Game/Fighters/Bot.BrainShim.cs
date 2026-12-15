@@ -1,9 +1,10 @@
 // TODO(brain): the squad lane's stand-in for the members of the brain lane's Bot.Brain.cs (ulane/brain e1dd966) that the
 // team arena sets as team_arena.gd _spawn_fighters does (configure, enemies and allies through JoinTeam,
-// perceive_timer, _retarget_t), not on this lane's base yet: the same names and shapes, keeping what they are given.
-// Nothing reads them here: the bots stand still until the brain merges. Delete this file (and its .meta) when
-// ulane/brain merges: Bot.Brain.cs declares the same members.
+// perceive_timer, _retarget_t) or calls as its on_gunshot / on_footstep do (hear), not on this lane's base yet: the
+// same names and shapes, keeping what they are given. Nothing reads them here: the bots stand still until the brain
+// merges. Delete this file (and its .meta) when ulane/brain merges: Bot.Brain.cs declares the same members.
 using System.Collections.Generic;
+using WolfArena.Core;
 using WolfArena.Core.Rules;
 
 namespace WolfArena.Game
@@ -58,6 +59,14 @@ namespace WolfArena.Game
             for (int i = 0; i < mates.Count; i++)
                 if (mates[i] != this)
                     Allies.Add(mates[i]);
+        }
+
+        /// <summary>
+        /// hear(pos, loudness): a shot (loudness 1) or a step (0.35) heard at `pos` (Godot space, the arena's own): the
+        /// brain turns to it. Nothing here until the brain merges.
+        /// </summary>
+        public void Hear(GVec3 pos, double loudness)
+        {
         }
     }
 }

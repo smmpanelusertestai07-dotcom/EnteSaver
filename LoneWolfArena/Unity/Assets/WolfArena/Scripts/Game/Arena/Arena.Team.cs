@@ -8,9 +8,8 @@
 // and quiet_stage_change, and the views the HUD (ITeamArenaView) and the bots (IBotTeam) read. The methods of Arena.cs that
 // team_arena.gd overrides (SpawnFighters, StartPrep, StartFight, OnNavBaked, Tick, ZoneHurts, Stage2Time,
 // QuietStageChange) start with a one-line guard into here; the 1 vs 1 never enters it. The revives and the spectating
-// are Arena.TeamRevive.cs's. The referee's decisions, the rounds, the results and the online seams are STEP 3's
-// (Arena.TeamRounds.cs: the partial methods at the end of this file, no call until it implements them): until then a
-// knock is not decided and a round does not end.
+// are Arena.TeamRevive.cs's; the referee's decisions, the rounds and the results are Arena.TeamRounds.cs's (STEP 3: the
+// partial methods at the end of this file); the online seams _net_tick and _announce stay offline nothing.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -87,7 +86,7 @@ namespace WolfArena.Game
         /// <summary>_picked: slot -> the gun it holds this round (each prep's picks).</summary>
         public IReadOnlyDictionary<int, string> PickedBySlot => teamPicked;
 
-        /// <summary>_spectate_killer: who took the player out, followed when no teammate is UP (the referee's "el": STEP 3).</summary>
+        /// <summary>_spectate_killer: who took the player out, followed when no teammate is UP (the referee's "el" sets it).</summary>
         public FighterBase SpectateKiller { get; set; }
 
         /// <summary>
@@ -328,7 +327,9 @@ namespace WolfArena.Game
                 f.KnockedDown += TeamKnocked;
                 f.KnockFinished += TeamKnockFinished;
                 outside[i] = 0.0;                       // _outside[f] (Fighters' order)
-                // (_enemy_id, the other phone's player in a team QUICK MATCH: the online lanes')
+                if (!GV.Truthy(match.Get("coop", false)) && !GV.Truthy(RosterEntry(f.Slot).Get("bot", true)) && f != Player
+                    && f.Team != MyTeam)
+                    teamEnemyId = GV.Str(RosterEntry(f.Slot).Get("id", ""));     // _enemy_id: the other team's human (online)
             }
             Fighters = Array.AsReadOnly(views);
             Referee.Setup(teams);
@@ -716,7 +717,7 @@ namespace WolfArena.Game
         // zone_hurts(f): every living fighter that runs here
         bool TeamZoneHurts(IFighterView f) => f.Alive && RunsHere(f as FighterBase);
 
-        // ---------------------------------------------------------------- STEP 3's parts (Arena.TeamRounds.cs)
+        // ---------------------------------------------------------------- STEP 3's parts (Arena.TeamRounds.cs implements them)
 
         // The fighters' downs and deaths as team_arena.gd connects them (died -> _on_team_died, knocked_down ->
         // _on_knocked, knock_finished -> _on_knock_finished).
@@ -724,7 +725,8 @@ namespace WolfArena.Game
         void TeamKnocked(FighterBase victim, FighterBase killer, bool headshot) => OnKnocked(victim, killer, headshot);
         void TeamKnockFinished(FighterBase victim, FighterBase killer, bool headshot) => OnKnockFinished(victim, killer, headshot);
 
-        // A call to a partial method no file implements yet is no call (its arguments are not even worked out).
+        // A call to a partial method no file implements is no call (its arguments are not even worked out): offline
+        // _net_tick and _announce (the online lanes' would give them a body).
         partial void OnTeamDied(FighterBase victim, FighterBase killer, bool headshot);         // _on_team_died
         partial void OnKnocked(FighterBase victim, FighterBase killer, bool headshot);          // _on_knocked
         partial void OnKnockFinished(FighterBase victim, FighterBase killer, bool headshot);    // _on_knock_finished
