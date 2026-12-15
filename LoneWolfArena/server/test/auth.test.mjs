@@ -85,6 +85,27 @@ describe('status', () => {
     const b = await post(env, p, '/v1/buy', { pack: 100 });
     assert.deepEqual([b.status, b.body.err], [501, 'soon']);
   });
+
+  test('every JSON answer carries HSTS and nosniff', async () => {
+    const env = makeEnv();
+    const p = new Player('H');
+    await hello(env, p);
+    const answers = [
+      await worker.fetch(new Request('http://wa.test/v1/status'), env),
+      await worker.fetch(new Request('http://wa.test/v1/nothing'), env),
+      await worker.fetch(new Request('http://wa.test/v1/status', { method: 'POST' }), env),
+      await worker.fetch(signedRequest(p, 'GET', '/v1/me'), env),
+      await worker.fetch(signedRequest(p, 'GET', '/v1/me', undefined, { sig: 'AAAA' }), env),
+      await worker.fetch(signedRequest(p, 'GET', '/v1/me'), { ...env, DB: { prepare() { throw new Error('db down'); } } }),
+    ];
+    assert.deepEqual(answers.map((r) => r.status), [200, 404, 405, 200, 401, 500]);
+    for (const r of answers) {
+      assert.equal(r.headers.get('content-type'), 'application/json; charset=utf-8');
+      assert.equal(r.headers.get('strict-transport-security'), 'max-age=63072000; includeSubDomains');
+      assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(r.headers.get('cache-control'), 'no-store');
+    }
+  });
 });
 
 describe('hello', () => {
