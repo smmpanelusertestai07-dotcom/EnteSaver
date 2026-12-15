@@ -26,10 +26,11 @@
 // - RoomRules.parse (the custom room host's whole rules, "rr") is the foundation lane's Core.Rules RoomRules.Parse,
 //   and rules_from (an older host's four rules) Cloud.Rooms.cs's RulesFrom (RoomRules.sanitize, since the round-4
 //   catch-up).
-// - What _on_inbox hands to the sections not ported yet (the GROUP CODE answer; the "gmatch" matchmaking the match
-//   server replaces: OWNER CHANGE) are the calls at the end of this file: each does nothing, or gives the empty
-//   value. The challenge's proof and answer and the team invites came with STEP 2d (Cloud.QuickMatch.cs,
-//   Cloud.Teams.cs), the room answers and group invites with the rooms protocol (Cloud.Rooms.cs, Cloud.Groups.cs).
+// - What _on_inbox hands to the section not ported (the "gmatch" matchmaking the match server replaces: OWNER CHANGE)
+//   are the calls at the end of this file: each does nothing, or gives the empty value. The challenge's proof and
+//   answer and the team invites came with STEP 2d (Cloud.QuickMatch.cs, Cloud.Teams.cs), the room answers and group
+//   invites with the rooms protocol (Cloud.Rooms.cs, Cloud.Groups.cs), the GROUP CODE's answers and the group's DUEL tag
+//   with the social screens' step 3 (Cloud.GroupCode.cs).
 // PER FRAME (Cloud.Process): TickHellos and TickPresence allocate nothing unless a signature is checked, an announce
 // goes out or an owed reply is paid for (WhoChanged compares the look without making its text; BucketCanPay reads
 // the reply budget without writing it while it cannot pay).
@@ -693,9 +694,6 @@ namespace WolfArena.Net.Protocol
         // What the lobby hands to the sections not ported yet (the top): each does nothing, or gives the empty value,
         // until the step that ports it deletes its line here. A lane that needs one of them calls this one (no second
         // stub: CS0111).
-        // the social lane's next step, the GROUP CODE join (Cloud.GroupCode.cs):
-        public string GroupDuelTag(string sender) => "";                         // group_duel_tag
-        internal void OnCodeAnswer(string from, GDict d) { }                     // _on_code_answer
         // not ported: gmatch, the matchmaking the match server replaces (OWNER CHANGE):
         internal void OnGmatch(string from, GDict d) { }                         // _on_gmatch
         internal bool OnGmatchAnswer(string from, GDict d, bool accepted) => false;     // _on_gmatch_answer

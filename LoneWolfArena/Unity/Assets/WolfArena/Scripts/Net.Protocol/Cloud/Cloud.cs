@@ -757,16 +757,5 @@ namespace WolfArena.Net.Protocol
                 }
             }
         }
-
-        // ---------------------------------------------------------------- the calls not ported yet
-
-        // What the ported functions call (the connection, Cloud.Connection.cs: STEP 2c; the MQTT layer,
-        // Cloud.Mqtt.cs: STEP 2d) before the step that ports it: each does nothing, or gives the empty value, until
-        // then, and that step's commit deletes its line here. While they stand, the lobby is idle (no announce, no
-        // card, no presence) and what the relay hands over reaches no section (_on_publish: nothing takes it).
-        // the social lane's next step: the GROUP CODE join (cloud.gd 5798-6100, Cloud.GroupCode.cs; the groups, rooms and
-        // seats are ported: Cloud.Groups.cs, Cloud.Rooms.cs)
-        internal void TickCode(double delta, long now) { }                       // _tick_code
-        internal GDict OnCodeAsk(GDict d, bool accepted = false) => new GDict(); // _on_code_ask
     }
 }
