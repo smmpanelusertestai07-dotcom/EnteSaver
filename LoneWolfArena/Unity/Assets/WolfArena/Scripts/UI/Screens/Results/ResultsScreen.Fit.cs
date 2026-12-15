@@ -187,6 +187,18 @@ namespace WolfArena.UI
 
         static Texture2D MakeGreyCopy(Texture source, Color tint)
         {
+            Texture2D copy = GreyCopyBeforeUpload(source, tint);
+            // uploaded with its mips, then no longer readable: no CPU copy of its texels is kept (a third of a MB for the
+            // 256 px emblem)
+            if (copy != null)
+                copy.Apply(source.mipmapCount > 1, true);
+            return copy;
+        }
+
+        /// <summary>MakeGreyCopy's copy before its upload: mip 0's texels greyed (GreyTexel) and still readable, as the
+        /// tests read them (the uploaded copy keeps none on the CPU); null as GreyArt's. The caller frees it.</summary>
+        public static Texture2D GreyCopyBeforeUpload(Texture source, Color tint)
+        {
             int w = source.width, h = source.height;
             if (w <= 0 || h <= 0)
                 return null;
@@ -195,8 +207,7 @@ namespace WolfArena.UI
                 return null;
             for (int i = 0; i < texels.Length; i++)
                 texels[i] = GreyTexel(texels[i], tint);
-            bool mips = source.mipmapCount > 1;
-            var copy = new Texture2D(w, h, TextureFormat.RGBA32, mips, false)
+            var copy = new Texture2D(w, h, TextureFormat.RGBA32, source.mipmapCount > 1, false)
             {
                 name = source.name + " (grey)",
                 filterMode = source.filterMode,
@@ -205,9 +216,6 @@ namespace WolfArena.UI
                 hideFlags = HideFlags.DontSave,
             };
             copy.SetPixels32(texels);
-            // kept readable: its texels stay on the CPU as well (about a third of a MB for the 256 px emblem, made once),
-            // so what the copy holds reads back with no graphics device too (GetPixels32)
-            copy.Apply(mips, false);
             return copy;
         }
 

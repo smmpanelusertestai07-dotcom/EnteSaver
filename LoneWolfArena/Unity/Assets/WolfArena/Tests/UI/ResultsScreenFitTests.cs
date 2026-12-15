@@ -185,7 +185,12 @@ namespace WolfArena.UI.Tests
             Assert.That(new[] { texOp.Color.r, texOp.Color.g, texOp.Color.b, texOp.Color.a }, Is.EqualTo(new[] { 1f, 1f, 1f, 0.9f }),
                 "under a white tint of the tint's alpha (its colour is in the copy)");
             Assert.That(ResultsScreen.GreyArt(tex, tint, false), Is.SameAs(copy), "made once");
-            var px = ((Texture2D)texOp.Texture).GetPixels32();
+            Assert.That(copy.isReadable, Is.False, "uploaded, the copy keeps no texels on the CPU");
+            // its texels as they went up (the copy before its upload)
+            Texture2D before = ResultsScreen.GreyCopyBeforeUpload(tex, tint);
+            made.Add(before);
+            Assert.That(new Vector2Int(before.width, before.height), Is.EqualTo(new Vector2Int(copy.width, copy.height)), "the copy's size");
+            var px = before.GetPixels32();
             Assert.That(px[0], Is.EqualTo(ResultsScreen.GreyTexel(new Color32(255, 80, 0, 255), tint)));
             Assert.That(px[1], Is.EqualTo(ResultsScreen.GreyTexel(new Color32(10, 200, 30, 128), tint)));
         }
