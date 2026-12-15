@@ -4,6 +4,7 @@ name = "wa-pay"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+preview_urls = false
 
 [[d1_databases]]
 binding = "DB"
@@ -16,3 +17,11 @@ migrations_table = "d1_migrations_pay"
 [[services]]
 binding = "API"
 service = "wa-api"
+
+# Workers Logs: what the code writes (never a key, a signature, a UPI ID, a webhook address or an IP).
+# No invocation logs: those would keep every request's URL, headers and IP.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

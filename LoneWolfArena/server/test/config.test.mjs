@@ -41,3 +41,22 @@ test('wa-api turns logs on without invocation logs', () => {
   for (const k of ['name', 'main', 'compatibility_date', 'workers_dev', 'preview_urls']) assert.ok(k in API, `${k}: top level`);
   assert.deepEqual(API['triggers.crons'], '["*/5 * * * *"]', 'the cron stays in [triggers]');
 });
+
+const PAY = tomlKeys(tomlOf('../pay/wrangler.toml'));
+
+test('pay/wrangler.toml: wa-pay has no preview urls', () => {
+  assert.equal(PAY.name, '"wa-pay"');
+  assert.equal(PAY.workers_dev, 'true');
+  assert.equal(PAY.preview_urls, 'false');
+});
+
+test('wa-pay turns logs on without invocation logs', () => {
+  assert.equal(PAY['observability.enabled'], 'true');
+  assert.equal(PAY['observability.logs.invocation_logs'], 'false');
+  const more = Object.keys(PAY).filter((k) => k.startsWith('observability.') && !['observability.enabled', 'observability.logs.invocation_logs'].includes(k));
+  assert.deepEqual(more, [], 'nothing else turned on (traces, sampling, other destinations)');
+  for (const k of ['name', 'main', 'compatibility_date', 'workers_dev', 'preview_urls']) assert.ok(k in PAY, `${k}: top level`);
+  // the binding to the game API stays its own table (a key after [observability] would belong to it)
+  assert.equal(PAY['services.binding'], '"API"');
+  assert.equal(PAY['services.service'], '"wa-api"');
+});
