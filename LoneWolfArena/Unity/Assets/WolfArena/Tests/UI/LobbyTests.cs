@@ -1135,6 +1135,20 @@ namespace WolfArena.UI.Tests
                 Assert.That(backs, Is.EqualTo(1), "the lobby's back: the popup's own way back");
                 frame.CloseModal();
                 Assert.That(view.Dialogs.Modal, Is.Null);
+
+                // the COINS pill with the integration's seam (IntegrationHooks.InstallPopups: LobbyHooks.OpenCoins =
+                // CoinsPage.Open): the coins lane's page in the lobby's own stack, over the lobby's popup it replaces
+                LobbyHooks.OpenCoins = (lobby, focus) => CoinsPage.Open(lobby, focus);
+                view.Dialogs.OpenModal("SELECT MODE");
+                lobbyPopup = view.Dialogs.Modal;
+                Button(view.WalletBar, "CoinPill").EmitPressed();
+                Assert.That(lobbyPopup.parent, Is.Null, "one at a time");
+                Assert.That(view.Dialogs.Modal, Is.Not.Null, "lobby_coins.gd open_page: in lobby.dialogs");
+                Assert.That(view.Dialogs.Modal.Q("CoinsPage"), Is.Not.Null, "the coins lane's COINS page, not a stand-in");
+                Assert.That(view.Q<Label>("PageTitle")?.text, Is.EqualTo("COINS"));
+                Assert.That(view.Query("Modal").ToList().Count, Is.EqualTo(1));
+                view.GoBack();
+                Assert.That(view.Dialogs.Modal, Is.Null, "the phone's back closes it");
             }
             finally
             {
