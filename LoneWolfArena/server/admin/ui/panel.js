@@ -3225,7 +3225,7 @@
       h(
         'div.hero-text',
         null,
-        h('div.hero-name', { text: crashName(g) }),
+        h('h2.hero-name', { text: crashName(g) }),
         h('div.hero-badges', null, crashBadge(g.state), g.back ? badge('BACK AGAIN', 'bad') : null, badge(kindText(g.kind), 'info')),
         h('div.meta.mono', { text: g.top || '-' }),
       ),
