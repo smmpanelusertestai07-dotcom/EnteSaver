@@ -636,6 +636,35 @@ describe('the log', () => {
   });
 });
 
+test('a missing column answers 503 maintenance, not 500', async (t) => {
+  // wa-api deployed before its migration: a column, then a table, it reads is not there yet
+  clock.set(T0);
+  const env = makeEnv();
+  const a = new Player('SCHEMA');
+  assert.equal((await hello(env, a)).status, 200);
+  const err = t.mock.method(console, 'error', () => {});
+  const lines = () => err.mock.calls.map((c) => c.arguments.join(' '));
+  const WAIT = [503, 'maintenance', 'Please try again in a minute.'];
+  env.DB.db.exec('ALTER TABLE accounts RENAME COLUMN bought_paise TO bought_paise_later');
+  const r = await get(env, a, '/v1/me');
+  assert.deepEqual([r.status, r.body.err, r.body.msg], WAIT);
+  assert.equal(lines().length, 1, 'one line');
+  assert.match(lines()[0], /^wa-api: the database has no such column or table yet \(a migration to apply\): no such column: (a\.)?bought_paise$/);
+  env.DB.db.exec('ALTER TABLE accounts RENAME COLUMN bought_paise_later TO bought_paise');
+  env.DB.db.exec('ALTER TABLE ledger RENAME TO ledger_later');
+  const l = await get(env, a, '/v1/me');
+  assert.deepEqual([l.status, l.body.err, l.body.msg], WAIT);
+  assert.equal(lines().length, 2, 'one line each');
+  assert.match(lines()[1], /no such table: ledger$/);
+  env.DB.db.exec('ALTER TABLE ledger_later RENAME TO ledger');
+  assert.equal((await get(env, a, '/v1/me')).status, 200, 'migrated: as before');
+  // any other failure is still 500 "server"
+  const broken = { ...env, DB: { prepare() { throw new Error('db down'); }, batch() { throw new Error('db down'); } } };
+  const b = await send(broken, signedRequest(a, 'GET', '/v1/me'));
+  assert.deepEqual([b.status, b.body.err], [500, 'server']);
+  assert.deepEqual(lines().slice(2), ['wa-api: internal error: db down']);
+});
+
 test('the signature check is the game\'s: PKCS#1 v1.5 over SHA-256 of the UTF-8 text', async () => {
   // sign() over the text = sign over SHA-256(text) with the SHA-256 DigestInfo, which is what
   // Crypto.sign(HASH_SHA256, text.sha256_buffer(), key) makes

@@ -109,6 +109,18 @@ async function handle(req, env, now) {
   return fn(cx);
 }
 
+// A column or table this code reads that the database does not have yet (this Worker deployed
+// before its migration; README DEPLOY migrates first): answered as maintenance, 503 "maintenance"
+// {msg}, which the apps show and try again after, with one log line (its message only), not 500.
+const NO_SCHEMA_RE = /no such (column|table)/;
+
+function schemaMissing(e, now) {
+  const msg = e && e.message ? e.message : String(e);
+  if (!NO_SCHEMA_RE.test(msg)) return null;
+  console.error('wa-api: the database has no such column or table yet (a migration to apply):', msg);
+  return fail(503, 'maintenance', { msg: 'Please try again in a minute.' }, now);
+}
+
 export default {
   async fetch(req, env) {
     const now = Date.now();
@@ -117,6 +129,8 @@ export default {
       return await handle(req, env, now);
     } catch (e) {
       if (e instanceof HttpError) return fail(e.status, e.code, e.extra, now);
+      const later = schemaMissing(e, now);
+      if (later) return later;
       // (never logs a request: no key, signature or recovery code reaches the log)
       console.error('wa-api: internal error:', e && e.message ? e.message : String(e));
       return fail(500, 'server', null, now);

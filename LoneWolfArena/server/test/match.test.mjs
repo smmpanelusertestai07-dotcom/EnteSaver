@@ -613,17 +613,20 @@ test('the cron: a room whose votes wait for a seated player\'s room comes after 
   clock.set(T0);
 });
 
-test('paid room: wa-api needs migration 0013 (every decision reads the seats): without it a call that would decide fails and writes nothing', async () => {
+test('paid room: wa-api needs migration 0013 (every decision reads the seats): without it a call that would decide fails and writes nothing', async (t) => {
   const { env } = setup();
   const { a, b, tid } = await paidPair(env);
   env.DB.db.exec('DROP TABLE match_seats');
   const before = [coins(env, a), coins(env, b)];
   const { beat } = q1(env, 'SELECT beat FROM entries WHERE tid = ? AND pid = ?', tid, a.id);
   clock.add(SEC);
+  // (a table the database does not have yet: the answer is maintenance's, src/index.js)
+  const err = t.mock.method(console, 'error', () => {});
   const r = await post(env, a, `/v1/t/${tid}/beat`);
-  assert.deepEqual([r.status, r.body.err], [500, 'server']);
+  assert.deepEqual([r.status, r.body.err], [503, 'maintenance']);
   assert.equal(q1(env, 'SELECT beat FROM entries WHERE tid = ? AND pid = ?', tid, a.id).beat, beat, 'the beat and the read are one batch: nothing written');
-  for (const p of [a, b]) assert.deepEqual((await post(env, p, `/v1/t/${tid}/result`, { win_team: 1 })).status, 500);
+  for (const p of [a, b]) assert.deepEqual((await post(env, p, `/v1/t/${tid}/result`, { win_team: 1 })).status, 503);
+  assert.equal(err.mock.callCount(), 3);
   assert.deepEqual(votesOf(env, tid), [null, null]);
   assert.deepEqual([coins(env, a), coins(env, b)], before);
   clock.set(T0);
