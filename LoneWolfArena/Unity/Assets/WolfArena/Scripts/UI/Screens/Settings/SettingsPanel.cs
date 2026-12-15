@@ -27,7 +27,8 @@ namespace WolfArena.UI
     /// (with the preview picture and its text, for the selected row), HUD and SOUND. ONLINE and ACCOUNT
     /// (settings_online.gd, settings_account.gd) come with the third: until then they open empty. HOW TO PLAY's page is
     /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
-    /// (HudQuestion, not ported yet): the port asks with the panel's own question there too. The owner builds it
+    /// (HudQuestion): so does the port (AskQuestion: SettingsPanel.Band.cs). The smallui lane ports both: the band, and
+    /// HOW TO PLAY's sheet, which OpenHelp fills with HowToPlay.Page(). The owner builds it
     /// (Ready), steps it once a frame (Process: the save timer) and hands it Android back (GoBack) and the app going
     /// to the background (AppPaused). AUTO graphics is the world lane's AutoGraphics service. The port's own addition:
     /// while a save of the Godot game could not be read (GameState.Unreadable: kept read-only, never written over), a
@@ -1121,7 +1122,8 @@ namespace WolfArena.UI
 
         /// <summary>ask: "A question over the panel (the in-match QUIT MATCH asks with it too): ok_text runs on_ok,
         /// CANCEL (or back) only closes it; `danger` makes the OK button red (a step that cannot be undone)." Returns
-        /// the question's column for a caller's extra line (above its last child, the buttons' row).</summary>
+        /// the question's column for a caller's extra line (above its last child, the buttons' row; in a match the
+        /// band's, HudQuestion.Column, whose buttons are not in it: the line goes last, SettingsPanel.Band.cs).</summary>
         public UiBox Ask(string title, string text, string okText, Action onOk, bool danger = false)
         {
             AskQuestion(title, text, okText, onOk, danger);
