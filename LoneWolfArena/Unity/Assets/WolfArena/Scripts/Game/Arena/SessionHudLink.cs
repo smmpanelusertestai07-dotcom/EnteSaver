@@ -25,7 +25,7 @@ namespace WolfArena.Game
         static readonly IReadOnlyList<GDict> NoRoster = Array.Empty<GDict>();
 
         readonly ISession session;
-        long markerOutMs;               // _marker_out_ms (never set in a 1 vs 1: no marker goes out)
+        long markerOutMs = -100000;     // _marker_out_ms := -100000 (never set in a 1 vs 1: no marker goes out)
 
         public SessionHudLink(ISession session)
         {
@@ -92,8 +92,8 @@ namespace WolfArena.Game
         public string SendSticker(long id) => session.SendSticker(id);
 
         /// <summary>
-        /// send_marker(pos): "OFF" out of the session, "WAIT" within Cloud.MARKER_EVERY_MS of the last marker (in a 1 vs 1:
-        /// of the app's start), else "NO TEAM" (voice_mates() is 0).
+        /// send_marker(pos): "OFF" out of the session, "WAIT" within Cloud.MARKER_EVERY_MS of the last marker (in a 1 vs 1
+        /// none ever goes out: the clock starts at -100000 ms, so never), else "NO TEAM" (voice_mates() is 0).
         /// </summary>
         public string SendMarker(Vector3 pos)
         {

@@ -312,6 +312,8 @@ namespace WolfArena.Game
             if (game != null)
                 arena.RoundsToWin = game.RoundsToWin(arena.Online);
             arena.Rules = RoomRules.Active(arena.Online, game?.RoomRules);
+            if (arena.NetLoading())
+                return arena;               // the session ended during the load: back to the lobby (the map alone here)
             arena.ZoneWall = ZoneWall.Build(go.transform);              // _build_zone()
             arena.Combat = new FighterMatchCombat();                    // (what the round's end reads of the fighters)
             arena.SpawnFighters(camera);

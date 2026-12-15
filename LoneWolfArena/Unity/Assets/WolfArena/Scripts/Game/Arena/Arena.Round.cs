@@ -351,6 +351,8 @@ namespace WolfArena.Game
                 Hud.MatchOver = false;
             foreach (var wall in GetComponentsInChildren<ShieldWall>())
                 Destroy(wall.gameObject);
+            foreach (var frag in GetComponentsInChildren<Grenade>())
+                Effects.Free(frag.gameObject);  // (_next_round: c is ShieldWall or c is Grenade: a frag still out too)
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             NetSpawnSwap();                     // online the guest starts at the other end
@@ -535,7 +537,7 @@ namespace WolfArena.Game
         public void AppPaused()
         {
             Screens?.AppPaused();
-            if (Phase == ArenaPhase.End && !resultsOpen)
+            if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
             else if (Phase == ArenaPhase.Fight && !Paused)
                 NetFightPaused();               // offline the pause menu; online the match runs on (the controls let go)
@@ -553,7 +555,7 @@ namespace WolfArena.Game
         // NOTIFICATION_WM_CLOSE_REQUEST: a decided match is recorded before the app closes.
         void OnApplicationQuit()
         {
-            if (Phase == ArenaPhase.End && !resultsOpen)
+            if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
         }
 

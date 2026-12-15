@@ -81,14 +81,22 @@ namespace WolfArena.Game
         readonly List<GRect2> netObstacles = new List<GRect2>();
         readonly MatchStats theirStats = new MatchStats();
         // net_wall and net_grenade: fighter.gd calls them from deploy_shield and _release_grenade, which in Unity have no
-        // net call (FighterBase is the combat lane's: TODO(combat), a hook there would replace this). The arena watches
-        // its player instead, each tick: fewer walls than it left it with is a wall put down (found among the arena's
-        // children: it stands where it went and faces its way); a throw that ended is a frag released (sent one
-        // physics step after the release, where its body is then: the other phone's copy is only for show).
+        // net call (FighterBase is the combat lane's: TODO(combat), a ShieldPut and a GrenadeReleased event there would
+        // replace this). The arena watches its player instead: fewer walls than it left it with at its last tick is a
+        // wall put down (found among the arena's children: it stands where it went and faces its way, so a tick later
+        // sends the same); a throw that ended in a tick is a frag released, sent from ArenaNetWatch's tick after the
+        // fighters' and before the physics step moves it: where it left the hand and how fast, as _release_grenade does.
         readonly List<ShieldWall> knownWalls = new List<ShieldWall>();  // the other phone's and those sent
         readonly List<Grenade> sentGrenades = new List<Grenade>();
+        // what goes out with net_hit, net_shot, net_wall and net_grenade: one list a kind, filled again for each event
+        // (SendEvent reads its data before it returns: ISession)
+        readonly List<object> hitOut = new List<object>(5);
+        readonly List<object> shotOut = new List<object>(6);
+        readonly List<object> wallOut = new List<object>(4);
+        readonly List<object> fragOut = new List<object>(6);
         int netShieldsSeen;
         bool netWasThrowing;
+        ArenaNetWatch netWatch;
         Guard guard;
         bool tamperCheckDue;
 
@@ -151,6 +159,9 @@ namespace WolfArena.Game
         /// <summary>_enemy_id: the opponent's player id ("" offline).</summary>
         public string EnemyId => enemyId;
 
+        /// <summary>The watch that sends the player's frags at their launch (null offline): the tests tick it.</summary>
+        public ArenaNetWatch NetWatch => netWatch;
+
         // `online and not Game.session.is_host`: the invited phone (it starts at the other end, picks the other pairs).
         bool NetGuest => Online && !Session.IsHost;
 
@@ -159,31 +170,38 @@ namespace WolfArena.Game
 
         // ---------------------------------------------------------------- the arena's start (_ready) and end (_exit_tree)
 
-        // _ready's online part, before the first prep: true when the arena starts no prep of its own. The session ended
-        // while this phone was loading: back to the lobby, which says why (never a match against the bot instead).
-        // Online: " · LOCAL" on the mode's name (PLAY WITHOUT INTERNET), the results' rematch calls, the session's
-        // handlers (_net_setup). Every match: Guard.tampered.connect(_on_tampered), and a detection from before this
-        // match voids it too (Guard reports each reason only once a session: checked at the next tick, call_deferred).
+        // _ready's first online part, right after the room's rules: " · LOCAL" on the mode's name online (PLAY WITHOUT
+        // INTERNET). True when the session ended while this phone was loading: back to the lobby, which says why (never a
+        // match against the bot instead), and _ready returns there: the arena stays its map alone (no zone wall, no
+        // fighters, no HUD bound, no navigation, no ambience, no minimap, no prep) until the lobby's scene replaces it.
+        bool NetLoading()
+        {
+            if (Online && Session.Local)
+                ModeName += " · LOCAL";
+            Services.TryGet<GameState>(out var game);
+            if (game == null || !game.Online || Online)
+                return false;
+            game.Online = false;
+            ISession s = GameSession;
+            bool lost = s != null && s.LastEndReason != "left";
+            MatchNotice = new List<object>
+            {
+                lost ? "CONNECTION LOST" : "OPPONENT LEFT",
+                (lost ? "The connection was lost" : "The other player left") + " before the match began. Nothing was counted.",
+            };
+            if (s != null && s.RejoinNotice != null && s.RejoinNotice.Count == 2)
+                MatchNotice = new List<object>(s.RejoinNotice);         // (what ended the rejoin, and what it counted)
+            loadEnded = true;
+            GotoLobby();                        // (goto_lobby.call_deferred: the scene flow loads it after this frame)
+            return true;
+        }
+
+        // _ready's online part, before the first prep: true when the arena starts no prep of its own. Online: the
+        // results' rematch calls, the session's handlers (_net_setup). Every match: Guard.tampered.connect(_on_tampered),
+        // and a detection from before this match voids it too (Guard reports each reason only once a session: checked at
+        // the next tick, call_deferred).
         bool NetReady()
         {
-            Services.TryGet<GameState>(out var game);
-            if (game != null && game.Online && !Online)
-            {
-                game.Online = false;
-                ISession s = GameSession;
-                bool lost = s != null && s.LastEndReason != "left";
-                MatchNotice = new List<object>
-                {
-                    lost ? "CONNECTION LOST" : "OPPONENT LEFT",
-                    (lost ? "The connection was lost" : "The other player left") + " before the match began. Nothing was counted.",
-                };
-                if (s != null && s.RejoinNotice != null && s.RejoinNotice.Count == 2)
-                    MatchNotice = new List<object>(s.RejoinNotice);     // (what ended the rejoin, and what it counted)
-                loadEnded = true;
-                FreezeAll();
-                GotoLobby();
-                return true;
-            }
             if (Services.TryGet(out guard))
             {
                 guard.Tampered += OnTampered;
@@ -191,8 +209,6 @@ namespace WolfArena.Game
             }
             if (!Online)
                 return false;
-            if (Session.Local)
-                ModeName += " · LOCAL";
             Rematch = this;
             NetSetup();
             return true;
@@ -257,6 +273,7 @@ namespace WolfArena.Game
         {
             ISession s = Session;
             netHost = s.IsHost;
+            netWatch = ArenaNetWatch.Attach(this);
             s.EventReceived += OnNetEvent;
             s.StateReceived += OnNetState;
             s.SessionEnded += OnNetEnded;
@@ -838,7 +855,11 @@ namespace WolfArena.Game
         void NetHitSent(RemoteFighter target, FighterBase attacker, double amount, string zone, Vector3 fromPos)
         {
             GVec3 from = GodotSpace.ToGodot(transform.InverseTransformPoint(fromPos));
-            Session.SendEvent("hit", new List<object> { amount, zone, (double)from.x, (double)from.y, (double)from.z });
+            hitOut.Clear();
+            hitOut.Add(amount);
+            hitOut.Add(zone);
+            AddVec(hitOut, from);
+            Session.SendEvent("hit", hitOut);
         }
 
         // net_shot(origin, dir): the player's shot (or punch) as _try_fire sends it, after perform_shot (the player's Fired:
@@ -850,18 +871,28 @@ namespace WolfArena.Game
             Player.NetShotLine(out Vector3 start, out Vector3 fwd);
             GVec3 o = GodotSpace.ToGodot(transform.InverseTransformPoint(start));
             GVec3 d = GodotSpace.ToGodot(transform.InverseTransformDirection(fwd));
-            Session.SendEvent("shot", new List<object> { (double)o.x, (double)o.y, (double)o.z, (double)d.x, (double)d.y, (double)d.z });
+            shotOut.Clear();
+            AddVec(shotOut, o);
+            AddVec(shotOut, d);
+            Session.SendEvent("shot", shotOut);
         }
 
-        // net_wall and net_grenade, by the watch (see knownWalls): the walls this phone's player put down since the last
-        // tick and the frag of a throw that ended.
-        void NetWatchItems()
+        // net_wall, by the arena's tick (see knownWalls): the walls this phone's player put down since its last tick.
+        void NetWatchWalls()
         {
             if (!Online || Player == null)
                 return;
             int shields = Player.Shields;
             if (shields < netShieldsSeen)
                 NetSendWalls(netShieldsSeen - shields);
+        }
+
+        // net_grenade, by ArenaNetWatch's tick (after the fighters', before the physics step): the frag of a throw of this
+        // phone's player that ended in this tick.
+        internal void NetWatchFrags()
+        {
+            if (!Online || Player == null)
+                return;
             bool throwing = Player.Throwing;
             if (netWasThrowing && !throwing)
                 NetSendGrenade();
@@ -881,11 +912,15 @@ namespace WolfArena.Game
                 wallsMine++;
                 GVec3 pos = GodotSpace.ToGodot(wall.transform.localPosition);
                 GVec3 fwd = GodotSpace.ToGodot(wall.transform.localRotation * Vector3.forward);
-                Session.SendEvent("wall", new List<object> { (double)pos.x, (double)pos.y, (double)pos.z, Math.Atan2(-fwd.x, -fwd.z) });
+                wallOut.Clear();
+                AddVec(wallOut, pos);
+                wallOut.Add(Math.Atan2(-fwd.x, -fwd.z));
+                Session.SendEvent("wall", wallOut);
             }
         }
 
-        // net_grenade(pos, vel): the player's newest frag not sent yet, where it is and how fast.
+        // net_grenade(pos, vel): the player's newest frag not sent yet, where it left the hand and how fast (the physics
+        // step has not moved it yet).
         void NetSendGrenade()
         {
             for (int i = transform.childCount - 1; i >= 0; i--)
@@ -897,10 +932,10 @@ namespace WolfArena.Game
                 fragsMine++;
                 GVec3 at = GodotSpace.ToGodot(transform.InverseTransformPoint(g.Body.position));
                 GVec3 vel = GodotSpace.ToGodot(transform.InverseTransformDirection(g.Body.linearVelocity));
-                Session.SendEvent("grenade", new List<object>
-                {
-                    (double)at.x, (double)at.y, (double)at.z, (double)vel.x, (double)vel.y, (double)vel.z,
-                });
+                fragOut.Clear();
+                AddVec(fragOut, at);
+                AddVec(fragOut, vel);
+                Session.SendEvent("grenade", fragOut);
                 return;
             }
         }
@@ -1021,10 +1056,10 @@ namespace WolfArena.Game
 
         // ---------------------------------------------------------------- the round's flow's online lines
 
-        // _physics_process's first part: a detection from before the match (once, the tick after the start), the walls and
-        // frags this phone's player put down, the room's rules (_apply_room_rules), then online (not at the match's end)
-        // this phone's player's state every state_interval (3 ticks of 1/60 s add up to a hair under 0.05 s), or while
-        // back from being away "back" once a second (the other phone's word first: "sync").
+        // _physics_process's first part: a detection from before the match (once, the tick after the start), the walls
+        // this phone's player put down (its frags: ArenaNetWatch), the room's rules (_apply_room_rules), then online (not
+        // at the match's end) this phone's player's state every state_interval (3 ticks of 1/60 s add up to a hair under
+        // 0.05 s), or while back from being away "back" once a second (the other phone's word first: "sync").
         void NetPhysics(double delta)
         {
             if (tamperCheckDue)
@@ -1039,7 +1074,7 @@ namespace WolfArena.Game
                     }
                 }
             }
-            NetWatchItems();
+            NetWatchWalls();
             ApplyRoomRules();
             if (!Online)
                 return;
@@ -1135,9 +1170,9 @@ namespace WolfArena.Game
             netWasThrowing = Player.Throwing;
         }
 
-        // _spawn_fighters' online part (the fighter is already a RemoteFighter): the guest starts at the other end; the
-        // opponent's name and id (TODO(chars): its bundle, Game.session.opponent.bundle, on the character model); its
-        // hits go out (net_hit), the player's shots too (net_shot). Then _rules_to_fighters (every match).
+        // _spawn_fighters' online part (the fighter is already a RemoteFighter, wearing NetOpponentBundle()): the guest
+        // starts at the other end; the opponent's name and id; its hits go out (net_hit), the player's shots too
+        // (net_shot). Then _rules_to_fighters (every match).
         void NetSpawned()
         {
             RulesToFighters();
@@ -1150,6 +1185,9 @@ namespace WolfArena.Game
             ((RemoteFighter)Bot).HitSent += NetHitSent;
             Player.Fired += NetFired;
         }
+
+        // _spawn_fighters' bot_bundle online: the other phone's fighter wears its player's (Game.session.opponent.bundle).
+        string NetOpponentBundle() => GV.Str((Session.Opponent ?? new GDict()).Get("bundle", "default"));
 
         // The guest's ends (_spawn_fighters, _next_round): the player at spawn B facing spawn B's yaw, the other phone's
         // fighter at spawn A.
@@ -1285,10 +1323,18 @@ namespace WolfArena.Game
                 Session.MatchRecorded();
         }
 
+        // _notification's guard on recording the decided match as the app goes (to the background, or closed): not a
+        // match called off (the session ended with no result to show: record_left did what counts) nor once the arena is
+        // on its way to the lobby, and only with its player (a session that ended during the load has none).
+        bool NetRecordsAsAppGoes() => !calledOff && !leftScene && Player != null;
+
         // open_pause's online part: an online match keeps running on the other phone: the menu is an overlay (the tree is
-        // not paused, the clock runs on). True: opened here.
+        // not paused, the clock runs on). True: opened here (or nothing to open: the session ended during the load, the
+        // lobby is on its way; arena.gd has no pause layer then).
         bool NetPauseOpen()
         {
+            if (loadEnded)
+                return true;
             if (!Online)
                 return false;
             Mark("pause opened");
@@ -1322,6 +1368,14 @@ namespace WolfArena.Game
         long NetGunDraw() => Session.MatchSeed(GStr.Format("gun%d", RoundRules.PickRoundOf(RoundIndex)));
 
         // ---------------------------------------------------------------- small helpers
+
+        // A point or a direction in an event's data: its three numbers (doubles, as the other phone's JSON gives them).
+        static void AddVec(List<object> data, GVec3 v)
+        {
+            data.Add((double)v.x);
+            data.Add((double)v.y);
+            data.Add((double)v.z);
+        }
 
         // picks = the other phone's (or the note's) picks: the weapon cooldown, as IArenaView reads it too.
         void NetSetPicks(Dictionary<long, string> from)
