@@ -56,6 +56,7 @@ namespace WolfArena.App.Tests
             allyHits.Clear();
             folder = PlatformTestKit.NewFolder();
             game = new GameState(new FileStore(folder, new Log()), null, null, null);
+            game.LoadAll();                 // (a running game's settings: the fight start's own pick saves last_pick)
             Services.Register(game);
         }
 

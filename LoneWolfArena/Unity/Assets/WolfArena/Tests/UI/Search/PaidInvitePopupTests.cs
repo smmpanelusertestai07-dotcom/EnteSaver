@@ -34,6 +34,7 @@ namespace WolfArena.UI.Tests
             audio = new FakeAudio();
             Services.Register<IAudio>(audio);
             game = SearchGame.Make();
+            game.LoadAll();             // (a running game's settings: MUTE saves them, as lobby_coins.gd's Game.save_settings)
             Services.Register(game);
             lobby = new FakeLobby();
             cloud = new Cloud(null, null, null, null, null, null) { MyId = new string('a', 32) };

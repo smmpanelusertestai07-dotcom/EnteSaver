@@ -111,6 +111,7 @@ namespace WolfArena.App.Tests
         {
             folder = PlatformTestKit.NewFolder();
             var game = new GameState(new FileStore(folder, new Log()), null, null, null);
+            game.LoadAll();                 // (a running game's settings: the fight start's own pick saves last_pick)
             Services.Register(game);
             game.TeamMatch = TeamRules.OfflineMatch(4, "squad", 0, "ME", "default");
             Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena), "game.gd arena_scene: a team match here");
