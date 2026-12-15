@@ -1,7 +1,16 @@
-// REPORT A PLAYER (README.txt REPORTS; migration 0099_reports.sql): the tables and what they refuse.
+// REPORT A PLAYER (README.txt REPORTS; src/reports.js; migration 0099_reports.sql): the tables and
+// what they refuse; POST /v1/reports/send (its checks, the reporter's and the game's caps of the day,
+// a report taken once) and GET /v1/reports (what a reporter reads of his reports).
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { D1Shim, MIGRATION_FILES, migrationSql } from './helpers.mjs';
+import { after, before, test } from 'node:test';
+import { REPORTS_PER_DAY } from '../src/reports.js';
+import { D1Shim, MIGRATION_FILES, MIN, T0, clock, get, makeEnv, makeKeys, migrationSql, players, post, q, q1 } from './helpers.mjs';
+
+before(async () => {
+  clock.set(T0);
+  await makeKeys(40);
+});
+after(() => clock.restore());
 
 const ID = (c) => c.repeat(32);
 const schemaUpTo = (last) => {
@@ -81,4 +90,222 @@ test('migration 0099: what the tables refuse', () => {
     { note: '', lifted: 0, lifted_at: 0, lifted_by: '' },
   );
   assert.throws(() => DB.db.prepare('UPDATE player_bans SET lifted = 2').run(), /CHECK/);
+});
+
+// ------------------------------------------------------------ POST /v1/reports/send
+
+const ROOM = 'q-0123456789abcdef01234567';
+const send = (env, p, body, o) => post(env, p, '/v1/reports/send', body, o);
+const mine = (env, p) => get(env, p, '/v1/reports');
+const body = (target, o = {}) => ({ target: target.id, reason: 'cheat', ctx: 'match', ctx_id: ROOM, ...o });
+const count = (env, sql = 'SELECT COUNT(*) AS n FROM reports', ...a) => q1(env, sql, ...a).n;
+const dayRow = (env) => q(env, 'SELECT day, n FROM report_days');
+
+// Every statement the server prepares from now on (one D1 query each, alone or in a batch).
+function prepares(env) {
+  const db = env.DB;
+  const prepare = db.prepare.bind(db);
+  const c = { n: 0 };
+  db.prepare = (sql) => (c.n++, prepare(sql));
+  return c;
+}
+
+test('send: the fields checked (400); yourself 409; 404 only for an id that has no account (a blocked one is reported)', async () => {
+  const env = makeEnv();
+  const [a, b, c] = await players(env, 3);
+  const now = Date.now();
+  for (const bad of [
+    { target: 'x' }, { target: b.id.toUpperCase() }, { reason: 'spam' }, { reason: undefined }, { ctx: 'lobby' }, { ctx: undefined },
+    { ctx_id: 'a b' }, { ctx_id: 'x'.repeat(65) }, { ctx_id: 7 }, { ctx_t: -1 }, { ctx_t: 1.5 }, { ctx_t: '1' },
+    { ctx_t: now - 31 * 24 * 60 * MIN }, { ctx_t: now + 61 * MIN }, { words: 'x'.repeat(201) }, { words: 'a‮b' }, { words: 5 },
+    { lines: ['hi'] }, { ctx: 'chat', lines: 'hi' }, { ctx: 'chat', lines: ['1', '2', '3', '4', '5', '6'] }, { ctx: 'chat', lines: [''] },
+    { ctx: 'chat', lines: ['x'.repeat(121)] }, { ctx: 'chat', lines: [7] },
+  ]) {
+    const r = await send(env, a, body(b, bad));
+    assert.deepEqual([r.status, r.body.err], [400, 'bad'], JSON.stringify(bad).slice(0, 80));
+  }
+  assert.equal((await send(env, a, '[]')).status, 400);
+  const big = await send(env, a, body(b, { words: 'x'.repeat(9000) }));
+  assert.deepEqual([big.status, big.body.err], [413, 'big']);
+  assert.deepEqual((await send(env, a, body(a))).body.err, 'self');
+  assert.equal((await send(env, a, body(a))).status, 409);
+  const unknown = await send(env, a, body({ id: 'f'.repeat(32) }));
+  assert.deepEqual([unknown.status, unknown.body.err], [404, 'player']);
+  assert.equal(count(env), 0, 'nothing kept');
+  assert.deepEqual(dayRow(env), [], 'and no slot of the day taken');
+  // the most a report can carry, in any script; fields not named are ignored
+  env.DB.db.prepare('UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?').run(c.id);
+  const full = body(c, {
+    ctx: 'chat', ctx_id: '', ctx_t: now - 60 * MIN, words: 'अ'.repeat(200), lines: Array(5).fill('\u{1F600}'.repeat(120)), extra: { x: 1 },
+  });
+  const r = await send(env, a, full);
+  assert.deepEqual([r.status, r.body.again, typeof r.body.id], [200, false, 'number'], 'a blocked player is reported like any other');
+  const row = q1(env, 'SELECT * FROM reports WHERE id = ?', r.body.id);
+  assert.deepEqual(
+    { ...row, op: row.op.length, lines: JSON.parse(row.lines).length },
+    {
+      id: r.body.id, reporter: a.id, target: c.id, reason: 'cheat', ctx: 'chat', ctx_id: '2026-12-17', ctx_t: now - 60 * MIN, seen: '',
+      words: 'अ'.repeat(200), lines: 5, weight: 0, at: now, day: '2026-12-17', state: 'owner', why: 'off', decider: '', decided: 0,
+      shown: 0, op: 32,
+    },
+  );
+  // ctx_t 0 is now; lines may be empty with any ctx
+  const z = await send(env, a, body(b, { ctx: 'history', ctx_id: '', ctx_t: 0, lines: [], words: '  spaces  ' }));
+  assert.equal(z.status, 200);
+  assert.deepEqual(q1(env, 'SELECT ctx_id, ctx_t, words, lines FROM reports WHERE id = ?', z.body.id), { ctx_id: '2026-12-17', ctx_t: Date.now(), words: 'spaces', lines: '' });
+});
+
+test('send: the same report again answers again: true and changes nothing; without a place id, one a day', async () => {
+  const env = makeEnv();
+  const [a, b] = await players(env, 2);
+  const first = await send(env, a, body(b));
+  assert.deepEqual([first.status, first.body.again], [200, false]);
+  const before = q(env, 'SELECT * FROM reports');
+  const days = dayRow(env);
+  const again = await send(env, a, body(b, { reason: 'abuse_chat', words: 'other words' }));
+  assert.deepEqual([again.status, again.body.again, again.body.id], [200, true, undefined]);
+  assert.deepEqual(q(env, 'SELECT * FROM reports'), before, 'no row changed');
+  assert.deepEqual(dayRow(env), days, 'no slot of the day taken');
+  // the same twice at once: one is taken
+  const both = await Promise.all([send(env, a, body(b, { ctx_id: 'q-1' })), send(env, a, body(b, { ctx_id: 'q-1' }))]);
+  assert.deepEqual(both.map((r) => r.body.again).sort(), [false, true]);
+  assert.equal(count(env, 'SELECT COUNT(*) AS n FROM reports WHERE ctx_id = ?', 'q-1'), 1);
+  // card, chat, history without an id: one report per reporter, player and place a day
+  for (const ctx of ['card', 'chat', 'history', 'room']) {
+    assert.equal((await send(env, a, body(b, { ctx, ctx_id: '' }))).body.again, false, ctx);
+    assert.equal((await send(env, a, body(b, { ctx, ctx_id: '' }))).body.again, true, ctx);
+  }
+  clock.add(24 * 60 * MIN);
+  assert.equal((await send(env, a, body(b, { ctx: 'card', ctx_id: '' }))).body.again, false, 'the next day');
+  clock.set(T0);
+});
+
+test(`send: ${REPORTS_PER_DAY} reports a reporter an IST day; the next one 429 until 00:00 IST (18:30 UTC)`, async () => {
+  const env = makeEnv();
+  const [a, b, c] = await players(env, 3);
+  for (let i = 0; i < REPORTS_PER_DAY; i++) assert.equal((await send(env, a, body(i % 2 ? b : c, { ctx_id: `q-${i}` }))).status, 200);
+  const r = await send(env, a, body(b, { ctx_id: 'q-x' }));
+  assert.deepEqual([r.status, r.body.err], [429, 'reports']);
+  assert.equal((await send(env, a, body(b, { ctx_id: 'q-1' }))).body.again, true, 'a report taken before still answers again');
+  assert.equal((await send(env, b, body(c))).status, 200, 'another reporter is not held');
+  clock.set(Date.UTC(2026, 11, 17, 18, 29, 59, 999));
+  assert.equal((await send(env, a, body(b, { ctx_id: 'q-x' }))).status, 429);
+  clock.set(Date.UTC(2026, 11, 17, 18, 30));
+  const next = await send(env, a, body(b, { ctx_id: 'q-x' }));
+  assert.deepEqual([next.status, q1(env, 'SELECT day FROM reports WHERE id = ?', next.body.id).day], [200, '2026-12-18']);
+  clock.set(T0);
+});
+
+test('send: day_max reports a day for the whole game, then 503 busy and no query at all in this isolate; 0 pauses reports', async () => {
+  const env = makeEnv({ REPORT_RULES: JSON.stringify({ day_max: 2 }) });
+  const ps = await players(env, 5);
+  const [t] = ps;
+  assert.equal((await send(env, ps[1], body(t))).status, 200);
+  assert.equal((await send(env, ps[1], body(t))).body.again, true, 'a duplicate takes no slot');
+  assert.equal((await send(env, ps[2], body(t))).status, 200);
+  assert.deepEqual(dayRow(env), [{ day: 20804, n: 2 }], 'the counter: one per report taken');
+  const c = prepares(env);
+  const full = await send(env, ps[3], body(t));
+  assert.deepEqual([full.status, full.body.err], [503, 'busy']);
+  assert.ok(c.n > 0, 'the first refusal asked the counter');
+  c.n = 0;
+  const later = await send(env, ps[4], body(t));
+  assert.deepEqual([later.status, later.body.err, c.n], [503, 'busy', 0], 'later ones send no query');
+  assert.deepEqual([count(env), dayRow(env)], [2, [{ day: 20804, n: 2 }]]);
+  clock.set(Date.UTC(2026, 11, 17, 18, 30));
+  assert.equal((await send(env, ps[4], body(t))).status, 200, 'a new IST day');
+  clock.set(T0);
+  const paused = makeEnv({ REPORT_RULES: JSON.stringify({ day_max: 0 }) });
+  const [x, y] = await players(paused, 2);
+  const p = prepares(paused);
+  const r = await send(paused, x, body(y));
+  assert.deepEqual([r.status, r.body.err, p.n], [503, 'busy', 0]);
+  const off = makeEnv({ REPORT_RULES: 'not json' });
+  const [u, v] = await players(off, 2);
+  assert.equal((await send(off, u, body(v))).status, 200, 'unreadable rules: the default cap');
+});
+
+test('send: without REPORT_RULES every report waits for the owner; nothing else is written', async () => {
+  const env = makeEnv();
+  const [a, b, c] = await players(env, 3);
+  for (const [i, reason] of ['cheat', 'abuse_chat', 'abuse_voice', 'name', 'leaving', 'other'].entries()) {
+    assert.equal((await send(env, i % 2 ? a : c, body(b, { reason, ctx_id: `q-${i}` }))).status, 200);
+  }
+  assert.deepEqual(q(env, 'SELECT reason, state, why, weight, decider, decided, shown FROM reports ORDER BY id').map((x) => [x.reason, x.state, x.why, x.weight, x.decider, x.decided, x.shown]), [
+    ['cheat', 'owner', 'off', 0, '', 0, 0], ['abuse_chat', 'owner', 'kind', 0, '', 0, 0], ['abuse_voice', 'owner', 'kind', 0, '', 0, 0],
+    ['name', 'owner', 'kind', 0, '', 0, 0], ['leaving', 'owner', 'off', 0, '', 0, 0], ['other', 'owner', 'kind', 0, '', 0, 0],
+  ]);
+  assert.equal(count(env, 'SELECT COUNT(*) AS n FROM match_actions'), 0);
+  assert.equal(count(env, 'SELECT COUNT(*) AS n FROM report_checks'), 0);
+  assert.equal(count(env, 'SELECT COUNT(*) AS n FROM player_bans'), 0);
+});
+
+test('send: a plain report writes at most 8 rows', async () => {
+  const env = makeEnv();
+  const [a, b] = await players(env, 2);
+  const proto = Object.getPrototypeOf(env.DB.prepare('SELECT 1'));
+  const execute = proto.execute;
+  const changed = [];
+  proto.execute = function () {
+    const r = execute.call(this);
+    if (/^\s*(INSERT|UPDATE|DELETE)\b[\s\S]*\b(reports|report_days)\b/i.test(this.sql)) changed.push(r.meta.changes);
+    return r;
+  };
+  try {
+    await send(env, a, body(b));
+    const first = changed.splice(0);
+    await send(env, a, body(b, { ctx_id: 'q-2' }));
+    const second = changed.splice(0);
+    // The first report of the day: report_days INSERT 1 (day is the INTEGER PRIMARY KEY: no index
+    // of its own) + UPDATE 1; reports INSERT 1. Rows written as D1 counts them: report_days 2, and
+    // the report's row 1 + its indexes reports_target, reports_reporter, reports_state and the
+    // UNIQUE's 4 + sqlite_sequence 1 (AUTOINCREMENT) = 6: 8 in all. Later reports of the day: 7.
+    assert.deepEqual(first, [1, 1, 1]);
+    assert.deepEqual(second, [0, 1, 1]);
+  } finally {
+    proto.execute = execute;
+  }
+});
+
+// ------------------------------------------------------------ GET /v1/reports
+
+test('MY REPORTS: every state as the reporter reads it, the newest first, 20 at most of 30 days; nothing about who else reported', async () => {
+  const env = makeEnv();
+  const [a, b, c] = await players(env, 3);
+  for (let i = 0; i < 7; i++) assert.equal((await send(env, a, body(i % 2 ? b : c, { ctx_id: `q-${i}` }))).status, 200);
+  assert.equal((await send(env, c, body(b))).status, 200);
+  const now = Date.now();
+  const set = (ctx_id, state, shown) => env.DB.db.prepare('UPDATE reports SET state = ?, shown = ? WHERE ctx_id = ? AND reporter = ?').run(state, shown, ctx_id, a.id);
+  set('q-0', 'open', 0);
+  set('q-1', 'owner', 0);
+  set('q-2', 'action', now);
+  set('q-3', 'action', now + 1);
+  set('q-4', 'clear', now - 1);
+  set('q-5', 'clear', now + 1);
+  set('q-6', 'closed', now + 1);
+  const r = await mine(env, a);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.reports.map((x) => [x.name, x.reason, x.state]), [
+    ['P3', 'cheat', 'closed'], ['P2', 'cheat', 'received'], ['P3', 'cheat', 'no_violation'], ['P2', 'cheat', 'received'], ['P3', 'cheat', 'action'],
+    ['P2', 'cheat', 'received'], ['P3', 'cheat', 'received'],
+  ]);
+  assert.deepEqual(Object.keys(r.body.reports[0]).sort(), ['at', 'id', 'name', 'reason', 'state'], 'nothing else of a report');
+  assert.deepEqual((await mine(env, b)).body.reports, [], 'the reported player reads nothing of the reports about him');
+  assert.equal((await mine(env, c)).body.reports.length, 1, 'and another reporter only his own');
+  // the target's account deleted: no name
+  env.DB.db.prepare('DELETE FROM accounts WHERE id = ?').run(b.id);
+  assert.deepEqual((await mine(env, a)).body.reports.filter((x) => x.name === '').map((x) => x.state), ['received', 'received', 'received']);
+  // 30 days, at most 20
+  env.DB.db.prepare("UPDATE reports SET day = '2026-11-16' WHERE ctx_id = 'q-0'").run();
+  env.DB.db.prepare("UPDATE reports SET day = '2026-11-17' WHERE ctx_id = 'q-1'").run();
+  assert.deepEqual((await mine(env, a)).body.reports.map((x) => x.id).includes(q1(env, "SELECT id FROM reports WHERE ctx_id = 'q-0'").id), false);
+  assert.equal((await mine(env, a)).body.reports.length, 6, 'the IST day 30 days back is in, the one before it out');
+  for (let i = 0; i < 25; i++) {
+    env.DB.db
+      .prepare("INSERT INTO reports (reporter, target, reason, ctx, ctx_id, at, day, state) VALUES (?, ?, 'name', 'card', ?, ?, '2026-12-01', 'owner')")
+      .run(a.id, c.id, `old-${i}`, now - 16 * 24 * 60 * MIN);
+  }
+  const twenty = (await mine(env, a)).body.reports;
+  assert.equal(twenty.length, 20);
+  assert.deepEqual(twenty.map((x) => x.reason), [...Array(5).fill('cheat'), ...Array(15).fill('name')], 'today first; the day 30 days back is past the 20');
 });

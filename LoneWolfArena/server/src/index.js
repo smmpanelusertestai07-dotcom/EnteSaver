@@ -8,6 +8,7 @@ import { beat, cancel, create, getOne, invite, join, leave, openList, result, st
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket } from './match.js';
+import { REPORTS_BODY, REPORTS_PATH, REPORTS_SEND_PATH, myReports, sendReport } from './reports.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
 import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
@@ -44,6 +45,8 @@ const ROUTES = new Map([
   ['/v1/restore/forget', ['POST', restoreForget]],
   [TICKET_PATH, ['POST', ticket]],
   [REPORT_PATH, ['POST', report, '', REPORT_MAX]],
+  [REPORTS_SEND_PATH, ['POST', sendReport, '', REPORTS_BODY]],
+  [REPORTS_PATH, ['GET', myReports]],
 ]);
 
 const ACTIONS = {
