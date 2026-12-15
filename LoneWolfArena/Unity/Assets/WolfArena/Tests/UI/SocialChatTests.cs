@@ -129,7 +129,7 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Link.SentFriend, Is.EqualTo(new[] { ann + ":hello there" }));
             Assert.That(social.Chat.Field.Text, Is.EqualTo(""), "sent: the field is cleared");
             Assert.That(NoteText, Is.EqualTo("SENT, END-TO-END ENCRYPTED."));
-            Assert.That(social.Chat.Note.style.color.value, Is.EqualTo(UiKit.TEXT_DIM));
+            Assert.That(social.Chat.Note.style.color.value, Is.EqualTo(UiTheme.DEFAULT_FONT_COLOR), "remove_theme_color_override: a Label's own colour");
             social.Chat.Field.Text = "   ";
             social.Chat.Send();
             Assert.That(NoteText, Is.EqualTo("TYPE A MESSAGE FIRST"));
@@ -201,6 +201,24 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialChat.TimeText(now - 3 * 86400, now, 0), Is.EqualTo("18/09 14:13"));
             Assert.That(SocialChat.TimeText(now - 60, now, 7200), Is.EqualTo("TODAY 16:12"), "the phone's own time zone");
             Assert.That(SocialChat.TimeText(now - 15 * 3600, now, 0), Is.EqualTo("YESTERDAY 23:13"), "by the day, not 24 hours");
+        }
+
+        /// <summary>time_text takes any number, as Godot's Time.get_datetime_dict_from_unix_time does (a chat.json can hold
+        /// any ts): the texts Godot 4.7 printed for them (lobby_net.gd time_text, run headless).</summary>
+        [Test]
+        public void TimeText_AnyNumber_AsGodotShowsIt()
+        {
+            const long now = 1765800000;
+            Assert.That(SocialChat.TimeText(1000000000000000, now, 0), Is.EqualTo("05/07 01:46"), "the year 31690708");
+            Assert.That(SocialChat.TimeText(1000000000000000, now, 19800), Is.EqualTo("05/07 07:16"));
+            Assert.That(SocialChat.TimeText(999999999999999, now, -43200), Is.EqualTo("04/07 13:46"));
+            Assert.That(SocialChat.TimeText(253402300800, now, 0), Is.EqualTo("01/01 00:00"), "the year 10000");
+            Assert.That(SocialChat.TimeText(253402300799, now, 3600), Is.EqualTo("01/01 00:59"));
+            Assert.That(SocialChat.TimeText(-62135596801, now, 0), Is.EqualTo("31/12 23:59"), "the year 0");
+            Assert.That(SocialChat.TimeText(-1, now, 0), Is.EqualTo("31/12 23:59"));
+            Assert.That(SocialChat.TimeText(1765756800, now, -18000), Is.EqualTo("YESTERDAY 19:00"));
+            Assert.That(SocialChat.TimeText(1765713600, now, 0), Is.EqualTo("YESTERDAY 12:00"));
+            Assert.That(SocialChat.TimeText(1000000000000000, 1000000000000000, 0), Is.EqualTo("TODAY 01:46"));
         }
 
         [Test]

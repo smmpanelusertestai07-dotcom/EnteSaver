@@ -663,18 +663,29 @@ namespace WolfArena.UI
         }
 
         /// <summary>time_text: a message's time as the chat shows it: "TODAY 17:16", "YESTERDAY 09:05" or "12/11 17:16" (local
-        /// time: `tzS` seconds east of UTC).</summary>
+        /// time: `tzS` seconds east of UTC). Any number, as Godot's Time.get_datetime_dict_from_unix_time takes it (a
+        /// chat.json can hold any ts): the time of day is posmod(v, 86400), the day floor(v / 86400.0), its date the
+        /// proleptic Gregorian calendar's (days_from_civil's inverse, H. Hinnant: Godot counts the years one by one).</summary>
         public static string TimeText(long ts, long now, long tzS)
         {
-            DateTime d = DateTimeOffset.FromUnixTimeSeconds(ts + tzS).UtcDateTime;
-            string hm = GStr.Format("%02d:%02d", d.Hour, d.Minute);
-            long day = (long)Math.Floor((ts + tzS) / 86400.0);
+            long v = ts + tzS;
+            long clock = (v % 86400 + 86400) % 86400;
+            string hm = GStr.Format("%02d:%02d", clock / 3600, clock / 60 % 60);
+            long day = (long)Math.Floor(v / 86400.0);
             long today = (long)Math.Floor((now + tzS) / 86400.0);
             if (day == today)
                 return "TODAY " + hm;
             if (day == today - 1)
                 return "YESTERDAY " + hm;
-            return GStr.Format("%02d/%02d %s", d.Day, d.Month, hm);
+            long z = day + 719468;                          // the days since 0000-03-01
+            long era = (z >= 0 ? z : z - 146096) / 146097;
+            long doe = z - era * 146097;                    // [0, 146096]
+            long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+            long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+            long mp = (5 * doy + 2) / 153;                  // March is 0
+            long dayOfMonth = doy - (153 * mp + 2) / 5 + 1;
+            long month = mp < 10 ? mp + 3 : mp - 9;
+            return GStr.Format("%02d/%02d %s", dayOfMonth, month, hm);
         }
 
         /// <summary>lobby.chat_ticker_friend: the friend whose chat comes first (unread first, then the latest message; not a
@@ -713,7 +724,7 @@ namespace WolfArena.UI
             {
                 field.Text = "";
                 note.text = "SENT, END-TO-END ENCRYPTED.";
-                note.style.color = UiKit.TEXT_DIM;
+                note.style.color = UiTheme.DEFAULT_FONT_COLOR;   // (remove_theme_color_override: a Label's own colour)
                 Refresh();
             }
             else

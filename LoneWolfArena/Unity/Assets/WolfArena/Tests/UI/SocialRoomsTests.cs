@@ -83,7 +83,7 @@ namespace WolfArena.UI.Tests
             Assert.That(link.RoomStart(), Is.EqualTo("ONLY THE HOST CAN START"));
             Assert.That(SocialRooms.Start(cloud, null), Is.EqualTo("ONLY THE HOST CAN START"));
             Assert.That(tickets, Is.EqualTo(0), "room_start's checks come before the ticket");
-            Assert.That(SocialRooms.Start(null, null), Is.EqualTo("THE ROOMS ARE NOT READY IN THIS BUILD"));
+            Assert.That(SocialRooms.Start(null, null), Is.EqualTo("ONLY THE HOST CAN START"), "no Cloud: room_start's first refusal");
         }
 
         [Test]

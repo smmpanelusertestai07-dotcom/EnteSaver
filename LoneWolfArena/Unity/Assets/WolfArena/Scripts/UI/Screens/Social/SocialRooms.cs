@@ -53,7 +53,7 @@ namespace WolfArena.UI
         public static string Start(Cloud cloud, ServerApi api)
         {
             if (cloud == null)
-                return "THE ROOMS ARE NOT READY IN THIS BUILD";
+                return "ONLY THE HOST CAN START";   // (Godot's Game.cloud_service() is never null: no Cloud, no room hosted)
             return cloud.RoomStartWith(() => RoomsHooks.StartMatch(api, cloud.RoomTid != ""));
         }
     }
