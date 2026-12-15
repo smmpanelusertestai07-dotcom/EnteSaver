@@ -653,6 +653,126 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(hostsChanged, Is.EqualTo(2), "hosts_changed");
         }
 
+        // F3 of the review: the JOIN page's frame (its timeout walk of the list) and a match's frames allocate nothing a
+        // frame (Tools/AGENTS.txt: per-frame code allocates nothing).
+
+        static object sink;
+
+        /// Bytes allocated on this thread by `times` runs of `body` after one run.
+        static long Allocated(Action body, int times)
+        {
+            body();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < times; i++)
+                body();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        /// A beacon of a host the test makes up: a beacon carries no signature, its id is the hash of the key text it
+        /// carries (all ReadBeacon checks), so any text stands in for the key.
+        static byte[] MadeUpBeacon(string name)
+        {
+            string pk = "a made-up host key: " + name;
+            return LanGolden.Bytes(new GDict
+            {
+                ["lw"] = Lan.PROTOCOL, ["t"] = "host", ["id"] = GStr.Left(GStr.Sha256Text(pk), 32), ["name"] = name, ["bundle"] = "",
+                ["pk"] = pk, ["port"] = Lan.GAME_PORT, ["nonce"] = GStr.Left(GStr.Sha256Text("nonce: " + name), 32),
+            });
+        }
+
+        static readonly string[] ThreeHosts = { "EAST WOLF", "WEST WOLF", "HILL WOLF" };
+
+        /// The three made-up hosts' beacons on the guest's discovery socket, from three addresses.
+        void ThreeBeacons()
+        {
+            var udp = (FakeUdp)guest.Udp;
+            for (int i = 0; i < ThreeHosts.Length; i++)
+                udp.Inbox.Enqueue(new FakeUdp.Packet(MadeUpBeacon(ThreeHosts[i]), "192.168.1." + GV.Str(31 + i), (int)Lan.DISCOVERY_PORT));
+        }
+
+        [Test]
+        public void AJoinPageThatListsHostsAllocatesNothingAFrame()
+        {
+            TwoPhones();
+            Assert.That(guest.Seek(), Is.True);
+            ThreeBeacons();
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(3), "three hosts listed");
+            Assert.That(hostsChanged, Is.EqualTo(3));
+            // 1 ms frames: no seek is due in these (once a second) and no host times out.
+            Action frame = () =>
+            {
+                clock.TicksUs += 1000;
+                guest.Process(0.001);
+            };
+            long probe = Allocated(() => sink = new byte[1024], 4);
+            if (probe >= 4 * 1024)
+            {
+                Assert.That(Allocated(frame, 100), Is.EqualTo(0), "bytes allocated by 100 frames of a JOIN page that lists three hosts");
+            }
+            else
+            {
+#if UNITY_5_3_OR_NEWER
+                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (MatchOwnFighterTests).
+                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + GV.Str(probe) + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
+                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
+                frame();
+                Assert.That(() => { for (int i = 0; i < 100; i++) frame(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "100 frames");
+#else
+                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + GV.Str(probe) + " of 4096 bytes on this runtime");
+#endif
+            }
+            Assert.That(guest.Hosts.Count, Is.EqualTo(3), "none timed out");
+            Assert.That(hostsChanged, Is.EqualTo(3));
+            Run(Lan.HOST_TIMEOUT_MS / 1000.0, guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(0), "not heard for HOST_TIMEOUT_MS: all three leave the list");
+            Assert.That(hostsChanged, Is.EqualTo(4), "in one hosts_changed");
+            ThreeBeacons();
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(3), "heard again: listed again");
+        }
+
+        [Test]
+        public void AListChangedOutsideTheLanTimesOutAsItIs()
+        {
+            TwoPhones();
+            Assert.That(guest.Seek(), Is.True);
+            ThreeBeacons();
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(3));
+            string first = guest.Hosts.Keys()[0];
+            // (a test's list made by hand, as LobbyLanTests fills it: one host taken out, another put in)
+            guest.Hosts.Erase(first);
+            guest.Hosts["made-up"] = new GDict { ["name"] = "SOUTH WOLF", ["seen"] = clock.TicksMs };
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(3));
+            ThreeBeacons();                                  // the one taken out is heard again
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(4));
+            Assert.That(guest.Hosts.Has(first), Is.True);
+            Run((Lan.HOST_TIMEOUT_MS - 500) / 1000.0, guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(4), "none timed out yet");
+            int changed = hostsChanged;
+            Run(1.0, guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(0), "the four leave the list, the one put in by hand too");
+            Assert.That(hostsChanged, Is.EqualTo(changed + 2), "the one put in by hand was last seen two frames before the "
+                                                               + "three: it leaves in a frame of its own");
+            guest.Hosts["made-up"] = new GDict { ["name"] = "SOUTH WOLF", ["seen"] = clock.TicksMs - Lan.HOST_TIMEOUT_MS - 1 };
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(0), "a host put in by hand and not heard for too long leaves at once");
+        }
+
+        [Test]
+        public void AFrameThatEmptiesTheBufferLeavesTheOneEmptyArray()
+        {
+            TwoPhones();
+            Paired();
+            Run(0.5);
+            Assert.That(guest.Rxb, Is.SameAs(Array.Empty<byte>()), "the guest's buffer, its frames read");
+            Assert.That(host.Rxb, Is.SameAs(Array.Empty<byte>()), "the host's buffer, its frames read");
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True, "the match goes on");
+        }
+
         [Test]
         public void ABlockedPlayersHostIsNotListed()
         {

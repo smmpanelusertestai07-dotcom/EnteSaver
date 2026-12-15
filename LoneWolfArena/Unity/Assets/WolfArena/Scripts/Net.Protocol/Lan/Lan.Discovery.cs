@@ -12,9 +12,10 @@
 //   - _multicast_lock reaches Android's WifiManager through JNI: the ILanNet's AcquireMulticastLock (App/Platform/
 //     MulticastLock.cs: WifiManager.createMulticastLock("lonewolf"), not reference counted, acquired; null where there
 //     is none, which is every platform but Android, as OS.get_name() != "Android" returns at once).
-// PER FRAME: _poll_udp asks the socket once a frame (no allocation while nothing came); the JOIN list's timeout walks the
-// hosts (a GDict enumerator) only while it lists some; beacons and seeks (their JSON, the broadcast addresses) go once a
-// second, as in Godot.
+// PER FRAME: _poll_udp asks the socket once a frame (no allocation while nothing came); the JOIN list's timeout walks a
+// reused list of the listed ids (hostIds: a GDict's foreach makes an enumerator object) with for loops, so a JOIN page
+// that lists hosts allocates nothing; beacons and seeks (their JSON, the broadcast addresses) go once a second, as in
+// Godot.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -26,6 +27,13 @@ namespace WolfArena.Net.Protocol
         /// Game.autotest: an automated run's name ("" in the game). An automated run also says its beacons on 127.0.0.1
         /// (two copies of the game on one machine) and takes 127.0.0.1 for its address in the match.
         public string Autotest = "";
+
+        // (_poll_udp's `for id in hosts` and `gone`) The JOIN list's ids in the order they were listed, and those that
+        // timed out this frame: two lists made once and walked by index. The Lan keeps hostIds in step where it changes
+        // Hosts (seek, stop, a new host heard, one timed out); a Hosts changed from outside (a test's list made by hand)
+        // is read again at the next walk (SyncHostIds).
+        readonly List<string> hostIds = new List<string>();
+        readonly List<string> goneIds = new List<string>();
 
         // ---------------------------------------------------------------- HOST / JOIN (lan.gd 89-162)
 
@@ -79,6 +87,7 @@ namespace WolfArena.Net.Protocol
                 return false;
             Role = "join";
             Hosts.Clear();
+            hostIds.Clear();
             BeaconT = 0.0;
             return true;
         }
@@ -91,6 +100,7 @@ namespace WolfArena.Net.Protocol
             Want = "";
             Code = "";
             Hosts.Clear();
+            hostIds.Clear();
             foreach (LanPending c in Pending)
                 c.Tcp.DisconnectFromHost();
             Pending.Clear();
@@ -227,6 +237,8 @@ namespace WolfArena.Net.Protocol
                     b["ip"] = ip;
                     b["seen"] = now;
                     Hosts[id] = b;
+                    if (!hostIds.Contains(id))
+                        hostIds.Add(id);
                     if (!known)
                         HostsChanged?.Invoke();
                 }
@@ -242,19 +254,41 @@ namespace WolfArena.Net.Protocol
             }
             if (Role == "join" && Hosts.Count > 0)
             {
-                List<string> gone = null;
-                foreach (KeyValuePair<string, object> e in Hosts)
+                SyncHostIds();
+                goneIds.Clear();
+                for (int i = 0; i < hostIds.Count; i++)
                 {
-                    if (now - GV.Int(((GDict)e.Value)["seen"]) > HOST_TIMEOUT_MS)
-                        (gone ??= new List<string>()).Add(e.Key);
+                    if (now - GV.Int(((GDict)Hosts[hostIds[i]])["seen"]) > HOST_TIMEOUT_MS)
+                        goneIds.Add(hostIds[i]);
                 }
-                if (gone != null)
+                if (goneIds.Count > 0)
                 {
-                    foreach (string id in gone)
-                        Hosts.Erase(id);
+                    for (int i = 0; i < goneIds.Count; i++)
+                    {
+                        Hosts.Erase(goneIds[i]);
+                        hostIds.Remove(goneIds[i]);
+                    }
+                    goneIds.Clear();
                     HostsChanged?.Invoke();
                 }
             }
+        }
+
+        /// hostIds is Hosts' ids again when Hosts changed outside the Lan: the same count, each id once and each one in
+        /// Hosts is the same set (a check that allocates nothing); otherwise they are read again (an enumerator, once).
+        void SyncHostIds()
+        {
+            if (hostIds.Count == Hosts.Count)
+            {
+                int i = 0;
+                while (i < hostIds.Count && Hosts.Has(hostIds[i]))
+                    i++;
+                if (i == hostIds.Count)
+                    return;
+            }
+            hostIds.Clear();
+            foreach (KeyValuePair<string, object> e in Hosts)
+                hostIds.Add(e.Key);
         }
 
         // ---------------------------------------------------------------- Android (lan.gd 643-660)

@@ -16,11 +16,13 @@
 //     engine's queue, which runs for a Lan as for any node.
 //   - StreamPeerTCP.new() is the ILanNet's (the game's Net UnityTcpPeer: Godot's non-blocking socket, its status
 //     changes only in poll(); a test's on loopback and ephemeral ports).
-//   - A PackedByteArray is a byte[] (append_array and slice make new ones, as Godot's copy on write does).
+//   - A PackedByteArray is a byte[] (append_array and slice make new ones, as Godot's copy on write does; an empty
+//     slice is the one empty array, Array.Empty: nothing writes into these arrays).
 //   - _on_frame: a "t" that is no String and not null: Godot's == with "ok" is a script error that stops _on_frame
 //     there, so nothing happens; here nothing happens either (a type check).
 // PER FRAME: _poll_server walks its pending connections only while there are some (Godot makes `keep` every frame);
-// _poll_tcp allocates only for bytes that came (as Godot's arrays do); _process allocates nothing else.
+// _poll_tcp allocates only for bytes that came (as Godot's arrays do: a frame that empties the buffer leaves the one
+// empty array); _process allocates nothing else.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -349,10 +351,12 @@ namespace WolfArena.Net.Protocol
             return all;
         }
 
-        /// PackedByteArray.slice(from, to).
+        /// PackedByteArray.slice(from, to) (empty: the one empty array, not a new one for each frame read).
         static byte[] Slice(byte[] a, int from, int to)
         {
-            var part = new byte[Math.Max(0, to - from)];
+            if (to <= from)
+                return Array.Empty<byte>();
+            var part = new byte[to - from];
             Buffer.BlockCopy(a, from, part, 0, part.Length);
             return part;
         }
