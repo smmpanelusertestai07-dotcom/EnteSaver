@@ -219,7 +219,11 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------ the frame
 
-        void Update()
+        void Update() => Step();
+
+        /// One frame (Update's; the tests may call it): the handlers on the session's view, the fighters' newest, the
+        /// PREP's countdown beeps, the zone, the pause menu's online rule. Allocates nothing.
+        public void Step()
         {
             Bind();
             for (int i = 0; i < fighters.Count; i++)
