@@ -388,29 +388,39 @@ namespace WolfArena.UI.Tests
         [Test]
         public void EveryFrameOfASearchAllocatesNothing()
         {
+            // (each frame measured after one run of it, as main's allocation tests warm theirs: a method's first call,
+            // its JIT and its statics, is no frame's)
             online.Start(lobby, "team_search", 2);
             desk.Wait(2, 30000);
             online.Process(0.0);
-            Assert.That(() =>
-            {
-                online.Process(0.016);
-                online.SearchKind();
-                online.SearchStatus();
-                online.SearchElapsed();
-                online.SearchPlayers(out int f, out int n);
-                online.DuelWaiting();
-            }, Is.Not.AllocatingGCMemory());
+            GroupSearchFrame();
+            Assert.That(() => GroupSearchFrame(), Is.Not.AllocatingGCMemory());
             online.CancelSearch();
             online.Start(lobby, "quick", 1);
             desk.Wait(1, 30000);
             online.Process(0.0);
-            Assert.That(() =>
-            {
-                online.Process(0.016);
-                online.SearchKind();
-                online.SearchStatus();
-                online.SearchElapsed();
-            }, Is.Not.AllocatingGCMemory());
+            QuickSearchFrame();
+            Assert.That(() => QuickSearchFrame(), Is.Not.AllocatingGCMemory());
+        }
+
+        /// A frame of the lobby over a group search: the searches' asks, then the search tab's answers.
+        void GroupSearchFrame()
+        {
+            online.Process(0.016);
+            online.SearchKind();
+            online.SearchStatus();
+            online.SearchElapsed();
+            online.SearchPlayers(out int f, out int n);
+            online.DuelWaiting();
+        }
+
+        /// A frame of the lobby over a QUICK MATCH search.
+        void QuickSearchFrame()
+        {
+            online.Process(0.016);
+            online.SearchKind();
+            online.SearchStatus();
+            online.SearchElapsed();
         }
     }
 }
