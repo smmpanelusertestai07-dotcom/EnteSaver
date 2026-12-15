@@ -401,14 +401,13 @@ namespace WolfArena.Game
 
         /// <summary>
         /// player.gd facing_mode(): how the drawn body faces now: "aim", "run" or "hold"; "" once eliminated (the fall
-        /// plays where the body faced). Knocked and the victory pose face the crosshair (the knock and the rounds' end:
-        /// STEPS 2c and 2b; until then never).
+        /// plays where the body faced). Knocked and the victory pose (victory_cam) face the crosshair.
         /// </summary>
         public string FacingMode()
         {
             if (!motion.Alive)
                 return "";
-            if (motion.Knocked || ActsAlongAim() || (StickMoves() && sinceAim < FACE_RUN_DELAY))
+            if (motion.Knocked || VictoryCam || ActsAlongAim() || (StickMoves() && sinceAim < FACE_RUN_DELAY))
                 return "aim";
             return StickMoves() ? "run" : "hold";
         }
@@ -652,7 +651,7 @@ namespace WolfArena.Game
         /// eye button's free look (nor the victory pose: with the rounds, STEP 2b).
         /// </summary>
         public bool AirLookAllowed() => (long)Setting("run_mode", 2.0) != 2 && motion.Alive && !motion.Knocked && StickMoves()
-            && !motion.OnFloor && !ActsAlongAim() && !freeLook;
+            && !motion.OnFloor && !ActsAlongAim() && !freeLook && !VictoryCam;
 
         /// <summary>
         /// player.gd acts_along_aim(): what makes the body face the crosshair: firing, aiming down a sight (or the held
@@ -861,6 +860,7 @@ namespace WolfArena.Game
                 }
                 return;
             }
+            FireCancelsRevive(on);              // firing cancels a revive (DUO / SQUAD: Player.Team.cs)
             bool was = firing;
             firing = on && motion.Alive && !motion.Knocked;
             if (firing && !was)
@@ -1154,6 +1154,8 @@ namespace WolfArena.Game
         /// </summary>
         void SyncRig()
         {
+            if (!motion.Alive || VictoryCam)
+                return;                         // the eliminated and the victory view turn in the frame (Player.Spectate.cs)
             Rig.PitchAdd = recoil.Pitch * DegToRad;
             Rig.SyncAim(AimYaw + free.x + recoil.Yaw * DegToRad, AimPitch + free.y);
         }
@@ -1199,9 +1201,6 @@ namespace WolfArena.Game
         /// <summary>is_player: player.gd's _ready sets it.</summary>
         public bool IsPlayer => true;
 
-        /// <summary>fighter.gd team: -1, the 1 vs 1 (DUO / SQUAD: team_arena.gd, STEP 3).</summary>
-        public int Team => -1;
-
         /// <summary>The id a friend request goes to (arena.gd watched_player_id): never the own player's.</summary>
         public string PlayerId => "";
 
@@ -1222,10 +1221,6 @@ namespace WolfArena.Game
         /// its first elimination; the HUD shows it only while the player is out of the round.
         /// </summary>
         public GDict KitAtDeath { get; private set; } = new GDict();
-
-        // spectating_now(): nobody is watched until the eliminated's camera follows the killer (player.gd spectating,
-        // _spectate_wait: unity/arena STEP 2b); the HUD then shows no SPECTATING card
-        IFighterView IHudPlayerView.SpectatingNow() => null;
 
         // last_shot_time on the app's clock, as the HUD reads it (UiTime.TicksMs / 1000: the registered IClock's, else the
         // whole milliseconds of realtimeSinceStartupAsDouble, as Godot's get_ticks_msec): FighterBase.LastShotTime is on

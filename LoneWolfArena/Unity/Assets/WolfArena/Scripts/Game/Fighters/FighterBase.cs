@@ -49,7 +49,7 @@ namespace WolfArena.Game
     /// gun, the fists, the sidearm), the HP, the items, the hit zones and the shots. Places are Unity space; the shots'
     /// spread is drawn in Godot space (Weapons.SpreadDir) from the fighter's own generator, as Godot's.
     /// </summary>
-    public abstract class FighterBase : MonoBehaviour, IHudFighterView
+    public abstract partial class FighterBase : MonoBehaviour, IHudFighterView
     {
         protected FighterMotionState motion;
         protected MotionWorld world;
@@ -360,13 +360,17 @@ namespace WolfArena.Game
 
         /// <summary>
         /// take_damage(amount, zone, attacker, from_pos, cause): the HP it really took (hit_points, never more than the HP
-        /// left; endless_hp: shown, not taken). At 0 the fighter dies (the team modes' knock comes with the teams).
-        /// `fromPos` is Unity space.
+        /// left; endless_hp: shown, not taken). At 0 the fighter dies (team modes: it is knocked; a teammate's damage takes
+        /// nothing, a knocked fighter's goes to its knock HP: FighterBase.Team.cs). `fromPos` is Unity space.
         /// </summary>
         public double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
         {
             if (!motion.Alive || RoundOver)
                 return 0.0;
+            if (attacker != null && AllyOf(attacker))
+                return 0.0;                     // friendly fire is off (a fighter's own frag still hurts it)
+            if (motion.Knocked)
+                return TakeKnockDamage(amount, zone, attacker, fromPos, cause);
             LastHitCause = cause ?? "";
             bool head = zone == "head";
             double dmg = GMath.Clampf(HitPoints(amount, zone), 0.0, EndlessHp ? double.PositiveInfinity : HpValue);
@@ -398,7 +402,10 @@ namespace WolfArena.Game
             if (HpValue <= 0.001)
             {
                 hp.SetValue(0.0);
-                Die(attacker, head);
+                if (Team >= 0)
+                    Knock(attacker, head);      // team modes: down first, the referee decides
+                else
+                    Die(attacker, head);
             }
             else if (attacker != null && dmg > 0.0)
             {
@@ -432,6 +439,7 @@ namespace WolfArena.Game
         /// </summary>
         public virtual void Die(FighterBase killer, bool headshot = false)
         {
+            NoteDeath(killer);
             if (!motion.Alive)
                 return;
             motion.Alive = false;
@@ -441,6 +449,7 @@ namespace WolfArena.Game
             motion.Sprinting = false;
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
             SetHitZones(false);
+            DieKnock();                     // (knock_hp, the revives: nothing reads knocked in between)
             motion.Knocked = false;
             Drawn?.PlayDeath();             // model.play_death()
             if (!QuietDeath && LastHitCause != "left")
@@ -455,6 +464,7 @@ namespace WolfArena.Game
         protected void ResetCombat()
         {
             RoundOver = false;
+            ResetTeam();
             LastAttacker = null;
             RoundTaken.Clear();
             throwing = false;
@@ -714,6 +724,7 @@ namespace WolfArena.Game
             }
             if (!motion.Alive)
                 return;
+            Bleed(delta);
             if (Weapon().Tick(delta))
                 OnReloadDone();
             UpdateHeal(delta);
@@ -898,7 +909,7 @@ namespace WolfArena.Game
             float best = float.PositiveInfinity;
             for (int i = 0; i < n; i++)
             {
-                if (rayHits[i].distance >= best || HitZone.OwnerOf(rayHits[i].collider) == this)
+                if (rayHits[i].distance >= best || Excludes(HitZone.OwnerOf(rayHits[i].collider)))
                     continue;
                 best = rayHits[i].distance;
                 at = i;

@@ -23,7 +23,7 @@ namespace WolfArena.Game
     /// the death; each tick runs its weapon's timers before the movement.
     /// </summary>
     [DefaultExecutionOrder(1)]
-    public sealed class Bot : FighterBase, IFighterView
+    public partial class Bot : FighterBase, IFighterView
     {
         // The capsule's colour without the character model: map_builder.gd's ORANGE (the HUD's colour of the other side).
         static readonly Color BodyColor = new Color32(0xe2, 0x7a, 0x24, 0xff);
@@ -168,7 +168,6 @@ namespace WolfArena.Game
 
         public bool IsPlayer => false;
         public bool Alive => motion.Alive;
-        public int Team => -1;                       // team: -1, the 1 vs 1 (DUO / SQUAD: team_arena.gd, STEP 3)
         public string PlayerId => "";                // a bot has none
         public Vector3 Position => transform.position;
 

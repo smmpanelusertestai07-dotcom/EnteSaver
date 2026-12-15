@@ -9,7 +9,7 @@ namespace WolfArena.Game
     /// <summary>
     /// IMatchCombat over the combat lane's fighters: hp, hp_max, stats, last_hit_cause, gun() and weapon() (the id, the
     /// def's name and icon), round_over and round_taken as fighter.gd keeps them (FighterBase). The winner cheers on its
-    /// character model (player.model.play_victory()); the victory camera is the squad lane's.
+    /// character model (player.model.play_victory()) and the victory camera holds (Player.VictoryCam).
     /// </summary>
     public sealed class FighterMatchCombat : IMatchCombat
     {
@@ -64,16 +64,17 @@ namespace WolfArena.Game
             by is FighterBase attacker && F(victim).RoundTaken.TryGetValue(attacker, out double taken) ? taken : 0.0;
 
         /// <summary>
-        /// arena.gd _conclude: player.model.play_victory(), the model's "victory" clip (character_model.gd). A fighter
-        /// drawn as the stand-in capsule (no model) has nothing to play.
+        /// arena.gd _conclude: player.model.play_victory(), the model's "victory" clip (character_model.gd), then
+        /// player.victory_cam = true: the camera holds where the last kill left it (Player.Spectate.cs,
+        /// PlayerCamera.Out.cs). A fighter drawn as the stand-in capsule (no model) has no pose to play.
         /// </summary>
         public void PlayVictory(IFighterView f)
         {
             CharacterModel model = F(f).Model;
             if (model != null)
                 model.PlayVictory();
-            // TODO(squad): player.victory_cam = true: the camera swings round to the cheering winner (player.gd
-            // _update_victory_cam), the squad lane's.
+            if (f is Player p)
+                p.VictoryCam = true;
         }
     }
 }

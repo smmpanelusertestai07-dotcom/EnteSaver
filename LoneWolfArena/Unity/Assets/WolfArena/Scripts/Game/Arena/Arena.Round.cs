@@ -211,6 +211,7 @@ namespace WolfArena.Game
         // _freeze_all: the HUD's controls let go, nobody moves or fires.
         void FreezeAll()
         {
+            if (TeamFreezeAll()) return;                // DUO / SQUAD: every fighter (Arena.TeamRounds.cs)
             if (Hud != null)
             {
                 Hud.MatchOver = true;
@@ -357,6 +358,7 @@ namespace WolfArena.Game
         /// </summary>
         public IReadOnlyList<GDict> ScoreboardRows()
         {
+            if (IsTeamArena) return TeamScoreboardRows();       // DUO / SQUAD: Arena.TeamRounds.cs
             var rows = new List<GDict>(2);
             for (int i = 0; i < 2; i++)
             {
@@ -415,6 +417,7 @@ namespace WolfArena.Game
         // _final_result: the decided match's result (phase END); from here on it counts as shown.
         GDict FinalResult()
         {
+            if (IsTeamArena) return TeamFinalResult();          // DUO / SQUAD: Arena.TeamRounds.cs
             long hpLeft = ShownHp(Player);
             resultShown = true;
             bool won = IsPlayer(winner) && !draw && !invalid;
@@ -432,6 +435,7 @@ namespace WolfArena.Game
         // _match_result: the match as the results screen and Game.record_match read it (ResultsScreen.setup).
         GDict MatchResult(bool won, long xp, long hpLeft)
         {
+            if (IsTeamArena && !teamSuper) return TeamMatchResult(won, xp, hpLeft);    // DUO / SQUAD: Arena.TeamRounds.cs
             MatchStats st = combat.Stats(Player);
             long level = Math.Max(0L, Math.Min(GV.Int(Setting("difficulty")), (long)GameState.DIFFICULTY_NAMES.Count - 1));
             return new GDict
