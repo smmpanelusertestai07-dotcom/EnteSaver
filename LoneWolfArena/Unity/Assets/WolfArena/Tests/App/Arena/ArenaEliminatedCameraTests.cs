@@ -21,9 +21,15 @@ namespace WolfArena.App.Tests
         Player player;
         Bot bot;
 
+        // No HUD (ArenaEntry.NewHud null): these tests drive the player themselves (its touch driver off), as
+        // ArenaCameraTests do; the match's HUD comes back after each.
+        [TearDown]
+        public void TheHudBack() => ArenaEntry.NewHud = ArenaEntry.MatchHud;
+
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
         {
+            ArenaEntry.NewHud = null;
             yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
             float until = Time.realtimeSinceStartup + 10f;
             while (true)
