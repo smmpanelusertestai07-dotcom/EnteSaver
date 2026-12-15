@@ -3,8 +3,8 @@
 // mode it does not know, a gun no player can pick, the JSON lines inside the project or in a folder that is not there)
 // and one whole 1 v 1 played to its result (one round to win), its MATCH line and its JSON row as
 // tools/qa/match_lab_report.py reads it. PlayMode (the app's scenes); the refusals pass in this base, the match once the
-// lanes it needs are in (combat, brain, hud2, squad for DUO and SQUAD: Tests/Tour/MatchGaps.cs, LabGaps.cs,
-// TourGaps.cs). The unit side: MatchLabRulesTests, MatchBookTests.
+// lanes it needs are in (combat, brain, hud2, squad for DUO and SQUAD: [Category] Needs.*, Tests/Tour/MatchGaps.cs,
+// LabGaps.cs, TourGaps.cs). The unit side: MatchLabRulesTests, MatchBookTests.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -113,6 +113,7 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>One TRAINING GROUND match, first to one round, the smg in both hands, played to its result.</summary>
+        [Category(Needs.Combat), Category(Needs.Brain), Category(Needs.Hud2)]
         [UnityTest, Timeout(MatchMs)]
         public IEnumerator ASoloMatchIsPlayedToItsResult()
         {

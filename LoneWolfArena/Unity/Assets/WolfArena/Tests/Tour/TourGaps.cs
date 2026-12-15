@@ -19,17 +19,17 @@ namespace WolfArena.Tour.Tests
         // ------------------------------------------------------------------ the helpers (STEP 1)
 
         /// <summary>Player.recoil_yaw (degrees): the camera's recoil offset across. TODO(combat): the combat lane's
-        /// Player recoil; 0 until it is in (no gun fires in this base, so there is no recoil).</summary>
-        public static double RecoilYaw(Player p) => 0.0;
+        /// player recoil (main: p.Recoil.Yaw). It throws as the other stubs do: a run that went on with no recoil
+        /// would aim and measure as if no gun kicked, and could pass.</summary>
+        public static double RecoilYaw(Player p) => throw Missing("combat", "Player.recoil_yaw");
 
-        /// <summary>Player.recoil_pitch (degrees): the gun's climb. TODO(combat): as RecoilYaw.</summary>
-        public static double RecoilPitch(Player p) => 0.0;
+        /// <summary>Player.recoil_pitch (degrees): the gun's climb. TODO(combat): as RecoilYaw (main:
+        /// p.Recoil.Pitch).</summary>
+        public static double RecoilPitch(Player p) => throw Missing("combat", "Player.recoil_pitch");
 
-        /// <summary>Player.forget_aim_hold(). TODO(combat): p.ForgetAimHold() (it throws NotSupportedException in this
-        /// base, unity/arena STEP 2c); until aim assist is in there is no hold to forget.</summary>
-        public static void ForgetAimHold(Player p)
-        {
-        }
+        /// <summary>Player.forget_aim_hold(). TODO(combat): the aim assist's p.ForgetAimHold() (main: Player.Assist.cs;
+        /// this base's throws NotSupportedException, unity/arena STEP 2c).</summary>
+        public static void ForgetAimHold(Player p) => throw Missing("combat", "Player.forget_aim_hold()");
 
         /// <summary>Fighter.eye_position(). TODO(combat): the combat lane's fighter.</summary>
         public static Vector3 EyePosition(Player p) => throw Missing("combat", "Fighter.eye_position()");
@@ -212,5 +212,21 @@ namespace WolfArena.Tour.Tests
         static NotSupportedException Missing(string lane, string what) =>
             new NotSupportedException("WolfArena: " + what + " comes with the " + lane + " lane (TODO(" + lane
                 + ") in Tests/Tour/TourGaps.cs)");
+    }
+
+    /// <summary>
+    /// The [Category] of a PlayMode test that can only pass once another lane's parts are in (the TODO(lane) stubs of
+    /// TourGaps.cs, LabGaps.cs and MatchGaps.cs it reaches): the test results list each test's categories, so the
+    /// integration pass tells "needs lane X" from a regression (a red test with no mark is one), and takes a mark off
+    /// once that lane's members replace its stubs.
+    /// </summary>
+    public static class Needs
+    {
+        public const string Combat = "Needs.combat";
+        public const string Brain = "Needs.brain";
+        public const string Hud2 = "Needs.hud2";
+        public const string Lobby = "Needs.lobby";
+        public const string Chars = "Needs.chars";
+        public const string Squad = "Needs.squad";
     }
 }

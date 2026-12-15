@@ -629,12 +629,21 @@ namespace WolfArena.Tour.Tests
             done(firstT, killedAt);
         }
 
+        /// <summary>arena.set(name, value) for the round's clock. Godot's set() of a property the arena no longer has
+        /// does nothing; here it stops the lab (a SCRIPT ERROR): a clock that runs on would bring the zone and the
+        /// round's end into the presses.</summary>
+        void SetClock(string name, double value)
+        {
+            if (!LabGaps.SetByName(arena, name, value))
+                throw new InvalidOperationException("WolfArena: the arena has no " + name + " to set (AIM LAB's _ready_press)");
+        }
+
         /// <summary>_ready_press: before a press the round goes on (no zone, no clock), a pause, the gun full and cool,
         /// the last climb gone and the crosshair where LW_LAB_START puts it.</summary>
         IEnumerator ReadyPress()
         {
-            LabGaps.SetByName(arena, nameof(Arena.Elapsed), 1.0);
-            LabGaps.SetByName(arena, nameof(Arena.TimeLeft), 100.0);
+            SetClock(nameof(Arena.Elapsed), 1.0);
+            SetClock(nameof(Arena.TimeLeft), 100.0);
             yield return Ticks(AimLabRules.PauseTicks(rng));
             LabGaps.ReadyGun(p);
             GVec3 right = AimLabRules.RightOf(GodotSpace.ToGodot(TourGaps.ChestPosition(b)), GodotSpace.ToGodot(p.Camera.transform.position));

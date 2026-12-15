@@ -4,8 +4,10 @@
 // aim_lab_repeat: the smg at 13 m, standing and strafing, the assist on and off, one press of each family and one
 // timed kill of each kind, every cell played again in reverse order after the others meets the same presses (Godot
 // runs it with --fixed-fps 60: here Time.captureFramerate 60, one physics tick a frame). PlayMode (the app's scenes);
-// the refusals before the arena pass in this base, the rest once the lanes the lab needs are in (combat, brain, hud2:
-// Tests/Tour/LabGaps.cs, TourGaps.cs). The unit side: AimLabRulesTests, ThumbCoreTests, ThumbGoldenTests.
+// the refusals come before the arena and pass in this base (the gun check reads the weapon ids from MatchProtocol until
+// the combat lane's Weapons is in: LabGaps.IsWeapon), the repeat once the lanes the lab needs are in (combat, brain,
+// hud2: [Category] Needs.*, Tests/Tour/LabGaps.cs, TourGaps.cs). The unit side: AimLabRulesTests, ThumbCoreTests,
+// ThumbGoldenTests.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -118,6 +120,7 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>run_checks.sh's step aim_lab_repeat.</summary>
+        [Category(Needs.Combat), Category(Needs.Brain), Category(Needs.Hud2)]
         [UnityTest, Timeout(RepeatMs)]
         public IEnumerator EveryCellPlayedAgainMeetsTheSamePresses()
         {

@@ -11,6 +11,7 @@ using UnityEngine;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game;
+using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Tour.Tests
 {
@@ -25,11 +26,14 @@ namespace WolfArena.Tour.Tests
         /// <summary>Weapons.DEFAULT_PICK.</summary>
         public const string DEFAULT_PICK = SaveTables.DEFAULT_PICK;
 
-        /// <summary>Weapons.DEFS.has(id). TODO(combat): the combat lane's Weapons.DEFS.</summary>
-        public static bool IsWeapon(string id) => throw Missing("combat", "Weapons.DEFS");
+        /// <summary>Weapons.DEFS.has(id). TODO(combat): the combat lane's Weapons.DEFS; until it is in, the weapon ids
+        /// the match protocol names (MatchProtocol.WeaponIds: weapons.gd's DEFS keys in their order, PICKABLE then the
+        /// sidearm and the fists), so that the lab's refusals run in this base.</summary>
+        public static bool IsWeapon(string id) => id != null && MatchProtocol.WeaponIds.Contains(id);
 
-        /// <summary>Weapons.DEFS.keys(), in their order. TODO(combat): the combat lane's Weapons.DEFS.</summary>
-        public static IEnumerable<string> WeaponIds() => throw Missing("combat", "Weapons.DEFS");
+        /// <summary>Weapons.DEFS.keys(), in their order. TODO(combat): the combat lane's Weapons.DEFS
+        /// (MatchProtocol.WeaponIds until then, as IsWeapon).</summary>
+        public static IEnumerable<string> WeaponIds() => MatchProtocol.WeaponIds;
 
         /// <summary>p.weapon().def.auto. TODO(combat): the gun in hand's def.</summary>
         public static bool GunAuto(Player p) => throw Missing("combat", "WeaponState.def.auto");
@@ -60,9 +64,9 @@ namespace WolfArena.Tour.Tests
         /// <summary>p.rng.seed = seed: the gun's spread's numbers. TODO(combat): Player.rng.</summary>
         public static void SeedSpread(Player p, long seed) => throw Missing("combat", "Player.rng (the spread)");
 
-        /// <summary>p._punch (degrees): the kick the camera draws. TODO(combat): 0 until it is in (no gun fires in this
-        /// base, so there is no kick), as TourGaps.RecoilPitch.</summary>
-        public static double Punch(Player p) => 0.0;
+        /// <summary>p._punch (degrees): the kick the camera draws. TODO(combat): the player's recoil (main:
+        /// p.Recoil.Punch); it throws, as TourGaps.RecoilPitch (a lab with no kick would measure as if none came).</summary>
+        public static double Punch(Player p) => throw Missing("combat", "Player._punch");
 
         /// <summary>arena._apply_pick(id): both fighters take the prep's pick. TODO(combat): the arena's pick.</summary>
         public static void ApplyPick(Arena arena, string id) => throw Missing("combat", "arena._apply_pick()");

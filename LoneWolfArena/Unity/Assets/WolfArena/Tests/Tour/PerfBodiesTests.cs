@@ -2,8 +2,9 @@
 // tools/qa/capture.sh plays it (a renderer's run: without one, uwrun test's Editor under -nographics, there is no frame to
 // count and the test says so): a SQUAD training match, every set of outfits on LOW, MEDIUM and HIGH, each outfit alone,
 // "PERF done: 0 failed" (NEW no dearer than TODAY on LOW and MEDIUM), a picture of each set on each level. PlayMode (the
-// app's scenes); it passes once the lanes it needs are in (chars, squad, combat: Tests/Tour/MatchGaps.cs, TourGaps.cs).
-// The bench of the lobby's frame time: BenchLobbyTests. The unit side: PerfBodiesRulesTests (in FlowSoakRulesTests.cs).
+// app's scenes); it passes once the lanes it needs are in (chars, squad, combat: [Category] Needs.*,
+// Tests/Tour/MatchGaps.cs, TourGaps.cs). The bench of the lobby's frame time: BenchLobbyTests. The unit side:
+// PerfBodiesRulesTests (in FlowSoakRulesTests.cs).
 using System;
 using System.Collections;
 using System.IO;
@@ -39,6 +40,7 @@ namespace WolfArena.Tour.Tests
                 Directory.Delete(shots, true);
         }
 
+        [Category(Needs.Chars), Category(Needs.Squad), Category(Needs.Combat)]
         [UnityTest, Timeout(900000)]
         public IEnumerator TheNewOutfitsCostASquadFrameNoMoreThanTodays()
         {
