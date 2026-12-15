@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The qa lane: the engine-free half of the autotest harness's port (Assets/WolfArena/Tests/Tour, the test
        assembly WolfArena.Tour.Tests in Unity): the verdict on a script test, the SCRIPT ERROR logger, the driver of
-       a tour's coroutines, the tours' lookup and their unit tests. The rest of Tests/Tour needs the engine (Unity
-       compiles and runs it). -->
+       a tour's coroutines (and Godot's physics_frame: TourTicks), the tours' lookup, the harness's own runs' lines,
+       numbers and verdicts (RunRules, AimRules, PerfRules) and their unit tests. The rest of Tests/Tour needs the engine (Unity compiles and runs
+       it). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>WolfArena.Tour.Tests</AssemblyName>
@@ -15,7 +16,14 @@
     <Compile Include="$(WolfArenaAssets)Tests/Tour/AutoTour.ScriptErrors.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/TourDriver.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/ScriptTour.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/TourTicks.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/AutoTourUnitTests.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/RunRules.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/AimRules.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/PerfRules.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/RunRulesTests.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/AimRulesTests.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/TourTicksTests.cs" />
     <!-- Tests/Core/CultureFixture.cs (the foundation lane's): the whole test assembly runs under
          WA_TEST_CULTURE, de-DE in Tools/dotnet_test.sh's second run. -->
     <Compile Include="$(WolfArenaAssets)Tests/Core/CultureFixture.cs" Link="CultureFixture.cs" />
