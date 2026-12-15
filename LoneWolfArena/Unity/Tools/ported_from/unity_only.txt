@@ -1,0 +1,23 @@
+# What the Unity game has that the Godot game never had (the owner's changes): no Godot source to port from, so
+# no pin. Each block: the feature, the owner's change it comes from, where it lives, what calls it, its tests.
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS and the ban notice
+  Scripts/Server/ReportRules.cs (engine-free: the six reasons, the places, the limits, the cleaning, the request's
+  body, the answers' and MY REPORTS' words, the day in India's clock), BanWords.cs (engine-free: the ban's WHY line
+  by reason code, UNTIL <day, 12-hour time> IST or FOR GOOD), ServerApi.Report.cs (SendReport: POST
+  /v1/reports/send; MyReports: GET /v1/reports; signed, through the queue, behind LiveWrites' gate),
+  MatchSearch.BanReason (the 403 "banned" answer's "reason").
+  Scripts/UI/Screens/Report/: ReportHooks.cs (ReportHooks.Open(ReportTarget): the one door every place calls;
+  IReportLink over ServerApi and the game's block list), ReportSheet.cs (REPORT <NAME>: one reason, TELL US MORE,
+  a chat report's last lines, ALSO BLOCK, SEND once, the server's answer, MY REPORTS after a report went),
+  MyReports.cs (newest first: name or A PLAYER, reason, day, RECEIVED / ACTION TAKEN / NO VIOLATION FOUND /
+  CLOSED), BanNotice.cs (BanNotice.Show(until, level, reason) and Back()).
+  Places on main: ResultsScreen.Online.cs (REPORT by ADD FRIEND, an online match's other real player; the match's
+  room id from the result's "match_room" when the online match puts it there), RoomsScreen.Room.cs (a seat's
+  player menu: REPORT for every other player, KICK for the host as before), SettingsOnline.cs (REPORTS > My
+  reports > OPEN, after Godot's rows: marked MyReports.NEW_IN_UNITY, which SettingsPanelTests' Godot page cases
+  leave out). Later lanes call ReportHooks.Open from a player card ("card"), a chat line ("chat", with that
+  player's last lines) and a HISTORY row ("history"); the searches that show MatchSearch's ban call
+  BanNotice.Show once they are merged.
+  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now).
+  Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
+  ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs.
