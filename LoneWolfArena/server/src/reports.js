@@ -391,3 +391,36 @@ export async function myReports(cx) {
   const reports = rows.results.map((x) => ({ id: x.id, name: x.name, reason: x.reason, at: x.at, state: shownState(x.state, x.shown, now) }));
   return ok({ reports }, now);
 }
+
+// ------------------------------------------------------------ the cron (once an hour)
+
+export const REPORTS_CLOSE_D = 30;      // a report still waiting after 30 days is closed (the reporter reads CLOSED)
+export const REPORTS_KEEP_D = 90;       // reports and stored checks are deleted after 90 days...
+export const REPORT_DAYS_KEEP = 7;      // ... the day counters after 7
+export const SWEEP_ROWS = 100;          // rows per statement and run at most (the rest goes at the next run)
+
+/**
+ * The reports' upkeep, from the cron once an hour (src/index.js): deletes the reports and the stored
+ * checks older than REPORTS_KEEP_D days and the day counters older than REPORT_DAYS_KEEP days, and
+ * closes the reports that waited for the owner REPORTS_CLOSE_D days; each statement reads through an
+ * index and touches SWEEP_ROWS rows at most. The owner's bans (player_bans) are kept: the account's
+ * ban history. -> {deleted, closed, checks, days}: the rows each statement changed.
+ */
+export async function sweepReports(env, now) {
+  const db = env.DB;
+  const old = now - REPORTS_KEEP_D * DAY;
+  const res = await db.batch([
+    db
+      .prepare(`DELETE FROM reports WHERE rowid IN (SELECT rowid FROM reports
+        WHERE state IN ('open', 'owner', 'action', 'clear', 'closed') AND at < ?1 LIMIT ?2)`)
+      .bind(old, SWEEP_ROWS),
+    db
+      .prepare(`UPDATE reports SET state = 'closed', decided = ?1, shown = ?1
+        WHERE rowid IN (SELECT rowid FROM reports WHERE state IN ('open', 'owner') AND at < ?2 LIMIT ?3)`)
+      .bind(now, now - REPORTS_CLOSE_D * DAY, SWEEP_ROWS),
+    db.prepare('DELETE FROM report_checks WHERE rowid IN (SELECT rowid FROM report_checks WHERE at < ?1 LIMIT ?2)').bind(old, SWEEP_ROWS),
+    db.prepare('DELETE FROM report_days WHERE day IN (SELECT day FROM report_days WHERE day < ?1 LIMIT ?2)').bind(istDay(now) - REPORT_DAYS_KEEP, SWEEP_ROWS),
+  ]);
+  const [deleted, closed, checks, days] = res.map((x) => x.meta.changes);
+  return { deleted, closed, checks, days };
+}

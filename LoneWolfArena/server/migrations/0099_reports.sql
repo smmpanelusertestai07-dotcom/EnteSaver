@@ -38,6 +38,7 @@ CREATE INDEX reports_state ON reports (state, at);
 
 -- The newest pooled check of a reported player's refereed matches (src/reportcheck.js): reused for a
 -- while instead of reading the matches again. detail is for the admin panel only, never for a player.
+-- The cron deletes checks older than 90 days (report_checks_at: without it every run reads them all).
 CREATE TABLE report_checks (
   target TEXT PRIMARY KEY,               -- accounts.id
   at INTEGER NOT NULL,                   -- unix ms of the check
@@ -45,6 +46,7 @@ CREATE TABLE report_checks (
   matches INTEGER NOT NULL DEFAULT 0,    -- the matches it pooled
   detail TEXT NOT NULL DEFAULT '{}'      -- JSON: the pooled sums and flags
 );
+CREATE INDEX report_checks_at ON report_checks (at);
 
 -- Reports taken per IST day for the whole game (the day's cap). The cron deletes rows older than 7 days.
 CREATE TABLE report_days (

@@ -1,12 +1,13 @@
 // REPORT A PLAYER (README.txt REPORTS; src/reports.js; migration 0099_reports.sql): the tables and
 // what they refuse; POST /v1/reports/send (its checks, the reporter's and the game's caps of the day,
-// a report taken once, where the server saw both players, whether the report counts) and GET
-// /v1/reports (what a reporter reads of his reports).
+// a report taken once, where the server saw both players, whether the report counts), GET
+// /v1/reports (what a reporter reads of his reports) and the cron's upkeep of the reports.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { REPORTS_PER_DAY, WINDOW_SEEN_SQL, weightOf } from '../src/reports.js';
+import { REPORTS_CLOSE_D, REPORTS_KEEP_D, REPORTS_PER_DAY, REPORT_DAYS_KEEP, SWEEP_ROWS, WINDOW_SEEN_SQL, sweepReports, weightOf } from '../src/reports.js';
 import { rulesOf } from '../src/reportcheck.js';
-import { D1Shim, MIGRATION_FILES, MIN, T0, clock, get, makeEnv, makeKeys, migrationSql, players, post, q, q1 } from './helpers.mjs';
+import { istDate, istDay } from '../src/util.js';
+import { D1Shim, MIGRATION_FILES, MIN, T0, clock, get, makeEnv, makeKeys, migrationSql, players, post, q, q1, sweep } from './helpers.mjs';
 import { TEST_RULES, addMatch, veteran } from './report_helpers.mjs';
 
 before(async () => {
@@ -34,6 +35,7 @@ test('migration 0099: four new tables and their indexes only; every earlier tabl
     ['table', 'player_bans', 'player_bans'],
     ['index', 'player_bans_account', 'player_bans'],
     ['table', 'report_checks', 'report_checks'],
+    ['index', 'report_checks_at', 'report_checks'],
     ['table', 'report_days', 'report_days'],
     ['table', 'reports', 'reports'],
     ['index', 'reports_reporter', 'reports'],
@@ -427,4 +429,103 @@ test('weightOf: the record counts only from 3 decided reports', () => {
   assert.equal(weightOf(rules, '', x(9, 0), 1), 0, 'not seen');
   assert.equal(weightOf(rulesOf(undefined), 'q-1', x(9, 0), 1), 0, 'rules off');
   assert.equal(weightOf(rules, 'q-1', { ...x(9, 0), created: null }, 1), 0, 'no account row');
+});
+
+// ------------------------------------------------------------ the cron's upkeep
+
+const DAY = 24 * HOUR;
+
+// n reports of a about b at `at` in `state`, each with its own place id
+function oldReports(env, a, b, n, state, at, tag) {
+  const st = env.DB.db.prepare("INSERT INTO reports (reporter, target, reason, ctx, ctx_id, at, day, state) VALUES (?, ?, 'cheat', 'match', ?, ?, ?, ?)");
+  for (let i = 0; i < n; i++) st.run(a.id, b.id, `${tag}-${i}`, at, istDate(at), state);
+}
+const states = (env, tag) => q(env, 'SELECT state, decider, decided, shown FROM reports WHERE ctx_id LIKE ? ORDER BY id', `${tag}-%`);
+
+test(`sweepReports: deletes at ${REPORTS_KEEP_D} days, closes at ${REPORTS_CLOSE_D}, day counters at ${REPORT_DAYS_KEEP}; ${SWEEP_ROWS} rows a statement and run at most, through indexes; bans kept`, async () => {
+  clock.set(T0);
+  const env = makeEnv();
+  const [a, b] = await players(env, 2);
+  const now = Date.now();
+  const old = now - REPORTS_KEEP_D * DAY;
+  const late = now - REPORTS_CLOSE_D * DAY;
+  for (const state of ['action', 'clear', 'closed']) oldReports(env, a, b, 35, state, old - 1, `old-${state}`);
+  oldReports(env, a, b, 1, 'action', old, 'old-edge');
+  oldReports(env, a, b, 130, 'owner', late - DAY, 'late');
+  oldReports(env, a, b, 1, 'open', late - 1, 'late-open');
+  oldReports(env, a, b, 1, 'owner', late, 'late-edge');
+  oldReports(env, a, b, 1, 'action', late - DAY, 'late-action');
+  oldReports(env, a, b, 1, 'clear', late - DAY, 'late-clear');
+  const check = env.DB.db.prepare("INSERT INTO report_checks (target, at, verdict) VALUES (?, ?, 'nodata')");
+  for (let i = 0; i < 103; i++) check.run(`old-${i}`, old - 1);
+  check.run('edge', old);
+  const counter = env.DB.db.prepare('INSERT INTO report_days (day, n) VALUES (?, 1)');
+  for (let d = 0; d < 10; d++) counter.run(istDay(now) - d);
+  env.DB.db.prepare("INSERT INTO player_bans (account, at, until, reason, admin, op, lifted) VALUES (?, ?, 0, 'cheat', 'owner', 'op-1', 1)").run(b.id, now - 400 * DAY);
+
+  const batch = env.DB.batch.bind(env.DB);
+  const ran = [];
+  env.DB.batch = (list) => (ran.push(...list), batch(list));
+  assert.deepEqual(await sweepReports(env, now), { deleted: 100, closed: 100, checks: 100, days: 2 });
+  assert.deepEqual(await sweepReports(env, now), { deleted: 5, closed: 31, checks: 3, days: 0 });
+  assert.deepEqual(await sweepReports(env, now), { deleted: 0, closed: 0, checks: 0, days: 0 });
+  env.DB.batch = batch;
+
+  assert.equal(count(env, 'SELECT COUNT(*) AS n FROM reports WHERE at < ?', old), 0, 'every state is deleted at 90 days');
+  assert.deepEqual(states(env, 'old-edge'), [{ state: 'action', decider: '', decided: 0, shown: 0 }], 'one 90 days old to the ms is kept');
+  assert.equal(count(env, "SELECT COUNT(*) AS n FROM reports WHERE ctx_id LIKE 'late-%' AND state = 'closed' AND decided = ? AND shown = ? AND decider = ''", now, now), 131);
+  assert.deepEqual(states(env, 'late-open'), [{ state: 'closed', decider: '', decided: now, shown: now }]);
+  assert.deepEqual(states(env, 'late-edge').map((x) => x.state), ['owner'], 'one 30 days old to the ms still waits');
+  assert.deepEqual([...states(env, 'late-action'), ...states(env, 'late-clear')].map((x) => x.state), ['action', 'clear'], 'a decided report stays as it is');
+  assert.deepEqual(q(env, 'SELECT target FROM report_checks'), [{ target: 'edge' }]);
+  assert.deepEqual(q(env, 'SELECT day FROM report_days ORDER BY day').map((x) => x.day), Array.from({ length: 8 }, (_, i) => istDay(now) - 7 + i));
+  assert.equal(count(env, 'SELECT COUNT(*) AS n FROM player_bans'), 1, 'the owner\'s bans are kept');
+
+  // each statement reads through an index, never the whole table
+  assert.equal(ran.length, 12);
+  for (const st of ran.slice(0, 4)) {
+    const plan = q(env, `EXPLAIN QUERY PLAN ${st.sql}`, ...st.params).map((x) => x.detail);
+    assert.ok(plan.every((d) => !/^SCAN (reports|report_checks|report_days)\b/.test(d)), `${st.sql}\n${plan.join(' | ')}`);
+    assert.ok(plan.some((d) => /USING (COVERING )?INDEX (reports_state|report_checks_at)|USING INTEGER PRIMARY KEY/.test(d)), `${st.sql}\n${plan.join(' | ')}`);
+  }
+  clock.set(T0);
+});
+
+test('the cron: the reports\' upkeep runs once an hour (the run of minute 0 to 4), on its own, and logs only what it changed', async (t) => {
+  clock.set(T0);
+  const env = makeEnv();
+  const [a, b] = await players(env, 2);
+  const logs = t.mock.method(console, 'log', () => {});
+  const errors = t.mock.method(console, 'error', () => {});
+  const upkeep = () => logs.mock.calls.map((c) => c.arguments[0]).filter((l) => /^wa-api sweep: reports /.test(l));
+  oldReports(env, a, b, 2, 'owner', Date.now() - REPORTS_CLOSE_D * DAY - MIN, 'w1');
+  await sweep(env);
+  assert.deepEqual(states(env, 'w1').map((x) => x.state), ['closed', 'closed']);
+  assert.deepEqual(upkeep(), ['wa-api sweep: reports 0 deleted, 2 closed; 0 checks and 0 day counters deleted']);
+  await sweep(env);
+  assert.equal(upkeep().length, 1, 'nothing changed: nothing logged');
+  // 06:05 to 06:55: the other runs of the hour leave the reports alone
+  oldReports(env, a, b, 1, 'owner', Date.now() - REPORTS_CLOSE_D * DAY - MIN, 'w2');
+  for (let m = 5; m < 60; m += 5) {
+    clock.set(T0 + m * MIN);
+    await sweep(env);
+  }
+  assert.deepEqual(states(env, 'w2').map((x) => x.state), ['owner']);
+  clock.set(T0 + 64 * MIN);
+  await sweep(env);
+  assert.deepEqual(states(env, 'w2').map((x) => x.state), ['closed'], '07:04: the next hour\'s run');
+  assert.deepEqual(errors.mock.calls, []);
+  // a failure is logged and is the reports part's own
+  oldReports(env, a, b, 1, 'owner', Date.now() - REPORTS_CLOSE_D * DAY - MIN, 'w3');
+  const prepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = (sql) => {
+    if (sql.includes('DELETE FROM reports')) throw new Error('D1_ERROR: reports down');
+    return prepare(sql);
+  };
+  clock.set(T0 + 2 * HOUR);
+  await sweep(env);
+  env.DB.prepare = prepare;
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments), [['wa-api sweep: the reports part failed:', 'D1_ERROR: reports down']]);
+  assert.deepEqual(states(env, 'w3').map((x) => x.state), ['owner'], 'nothing half done');
+  clock.set(T0);
 });
