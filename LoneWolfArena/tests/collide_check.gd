@@ -14,6 +14,9 @@ extends Node
 ##   another fighter, and a fighter knocked down against a wall and in a tight corner, a thick one
 ##   and a thin one, lying every way (no room there: it falls out to where it fits, never through
 ##   a wall, then lies still);
+## - lying, the aim swung back over the own legs (the lying body turns slower than the aim), QUICK
+##   WALL: it stands past the legs and the player is never in it nor moved by it; with the stage's
+##   wall too near behind the legs for one, none (and none spent);
 ## - the player walks into the training dummy, a bot and the other phone's fighter (a RemoteFighter
 ##   put where its states say), standing, crouched and prone, head on and off centre, and into the
 ##   dummy lying prone: no overlap after any tick, never through (head on it stops on its side);
@@ -142,6 +145,8 @@ func run(autotest: Node) -> int:
 	if _part("knock"):
 		await _knocked_at_wall()
 		await _knocked_in_corners()
+	if _part("wall"):
+		await _own_wall()
 	still_bot.queue_free()
 	await _tick(3)
 	if _part("bodies"):
@@ -614,6 +619,65 @@ func _knocked_in_corners() -> void:
 				", knocked prone: %s, fell %.2f m, then moved %.3f m%s" % [str(down), fell, float(seen[0]), String(seen[1])])
 			w.queue_free()
 			await _tick(2)
+
+
+# ---------------------------------------------------------------- a quick wall over the own legs
+
+## The player lying along `yaw` at `local` (the HUD's PRONE button), the walls gone.
+func _lie_down(local: Vector3, yaw: float) -> bool:
+	for n in arena.get_children():
+		if n is ShieldWall:
+			n.queue_free()
+	await _tick(1)
+	_place(p, O + local, yaw)
+	await _tick(10)
+	p.toggle_prone()
+	await _tick(40)
+	return int(p.stance) == PRONE
+
+
+## Lying along yaw 0, the aim swung back over the legs (the lying body turns at
+## Fighter.PRONE_TURN_RATE, slower than the aim), looking down: QUICK WALL stands past the legs,
+## along the aim, and the player is never in it nor moved by it. With the stage's wall right behind
+## the legs there is no room past them: no wall, none spent, nothing moved.
+func _own_wall() -> void:
+	for pitch: float in [-0.9, -0.6, -0.3]:
+		for aim: float in [PI, PI * 0.75]:
+			var lying: bool = await _lie_down(Vector3(45, 0, 10), 0.0)
+			_begin("quick wall lying along 0, the aim %.2f back over the legs, pitch %.2f" % [aim, pitch])
+			p.shields = 3
+			var before := p.global_position
+			p.aim_yaw = aim
+			p.aim_pitch = pitch
+			p.rotation.y = aim
+			var ok := p.quick_wall()
+			var wall: ShieldWall = null
+			for n in arena.get_children():
+				if n is ShieldWall:
+					wall = n
+			await _run(30, [p])
+			var fwd := Vector3(-sin(aim), 0.0, -cos(aim))
+			var out := (wall.global_position - before).dot(fwd) if wall != null else 0.0
+			var moved := before.distance_to(p.global_position)
+			_end(lying and ok and wall != null and moved < 0.002 and out > 0.9,
+				", lying %s, a wall %s %.2f m out along the aim, the player moved %.4f m" % [str(lying), str(ok and wall != null), out, moved])
+	# the stage's wall (face z = -2) 1.3 m behind the feet: the legs reach 1.21 m, no room past them
+	var down: bool = await _lie_down(Vector3(-3, 0, -0.7), PI)
+	_begin("quick wall lying with the legs to a wall, the aim back at it")
+	p.shields = 3
+	var start := p.global_position
+	p.aim_yaw = 0.0
+	p.aim_pitch = -0.6
+	p.rotation.y = 0.0
+	var put := p.quick_wall()
+	var walls := 0
+	for n in arena.get_children():
+		if n is ShieldWall:
+			walls += 1
+	await _run(10, [p])
+	var went := start.distance_to(p.global_position)
+	_end(down and not put and walls == 0 and p.shields == 3 and went < 0.002,
+		", lying %s, a wall %s (%d), %d left, the player moved %.4f m" % [str(down), str(put), walls, p.shields, went])
 
 
 # ---------------------------------------------------------------- bodies

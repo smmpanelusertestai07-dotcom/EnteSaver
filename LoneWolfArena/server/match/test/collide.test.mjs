@@ -388,6 +388,47 @@ test('a quick wall never lands inside a fighter: in front of one in the way, non
   assert.ok(flat(b.m.body, { x: 0, z: 10 - 0.8 }) < 0.01, 'the other where it was');
 });
 
+test('a quick wall put down lying, the aim back over the own legs: it stands past them, the thrower never in it nor moved; no room past them: none, none spent', () => {
+  for (const pitch of [-0.9, -0.6, -0.3]) {
+    for (const aim of [Math.PI, Math.PI * 0.75]) {
+      const what = `the aim ${aim.toFixed(2)} back over the legs, pitch ${pitch}`;
+      const m = fight();
+      const f = m.fighters[0], b = f.m.body;
+      f.walls = 3;
+      put(m, 0, 30, 10, 0);
+      put(m, 1, 10, 30, 0);
+      play(m, 30, () => ({ 0: { stance: PRONE, yaw: 0 } }));
+      assert.ok(f.m.stance === PRONE && Math.abs(f.m.bodyYaw) < 1e-6, `${what}: lying along 0`);
+      const at = { x: b.x, z: b.z };
+      play(m, 1, () => ({ 0: { stance: PRONE, yaw: aim, pitch, buttons: BTN.WALL } }));
+      const wall = m.walls.find((w) => w.on);
+      assert.ok(wall, `${what}: a wall`);
+      assert.equal(f.walls, 2, `${what}: one spent`);
+      const out = (wall.x - at.x) * -Math.sin(aim) + (wall.z - at.z) * -Math.cos(aim);
+      assert.ok(out > 0.9 - 1e-6, `${what}: along the aim (${out.toFixed(2)} m out)`);
+      assert.ok(depthInRoom(m.world, f.m) <= FIT_SLOP, `${what}: the thrower in its own wall by ${depthInRoom(m.world, f.m).toFixed(4)} m`);
+      let most = 0;
+      const r = play(m, 20, () => ({ 0: { stance: PRONE, yaw: aim, pitch } }), () => { most = Math.max(most, flat(b, at)); });
+      assert.ok(r.worst < PEN, `${what}: ${r.where}`);
+      assert.ok(most < 0.001, `${what}: the thrower moved ${most.toFixed(4)} m`);
+    }
+  }
+  // lying with the legs toward the stage's wall (its face at z = -2), 1.3 m off it: they reach
+  // 1.21 m, so a wall put down back at it has no room past them
+  const m = fight();
+  const f = m.fighters[0], b = f.m.body;
+  f.walls = 3;
+  put(m, 0, -3, -0.7, Math.PI);
+  put(m, 1, 10, 30, 0);
+  play(m, 30, () => ({ 0: { stance: PRONE, yaw: Math.PI } }));
+  assert.ok(f.m.stance === PRONE && Math.abs(Math.abs(f.m.bodyYaw) - Math.PI) < 1e-6, 'lying with its legs to the wall');
+  const at = { x: b.x, z: b.z };
+  play(m, 3, () => ({ 0: { stance: PRONE, yaw: 0, pitch: -0.6, buttons: BTN.WALL } }));
+  assert.ok(!m.walls.some((w) => w.on), 'no wall');
+  assert.equal(f.walls, 3, 'and none spent');
+  assert.ok(flat(b, at) < 0.001, 'the thrower where it was');
+});
+
 // CARGO's steel ramp (map 1, box 29): 28.6 degrees, rising toward +x from its foot at x -11.45 to
 // its crest at x -6.69 (2.59 m up), across z 1.55 .. 3.95
 const RAMP_Z = 2.75, UP = -Math.PI / 2, DOWN = Math.PI / 2;

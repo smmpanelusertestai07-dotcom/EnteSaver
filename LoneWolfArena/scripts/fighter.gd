@@ -998,20 +998,32 @@ func heal_progress() -> float:
 
 ## Where a wall put down toward `toward` (flattened; default ahead) stands: [position, facing],
 ## `dist` m ahead or nearer when something is in the way; empty without a direction, or with a
-## fighter so close in front that the wall would stand in their body.
+## fighter so close in front that the wall would stand in their body. Never on the thrower's own
+## lying body (the aim may point back over its legs: the lying body turns slower than the aim):
+## past its pads as far as what is in the way lets it, else empty.
 func shield_spot(toward := Vector3.ZERO, dist := 2.0) -> Array:
 	var fwd := -global_basis.z if toward == Vector3.ZERO else toward
 	fwd.y = 0.0
 	if fwd.length() < 0.1:
 		return []
 	fwd = fwd.normalized()
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	# the thrower's own pads (its capsule is at its feet, nearer than any spot)
+	var least := 0.9
+	var own := parts()
+	for k in range(1, own.size()):
+		var at := _wall_along(own[k], fwd, right)
+		if not at.is_empty():
+			least = maxf(least, at[0] + at[1])
+	dist = maxf(dist, least)
 	var res := trace(global_position + Vector3.UP * 1.0, fwd, dist + 0.6, LAYER_WORLD | LAYER_SHIELD)
 	if not res.is_empty():
 		var hit: Vector3 = res.position - global_position
 		hit.y = 0.0
 		dist = clampf(hit.length() - 0.7, 0.9, dist)
+	if dist < least:
+		return []
 	# Never inside a fighter (any team): nearer, in front of one in the way.
-	var right := Vector3(-fwd.z, 0.0, fwd.x)
 	for f: Fighter in _other_bodies():
 		for part: Array in f.parts():
 			var a: Vector3 = part[0]
@@ -1019,20 +1031,30 @@ func shield_spot(toward := Vector3.ZERO, dist := 2.0) -> Array:
 			var r := float(part[2])
 			if minf(a.y, b.y) - r > global_position.y + ShieldWall.SIZE.y or maxf(a.y, b.y) + r < global_position.y:
 				continue
-			var rel := (a + b) * 0.5 - global_position
-			var side := rel.dot(right)
-			if absf(side) > ShieldWall.SIZE.x * 0.5 + 0.05 + r:
+			var at := _wall_along(part, fwd, right)
+			if at.is_empty():
 				continue
-			# the wall's face at that side bends toward the one who puts it down (ShieldWall.BEND)
-			var bend := ShieldWall.BEND * (1.0 - cos(clampf(side, -2.0, 2.0) / ShieldWall.BEND))
-			var reach := (ShieldWall.THICK + 0.06) * 0.5 + r + 0.05
-			var along := rel.dot(fwd) + bend
-			if along - reach > dist or along + reach < 0.9:
+			var along: float = at[0]
+			var reach: float = at[1]
+			if along - reach > dist or along + reach < least:
 				continue
-			if along - reach < 0.9:
+			if along - reach < least:
 				return []
 			dist = along - reach
 	return [global_position + fwd * dist, fwd]
+
+
+## A body part ([a, b, radius]) against a wall put down from here along fwd: [how far along fwd it
+## is (the wall's face at its side bends toward the one who puts it down: ShieldWall.BEND), how
+## near the wall's middle may come to it]; empty when it is off to the side of the wall.
+func _wall_along(part: Array, fwd: Vector3, right: Vector3) -> Array:
+	var r := float(part[2])
+	var rel := ((part[0] as Vector3) + (part[1] as Vector3)) * 0.5 - global_position
+	var side := rel.dot(right)
+	if absf(side) > ShieldWall.SIZE.x * 0.5 + 0.05 + r:
+		return []
+	var bend := ShieldWall.BEND * (1.0 - cos(clampf(side, -2.0, 2.0) / ShieldWall.BEND))
+	return [rel.dot(fwd) + bend, (ShieldWall.THICK + 0.06) * 0.5 + r + 0.05]
 
 
 func deploy_shield(toward := Vector3.ZERO, dist := 2.0) -> bool:
