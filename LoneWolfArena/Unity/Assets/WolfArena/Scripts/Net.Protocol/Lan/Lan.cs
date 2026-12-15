@@ -138,6 +138,10 @@ namespace WolfArena.Net.Protocol
             Cloud.GraceOverride = Cloud.SILENCE_MS;
         }
 
+        /// `session is Lan` (game.gd local_match): the Lan a session Cloud is (its match room runs over the local
+        /// network), else null (the online Cloud, or none).
+        public static Lan Of(Cloud session) => session?.RoomTransport as Lan;
+
         /// (_ready) The node enters the tree (Game.lan_service()): offline until a pairing connects.
         public void Ready() => Cloud.Status = "offline";
 

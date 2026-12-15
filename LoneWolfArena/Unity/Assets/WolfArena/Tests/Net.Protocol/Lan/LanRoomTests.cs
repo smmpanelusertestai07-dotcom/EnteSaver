@@ -605,5 +605,15 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(h.Cloud.GraceMs(), Is.EqualTo(h.GraceMs()), "grace_ms: SILENCE_MS");
             Assert.That(h.Cloud.SelfGraceMs(), Is.EqualTo(h.SelfGraceMs()), "self_grace_ms: AWAY_MS");
         }
+
+        [Test]
+        public void ASessionIsTheLansOnlyWhenItsRoomRunsOverTheLan()
+        {
+            // game.gd local_match(): `session is Lan` (App's LanHooks asks Lan.Of)
+            Assert.That(Lan.Of(h.Cloud), Is.SameAs(h));
+            Assert.That(Lan.Of(g.Cloud), Is.SameAs(g));
+            Assert.That(Lan.Of(new Cloud(null, clock, files, game, null, log)), Is.Null, "the online Cloud is no Lan");
+            Assert.That(Lan.Of(null), Is.Null);
+        }
     }
 }
