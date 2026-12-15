@@ -1,0 +1,253 @@
+// smallui STEP 2: scripts/licences.gd as Scripts/App/Licences.cs, against Licences.txt's "THE GAME'S LICENCE NOTICE"
+// (what the notice prints and in what order), Licences.txt's entries marked NOTICE (each printed, in its order, with
+// copyright lines of its own entry) and the packages' own licence files (the texts word for word).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+
+namespace WolfArena.App.Tests
+{
+    public sealed class LicencesNoticeTests
+    {
+        // Assets/WolfArena (the Editor's current folder is the project's), as LicencesTests finds it.
+        static string WolfArenaFolder()
+        {
+            var starts = new[] { TestContext.CurrentContext.TestDirectory, Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+            foreach (string start in starts)
+            {
+                if (string.IsNullOrEmpty(start)) continue;
+                for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
+                {
+                    string candidate = Path.Combine(dir.FullName, "Assets", "WolfArena");
+                    if (File.Exists(Path.Combine(candidate, "Licences.txt"))) return candidate;
+                }
+            }
+            Assert.Ignore("no Assets/WolfArena/Licences.txt above the test folder (a player): checked in the Editor");
+            return null;
+        }
+
+        // One space for every run of white space, so a wrapped line reads as one.
+        static string Flat(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+
+        static string Read(string path) => File.ReadAllText(path, Encoding.UTF8).Replace("\r\n", "\n");
+
+        /// Licences.txt's entries of what ships (SHIPPED IN THE APK up to NOT SHIPPED), a blank line between two.
+        static List<string> ShippedEntries()
+        {
+            const string SHIPPED = "\nSHIPPED IN THE APK\n";
+            string all = Read(Path.Combine(WolfArenaFolder(), "Licences.txt"));
+            int a = all.IndexOf(SHIPPED, StringComparison.Ordinal);
+            int b = all.IndexOf("\nNOT SHIPPED", StringComparison.Ordinal);
+            Assert.That(a >= 0 && b > a, Is.True, "Licences.txt has its SHIPPED IN THE APK and NOT SHIPPED parts");
+            var entries = new List<string>();
+            foreach (string e in Regex.Split(all.Substring(a + SHIPPED.Length, b - a - SHIPPED.Length), @"\n[ \t]*\n"))
+                if (e.Trim().Length > 0)
+                    entries.Add(e.Trim());
+            return entries;
+        }
+
+        static List<string> EntriesMarkedNotice()
+        {
+            var marked = new List<string>();
+            foreach (string e in ShippedEntries())
+                if (Regex.IsMatch(e, @"\bNOTICE\b"))
+                    marked.Add(e);
+            return marked;
+        }
+
+        static string FontLicence()
+        {
+            var asset = Resources.Load<TextAsset>(Licences.FONT_LICENCE);
+            Assert.That(asset, Is.Not.Null, "Resources/Fonts/LICENSE.txt");
+            return asset.text;
+        }
+
+        static string LicenceTexts()
+        {
+            var asset = Resources.Load<TextAsset>(Licences.TEXTS);
+            Assert.That(asset, Is.Not.Null, "Resources/Licences/LicenceTexts.txt");
+            return asset.text;
+        }
+
+        [TearDown]
+        public void PrintAgainNextRun() => Licences.ResetForTests();
+
+        [Test]
+        public void TheNoticeIsLicencesTxtsInItsOrder()
+        {
+            string text = Licences.Text();
+            var order = new List<string> { Licences.GAME + "\n\n", Licences.CHARACTER + "\n\n", Licences.FONTS + "\n",
+                GStr.StripEdges(FontLicence()) + "\n\n", Licences.ENGINE + "\n\n", Licences.COMPONENTS + "\n" };
+            foreach (Licences.Entry e in Licences.ENTRIES)
+            {
+                order.Add(e.Title + ":\n");
+                foreach (Licences.Part p in e.Parts)
+                    order.Add("  " + p.Line() + "\n");
+            }
+            order.Add("\n" + Licences.LICENCE_TEXTS + "\n");
+            foreach (string title in new[] { "Apache License 2.0", "LLVM Exceptions to the Apache 2.0 License", "MIT License",
+                "FXAA3_11.h License", "Boost Software License 1.0", "zlib License" })
+                order.Add("\n" + title + "\n");
+            order.Add(GodotNotices.UnicodeLicenseV3);
+            int at = -1;
+            foreach (string piece in order)
+            {
+                int i = text.IndexOf(piece, at + 1, StringComparison.Ordinal);
+                Assert.That(i, Is.GreaterThan(at), "the notice has \"" + piece.Trim() + "\" next, in Licences.txt's order");
+                at = i;
+            }
+            Assert.That(text.StartsWith(Licences.GAME + "\n", StringComparison.Ordinal), Is.True, "the game's own line first");
+            Assert.That(text.EndsWith("\n\n" + GodotNotices.UnicodeLicenseV3, StringComparison.Ordinal), Is.True, "the Unicode License v3 last");
+            Assert.That(text, Does.Contain("\n" + GStr.StripEdges(LicenceTexts()) + "\n"), "every licence text, whole");
+        }
+
+        /// Every entry Licences.txt marks NOTICE is printed, in its order (its fonts entry as FONTS, first): a new one
+        /// fails here until Licences.cs prints it.
+        [Test]
+        public void EveryEntryMarkedNoticeIsPrintedInLicencesTxtsOrder()
+        {
+            var marked = EntriesMarkedNotice();
+            int fonts = marked.FindIndex(e => e.StartsWith(Licences.FONTS_KEY, StringComparison.Ordinal));
+            Assert.That(fonts, Is.GreaterThanOrEqualTo(0), "the fonts entry is marked NOTICE: the FONTS line and the font licence");
+            marked.RemoveAt(fonts);
+            var keys = new List<string>();
+            foreach (Licences.Entry e in Licences.ENTRIES)
+                keys.Add(e.Key);
+            var heads = new List<string>();
+            foreach (string e in marked)
+                heads.Add(e.Substring(0, Math.Min(60, e.Length)));
+            Assert.That(marked.Count, Is.EqualTo(Licences.ENTRIES.Length), "entries marked NOTICE: " + string.Join(" | ", heads)
+                + "; printed: " + string.Join(" | ", keys));
+            for (int i = 0; i < marked.Count; i++)
+                Assert.That(marked[i].StartsWith(Licences.ENTRIES[i].Key, StringComparison.Ordinal), Is.True,
+                    "entry " + i + " marked NOTICE is \"" + heads[i] + "\", printed: \"" + Licences.ENTRIES[i].Key + "\"");
+        }
+
+        /// What the notice says of a part's copyright is its entry's in Licences.txt ("All rights reserved." of a
+        /// package's notice aside); each part names its licence.
+        [Test]
+        public void EveryCopyrightLineIsItsEntrysInLicencesTxt()
+        {
+            var marked = EntriesMarkedNotice();
+            foreach (Licences.Entry entry in Licences.ENTRIES)
+            {
+                string mine = marked.Find(e => e.StartsWith(entry.Key, StringComparison.Ordinal));
+                Assert.That(mine, Is.Not.Null, entry.Key);
+                string flat = Flat(mine);
+                Assert.That(entry.Parts.Length, Is.GreaterThan(0), entry.Key);
+                foreach (Licences.Part p in entry.Parts)
+                {
+                    Assert.That(p.Name.Length > 0 && p.Licence.Length > 0, Is.True, entry.Key + ": a part with its name and licence");
+                    foreach (string line in p.Copyright)
+                    {
+                        string said = Flat(line);
+                        if (said.EndsWith(" All rights reserved.", StringComparison.Ordinal))
+                            said = said.Substring(0, said.Length - " All rights reserved.".Length);
+                        Assert.That(said.StartsWith("Copyright ", StringComparison.Ordinal), Is.True, said);
+                        string rest = said.Substring("Copyright".Length);
+                        Assert.That(flat.Contains("Copyright" + rest) || flat.Contains("copyright" + rest), Is.True,
+                            "Licences.txt's \"" + entry.Key + "\" says \"" + said + "\"");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void APartsLineIsItsNameWhoAndLicence()
+        {
+            Assert.That(new Licences.Part("Thing", "MIT", "Copyright (c) 2001 A", "Copyright (c) 2002 B").Line(),
+                Is.EqualTo("Thing - Copyright (c) 2001 A, Copyright (c) 2002 B (MIT)"), "as licences.gd prints a component");
+            Assert.That(new Licences.Part("Thing", "zlib").Line(), Is.EqualTo("Thing (zlib)"), "a part named without a copyright line");
+            string godot = string.Join(", ", GodotNotices.Parts[0].Copyright);
+            Assert.That(Licences.Text(null, null), Does.Contain("  Godot Engine - " + godot + " (MIT (Expat))\n"));
+            Assert.That(Licences.Text(null, null), Does.Contain("  Godot Engine - " + godot + " (MIT)\n"));
+        }
+
+        /// The Godot runtime's parts (GodotNotices) are printed, each once with its copyright lines.
+        [Test]
+        public void TheGodotRuntimesPartsArePrinted()
+        {
+            string text = Licences.Text(null, null);
+            foreach (GodotNotices.Part p in GodotNotices.Parts)
+            {
+                string line = "  " + new Licences.Part(p.Name, p.Licence, p.Copyright).Line() + "\n";
+                int at = text.IndexOf(line, StringComparison.Ordinal);
+                Assert.That(at, Is.GreaterThan(0), p.Name);
+                Assert.That(text.IndexOf(line, at + 1, StringComparison.Ordinal), Is.EqualTo(-1), p.Name + ": once");
+            }
+        }
+
+        /// LicenceTexts.txt's texts are the packages' own (Library/PackageCache: the glTFast licence, Burst's, the
+        /// render pipelines' Third Party Notices), word for word.
+        [Test]
+        public void TheLicenceTextsAreThePackagesWordForWord()
+        {
+            string cache = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(WolfArenaFolder())), "Library", "PackageCache");
+            if (!Directory.Exists(cache))
+                Assert.Ignore("no Library/PackageCache here: checked in the Editor");
+            string texts = Flat(LicenceTexts());
+            string Package(string name, string file)
+            {
+                string[] dirs = Directory.GetDirectories(cache, name + "@*");
+                Assert.That(dirs.Length, Is.EqualTo(1), name);
+                return Read(Path.Combine(dirs[0], file));
+            }
+            string Between(string text, string from, string to)
+            {
+                int a = text.IndexOf(from, StringComparison.Ordinal);
+                int b = a < 0 ? -1 : text.IndexOf(to, a, StringComparison.Ordinal);
+                Assert.That(a >= 0 && b > a, Is.True, "\"" + from + "\" ... \"" + to + "\"");
+                return text.Substring(a, b + to.Length - a);
+            }
+            string apache = Package("com.unity.cloud.gltfast", "LICENSE.md");
+            string burst = Package("com.unity.burst", "Third Party Notices.md");
+            string core = Package("com.unity.render-pipelines.core", "THIRD PARTY NOTICES.md");
+            string urp = Package("com.unity.render-pipelines.universal", "Third Party Notices.md");
+            var wanted = new Dictionary<string, string>
+            {
+                { "Apache License 2.0", Between(apache, "Apache License\n", "END OF TERMS AND CONDITIONS") },
+                { "the LLVM Exceptions", Between(burst, "As an exception, if, as a result of your compiling", "with respect to the Combined Software.") },
+                { "the MIT licence", Between(core, "Permission is hereby granted, free of charge", "OTHER DEALINGS IN\nTHE SOFTWARE.") },
+                { "the FXAA3_11.h licence", Between(urp, "Redistribution and use in source and binary forms", "POSSIBILITY OF SUCH DAMAGE.") },
+                { "the Boost licence", Between(burst, "Boost Software License - Version 1.0", "DEALINGS IN THE SOFTWARE.") },
+                { "the zlib licence", Between(core, "This software is provided 'as-is'", "altered from any source distribution.") },
+            };
+            foreach (var pair in wanted)
+                Assert.That(texts.Contains(Flat(pair.Value)), Is.True, pair.Key + " word for word");
+        }
+
+        [Test]
+        public void TheNoticeGoesOutInPiecesOfWholeLines()
+        {
+            string text = Licences.Text();
+            List<string> pieces = Licences.Chunks(text, Licences.CHUNK_BYTES);
+            Assert.That(pieces.Count, Is.GreaterThan(10));
+            foreach (string p in pieces)
+                Assert.That(Encoding.UTF8.GetByteCount(p), Is.LessThanOrEqualTo(Licences.CHUNK_BYTES), p.Substring(0, Math.Min(40, p.Length)));
+            Assert.That(string.Join("\n", pieces), Is.EqualTo(text), "whole lines: joined again, the notice");
+            string longLine = new string('x', 1200);
+            Assert.That(Licences.Chunks("a\nb\n" + longLine + "\nc", 1000), Is.EqualTo(new[] { "a\nb", longLine, "c" }),
+                "a line longer than a piece is a piece of its own");
+            Assert.That(Licences.Chunks("", 1000), Is.EqualTo(new[] { "" }));
+            Assert.That(Licences.Chunks("éé\né", 5), Is.EqualTo(new[] { "éé", "é" }), "UTF-8 bytes, not characters");
+        }
+
+        [Test]
+        public void ItIsPrintedOncePerRun()
+        {
+            var printed = new List<string>();
+            Licences.Publish(printed.Add);
+            Licences.Publish(printed.Add);
+            Assert.That(string.Join("\n", printed), Is.EqualTo(Licences.Text()), "the whole notice, once");
+            int once = printed.Count;
+            Licences.ResetForTests();
+            Licences.Publish(printed.Add);
+            Assert.That(printed.Count, Is.EqualTo(once * 2));
+        }
+    }
+}

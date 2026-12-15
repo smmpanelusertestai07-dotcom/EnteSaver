@@ -5,6 +5,8 @@
 // The effects (effects.gd, the world lane's Effects): eliminated()'s "ELIMINATED" tag is the UI assembly's
 // (Effects.EliminatedTag: EliminatedTags.Show), and warm_up() shows the shield wall once (Effects.WarmUpExtra:
 // ShieldWall.warm_up_node, the arena lane's).
+// The licence notice (licences.gd: the Godot game's Game prints Licences.publish() at start): a player prints it to the
+// system log once the first scene is loaded (Licences.cs; not in the Editor).
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Game;
@@ -36,6 +38,13 @@ namespace WolfArena.App
             // TODO(lobby): LobbyHooks (Scripts/UI/Screens/Lobby/LobbyHooks.cs) comes with the lobby lane; once it is
             // merged, this line hands it the help:
             // LobbyHooks.HelpContent = HelpContent;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void PrintTheLicences()
+        {
+            if (!Application.isEditor)
+                Licences.Publish();
         }
     }
 }
