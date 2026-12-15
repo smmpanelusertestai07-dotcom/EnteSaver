@@ -320,6 +320,82 @@ namespace WolfArena.UI.Tests
             Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena), "game.gd's team arena");
         }
 
+        /// <summary>G1, the paid guard: a server whose paid challenge `tid` started (its START reached the server) and has no
+        /// match bound to it (ServerApi.Paid's and PaidBound's setters are the server's own: reached by reflection).</summary>
+        ServerApi PaidStarted(string tid, bool reported = false)
+        {
+            var api = new ServerApi(null, clock, null, game, log);
+            var paid = new GDict { ["tid"] = tid, ["role"] = "host", ["fee"] = 20L, ["size"] = 2L, ["started"] = true };
+            if (reported)
+                paid["reported"] = true;
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[] { paid });
+            Services.Register(api);
+            return api;
+        }
+
+        [Test]
+        public void TrainingAfterAPaidMatchThatDidNotStartSaysSoOnce()
+        {
+            var api = PaidStarted("t7");
+            var view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo(RoomTexts.PAID_NOT_STARTED_TITLE));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(RoomTexts.PAID_NOT_STARTED),
+                "not the host with its players seated: nobody plays it, every fee comes back");
+            Assert.That(view.Match, Is.Null, "no match card before the notice is answered");
+            Button(view.Dialogs.Modal, "Close").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "X: back in the lobby");
+            Assert.That(view.Match, Is.Null, "and no match");
+            Assert.That(view.StartButton.Disabled, Is.False);
+            view.StartButton.EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "once a challenge: START again goes straight on");
+            Assert.That(view.Match, Is.Not.Null, "TRAINING loads");
+            Assert.That(api.ResultDue(), Is.False, "a free match: it reports nothing of the challenge");
+        }
+
+        [Test]
+        public void ThePaidNoticesOkGoesOnToTheFreeMatch()
+        {
+            PaidStarted("t8");
+            var view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("PAID MATCH"));
+            Assert.That(game.TeamMatch.IsEmpty(), Is.True);
+            Button(view.Dialogs.Modal, "NoticeOk").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "OK closes the notice");
+            Assert.That(view.Match, Is.Not.Null, "and TRAINING loads");
+            Assert.That(Caption(view.StartButton), Is.EqualTo("LOADING"));
+            Assert.That(game.Online, Is.False);
+        }
+
+        [Test]
+        public void PracticeAfterAPaidMatchThatDidNotStartSaysSoFirst()
+        {
+            PaidStarted("t9");
+            var view = Make();
+            view.StartPractice();
+            Assert.That(OpenTitle(view), Is.EqualTo(RoomTexts.PAID_NOT_STARTED_TITLE));
+            Assert.That(game.Practice, Is.False, "nothing set before OK");
+            Button(view.Dialogs.Modal, "NoticeOk").EmitPressed();
+            Assert.That(game.Practice, Is.True, "OK: the target dummy");
+            Assert.That(view.Match, Is.Not.Null);
+        }
+
+        [Test]
+        public void ALobbyUnbindsThePaidMatchAndAReportedChallengeAsksNothing()
+        {
+            var api = PaidStarted("t10");
+            typeof(ServerApi).GetProperty("PaidBound").GetSetMethod(true).Invoke(api, new object[] { true });
+            Assert.That(api.PaidMatchNow(), Is.True, "(its room's match was bound)");
+            var view = Make();
+            Assert.That(api.PaidBound, Is.False, "a lobby again: no match is the paid challenge's now");
+            PaidStarted("t11", true);                      // (its result reported: a referee's match, or this phone's vote)
+            view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "nothing to say of a reported challenge");
+            Assert.That(view.Match, Is.Not.Null, "TRAINING loads at once");
+        }
+
         [Test]
         public void WithoutTheTeamArenaTrainingGroundsDuoDimsStartAndSaysSo()
         {

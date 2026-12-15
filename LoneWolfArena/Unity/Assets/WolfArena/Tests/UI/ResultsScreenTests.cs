@@ -474,13 +474,16 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        FakePaid PaidRoom(long fee, long team)
+        /// <summary>A paid challenge whose match this is (G1: bound to it, as ServerApi.MatchStarting binds the challenge's own
+        /// room match; `bound` false: a match that is not its, such as TRAINING after it).</summary>
+        FakePaid PaidRoom(long fee, long team, bool bound = true)
         {
             var api = new WolfArena.Server.ServerApi(null, clock, null, game, log);
             var fake = new FakePaid();
             api.PaidResult = fake;
             typeof(WolfArena.Server.ServerApi).GetProperty("Paid").GetSetMethod(true)
                 .Invoke(api, new object[] { new GDict { { "fee", fee }, { "team", team }, { "started", true } } });
+            typeof(WolfArena.Server.ServerApi).GetProperty("PaidBound").GetSetMethod(true).Invoke(api, new object[] { bound });
             Services.Register(api);
             return fake;
         }
@@ -517,6 +520,87 @@ namespace WolfArena.UI.Tests
             Open(Result(true, false, true));
             Assert.That(paid.Reports, Is.EqualTo(new[] { "0|False", "1|False", "-1|False", "-1|True" }),
                 "BLUE 0 when the paid side won, ORANGE 1 when it lost, -1 for a draw or a voided match");
+        }
+
+        [Test]
+        public void APaidChallengesResultComesOnlyFromItsOwnMatch()
+        {
+            // G1, the paid guard: TRAINING (or any match not bound to the challenge) after a paid challenge started shows no
+            // paid plate and reports nothing; a local result never does, even while the challenge's match is bound
+            var paid = PaidRoom(30, 0, false);
+            var s = Open(Result(true));
+            Assert.That(s.PaidLine, Is.Null, "not the challenge's match: no outcome line");
+            Assert.That(s.Q<VisualElement>("PaidOutcome"), Is.Null);
+            Assert.That(paid.Reports, Is.Empty, "and no result for it");
+            paid = PaidRoom(30, 0);                                  // (a new server in its place: bound)
+            var local = Result(true);
+            local["local"] = true;
+            s = Open(local);
+            Assert.That(s.PaidLine, Is.Null, "a local match (a bot, TRAINING): no outcome line");
+            Assert.That(paid.Reports, Is.Empty);
+            Open(Result(true));
+            Assert.That(paid.Reports, Is.EqualTo(new[] { "0|False" }), "the challenge's own match: its result, once");
+        }
+
+        /// <summary>The network: every request kept, none answered.</summary>
+        sealed class SilentHttp : IHttp
+        {
+            public readonly List<HttpReq> Sent = new List<HttpReq>();
+
+            public void Send(HttpReq req, Action<HttpResp> done) => Sent.Add(req);
+        }
+
+        /// <summary>A phone with its key, whose room's START came (code Started) until the ticket client leaves the room.</summary>
+        sealed class TicketPhone : ICloudLink
+        {
+            public string Started = "1";
+            public string MyId => "a0000000000000000000000000000001";
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "c2ln";
+            public string RoomTid => "";
+            public string JoinState => "";
+            public string JoiningCode() => "";
+            public string RoomStartedCode() => Started;
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group => new GDict();
+        }
+
+        [Test]
+        public void TheRefereesPaidMatchShowsItsPlateAndReadsTheResultOnce()
+        {
+            // G1 (the critic's C1 case): the referee's paid match has no relay session; bound when it starts (its room's START
+            // came), it stays the challenge's once the ticket client left the room: the plate, one GET, no vote
+            string urlWas = Environment.GetEnvironmentVariable("LW_SERVER_URL");
+            Environment.SetEnvironmentVariable("LW_SERVER_URL", "http://127.0.0.1:47841");     // (a local test address: SilentHttp sends nothing)
+            try
+            {
+                var http = new SilentHttp();
+                var phone = new TicketPhone();
+                var api = new WolfArena.Server.ServerApi(http, clock, files, game, log) { Cloud = phone, PaidResult = new WolfArena.Server.RefereeResult() };
+                typeof(WolfArena.Server.ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[]
+                    { new GDict { { "tid", "t5" }, { "fee", 20L }, { "role", "player" }, { "code", "1" }, { "started", true }, { "team", 1L } } });
+                api.MatchStarting(phone);
+                phone.Started = "";
+                Services.Register(api);
+                Assert.That(api.ResultDue(), Is.True, "bound: its result is due");
+                var s = Open(Result(true));
+                Assert.That(s.PaidLine, Is.Not.Null, "the outcome plate");
+                Assert.That(s.PaidLine.text, Is.EqualTo("WAITING FOR THE RESULT..."));
+                Assert.That(http.Sent.Count, Is.EqualTo(1), "one read");
+                Assert.That(http.Sent[0].Method, Is.EqualTo("GET"));
+                StringAssert.EndsWith("/v1/t/t5", http.Sent[0].Url, "GET /v1/t/<tid>, never POST /result");
+                Assert.That(api.PaidBound || api.ResultDue(), Is.False, "reported: unbound, nothing more due");
+                Assert.That(Open(Result(true)).PaidLine, Is.Null, "a second results screen shows and reads nothing");
+                Assert.That(http.Sent.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
+            }
         }
 
         // ---------------------------------------------------------------- the match's end to its results

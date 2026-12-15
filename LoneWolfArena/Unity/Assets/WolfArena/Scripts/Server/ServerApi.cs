@@ -288,8 +288,19 @@ namespace WolfArena.Server
         public List<object> Invites { get; private set; } = new List<object>();
         /// The paid challenge this phone is in (empty: none): {tid, fee, code, host, role, size, name, public, team,
         /// players, started, started_ms, lobby, invited, reported, beat_over} (CreateChallenge or JoinChallenge make it,
-        /// FollowPaid follows it, MatchStarting or StartChallenge start it; set: tests only).
-        public GDict Paid { get; internal set; } = new GDict();
+        /// FollowPaid follows it, MatchStarting or StartChallenge start it; set: tests only). Not at the pin (G1, the
+        /// paid guard: ServerApi.Paid.cs): a new one, or none, has no match bound to it (PaidBound) and no START roster.
+        public GDict Paid
+        {
+            get => paid;
+            internal set
+            {
+                paid = value;
+                paidBound = false;
+                startRoster = null;
+            }
+        }
+        GDict paid = new GDict();
         /// The DEPOSIT wallet: the coins that were not won (bought coins: they pay entry fees first). Never negative;
         /// 0 while the coins are not known.
         public long DepositCoins => Math.Max(TotalCoins() - WinCoins, 0);

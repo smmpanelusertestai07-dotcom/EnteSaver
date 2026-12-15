@@ -130,6 +130,7 @@ namespace WolfArena.Server.Tests
                 && !ServerApi.BeatEnds(false, new GDict(), "slow"), Is.True, "server: the beats end once the challenge is no longer started");
             http.Sent.Clear();
             api.Paid = Dict("tid", "b1", "role", "player", "code", "1", "fee", 5L, "started", true, "started_ms", clock.TicksMs);
+            ItsRoomsMatch(api);
             http.Answer(200, Dict("ok", true, "state", "started"));
             http.Answer(200, Dict("ok", true, "state", "refunded"));
             api.BeatT = 0.0;
