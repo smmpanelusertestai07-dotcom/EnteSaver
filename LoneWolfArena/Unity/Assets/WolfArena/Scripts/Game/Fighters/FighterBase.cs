@@ -45,7 +45,7 @@ namespace WolfArena.Game
     /// gun, the fists, the sidearm), the HP, the items, the hit zones and the shots. Places are Unity space; the shots'
     /// spread is drawn in Godot space (Weapons.SpreadDir) from the fighter's own generator, as Godot's.
     /// </summary>
-    public abstract class FighterBase : MonoBehaviour
+    public abstract partial class FighterBase : MonoBehaviour
     {
         protected FighterMotionState motion;
         protected MotionWorld world;
@@ -689,16 +689,18 @@ namespace WolfArena.Game
         /// fighter.gd _land(), after the movement of a tick that came down on a floor (_was_air and now on the floor:
         /// FighterMotion's Landed, with the drop from the highest point since leaving the floor): the landing's sound
         /// where the body stands, and past FALL_SAFE the fall's damage, (drop - FALL_SAFE) x FALL_DMG_PER_M as "fall"
-        /// (no armour, the fractions kept, nobody's), which can eliminate.
+        /// (no armour, the fractions kept, nobody's), which can eliminate. Then, every tick, the steps (_footsteps).
         /// </summary>
         protected void Landing()
         {
-            if (!motion.Landed)
-                return;
-            PlayAt("land", -9.0);
-            double drop = motion.LandDrop;
-            if (drop > FighterMotion.FALL_SAFE)
-                TakeDamage(FighterMotion.FallDamage(drop), "fall", null, transform.position, "fall");
+            if (motion.Landed)
+            {
+                PlayAt("land", -9.0);
+                double drop = motion.LandDrop;
+                if (drop > FighterMotion.FALL_SAFE)
+                    TakeDamage(FighterMotion.FallDamage(drop), "fall", null, transform.position, "fall");
+            }
+            StepTick();                             // fighter.gd: then _footsteps(delta, now_floor) (FighterBase.Steps.cs)
         }
 
         /// <summary>The weapon in hand's numbers the movement reads (FighterMotionState's CATCH-UP guns fields).</summary>

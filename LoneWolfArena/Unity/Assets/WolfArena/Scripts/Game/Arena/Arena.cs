@@ -414,6 +414,10 @@ namespace WolfArena.Game
             Fighters = Array.AsReadOnly(new IFighterView[] { Player, Bot });
             Player.Died += FighterDied;
             Bot.Died += FighterDied;
+            Player.Gunshot += OnGunshot;                // fighter.gd: arena.on_gunshot(self), arena.on_footstep(self)
+            Bot.Gunshot += OnGunshot;                   // (the arena's senses: Arena.Senses.cs)
+            Player.Footstep += OnFootstep;
+            Bot.Footstep += OnFootstep;
         }
 
         // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null
@@ -1053,6 +1057,7 @@ namespace WolfArena.Game
             }
             int g = (int)GV.Int(Setting("graphics"));
             Hud?.ReloadLayout();
+            ApplyOutlines();                        // apply_outlines() (Arena.Senses.cs)
             bool effects = GV.Truthy(Setting("visual_effects"));
             if (graphicsOn.HasValue && graphicsOn.Value.level == g && graphicsOn.Value.effects == effects)
                 return;
