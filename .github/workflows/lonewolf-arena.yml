@@ -183,7 +183,7 @@ jobs:
 
   # Manual runs only: a private look at a reference app on the emulator (screens and log, see
   # LoneWolfArena/tools/ci/reference_probe.sh). The app comes from a public APK mirror through
-  # apkeep (EFF, one pinned release built from crates.io); it runs only inside this throwaway
+  # apkeep (EFF, one pinned crates.io release, sha256-checked); it runs only inside this throwaway
   # emulator, and its signer is recorded so a re-signed copy is noticed. The results are uploaded
   # encrypted with the public key given at dispatch and kept for a day, so the run publishes
   # nothing of the probed app: the log shows *** for its id, the cache keys carry only a hash,
@@ -197,7 +197,9 @@ jobs:
         shell: bash
     env:
       NAV_MINUTES: ${{ inputs.nav_minutes }}
+      # apkeep: this crates.io release only, and the sha256 crates.io lists for its package
       APKEEP_VERSION: "1.1.0"
+      APKEEP_SHA256: "85180bdd35bed5f518e930086a73af842a363056c5dbabe37c362e5c6debed8c"
     steps:
       # First of all: the app id and the results key come from the event file (the log would show
       # an expression's value), are checked without being printed and are masked, so wherever they
@@ -210,6 +212,11 @@ jobs:
           RESULTS_KEY="$(jq -r '.inputs.results_key // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
           [[ "$APP_ID" =~ ^[A-Za-z0-9._]+$ ]] || { echo "::error::reference_app is not a package name"; exit 1; }
           [[ "$RESULTS_KEY" =~ ^[A-Za-z0-9+/]+=*$ ]] || { echo "::error::a probe needs results_key (base64 of the public key)"; exit 1; }
+          # (the key must work the way "Encrypt the results" uses it, so a wrong one stops the run
+          # here and not after the probe; nothing of it is printed)
+          head -c 32 /dev/zero | openssl pkeyutl -encrypt -pubin -inkey <(printf '%s' "$RESULTS_KEY" | base64 -d 2> /dev/null) \
+            -pkeyopt rsa_padding_mode:oaep -out /dev/null 2> /dev/null \
+            || { echo "::error::results_key is not base64 of an RSA public key"; exit 1; }
           echo "::add-mask::$APP_ID"
           echo "::add-mask::$RESULTS_KEY"
           { echo "APP_ID=$APP_ID"; echo "RESULTS_KEY=$RESULTS_KEY"; } >> "$GITHUB_ENV"
@@ -249,9 +256,12 @@ jobs:
           [[ "$NAV_MINUTES" =~ ^[0-9]{1,3}$ ]]
           mkdir -p ref_app
           if ! ls ref_app/*.apk > /dev/null 2>&1; then
-            # apkeep's crates.io release, exactly APKEEP_VERSION, built with the dependencies locked
-            # in that release (cargo checks every download against its recorded checksum)
-            cargo install apkeep --version "$APKEEP_VERSION" --locked --quiet --root "$RUNNER_TEMP/apkeep"
+            # apkeep's crates.io package, exactly APKEEP_VERSION and checked against APKEEP_SHA256,
+            # built with the dependencies its Cargo.lock records (cargo checks each one's checksum)
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep.crate" "https://static.crates.io/crates/apkeep/apkeep-$APKEEP_VERSION.crate"
+            echo "$APKEEP_SHA256  $RUNNER_TEMP/apkeep.crate" | sha256sum -c --quiet -
+            tar xzf "$RUNNER_TEMP/apkeep.crate" -C "$RUNNER_TEMP"
+            cargo install --locked --quiet --path "$RUNNER_TEMP/apkeep-$APKEEP_VERSION" --root "$RUNNER_TEMP/apkeep"
             "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
           fi
           cd ref_app
@@ -260,7 +270,7 @@ jobs:
           base="$APP_ID.apk"
           [ -f "$base" ] || base="$(ls ./*.apk | head -1)"
           # (the signer names the publisher: it goes into the encrypted results, not the log)
-          { "$bt/apksigner" verify --print-certs "$base" || true; } | grep -E "DN:|SHA-256|SHA-1" > signer.txt
+          { "$bt/apksigner" verify --print-certs "$base" 2>&1 || true; } | grep -E "DN:|SHA-256|SHA-1" > signer.txt
 
       - name: Save the app for later runs
         if: steps.app_cache.outputs.cache-hit != 'true'
@@ -334,13 +344,15 @@ jobs:
   devicelab:
     if: github.event_name == 'workflow_dispatch' && inputs.reference_app != '' && inputs.testlab_minutes != '0'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # Test Lab's own limit (testlab_minutes + 12) plus the setup, which builds apkeep and the driver
+    timeout-minutes: 135
     defaults:
       run:
         shell: bash
     env:
       TL_MINUTES: ${{ inputs.testlab_minutes }}
       APKEEP_VERSION: "1.1.0"
+      APKEEP_SHA256: "85180bdd35bed5f518e930086a73af842a363056c5dbabe37c362e5c6debed8c"
     steps:
       # As in the emulator probe: masked first, and the same tag finds the app its cache kept.
       - name: Read the probe's inputs
@@ -350,6 +362,11 @@ jobs:
           RESULTS_KEY="$(jq -r '.inputs.results_key // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
           [[ "$APP_ID" =~ ^[A-Za-z0-9._]+$ ]] || { echo "::error::reference_app is not a package name"; exit 1; }
           [[ "$RESULTS_KEY" =~ ^[A-Za-z0-9+/]+=*$ ]] || { echo "::error::a probe needs results_key (base64 of the public key)"; exit 1; }
+          # (the key must work the way "Encrypt the results" uses it, so a wrong one stops the run
+          # here and not after the probe; nothing of it is printed)
+          head -c 32 /dev/zero | openssl pkeyutl -encrypt -pubin -inkey <(printf '%s' "$RESULTS_KEY" | base64 -d 2> /dev/null) \
+            -pkeyopt rsa_padding_mode:oaep -out /dev/null 2> /dev/null \
+            || { echo "::error::results_key is not base64 of an RSA public key"; exit 1; }
           echo "::add-mask::$APP_ID"
           echo "::add-mask::$RESULTS_KEY"
           { echo "APP_ID=$APP_ID"; echo "RESULTS_KEY=$RESULTS_KEY"; } >> "$GITHUB_ENV"
@@ -376,7 +393,10 @@ jobs:
           mkdir -p ref_app
           if ! ls ref_app/*.apk > /dev/null 2>&1; then
             # (pinned and checked as in the emulator probe)
-            cargo install apkeep --version "$APKEEP_VERSION" --locked --quiet --root "$RUNNER_TEMP/apkeep"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep.crate" "https://static.crates.io/crates/apkeep/apkeep-$APKEEP_VERSION.crate"
+            echo "$APKEEP_SHA256  $RUNNER_TEMP/apkeep.crate" | sha256sum -c --quiet -
+            tar xzf "$RUNNER_TEMP/apkeep.crate" -C "$RUNNER_TEMP"
+            cargo install --locked --quiet --path "$RUNNER_TEMP/apkeep-$APKEEP_VERSION" --root "$RUNNER_TEMP/apkeep"
             "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
           fi
           cd ref_app
@@ -390,6 +410,8 @@ jobs:
           [ -d "$ANDROID_HOME/platforms/android-35" ] && [ -d "$ANDROID_HOME/build-tools/35.0.0" ] \
             || { yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null || true; }
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+          # (the sha256 Gradle publishes for this distribution; anything else stops here)
+          echo "bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531  $RUNNER_TEMP/gradle.zip" | sha256sum -c --quiet -
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           JAVA_HOME="$JAVA_HOME_17_X64" "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" --no-daemon -q assembleDebug assembleDebugAndroidTest
           ls -la app/build/outputs/apk/debug/*.apk app/build/outputs/apk/androidTest/debug/*.apk
