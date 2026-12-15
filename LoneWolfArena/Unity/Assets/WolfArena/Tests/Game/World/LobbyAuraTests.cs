@@ -8,7 +8,8 @@
 // himself (_aura_outline, tests/aura_silhouette.gd) in Tests/App/AuraSilhouetteTests.cs.
 // Unity: Godot's _on_clip runs on the model's current_animation_changed; LobbyAura reads the playback's clip each frame
 // (its Update, called here as the frame would), so "no script runs per frame" is: none without a playback to follow
-// and no fade running, and the frame's read allocates nothing.
+// and no fade running, none while it is hidden (shown again, it takes the clip playing then), and the frame's read
+// allocates nothing.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -343,6 +344,48 @@ namespace WolfArena.Game.Tests.World
             aura.StepFade(LobbyAura.OUTLINE_FADE + 0.1f);
             aura.Follow(null);
             Assert.That(aura.enabled, Is.False, "still no script per frame once nothing is left to follow");
+        }
+
+        [Test]
+        public void HiddenItSleepsAndShownAgainItTakesTheClipPlayingThen()
+        {
+            // the model's playback in the lobby: STAND TALL, followed
+            var clips = new CharacterClips { PoseChoice = CharacterClips.STANCE };
+            var rng = new Pcg32(41UL);
+            clips.PlayLobby(true, rng);
+            aura = LobbyAura.Create(holder.transform, clips);
+            Material mat = aura.QuadMaterial(0);
+            Assert.That(aura.enabled && aura.OutlineOn, Is.True, "STAND TALL, followed");
+            // another outfit on (set_shown(false)): no script per frame while it is hidden
+            aura.SetShown(false);
+            Assert.That(aura.enabled, Is.False, "hidden: asleep");
+            clips.PoseChoice = "lobby_hip";              // Game.lobby_pose_clip("lobby_hip")
+            clips.PlayLobby(true, rng);
+            aura.SetShown(false);
+            Assert.That(aura.enabled, Is.False, "hidden again: still asleep");
+            Assert.That(aura.OutlineOn, Is.True, "nothing read while hidden");
+            // worn again: the clip playing then, at once
+            aura.SetShown(true);
+            Assert.That(aura.enabled, Is.True, "shown: it follows again");
+            Assert.That(aura.OutlineOn || aura.Fading, Is.False, "the hip's idle: no outline, no fade");
+            Assert.That(mat.GetFloat("_Outline"), Is.EqualTo(0f));
+            // shown while shown (each wear of the outfit): a fade running goes on
+            aura.OnClip(CharacterClips.STANCE);
+            Assert.That(aura.Fading && aura.OutlineOn, Is.True, "STAND TALL again: fading in");
+            aura.SetShown(true);
+            Assert.That(aura.Fading, Is.True, "the fade goes on");
+            aura.StepFade(LobbyAura.OUTLINE_FADE + 0.1f);
+            Assert.That(mat.GetFloat("_Outline"), Is.EqualTo(1f));
+            // nothing to follow: a fade asked while hidden waits for it to show, and goes on then
+            aura.Follow(null);
+            aura.SetShown(false);
+            aura.OnClip("lobby_shift");
+            Assert.That(aura.Fading && !aura.enabled, Is.True, "a fade asked while hidden: asleep");
+            aura.SetShown(true);
+            Assert.That(aura.enabled, Is.True, "shown: the fade steps on");
+            aura.StepFade(LobbyAura.OUTLINE_FADE + 0.1f);
+            Assert.That(aura.enabled || aura.Fading, Is.False, "the fade done, nothing to follow: asleep");
+            Assert.That(mat.GetFloat("_Outline"), Is.EqualTo(0f));
         }
 
         [Test]

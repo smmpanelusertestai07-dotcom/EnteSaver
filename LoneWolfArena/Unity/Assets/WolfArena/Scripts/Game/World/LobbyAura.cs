@@ -12,8 +12,9 @@
 // clip and back in with STAND TALL; the flames stay.
 // Unity: Godot's _on_clip runs on the model's current_animation_changed; the chars lane's playback (CharacterClips)
 // raises no event, so the aura reads its Current each frame (an int compared, nothing allocated) and steps the fade in
-// the same Update; with no clips to follow (the capsule standing in for the model) and no fade running it sleeps
-// (enabled false), as Godot's runs no script per frame. The embers are a Unity ParticleSystem as LobbyStage's motes:
+// the same Update; with no clips to follow (the capsule standing in for the model) and no fade running, or while it is
+// hidden (set_shown(false): shown again, it takes the clip playing then at once), it sleeps (enabled false), as Godot's
+// runs no script per frame. The embers are a Unity ParticleSystem as LobbyStage's motes:
 // Godot's 14 degree cone of initial velocities is a box of velocities round it, its emission randomness (0.6: the
 // births' times jittered) is not there (Unity's emission has none). Godot's materials and meshes are made per aura
 // and go with it (Release).
@@ -371,8 +372,11 @@ namespace WolfArena.Game.World
                 clip = clips.Current;
                 SetOutline(clip == CharacterClips.LobbyStance, false);
             }
-            enabled = clips != null || fading;
+            Wake();
         }
+
+        // The frame runs while there is something to follow or a fade to step, and only while the aura shows.
+        void Wake() => enabled = shown && (clips != null || fading);
 
         // _on_clip: his model started another clip (current_animation_changed); the fade
         void Update()
@@ -410,14 +414,13 @@ namespace WolfArena.Game.World
                 fadeTo = to;
                 fadeTime = 0f;
                 fading = true;
-                enabled = true;
             }
             else
             {
                 outline = to;
                 ApplyOutline();
-                enabled = clips != null;
             }
+            Wake();
         }
 
         /// <summary>The fade's next `delta` seconds (Godot's tween step; tests: custom_step).</summary>
@@ -432,7 +435,7 @@ namespace WolfArena.Game.World
             if (k >= 1f)
             {
                 fading = false;
-                enabled = clips != null;
+                Wake();
             }
         }
 
@@ -455,9 +458,12 @@ namespace WolfArena.Game.World
             UpdateEmbers();
         }
 
-        /// <summary>set_shown(on): shown or hidden with the outfit (the embers stop while it is hidden).</summary>
+        /// <summary>set_shown(on): shown or hidden with the outfit (the embers stop while it is hidden). Hidden, its
+        /// frame sleeps; shown again, the outline is the one of the clip his model plays then, at once (Godot's
+        /// _on_clip kept it while hidden).</summary>
         public void SetShown(bool on)
         {
+            bool was = shown;
             shown = on;
             for (int i = 0; i < quads.Length; i++)
                 if (quads[i] != null)
@@ -465,6 +471,12 @@ namespace WolfArena.Game.World
             if (foot != null)
                 foot.gameObject.SetActive(on);
             UpdateEmbers();
+            if (on && !was && clips != null)
+            {
+                clip = clips.Current;
+                SetOutline(clip == CharacterClips.LobbyStance, false);
+            }
+            Wake();
         }
 
         void UpdateEmbers()
