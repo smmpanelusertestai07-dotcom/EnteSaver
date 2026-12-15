@@ -2,6 +2,7 @@
 // (SessionHudLink) on main (50e2852) over a LoopbackLink: the checks of what the other phone sends, the results' calls
 // (IMatchRematch: ask_rematch, hosted, session_up) and the match HUD's link (match_ping, link_tag, chat, stickers).
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -153,6 +154,43 @@ namespace WolfArena.Game.Tests
         }
 
         /// <summary>
+        /// arena.gd _notification: a match called off (the session ended before its result: here the guest quit in the
+        /// first prep) is not recorded as the app goes to the background or closes, neither on its OPPONENT LEFT band nor
+        /// once on its way to the lobby: no result taken, nothing counted, no "recorded" for the session file.
+        /// </summary>
+        [Test]
+        public void AMatchCalledOffIsNotRecordedAsTheAppGoes()
+        {
+            Arena h = Load(host, 2);
+            Arena g = Load(guest, 2);
+            Assert.That(RunUntil(() => h.NetBegun && g.NetBegun, 10.0), "the match never began");
+            Run(1.0);
+            Use(guest);
+            g.RecordLeft();                         // QUIT MATCH in the first prep, as the pause menu does it
+            guest.Flow.GotoLobby();
+            Assert.That(RunUntil(() => h.CalledOff, 10.0), "the host's match was not called off");
+            Assert.That(host.Left, Is.False, "(its OPPONENT LEFT band is still up)");
+            Assert.That(h.Phase, Is.EqualTo(ArenaPhase.End));
+            Use(host);
+            h.AppPaused();
+            QuitApp(h);
+            Assert.That(h.ResultShown, Is.False, "no result taken");
+            Assert.That(link.Host.Notes, Has.No.Member("recorded"));
+            Assert.That(host.History.Count, Is.Zero);
+            Assert.That(host.Count("matches"), Is.Zero);
+            Assert.That(RunUntil(() => host.Left, 5.0), "the host never went back to the lobby");
+            Use(host);
+            h.AppPaused();
+            QuitApp(h);
+            Assert.That(h.ResultShown, Is.False, "nor on its way to the lobby");
+            Assert.That(link.Host.Notes, Has.No.Member("recorded"));
+        }
+
+        // NOTIFICATION_WM_CLOSE_REQUEST: the arena's OnApplicationQuit (a message only the engine sends).
+        static void QuitApp(Arena a) =>
+            typeof(Arena).GetMethod("OnApplicationQuit", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(a, null);
+
+        /// <summary>
         /// hud_net.gd over the 1 vs 1 session: the match path's ping and the LAN's tag, the other player as opponent and
         /// no roster, chat lines, quick chat and stickers both ways, no TEAM lines and no map markers; out of the session
         /// everything says OFF and the ping is grey (-1).
@@ -183,6 +221,11 @@ namespace WolfArena.Game.Tests
             Assert.That(mine.SendQuick(3, true), Is.EqualTo("NO TEAM"));
             Assert.That(mine.SendSticker(7), Is.EqualTo(""));
             Assert.That(mine.SendMarker(Vector3.zero), Is.EqualTo("NO TEAM"));
+            System.Func<double> held = FighterBase.Clock;
+            FighterBase.Clock = () => 0.5;              // (the app's first second: the marker clock starts at -100000)
+            var fresh = new SessionHudLink(link.Guest);
+            Assert.That(fresh.SendMarker(Vector3.zero), Is.EqualTo("NO TEAM"), "never WAIT at the start");
+            FighterBase.Clock = held;
             var markers = new List<KeyValuePair<string, Vector3>> { new KeyValuePair<string, Vector3>("x", Vector3.one) };
             mine.LiveMarkers(markers);
             Assert.That(markers, Is.Empty);

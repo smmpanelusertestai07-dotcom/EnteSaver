@@ -90,6 +90,9 @@ namespace WolfArena.Game.Tests
         /// <summary>The kinds of the events this end sent, in order.</summary>
         public readonly List<string> Sent = new List<string>();
 
+        /// <summary>Their data as it went out (Godot's JSON), in the same order.</summary>
+        public readonly List<string> SentData = new List<string>();
+
         /// <summary>note_match and match_recorded as this end's arena called them.</summary>
         public readonly List<string> Notes = new List<string>();
 
@@ -145,8 +148,10 @@ namespace WolfArena.Game.Tests
         {
             if (!inSession)
                 return;
+            string json = GodotJson.Stringify(data ?? new List<object>());
             Sent.Add(kind);
-            Post(new Item { Kind = Kind.Event, Name = kind, Json = GodotJson.Stringify(data ?? new List<object>()) });
+            SentData.Add(json);
+            Post(new Item { Kind = Kind.Event, Name = kind, Json = json });
         }
 
         public bool SendState(float[] state)

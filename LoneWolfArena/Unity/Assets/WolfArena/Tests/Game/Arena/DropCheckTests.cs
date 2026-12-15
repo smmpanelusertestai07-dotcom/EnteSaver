@@ -12,7 +12,9 @@ namespace WolfArena.Game.Tests
     {
         /// <summary>
         /// 0. The host's session ends while the guest's match is still loading: the guest's arena goes back to the lobby,
-        /// which says the other player left, and never plays a match against the bot instead.
+        /// which says the other player left, and never plays a match against the bot instead. arena.gd's _ready returns
+        /// right after the room's rules: no zone wall, no fighters, no HUD bound, no ambience; the pause and the app's
+        /// pause find nothing to open or record.
         /// </summary>
         [Test]
         public void ASessionOverDuringTheLoadGoesBackToTheLobby()
@@ -29,7 +31,17 @@ namespace WolfArena.Game.Tests
                 "OPPONENT LEFT", "The other player left before the match began. Nothing was counted.",
             }));
             Assert.That(link.Guest.Heard, Is.False, "the arena never listened to the session");
+            Assert.That(g.Player, Is.Null, "no fighters: _ready returned before _spawn_fighters");
+            Assert.That(g.Bot, Is.Null);
+            Assert.That(g.ZoneWall, Is.Null, "no zone wall (_build_zone)");
+            Assert.That(guest.Hud.Binds, Is.Zero, "no HUD bound");
+            Assert.That(audio.Calls, Has.No.Member("PlayAmbience match_ambience -16"), "no match ambience");
+            Assert.That(g.ModeName, Does.Not.Contain("LOCAL"));
             Use(guest);
+            g.OpenPause();
+            g.GoBack();
+            g.AppPaused();
+            Assert.That(guest.Screens.Calls, Has.No.Member("OpenPause"), "no pause menu over a match that never was");
             for (int i = 0; i < 600; i++)
                 g.Tick(Dt);                         // (its frames until the lobby is up: nothing starts)
             Assert.That(g.Phase, Is.EqualTo(ArenaPhase.Prep));
@@ -37,6 +49,7 @@ namespace WolfArena.Game.Tests
             Assert.That(g.Counted, Is.False, "no match against the bot");
             Assert.That(guest.Count("matches"), Is.Zero);
             Assert.That(guest.History.Count, Is.Zero);
+            Assert.That(guest.Session.Notes, Has.No.Member("recorded"));
         }
 
         /// <summary>

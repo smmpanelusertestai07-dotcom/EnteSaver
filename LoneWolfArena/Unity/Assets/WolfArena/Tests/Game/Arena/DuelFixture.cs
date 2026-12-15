@@ -2,8 +2,10 @@
 // tests/sync_check.gd and tests/drop_check.gd run two copies of the Godot game over tests/mqtt_mock.gd. Each phone has
 // its own GameState (profile, settings, Game.online), scene flow, HUD and screens, registered while it runs its frame;
 // the fighters' clock is held; both phones' frames run in turn, FighterMotion.Dt each: the session's messages due by
-// then, the arena's Tick and the other phone's fighter (what FixedUpdate does in play mode). OnDestroy does not run in
-// edit mode: a phone whose arena goes to the lobby calls leave_session as _exit_tree does.
+// then, the arena's Tick, the player's (TickPlayers), the other phone's fighter and the arena's frag watch, in their
+// FixedUpdate order of play mode (Arena -1, Player 0, RemoteFighter 1, ArenaNetWatch 2); with SimulatePhysics the
+// engine's physics step follows each frame (Physics.Simulate). OnDestroy does not run in edit mode: a phone whose
+// arena goes to the lobby calls leave_session as _exit_tree does.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -142,6 +144,21 @@ namespace WolfArena.Game.Tests
         Func<double> keepClock;
         string keepRounds;
         float scale3D;
+        SimulationMode keepSimulation;
+        bool physicsDue;
+
+        /// <summary>The frames tick the phones' players too (their FixedUpdate: moves, shots, throws). Off by default.</summary>
+        protected bool TickPlayers;
+
+        /// <summary>The engine's physics step after each frame (UsePhysics). Off by default.</summary>
+        protected bool SimulatePhysics { get; private set; }
+
+        /// <summary>From now on each frame's physics step runs (Physics.Simulate, the mode Script until the teardown).</summary>
+        protected void UsePhysics()
+        {
+            Physics.simulationMode = SimulationMode.Script;
+            SimulatePhysics = true;
+        }
 
         [SetUp]
         public void MakeTheTwoPhones()
@@ -150,6 +167,10 @@ namespace WolfArena.Game.Tests
             NavMesh.RemoveAllNavMeshData();
             scale3D = GraphicsLevels.Scale3D;
             keepClock = FighterBase.Clock;
+            keepSimulation = Physics.simulationMode;
+            TickPlayers = false;
+            SimulatePhysics = false;
+            physicsDue = false;
             now = 100.0;
             FighterBase.Clock = () => now;
             keepRounds = Environment.GetEnvironmentVariable(RoundsVar);
@@ -188,6 +209,9 @@ namespace WolfArena.Game.Tests
                     map.Dispose();
                 p.Arena.ZoneWall?.Dispose();
             }
+            // (frags first: their model's materials are the asset's, which the loop below must not destroy)
+            foreach (Grenade g in Object.FindObjectsByType<Grenade>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                Object.DestroyImmediate(g.gameObject);
             foreach (EffectsRunner r in Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 r.Release();
@@ -204,6 +228,7 @@ namespace WolfArena.Game.Tests
                 Object.DestroyImmediate(p.Camera.gameObject);
             }
             Physics.SyncTransforms();
+            Physics.simulationMode = keepSimulation;
             NavMesh.RemoveAllNavMeshData();
             FighterBase.Clock = keepClock;
             Environment.SetEnvironmentVariable(RoundsVar, keepRounds);
@@ -238,9 +263,15 @@ namespace WolfArena.Game.Tests
             return p.Arena;
         }
 
-        /// <summary>One frame of both phones.</summary>
+        /// <summary>
+        /// One frame of both phones (with SimulatePhysics, the last frame's physics step first: what a frame's ticks put
+        /// in the world is where they left it until the next Step).
+        /// </summary>
         protected void Step()
         {
+            if (physicsDue)
+                Physics.Simulate((float)Dt);
+            physicsDue = SimulatePhysics;
             now += Dt;
             Frame(host);
             Frame(guest);
@@ -255,8 +286,12 @@ namespace WolfArena.Game.Tests
             if (p.Arena == null)
                 return;
             p.Arena.Tick(Dt);
+            if (TickPlayers && p.Arena.Player != null)
+                p.Arena.Player.Tick();
             if (p.Arena.Bot is RemoteFighter remote)
                 remote.NetTick(Dt);
+            if (p.Arena.NetWatch != null)
+                p.Arena.NetWatch.Tick();
             if (p.Flow.Lobby > 0)
             {
                 p.Left = true;                          // Game.goto_lobby(): the arena leaves the tree (_exit_tree)
