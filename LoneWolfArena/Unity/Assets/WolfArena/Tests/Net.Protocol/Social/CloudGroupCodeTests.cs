@@ -4,7 +4,8 @@
 // joiner's "gjoin" and the roster), with it off (the leader asked: code_asked and "gwait", ACCEPT, DECLINE, no answer in
 // time), a code nobody holds, a full group, a leader the joiner blocked, a player the leader REMOVEd, the notices of
 // join_group_code; and the group's DUEL (group_duel): a GROUP INVITE taken, then the leader's duel that the member's phone
-// takes at once (its "gd" tag), and a duel from anyone else that it does not. What went on the wire is checked as
+// takes at once (its "gd" tag), and a duel from anyone else that it does not; the search side's roster (SendGroupRoster:
+// the member's status and PLAYERS n/N follow at once). What went on the wire is checked as
 // cloud.gd on main makes and reads it. Then the Godot tests of the section, as they call Cloud straight (no relay: Clouds
 // over one GameState, as Godot's Game is one): tests/group_lobby_unit.gd 65f9cbc _group_code, _code_asks, _code_leftovers
 // and _duel's Cloud half, tests/net_security_unit.gd 65f9cbc _code_ask_answer (on the relay in memory: it reads what went
@@ -441,6 +442,54 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(GV.Truthy(a.C.Outgoing.Get("took", false)), Is.False);
             b.C.Answer(false);
             r.Until(() => a.C.Outgoing.IsEmpty(), 0.016, 100);
+        }
+
+        // ---------------------------------------------------------------- the search side's word to the group
+
+        /// The online lane's search side (LobbyOnline: the search on the match server) does _search_begin's, _mm_tick's
+        /// PLAYERS n and group_search_stop's work on the group itself, then sends the leader's roster as they do: the
+        /// member's status and PLAYERS n/N follow at once (no beat waited for). A member's call sends nothing.
+        [Test]
+        public void TheSearchSidesRoster_TheMemberFollowsAtOnce()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            GroupOfTwo(r, a, b);
+            a.C.SetGroupMode("lonewolf", 2);            // (DUO: group_start's set_group_mode, before _search_begin)
+            r.Until(() => GV.Int(b.C.Group.Get("size", 0L)) == 2, 0.016, 60);
+            int changed = 0;
+            a.C.GroupChanged += () => changed++;
+
+            // _search_begin(2): search_needed 4, search_found the group's 2, status "searching", the roster, changed
+            a.C.SearchNeeded = 4;
+            a.C.SearchFound = 2;
+            a.C.Group["status"] = "searching";
+            int sent = a.C.OutQ.Count + a.Ws.Sent.Count;
+            a.C.SendGroupRoster();
+            Assert.That(a.C.OutQ.Count + a.Ws.Sent.Count, Is.EqualTo(sent + 1), "the roster goes out at once");
+            a.C.RaiseGroupChanged();
+            Assert.That(changed, Is.EqualTo(1), "group_changed once, the roster says nothing of itself");
+            int frames = r.Until(() => b.C.SearchNeeded == 4, 0.016, 60);
+            Assert.That(frames, Is.LessThan(30), "well before the next beat (GROUP_BEAT_S)");
+            Assert.That(b.C.SearchFound, Is.EqualTo(2L));
+            Assert.That(GV.Str(b.C.Group.Get("status", "")), Is.EqualTo("searching"));
+
+            // _mm_tick: PLAYERS 3/4
+            a.C.SearchFound = 3;
+            a.C.SendGroupRoster();
+            r.Until(() => b.C.SearchFound == 3, 0.016, 60);
+
+            // group_search_stop: back to idle, PLAYERS n/N gone
+            a.C.SearchNeeded = 0;
+            a.C.SearchFound = 0;
+            a.C.Group["status"] = "idle";
+            a.C.SendGroupRoster();
+            r.Until(() => b.C.SearchNeeded == 0, 0.016, 60);
+            Assert.That(b.C.SearchFound, Is.EqualTo(0L));
+            Assert.That(GV.Str(b.C.Group.Get("status", "")), Is.EqualTo("idle"));
+
+            int bSent = b.C.OutQ.Count + b.Ws.Sent.Count;
+            b.C.SendGroupRoster();
+            Assert.That(b.C.OutQ.Count + b.Ws.Sent.Count, Is.EqualTo(bSent), "a member has no roster to send");
         }
 
         // ---------------------------------------------------------------- group_lobby_unit.gd: Clouds without a relay

@@ -9,8 +9,9 @@
 // a relay in memory).
 // NOT PORTED, and why:
 // - group_start, group_search_stop and _search_begin (a group's own START, and the search for the rest of its match:
-//   the gseek matchmaking the match server replaces, OWNER CHANGE 5 Dec 22:40): the social lane's next step, with the
-//   online lane's match server. A custom room's START is room_start (Cloud.Rooms.cs).
+//   the gseek matchmaking the match server replaces, OWNER CHANGE 5 Dec 22:40): the online lane's search side
+//   (LobbyOnline) runs them on the match server, and tells the group as they end in Godot through SendGroupRoster and
+//   RaiseGroupChanged (the end of "the search's two calls" below). A custom room's START is room_start (Cloud.Rooms.cs).
 // - _multi_enter (the all-human match on the relay, OWNER CHANGE): _group_launch_with and _on_gstart do the rest of what
 //   they do (the room's "gstart" goes out, the group says "in_match", a player's join says it started: RoomStartedCode);
 //   the match itself is the online lane's (RoomsHooks.TicketStart).
@@ -1053,6 +1054,17 @@ namespace WolfArena.Net.Protocol
                 Unsubscribe(ROOT + "/mm/g" + GV.Int(Mm.Get("size", 2L)).ToString(CultureInfo.InvariantCulture));
             Mm = new GDict();
         }
+
+        /// cloud.gd _group_roster, for the search side: the online lane's LobbyOnline runs the search for the rest of a
+        /// match on the match server (in place of _mm_begin / _mm_tick / _mm_stop's gseek) and does what _search_begin,
+        /// _mm_tick's PLAYERS n, group_search_stop and _multi_reset do to group.status, search_needed and search_found
+        /// itself; each of those then sends the leader's roster, so the members' status and PLAYERS n/N follow at once
+        /// (OnGroster). Nothing on a member's phone or in no group (as _group_roster).
+        public void SendGroupRoster() => GroupRoster();
+
+        /// group_changed.emit(), for the same search side (after its roster, or alone where Godot emits it alone:
+        /// _search_begin in no group, group_search_stop with nothing to tell the members).
+        public void RaiseGroupChanged() => GroupChanged?.Invoke();
 
         // ---------------------------------------------------------------- the port's helpers
 
