@@ -27,8 +27,9 @@ namespace WolfArena.UI.Tests
         const string Regenerate = " (after a pin move: make Goldens/Hud again with make_hud.gd)";
 
         /// The icons the HUD draws through HudDraw.tex, the ones the hud lane copies into Art/Hud: hud.gd's GLYPHS,
-        /// GLYPH_FALLBACK, EXTRA_ICONS and OUT_ICONS at the pin (hud_panels.gd's v_tick and v_skull are among them).
-        /// The lobby's own icons are the ui lane's (Art/UI/icons), where HudDraw.Tex looks next.
+        /// GLYPH_FALLBACK, EXTRA_ICONS and OUT_ICONS, and every gun's own icon (Weapons.icons(): weapons.gd DEFS
+        /// "icon"), as on main 041233d (hud_panels.gd's v_tick and v_skull are among them). The lobby's own icons are
+        /// the ui lane's (Art/UI/icons), where HudDraw.Tex looks next.
         static readonly string[] HudIcons =
         {
             // GLYPHS
@@ -37,8 +38,10 @@ namespace WolfArena.UI.Tests
             // GLYPH_FALLBACK
             "v_prone", "v_sprint", "v_chevron",
             // EXTRA_ICONS (v_fist and v_mag are above; OUT_ICONS' v_zone, v_skull and item_grenade too)
-            "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on", "weapon_ar", "weapon_smg",
-            "weapon_sg", "weapon_sg_lever", "weapon_pistol", "weapon_sidearm", "weapon_sniper", "v_skull", "v_splat",
+            "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on", "v_skull", "v_splat",
+            // Weapons.icons(), in weapons.gd's order
+            "weapon_ar", "weapon_smg", "weapon_lever", "weapon_sg", "weapon_pistol", "weapon_sniper", "weapon_ak",
+            "weapon_groza", "weapon_bizon", "weapon_m1917", "weapon_sks", "weapon_kar98k", "weapon_sidearm",
         };
 
         /// hud_draw.gd's drawing helpers (the golden has cases of each).

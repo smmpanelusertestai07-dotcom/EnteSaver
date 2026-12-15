@@ -40,6 +40,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheTrainingGroundsSpawnsPathsAndFrameTimeOnTheMap()
         {
+            ArenaEntry.NewHud = null;           // no HUD: the arena and its player go half way through
             yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
             ArenaEntry entry = null;
             float until = Time.realtimeSinceStartup + 10f;
@@ -133,6 +134,7 @@ namespace WolfArena.App.Tests
         public void FreeTheClock()
         {
             Time.captureDeltaTime = 0f;        // (Measure's, should a measurement stop half way)
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
         }
 
         // The real time of the scene's frames with one physics tick in each, as the game's 60 FPS has them (the arena's and

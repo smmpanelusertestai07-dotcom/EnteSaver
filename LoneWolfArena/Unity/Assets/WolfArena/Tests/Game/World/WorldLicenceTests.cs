@@ -7,8 +7,9 @@
 // "Godot Engine" entry of Licences.txt names it, in the part that ships, marked NOTICE, with the engine's copyright
 // lines as Godot 4.7.2's Engine.get_license_text() gives them; that each engine routine a file cites by its C++ name is
 // on that file's own line of the entry, and each routine a line names is cited by a file the line names (a routine
-// moved to another file moves line: the review of b0dae83); that the entry names no file that does not exist; and
-// that the notice the game prints lists the Godot Engine among the MIT licence texts.
+// moved to another file moves line: the review of b0dae83; the lines of the other lanes' files, which share the entry,
+// are held to their own files the same way); that the entry names no file that does not exist; and that the notice
+// the game prints lists the Godot Engine among the MIT licence texts.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -144,14 +145,18 @@ namespace WolfArena.Game.Tests.World
                     if (!CodeExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
                         continue;
                     read++;
-                    List<string> names = EngineCitation.Matches(Joined(File.ReadAllText(file))).Cast<Match>()
-                        .Select(m => m.Value).Distinct(StringComparer.Ordinal).ToList();
+                    List<string> names = Citations(file);
                     if (names.Count > 0)
                         citing[file.Substring(WolfArena.Length + 1).Replace('\\', '/')] = names;
                 }
             }
             return citing;
         }
+
+        /// The engine citations in one code file (a full path), each once.
+        static List<string> Citations(string file) =>
+            EngineCitation.Matches(Joined(File.ReadAllText(file))).Cast<Match>().Select(m => m.Value)
+                .Distinct(StringComparer.Ordinal).ToList();
 
         [Test]
         public void EngineCodeInTheLanesFiles_IsInTheGodotEngineNotice()
@@ -168,7 +173,9 @@ namespace WolfArena.Game.Tests.World
         }
 
         /// Each C++ routine a file of the lane cites is on the entry's line for that file, and each C++ routine a line
-        /// names is cited by a file the line names: the list says which file holds which port.
+        /// names is cited by a file the line names: the list says which file holds which port. The second half holds
+        /// every line of the entry, the other lanes' too (the ui and data lanes' ports share it): a line's files are
+        /// read wherever they are.
         [Test]
         public void EachRoutine_IsOnItsFilesLine()
         {
@@ -183,10 +190,19 @@ namespace WolfArena.Game.Tests.World
                     if (!own.Any(t => HoldsName(t, name)))
                         problems.Add(kv.Key + " ports " + name + ", which is not on its line of the entry");
             }
+            // what each file a line names cites: the lane's from the scan, another lane's read here (a file that is not
+            // there cites nothing; GodotEngineNotice_HasTheEnginesCopyrightAndShips names it)
+            var cited = new Dictionary<string, List<string>>(citing, StringComparer.Ordinal);
+            foreach (string file in items.SelectMany(i => i.files).Distinct(StringComparer.Ordinal).ToList())
+                if (!cited.ContainsKey(file))
+                {
+                    string full = Path.Combine(WolfArena, file);
+                    cited[file] = File.Exists(full) ? Citations(full) : new List<string>();
+                }
             foreach ((string text, List<string> files) in items)
             {
                 foreach (string name in CppName.Matches(text).Cast<Match>().Select(m => m.Value).Distinct())
-                    if (!files.Any(f => citing.TryGetValue(f, out List<string> names) && names.Contains(name)))
+                    if (!files.Any(f => cited[f].Contains(name)))
                         problems.Add("the line of " + string.Join(" and ", files) + " names " + name + ", which "
                             + (files.Count == 1 ? "that file does" : "none of them does") + " not cite");
             }

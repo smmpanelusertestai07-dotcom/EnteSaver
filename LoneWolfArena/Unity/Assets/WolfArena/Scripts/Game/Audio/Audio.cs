@@ -49,7 +49,9 @@ namespace WolfArena.Game
     ///    this object's child "Ears" carries the app's one; where a scene brings its own, this one steps aside
     ///    (every source here is 2D, so where the listener stands changes nothing).
     /// </summary>
-    [DefaultExecutionOrder(10000)]   // LateUpdate after the scenes' scripts: 3D sounds hear where the camera is this frame
+    // LateUpdate after the scenes' scripts (3D sounds hear where the camera is this frame), and just before the effects
+    // runner, which stays the frame's last script (Godot steps its timers and tweens after every node's process).
+    [DefaultExecutionOrder(EffectsRunner.ORDER - 1)]
     public sealed class Audio : MonoBehaviour, IAudio
     {
         /// <summary>audio.gd DIR "res://assets/audio/": the copies under Resources/Audio, same file names.</summary>

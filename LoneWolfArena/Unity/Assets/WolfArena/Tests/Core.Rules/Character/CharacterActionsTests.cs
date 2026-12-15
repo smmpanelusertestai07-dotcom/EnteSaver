@@ -1,0 +1,285 @@
+// Chars lane, tests only: character_model.gd's actions on the locomotion (CharacterLocomotion): both hands on the gun
+// (the hold's weight), the reload, the heal, the swap and its gun due at the clip's lowest point, the flinch's gap, the
+// throw's hidden gun, the jabs, the death and the revive; the outfits (CharacterBundles).
+using NUnit.Framework;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Core.Rules.Motion;
+using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
+
+namespace WolfArena.Core.Rules.Tests
+{
+    public sealed class CharacterActionsTests
+    {
+        const double Dt = 1.0 / 60.0;
+
+        sealed class Rig
+        {
+            public readonly CharacterLocomotion M = new CharacterLocomotion();
+            public double Now = 50.0;
+
+            public Rig(string weapon)
+            {
+                M.WeaponId = weapon;
+                M.Setup(Now);
+            }
+
+            public T Tree => M.Tree;
+
+            public void Tick(double seconds, Stance stance = Stance.Stand, float vy = 0f)
+            {
+                int n = (int)System.Math.Round(seconds / Dt);
+                for (int i = 0; i < n; i++)
+                {
+                    M.UpdateLocomotion(new GVec2(0f, vy), stance, true, Dt, Now, 0.0);
+                    M.Tree.Process(Dt);
+                    Now += Dt;
+                }
+            }
+        }
+
+        [Test]
+        public void BothHandsGoOnTheGunWhileItIsUpAndLetGoWhenItIsCarried()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(0.1);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(6.0 * Dt * 8.0).Within(1e-9), "eased in at 8/s, the gun up (the first half second)");
+            r.Tick(0.1);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
+            Assert.That(r.M.ArmsUp(), Is.True);
+            r.Tick(1.5);
+            Assert.That(r.M.Carry, Is.EqualTo(1.0), "carried low after the half second");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(0.0), "one hand on a gun carried low");
+            Assert.That(r.M.ArmsUp(), Is.False);
+            Assert.That(r.M.GunFollow, Is.EqualTo(1.0), "the gun follows the hand");
+            r.M.OnFire(r.Now);
+            Assert.That(r.M.GunFollow, Is.EqualTo(0.0), "a shot: the gun along the aim at once");
+            r.Tick(0.2);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), "up again");
+        }
+
+        [Test]
+        public void NoGunOrAHiddenGunNeverHoldsIt()
+        {
+            var fists = new Rig("");
+            fists.Tick(0.3);
+            Assert.That(fists.M.HoldWeight, Is.EqualTo(0.0), "the fists");
+            Assert.That(fists.M.GunShown(fists.Now), Is.False);
+            var lobby = new Rig("weapon_ar");
+            lobby.M.ShowWeapon = false;
+            lobby.Tick(0.3);
+            Assert.That(lobby.M.HoldWeight, Is.EqualTo(0.0), "the gun not shown (the lobby, the results)");
+        }
+
+        [Test]
+        public void AReloadStretchesToTheWeaponsTimeAndTheGunFollowsTheHand()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(0.2);
+            double length = r.Tree.ClipLength(T.Reload);
+            r.M.PlayReload(2.5, r.Now);
+            Assert.That(r.Tree.ShotScale[T.ShotReload], Is.EqualTo(GMath.Clampf(length / 2.5, 0.4, 3.0)));
+            r.Tick(0.3);
+            Assert.That(r.Tree.ShotActive(T.ShotReload), Is.True, "the reload plays");
+            Assert.That(r.M.HandFollow, Is.EqualTo(1.0), "the gun follows the hand (6/s)");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(0.0), "the support hand is busy");
+            r.Tick(2.5);
+            Assert.That(r.M.HandFollow, Is.EqualTo(0.0), "back along the aim after the reload's time");
+            r.M.PlayReload(0.1, r.Now);
+            Assert.That(r.Tree.ShotScale[T.ShotReload], Is.EqualTo(GMath.Clampf(length / 0.3, 0.4, 3.0)), "at least 0.3 s");
+        }
+
+        [Test]
+        public void AHealEndsTheReloadAndKeepsTheGunInTheHand()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(0.2);
+            r.M.PlayReload(2.0, r.Now);
+            r.Tick(0.1);
+            r.M.PlayHeal(true);
+            r.Tick(0.6);
+            Assert.That(r.Tree.ShotActive(T.ShotReload), Is.False, "faded out");
+            Assert.That(r.M.HealAmount, Is.EqualTo(1.0), "the heal's loop over 0.25 s");
+            Assert.That(r.Tree.LayerWeight(T.LayerHeal), Is.EqualTo(1f));
+            Assert.That(r.M.HandFollow, Is.EqualTo(1.0));
+            r.M.PlayHeal(false);
+            r.Tick(3.0);
+            Assert.That(r.M.HealAmount, Is.EqualTo(0.0));
+            Assert.That(r.M.HandFollow, Is.EqualTo(0.0));
+        }
+
+        [Test]
+        public void ASwapShowsTheNewGunAtTheLowestPointOfItsClip()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(0.2);
+            double length = r.Tree.ClipLength(T.Swap);
+            double sp = GMath.Clampf(length / 0.6, 0.8, 3.0);
+            Assert.That(r.M.PlaySwap("weapon_pistol", 0.6, r.Now), Is.False, "the new gun waits for the clip's lowest point");
+            Assert.That(r.M.PendingEquip, Is.EqualTo("weapon_pistol"));
+            Assert.That(r.Tree.ShotScale[T.ShotSwap], Is.EqualTo(sp));
+            Assert.That(r.M.TakeDueEquip(r.Now + 0.5 * length / sp - 0.01, out _), Is.False, "not yet");
+            Assert.That(r.M.TakeDueEquip(r.Now + 0.5 * length / sp, out string model), Is.True);
+            Assert.That(model, Is.EqualTo("weapon_pistol"));
+            Assert.That(r.M.TakeDueEquip(r.Now + 1.0, out _), Is.False, "taken once");
+            r.M.Equip(model);
+            Assert.That(r.M.WeaponId, Is.EqualTo("weapon_pistol"));
+            Assert.That(r.M.PlaySwap("", 0.4, r.Now), Is.False, "to the fists: the gun goes at the lowest point too");
+            r.M.Equip("");
+            Assert.That(r.M.PendingEquip, Is.Null, "a gun put in the hands cancels a swap on its way");
+            Assert.That(r.M.PlaySwap("", 0.4, r.Now), Is.True, "fists to fists: nothing to wait for");
+            Assert.That(r.M.PlaySwap("weapon_ar", 0.6, r.Now), Is.True, "from the fists the gun rises from low at once");
+        }
+
+        [Test]
+        public void ADeadFighterTakesNoSwappedGun()
+        {
+            var r = new Rig("weapon_ar");
+            r.M.PlaySwap("weapon_sg", 0.6, r.Now);
+            r.M.Die();
+            Assert.That(r.M.TakeDueEquip(r.Now + 5.0, out _), Is.False);
+        }
+
+        [Test]
+        public void TheFlinchComesAtMostOnceAGap()
+        {
+            var r = new Rig("weapon_ar");
+            Assert.That(r.M.PlayHit(r.Now), Is.True);
+            Assert.That(r.M.PlayHit(r.Now + 0.3), Is.False, "within FLINCH_GAP");
+            Assert.That(r.M.PlayHit(r.Now + CharacterGait.FLINCH_GAP), Is.True);
+            r.M.Die();
+            Assert.That(r.M.PlayHit(r.Now + 5.0), Is.False, "not dead");
+        }
+
+        [Test]
+        public void AThrowHidesTheGunForMostOfIt()
+        {
+            var r = new Rig("weapon_ar");
+            double length = r.Tree.ClipLength(T.Throw);
+            r.M.PlayThrow(r.Now);
+            Assert.That(r.M.GunShown(r.Now + length * 0.85 - 0.01), Is.False);
+            Assert.That(r.M.GunShown(r.Now + length * 0.85), Is.True);
+        }
+
+        [Test]
+        public void JabsTakeTurnsAndKick()
+        {
+            var r = new Rig("");
+            r.M.OnPunch(r.Now);
+            Assert.That(r.M.PunchLeft, Is.False, "the right first");
+            Assert.That(r.M.Kick, Is.EqualTo(0.08).Within(1e-12));
+            r.M.OnPunch(r.Now);
+            Assert.That(r.M.PunchLeft, Is.True, "then the left");
+            Assert.That(r.M.Kick, Is.EqualTo(0.14).Within(1e-12), "at most 0.14");
+            Assert.That(r.M.GunUp(r.Now), Is.True);
+        }
+
+        [Test]
+        public void ADeathStopsTheTreeAndAReviveStartsItAgainFromItsClipsStarts()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(1.0, Stance.Stand, 4.6f);
+            r.M.OnFire(r.Now);
+            r.Tick(0.1);
+            r.M.Die();
+            Assert.That(r.M.TreeActive, Is.False);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(0.0));
+            Assert.That(r.M.AimKick, Is.EqualTo(0.0), "aim_mod.kick = 0");
+            Assert.That(r.M.GunShown(r.Now), Is.False);
+            r.M.Revive(r.Now);
+            Assert.That(r.M.TreeActive, Is.True);
+            Assert.That(r.M.GunUp(r.Now), Is.True, "up for half a second");
+            r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, true, Dt, r.Now, 0.0);
+            r.Tree.Process(Dt);
+            Assert.That(r.Tree.ClipTime(T.Idle), Is.EqualTo(0.0), "the tree starts over (AnimationTree._set_active)");
+        }
+
+        [Test]
+        public void WhileAClipOutsideTheTreePlaysNoLandingFallOrStandUpIsAskedOfIt()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(0.5);
+            r.M.StopTree();                       // play_victory, play_lobby
+            for (int i = 0; i < 60; i++)          // a second off the floor: a real fall (and a walk off an edge)
+            {
+                r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, false, Dt, r.Now, 0.0);
+                r.Now += Dt;
+            }
+            r.M.UpdateLocomotion(GVec2.ZERO, Stance.Prone, true, Dt, r.Now, 0.0);    // lands slowly, prone
+            r.Now += Dt;
+            r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, true, Dt, r.Now, 0.0);    // and stands up
+            r.Now += Dt;
+            Assert.That(r.M.StandingUp(r.Now), Is.False, "_stance_clips: not while tree.active is false");
+            r.M.Revive(r.Now);
+            r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, true, Dt, r.Now, 0.0);
+            r.Tree.Process(Dt);
+            Assert.That(r.Tree.ShotActive(T.ShotJumpLand), Is.False, "_land_clip needs tree.active");
+            Assert.That(r.Tree.ShotActive(T.ShotProneUp), Is.False);
+            Assert.That(r.Tree.ClipTime(T.JumpAir), Is.LessThan(CharacterGait.JUMP_FALL), "no fall seek left over");
+        }
+
+        [Test]
+        public void AClipOutsideTheTreeLeavesItsParametersWhereTheyWere()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(1.0, Stance.Stand, 4.6f);
+            r.M.StopTree();
+            GVec2 loco = r.Tree.LocoPosition;
+            r.Tick(0.5);
+            Assert.That(r.Tree.LocoPosition, Is.EqualTo(loco));
+            r.M.OnJump();
+            Assert.That(r.M.Tree.AirBlend, Is.EqualTo(0.0), "no take-off over a clip outside the tree");
+        }
+
+        [Test]
+        public void ATakeOffIsAJumpWantedOnTheFloorStandingAliveNeitherHealingNorKnocked()
+        {
+            var s = new FighterMotionState { Alive = true, OnFloor = true, WantJump = true, Stance = Stance.Stand };
+            Assert.That(CharacterLocomotion.TakesOff(s), Is.True);
+            var dead = s;
+            dead.Alive = false;
+            var air = s;
+            air.OnFloor = false;
+            var still = s;
+            still.WantJump = false;
+            var healing = s;
+            healing.Healing = true;
+            var knocked = s;
+            knocked.Knocked = true;
+            var crouched = s;
+            crouched.Stance = Stance.Crouch;
+            foreach (FighterMotionState no in new[] { dead, air, still, healing, knocked, crouched })
+                Assert.That(CharacterLocomotion.TakesOff(no), Is.False);
+        }
+
+        // ---------------------------------------------------------------- the outfits
+
+        [Test]
+        public void TheOutfitsAreBundleInfosWithTheirBodiesAndTheLegendarysAura()
+        {
+            Assert.That(CharacterBundles.Ids, Is.EqualTo(new[] { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" }));
+            Assert.That(CharacterBundles.Id("nope"), Is.EqualTo("default"), "an unknown id wears ROOKIE");
+            Assert.That(CharacterBundles.Body("wolf"), Is.EqualTo("hero_75"));
+            Assert.That(CharacterBundles.Body("blaze"), Is.EqualTo("orange"));
+            Assert.That(CharacterBundles.Body("desert"), Is.EqualTo(""));
+            Assert.That(CharacterBundles.HasAura("wolf"), Is.True);
+            Assert.That(CharacterBundles.HasAura("neon"), Is.False);
+        }
+
+        [Test]
+        public void ABotsOutfitIsOneDrawOfTheGraphicsLevelsList()
+        {
+            Assert.That(CharacterBundles.BotBundlesFor(1), Is.EqualTo(new[] { "desert", "neon", "shadow", "royal", "default" }),
+                "below HIGH: the outfits without a body of their own");
+            Assert.That(CharacterBundles.BotBundlesFor(2), Is.EqualTo(CharacterBundles.BotBundles));
+            Assert.That(CharacterBundles.BotBundles, Does.Not.Contain(CharacterBundles.LEGENDARY_ID));
+            var a = new Pcg32(7UL);
+            var b = new Pcg32(7UL);
+            uint draw = b.Randi();
+            Assert.That(CharacterBundles.PickBotBundle(a, 1), Is.EqualTo(CharacterBundles.BotBundlesFor(1)[draw % 5u]));
+            Assert.That(a.Randi(), Is.EqualTo(b.Randi()), "one randi");
+            var c = new Pcg32(7UL);
+            Assert.That(CharacterBundles.PickBotBundle(c, 3), Is.EqualTo(CharacterBundles.BotBundles[draw % 8u]));
+        }
+    }
+}

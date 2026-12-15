@@ -9,7 +9,7 @@ extends Node
 ##  - map_turn.png / map_north.png (128x128): the minimap turned with the view and north up;
 ##  - gfx_0.png .. gfx_3.png (256x144): the same view without the HUD at LOW .. EXTREME;
 ##  - info_hit.png / info_outline.png / info_gunshot.png (455x256): INFORMATION's pictures (a hit
-##    with its ring and number, the enemy outline, gunshot alerts).
+##    with its X marker and damage number, the enemy outline, gunshot alerts).
 ## It prints the HUD widgets' places in the picture (SPOTS) for settings_panel.gd.
 ## Returns 0, or 1 if a picture could not be made.
 
@@ -79,7 +79,7 @@ func run(at: Node) -> int:
 	await at.wait(0.4)
 	ok = await _save(at, dir + "hud_eye.png", Vector2i(roundi(PIC_H * vs.x / vs.y), PIC_H)) and ok
 	Game.settings.freelook_button = false
-	# INFORMATION's pictures (round 8): a hit (the ring bloom and a damage number), the enemy
+	# INFORMATION's pictures (round 8): a hit (the X marker and a damage number), the enemy
 	# outline, gunshot alerts.
 	var pw := Vector2i(roundi(PIC_H * vs.x / vs.y), PIC_H)
 	hud.process_mode = Node.PROCESS_MODE_DISABLED

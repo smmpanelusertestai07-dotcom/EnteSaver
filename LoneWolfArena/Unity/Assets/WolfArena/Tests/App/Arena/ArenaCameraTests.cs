@@ -47,9 +47,14 @@ namespace WolfArena.App.Tests
 
         static GDict Golden => golden ??= Load("camera.json");
 
+        // No HUD (ArenaEntry.NewHud null): these tests drive the player themselves (the touch driver, or with it off).
+        [TearDown]
+        public void TheHudBack() => ArenaEntry.NewHud = ArenaEntry.MatchHud;
+
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
         {
+            ArenaEntry.NewHud = null;
             Assert.That(SceneEntry.EntryFor(SceneNames.Arena), Is.EqualTo(typeof(ArenaEntry)), "the Arena scene's entry");
             yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
             float until = Time.realtimeSinceStartup + 10f;

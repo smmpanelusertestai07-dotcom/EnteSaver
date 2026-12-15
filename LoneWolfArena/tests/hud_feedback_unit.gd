@@ -1,7 +1,10 @@
 extends RefCounted
 ## Unit tests of the 1 vs 1 match feedback (round 8): the ELIMINATED BY card against the HP block,
 ## whose HP the block shows, damage-number bursts, the minimap's view, the two-line kill feed, the
-## quick wall and the settings migration v8. Run from tests/run_tests.gd (which counts the checks).
+## quick wall, the settings migration v8 and the hit effects (bursts, the hit splash, the
+## explosion's fade). Run from tests/run_tests.gd (which counts the checks).
+
+const LogCount := preload("res://tests/ui3_unit.gd").LogCount
 
 var t: Node
 
@@ -12,7 +15,6 @@ static func run(runner: Node) -> void:
 	me._test_death_card()
 	me._test_damage_numbers()
 	me._test_migration_v8()
-	me._test_hit_bloom()
 	me._test_minimap_whole()
 	me._test_break_controls()
 	me._test_solo_feed()
@@ -20,6 +22,9 @@ static func run(runner: Node) -> void:
 	me._test_zoom_label()
 	me._test_gun_alert()
 	me._test_impact_kind()
+	me._test_burst_placed()
+	me._test_splash_reuse()
+	me._test_explosion_fade()
 	me._test_outline_meshes()
 
 
@@ -63,37 +68,33 @@ func _test_death_card() -> void:
 	foe.free()
 
 
-## STACK numbers: a 10-hit burst (one hit every 0.1 s) makes at most 3 numbers, each within 0.1u of
-## the head point; a hit 0.4 s after the last one starts a new number (FLOAT: tests/hit_feedback_unit.gd).
+## Damage numbers (FLOAT, the one style since 1.14): a 10-hit burst (one hit every 0.07 s) shows
+## a number for each hit, each near the point it hit, adding up to the burst's damage, the
+## headshot's marked; numbers are 0.032u .. 0.05u (lanes, merging, life: tests/hit_feedback_unit.gd).
 func _test_damage_numbers() -> void:
-	var keep: Variant = Game.settings.get("damage_style", 0)
-	Game.settings.damage_style = HudHits.DMG_STACK
 	var hud := _hud()
 	var foe := Fighter.new()
 	var u := 720.0
 	for i in 10:
-		hud._add_damage_number(foe, 20.0, i == 4, Vector3.ZERO)
+		hud._add_damage_number(foe, 20.0, i == 4, Vector3(0.05 * i, 1.2, 0.0))
+		hud._dmg_numbers[hud._dmg_numbers.size() - 1].tick = -10 - i     # (each hit in a frame of its own)
 		for n: Dictionary in hud._dmg_numbers:
-			n.t += 0.1
-			n.last += 0.1
-	_check(hud._dmg_numbers.size() <= 3, "a 10-hit burst shows at most 3 numbers (got %d)" % hud._dmg_numbers.size())
+			n.t += 0.07
+	_check(hud._dmg_numbers.size() == 10 and hud._dmg_numbers.all(func(n: Dictionary) -> bool: return HUD.dmg_alive(n)),
+		"a 10-hit burst shows a number for each hit (got %d)" % hud._dmg_numbers.size())
 	var total := 0.0
-	for n: Dictionary in hud._dmg_numbers:
+	var near := true
+	for i in hud._dmg_numbers.size():
+		var n: Dictionary = hud._dmg_numbers[i]
 		total += float(n.amount)
-		_check(HUD.dmg_offset(n, u).length() < 0.1 * u, "a number sits within 0.1u of the head point")
+		near = near and hud._dmg_anchor3(n).is_equal_approx(Vector3(0.05 * i, 1.2, 0.0)) and HUD.dmg_offset(n, u).length() < 0.15 * u
+	_check(near, "each number hangs from the point it hit and stays within 0.15u of it")
 	_check(is_equal_approx(total, 200.0), "the numbers add up to the burst's damage (got %.0f)" % total)
-	_check(bool(hud._dmg_numbers[0].head), "a headshot in the burst marks its number")
-	hud._dmg_numbers.clear()
-	hud._add_damage_number(foe, 30.0, false, Vector3.ZERO)
-	hud._dmg_numbers[0].last = 0.4
-	hud._dmg_numbers[0].t = 0.4
-	hud._add_damage_number(foe, 30.0, false, Vector3.ZERO)
-	_check(hud._dmg_numbers.size() == 2, "a hit 0.4 s after the last one shows a new number")
-	_check(HUD.dmg_offset(hud._dmg_numbers[1], u).length() < 0.1 * u, "the second number stays by the head (spread at most 0.04u)")
+	_check(bool(hud._dmg_numbers[4].head) and hud._dmg_numbers.filter(func(n: Dictionary) -> bool: return bool(n.head)).size() == 1,
+		"the burst's headshot marks its own number")
 	_check(hud._dmg_size(20.0, false, u) <= int(0.05 * u) and hud._dmg_size(20.0, false, u) >= int(0.032 * u), "numbers are 0.032u .. 0.05u")
 	hud.free()
 	foe.free()
-	Game.settings.damage_style = keep
 
 
 ## v8: LEFT FIRE moves from always (0) to while aiming (1) only in older files still on the old
@@ -107,16 +108,10 @@ func _test_migration_v8() -> void:
 		_check(int(Game.settings.left_fire) == int(case[2]), "a v%d file with left_fire %d reads %d (got %d)" % [case[0], case[1], case[2], int(Game.settings.left_fire)])
 	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
 	Game._apply_saved_settings({"settings_version": 7, "wall_quick": "yes", "hit_ring": 3})
-	_check(Game.settings.wall_quick == true and Game.settings.hit_ring == false and Game.settings.enemy_outline == true
-		and Game.settings.gunshot_alerts == true and Game.settings.kill_badges == true, "round 8's switches start on (the ring style off since v11) and bad values fall back")
+	_check(Game.settings.wall_quick == true and not Game.settings.has("hit_ring") and not Game.settings.has("enemy_outline")
+		and Game.settings.gunshot_alerts == true and Game.settings.kill_badges == true and Game.settings.damage_numbers == true,
+		"round 8's switches start on and bad values fall back (the ring style and the outline switch gone since v12)")
 	Game.settings = keep
-
-
-## The hit ring blooms to 1/16 of the screen width across (a headshot's larger).
-func _test_hit_bloom() -> void:
-	var vs := Vector2(1280, 720)
-	_check(is_equal_approx(HUD.hit_bloom_radius(vs, false) * 2.0, 80.0), "the hit ring is 1/16 of the width across")
-	_check(HUD.hit_bloom_radius(vs, true) > HUD.hit_bloom_radius(vs, false), "a headshot's ring is larger")
 
 
 ## At the spawn (an end alcove) the minimap shows the whole arena: the view covers map_rect along
@@ -252,6 +247,118 @@ func _test_impact_kind() -> void:
 	for f: String in ["weapon_draw", "punch_swish", "punch_hit", "dry_click", "bullet_whiz", "impact_metal", "impact_wood",
 			"impact_concrete", "grunt_1", "grunt_2", "grunt_3"]:
 		_check(ResourceLoader.exists("res://assets/audio/%s.wav" % f), "the sound %s ships" % f)
+
+
+## The tweens made since `before` (an earlier get_processed_tweens()), to step them by hand.
+func _new_tweens(before: Array) -> Array[Tween]:
+	var made: Array[Tween] = []
+	for tw: Tween in t.get_tree().get_processed_tweens():
+		if not before.has(tw):
+			made.append(tw)
+	return made
+
+
+## A particle burst emits only where it is put. A CPUParticles3D that enters the tree emitting
+## spawns its one-shot burst there and then, where it stands: added before it was placed, every
+## burst flashed at the world origin. (A headless run draws no particles: the check is on the
+## burst as it enters the tree, emitting or not and where.)
+func _test_burst_placed() -> void:
+	var root := Node3D.new()
+	t.add_child(root)
+	var at := Vector3(40.0, 3.0, -25.0)
+	var entered: Array = []           # [emitting, where] of each burst as it entered the tree
+	root.child_entered_tree.connect(func(n: Node) -> void:
+		if n is CPUParticles3D:
+			entered.append([(n as CPUParticles3D).emitting, (n as Node3D).global_position]))
+	Effects._burst(root, at, Vector3.UP, Color.WHITE, 8, 3.5, 0.03, 0.25)
+	var p := root.get_child(root.get_child_count() - 1) as CPUParticles3D
+	var ok_in := false
+	if entered.size() == 1:
+		var was_emitting: bool = entered[0][0]
+		var where: Vector3 = entered[0][1]
+		ok_in = not was_emitting or where.is_equal_approx(at)
+	_check(ok_in and p.emitting and p.global_position.is_equal_approx(at),
+		"a burst emits only where it is put (as it entered the tree: %s; then emitting %s at %s)" % [entered, p.emitting, p.global_position])
+	root.free()
+
+
+## A hit splash taken again from the pool drops its last tween: the two fought over its scale and
+## alpha, and the old one's end (hide) cut the new splash short.
+func _test_splash_reuse() -> void:
+	Effects.load_textures()
+	_check(Effects.splash_tex != null, "the hit splash's texture ships")
+	if Effects.splash_tex == null:
+		return
+	var kept: Array[Sprite3D] = Effects._splash
+	var kept_next := Effects._splash_next
+	var fresh: Array[Sprite3D] = []
+	Effects._splash = fresh
+	Effects._splash_next = 0
+	var before := t.get_tree().get_processed_tweens()
+	# A new splash has no last tween to drop, and looking for one reports nothing: get_meta() with
+	# a null default still made the engine report a missing key once for every new sprite.
+	var errs := LogCount.new("'meta' values", Logger.ERROR_TYPE_ERROR)
+	OS.add_logger(errs)
+	for i in Effects.SPLASH_POOL:
+		Effects.hit_splash(t, Vector3(i, 60.0, 0.0))
+	OS.remove_logger(errs)
+	_check(errs.n == 0, "a new hit splash looks for a last tween without an engine error (%d reported)" % errs.n)
+	var first: Sprite3D = Effects._splash[0]
+	var tweens := _new_tweens(before)
+	for tw in tweens:
+		tw.custom_step(0.15)
+	before = t.get_tree().get_processed_tweens()
+	Effects.hit_splash(t, Vector3(9.0, 60.0, 0.0))        # the pool is full: its first splash again
+	tweens.append_array(_new_tweens(before))
+	_check(Effects._splash.size() == Effects.SPLASH_POOL and first.global_position.is_equal_approx(Vector3(9.0, 60.0, 0.0)),
+		"a full pool of hit splashes takes its first one again")
+	for tw in tweens:
+		if tw.is_valid():
+			tw.custom_step(0.12)      # past the old tween's end (0.25 s), not the new one's
+	_check(first.visible and first.modulate.a > 0.3, "a reused hit splash lives its whole time, its old tween gone (shown %s, alpha %.2f)"
+		% [first.visible, first.modulate.a])
+	for tw in tweens:
+		tw.kill()
+	for s in Effects._splash:
+		s.free()
+	Effects._splash = kept
+	Effects._splash_next = kept_next
+
+
+## The explosion's ball fades by its own material's alpha: GeometryInstance3D.transparency, which
+## the Compatibility renderer (the phones') does not draw, left it solid to its end. The material
+## all the effects share stays as it was.
+func _test_explosion_fade() -> void:
+	var scene := t.get_tree().current_scene
+	var kids := scene.get_children()
+	var before := t.get_tree().get_processed_tweens()
+	Effects.explosion(t, Vector3(0.0, 60.0, 0.0))
+	var made: Array[Node] = []
+	var ball: MeshInstance3D = null
+	for c in scene.get_children():
+		if not kids.has(c):
+			made.append(c)
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh is SphereMesh:
+				ball = c as MeshInstance3D
+	_check(ball != null, "an explosion makes its ball")
+	if ball == null:
+		return
+	var shared := Effects._mat(Color(1.0, 0.7, 0.3, 0.7))
+	var m := ball.material_override as StandardMaterial3D
+	_check(m != null and m != shared and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and m.blend_mode == shared.blend_mode
+		and m.shading_mode == shared.shading_mode and m.albedo_color.is_equal_approx(shared.albedo_color),
+		"the explosion's ball starts with its own copy of the effects' material")
+	var tweens := _new_tweens(before)
+	for tw in tweens:
+		tw.custom_step(0.125)        # half its 0.25 s
+	var a := m.albedo_color.a if m else -1.0
+	_check(absf(a - 0.35) < 0.01 and is_zero_approx(ball.transparency) and absf(shared.albedo_color.a - 0.7) < 0.001,
+		"half way the ball's material is half as opaque (alpha %.3f), no GeometryInstance3D.transparency (%.2f), the shared material kept"
+		% [a, ball.transparency])
+	for tw in tweens:
+		tw.kill()
+	for n in made:
+		n.free()
 
 
 ## ENEMY OUTLINE: only the outer silhouette (skin and outfit) gets the hull; the eyes, brows,

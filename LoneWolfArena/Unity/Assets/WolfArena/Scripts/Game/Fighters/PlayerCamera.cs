@@ -73,8 +73,15 @@ namespace WolfArena.Game
         /// </summary>
         public bool Scoped;
 
-        /// <summary>The gun in hand's ads_fov, which the view eases to while aiming. The guns set it (STEP 2c).</summary>
+        /// <summary>The gun in hand's ads_fov, which the view eases to while aiming (the player sets it with each weapon).</summary>
         public float AdsFov = FOV_HIP;
+
+        /// <summary>
+        /// The recoil's pitch on the view (radians, up), added after the aim's clamp as player.gd's pitch_node takes it:
+        /// the climb at the tick (_sync_aim_rig), the climb, the kick and the shake in a frame (_process). The player
+        /// sets it before SyncAim and Follow (unity/combat).
+        /// </summary>
+        public double PitchAdd;
 
         public PlayerCamera(Camera camera)
         {
@@ -131,10 +138,23 @@ namespace WolfArena.Game
         /// The view's turn: the yaw about +Y, then the pitch clamped to PITCH_MIN..PITCH_MAX (_sync_aim_rig: clampf in
         /// GDScript's doubles; the nodes' rotation keeps floats).
         /// </summary>
-        public static Quaternion ViewRotation(double yaw, double pitch)
+        public static Quaternion ViewRotation(double yaw, double pitch) => ViewRotation(yaw, pitch, 0.0);
+
+        /// <summary>The same with `pitchAdd` (radians) added after the clamp: the recoil (PitchAdd).</summary>
+        public static Quaternion ViewRotation(double yaw, double pitch, double pitchAdd)
         {
-            double clamped = Math.Min(Math.Max(pitch, PITCH_MIN * DegToRad), PITCH_MAX * DegToRad);
+            double clamped = Math.Min(Math.Max(pitch, PITCH_MIN * DegToRad), PITCH_MAX * DegToRad) + pitchAdd;
             return Quaternion.Euler(GodotSpace.PitchToUnityDeg((float)clamped), GodotSpace.YawToUnityDeg((float)yaw), 0f);
+        }
+
+        /// <summary>
+        /// player.gd _shot_ray()'s camera: where the camera hangs on the spring arm as the last SyncAim or Follow turned
+        /// it (the arm's last sweep's length) and its forward (Unity space).
+        /// </summary>
+        public void CameraRay(out Vector3 origin, out Vector3 forward)
+        {
+            origin = springOrigin + springBack * hitLength;
+            forward = -springBack;
         }
 
         /// <summary>
@@ -160,7 +180,7 @@ namespace WolfArena.Game
             // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
             camY += (camYTarget - camY) * (1.0 - Math.Exp(-10.0 * delta));
             rigPosition = drawnFeet + Vector3.up * (float)camY;
-            var view = ViewRotation(yaw, pitch);
+            var view = ViewRotation(yaw, pitch, PitchAdd);
             bool scoped = Scoped;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = (float)(springLength + (SpringFor(prone, ads, scoped) - springLength) * rate);
@@ -202,7 +222,7 @@ namespace WolfArena.Game
         {
             if (!placed)
                 return;
-            var view = ViewRotation(yaw, pitch);
+            var view = ViewRotation(yaw, pitch, PitchAdd);
             springOrigin = rigPosition + view * Unity(pivot);
             springBack = view * Vector3.back;
             armYaw = yaw;

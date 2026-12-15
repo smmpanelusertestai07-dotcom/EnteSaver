@@ -2,6 +2,7 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Motion;
 using Object = UnityEngine.Object;
 
@@ -12,8 +13,8 @@ namespace WolfArena.Game.Tests
     /// tick dotnet checks against Godot's own runs) through the greybox's boxes as data and stands the body where the
     /// step leaves it; a run from spawn A moves tick by tick as Goldens/Arena/motion_vectors.json's run with spawn A's
     /// yaw (within 1 mm) and the jump rises as high on the greybox's floor; the alcove's back wall stops the body at its face; the drawn place lies between the last tick's
-    /// start and end (player.gd drawn_position()); the stance's capsule and eye height; the look (player.gd add_look
-    /// without the assist, sens_gain against Goldens/Arena/camera.json).
+    /// start and end (player.gd drawn_position()); the stance's blend in the character model (chars lane) and the eye
+    /// height; the look (player.gd add_look without the assist, sens_gain against Goldens/Arena/camera.json).
     /// </summary>
     public class PlayerMotionTests
     {
@@ -38,6 +39,7 @@ namespace WolfArena.Game.Tests
             camera = new GameObject("PlayerMotionTests camera", typeof(Camera)).GetComponent<Camera>();
             map = new GreyboxMap();
             arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
+            arena.OnWeaponPicked(Core.Rules.Combat.Weapons.DEFAULT_PICK);   // the prep's pick landed: the M4A1's run speed
         }
 
         [TearDown]
@@ -168,27 +170,32 @@ namespace WolfArena.Game.Tests
             player.Tick();
             Vector3 to = player.transform.position;
             player.Draw(0.25f, 1f / 60f);
-            Golden.Near(player.Body.position - Vector3.up * 0.9f, Vector3.Lerp(from, to, 0.25f), 1e-5f,
-                "the capsule's feet a quarter of the way through the last tick");
+            Assert.That(player.Model, Is.Not.Null, "the character model draws the player");
+            Golden.Near(player.Body.position, Vector3.Lerp(from, to, 0.25f), 1e-5f,
+                "the model's origin (its feet) a quarter of the way through the last tick");
         }
 
         [Test]
-        public void TheStancesCapsuleAndEyeHeightFollowTheStance()
+        public void TheStanceShowsInTheModelAndTheEyeHeightFollowsIt()
         {
             var player = arena.Player;
             Settle(player);
+            CharacterAnimTree tree = player.Model.Locomotion.Tree;
+            Assert.That(tree.CrouchBlend, Is.EqualTo(0.0), "standing");
             player.ToggleCrouch();
             Assert.That(player.Stance, Is.EqualTo((int)Stance.Crouch));
+            for (int t = 0; t < 15; t++)
+                player.Tick();
             player.Draw(0f, 10f);
-            var bounds = player.Body.GetComponent<Renderer>().bounds;
-            Assert.That(bounds.size.y, Is.EqualTo(1.25f).Within(1e-4f), "the crouching capsule");
-            Assert.That(bounds.min.y, Is.EqualTo(0f).Within(1e-4f), "on the floor");
+            // character_model.gd: crouch_blend follows the stance at 5 a second, prone_blend at 2.6
+            Assert.That(tree.CrouchBlend, Is.EqualTo(1.0).Within(1e-9), "the crouch's cycles");
+            Golden.Near(player.Body.position, player.transform.position, 1e-5f, "the model's origin at the feet");
             Assert.That(player.Rig.CamY, Is.EqualTo(1.14f).Within(1e-4f), "CROUCH_EYE + 0.02");
             player.ToggleProne();
+            for (int t = 0; t < 30; t++)
+                player.Tick();
             player.Draw(0f, 10f);
-            bounds = player.Body.GetComponent<Renderer>().bounds;
-            Assert.That(bounds.size.y, Is.EqualTo(0.7f).Within(1e-4f), "the prone capsule");
-            Assert.That(bounds.size.x, Is.EqualTo(0.64f).Within(1e-4f), "radius 0.32 prone");
+            Assert.That(tree.ProneBlend, Is.EqualTo(1.0).Within(1e-9), "the prone cycles");
             Assert.That(player.Rig.CamY, Is.EqualTo(0.42f).Within(1e-4f), "PRONE_EYE + 0.02");
             Assert.That(player.Rig.SpringLength, Is.EqualTo(PlayerCamera.CAM_DIST * 0.9f).Within(1e-4f));
             player.DoJump();
@@ -239,8 +246,12 @@ namespace WolfArena.Game.Tests
             Assert.That(player.LookHeld, Is.False);
             Assert.That(controls.Camera, Is.SameAs(camera));
             Assert.That(controls.Alive, Is.True);
-            Assert.Throws<NotSupportedException>(() => _ = controls.Hp, "health comes with STEP 2c");
-            Assert.Throws<NotSupportedException>(() => controls.SetFiring(true), "FIRE comes with STEP 2c");
+            Assert.That(controls.Hp, Is.EqualTo(200f), "fighter.gd MAX_HP");
+            controls.SetFiring(true);
+            Assert.That(controls.Firing, Is.True, "FIRE held");
+            Assert.That(controls.Sprinting, Is.False, "firing stops the sprint");
+            controls.CancelInput();
+            Assert.That(controls.Firing, Is.False, "cancel_input() lets go of it");
         }
 
         // make_motion.gd's SETTLE: 10 idle ticks before a run's inputs

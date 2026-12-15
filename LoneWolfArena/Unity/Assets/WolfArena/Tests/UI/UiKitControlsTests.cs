@@ -216,7 +216,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>A texture ui.gd made in code (the slider's grip): its size.</summary>
-        static void AssertImageTexture(Texture2D actual, object golden, string what)
+        internal static void AssertImageTexture(Texture2D actual, object golden, string what)
         {
             var g = Golden.Obj(golden);
             Assert.That((string)g["class"], Is.EqualTo("ImageTexture"), what);

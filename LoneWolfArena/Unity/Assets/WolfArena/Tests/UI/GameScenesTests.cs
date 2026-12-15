@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -95,6 +96,55 @@ namespace WolfArena.UI.Tests
             Assert.That(GameScenes.ArenaScene(noFlag), Is.EqualTo(SceneNames.TeamArena), "online is false unless set");
             var online = new GDict { ["size"] = 2L, ["online"] = true };
             Assert.That(GameScenes.ArenaScene(online), Is.EqualTo(SceneNames.TeamArenaNet), "between two phones");
+        }
+
+        [Test]
+        public void AMatchWhoseArenaHasNoEntryNeverPlaysInAnotherArena()
+        {
+            var local = new GDict { ["size"] = 2L, ["online"] = false, ["mode_id"] = "training" };
+            Assert.That(GameScenes.ArenaWayOn(local, null), Is.EqualTo(SceneNames.TeamArena), "null: every scene is in");
+            Assert.That(GameScenes.ArenaWayOn(local, s => s == SceneNames.TeamArena), Is.EqualTo(SceneNames.TeamArena));
+            Assert.That(GameScenes.ArenaNote(local, s => s == SceneNames.TeamArena), Is.Null);
+            // TRAINING GROUND DUO / SQUAD before the team arena is in: no 1 vs 1 in its place, back to the lobby
+            Assert.That(GameScenes.ArenaWayOn(local, s => s == SceneNames.Arena), Is.Null);
+            Assert.That(GameScenes.ArenaNote(local, s => s == SceneNames.Arena),
+                Is.EqualTo("WolfArena: scene flow: the match cannot start: the TeamArena scene has no entry yet (back to the Lobby)"));
+            Assert.That(GameScenes.ArenaMissing(local), Is.EqualTo(("TRAINING GROUND DUO", LobbyHooks.STUB_TEXT)));
+            var squad = new GDict { ["size"] = 4L, ["online"] = false, ["mode_id"] = "training" };
+            Assert.That(GameScenes.ArenaMissing(squad), Is.EqualTo(("TRAINING GROUND SQUAD", "NOT IN THIS BUILD YET")));
+            // an online team match: never the local 1 vs 1 Arena
+            var online = new GDict { ["size"] = 4L, ["online"] = true, ["mode_id"] = "squad" };
+            Assert.That(GameScenes.ArenaWayOn(online, s => s == SceneNames.Arena), Is.Null);
+            Assert.That(GameScenes.ArenaNote(online, s => s == SceneNames.Arena),
+                Is.EqualTo("WolfArena: scene flow: the match cannot start: the TeamArenaNet scene has no entry yet (back to the Lobby)"));
+            Assert.That(GameScenes.ArenaMissing(online), Is.EqualTo(("LONE WOLF SQUAD", ServerApi.CLOSED_TEXT)));
+            Assert.That(GameScenes.ArenaWayOn(online, s => s == SceneNames.TeamArenaNet), Is.EqualTo(SceneNames.TeamArenaNet));
+            // the 1 vs 1
+            Assert.That(GameScenes.ArenaWayOn(new GDict(), s => s == SceneNames.Arena), Is.EqualTo(SceneNames.Arena));
+            Assert.That(GameScenes.ArenaNote(new GDict(), s => s == SceneNames.Arena), Is.Null);
+        }
+
+        [Test]
+        public void TheScreensKnowWhichScenesAreInAndTheLobbyGetsThePendingNotice()
+        {
+            try
+            {
+                GameScenes.SceneIn = null;
+                Assert.That(GameScenes.SceneIsIn(SceneNames.TeamArena), Is.True, "no scene flow: every scene");
+                GameScenes.SceneIn = s => s != SceneNames.TeamArena;
+                Assert.That(GameScenes.SceneIsIn(SceneNames.TeamArena), Is.False);
+                Assert.That(GameScenes.ArenaIn(new GDict { ["size"] = 2L }), Is.False, "a team match on this phone");
+                Assert.That(GameScenes.ArenaIn(new GDict { ["size"] = 2L, ["online"] = true }), Is.True, "TeamArenaNet");
+                Assert.That(GameScenes.ArenaIn(new GDict()), Is.True, "the 1 vs 1");
+                GameScenes.PendingNotice = ("LONE WOLF DUO", ServerApi.CLOSED_TEXT);
+                Assert.That(GameScenes.TakePendingNotice(), Is.EqualTo(("LONE WOLF DUO", ServerApi.CLOSED_TEXT)));
+                Assert.That(GameScenes.TakePendingNotice(), Is.Null, "taken once");
+            }
+            finally
+            {
+                GameScenes.SceneIn = null;
+                GameScenes.PendingNotice = null;
+            }
         }
 
         [Test]

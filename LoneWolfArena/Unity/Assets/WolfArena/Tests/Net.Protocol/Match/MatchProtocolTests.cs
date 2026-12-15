@@ -14,6 +14,7 @@ using System.Globalization;
 using System.Text;
 using NUnit.Framework;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Net.Protocol.Match;
 using static WolfArena.Net.Protocol.Tests.Match.MatchVectors;
 
@@ -76,6 +77,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             Assert.That(L(Root["proto"]), Is.EqualTo(MatchProtocol.Proto));
             Assert.That(L(Constants["numbers"]), Is.EqualTo(MatchProtocol.Numbers));
+            Assert.That(MatchProtocol.Numbers, Is.EqualTo(Weapons.NUMBERS_V), "weapons.gd NUMBERS_V");
             Assert.That(Messages.Count, Is.GreaterThanOrEqualTo(18));
             // codec.test.mjs: each message one byte short and one byte long, and at least ten more.
             Assert.That(Bad.Count, Is.GreaterThanOrEqualTo(2 * Messages.Count + 10));
@@ -168,6 +170,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(MatchProtocol.WeaponIds[MatchProtocol.WeaponSidearm], Is.EqualTo("sidearm"));
             Assert.That(MatchProtocol.WeaponIds[MatchProtocol.WeaponFists], Is.EqualTo("fists"));
             Assert.That(MatchProtocol.WeaponIds.Count, Is.EqualTo(MatchProtocol.PickableCount + 2));
+            // and the guns' own table (the combat lane's Weapons): its PICKABLE, its sidearm, the fists
+            var guns = new List<string>(Weapons.PICKABLE) { Weapons.SIDEARM, "fists" };
+            Assert.That(MatchProtocol.WeaponIds, Is.EqualTo(guns));
             Assert.That(MatchProtocol.None, Is.EqualTo(255));
             // ROUND's pick mask has a bit per pickable gun: they fit its u16.
             Assert.That(MatchProtocol.PickableCount, Is.LessThanOrEqualTo(16));

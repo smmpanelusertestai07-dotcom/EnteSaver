@@ -17,7 +17,9 @@ namespace WolfArena.UI.Tests
     /// percent text and the progress steps; the five boot timelines frame by frame (the shown progress, the line's
     /// texts, when the load counts as done and when the screen goes on through the scene flow, the timeout on a
     /// FakeClock); the screen's tree at two sizes, the logo's place and the progress line's drawing; the boot
-    /// loads' list against the game's files, their weighting, the cache, and each file loading by its name.
+    /// loads' list against the game's files, their weighting, the cache, and each file loading by its name. The
+    /// MATCH card (main's loading.gd, f706aaf: the lobby's way into a match): its words (match_info, team_info), the
+    /// texts of its tree, each topic's drawing, its line frame by frame and its way on to the arena.
     /// </summary>
     public class LoadingTests
     {
@@ -40,6 +42,9 @@ namespace WolfArena.UI.Tests
             Services.Register<ILog>(log);
             Loading.ResetMarksForTests();
             Loading.HoldForTest = false;
+            Loading.TopicForTest = "";
+            Loading.DelayForTest = 0.0;
+            Loading.Session = null;
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             IntroSting.AutomatedRun = true;      // an automated run: no studio mark unless a test shows it
             IntroSting.ShowForTest = false;
@@ -51,6 +56,9 @@ namespace WolfArena.UI.Tests
         public void DropTheServices()
         {
             Loading.HoldForTest = false;
+            Loading.TopicForTest = "";
+            Loading.DelayForTest = 0.0;
+            Loading.Session = null;
             IntroSting.AutomatedRun = false;
             IntroSting.ShowForTest = false;
             Loading.ResetMarksForTests();
@@ -136,8 +144,25 @@ namespace WolfArena.UI.Tests
                 Assert.That(pair.Value, Is.EqualTo(Golden.Num(c[pair.Key])), pair.Key);
             Assert.That(Loading.LAST_STATUS, Is.EqualTo((string)c["LAST_STATUS"]), "LAST_STATUS");
             Assert.That(Loading.PROPS, Is.EqualTo(Strings(c["PROPS"])), "PROPS");
-            Assert.That(Loading.TIPS, Is.EqualTo(Strings(c["TIPS"])), "TIPS");
-            // TOPICS is the match card's (its teaching cards), which comes with the lobby's mode dialogs.
+            // TIPS as on main (loading.gd f706aaf): two tips' numbers changed after the golden's pin
+            var tips = Strings(c["TIPS"]);
+            Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
+            Assert.That(tips[11], Is.EqualTo("A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it."),
+                "the pin's tip 11");
+            tips[1] = "Headshots hit 2 to 2.6 times harder, legs take less. Aim for the head.";
+            tips[11] = "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.";
+            Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's)");
+            // TOPICS: the match card's teaching topics, [title, line]
+            var topics = Golden.Obj(c["TOPICS"]);
+            Assert.That(Loading.TOPICS.Count, Is.EqualTo(topics.Count), "TOPICS");
+            foreach (var pair in topics)
+            {
+                var t = Golden.List(pair.Value);
+                Assert.That(Loading.TOPICS.ContainsKey(pair.Key), Is.True, "TOPICS has " + pair.Key);
+                Assert.That(Loading.TOPICS[pair.Key].title, Is.EqualTo((string)t[0]), "TOPICS " + pair.Key + " title");
+                Assert.That(Loading.TOPICS[pair.Key].sub, Is.EqualTo((string)t[1]), "TOPICS " + pair.Key + " line");
+            }
+            Assert.That(Loading.TOPIC_KEYS, Is.EqualTo(Strings(L()["topics_order"])), "TOPICS' order (a random pick's)");
             var known = new HashSet<string>(numbers.Keys, StringComparer.Ordinal) { "LAST_STATUS", "PROPS", "TIPS", "TOPICS" };
             foreach (var key in c.Keys)
                 Assert.That(known.Contains(key), Is.True, "loading.gd has a constant the port does not check: " + key);
@@ -484,11 +509,216 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }));
         }
 
-        [Test]
-        public void TheMatchCardIsNotPortedYet()
+        // ------------------------------------------------------------------ the match card
+
+        /// <summary>A golden value as Godot's data: objects as GDict (team_info's team match), the rest as read.</summary>
+        static object Godotish(object o)
         {
-            var view = new Loading { Mode = "match" };
-            Assert.Throws<NotSupportedException>(() => view.Ready(null, new Vector2(1280f, 720f)));
+            switch (o)
+            {
+                case Dictionary<string, object> d:
+                    var g = new GDict();
+                    foreach (var pair in d)
+                        g[pair.Key] = Godotish(pair.Value);
+                    return g;
+                case List<object> l:
+                    var list = new List<object>();
+                    foreach (var e in l)
+                        list.Add(Godotish(e));
+                    return list;
+                default:
+                    return o;
+            }
+        }
+
+        static void AssertInfo(GDict info, Dictionary<string, object> want, string what)
+        {
+            Assert.That(info.Keys(), Is.EquivalentTo(want.Keys), what + ": its keys");
+            Assert.That(GV.Str(info["mode"]), Is.EqualTo((string)want["mode"]), what + " mode");
+            Assert.That(GV.Str(info["badge"]), Is.EqualTo((string)want["badge"]), what + " badge");
+            Assert.That((List<object>)info["chips"], Is.EqualTo(Golden.List(want["chips"])), what + " chips");
+            Assert.That(GV.Str(info["desc"]), Is.EqualTo((string)want["desc"]), what + " desc");
+        }
+
+        [Test]
+        public void TheMatchCardsWordsAreLoadingGds()
+        {
+            var cases = Golden.List(L()["match_info"]);
+            Assert.That(cases.Count, Is.EqualTo(10));
+            foreach (var o in cases)
+            {
+                var c = Golden.Obj(o);
+                var a = Golden.List(c["args"]);
+                var info = Loading.MatchInfo((bool)a[0], (string)a[1], (bool)a[2], (long)Golden.Num(a[3]), (long)Golden.Num(a[4]), (bool)a[5]);
+                AssertInfo(info, Golden.Obj(c["info"]), "match_info" + Args(a, a.Count));
+            }
+            cases = Golden.List(L()["team_info"]);
+            Assert.That(cases.Count, Is.EqualTo(7));
+            for (int i = 0; i < cases.Count; i++)
+            {
+                var c = Golden.Obj(cases[i]);
+                var info = Loading.TeamInfo((GDict)Godotish(c["tm"]), (long)Golden.Num(c["rounds"]));
+                AssertInfo(info, Golden.Obj(c["info"]), "team_info case " + i);
+            }
+            var context = Golden.Obj(L()["context"]);
+            Assert.That(Loading.TEAM_ROUNDS_TO_WIN, Is.EqualTo(Golden.I(context["TeamArena.TEAM_ROUNDS_TO_WIN"])));
+            Assert.That(Loading.TeamRoundsToWin(), Is.EqualTo(Golden.I(context["Loading.team_rounds_to_win()"])),
+                "no platform (an exported game's): TEAM_ROUNDS_TO_WIN");
+            Assert.That(GameState.ROUNDS_TO_WIN, Is.EqualTo(Golden.I(context["Game.ROUNDS_TO_WIN"])));
+            Assert.That(Loading.MatchStatus("TRAINING GROUND"), Is.EqualTo("LOADING TRAINING GROUND (CARGO CAGE)..."));
+            Assert.That(Loading.MatchStatus("LONE WOLF"), Is.EqualTo("LOADING LONE WOLF (CARGO CAGE)..."));
+        }
+
+        /// <summary>A node of a golden tree by its name (depth first; null: none).</summary>
+        static Dictionary<string, object> GoldenNamed(Dictionary<string, object> g, string name)
+        {
+            if (g.TryGetValue("name", out var n) && (string)n == name)
+                return g;
+            if (!g.TryGetValue("children", out var ch))
+                return null;
+            foreach (var c in Golden.List(ch))
+            {
+                var found = GoldenNamed(Golden.Obj(c), name);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
+        static string GoldenText(Dictionary<string, object> node) => (string)Golden.Obj(node["props"])["text"];
+
+        static Dictionary<string, object> Kid(Dictionary<string, object> node, int i) => Golden.Obj(Golden.List(node["children"])[i]);
+
+        [Test]
+        public void TheMatchCardShowsTheMatchAsLoadingGdsCard()
+        {
+            // make_ui.gd's "match 1280x720": a new install's 1 vs 1 against the bot, the topic ROUNDS
+            Loading.TopicForTest = "rounds";
+            var g = Golden.Obj(Golden.Obj(L()["screens"])["match 1280x720"]);
+            var host = new VisualElement { name = "Lobby" };
+            var card = Loading.StartMatch(host, new Vector2(1280f, 720f));
+            Assert.That(card.parent, Is.SameAs(host), "start_match: on top of its host");
+            Assert.That(host[host.childCount - 1], Is.SameAs(card));
+            Assert.That(card.name, Is.EqualTo("MatchLoading"));
+            Assert.That(card.Mode, Is.EqualTo("match"));
+            Assert.That(card.Topic, Is.EqualTo("rounds"));
+            Assert.That(card.pickingMode, Is.EqualTo(PickingMode.Position), "it takes the touches over the lobby");
+            var head = GoldenNamed(g, "TeachHead");
+            var title = Kid(Kid(head, 0), 1);
+            Assert.That(card.Q("TeachTitle").Q<Label>().text, Is.EqualTo(GoldenText(title)), "the topic's title");
+            Assert.That(card.Q<Label>("TeachSub").text, Is.EqualTo(GoldenText(GoldenNamed(g, "TeachSub"))));
+            var box = Kid(GoldenNamed(g, "MatchCard"), 0);
+            Assert.That(card.Q<Label>("MatchBadge").text, Is.EqualTo(GoldenText(Kid(Kid(box, 0), 0))), "the badge");
+            Assert.That(card.Q<Label>("MatchMode").text, Is.EqualTo(GoldenText(GoldenNamed(g, "MatchMode"))));
+            var chips = new List<string>();
+            foreach (var c in Golden.List(GoldenNamed(g, "MatchChips")["children"]))
+                chips.Add(GoldenText(Kid(Golden.Obj(c), 0)));
+            var shown = new List<string>();
+            card.Q("MatchChips").Query<Label>().ForEach(l => shown.Add(l.text));
+            Assert.That(shown, Is.EqualTo(chips), "the chips");
+            Assert.That(card.Q<Label>("MatchDesc").text, Is.EqualTo(GoldenText(GoldenNamed(g, "MatchDesc"))));
+            Assert.That(card.Status.text, Is.EqualTo(GoldenText(GoldenNamed(g, "ProgressStatus"))));
+            Assert.That(card.Status.name, Is.EqualTo("ProgressStatus"));
+            Assert.That(card.Pct.text, Is.EqualTo(GoldenText(GoldenNamed(g, "ProgressPct"))));
+            var tips = new List<string>();
+            foreach (var t in Loading.TIPS)
+                tips.Add(GStr.ToUpper(t));
+            Assert.That(tips, Does.Contain(card.Tip.text), "one tip, in capitals");
+            Assert.That(tips, Does.Contain(GoldenText(GoldenNamed(g, "ProgressTip"))), "(the golden's tip is one of main's too)");
+            Assert.That(card.Q<Canvas2D>("TeachCard"), Is.Not.Null, "the topic's drawing");
+            Assert.That(card.Q<Canvas2D>("ProgressLine"), Is.SameAs(card.Bar));
+            Assert.That(card.Q("StatusBand"), Is.Not.Null);
+            Assert.That(card.Q("MatchLogo"), Is.Not.Null, "the logo top right");
+        }
+
+        [Test]
+        public void EachTopicDrawsItsCard()
+        {
+            foreach (var topic in Loading.TOPIC_KEYS)
+            {
+                Loading.TopicForTest = topic;
+                var card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+                Assert.That(card.Topic, Is.EqualTo(topic));
+                Assert.That(card.Q("TeachTitle").Q<Label>().text, Is.EqualTo(Loading.TOPICS[topic].title));
+                var ci = new RecordingCanvas { Size = new Vector2(537.6f, 432f) };   // (0.42 x 0.6 of 1280 x 720)
+                Loading.TeachCard.Paint(ci, topic, Loading.TEAM_ROUNDS_TO_WIN);
+                Assert.That(ci.Calls.Count, Is.GreaterThan(2), topic + ": the card and its drawing");
+            }
+            Loading.TopicForTest = "no such topic";
+            var any = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+            Assert.That(Loading.TOPIC_KEYS, Does.Contain(any.Topic), "an unknown topic for a test: a random one");
+        }
+
+        [Test]
+        public void TheMatchCardFillsItsLineAndGoesOnToTheArenaAsLoadingGds()
+        {
+            var tl = Golden.Obj(Golden.Obj(L()["match_timelines"])["the arena loaded at once"]);
+            const double dt = 1.0 / 60.0;          // (the golden's 0.016666666666666666)
+            Assert.That(Golden.Num(tl["dt"]), Is.EqualTo(dt).Within(1e-15));
+            var shown = Golden.List(tl["shown"]);
+            var texts = new Dictionary<int, string>();
+            foreach (var o in Golden.List(tl["texts"]))
+            {
+                var a = Golden.List(o);
+                texts[Golden.I(a[0])] = (string)a[1];
+            }
+            int leave = Golden.I(tl["leave_frame"]);
+            Assert.That(leave, Is.EqualTo(72), "MATCH_MIN_S at 60 frames a second");
+            var card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+            Assert.That(card.Pct.text, Is.EqualTo("0%"));
+            string want = "0%";
+            for (int f = 1; f <= shown.Count; f++)
+            {
+                card.Process(dt);
+                Assert.That(card.Progress, Is.EqualTo(Golden.Num(shown[f - 1])).Within(1e-12), "the shown progress, frame " + f);
+                if (texts.TryGetValue(f, out var t))
+                    want = t;
+                Assert.That(card.Pct.text, Is.EqualTo(want), "the percent, frame " + f);
+                Assert.That(card.Leaving, Is.EqualTo(f >= leave), "leaving, frame " + f);
+                Assert.That(flow.Calls, Is.EqualTo(f >= leave ? new[] { "goto_arena" } : new string[0]), "the way on, frame " + f);
+            }
+            for (int k = 0; k < 120; k++)
+                card.Process(dt);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "once");
+            Assert.That(Marks(), Is.Empty, "the match card marks nothing (game.gd's marks are the arena's)");
+        }
+
+        [Test]
+        public void TheMatchCardWaitsForItsTestDelay()
+        {
+            Loading.DelayForTest = 2.0;
+            var card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+            for (int k = 0; k < 150; k++)
+                card.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.Empty, "delay_for_test: real seconds (the clock has not moved)");
+            clock.Ms += 2000;
+            card.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }));
+        }
+
+        [Test]
+        public void ATeamMatchShowsItsTeamsAndAnOnlineMatchItsOpponent()
+        {
+            var game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            Services.Register<GameState>(game);
+            game.TeamMatch = LobbyRules.OfflineMatch(2, "training", 1, "NEO WOLF 7", "");
+            var card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+            Assert.That(card.Q<Label>("MatchBadge").text, Is.EqualTo(" DUO "));
+            var chips = new List<string>();
+            card.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
+            Assert.That(chips, Is.EqualTo(new[] { "FIRST TO 4", "2 VS 2", "VS BOTS", "BOT: NORMAL" }));
+            Assert.That(card.Q<Label>("MatchDesc").text, Is.EqualTo("Knock the other team down, revive your teammates, win the round together."));
+            Assert.That(card.Status.text, Is.EqualTo("LOADING TRAINING GROUND (CARGO CAGE)..."));
+            // the online 1 vs 1: the session's opponent (the online lane's Game.session)
+            game.TeamMatch = new GDict();
+            game.Online = true;
+            Loading.Session = () => ("RIVAL", false);
+            card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+            chips.Clear();
+            card.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
+            Assert.That(card.Q<Label>("MatchMode").text, Is.EqualTo("LONE WOLF"));
+            Assert.That(chips, Is.EqualTo(new[] { "FIRST TO 5", "1 VS 1 ONLINE", "VS RIVAL" }));
         }
 
         // ------------------------------------------------------------------ the screen

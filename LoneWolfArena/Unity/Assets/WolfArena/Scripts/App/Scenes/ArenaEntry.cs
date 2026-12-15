@@ -22,12 +22,15 @@ namespace WolfArena.App
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Reg() => SceneEntry.Register<ArenaEntry>(SceneNames.Arena);
 
+        /// <summary>The match's HUD: the hud lane's (UI.Hud: hud.gd on the app's fonts).</summary>
+        public static readonly Func<Transform, IHud> MatchHud = parent => WolfArena.UI.Hud.HUD.Create(parent);
+
         /// <summary>
-        /// Makes the match's HUD under the entry (arena.gd _ready: the HUD layer, then hud.bind(player, self)), or is
-        /// null: no HUD yet, the temporary touch driver drives the player. The hud lane's HUD (UI.Hud, its STEP 1f) is
-        /// set here when it merges; the PlayMode tests set a fake.
+        /// Makes the match's HUD under the entry (arena.gd _ready: the HUD layer, then hud.bind(player, self)): MatchHud,
+        /// or null: no HUD, the temporary touch driver drives the player. The PlayMode tests that drive the player
+        /// themselves set null; others set a fake.
         /// </summary>
-        public static Func<Transform, IHud> NewHud { get; set; }
+        public static Func<Transform, IHud> NewHud { get; set; } = MatchHud;
 
         /// <summary>The match this scene plays.</summary>
         public Arena Arena { get; private set; }

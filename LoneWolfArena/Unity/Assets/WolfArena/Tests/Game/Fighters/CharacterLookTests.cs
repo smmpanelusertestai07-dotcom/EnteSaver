@@ -1,0 +1,224 @@
+// Chars lane, EditMode: what a character model wears (CharacterModel.Look.cs): an outfit of character.glb baked into one
+// mesh on the rig, made once per bundle and shared by every model wearing it, its surfaces made by _fix_materials' rules,
+// the enemy outline's hull its last submesh (the skin and outfit triangles); the bodies' maps imported as the Godot
+// game imports them (CharacterImport); and the two shaders compiling for the phone (uwrun's Editor has no GPU).
+using System;
+using System.Collections.Generic;
+using System.Text;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.Rendering;
+using UnityEngine;
+using UnityEngine.Rendering;
+using WolfArena.Game.World;
+using Object = UnityEngine.Object;
+using ShaderType = UnityEditor.Rendering.ShaderType;
+
+namespace WolfArena.Game.Tests
+{
+    public class CharacterLookTests
+    {
+        GameObject parent;
+        readonly List<CharacterModel> models = new List<CharacterModel>();
+
+        [SetUp]
+        public void MakeTheParent()
+        {
+            parent = new GameObject("CharacterLookTests");
+        }
+
+        [TearDown]
+        public void RemoveTheModels()
+        {
+            foreach (CharacterModel m in models)
+                if (m != null)
+                    m.ReleaseGraph();
+            models.Clear();
+            Object.DestroyImmediate(parent);
+        }
+
+        CharacterModel Make(string bundle)
+        {
+            CharacterModel m = CharacterModel.Create(parent.transform, bundle);
+            Assert.That(m, Is.Not.Null, "character.glb is in Resources/Art/character");
+            models.Add(m);
+            return m;
+        }
+
+        static Material Named(Material[] mats, string name)
+        {
+            foreach (Material m in mats)
+                if (m.name == name)
+                    return m;
+            Assert.Fail("no material " + name + " among " + string.Join(", ", Array.ConvertAll(mats, x => x.name)));
+            return null;
+        }
+
+        [Test]
+        public void AnOutfitIsOneMeshOnTheRigMadeOncePerBundle()
+        {
+            CharacterModel a = Make("neon"), b = Make("neon");
+            SkinnedMeshRenderer ra = a.BodyRenderer, rb = b.BodyRenderer;
+            Assert.That(a.GetComponentsInChildren<SkinnedMeshRenderer>(true), Has.Length.EqualTo(1), "one renderer");
+            Assert.That(ra.sharedMesh, Is.SameAs(rb.sharedMesh), "baked once, shared");
+            Assert.That(ra.sharedMaterials, Is.EqualTo(rb.sharedMaterials), "one material set");
+            Assert.That(ra.bones[0], Is.Not.SameAs(rb.bones[0]), "each on its own rig");
+            Assert.That(ra.bones, Has.None.Null, "every joint found on the rig");
+            Assert.That(a.Shows("Outfit_neon_Jacket") && a.Shows("Outfit_neon_Mask"), Is.True, "NEON's pieces");
+            Assert.That(a.Shows("Outfit_default_Top"), Is.False, "not ROOKIE's");
+            a.SetOutline(true);
+            Assert.That(ra.sharedMaterials[0], Is.Not.SameAs(rb.sharedMaterials[0]), "an outlined set of its own");
+            Assert.That(ra.sharedMaterials, Has.Length.EqualTo(ra.sharedMesh.subMeshCount), "the hull's submesh drawn");
+            Assert.That(ra.sharedMaterials[ra.sharedMaterials.Length - 1], Is.SameAs(CharacterModel.OutlineMaterial()));
+            a.SetOutline(false);
+            Assert.That(ra.sharedMaterials, Is.EqualTo(rb.sharedMaterials), "back to the shared set");
+            a.SetVisible(false);
+            Assert.That(ra.enabled, Is.False, "visible = false");
+            a.SetVisible(true);
+            Assert.That(ra.enabled, Is.True);
+        }
+
+        [Test]
+        public void TheSurfacesFollowFixMaterials()
+        {
+            Material[] mats = Make("default").BodyRenderer.sharedMaterials;
+            Shader surface = MapMaterials.LoadShader(CharacterModel.SurfaceShader);
+            foreach (Material m in mats)
+            {
+                Assert.That(m.shader, Is.SameAs(surface), m.name);
+                Assert.That(m.GetFloat("_Rim"), Is.EqualTo(CharacterModel.RIM), m.name + ": rim");
+                Assert.That(m.GetFloat("_RimTint"), Is.EqualTo(CharacterModel.RIM_TINT), m.name + ": rim_tint");
+                Assert.That(m.GetFloat("_Roughness"), Is.GreaterThanOrEqualTo(0.35f), m.name + ": no roughness under 0.35");
+            }
+            Assert.That(Named(mats, "M_default_Top").GetFloat("_Grow"), Is.EqualTo(CharacterModel.TEE_GROW_M), "the tee's grow");
+            Assert.That(Named(mats, "M_default_Shorts").GetFloat("_Grow"), Is.EqualTo(0f));
+            Material hair = Named(mats, "M_Hair");
+            Assert.That(hair.GetFloat("_Specular"), Is.EqualTo(CharacterModel.HAIR_SPECULAR), "the hair's sheen");
+            Assert.That(hair.GetFloat("_Roughness"), Is.EqualTo(0.8f).Within(1e-6f), "at least 0.75 (the GLB's 0.8)");
+            Assert.That(Named(mats, "M_Eyes").GetFloat("_Roughness"), Is.EqualTo(0.55f), "0.15, under 0.35: 0.55");
+            Material skin = Named(mats, "M_Skin_Body");
+            Assert.That(skin.GetFloat("_Specular"), Is.EqualTo(0.5f));
+            Assert.That(skin.GetFloat("_Cull"), Is.EqualTo((float)CullMode.Back), "single-sided");
+            Assert.That(skin.GetFloat("_AlphaClip"), Is.EqualTo(0f));
+            Assert.That(skin.renderQueue, Is.EqualTo((int)RenderQueue.Geometry));
+            Assert.That(Named(mats, "M_default_Shorts").GetFloat("_Cull"), Is.EqualTo((float)CullMode.Off), "doubleSided");
+            Material brows = Named(mats, "M_Eyebrows");
+            Assert.That(brows.GetFloat("_AlphaClip"), Is.EqualTo(1f), "MASK: alpha scissor");
+            Assert.That(brows.GetFloat("_Cutoff"), Is.EqualTo(0.45f));
+            Assert.That(brows.GetFloat("_Cull"), Is.EqualTo((float)CullMode.Off));
+            Assert.That(brows.renderQueue, Is.EqualTo((int)RenderQueue.AlphaTest));
+            // ROYAL's shoes: 0.35 stored as a float is under 0.35 as GDScript compares it
+            Material shoes = Named(Make("royal").BodyRenderer.sharedMaterials, "M_royal_Shoes");
+            Assert.That(shoes.GetFloat("_Roughness"), Is.EqualTo(0.55f));
+            Assert.That(shoes.GetFloat("_Metallic"), Is.EqualTo(0.6f).Within(1e-6f));
+        }
+
+        [Test]
+        public void TheHullIsTheSkinAndOutfitsTriangles()
+        {
+            CharacterModel m = Make("default");
+            Mesh mesh = m.BodyRenderer.sharedMesh;
+            Material[] mats = m.BodyRenderer.sharedMaterials;
+            Assert.That(mesh.subMeshCount, Is.EqualTo(mats.Length + 1), "the surfaces, then the hull (drawn only when outlined)");
+            long expected = 0;
+            for (int s = 0; s < mats.Length; s++)
+            {
+                string n = mats[s].name;
+                if (n != "M_Hair" && n != "M_Eyes" && n != "M_Eyebrows" && n != "M_Eyelashes")
+                    expected += (long)mesh.GetIndexCount(s);
+            }
+            Assert.That(expected, Is.GreaterThan(0));
+            Assert.That((long)mesh.GetIndexCount(mesh.subMeshCount - 1), Is.EqualTo(expected),
+                "the hull: every surface of the skin and the outfit (OUTLINE_SKIP's and alpha-cut meshes left out)");
+            Assert.That(CharacterModel.OutlineMeshOk("Body_Head") && CharacterModel.OutlineMeshOk("Outfit_default_Top")
+                && CharacterModel.OutlineMeshOk("Char_hero_75"), Is.True);
+            Assert.That(CharacterModel.OutlineMeshOk("Hair_Default") || CharacterModel.OutlineMeshOk("Eyes")
+                || CharacterModel.OutlineMeshOk("Eyelashes") || CharacterModel.OutlineMeshOk("Weapon"), Is.False);
+            Assert.That(m.Worn, Has.Count.EqualTo(14), "ROOKIE's pieces");
+            Assert.That(mesh.indexFormat, Is.EqualTo(IndexFormat.UInt16), "under 65536 vertices");
+        }
+
+        [Test]
+        public void TheBodiesMapsAreImportedAsTheGodotGameImportsThem()
+        {
+            const string dir = CharacterImportFolder;
+            string[] files =
+            {
+                "hero_75_albedo.jpg", "hero_75_normal.png", "hero_75_orm.jpg", "hero_75_glow.png", "orange_albedo.jpg",
+                "purple_albedo.jpg", "yellow_albedo.jpg",
+            };
+            foreach (string file in files)
+            {
+                var ti = AssetImporter.GetAtPath(dir + file) as TextureImporter;
+                Assert.That(ti, Is.Not.Null, file);
+                bool normal = file.Contains("_normal");
+                bool data = normal || file.Contains("_orm");
+                Assert.That(ti.textureType, Is.EqualTo(normal ? TextureImporterType.NormalMap : TextureImporterType.Default), file);
+                Assert.That(ti.sRGBTexture, Is.EqualTo(!data), file + ": sRGB (colour) or linear (data)");
+                Assert.That(ti.mipmapEnabled, Is.True, file + ": mipmaps/generate");
+                Assert.That(ti.textureCompression, Is.EqualTo(TextureImporterCompression.Compressed), file + ": VRAM compressed");
+                Assert.That(ti.wrapMode, Is.EqualTo(TextureWrapMode.Repeat), file);
+                Assert.That(ti.filterMode, Is.EqualTo(FilterMode.Trilinear), file);
+                Assert.That(ti.isReadable, Is.False, file);
+            }
+            Assert.That(AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "hero_75_albedo.jpg").width, Is.EqualTo(2048), "its own size");
+            Assert.That(AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "hero_75_orm.jpg").width, Is.EqualTo(1024));
+        }
+
+        const string CharacterImportFolder = "Assets/WolfArena/Resources/Art/character/meshy/";
+
+        /// Character.shader and CharacterOutline.shader compile for the phone's APIs, every pass, with the graphics
+        /// levels' keywords (as MapBuilderTests compiles the world's: the vertex-stage compile returns both stages).
+        [Test]
+        public void TheCharacterShadersCompileForThePhone()
+        {
+            string[][] keywordSets =
+            {
+                Array.Empty<string>(),
+                new[] { "_MAIN_LIGHT_SHADOWS_CASCADE", "_SHADOWS_SOFT_MEDIUM", "_ADDITIONAL_LIGHTS" },
+                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW" },
+            };
+            var problems = new List<string>();
+            int compiled = 0;
+            foreach (string name in new[] { CharacterModel.SurfaceShader, CharacterModel.OutlineShader })
+            {
+                Shader shader = MapMaterials.LoadShader(name);
+                if (ShaderUtil.ShaderHasError(shader))
+                    foreach (ShaderMessage m in ShaderUtil.GetShaderMessages(shader))
+                        problems.Add(name + ": " + m.message);
+                ShaderData data = ShaderUtil.GetShaderData(shader);
+                for (int si = 0; si < data.SubshaderCount; si++)
+                {
+                    ShaderData.Subshader sub = data.GetSubshader(si);
+                    for (int pi = 0; pi < sub.PassCount; pi++)
+                    {
+                        ShaderData.Pass pass = sub.GetPass(pi);
+                        foreach (ShaderCompilerPlatform platform in new[] { ShaderCompilerPlatform.GLES3x, ShaderCompilerPlatform.Vulkan })
+                            foreach (string[] keywords in keywordSets)
+                            {
+                                ShaderData.VariantCompileInfo info = pass.CompileVariant(ShaderType.Vertex, keywords, platform,
+                                    BuildTarget.Android);
+                                compiled++;
+                                string what = name + " pass " + pass.Name + " " + platform + " [" + string.Join(" ", keywords) + "]";
+                                if (!info.Success)
+                                    problems.Add(what + ": does not compile");
+                                foreach (ShaderMessage m in info.Messages)
+                                    if (m.severity == ShaderCompilerMessageSeverity.Error)
+                                        problems.Add(what + ": " + m.message + " " + m.messageDetails + " (" + m.file + ":" + m.line + ")");
+                                if (info.ShaderData == null || info.ShaderData.Length == 0)
+                                    problems.Add(what + ": no code");
+                                else if (platform == ShaderCompilerPlatform.GLES3x)
+                                {
+                                    string text = Encoding.ASCII.GetString(info.ShaderData);
+                                    if (!text.Contains("#ifdef VERTEX") || !text.Contains("#ifdef FRAGMENT"))
+                                        problems.Add(what + ": the program does not hold both stages");
+                                }
+                            }
+                    }
+                }
+            }
+            Assert.That(problems, Is.Empty, string.Join("\n", problems));
+            Assert.That(compiled, Is.EqualTo((3 + 1) * 2 * 3), "variants compiled (Character: 3 passes, Character Outline: 1)");
+        }
+    }
+}

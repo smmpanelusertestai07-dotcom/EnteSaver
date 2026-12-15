@@ -26,6 +26,13 @@ namespace WolfArena.App
         /// <summary>The scene on the screen (one of SceneNames).</summary>
         public string Current => SceneManager.GetActiveScene().name;
 
+        /// <summary>The app's scene flow; the screens learn from it which scenes are in this build (GameScenes.SceneIn:
+        /// the lobby's START plays no team match whose arena is not in).</summary>
+        public SceneFlow()
+        {
+            GameScenes.SceneIn = HasEntry;
+        }
+
         /// <summary>goto_login: the login until the guest has passed it, the lobby after that (GameScenes).</summary>
         public void GotoLogin()
         {
@@ -38,7 +45,25 @@ namespace WolfArena.App
 
         public void GotoLobby() => Load(SceneNames.Lobby);
 
-        public void GotoArena() => Load(GameScenes.ArenaScene(GameScenes.TeamMatch(Game())));
+        /// <summary>goto_arena: the 1 vs 1 arena or a team arena by Game.team_match (GameScenes.ArenaWayOn). Never another
+        /// arena in its place: when that arena's scene has no entry, a log error (GameScenes.ArenaNote), no team match
+        /// left over, and back to the lobby, which says why (GameScenes.PendingNotice: ArenaMissing).</summary>
+        public void GotoArena()
+        {
+            var game = Game();
+            var teamMatch = GameScenes.TeamMatch(game);
+            string scene = GameScenes.ArenaWayOn(teamMatch, HasEntry);
+            if (scene != null)
+            {
+                Load(scene);
+                return;
+            }
+            Debug.LogError(GameScenes.ArenaNote(teamMatch, HasEntry));
+            GameScenes.PendingNotice = GameScenes.ArenaMissing(teamMatch);
+            if (game != null)
+                game.TeamMatch = new GDict();
+            Load(SceneNames.Lobby);
+        }
 
         public void GotoHudEditor() => Load(SceneNames.HudEditor);
 

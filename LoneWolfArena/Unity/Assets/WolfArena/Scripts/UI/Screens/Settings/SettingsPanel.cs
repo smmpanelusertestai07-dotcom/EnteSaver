@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -22,10 +23,14 @@ namespace WolfArena.UI
     /// The first of the three commits ported the panel itself (the column, the header, the sub-tab bar, RESET and its
     /// question, the hint, the questions, the pages over it, back, closing, the save a moment after each change and
     /// when the app goes to the background) with every page's constants, and the pages DISPLAY (graphics AUTO / LOW
-    /// .. EXTREME with its picture tiles, frame rate, visual effects, the minimap) and VIBRATION; the second
-    /// (SettingsPanel.Pages.cs, SettingsPanel.Preview.cs) the pages SENSITIVITY, CONTROLS, INFORMATION, HIT FEEDBACK
-    /// (with the preview picture and its text, for the selected row), HUD and SOUND. ONLINE and ACCOUNT
-    /// (settings_online.gd, settings_account.gd) come with the third: until then they open empty. HOW TO PLAY's page is
+    /// .. EXTREME with its picture tiles, frame rate, visual effects, the minimap) and VIBRATION; the second, a page a
+    /// commit, the pages SENSITIVITY (the presets DEFAULT / HIGH and a 0-200 stepper a sensitivity), CONTROLS,
+    /// INFORMATION (the preview pages: SettingsPanel.Preview.cs draws the picture and its text for the selected row),
+    /// HUD and SOUND. HIT FEEDBACK (1.13) is not ported: the owner's decision of 4 Dec removes that page (the Godot
+    /// lane's 1.14, settings v12: the hit look is fixed, a hit marker, the default colours, a red enemy outline), and
+    /// INFORMATION gets its one row, Damage numbers (on / off). The third ports ONLINE (settings_online.gd:
+    /// SettingsOnline) and ACCOUNT (settings_account.gd: SettingsAccount, with the cache row, CacheRow and
+    /// cache_cleaner.gd's CacheCleaner, and DELETE MY DATA, stepped in Process while it runs). HOW TO PLAY's page is
     /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
     /// (HudQuestion, not ported yet): the port asks with the panel's own question there too. The owner builds it
     /// (Ready), steps it once a frame (Process: the save timer) and hands it Android back (GoBack) and the app going
@@ -50,17 +55,18 @@ namespace WolfArena.UI
             "Extreme: as High, with finer shadows",
         });
 
+        /// <summary>The pages. The pin's tenth, HIT FEEDBACK, is gone (the owner's decision of 4 Dec; settings_panel.gd
+        /// 1.14 drops it too).</summary>
         public static readonly ReadOnlyCollection<string> TABS = Array.AsReadOnly(new[]
         {
-            "DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION", "HIT FEEDBACK",
+            "DISPLAY", "SENSITIVITY", "CONTROLS", "SOUND", "ONLINE", "ACCOUNT", "HUD", "VIBRATION", "INFORMATION",
         });
 
         /// <summary>"The tab column top to bottom: [caption, its pages (indices into TABS; more than one: sub-tabs)].
-        /// IN-MATCH's sub-tabs in the reference's order: HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION, with our
-        /// HIT FEEDBACK (1.13) after INFORMATION."</summary>
+        /// IN-MATCH's sub-tabs in the reference's order: HUD, CONTROLS, INFORMATION, SENSITIVITY, VIBRATION."</summary>
         public static readonly ReadOnlyCollection<(string caption, ReadOnlyCollection<int> pages)> MENU = Array.AsReadOnly(new[]
         {
-            ("IN-MATCH", Array.AsReadOnly(new[] { 6, 2, 8, 9, 1, 7 })),
+            ("IN-MATCH", Array.AsReadOnly(new[] { 6, 2, 8, 1, 7 })),
             ("DISPLAY", Array.AsReadOnly(new[] { 0 })),
             ("SOUND", Array.AsReadOnly(new[] { 3 })),
             ("ONLINE", Array.AsReadOnly(new[] { 4 })),
@@ -71,7 +77,11 @@ namespace WolfArena.UI
         /// switches act from the next match on, and ACCOUNT's DELETE MY DATA works only in the lobby."</summary>
         public static readonly ReadOnlyCollection<string> LOBBY_ONLY = Array.AsReadOnly(new[] { "ONLINE", "ACCOUNT" });
 
-        /// <summary>"The settings each page shows, and its RESET puts back (HUD and ACCOUNT have none: no RESET)."</summary>
+        /// <summary>"The settings each page shows, and its RESET puts back (HUD and ACCOUNT have none: no RESET)."
+        /// INFORMATION's starts with damage_numbers (HITS, from the removed HIT FEEDBACK page). The rest of the v11 hit
+        /// settings (hit_ring, enemy_outline, outline_color, hit_marker, hit_marker_color, headshot_color, hit_sound,
+        /// damage_color, damage_style, damage_direction: game.gd 1.14's REMOVED_V12) are on no page: a settings file
+        /// that has them still loads (GameState keeps them until the data lane's settings v12 drops them).</summary>
         public static readonly ReadOnlyCollection<ReadOnlyCollection<string>> TAB_KEYS = Array.AsReadOnly(new[]
         {
             Array.AsReadOnly(new[] { "graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns" }),
@@ -86,20 +96,15 @@ namespace WolfArena.UI
             Array.AsReadOnly(new string[0]),
             Array.AsReadOnly(new string[0]),
             Array.AsReadOnly(new[] { "vibrate_footsteps", "vibrate_damage", "vibrate_shooting" }),
-            Array.AsReadOnly(new[] { "dynamic_crosshair", "gunshot_alerts", "kill_badges" }),
-            Array.AsReadOnly(new[]
-            {
-                "enemy_outline", "outline_color", "hit_marker", "hit_ring", "hit_marker_color", "headshot_color", "hit_sound",
-                "damage_numbers", "damage_style", "damage_color", "damage_direction",
-            }),
+            Array.AsReadOnly(new[] { "damage_numbers", "dynamic_crosshair", "gunshot_alerts", "kill_badges" }),
         });
 
-        /// <summary>"The pages with the preview picture on the left (SENSITIVITY, CONTROLS, INFORMATION, HIT
-        /// FEEDBACK)."</summary>
-        public static readonly ReadOnlyCollection<int> PREVIEW_TABS = Array.AsReadOnly(new[] { 1, 2, 8, 9 });
+        /// <summary>"The pages with the preview picture on the left (SENSITIVITY, CONTROLS, INFORMATION)."</summary>
+        public static readonly ReadOnlyCollection<int> PREVIEW_TABS = Array.AsReadOnly(new[] { 1, 2, 8 });
 
-        /// <summary>"Settings the scene applies when they change (Game.settings_changed); the rest are read live."</summary>
-        public static readonly ReadOnlyCollection<string> SCENE_KEYS = Array.AsReadOnly(new[] { "visual_effects", "enemy_outline", "outline_color" });
+        /// <summary>"Settings the scene applies when they change (Game.settings_changed); the rest are read live." (The
+        /// enemy outline's two left with HIT FEEDBACK.)</summary>
+        public static readonly ReadOnlyCollection<string> SCENE_KEYS = Array.AsReadOnly(new[] { "visual_effects" });
 
         /// <summary>"Settings no tab shows: chosen elsewhere [...] or the game's own bookkeeping."</summary>
         public static readonly ReadOnlyCollection<string> NOT_SHOWN = Array.AsReadOnly(new[]
@@ -108,9 +113,11 @@ namespace WolfArena.UI
             "team_fill", "mic_mode", "speaker_mode",
         });
 
-        /// <summary>"INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then)."</summary>
+        /// <summary>"INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then)." Damage numbers'
+        /// is 1.14's (the owner's decision of 4 Dec): info_hit.png.</summary>
         public static readonly IReadOnlyDictionary<string, string> INFO_PIC = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            { "damage_numbers", "info_hit.png" },
             { "gunshot_alerts", "info_gunshot.png" },
         };
 
@@ -158,19 +165,21 @@ namespace WolfArena.UI
             "The left fire button shows only while you aim down a sight",
         });
 
-        /// <summary>"Sprint (setting run_mode, by value) and what each does."</summary>
+        /// <summary>"Sprint (setting run_mode, by value) and what each does." The notes are main's, past the pin (8b77165:
+        /// with TAP or DRAG a swipe while sprinting turns only the camera; MIXED steers the run).</summary>
         public static readonly ReadOnlyCollection<string> RUN_MODE_NAMES = Array.AsReadOnly(new[] { "TAP", "DRAG", "MIXED" });
         public static readonly ReadOnlyCollection<string> RUN_MODE_NOTES = Array.AsReadOnly(new[]
         {
-            "Tap the sprint button to run until you stop",
-            "Push the stick past its ring to sprint (no sprint button)",
-            "The sprint button, or the stick pushed past its ring",
+            "Tap the sprint button to run until you stop; sprinting or jumping, a drag turns only the camera",
+            "Push the stick past its ring to sprint (no sprint button); sprinting or jumping, a drag turns only the camera",
+            "The sprint button, or the stick pushed past its ring; sprinting too, a drag turns the run",
         });
 
-        /// <summary>"The free look button (setting freelook_button: OFF, ON) and what each does."</summary>
+        /// <summary>"The free look button (setting freelook_button: OFF, ON) and what each does." (OFF's note is main's,
+        /// past the pin: 8b77165.)</summary>
         public static readonly ReadOnlyCollection<string> FREELOOK_NOTES = Array.AsReadOnly(new[]
         {
-            "No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run",
+            "No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run (see Run mode)",
             "Hold the eye button and drag to look round while you run; the run keeps its direction",
         });
 
@@ -227,20 +236,22 @@ namespace WolfArena.UI
         public static readonly Color SUBBAR_BG = new Color(0.192f, 0.184f, 0.196f, 0.9f);
         public static readonly Color SUBTAB_ON = new Color(0.906f, 0.906f, 0.906f);
 
-        /// <summary>HIT FEEDBACK's live preview: its loop in seconds, and the hits of a loop [at s, amount, head].</summary>
-        public const double LIVE_LOOP = 2.4;
-        public static readonly ReadOnlyCollection<(double at, double amount, bool head)> LIVE_HITS = Array.AsReadOnly(new[]
-        {
-            (0.1, 23.0, false), (0.22, 23.0, false), (0.34, 23.0, false), (0.46, 23.0, false), (1.15, 58.0, true),
-        });
-
         /// <summary>_ready's fade in: modulate:a from 0 to 1 over 0.18 s; open_sheet's over 0.15 s.</summary>
         public const float FADE_S = 0.18f;
         public const float SHEET_FADE_S = 0.15f;
 
-        /// <summary>DISPLAY's hint, VIBRATION's.</summary>
+        /// <summary>The pages' hints along the bottom: DISPLAY's, VIBRATION's, SENSITIVITY's, SOUND's.</summary>
         public const string DISPLAY_HINT = "In a match the 3D view draws a little smaller while frames run slow; the HUD stays sharp.";
         public const string VIBRATION_HINT = "Each switch buzzes once when you turn it on.";
+        public const string SENSITIVITY_HINT = "0-200. Higher turns faster for the same swipe.";
+        public const string SOUND_HINT = "0 mutes a channel. Changes are heard at once.";
+        public const string HUD_IN_MATCH_HINT = "Leaving for the editor now would end this match: open it from the lobby.";
+
+        /// <summary>voice_buttons.gd TONE_HOLD_MS: "MIC TEST's START held this long: the hidden test tone switch".</summary>
+        public const int TONE_HOLD_MS = 3000;
+
+        /// <summary>The MIC TEST meter's colour at no level (LevelMeter: green to yellow, ACCENT, at full level).</summary>
+        public static readonly Color METER_LOW = new Color(0.36f, 0.85f, 0.42f);
 
         /// <summary>Visual effects' note (DISPLAY).</summary>
         public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from High graphics; off helps weak phones";
@@ -270,6 +281,7 @@ namespace WolfArena.UI
         UiBox graphicsTiles;
         Label graphicsNote;
         Label minimapNote;
+        Label cacheNote;                 // ACCOUNT's cache row's note (CacheRow)
         VisualElement askLayer;
         UiBox askCol;
         VisualElement sheet;
@@ -280,6 +292,11 @@ namespace WolfArena.UI
         UiRichText desc;
         VisualElement footer;
         Label carryOverNote;
+        readonly Dictionary<string, UiBox> sensRows = new Dictionary<string, UiBox>(StringComparer.Ordinal);   // SENSITIVITY's steppers by setting
+        UiBox presetSeg;                 // SENSITIVITY's DEFAULT / HIGH ("SensPreset")
+        Canvas2D micLevel;               // SOUND's MIC TEST meter ("MicLevel") while the page shows it
+        Canvas2D hudTile;                // the HUD page's picture of the player's layout ("HudTile")
+        string micNote = "";             // the meter's note under it (LevelMeter.note)
         Vector2 viewport;
         double saveLeft = -1.0;          // the SaveSoon timer: seconds left, < 0 stopped
         GameState followed;              // whose SettingsChanged the panel follows (null: none)
@@ -292,6 +309,11 @@ namespace WolfArena.UI
 
         /// <summary>"True when opened during a match (set by the pause menu)": the column leaves out LOBBY_ONLY.</summary>
         public bool InMatch { get; private set; }
+
+        /// <summary>edit_hud: "Set by the in-match menu (PauseMenu): CUSTOM then opens the editor over the match" (set it
+        /// before Ready, which builds the HUD page). In a match without it CUSTOM is a note: the lobby's editor would
+        /// end the match.</summary>
+        public Action EditHud { get; set; }
 
         /// <summary>signal closed: the panel closed (saved; it is out of the tree).</summary>
         public event Action Closed;
@@ -337,6 +359,9 @@ namespace WolfArena.UI
 
         /// <summary>DISPLAY's minimap note.</summary>
         public Label MinimapNote => minimapNote;
+
+        /// <summary>ACCOUNT's cache row's note (what CLEAR CACHE would free, then what it freed).</summary>
+        public Label CacheNote => cacheNote;
 
         /// <summary>Seconds until the settings are written (the "SaveSoon" timer); negative while it is stopped.</summary>
         public double SaveLeft => saveLeft;
@@ -532,19 +557,17 @@ namespace WolfArena.UI
             e.style.top = y;
         }
 
-        /// <summary>_process: one frame of `delta` seconds: "HIT FEEDBACK's preview plays" (its clock runs and the
-        /// picture is drawn again), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops
-        /// below 0, as Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it
-        /// shows (the editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the
-        /// tile's drawing of the layout does. Allocates nothing.</summary>
+        /// <summary>_process: one frame of `delta` seconds: SOUND's MIC TEST meter is drawn again (LevelMeter._process,
+        /// the owner's frame here), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops below 0, as
+        /// Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it shows (the
+        /// editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the tile's drawing
+        /// of the layout does. (DELETE MY DATA's waits are the app's frame loop's: SettingsAccount.Step.) Allocates
+        /// nothing.</summary>
         public void Process(double delta)
         {
             if (closed) return;
-            if (current == 9 && UiLayout.IsVisible(pane))
-            {
-                liveT += delta;
-                pane.QueueRedraw();
-            }
+            if (micLevel != null)
+                micLevel.QueueRedraw();
             if (saveLeft < 0.0) return;
             saveLeft -= delta;
             if (saveLeft < 0.0)
@@ -611,8 +634,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>"A setting changed on the panel: it applies at once (the scene reads most of them live; it
-        /// re-applies SCENE_KEYS on settings_changed)." A switch of VIBRATE_KEYS turned on buzzes once (what it does),
-        /// the hit sound turned on plays it; the settings are written a moment later (SaveSoon).</summary>
+        /// re-applies SCENE_KEYS on settings_changed)." A switch of VIBRATE_KEYS turned on buzzes once (what it does);
+        /// the settings are written a moment later (SaveSoon).</summary>
         public void Apply(string key, object value)
         {
             var game = Game;
@@ -623,8 +646,6 @@ namespace WolfArena.UI
             string kind = KindOf(key);
             if (kind != null && GV.Truthy(value))
                 Vibrate(BUZZ_MS, kind);    // a short buzz: this is what it does
-            if (key == "hit_sound" && GV.Truthy(value))
-                UiKit.Play("hit_head", -4.0);   // the sound it turns on
             if (prows.ContainsKey(sel))
                 RefreshPreview();               // the picture and its text follow the selected row's value
             SaveSoon();
@@ -662,22 +683,9 @@ namespace WolfArena.UI
             return 0;
         }
 
-        // ---- Not ported yet: the ui lane's settings panel part 2 (WIP 8a43533) opens these pages but stopped before
-        // writing them. These stand-ins only let the project compile: each page opens empty until its port replaces
-        // its line here.
-        readonly List<VisualElement> sensRows = new List<VisualElement>();
-        VisualElement hudTile;
-        VisualElement presetSeg;
-        void BuildSensitivity() { }
-        void BuildControls() { }
-        void BuildSound() { }
-        void BuildHud() { }
-        void BuildInformation() { }
-        void BuildHitFeedback() { }
-
         /// <summary>_show_tab: page `i` (an index into TABS, clamped): its column tab open, IN-MATCH's sub-tabs when it
-        /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings, the
-        /// preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
+        /// has them, its rows built afresh (scrolled to the top), its hint, RESET where the page has settings (TAB_KEYS),
+        /// the preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
         public void ShowTab(int i)
         {
             current = Mathf.Clamp(i, 0, TABS.Count - 1);
@@ -690,6 +698,7 @@ namespace WolfArena.UI
             if (pages.Count > 1)
                 foreach (int p in pages)
                     subbar.AddChild(SubButton(p));
+            EndMicTest();                       // (the page's meter leaves: LevelMeter._exit_tree)
             body.Clear();
             sensRows.Clear();
             prows.Clear();
@@ -701,7 +710,7 @@ namespace WolfArena.UI
             graphicsTiles = null;
             graphicsNote = null;
             minimapNote = null;
-            FreeOutlineView();
+            cacheNote = null;
             footer?.RemoveFromHierarchy();
             footer = null;
             hint.text = "";
@@ -716,11 +725,11 @@ namespace WolfArena.UI
                 case 1: BuildSensitivity(); break;
                 case 2: BuildControls(); break;
                 case 3: BuildSound(); break;
-                // ONLINE (settings_online.gd), ACCOUNT (settings_account.gd): the third commit
+                case 4: SettingsOnline.Build(this); break;
+                case 5: SettingsAccount.Build(this); break;
                 case 6: BuildHud(); break;
                 case 7: BuildVibration(); break;
                 case 8: BuildInformation(); break;
-                case 9: BuildHitFeedback(); break;
             }
             if (prowOrder.Count > 0)
                 Select(prowOrder[0]);
@@ -759,8 +768,6 @@ namespace WolfArena.UI
                 paneSize = new Vector2(w, h);
                 float picH = PicH(paneSize);
                 Place(desc, 12f, picH + 8f, w - 24f, h - picH - 12f);
-                if (outlineShown)
-                    outlineBox = new Rect(4f, 4f, w - 8f, picH - 4f);
                 pane.QueueRedraw();
                 x = left + w + 8f;
             }
@@ -782,7 +789,7 @@ namespace WolfArena.UI
         /// <summary>"A setting row on its own dark plate (the reference's): the title, an optional dim help line under
         /// it, the control at the right end." With a note the title's column takes the row's free width (the note
         /// wraps in it) and the control keeps its own width at the right end (a slider shares the room).</summary>
-        UiPanel Plate(string title, VisualElement control, string note = "")
+        internal UiPanel Plate(string title, VisualElement control, string note = "")
         {
             var row = UiKit.PlateRow(title, control, note);
             row.AddThemeStyleboxOverride("panel", RowStyle(false));
@@ -1087,6 +1094,586 @@ namespace WolfArena.UI
             return v[v.childCount - 1] as Label;
         }
 
+        // ---------------------------------------------------------------- ACCOUNT (SettingsAccount builds the page)
+
+        /// <summary>cache_row: "The cache row (ACCOUNT, TOOLS): what CLEAR CACHE would free now, the button (node
+        /// ClearCache)." CacheCleaner works on the game's IFileStore (none: nothing to clear).</summary>
+        internal UiPanel CacheRow()
+        {
+            var clearBtn = UiKit.Button("CLEAR", 18, "light", new Vector2(170f, 52f));
+            clearBtn.name = "ClearCache";
+            clearBtn.Pressed += AskClearCache;
+            var row = Plate("Cache", clearBtn, GStr.Format("Shader cache, old logs, leftover temporary files: %s",
+                CacheCleaner.SizeText(CacheCleaner.Scan(Files()).bytes)));
+            UiLayout.SetSizeFlagsHorizontal(clearBtn, UiLayout.SIZE_SHRINK_END);    // at the row's end (the note takes the rest)
+            cacheNote = NoteOf(row);
+            return row;
+        }
+
+        /// <summary>_ask_clear_cache: "CLEAR CACHE asks first (what goes, what stays), then says how much it freed."</summary>
+        void AskClearCache()
+        {
+            long bytes = CacheCleaner.Scan(Files()).bytes;
+            if (bytes == 0)
+            {
+                cacheNote.text = "Nothing to clear";
+                return;
+            }
+            AskQuestion("CLEAR CACHE", GStr.Format("Delete %s: the shader cache (rebuilt as you play, the next match may stutter for a moment), "
+                + "old logs and leftover temporary files? Your profile, settings, player ID and HUD layout stay.", CacheCleaner.SizeText(bytes)),
+                "CLEAR", () =>
+                {
+                    string freed = CacheCleaner.SizeText(CacheCleaner.Clear(Files()));
+                    if (cacheNote != null)
+                        cacheNote.text = GStr.Format("Freed %s", freed);
+                });
+        }
+
+        /// <summary>The game's files (user://), or null: none in this run.</summary>
+        static IFileStore Files() => Services.TryGet(out IFileStore files) ? files : null;
+
+        // ---------------------------------------------------------------- SENSITIVITY
+
+        /// <summary>_build_sensitivity: the section SENSITIVITY with the presets DEFAULT / HIGH beside it ("SensPreset":
+        /// the one the rows match pressed, none after a row moved off it), then a stepper row for each of SENS_ROWS
+        /// (0-200, "Sens_&lt;key&gt;"); 2x Scope's note names the guns with that sight.</summary>
+        void BuildSensitivity()
+        {
+            var head = new UiBox(false);
+            head.Separation = 12;
+            var sec = UiKit.Section("SENSITIVITY");
+            UiLayout.SetSizeFlagsHorizontal(sec, UiLayout.SIZE_EXPAND_FILL);
+            head.AddChild(sec);
+            presetSeg = UiKit.Segmented(PRESET_NAMES, PresetIndex(), ApplyPreset, 16, 104f);
+            presetSeg.name = "SensPreset";
+            DarkSegments(presetSeg);
+            head.AddChild(presetSeg);
+            body.AddChild(head);
+            foreach (var r in SENS_ROWS)
+            {
+                string note = r.note;
+                if (r.key == "sens_2x")
+                    note += " (" + string.Join(", ", GunsWithSight("2x")) + ")";
+                SensRow(r.title, r.key, note);
+            }
+            hint.text = SENSITIVITY_HINT;
+        }
+
+        /// <summary>
+        /// The pickable guns (Weapons.PICKABLE: SaveTables.PICKABLE) by id: Weapons.DEFS[id].name and the sight
+        /// Player.sight_of gives that gun, as Godot read them for the golden (pages_context "guns"). CATCH-UP guns
+        /// (PLAN 0.2): weapons.gd's DEFS are not ported yet (foundation STEP 2d ports them with Player.sight_of); then
+        /// GunsWithSight reads Weapons.DEFS and this table goes.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, (string name, string sight)> GUNS =
+            new Dictionary<string, (string name, string sight)>(StringComparer.Ordinal)
+            {
+                { "ar", ("M4A1", "reddot") }, { "smg", ("MP40", "reddot") }, { "lever", ("M1887", "none") }, { "sg", ("M1014", "none") },
+                { "pistol", ("BRUTE .50", "reddot") }, { "sniper", ("FALCON SR", "sniper") }, { "ak", ("AK47", "reddot") },
+                { "groza", ("GROZA", "2x") }, { "bizon", ("BIZON", "reddot") }, { "m1917", ("M1917", "reddot") }, { "sks", ("SKS", "2x") },
+                { "kar98k", ("KAR98K", "sniper") },
+            };
+
+        /// <summary>guns_with_sight: "The pickable guns' names that aim through `sight` (Player.sight_of)", in
+        /// Weapons.PICKABLE's order.</summary>
+        public static List<string> GunsWithSight(string sight)
+        {
+            var names = new List<string>();
+            foreach (var id in WolfArena.Core.Rules.SaveTables.PICKABLE)
+                if (GUNS.TryGetValue(id, out var gun) && gun.sight == sight)
+                    names.Add(gun.name);
+            return names;
+        }
+
+        /// <summary>_sens_row: a preview row with the setting's stepper (0-200, its slider 150 px at the least); the
+        /// picture rings the button the row turns with (the right side's drag for General, SCOPE for the scopes, the
+        /// eye button for Free Look). "Free look turns only with the eye button: without it the number changes
+        /// nothing (it stays settable), the row is dimmed and its note says where the button is."</summary>
+        void SensRow(string title, string key, string note)
+        {
+            var st = UiKit.Stepper(GV.Int(Game.Settings.Get(key)), 0, 200, v =>
+            {
+                Apply(key, (long)v);
+                RefreshPreset();
+            });
+            st.name = "Sens_" + key;
+            var slider = (UiSlider)UiLayout.GetMeta(st, "slider");
+            slider.CustomMinimumSize = new Vector2(150f, slider.CustomMinimumSize.y);
+            sensRows[key] = st;
+            string spot = "swipe";
+            string pic = "hud.png";
+            string callout = "Drag here to turn";
+            if (key == "sens_freelook")
+            {
+                spot = "freelook";
+                pic = "hud_eye.png";
+                callout = "Hold and drag to look around";
+            }
+            else if (key != "sens_general")
+            {
+                spot = "scope";
+                callout = "Aim, then drag to turn";
+            }
+            bool idle = key == "sens_freelook" && !GV.Truthy(Game.Settings.Get("freelook_button"));
+            if (idle)
+                note = FREELOOK_OFF_NOTE;
+            var row = Prow(key, title, st, () => PreviewInfo.Picture(pic, spot, callout, "", note));
+            if (idle)
+                row.style.opacity = 0.55f;          // modulate.a
+        }
+
+        /// <summary>_preset_index: "The preset the sensitivities match, or -1."</summary>
+        public static int PresetIndex()
+        {
+            var s = Game.Settings;
+            for (int i = 0; i < PRESET_NAMES.Count; i++)
+            {
+                bool same = true;
+                foreach (var pair in SENS_PRESETS[PRESET_NAMES[i]])
+                    if (GV.Int(s.Get(pair.Key)) != pair.Value)
+                        same = false;
+                if (same)
+                    return i;
+            }
+            return -1;
+        }
+
+        /// <summary>_apply_preset: preset `i` (PRESET_NAMES) applied, each of its settings as a change on the panel;
+        /// the rows show the numbers (their sliders moved without a signal).</summary>
+        public void ApplyPreset(int i)
+        {
+            foreach (var pair in SENS_PRESETS[PRESET_NAMES[i]])
+            {
+                Apply(pair.Key, pair.Value);
+                if (sensRows.TryGetValue(pair.Key, out var st))
+                {
+                    long shown = pair.Value;
+                    ((UiSlider)UiLayout.GetMeta(st, "slider")).SetValueNoSignal(shown);
+                    ((Label)st[0]).text = shown.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+            RefreshPreset();
+        }
+
+        /// <summary>_refresh_preset: "The preset buttons show which preset the sliders match (none after a slider
+        /// moved off it)."</summary>
+        void RefreshPreset()
+        {
+            if (presetSeg == null)
+                return;
+            int at = PresetIndex();
+            for (int i = 0; i < presetSeg.childCount; i++)
+                ((UiButton)presetSeg[i]).ButtonPressed = i == at;     // set_pressed_no_signal
+        }
+
+        // ---------------------------------------------------------------- CONTROLS
+
+        /// <summary>_build_controls: SHOOTING (aim precision, the left fire button, hold fire to scope), QUICK BUTTONS
+        /// (the weapon switch, reload, the reload ring, the free look button), ITEMS (the quick wall) and MOVEMENT
+        /// (the joystick, the run mode), each a preview row: its picture rings the HUD button the row changes, the
+        /// text under it says what the value does.</summary>
+        void BuildControls()
+        {
+            var s = Game.Settings;
+            body.AddChild(UiKit.Section("SHOOTING"));
+            int precision = Clampi(GV.Int(s.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
+            var aimSeg = UiKit.Segmented(PRECISION_NAMES, precision, SetPrecision, 14, 124f);
+            aimSeg.name = "AimPrecision";
+            Prow("aim", "Aim precision", aimSeg, () =>
+            {
+                int v = Clampi(GV.Int(Game.Settings.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
+                return PreviewInfo.Picture("hud.png", "fire_r", "Fire when the crosshair turns red", PRECISION_NAMES[v], PRECISION_NOTES[v]);
+            });
+            var leftFire = UiKit.Segmented(LEFT_FIRE_NAMES, LeftFireAt(), v => Apply("left_fire", LEFT_FIRE_VALUES[v]), 14, 108f);
+            leftFire.name = "LeftFire";
+            Prow("left_fire", "Left fire button", leftFire, () =>
+            {
+                int at = LeftFireAt();
+                return PreviewInfo.Picture("hud.png", "fire_l", "Fire with your left thumb", LEFT_FIRE_NAMES[at], LEFT_FIRE_NOTES[at]);
+            });
+            SwitchProw("hold_fire_scope", "Hold fire to scope", "fire_r", "HOLD to look through the scope",
+                "Sniper rifles: hold FIRE to look through the scope, let go to shoot", "Sniper rifles: FIRE shoots at once, SCOPE aims");
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("QUICK BUTTONS"));
+            SwitchProw("switch_button", "Weapon switch button", "swap", "Swap the gun and the fists",
+                "A SWITCH button beside RELOAD; it shows the weapon it swaps to", "No SWITCH button: tap a slot on the weapon panel");
+            SwitchProw("reload_button", "Reload button", "reload", "TAP to reload",
+                "A RELOAD button beside FIRE (tapping the weapon panel reloads too)", "No RELOAD button: tap the weapon panel to reload");
+            SwitchProw("reload_on_crosshair", "Reload ring", "center", "Reloading",
+                "The reload's progress shows as a ring around the crosshair", "No ring around the crosshair while reloading");
+            Prow("freelook_button", "Free look button", Toggle("freelook_button"), () =>
+                GV.Truthy(Game.Settings.Get("freelook_button"))
+                    ? PreviewInfo.Picture("hud_eye.png", "freelook", "Hold and drag to look around", "ON", FREELOOK_NOTES[1])
+                    : PreviewInfo.Picture("hud.png", "swipe", "Drag the right side to look around", "OFF", FREELOOK_NOTES[0]));
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("ITEMS"));      // (before MOVEMENT, where the reference has its throwables)
+            SwitchProw("wall_quick", "Quick wall", "wall", "TAP to place the wall",
+                "Tap WALL to place it at once; the gun stays in hand", "Tap WALL to take the wall in hand, then FIRE to place it");
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("MOVEMENT"));
+            bool dynamic = GV.Truthy(s.Get("dynamic_joystick"));
+            var joySeg = UiKit.Segmented(JOYSTICK_NAMES, dynamic ? 0 : 1, SetJoystick, 16, 130f);
+            joySeg.name = "Toggle_dynamic_joystick";
+            Prow("joystick", "Joystick", joySeg, () =>
+            {
+                int v = GV.Truthy(Game.Settings.Get("dynamic_joystick")) ? 0 : 1;
+                return PreviewInfo.Picture("hud.png", "joystick", v == 0 ? "Move beyond the ring" : "The stick stays here",
+                    JOYSTICK_NAMES[v], JOYSTICK_NOTES[v]);
+            });
+            int run = Clampi(GV.Int(s.Get("run_mode")), 0, RUN_MODE_NAMES.Count - 1);
+            var runSeg = UiKit.Segmented(RUN_MODE_NAMES, run, SetRunMode, 16, 104f);
+            runSeg.name = "RunMode";
+            Prow("run_mode", "Run mode", runSeg, () =>
+            {
+                int v = Clampi(GV.Int(Game.Settings.Get("run_mode")), 0, RUN_MODE_NAMES.Count - 1);
+                return PreviewInfo.Picture("hud.png", v == 1 ? "joystick" : "sprint", RUN_CALLOUTS[v], RUN_MODE_NAMES[v], RUN_MODE_NOTES[v]);
+            });
+        }
+
+        /// <summary>The run mode row's callout by value (_build_controls' list).</summary>
+        static readonly string[] RUN_CALLOUTS = { "Tap to sprint", "Push past the ring", "Tap, or push past the ring" };
+
+        /// <summary>maxi(LEFT_FIRE_VALUES.find(int(left_fire)), 0): the left fire choice the setting is (OFF for a value
+        /// it has no choice for).</summary>
+        static int LeftFireAt() => Math.Max(LEFT_FIRE_VALUES.IndexOf(GV.Int(Game.Settings.Get("left_fire"))), 0);
+
+        /// <summary>clampi for a setting's int.</summary>
+        static int Clampi(long v, int lo, int hi) => (int)(v < lo ? lo : v > hi ? hi : v);
+
+        /// <summary>_switch_prow: "An OFF / ON row of CONTROLS with its picture: the button `spot` ringed, the text for
+        /// each value."</summary>
+        void SwitchProw(string key, string title, string spot, string callout, string onText, string offText)
+        {
+            Prow(key, title, Toggle(key), () =>
+            {
+                bool on = GV.Truthy(Game.Settings.Get(key));
+                return PreviewInfo.Picture("hud.png", spot, callout, on ? "ON" : "OFF", on ? onText : offText);
+            });
+        }
+
+        /// <summary>_set_run_mode; _set_joystick: "0 DYNAMIC, 1 FIXED"; _set_precision.</summary>
+        void SetRunMode(int v) => Apply("run_mode", (long)v);
+        void SetJoystick(int v) => Apply("dynamic_joystick", v == 0);
+        void SetPrecision(int v) => Apply("aim_precision", (long)v);
+
+        // ---------------------------------------------------------------- INFORMATION
+
+        /// <summary>The crosshair row's two choices (_build_information's list): DYNAMIC is true.</summary>
+        static readonly string[] CROSSHAIR_NAMES = { "DYNAMIC", "FIXED" };
+
+        /// <summary>
+        /// _build_information: "IN-MATCH > INFORMATION (round 8): what the match tells you, built like CONTROLS (the
+        /// picture on the left, the rows on the right, the selected row framed in yellow, its line under the picture).
+        /// Of the hit feedback only the damage numbers are a choice; the hit marker, its sound, the damage direction and
+        /// the red enemy outline are one fixed look (1.14: HudHits)." HITS: Damage numbers (Godot 1.14, the owner's
+        /// decision of 4 Dec; its line names the fixed look's colours, as 1.14's does); CROSSHAIR: DYNAMIC / FIXED;
+        /// ENEMIES: gunshot alerts, kill streak badges.
+        /// </summary>
+        void BuildInformation()
+        {
+            body.AddChild(UiKit.Section("HITS"));
+            InfoProw("damage_numbers", "Damage numbers", "center", "Damage on the target",
+                "The damage you deal rises in numbers from where you hit: yellow for the body, red and larger for the head",
+                "No damage numbers");
+            body.AddChild(UiKit.Spacer(2));
+            body.AddChild(UiKit.Section("CROSSHAIR"));
+            Prow("dynamic_crosshair", "Crosshair", SegBool("dynamic_crosshair", CROSSHAIR_NAMES), () =>
+            {
+                bool dyn = GV.Truthy(Game.Settings.Get("dynamic_crosshair"));
+                return PreviewInfo.Picture("hud.png", "center", "Your crosshair", dyn ? "DYNAMIC" : "FIXED",
+                    dyn ? "The ring widens while you move, jump or spray" : "The ring keeps one size");
+            });
+            body.AddChild(UiKit.Spacer(2));
+            body.AddChild(UiKit.Section("ENEMIES"));
+            InfoProw("gunshot_alerts", "Gunshot alerts", "center", "Shots you cannot see",
+                "Marks round the crosshair point to shooters off screen within 60 m; fainter further away", "No marks for gunshots off screen");
+            InfoProw("kill_badges", "Kill streak badges", "top", "Your elimination",
+                "An elimination badge with your name, DOUBLE and TRIPLE for a streak", "No elimination badge");
+        }
+
+        /// <summary>_info_prow: "An OFF / ON row of INFORMATION with its picture" (INFO_PIC's, else hud.png).</summary>
+        void InfoProw(string key, string title, string spot, string callout, string onText, string offText)
+        {
+            Prow(key, title, Toggle(key), () =>
+            {
+                bool on = GV.Truthy(Game.Settings.Get(key));
+                return PreviewInfo.Picture(INFO_PIC.TryGetValue(key, out var pic) ? pic : "hud.png", spot, callout, on ? "ON" : "OFF",
+                    on ? onText : offText);
+            });
+        }
+
+        /// <summary>_seg_bool: "Two choices for one on / off setting: the first is true" ("Toggle_&lt;key&gt;", dark
+        /// segments).</summary>
+        UiBox SegBool(string key, IReadOnlyList<string> names)
+        {
+            var seg = UiKit.Segmented(names, GV.Truthy(Game.Settings.Get(key)) ? 0 : 1, v => Apply(key, v == 0), 14, 112f);
+            seg.name = "Toggle_" + key;
+            DarkSegments(seg);
+            return seg;
+        }
+
+        // ---------------------------------------------------------------- HUD
+
+        /// <summary>
+        /// _build_hud: the player's HUD as a picture ("HudTile": the arena with their layout drawn into it, framed in
+        /// yellow under a MY HUD tab; 0.62 of the room right of the column, 420 to 760 px wide, 16:9 under the tab)
+        /// with CUSTOM on it ("EditHud": the HUD editor), and beside it what the editor does. In a match CUSTOM opens
+        /// the editor over the match (EditHud); opened in a match without it, the picture says "CUSTOM HUD: IN THE
+        /// LOBBY" ("EditHudNote") and the hint why. The page has no setting (no RESET).
+        /// </summary>
+        void BuildHud()
+        {
+            var h = new UiBox(false);
+            h.Separation = 22;
+            var vs = layout.width > 0f ? layout.size : viewport;
+            double tw = Clampd(((double)vs.x - MENU_W - 74.0) * 0.62, 420.0, 760.0);
+            var tile = new Canvas2D { name = "HudTile" };
+            tile.style.position = StyleKeyword.Null;      // a Control in the row: not the canvas's own full-parent place
+            tile.style.left = StyleKeyword.Null;
+            tile.style.top = StyleKeyword.Null;
+            tile.style.right = StyleKeyword.Null;
+            tile.style.bottom = StyleKeyword.Null;
+            UiLayout.SetMouseFilter(tile, UiLayout.MOUSE_FILTER_STOP);    // a Control's own (drag_scroll passes it on)
+            UiLayout.SetCustomMinimumSize(tile, new Vector2((float)tw, (float)(tw * 9.0 / 16.0 + 30.0)));
+            var tex = UiKit.Texture(PIC_DIR + "arena.png");
+            tile.Draw += ci => DrawHudTile(ci, tex);
+            var center = new UiCenter();
+            UiKit.Anchor(center, 0f, 0f, 1f, 1f, 0f, 30f, 0f, 0f);       // PRESET_FULL_RECT, offset_top 30
+            tile.Add(center);
+            if (InMatch && EditHud == null)
+            {
+                var note = UiKit.Label("CUSTOM HUD: IN THE LOBBY", 18, UiKit.TEXT, "bold");
+                note.name = "EditHudNote";
+                UiKit.Outlined(note, 5);
+                center.Add(note);
+            }
+            else
+            {
+                center.Add(EditHudButton(InMatch ? EditHud : GotoHudEditor));
+            }
+            h.AddChild(tile);
+            hudTile = tile;
+            var side = new UiBox(true);
+            side.Separation = 10;
+            UiLayout.SetSizeFlagsHorizontal(side, UiLayout.SIZE_EXPAND_FILL);
+            side.AddChild(UiKit.Section("CUSTOM HUD"));
+            foreach (var t in new[]
+            {
+                "Move every button where your thumbs want it.", "Make each one bigger or smaller, and see-through.",
+                "SAVE in the editor uses it in your next match" + (InMatch ? " and in this one at once." : "."),
+            })
+            {
+                var l = UiKit.Label(t, 17, UiKit.TEXT_DIM, "semi");
+                l.style.whiteSpace = WhiteSpace.Normal;        // autowrap_mode WORD_SMART
+                side.AddChild(l);
+            }
+            h.AddChild(side);
+            body.AddChild(h);
+            if (InMatch && EditHud == null)
+                hint.text = HUD_IN_MATCH_HINT;
+        }
+
+        /// <summary>The HUD page's picture ("HudTile") while it shows, else null.</summary>
+        public Canvas2D HudTile => hudTile;
+
+        /// <summary>
+        /// draw_layout(ci, r): "The player's own HUD layout (HudLayout.current(): their saved places, sizes and
+        /// see-through) drawn into `r` as if it were the screen, with the HUD's own drawing (HudDraw): the round buttons
+        /// with their glyphs, the stick, the weapon panel's slots and the minimap's square; the buttons the settings
+        /// turn off (HUD.button_enabled; SPRINT under the run mode DRAG) are left out." The hud lane's to set, with
+        /// HudLayout and HUD (not ported yet): until then the tile shows the arena under its frame.
+        /// </summary>
+        public static Action<ICanvas2D, Rect> DrawLayout { get; set; }
+
+        static readonly Vector2[] tabPoints = new Vector2[4];    // the MY HUD tab's corners (scratch: one thread)
+
+        /// <summary>The HUD tile's drawing (_build_hud's draw signal): the arena picture under the tab's 30 px (a dark
+        /// plate while it is missing), the player's layout over it (DrawLayout), a yellow frame, and "the header tab
+        /// over the picture: a yellow trapezoid with the layout's name". Public for the tests, which draw it on a
+        /// RecordingCanvas.</summary>
+        public static void DrawHudTile(ICanvas2D ci, Texture2D tex)
+        {
+            var size = ci.Size;
+            var r = new Rect(0f, 30f, size.x, (float)(size.y - 30.0));
+            if (tex != null)
+                ci.DrawTextureRect(tex, r, Color.white);
+            else
+                ci.DrawRect(r, new Color(0.14f, 0.12f, 0.15f));
+            DrawLayout?.Invoke(ci, r);
+            ci.DrawRect(new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), UiKit.ACCENT, false, 2f);    // r.grow(-1.0)
+            float cx = size.x * 0.5f;
+            tabPoints[0] = new Vector2(cx - 90f, 2f);
+            tabPoints[1] = new Vector2(cx + 90f, 2f);
+            tabPoints[2] = new Vector2(cx + 74f, 32f);
+            tabPoints[3] = new Vector2(cx - 74f, 32f);
+            ci.DrawColoredPolygon(tabPoints, UiKit.ACCENT);
+            ci.DrawString("bold", new Vector2(cx - 90f, 25f), "MY HUD", HAlign.Center, 180f, 20, UiKit.INK);
+        }
+
+        /// <summary>_edit_hud_button: "CUSTOM (node EditHud): saves the settings, then `open` opens the editor (the
+        /// lobby's scene, or in a match the in-match menu's editor over it)."</summary>
+        UiButton EditHudButton(Action open)
+        {
+            var b = UiKit.Button("CUSTOM", 22, "primary", new Vector2(230f, 58f));
+            b.name = "EditHud";
+            b.Icon = UiKit.IconTexture("v_hud");
+            b.ExpandIcon = true;
+            b.AddThemeConstantOverride("icon_max_width", 26);
+            b.Pressed += () =>
+            {
+                Game.SaveSettings();
+                open?.Invoke();
+            };
+            return b;
+        }
+
+        /// <summary>Game.goto_hud_editor: the HUD editor's scene (App's ISceneFlow).</summary>
+        static void GotoHudEditor()
+        {
+            if (Services.TryGet<ISceneFlow>(out var flow))
+                flow.GotoHudEditor();
+        }
+
+        // ---------------------------------------------------------------- SOUND
+
+        /// <summary>_build_sound: GAME AUDIO (music, sound effects: 0-100 in steps of 5) and VOICE CHAT (push to talk,
+        /// the other players' voice, the MIC TEST), with the page's hint.</summary>
+        void BuildSound()
+        {
+            var s = Game.Settings;
+            body.AddChild(UiKit.Section("GAME AUDIO"));
+            var music = UiKit.Stepper(GV.Float(s.Get("vol_music")), 0, 100, v => Apply("vol_music", (long)v), 5.0);
+            music.name = "Stepper_vol_music";
+            body.AddChild(Plate("Music", music));
+            var sfx = UiKit.Stepper(GV.Float(s.Get("vol_sfx")), 0, 100, v => Apply("vol_sfx", (long)v), 5.0);
+            sfx.name = "Stepper_vol_sfx";
+            body.AddChild(Plate("Sound effects", sfx));
+            body.AddChild(UiKit.Spacer(2f));
+            body.AddChild(UiKit.Section("VOICE CHAT"));
+            body.AddChild(Plate("Push to talk", Toggle("push_to_talk"),
+                "On: your mic sends only while you hold TALK. Off: it sends while you speak (MIC under your character, or in a match)"));
+            var voice = UiKit.Stepper(GV.Float(s.Get("vol_voice")), 0, 100, v => Apply("vol_voice", (long)v), 5.0);
+            voice.name = "Stepper_vol_voice";
+            body.AddChild(Plate("Voice", voice, "The other players' voice (SPEAKER under your character, or in a match)"));
+            body.AddChild(Plate("Mic test", MicTest(), "Speak and hear yourself: only on this phone, nothing is sent"));
+            hint.text = SOUND_HINT;
+        }
+
+        /// <summary>
+        /// voice_buttons.gd mic_test (the voice buttons' file is not ported yet: the MIC TEST lives here until it is):
+        /// "MIC TEST: START asks for the microphone (once) and plays the own voice back here through the codec (local
+        /// only, nothing is sent) with a level meter; STOP, or leaving the page, ends it." "The hidden test switch:
+        /// START held for TONE_HOLD_MS swaps the microphone for the test tone for this session (phones with no
+        /// microphone, such as the cloud test phones; the tone is what the others hear, and the voice log lines go to
+        /// the system log) and back" (NetVoice.ToneSource). The hub is the app's NetVoice.Hub (its Net step makes it,
+        /// where Godot's hub() makes one on demand): without one (a test) START does nothing.
+        /// Godot 4.7.2's BaseButton ends a press with `pressed`, then `button_up` (its on_action_event), so a
+        /// long press let go on the button is a press of START (or STOP) first, then the switch: mic_test's "no MIC TEST"
+        /// return in `pressed` never meets a real press (its button_down puts the time back first), only a press emitted
+        /// by code after a long press. The port keeps that order: button_down trickles down (it sees the press before
+        /// the Button's Clickable takes it), button_up is a callback on the button after the Clickable's, whose `clicked`
+        /// is the press (an element's callbacks run in the order they were registered, the Clickable's in Button's
+        /// constructor, and it stops only the event's way on to other elements).
+        /// </summary>
+        UiBox MicTest()
+        {
+            var h = new UiBox(false) { name = "MicTest" };
+            h.Separation = 10;
+            var meter = new Canvas2D { name = "MicLevel" };
+            meter.style.position = StyleKeyword.Null;     // a Control in the row: not the canvas's own full-parent place
+            meter.style.left = StyleKeyword.Null;
+            meter.style.top = StyleKeyword.Null;
+            meter.style.right = StyleKeyword.Null;
+            meter.style.bottom = StyleKeyword.Null;
+            UiLayout.SetMouseFilter(meter, UiLayout.MOUSE_FILTER_STOP);   // a Control's own (drag_scroll passes it on)
+            UiLayout.SetCustomMinimumSize(meter, new Vector2(150f, 18f));
+            UiLayout.SetSizeFlagsVertical(meter, UiLayout.SIZE_SHRINK_CENTER);
+            meter.Draw += ci => DrawMicLevel(ci, NetVoice.Hub, micNote);
+            meter.RegisterCallback<DetachFromPanelEvent>(_ => StopMicLoop());     // _exit_tree
+            micLevel = meter;
+            micNote = "";
+            var b = UiKit.Button("START", 16, "dark", new Vector2(104f, 44f));
+            b.name = "MicTestButton";
+            long held = 0;                    // when START went down (ms); -1: a long press switched the tone
+            b.RegisterCallback<PointerDownEvent>(e =>                       // button_down
+            {
+                if (e.button == 0) held = UiTime.TicksMs;
+            }, TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerUpEvent>(e =>                         // button_up: after the press it ends
+            {
+                if (e.button != 0) return;
+                if (held > 0 && UiTime.TicksMs - held >= TONE_HOLD_MS)
+                {
+                    NetVoice.ToneSource = !NetVoice.ToneSource;
+                    micNote = NetVoice.ToneSource ? "TEST TONE ON" : "TEST TONE OFF";
+                    held = -1;
+                }
+                else
+                {
+                    held = 0;
+                }
+            });
+            b.Pressed += () =>
+            {
+                if (held < 0)                 // the long press switched the tone: no MIC TEST (a press emitted by code)
+                {
+                    held = 0;
+                    return;
+                }
+                var hub = NetVoice.Hub;
+                if (hub == null) return;
+                hub.TestLoop = !hub.TestLoop && hub.AskMic();
+                if (!hub.TestLoop && !hub.MicAllowed())
+                    micNote = "ALLOW THE MICROPHONE FIRST";
+                b.text = hub.TestLoop ? "STOP" : "START";
+            };
+            h.AddChild(meter);
+            h.AddChild(b);
+            return h;
+        }
+
+        /// <summary>The MIC TEST's meter ("MicLevel") while SOUND shows it, else null.</summary>
+        public Canvas2D MicLevel => micLevel;
+
+        /// <summary>The MIC TEST meter's note (LevelMeter.note: "" none).</summary>
+        public string MicNote => micNote;
+
+        /// <summary>The page's meter goes (another page, the page built again, the panel closed): the MIC TEST ends
+        /// with it.</summary>
+        void EndMicTest()
+        {
+            if (micLevel == null) return;
+            micLevel = null;
+            micNote = "";
+            StopMicLoop();
+        }
+
+        /// <summary>LevelMeter._exit_tree: hub.test_loop = false.</summary>
+        static void StopMicLoop()
+        {
+            var hub = NetVoice.Hub;
+            if (hub != null) hub.TestLoop = false;
+        }
+
+        /// <summary>LevelMeter._draw: "The microphone's level while MIC TEST runs (NetVoice.level), green to yellow; a
+        /// note under it", with the open microphone's gate (NetVoice.GATE_OPEN) as a line; the note while the test
+        /// is off, NetVoice.NO_INPUT_NOTE while it runs and the microphone gives nothing. `hub` null: no level.
+        /// Public for the tests, which draw it on a RecordingCanvas.</summary>
+        public static void DrawMicLevel(ICanvas2D ci, NetVoice hub, string note)
+        {
+            var size = ci.Size;
+            bool loop = hub != null && hub.TestLoop;
+            ci.DrawRect(new Rect(Vector2.zero, size), new Color(0f, 0f, 0f, 0.5f));
+            double k = loop ? Clampd(hub.Level / 0.25, 0.0, 1.0) : 0.0;
+            ci.DrawRect(new Rect(new Vector2(2f, 2f), new Vector2((float)((size.x - 4.0) * k), size.y - 4f)), UiColor.Lerp(METER_LOW, UiKit.ACCENT, (float)k));
+            float gate = (float)(Clampd(NetVoice.GATE_OPEN / 0.25, 0.0, 1.0) * (size.x - 4.0) + 2.0);
+            ci.DrawLine(new Vector2(gate, 0f), new Vector2(gate, size.y), new Color(1f, 1f, 1f, 0.6f), 1.5f);
+            if (!string.IsNullOrEmpty(note) && !loop)
+                HudDraw.Text(ci, note, new Vector2(0f, (float)(size.y + 12.0)), 12, UiKit.BAD, 0, 2);
+            else if (loop && hub.NoInput)
+                HudDraw.Text(ci, NetVoice.NO_INPUT_NOTE, new Vector2(0f, (float)(size.y + 12.0)), 12, UiKit.BAD, 0, 2);
+        }
+
         // ---------------------------------------------------------------- VIBRATION
 
         void BuildVibration()
@@ -1102,7 +1689,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>_toggle: OFF / ON for a true-or-false setting ("Toggle_&lt;key&gt;"), dark segments.</summary>
-        UiBox Toggle(string key)
+        internal UiBox Toggle(string key)
         {
             var t = UiKit.Segmented(new[] { "OFF", "ON" }, GV.Truthy(Game.Settings.Get(key)) ? 1 : 0, v => Apply(key, v == 1), 17, 104f);
             t.name = "Toggle_" + key;
@@ -1293,6 +1880,7 @@ namespace WolfArena.UI
             if (Busy || closed) return;
             Follow(false);
             closed = true;
+            EndMicTest();
             saveLeft = -1.0;
             Game.SaveSettings();
             Closed?.Invoke();

@@ -30,8 +30,9 @@ namespace WolfArena.Save
     /// autoload/guard.gd: the profile signer (HMAC-SHA256 with SHA-256("lw-arena|" + ANDROID_ID + "|" + secret)),
     /// masked numbers, the speed check and the APK signer check. The secret and signer list come from
     /// WolfArena.App.BuildKeys (written into the build slot at release build time, never in git; "dev"
-    /// otherwise; a release build without a secret of 32+ characters fails: PLAN 2.5d).
-    public sealed class Guard
+    /// otherwise; a release build without a secret of 32+ characters fails: PLAN 2.5d). It is the masked numbers'
+    /// Guard too (IGuardLink: SecureNum.new() reaches the one Guard autoload), which DataStart registers.
+    public sealed class Guard : IGuardLink
     {
         public const long SPEED_WINDOW_USEC = 3000000;
         public const double SPEED_FAST = 1.6;              // game clock vs real time over one window

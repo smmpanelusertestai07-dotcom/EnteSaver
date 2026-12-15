@@ -321,7 +321,7 @@ namespace WolfArena.UI.Tests
                     case "theme_override_font_sizes/font_size": Assert.That(l.style.fontSize.value.value, Is.EqualTo(Golden.F(pair.Value)), at); break;
                     case "theme_override_fonts/font": AssertFont(l, pair.Value, at); break;
                     case "theme_override_colors/font_outline_color": AssertColor(l.style.unityTextOutlineColor.value, pair.Value, at); break;
-                    case "theme_override_constants/outline_size": Assert.That(l.style.unityTextOutlineWidth.value, Is.EqualTo(Golden.F(pair.Value)), at); break;
+                    case "theme_override_constants/outline_size": Assert.That(l.style.unityTextOutlineWidth.value, Is.EqualTo(Golden.F(pair.Value) * UiKit.OUTLINE_SCALE), at); break;
                     case "theme_override_colors/font_shadow_color": AssertColor(l.style.textShadow.value.color, pair.Value, at); break;
                     case "theme_override_constants/shadow_offset_x": Assert.That(l.style.textShadow.value.offset.x, Is.EqualTo(Golden.F(pair.Value)), at); break;
                     case "theme_override_constants/shadow_offset_y": Assert.That(l.style.textShadow.value.offset.y, Is.EqualTo(Golden.F(pair.Value)), at); break;

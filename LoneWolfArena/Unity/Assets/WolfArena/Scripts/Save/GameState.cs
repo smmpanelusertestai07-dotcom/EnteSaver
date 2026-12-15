@@ -16,7 +16,8 @@
 // avatar_ids, mark), with what the carry-over rules add: ProfileVerified and ProfileToShare (a profile that did not
 // verify never leaves the phone), CarryOver.EraseCopies and AfterDeleteMyData (DELETE MY DATA leaves no quarantine
 // copy), CarryOver.EraseSnapshot with ISnapshotKeeper (nor the snapshot of the Godot files: the decision of
-// 10 Dec 2026). hud_layout and save_hud_layout are the hud lane's. Goldens: Goldens/Save/settings/, profile/,
+// 10 Dec 2026). hud_layout and save_hud_layout are the hud lane's (HudLayout, LoadHudLayout, SaveHudLayout: the file's
+// carry-over guards as the settings'; the layout's meaning is HudLayout.cs, hud_layout.gd). Goldens: Goldens/Save/settings/, profile/,
 // game_constants.json, names.json (make_save.gd, Godot 4.7.2); tests: Tests/Save/CarryOverTests.cs,
 // SettingsConstantsTests.cs, SettingsTests.cs, ProfileTests.cs, ProfileRulesTests.cs.
 using System;
@@ -321,6 +322,11 @@ namespace WolfArena.Save
         /// taken in.
         bool profileVerified = true;
         GDict lastResult, teamMatch, roomRules;
+        /// game.gd hud_layout (the hud lane's): {} until LoadAll has read hud_layout.json, never null.
+        GDict hudLayout;
+        /// Fail closed, as the settings: true until LoadAll has read and checked hud_layout.json.
+        bool hudLayoutReadOnly = true;
+        bool hudLayoutNotSavedSaid;
         readonly HashSet<string> marks = new HashSet<string>(StringComparer.Ordinal);     // _marks
 
         /// GameState as the game makes it: the log is Services' ILog, looked up each time a line is logged (AppRoot
@@ -391,7 +397,20 @@ namespace WolfArena.Save
             Sanitize(shared);
             return shared;
         }
-        public GDict HudLayout => throw new NotImplementedException();
+        /// game.gd hud_layout: the HUD layout as hud_layout.json holds it (LoadAll; {} where there is none, or none that
+        /// reads), then what SaveHudLayout was given last; HudLayout.Current(it) is the layout the HUD shows. Never null.
+        /// DELETE MY DATA sets it to {} (settings_account.gd forget_everything). SaveHudLayout puts a new dictionary
+        /// here (layout.duplicate(true)), so a reader that keeps the one it saw (the settings' HUD picture: is_same)
+        /// sees a save.
+        public GDict HudLayout
+        {
+            get => hudLayout ??= new GDict();
+            set => hudLayout = value ?? new GDict();
+        }
+
+        /// hud_layout.json is read-only (PLAN 2.5 b, c: quarantined, or "_v" newer than HudLayout.VERSION; fail closed
+        /// until LoadAll has read it): SaveHudLayout changes the layout in memory only.
+        public bool HudLayoutReadOnly => hudLayoutReadOnly;
         /// game.gd last_result: the result RecordMatch was given last (the results screen); {} until then, never null.
         public GDict LastResult
         {
@@ -452,13 +471,14 @@ namespace WolfArena.Save
         }
 
         /// game.gd _ready's loads: the settings (and AUTO graphics' first run), the profile, then apply_settings().
-        /// The HUD layout (the hud lane's HudLayout) joins here.
+        /// Then the HUD layout (LoadHudLayout), as game.gd reads it after the profile.
         public void LoadAll()
         {
             LoadSettings();
             if (GV.Truthy(settings["graphics_auto"]) && !GV.Truthy(settings["graphics_auto_done"]))
                 StartAutoGraphics();        // the first run: a guess now, measured in the lobby
             LoadProfile();
+            LoadHudLayout();
             ApplySettings();
         }
 
@@ -519,7 +539,8 @@ namespace WolfArena.Save
         /// settings and profile are written as on a first run (the guest login saves the new profile), without the
         /// gone file's unknown keys. One still there (the store refused its deletion: FileStore writes nothing in a
         /// run whose snapshot could not be made) stays read-only, and so does a profile holding what did not verify
-        /// (it is never signed by this build) or one without a Guard; a store that throws keeps it read-only.
+        /// (it is never signed by this build) or one without a Guard; a store that throws keeps it read-only. The HUD
+        /// layout file the same way (forget_everything set HudLayout to {}: the editor's next save writes it).
         public void AfterDeleteMyData()
         {
             if (settingsReadOnly && FileGone(SETTINGS_PATH))
@@ -533,6 +554,11 @@ namespace WolfArena.Save
                 profileReadOnly = false;
                 profileNotSavedSaid = false;
                 profileUnknown = new GDict();
+            }
+            if (hudLayoutReadOnly && FileGone(HUD_PATH))
+            {
+                hudLayoutReadOnly = false;
+                hudLayoutNotSavedSaid = false;
             }
         }
 
@@ -603,7 +629,48 @@ namespace WolfArena.Save
             noSecretSaid = true;
         }
 
-        public void SaveHudLayout(GDict layout) => throw new NotImplementedException();
+        /// game.gd save_hud_layout (the HUD editor's SAVE: HudLayout.ToSave of its layout): hud_layout = layout.duplicate(
+        /// true), written to hud_layout.json; nothing is written while that file is read-only (said once in the log).
+        public void SaveHudLayout(GDict layout)
+        {
+            hudLayout = layout == null ? new GDict() : layout.Duplicate(true);
+            if (hudLayoutReadOnly)
+            {
+                if (!hudLayoutNotSavedSaid)
+                    Log?.Print("[LoneWolf] HUD layout not saved: " + CarryOver.Name(HUD_PATH) + " is read-only in this version");
+                hudLayoutNotSavedSaid = true;
+                return;
+            }
+            WriteJson(files, HUD_PATH, hudLayout);
+        }
+
+        /// _ready's HUD layout load: hud_layout = _load_json(HUD_PATH) if it is a Dictionary, else {}. THE GUARDS (PLAN
+        /// 2.5 b, c), in place of Godot's start-fresh-over-it: a file (or .bak) that does not read as a JSON object is
+        /// quarantined and read-only (in memory what could be read: the .bak, else {}, the default layout); a layout
+        /// whose "_v" is a number above HudLayout.VERSION (a newer HUD's: Godot ignores it, and its HUD editor would
+        /// write the defaults over it) is quarantined (a copy) and read-only too. Any other layout is the player's as
+        /// Godot reads it (an older or wrongly typed "_v" is ignored by HudLayout.Current, as in Godot, and the next
+        /// save writes over it, as Godot's does). Fail closed: read-only until the last line.
+        internal void LoadHudLayout()
+        {
+            hudLayoutReadOnly = true;
+            hudLayout = new GDict();
+            GDict saved = CarryOver.ReadJson(files, clock, Log, HUD_PATH, out bool unreadable, out string readFrom);
+            bool readOnly = unreadable && CarryOver.MIGRATION_WINDOW;
+            if (readFrom.Length > 0)
+            {
+                object version = saved.Get("_v", 0L);
+                long gate = GateVersion(version);
+                if (GV.IsNum(version) && !CarryOver.MayWrite(gate, global::WolfArena.Save.HudLayout.VERSION))
+                {
+                    readOnly = true;
+                    CarryOver.Quarantine(files, clock, Log, readFrom, "_v " + VersionText(version, gate)
+                        + " is newer than this game's " + Num(global::WolfArena.Save.HudLayout.VERSION));
+                }
+            }
+            hudLayout = saved;
+            hudLayoutReadOnly = readOnly;
+        }
 
         /// The team type START plays in mode `m` (the current mode by default): "duel" for LONE WOLF with DUEL picked
         /// (team_size 1), else the team size's word: "solo", "duo", "squad".

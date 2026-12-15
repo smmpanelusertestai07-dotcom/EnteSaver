@@ -1,0 +1,352 @@
+// The HUD's DUO / SQUAD layer (hud lane): HudTeam against a stand-in team arena that has only the team arena's read
+// API (FakeTeamArena), as tests/team_hud_unit.gd's _test_rows_and_revive and _test_geometry (the minimap's teammates
+// too), and the layer on the HUD: its list, tags, markers, bars, REVIVE and NEXT drawn and tapped, the panels taking
+// the taps over it, the prep's match-up.
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Hud.Tests
+{
+    public sealed class HudTeamTests
+    {
+        /// Half an em a letter: widths without fonts.
+        sealed class HalfEm : ITextMetrics
+        {
+            public float StringWidth(string fontKind, string text, int fontSize) => 0.5f * fontSize * text.Length;
+            public float Ascent(string fontKind, int fontSize) => 0.75f * fontSize;
+            public float Descent(string fontKind, int fontSize) => 0.25f * fontSize;
+        }
+
+        static readonly CanvasSpace Space = new CanvasSpace(1f, 720f);
+
+        ScriptedTouchSource source;
+        HUD hud;
+        FakeKitControls player;
+        FakeTeamArena arena;
+        readonly List<FakeTeamFighter> slots = new List<FakeTeamFighter>();
+
+        /// A SQUAD stand-in (team_hud_unit.gd _squad): the player and three teammates (one knocked, one out, one left),
+        /// four enemies.
+        [SetUp]
+        public void SetUp()
+        {
+            HudLayout.Inset = GVec2.ZERO;
+            source = new ScriptedTouchSource();
+            hud = HUD.Create(null, source, false);
+            hud.Size = new Vector2(1280f, 720f);
+            hud.Game = new GameState(new NoFiles(), null, null, null);
+            hud.ReloadLayout();
+            arena = new FakeTeamArena { TeamSizeNow = 4 };
+            slots.Clear();
+            for (int i = 0; i < 8; i++)
+            {
+                var f = new FakeTeamFighter { Name = "P" + GV.Str(i), TeamNow = i < 4 ? 0 : 1 };
+                slots.Add(f);
+                (i < 4 ? arena.Blue : arena.Orange).Add(f);
+            }
+            slots[1].KnockedNow = true;
+            slots[1].KnockHpNow = (float)(HudTeam.KNOCK_HP * 0.5);
+            slots[2].AliveNow = false;
+            arena.StatusNow[slots[3]] = "left";
+            slots[0].HpNow = 100f;
+            slots[0].Me = true;
+            player = new FakeKitControls { FighterNow = slots[0] };
+            hud.Bind(player, arena);
+            hud.Team.Metrics = new RecordingCanvas(new HalfEm());
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(hud.gameObject);
+            HudLayout.Inset = GVec2.ZERO;
+        }
+
+        void Frame(float delta = 1f / 60f)
+        {
+            hud.PollTouches(Space);
+            hud.Process(delta);
+        }
+
+        void Tap(Vector2 at)
+        {
+            source.Down(0, Space.ToScreen(at));
+            Frame();
+            source.Up(0);
+            Frame();
+        }
+
+        static List<string> Texts(System.Action<ICanvas2D> draw)
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            draw(canvas);
+            var texts = new List<string>();
+            foreach (CanvasCall c in canvas.Calls)
+                if (c.Op == "draw_string")
+                    texts.Add((string)c["text"]);
+            return texts;
+        }
+
+        static string Words(IReadOnlyList<TextPart> parts)
+        {
+            string s = "";
+            foreach (TextPart p in parts)
+                s += p.Text;
+            return s;
+        }
+
+        static int Count(List<string> texts, string t) => texts.FindAll(x => x == t).Count;
+
+        /// A camera rendering 1280 x 720 at `at`, looking along Unity's +z (Godot's -z), as the player's.
+        static Camera MakeCamera(Vector3 at, out RenderTexture rt)
+        {
+            var go = new GameObject("HudTeamTestCamera");
+            go.transform.position = at;
+            Camera cam = go.AddComponent<Camera>();
+            rt = new RenderTexture(1280, 720, 16);
+            cam.targetTexture = rt;
+            return cam;
+        }
+
+        static void Drop(Camera cam, RenderTexture rt)
+        {
+            cam.targetTexture = null;
+            Object.DestroyImmediate(cam.gameObject);
+            rt.Release();
+            Object.DestroyImmediate(rt);
+        }
+
+        // ------------------------------------------------------------------ team_hud_unit.gd _test_rows_and_revive
+
+        [Test]
+        public void OnlyATeamArenaWithMoreThanOneATeamGetsTheLayer()
+        {
+            Assert.That(HudTeam.Wanted(new FakeArena()), Is.False, "a 1 vs 1 arena (no team_size) gets no HudTeam");
+            Assert.That(HudTeam.Wanted(null), Is.False);
+            Assert.That(HudTeam.Wanted(arena), Is.True, "a team arena with 4 a team gets HudTeam");
+            arena.TeamSizeNow = 1;
+            Assert.That(HudTeam.Wanted(arena), Is.False, "team_size 1 gets no HudTeam");
+            Assert.That(hud.Team, Is.Not.Null, "the HUD bound to the SQUAD arena has the layer");
+            Assert.That(hud.FeedLines, Is.EqualTo(3), "the team feed keeps three lines");
+            hud.Bind(player, new FakeArena());
+            Assert.That(hud.Team, Is.Null, "bound to a 1 vs 1 arena: none");
+            Assert.That(hud.FeedLines, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TheRowsTheReviveAndTheSpectatingFollowTheArena()
+        {
+            HudTeam ht = hud.Team;
+            IReadOnlyList<HudTeam.Row> rows = ht.TeamRows();
+            Assert.That(rows.Count, Is.EqualTo(4), "the panel lists the four of the team");
+            Assert.That(rows[0].N == 1 && rows[3].N == 4 && rows[0].Me && !rows[1].Me, Is.True, "badges 1..4 in slot order, the player first");
+            Assert.That(rows[0].Status, Is.EqualTo("up"));
+            Assert.That(rows[0].Hp, Is.EqualTo(0.5).Within(1e-6), "an UP row has its HP");
+            Assert.That(rows[1].Status, Is.EqualTo("knocked"));
+            Assert.That(rows[1].Bleed, Is.EqualTo(0.5).Within(1e-6));
+            Assert.That(rows[1].Revive, Is.LessThan(0.0), "a KNOCKED row has its bleed-out bar, no revive yet");
+            Assert.That(rows[2].Status, Is.EqualTo("out"));
+            Assert.That(rows[2].Hp, Is.EqualTo(0.0), "an OUT row is empty");
+            Assert.That(rows[3].Status, Is.EqualTo("left"), "a member who left reads LEFT");
+            arena.ReviveNow[slots[1]] = 0.4f;
+            Assert.That(ht.TeamRows()[1].Revive, Is.EqualTo(0.4).Within(1e-6), "a revive in progress shows on the knocked row");
+            Assert.That(ht.Badge(slots[2]), Is.EqualTo(3));
+            Assert.That(ht.Badge(slots[5]), Is.EqualTo(0), "an enemy has no badge");
+            Assert.That(ht.TeamHp(0), Is.EqualTo(0.5 / 4.0).Within(1e-6));
+            Assert.That(ht.TeamHp(1), Is.EqualTo(1.0).Within(1e-6), "team HP counts only the fighters UP");
+            // REVIVE only with a candidate, never while knocked or after the match.
+            Assert.That(ht.ReviveShown(), Is.False, "no REVIVE without a candidate");
+            arena.Candidate = slots[1];
+            Assert.That(ht.ReviveShown(), Is.True);
+            Assert.That(ht.ReviveTarget(), Is.SameAs(slots[1]), "REVIVE shows with a knocked teammate in reach");
+            slots[0].KnockedNow = true;
+            Assert.That(ht.ReviveShown(), Is.False, "a knocked player gets no REVIVE");
+            slots[0].KnockedNow = false;
+            hud.MatchOver = true;
+            Assert.That(ht.ReviveShown(), Is.False, "no REVIVE once the match is over");
+            hud.MatchOver = false;
+            arena.Candidate = null;
+            slots[0].RevivingNow = slots[1];
+            Assert.That(ht.ReviveShown(), Is.True);
+            Assert.That(ht.Reviving(), Is.SameAs(slots[1]), "REVIVE stays (as STOP with its ring) while reviving");
+            Assert.That(ht.ReviverOf(slots[1]), Is.SameAs(slots[0]), "the knocked teammate knows who revives them");
+            slots[0].RevivingNow = null;
+            // Spectating: only once out; NEXT only on a teammate.
+            Assert.That(ht.Spectated(), Is.Null, "nobody to spectate while the player is in the round");
+            slots[0].AliveNow = false;
+            arena.SpectatedNow = slots[1];
+            Assert.That(ht.Spectated(), Is.SameAs(slots[1]));
+            Assert.That(ht.NextShown(), Is.True, "out: SPECTATING the teammate, with NEXT");
+            arena.SpectatedNow = slots[6];
+            Assert.That(ht.Spectated(), Is.SameAs(slots[6]));
+            Assert.That(ht.NextShown(), Is.False, "following an enemy (nobody of the team UP): no NEXT");
+        }
+
+        // ------------------------------------------------------------------ team_hud_unit.gd _test_geometry
+
+        [Test]
+        public void TheMarkersPinToTheEdgeAndTheFreeSpotKeepsClear()
+        {
+            var vs = new Vector2(1280f, 720f);
+            Vector2 on = HudTeam.EdgePoint(new Vector2(400f, 300f), false, vs, HudTeam.EDGE_MARGIN, out bool edge);
+            Assert.That(edge, Is.False);
+            Assert.That(on, Is.EqualTo(new Vector2(400f, 300f)), "a knocked teammate in view: the marker on them");
+            Vector2 right = HudTeam.EdgePoint(new Vector2(1900f, 360f), false, vs, HudTeam.EDGE_MARGIN, out edge);
+            Assert.That(edge, Is.True);
+            Assert.That(right.x, Is.EqualTo(1280f - 46f).Within(1e-3));
+            Assert.That(right.y, Is.EqualTo(360f).Within(1e-3), "off screen to the right: pinned to the right edge");
+            Vector2 back = HudTeam.EdgePoint(new Vector2(700f, 300f), true, vs, HudTeam.EDGE_MARGIN, out edge);
+            var inside = new Rect(new Vector2(45f, 45f), vs - new Vector2(90f, 90f));
+            Assert.That(edge && inside.Contains(back), Is.True);
+            Assert.That(Mathf.Approximately(back.y, 720f - 46f) || Mathf.Approximately(back.x, 46f) || Mathf.Approximately(back.x, 1280f - 46f),
+                Is.True, "behind the camera: pinned to an edge, never in the middle");
+            Vector2 corner = HudTeam.EdgePoint(new Vector2(-500f, -400f), false, vs, HudTeam.EDGE_MARGIN, out _);
+            Assert.That(inside.Contains(corner), Is.True, "far off at a corner: kept on screen");
+            var blocked = new List<Rect> { new Rect(0f, 0f, 100f, 100f) };
+            var cands = new List<Rect> { new Rect(50f, 50f, 40f, 40f), new Rect(200f, 50f, 40f, 40f) };
+            Assert.That(HudTeam.FreeSpot(cands, blocked), Is.EqualTo(cands[1]), "a free spot beats a covered one");
+        }
+
+        [Test]
+        public void ATagIsOnlyForAnAllyInFrontAndOnScreen()
+        {
+            Camera cam = MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture rt);
+            try
+            {
+                var view = new Vector2(1280f, 720f);
+                Assert.That(HudTeam.TagPoint(cam, new Vector3(0f, 2.2f, 8f), view, out _), Is.True, "an ally ahead gets a tag");
+                Assert.That(HudTeam.TagPoint(cam, new Vector3(0f, 2.2f, -8f), view, out _), Is.False, "an ally behind the camera gets no tag");
+                Assert.That(HudTeam.TagPoint(cam, new Vector3(60f, 2.2f, 2f), view, out _), Is.False,
+                    "an ally off the side of the screen gets no tag");
+            }
+            finally
+            {
+                Drop(cam, rt);
+            }
+        }
+
+        [Test]
+        public void TheMinimapMarksTheTeammatesStillInTheRound()
+        {
+            slots[1].At = new Vector3(3f, 0f, -4f);          // Godot's (3, 0, 4)
+            var marks = new List<HudMinimap.AllyMark>();
+            HudMinimap.AllyMarks(hud.Team, new Transform2D(0f, new Vector2(2f, 2f), 0f, Vector2.zero), marks);
+            Assert.That(marks.Count, Is.EqualTo(1), "the player, the one out and the one who left get no mark");
+            Assert.That(marks[0].N, Is.EqualTo(2));
+            Assert.That(marks[0].Knocked, Is.True);
+            Assert.That(marks[0].Pos, Is.EqualTo(new Vector2(6f, 8f)), "the knocked teammate (2) marked at its place");
+            HudMinimap.AllyMarks(null, Transform2D.Identity, marks);
+            Assert.That(marks, Is.Empty, "no teammates on a 1 vs 1 minimap");
+        }
+
+        // ------------------------------------------------------------------ on the HUD
+
+        [Test]
+        public void TheListAndThePlayersOwnBarsAreDrawn()
+        {
+            List<string> texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("TEAM").And.Contain("P0").And.Contain("P1").And.Contain("P2").And.Contain("P3"));
+            Assert.That(texts, Does.Contain("KNOCKED").And.Contain("OUT").And.Contain("LEFT"), "each row's state");
+            Assert.That(texts, Does.Not.Contain("REVIVE"), "no candidate: no REVIVE");
+            Rect list = hud.Team.PanelRect();
+            GRect2 m = HudLayout.MinimapRect((GDict)hud.Layout["minimap"], new GVec2(1280f, 720f));
+            Assert.That(list.Overlaps(new Rect(m.position.x, m.position.y, m.size.x, m.size.y)), Is.False, "the list sits by the minimap");
+            Assert.That(list.Overlaps(hud.ScoreRect()), Is.False, "... and off the score bar");
+            arena.Candidate = slots[1];
+            texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("REVIVE"), "REVIVE with a knocked teammate in reach");
+            Assert.That(Count(texts, "P1"), Is.EqualTo(2), "its name under it (and in the list)");
+            arena.Candidate = null;
+            slots[0].RevivingNow = slots[1];
+            arena.ReviveNow[slots[1]] = 0.5f;
+            texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("STOP").And.Contain("REVIVING P1").And.Contain("STAY STILL"), "reviving: STOP and the bar");
+            slots[0].RevivingNow = null;
+            slots[0].KnockedNow = true;
+            slots[0].KnockHpNow = 50f;
+            texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("BLEEDING OUT").And.Contain("15 s  ·  CRAWL TO A TEAMMATE"), "knocked: the bleed-out");
+            arena.ReviveNow[slots[0]] = 0.3f;
+            slots[3].RevivingNow = slots[0];
+            texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("BEING REVIVED").And.Contain("BY P3"), "revived: by whom");
+        }
+
+        [Test]
+        public void TagsNameTheStandingTeammatesAndMarkersShowTheKnocked()
+        {
+            Camera cam = MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture rt);
+            try
+            {
+                player.CameraNow = cam;
+                arena.StatusNow.Remove(slots[3]);
+                slots[3].At = new Vector3(0f, 0f, 10f);          // ahead, standing
+                slots[1].At = new Vector3(0f, 0f, -12f);         // behind the camera, knocked
+                List<string> texts = Texts(hud.Team.DrawOn);
+                Assert.That(Count(texts, "P3"), Is.EqualTo(2), "a tag over the teammate ahead (and the list's row)");
+                Assert.That(texts, Does.Contain("12 M"), "the knocked teammate's marker, with the distance, pinned to the edge");
+                hud.MatchOver = true;
+                texts = Texts(hud.Team.DrawOn);
+                Assert.That(Count(texts, "P3"), Is.EqualTo(1), "no tags once the match is over");
+                Assert.That(texts, Does.Not.Contain("12 M"));
+            }
+            finally
+            {
+                player.CameraNow = null;
+                Drop(cam, rt);
+            }
+        }
+
+        [Test]
+        public void ReviveAndNextAreTappedBeforeTheHudButNotUnderThePanels()
+        {
+            arena.Candidate = slots[1];
+            Tap(hud.Team.ReviveCenter());
+            Assert.That(arena.Log, Is.EqualTo(new[] { "StartRevive P1" }), "REVIVE starts the revive");
+            Assert.That(player.Log, Does.Contain("CancelInput"), "standing still: the HUD lets go of its fingers");
+            Assert.That(player.Log, Does.Not.Contain("SetFiring True"), "the HUD never saw the finger");
+            slots[0].RevivingNow = slots[1];
+            arena.Log.Clear();
+            Tap(hud.Team.ReviveCenter());
+            Assert.That(arena.Log, Is.EqualTo(new[] { "CancelRevive" }), "a second tap stops it");
+            slots[0].RevivingNow = null;
+            arena.Candidate = null;
+            // Out of the round: SPECTATING and NEXT (the HUD's own card is not drawn).
+            slots[0].AliveNow = false;
+            player.AliveNow = false;
+            arena.StatusNow.Remove(slots[3]);
+            arena.SpectatedNow = slots[3];
+            List<string> texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("SPECTATING").And.Contain("NEXT"));
+            Assert.That(Texts(hud.DrawOn), Does.Not.Contain("SPECTATING"), "the HUD leaves SPECTATING to the team layer");
+            hud.Team.SpectateRects(out _, out Rect next);
+            arena.Log.Clear();
+            Tap(next.center);
+            Assert.That(arena.Log, Is.EqualTo(new[] { "SpectateNext" }), "NEXT follows the next teammate");
+            Assert.That(hud.Team.Pressed("next"), Is.True, "NEXT lights up");
+            // The scoreboard over it takes the taps.
+            Tap(hud.ScoreRect().center);
+            Assert.That(hud.BoardOpen, Is.True);
+            arena.Log.Clear();
+            Tap(next.center);
+            Assert.That(arena.Log, Does.Not.Contain("SpectateNext"), "the scoreboard over NEXT takes the tap");
+        }
+
+        [Test]
+        public void ThePrepNamesBothTeams()
+        {
+            Assert.That(Words(hud.TeamMatchupLine(0)), Is.EqualTo("BLUE: P0, P1, P2, P3"));
+            Assert.That(Words(hud.TeamMatchupLine(1)), Is.EqualTo("ORANGE: P4, P5, P6, P7"));
+            slots[4].Name = "Viper";
+            Assert.That(Words(hud.TeamMatchupLine(1)), Is.EqualTo("ORANGE: VIPER, P5, P6, P7"), "made again when a name changes");
+            arena.PhaseNow = 0;
+            arena.PrepLeftNow = 5f;
+            List<string> texts = Texts(hud.DrawOn);
+            Assert.That(texts, Does.Contain("BLUE: ").And.Contain("P0, P1, P2, P3").And.Contain("   VS   ").And.Contain("ORANGE: "),
+                "the prep's match-up on one line");
+        }
+    }
+}

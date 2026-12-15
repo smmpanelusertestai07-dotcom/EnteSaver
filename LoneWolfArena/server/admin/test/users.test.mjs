@@ -4,9 +4,9 @@
 // money rules after each.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { DAY, FAILED_CHECKS, MISS_WAIT, ORDER_CHECKS, ORDER_GIVE_UP, ORDERS_PER_DAY, WITHDRAWS_PER_DAY } from '../../src/config.js';
+import { DAY, FAILED_CHECKS, MISS_WAIT, ORDER_CHECKS, ORDER_GIVE_UP, ORDERS_PER_DAY, ORDERS_WATCHED_FROM, WITHDRAWS_PER_DAY } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
-import { MIN, Player, T0, audit, buyCoins, challenge, clock, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
+import { MIN, Player, T0, audit, buyCoins, challenge, clock, fakePay, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
 import { Client, makeHubFor } from '../../relay/test/fakes.mjs';
 import worker from '../../src/index.js';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
@@ -460,6 +460,54 @@ describe('DELETE', () => {
       assert.deepEqual(await webhook(env, gw, oid), [200, 'OK']);
       assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', oid).state, 'orphan');
       assert.deepEqual((await b.get('home')).body.orphans, { n: 1, inr: '10.00' });
+      audit(env);
+    } finally {
+      gw.restore();
+    }
+  });
+
+  test('an open order made before ORDERS_WATCHED_FROM holds nothing: the owner settles it by hand and no check will end it; the page shows it as his; a payment its webhook still brings after the delete is an orphan', async () => {
+    // an account of 2 Dec with two orders as an older wa-api left them: one TranzUPI said FAILURE
+    // for, one nobody paid, both open (next_check 0)
+    clock.set(ORDERS_WATCHED_FROM - 8 * DAY);
+    const env = adminEnv({ TEST_MODE: 'false' });
+    env.TRANZUPI_KEY = 'k-test';
+    const gw = fakePay(); // (gw.asked: every order TranzUPI was asked about)
+    try {
+      const p = await player(env, 'Early');
+      const [failed, pending] = ['WA0000000000000000000000E1', 'WA0000000000000000000000E2'];
+      const made = (oid, state, at) => q(env, `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires)
+        VALUES (?, ?, 'p10', 10, '10.00', 'k', 'u', ?, ?, ?)`, oid, p.id, state, at, at + 3 * MIN);
+      made(failed, 'failed', ORDERS_WATCHED_FROM - 7 * DAY);
+      made(pending, 'pending', ORDERS_WATCHED_FROM - 6 * DAY);
+      clock.set(T0);
+      const later = await player(env, 'Later');
+      const fresh = (await post(env, later, '/v1/buy', { pack: 'p10' })).body.oid;
+      const b = await loggedIn(env);
+      const page = (await b.get('user', { id: p.id })).body;
+      assert.deepEqual(page.account.open_orders, { count: 0, until: 0 }, 'nothing to wait for');
+      assert.deepEqual(page.orders.map((o) => [o.oid, o.state, o.open, o.next_check, o.by_hand, o.reason]), [
+        [pending, 'expired', false, 0, true, 'The payment service never confirmed a payment for this QR, so no coins were added.'],
+        [failed, 'failed', false, 0, true, 'Payment failed. If money left your bank, your bank returns it.'],
+      ]);
+      const listed = (await b.get('orders', { q: fresh })).body.list;
+      assert.deepEqual(listed.map((o) => [o.oid, o.open, o.next_check, o.by_hand]), [[fresh, true, T0 + ORDER_CHECKS[0], false]]);
+      // a new order still holds its account's delete; the older ones do not
+      const held = await b.post('user/delete', { id: later.id, reason: 'asked to', confirm: 'Later', op: newOp() });
+      assert.deepEqual([held.status, held.body.err, held.body.count, held.body.until], [409, 'orders', 1, T0 + DAY]);
+      const del = await b.post('user/delete', { id: p.id, reason: 'asked to', confirm: 'Early', op: newOp() });
+      assert.deepEqual(del.body, { ok: true, again: false, deleted: true });
+      // the cron asks only about the new order; TranzUPI's webhook still brings a payment for an
+      // older one: no account to take it, an orphan to refund
+      clock.add(MIN);
+      await worker.scheduled({}, env);
+      gw.status[failed] = 'SUCCESS';
+      gw.amounts[failed] = '10.00';
+      gw.vkey[failed] = 'k';
+      assert.deepEqual(await webhook(env, gw, failed), [200, 'OK']);
+      assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', failed).state, 'orphan');
+      assert.deepEqual((await b.get('home')).body.orphans, { n: 1, inr: '10.00' });
+      assert.deepEqual(gw.asked, [fresh, failed], 'the cron asked about the new order, the webhook about its own; nothing about the pending one');
       audit(env);
     } finally {
       gw.restore();

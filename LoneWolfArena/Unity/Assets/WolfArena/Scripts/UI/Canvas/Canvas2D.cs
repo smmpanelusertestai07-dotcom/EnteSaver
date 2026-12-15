@@ -262,6 +262,24 @@ namespace WolfArena.UI
             return new Vertex { position = new Vector3(position.x, position.y, Vertex.nearZ), tint = color, uv = uv };
         }
 
+        /// The triangle that starts at index `i` of mesh command `c` as UI Toolkit gets it: clockwise on the screen
+        /// (y down), its first corner first. UI Toolkit culls a triangle that turns the other way, while Godot's
+        /// canvas draws either winding: a strip (StripTriangles: every polyline, line, arc and outlined rect) turns
+        /// counter-clockwise when it runs to the right.
+        public static void PaintTriangle(CanvasGeometry g, in CanvasCommand c, int i, out ushort a, out ushort b, out ushort d)
+        {
+            a = g.Indices[i];
+            b = g.Indices[i + 1];
+            d = g.Indices[i + 2];
+            Vector2 p = g.Positions[c.VertexStart + a], q = g.Positions[c.VertexStart + b], r = g.Positions[c.VertexStart + d];
+            if ((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) < 0f)
+            {
+                var t = b;
+                b = d;
+                d = t;
+            }
+        }
+
         sealed class ContextSink : ICanvasSink
         {
             public MeshGenerationContext Context;
@@ -273,8 +291,13 @@ namespace WolfArena.UI
                     return;     // UI Toolkit ran out of memory for it (its own words)
                 for (int v = c.VertexStart, end = c.VertexStart + c.VertexCount; v < end; v++)
                     w.SetNextVertex(ToVertex(g.Positions[v], g.Colors[v], g.Uvs[v]));
-                for (int i = c.IndexStart, end = c.IndexStart + c.IndexCount; i < end; i++)
-                    w.SetNextIndex(g.Indices[i]);
+                for (int i = c.IndexStart, end = c.IndexStart + c.IndexCount; i + 2 < end; i += 3)
+                {
+                    PaintTriangle(g, c, i, out ushort a, out ushort b, out ushort d);
+                    w.SetNextIndex(a);
+                    w.SetNextIndex(b);
+                    w.SetNextIndex(d);
+                }
             }
 
             public void Text(string text, Vector2 position, float fontSize, Color color, FontAsset font)

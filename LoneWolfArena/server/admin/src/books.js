@@ -2,7 +2,7 @@
 // UPI on an order paid after its account was deleted.
 import { HttpError, ok } from './http.js';
 import { GATED, HEX_RE, ID_RE, NEW_OP, OID_RE, PAGE, UPI_SHOWN, bad, change, cursorOf, idRange, newTok, opOf, page, stmt, textOf } from './db.js';
-import { isOpen, orderReason, reasonOf } from '../../src/pay.js';
+import { byHand, isOpen, orderReason, reasonOf } from '../../src/pay.js';
 import { DAY, IST_OFFSET } from '../../src/config.js';
 
 // A WHERE clause built from parts; a part writes $1, $2 ... for its own values.
@@ -135,15 +135,18 @@ const listState = (o, now) => (o.state === 'pending' && now > o.expires ? 'expir
 // asked_inr, asked_coins: what its QR asked, when TranzUPI said another amount was paid (MONEY_AUTO
 // D7: inr and coins are then what was paid and what was credited; '' and 0 when the price was
 // paid). open: the cron still asks TranzUPI about it (src/pay.js isOpen: pending or failed, not
-// closed; a payment may still come in), next_check: when it asks next (0 unless open). closed_at:
-// when it was closed (its last check brought no payment, or less than one coin was paid; =
-// created: its QR could not be shown, nothing was charged; 0: never): a payment TranzUPI's webhook
-// still brings after that is credited all the same, and closed_at stays. reason: where it stands,
-// in the words its player reads (src/pay.js orderReason).
+// closed, made from config ORDERS_WATCHED_FROM on; a payment may still come in), next_check: when
+// it asks next (0 unless open). by_hand: the owner settles it by hand (src/pay.js byHand: pending
+// or failed and not closed, but made before ORDERS_WATCHED_FROM: no automatic check asks about it,
+// only its webhook still decides it; open is false). closed_at: when it was closed (its last
+// check brought no payment, or less than one coin was paid; = created: its QR could not be shown,
+// nothing was charged; 0: never): a payment TranzUPI's webhook still brings after that is credited
+// all the same, and closed_at stays. reason: where it stands, in the words its player reads
+// (src/pay.js orderReason).
 const orderRow = (o, now) => ({
   oid: o.oid, pid: o.pid, name: o.name ?? null, pack: o.pack, coins: o.coins, inr: o.inr, utr: o.utr, created: o.created, paid_at: o.paid_at,
   state: listState(o, now), refunded_at: o.refunded_at, refunded_by: o.refunded_by, orphan_at: o.orphan_at, return_credit: o.return_credit,
-  asked_inr: o.asked_inr, asked_coins: o.asked_coins, open: isOpen(o), next_check: isOpen(o) ? o.next_check : 0, closed_at: o.closed_at,
+  asked_inr: o.asked_inr, asked_coins: o.asked_coins, open: isOpen(o), next_check: isOpen(o) ? o.next_check : 0, by_hand: byHand(o), closed_at: o.closed_at,
   reason: orderReason(o, now),
 });
 

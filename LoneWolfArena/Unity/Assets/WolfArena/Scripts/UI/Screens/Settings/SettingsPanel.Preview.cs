@@ -6,22 +6,18 @@ using UnityEngine.UIElements;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// scripts/settings_panel.gd (pin 19eeff1), the preview pages' rows and picture (SENSITIVITY, CONTROLS, INFORMATION,
-    /// HIT FEEDBACK: PREVIEW_TABS): a row of such a page (_prow, node "Row_&lt;id&gt;") is selected by a tap on it or by
-    /// its control (its yellow outline); the picture left of the rows ("Preview") shows our HUD screenshot cropped round
-    /// the row's button, ringed in dashed yellow with a callout (or a drag on the right side for the camera's turn), and
-    /// under it the row's line ("PreviewText": the value in yellow, then what it does). HIT FEEDBACK's rows show a live
-    /// preview instead: our arena at the match's scale with the hit marks playing in a loop; the outline rows an
-    /// outlined fighter in a little 3D view. What the live preview draws with the HUD's own drawing (HudDraw's rings and
-    /// disks, HudHits' marker, numbers and direction marks: the hud lane's) and the outlined fighter (CharacterModel:
-    /// the world lane's) wait for their lanes: until then the preview shows the arena, its captions and the dark plate
-    /// (Tools/ported_from/ui.txt).
+    /// scripts/settings_panel.gd (pin 19eeff1), the preview pages' rows and picture (SENSITIVITY, CONTROLS, INFORMATION:
+    /// PREVIEW_TABS): a row of such a page (_prow, node "Row_&lt;id&gt;") is selected by a tap on it or by its control
+    /// (its yellow outline); the picture left of the rows ("Preview") shows our HUD screenshot cropped round the row's
+    /// button, ringed in dashed yellow with a callout (or a drag on the right side for the camera's turn), and under it
+    /// the row's line ("PreviewText": the value in yellow, then what it does). The pin's live preview (HIT FEEDBACK's
+    /// _draw_live, live_numbers and the outlined fighter's 3D view) went with that page (the owner's decision of 4 Dec,
+    /// settings_panel.gd 1.14).
     /// </summary>
     public sealed partial class SettingsPanel
     {
-        /// <summary>preview_info's dictionary: what the picture and its text show for a row's current value. A
-        /// picture row has Pic, Spot, Callout, Value and Text; a live row (HIT FEEDBACK) Live, Value and Text. A field
-        /// Godot's dictionary does not have is null.</summary>
+        /// <summary>preview_info's dictionary: what the picture and its text show for a row's current value (Pic,
+        /// Spot, Callout, Value and Text). A field Godot's dictionary does not have is null.</summary>
         public sealed class PreviewInfo
         {
             /// <summary>The screenshot under PIC_DIR ("hud.png" when null).</summary>
@@ -34,17 +30,12 @@ namespace WolfArena.UI
             public string Value;
             /// <summary>What the row's value does.</summary>
             public string Text;
-            /// <summary>HIT FEEDBACK's live preview: "outline", "marker", "numbers" or "direction".</summary>
-            public string Live;
 
             /// <summary>preview_info()'s {} (no row selected).</summary>
             internal static readonly PreviewInfo None = new PreviewInfo();
 
             public static PreviewInfo Picture(string pic, string spot, string callout, string value, string text) =>
                 new PreviewInfo { Pic = pic, Spot = spot, Callout = callout, Value = value, Text = text };
-
-            public static PreviewInfo Of(string live, string value, string text) =>
-                new PreviewInfo { Live = live, Value = value, Text = text };
         }
 
         /// <summary>UI.ACCENT.to_html(false): the value's colour in the BBCode under the picture.</summary>
@@ -53,24 +44,14 @@ namespace WolfArena.UI
         /// <summary>The spot a row without one is cropped round (no ring: the drag on the right side).</summary>
         static readonly (double x, double y, double r) NO_SPOT = (0.62, 0.5, 0.0);
 
-        /// <summary>The dark plate under the picture, a picture that is missing, the live preview's arena tint and
-        /// its missing arena.</summary>
+        /// <summary>The dark plate under the picture, and a picture that is missing.</summary>
         static readonly Color PREVIEW_BG = new Color(0.03f, 0.025f, 0.035f, 0.85f);
         static readonly Color NO_PICTURE = new Color(0.12f, 0.1f, 0.13f);
-        static readonly Color LIVE_TINT = new Color(0.78f, 0.78f, 0.8f);
-        static readonly Color NO_ARENA = new Color(0.16f, 0.15f, 0.17f);
-
-        /// <summary>The live marker preview's moments (s into the loop) and their captions (_live_step's index).</summary>
-        static readonly double[] MARKER_STEPS = { 0.15, 0.85, 1.55 };
-        static readonly string[] MARKER_CAPTIONS = { "", "HIT", "HEADSHOT", "KILL" };
 
         readonly Dictionary<string, (UiPanel row, Func<PreviewInfo> info)> prows =
             new Dictionary<string, (UiPanel, Func<PreviewInfo>)>(StringComparer.Ordinal);
         readonly List<string> prowOrder = new List<string>();     // _prows' keys in the order they were added
         string sel = "";
-        double liveT;
-        bool outlineShown;                // _outline_view.visible
-        Rect outlineBox;                  // _outline_view's place in the pane
 
         /// <summary>The selected preview row's id ("" none).</summary>
         public string Selected => sel;
@@ -80,17 +61,6 @@ namespace WolfArena.UI
 
         /// <summary>The preview row `id` ("Row_&lt;id&gt;"), or null.</summary>
         public UiPanel PreviewRow(string id) => prows.TryGetValue(id, out var p) ? p.row : null;
-
-        /// <summary>HIT FEEDBACK's live preview's clock (_live_t, s): Process runs it on that page.</summary>
-        public double LiveT
-        {
-            get => liveT;
-            set => liveT = value;
-        }
-
-        /// <summary>Where the outline rows' outlined fighter shows in the pane (_outline_view's place while it is
-        /// visible), or null: hidden. The 3D view itself waits for CharacterModel (the world lane's).</summary>
-        public Rect? OutlineView => outlineShown ? outlineBox : (Rect?)null;
 
         /// <summary>_pic_h: the picture's height in a pane of `size` (the rest is its text).</summary>
         public static float PicH(Vector2 size) => Mathf.Max(size.y - 90f, 120f);
@@ -137,7 +107,6 @@ namespace WolfArena.UI
         void RefreshPreview()
         {
             var inf = Info();
-            ShowOutlineView(inf != null && inf.Live == "outline" ? new Rect(4f, 4f, paneSize.x - 8f, PicH(paneSize) - 4f) : new Rect());
             if (inf == null)
             {
                 desc.Text = "";
@@ -151,34 +120,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// _show_outline_view: "The outline rows' preview: an outlined fighter (CharacterModel, ENEMY OUTLINE's own
-        /// material) before a container wall in a little 3D view of its own world, built when such a row is picked and
-        /// freed with the page (or when another row is picked: an empty `box`). Off, the same fighter without the
-        /// edge." The port keeps where it shows (OutlineView); the 3D view waits for CharacterModel (world lane).
-        /// </summary>
-        void ShowOutlineView(Rect box)
-        {
-            if (box.width < 8f)
-            {
-                outlineShown = false;
-                return;
-            }
-            outlineBox = box;
-            outlineShown = true;
-        }
-
-        /// <summary>_free_outline_view: the page's fighter goes with the page.</summary>
-        void FreeOutlineView()
-        {
-            outlineShown = false;
-            outlineBox = new Rect();
-        }
-
-        /// <summary>
         /// _draw_preview: "The preview picture: our screenshot cropped around the row's button, the button ringed in
         /// dashed yellow with a yellow callout; "swipe" draws a drag on the right side with the camera's turn arrows
-        /// instead." On the pane's dark plate; HIT FEEDBACK's rows draw their live preview (_draw_live). Public for the
-        /// tests, which draw it on a RecordingCanvas.
+        /// instead." On the pane's dark plate. Public for the tests, which draw it on a RecordingCanvas.
         /// </summary>
         public void DrawPreview(ICanvas2D ci)
         {
@@ -188,11 +132,6 @@ namespace WolfArena.UI
             ci.DrawRect(new Rect(Vector2.zero, size), PREVIEW_BG);
             var box = new Rect(4f, 4f, w - 8f, ph - 4f);
             var inf = Info() ?? PreviewInfo.None;
-            if (inf.Live != null)
-            {
-                DrawLive(ci, box, inf.Live);
-                return;
-            }
             var tex = UiKit.Texture(PIC_DIR + (inf.Pic ?? "hud.png"));
             string spotId = inf.Spot ?? "";
             var spot = SPOTS.TryGetValue(spotId, out var at) ? at : NO_SPOT;
@@ -280,64 +219,6 @@ namespace WolfArena.UI
                 var nrm = new Vector2(-dir.y, dir.x);
                 ci.DrawColoredPolygon(new[] { tip + dir * 14f, tip + nrm * 9f, tip - nrm * 9f }, UiKit.ACCENT);
             }
-        }
-
-        /// <summary>
-        /// _draw_live: "HIT FEEDBACK's live preview in `box`: "outline" the outlined fighter (_show_outline_view), else
-        /// our arena (arena.png) at the match's own scale round the crosshair with the marker, numbers or damage marks
-        /// playing in a loop (LIVE_LOOP s), drawn by HudHits as in a match." The crosshair's rings and dot (HudDraw.ring,
-        /// HudDraw.disk), the marker (HudHits.draw_marker), the numbers (live_numbers, HudHits.draw_number) and the
-        /// damage marks (HudHits.draw_dir) are the HUD's own drawing: they wait for the hud lane (HudDraw, HudHits).
-        /// </summary>
-        void DrawLive(ICanvas2D ci, Rect box, string live)
-        {
-            if (live == "outline")
-                return;                   // (the 3D view lies over the picture's place: ShowOutlineView)
-            var tex = UiKit.Texture(PIC_DIR + "arena.png");
-            const double u = 540.0;       // the match's size on a 720 px high screen, three quarters
-            const double k = u / 720.0;
-            if (tex != null)
-            {
-                var ts = new Vector2(tex.width, tex.height);
-                float sc = (float)(720.0 / ts.y * k);          // picture px -> preview px (the picture is a whole screen)
-                var cropSize = box.size / sc;
-                var crop = new Rect(ts * 0.5f - cropSize * 0.5f, cropSize);
-                ci.DrawTextureRectRegion(tex, box, crop, LIVE_TINT);
-            }
-            else
-            {
-                ci.DrawRect(box, NO_ARENA);
-            }
-            double t = liveT % LIVE_LOOP;
-            // (HudDraw.ring and HudDraw.disk: the crosshair, on every live preview but "direction": the hud lane's)
-            if (live == "marker")
-            {
-                // (HudHits.draw_marker: a body hit, a headshot, then a kill, while hit_marker is on: the hud lane's)
-                LiveCaption(ci, box, MARKER_CAPTIONS[LiveStep(t, MARKER_STEPS)]);
-            }
-            // "numbers": HudHits.draw_number for each of live_numbers while damage_numbers is on; "direction": the
-            // dimmed ring and HudHits.draw_dir from behind-left, then the right, while damage_direction is on (the hud lane's)
-        }
-
-        /// <summary>_live_step: "Which of the loop's moments (`starts`, in s) is showing at `t`: 0 before the first, else
-        /// 1 + its index."</summary>
-        public static int LiveStep(double t, IReadOnlyList<double> starts)
-        {
-            int n = 0;
-            for (int i = 0; i < starts.Count; i++)
-                if (t >= starts[i])
-                    n = i + 1;
-            return n;
-        }
-
-        /// <summary>_live_caption: the moment's word (HIT, HEADSHOT, KILL) on a dark band at the picture's bottom left,
-        /// bold 16 yellow.</summary>
-        static void LiveCaption(ICanvas2D ci, Rect box, string text)
-        {
-            if (text == "") return;
-            double tw = ci.StringWidth("bold", text, 16);
-            ci.DrawRect(new Rect(box.x + 8f, box.yMax - 32f, (float)(tw + 16.0), 24f), new Color(0f, 0f, 0f, 0.6f));
-            ci.DrawString("bold", new Vector2(box.x + 16f, box.yMax - 14f), text, HAlign.Left, -1f, 16, UiKit.ACCENT);
         }
     }
 }

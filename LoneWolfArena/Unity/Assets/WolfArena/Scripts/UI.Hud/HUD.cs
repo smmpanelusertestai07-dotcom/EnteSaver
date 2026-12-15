@@ -1,0 +1,962 @@
+// HUD (hud lane): scripts/hud.gd (main), the in-match HUD, laid out by HudLayout (the player's saved layout, the HUD
+// editor's): the arena's calls (IHud) and its state, the frame's work (_process), the touch controls (HUD.Touch.cs:
+// the floating stick, the look area, FIRE, SCOPE, JUMP, CROUCH, PRONE, SPRINT, the items, RELOAD, SWITCH, free look,
+// CHANGE GUN, the gear, the weapon panel) through the TouchRouter, and their drawing (HUD.Draw.cs) on a Canvas2D.
+// The hits and the match's marks (HUD.Hits.cs, hud_hits.gd's fixed look), the info widgets (HUD.Info.cs: crosshair,
+// scope, hit marker, damage numbers, HP block, kill feed, score bar, prep, break, result and round bands, banners,
+// cards, tips) and the minimap (HudMinimap.cs) draw over the controls as hud.gd's _draw; over them DUO / SQUAD's layer
+// (HudTeam.cs: hud_team.gd), the online layer (HudNet.cs: hud_net.gd, nothing offline) and the weapon pick and the
+// scoreboard (HudPanels.cs: hud_panels.gd), each on its own canvas; in the HUD editor its preview (HUD.Draw.cs).
+// The frame as Godot's: the fingers in the frame's input phase (InputPhase: before the physics ticks, as _input),
+// then Update (_process: the stick's move_dir and sprint for the next tick, the timers, a redraw).
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Game;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Hud
+{
+    public sealed partial class HUD : MonoBehaviour, IHud
+    {
+        // ------------------------------------------------------------------ hud.gd's constants
+
+        public static readonly string[] BUTTONS =
+        {
+            "fire_r", "fire_l", "scope", "jump", "crouch", "prone", "sprint", "medkit", "wall", "grenade", "freelook",
+            "reload", "swap", "repick", "settings",
+        };
+        static readonly Dictionary<string, string> GLYPHS = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["fire_r"] = "v_fire", ["fire_l"] = "v_fire", ["scope"] = "v_scope", ["jump"] = "stance_jump",
+            ["crouch"] = "stance_crouch", ["prone"] = "stance_prone", ["sprint"] = "stance_sprint", ["medkit"] = "v_medkit",
+            ["wall"] = "v_wall", ["grenade"] = "item_grenade", ["settings"] = "v_settings", ["freelook"] = "v_eye",
+            ["reload"] = "v_mag", ["swap"] = "v_fist", ["repick"] = "v_change_gun",
+        };
+        static readonly Dictionary<string, string> GLYPH_FALLBACK = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["prone"] = "v_prone", ["sprint"] = "v_sprint", ["jump"] = "v_chevron",
+        };
+        static readonly Dictionary<string, double> GLYPH_SCALE = new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            ["fire_r"] = 0.54, ["fire_l"] = 0.54, ["scope"] = 0.58, ["jump"] = 0.72, ["crouch"] = 0.72, ["prone"] = 0.84,
+            ["sprint"] = 0.72, ["medkit"] = 0.52, ["wall"] = 0.54, ["grenade"] = 0.62, ["settings"] = 0.56,
+            ["freelook"] = 0.56, ["reload"] = 0.4, ["swap"] = 0.5, ["repick"] = 0.78,
+        };
+        /// (and every gun's own icon, HudKit.Icons())
+        public static readonly string[] EXTRA_ICONS =
+        {
+            "v_fist", "v_mag", "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on", "v_skull",
+            "v_splat",
+        };
+        public const int LEFT_FIRE_OFF = 2;          // setting left_fire: 0 always, 1 while aiming, 2 off
+        public const double FEED_LIFE = 6.0;
+        public const double ROUND_BANNER_TIME = 1.9;
+        public const double KILL_BANNER_TIME = 2.3;
+        public const double KILL_X_TIME = 0.9;
+        /// The weapon panel's magazine bar turns orange from this share of a magazine down.
+        public const double LOW_MAG = 0.5;
+        public static readonly Color AMMO_LOW = new Color(0.933f, 0.671f, 0.314f);
+        public const double SPRINT_PUSH = 1.0;       // joystick deflection (in ring radii) that counts as past the ring
+        public const double SPRINT_HOLD = 0.12;      // seconds past the ring before the sprint locks
+        public const double JOY_ZONE_X = 0.4;        // floating joystick: the left 40 % of the screen
+        public const double FIRE_TRAVEL = 1.25;      // how far a held FIRE button follows the finger (x its radius)
+        public const double FIRE_HALO = 0.42;        // FIRE's dotted ring past its disc (x its radius; HudDraw.FIRE_HALO - 1)
+        public const double FIRE_GROW = HudDraw.FIRE_BAND;   // FIRE held: its disc drawn this much larger
+        public const double FIRE_GROW_S = 0.08;      // ... eased in over this long, and back as long on release
+        public const double FEED_LIFE_SOLO = 3.5;    // the 1 vs 1's lines stay a short while (team lines FEED_LIFE)
+        public static readonly double[] FEED_Y = { 0.853, 0.81, 0.767 };
+        public const double FEED_Y_SOLO = 0.767;     // the 1 vs 1's line: the reference's place, over the bottom row
+        public const double FEED_Y_SOLO2 = 0.80;     // ... and a second line at the same time stacks under it
+        public const string FEED_FONT = "semi";      // the feed's weight: lighter than the HUD's numbers, like the reference's
+        static readonly Dictionary<string, Color> FEED_VERB_COLORS = new Dictionary<string, Color>(StringComparer.Ordinal)
+        {
+            ["KNOCKED"] = new Color(1.0f, 0.5f, 0.3f), ["REVIVED"] = new Color(0.45f, 0.9f, 0.5f),
+            ["LEFT"] = new Color(0.7f, 0.72f, 0.76f),
+        };
+        /// hud_team.gd's text colours: the player's team, the other team.
+        public static readonly Color BLUE_TEXT = new Color(0.55f, 0.82f, 1.0f);
+        public static readonly Color ORANGE_TEXT = new Color(1.0f, 0.68f, 0.45f);
+        /// hud_team.gd's KNOCKED red and OUT / LEFT grey.
+        public static readonly Color KNOCK_RED = new Color(0.95f, 0.24f, 0.2f);
+        public static readonly Color OUT_GREY = new Color(0.55f, 0.56f, 0.6f);
+        public static readonly string[,] TIPS =
+        {
+            { "joystick", "MOVE" }, { "fire_r", "HOLD TO FIRE \u00b7 DRAG TO AIM" }, { "wall", "TAP: SHIELD WALL" },
+        };
+        /// An opponent who went down by itself: what out_banner says took them out.
+        static readonly Dictionary<string, string> OUT_LINES = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["zone"] = "CAUGHT IN THE ZONE", ["fall"] = "DOWN FROM A FALL", ["self"] = "HIT BY THEIR OWN FRAG",
+        };
+        static readonly Dictionary<string, string> OUT_ICONS = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["zone"] = "v_zone", ["fall"] = "v_skull", ["self"] = "item_grenade",
+        };
+
+        // ------------------------------------------------------------------ state
+
+        HudPlayer player;
+        IArenaView arena;
+        GDict layout = new GDict();
+        GameState game;
+        bool editorMode;
+        string selectedId = "";
+        Rect editorPanel;
+        bool matchOver;
+        double tipsTime;
+        int feedLines = 3;
+        bool visible = true;
+        Vector2 size = new Vector2(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT);
+
+        TouchRouter router;
+        UIDocument doc;
+        Canvas2D canvas;
+        HudMinimap minimap;
+        Action onInput;
+
+        double time;
+        double fireK;                    // FIRE's growth: 0 at rest .. 1 held (fire_scale)
+        double killMarkT;
+        Vector3 killXPos;
+        double killXT;
+
+        /// _center: the arena's words over the middle of the screen.
+        public struct CenterText
+        {
+            public string Text, Sub;
+            public double T, Dur;
+            public Color Col;
+            public int Size;
+            /// Text and Sub in capitals, as drawn (made once).
+            public string TextUpper, SubUpper;
+        }
+
+        /// _round_banner: ROUND n and the area.
+        public struct RoundBand
+        {
+            public double T;
+            public int Round;
+            public string Area, Sub;
+        }
+
+        /// _break: the break between rounds on screen (show_break); Age in s.
+        public struct BreakState
+        {
+            public bool On;
+            public double Age;
+            public string Title, Area, Sub;
+            public int Mine, Theirs, Won, Round;
+        }
+
+        /// _result: the match's end on the result band (show_result); Age in s, below 0 before it shows.
+        public struct ResultState
+        {
+            public bool On;
+            public double Age;
+            public string Title, Sub;
+            /// Sub in capitals, as drawn (made once).
+            public string SubUpper;
+        }
+
+        /// _kill_banner: the elimination badge, the KNOCKED plate or an out_banner's plate.
+        public struct KillBadge
+        {
+            public double T;
+            public string Name, Cause, By, Word;
+            public bool Head, Knock;
+            /// Name and By in capitals, as drawn (made once).
+            public string NameUpper, ByUpper;
+        }
+
+        CenterText center = new CenterText { Text = "", Sub = "", Dur = 1.0, Col = Color.white, Size = 96, TextUpper = "", SubUpper = "" };
+        RoundBand roundBanner = new RoundBand { Round = 1, Area = "", Sub = "" };
+        BreakState breakState;
+        ResultState result;
+        KillBadge killBanner = new KillBadge { Name = "", Cause = "", By = "", Word = "", NameUpper = "", ByUpper = "" };
+        int streakRound = -1, streakN;
+
+        /// One line of the kill feed (add_kill_feed's dictionary), its text parts made once.
+        public sealed class FeedLine
+        {
+            public string Killer, Victim, Weapon, Icon, Verb;
+            public bool Head, Mine, Team, KillerAlly, VictimAlly;
+            public double T, Life;
+            /// The line as drawn (hud.gd _draw_kill_feed's parts): killer, verb, victim and the gun in brackets.
+            public TextPart[] Parts;
+        }
+
+        readonly List<FeedLine> killFeed = new List<FeedLine>(4);
+
+        /// The weapon pick and the scoreboard (hud_panels.gd), drawn over everything else.
+        readonly HudPanels panels = new HudPanels();
+        VisualElement panelsElement;
+        IUiFonts uiFonts;
+
+        /// DUO / SQUAD's layer (hud_team.gd): made by Bind for a team arena (HudTeam.Wanted), null in a 1 vs 1.
+        HudTeam team;
+
+        /// The network layer (hud_net.gd): made by Bind for every match (it shows nothing offline), and by the HUD
+        /// editor as its preview (AttachNetPreview).
+        HudNet netLayer;
+        IHudNetLink netLink;
+        bool uiMarked;
+
+        // ------------------------------------------------------------------ making it
+
+        /// The match's HUD under `parent` (arena.gd: the HUD layer): fingers from `source` (the screen's, and the mouse
+        /// as one more as Godot's emulate_touch_from_mouse, when null), drawn on its own UI document unless `withCanvas`
+        /// is false (the EditMode tests: no fonts, nothing drawn), with `fonts` (the app's registered IUiFonts when
+        /// null, as every scene's UI; with none registered it draws nothing).
+        public static HUD Create(Transform parent, ITouchSource source = null, bool withCanvas = true, IUiFonts fonts = null)
+        {
+            var go = new GameObject("HUD");
+            if (parent != null)
+                go.transform.SetParent(parent, false);
+            var hud = go.AddComponent<HUD>();
+            hud.Init(source ?? new PointerTouchSource(), withCanvas, fonts);
+            return hud;
+        }
+
+        // hud.gd _ready
+        void Init(ITouchSource source, bool withCanvas, IUiFonts fonts)
+        {
+            router = new TouchRouter(source);
+            router.Add(this);
+            panels.Bind(this, arena);
+            if (layout.IsEmpty())
+                ReloadLayout();
+            if (!withCanvas)
+                return;
+            if (fonts == null && !Services.TryGet(out fonts))
+            {
+                // A scene loaded without the app's start (a test): the HUD drives the player but draws nothing.
+                Debug.LogWarning("WolfArena: the HUD has no fonts (no IUiFonts registered: the app's start registers them); it draws nothing");
+                return;
+            }
+            var icons = new List<string>(GLYPHS.Values);
+            icons.AddRange(GLYPH_FALLBACK.Values);
+            icons.AddRange(EXTRA_ICONS);
+            icons.AddRange(HudKit.Icons());
+            HudDraw.PreloadIcons(icons);
+            doc = UiRoot.Create(this, fonts, "HUD UI");
+            canvas = new Canvas2D(fonts) { name = "Hud" };
+            canvas.Draw += DrawOn;
+            doc.rootVisualElement.Add(canvas);
+            canvas.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            // The minimap: Godot's child control of the HUD, drawn over it and hidden with it.
+            minimap = new HudMinimap(fonts);
+            minimap.Bind(this, arena);
+            canvas.Add(minimap.Element);
+            // The panels over the minimap (Godot's child controls in this order: the minimap, then the panels).
+            panelsElement = panels.MakeElement(fonts);
+            canvas.Add(panelsElement);
+            uiFonts = fonts;
+            AddLayerElements();
+            size = ScreenCanvas();
+            UpdateSafeArea();
+            PlaceMinimap();
+        }
+
+        // The fingers in the frame's input phase (one delegate for the HUD's life).
+        void OnEnable()
+        {
+            onInput ??= HandInput;
+            InputPhase.Add(onInput);
+        }
+
+        void OnDisable()
+        {
+            InputPhase.Remove(onInput);
+        }
+
+        void OnDestroy()
+        {
+            DetachNet();
+            DisconnectPlayer();
+            router?.Dispose();
+            router = null;
+            minimap?.Dispose();
+        }
+
+        void HandInput()
+        {
+            if (router != null)
+                PollTouches(CanvasSpace.OfScreen(Screen.width, Screen.height));
+        }
+
+        void Update()
+        {
+            Process(Time.deltaTime, Time.timeScale);
+        }
+
+        static Vector2 ScreenCanvas() => UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height));
+
+        // ------------------------------------------------------------------ what it is drawn on and reads
+
+        /// The fingers' router (the HUD is its last handler: HudNet and HudTeam go first).
+        public TouchRouter Router => router;
+
+        /// The HUD's size in canvas units (hud.gd size): the screen's canvas, set by the tests.
+        public Vector2 Size
+        {
+            get => size;
+            set => size = value;
+        }
+
+        /// is_visible_in_tree(): a hidden HUD (under the in-match menu, the results) draws nothing and takes no finger.
+        public bool Visible
+        {
+            get => visible;
+            set
+            {
+                visible = value;
+                if (canvas != null)
+                    canvas.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
+        /// The game's state the HUD reads (game.gd: the settings, the saved layout): the registered one when not set.
+        public GameState Game
+        {
+            get => game ?? (Services.TryGet<GameState>(out var g) ? g : null);
+            set => game = value;
+        }
+
+        /// The player bound (null before Bind).
+        public HudPlayer Player => player;
+
+        static bool TryGetSetting(GameState game, string key, out object value)
+        {
+            // game.gd's settings hold every DEFAULT_SETTINGS key: hud.gd's own fallbacks are for the rest.
+            if (game != null && game.Settings.TryGetValue(key, out value))
+                return true;
+            return GameState.FIXED_SETTINGS.TryGetValue(key, out value) || GameState.DEFAULT_SETTINGS.TryGetValue(key, out value);
+        }
+
+        /// bool(Game.settings.get(key, fallback))
+        internal bool SettingOn(string key, bool fallback) => TryGetSetting(Game, key, out object v) ? GV.Truthy(v) : fallback;
+
+        /// int(Game.settings.get(key, fallback))
+        long SettingInt(string key, long fallback) => TryGetSetting(Game, key, out object v) ? GV.Int(v) : fallback;
+
+        /// HudMinimap.turns(): the minimap turns with the view (the setting minimap_turns; true unless NORTH UP).
+        internal bool MinimapTurns => SettingOn("minimap_turns", true);
+
+        /// The minimap (null without a canvas).
+        public HudMinimap Minimap => minimap;
+
+        // ------------------------------------------------------------------ arena -> HUD (IHud)
+
+        public event Action PausePressed;
+
+        public bool MatchOver
+        {
+            get => matchOver;
+            set => matchOver = value;
+        }
+
+        public float TipsTime
+        {
+            get => (float)tipsTime;
+            set => tipsTime = value;
+        }
+
+        /// Lines the kill feed keeps: three in DUO / SQUAD (and a HUD never bound), two in the 1 vs 1.
+        public int FeedLines
+        {
+            get => feedLines;
+            set => feedLines = value;
+        }
+
+        public bool EditorMode
+        {
+            get => editorMode;
+            set => editorMode = value;
+        }
+
+        public string SelectedId
+        {
+            get => selectedId;
+            set => selectedId = value ?? "";
+        }
+
+        /// The widgets' places (HudLayout.resolve's dictionary); the HUD editor edits it in place.
+        public GDict Layout
+        {
+            get => layout;
+            set => layout = value ?? new GDict();
+        }
+
+        /// The HUD editor's own panel (HudEditor keeps it up to date): widget labels keep off it.
+        public Rect EditorPanel
+        {
+            get => editorPanel;
+            set => editorPanel = value;
+        }
+
+        /// hud.gd reload_layout(): the player's saved layout (HudLayout.current()).
+        public void ReloadLayout()
+        {
+            GameState g = Game;
+            layout = HudLayout.Current(g != null ? g.HudLayout : new GDict());
+            PlaceMinimap();
+        }
+
+        // hud.gd _place_minimap: the minimap at its layout rect (HudLayout.MinimapRect) with its opacity.
+        void PlaceMinimap()
+        {
+            if (minimap == null || !(layout.Get("minimap") is GDict w))
+                return;
+            minimap.Place(R(HudLayout.MinimapRect(w, Vs)), Opacity(w));
+        }
+
+        /// hud.gd bind(p, a): the player and the arena the HUD shows and drives, the player's hits and damage, the
+        /// network layer (HudNet: the ping chip, chat and voice online, nothing offline) and in DUO / SQUAD the team
+        /// layer (HudTeam).
+        public void Bind(IPlayerControls p, IArenaView a)
+        {
+            DisconnectPlayer();
+            player = p != null ? new HudPlayer(p) : null;
+            arena = a;
+            if (p != null)
+                ConnectPlayer(p);
+            minimap?.Bind(this, a);
+            panels.Bind(this, a);
+            // The ping chip, chat and voice in an online (or LOCAL) match; nothing offline (HudNet.attach). DUO / SQUAD:
+            // teammates, ally tags, knocked markers, REVIVE, spectating (HudTeam.attach). Both are asked about a finger
+            // before the HUD (the network layer first) and drawn over the minimap and under the panels (the team layer
+            // under the network layer's buttons and chat panel).
+            DetachNet();
+            DetachTeam();
+            repickRefused = false;
+            netLayer = new HudNet(this, NetLink, a != null && a.Online);
+            if (HudTeam.Wanted(a))
+            {
+                team = new HudTeam(this, (ITeamArenaView)a);
+                router?.AddFirst(team);
+            }
+            router?.AddFirst(netLayer);
+            AddLayerElements();
+            feedLines = HasTeam ? 3 : 2;
+        }
+
+        /// The team's and the network layer's elements under the panels, in that order (made once there are fonts).
+        void AddLayerElements()
+        {
+            if (canvas == null || uiFonts == null)
+                return;
+            if (team != null && team.Element == null)
+                canvas.Insert(PanelsIndex(), team.MakeElement(uiFonts));
+            if (netLayer != null && netLayer.Element == null)
+                canvas.Insert(PanelsIndex(), netLayer.MakeElement(uiFonts));
+        }
+
+        int PanelsIndex()
+        {
+            int at = panelsElement != null ? canvas.IndexOf(panelsElement) : -1;
+            return at >= 0 ? at : canvas.childCount;
+        }
+
+        void DetachNet()
+        {
+            if (netLayer == null)
+                return;
+            router?.Remove(netLayer);
+            netLayer.Detach();
+            netLayer.Element?.RemoveFromHierarchy();
+            netLayer = null;
+        }
+
+        /// The HUD editor's HudNet.attach(hud, true, true): every network button drawn at its place (TALK with PUSH TO
+        /// TALK on), no touches, no service.
+        public HudNet AttachNetPreview()
+        {
+            DetachNet();
+            netLayer = new HudNet(this, null, true, true);
+            AddLayerElements();
+            return netLayer;
+        }
+
+        /// The network layer (HudNet; null before Bind).
+        public HudNet Net => netLayer;
+
+        /// Game.session as the HUD reads it (the registered IHudNetLink when not set; null: no session).
+        public IHudNetLink NetLink
+        {
+            get => netLink ?? (Services.TryGet<IHudNetLink>(out var l) ? l : null);
+            set => netLink = value;
+        }
+
+        void DetachTeam()
+        {
+            if (team == null)
+                return;
+            router?.Remove(team);
+            team.Element?.RemoveFromHierarchy();
+            team = null;
+        }
+
+        /// DUO / SQUAD's team layer (HudTeam).
+        bool HasTeam => team != null;
+
+        /// The team layer (null in a 1 vs 1).
+        public HudTeam Team => team;
+
+        /// HudTeam.wanted(a): a HUD bound to `a` gets the team layer: a team arena with more than one player a team.
+        public static bool TeamWanted(IArenaView a) => HudTeam.Wanted(a);
+
+        /// hud.gd show_center: during the prep the HUD draws its own block, so the arena's words are not repeated on it.
+        public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "")
+        {
+            if (arena != null && arena.Phase == 0)
+                return;
+            center = new CenterText
+            {
+                Text = text ?? "", Sub = sub ?? "", T = seconds, Dur = Math.Max(seconds, 0.01), Col = color ?? Color.white,
+                Size = fsize, TextUpper = GStr.ToUpper(text ?? ""), SubUpper = GStr.ToUpper(sub ?? ""),
+            };
+        }
+
+        public void ShowRoundBanner(int roundIndex, string area, string sub = "")
+        {
+            roundBanner = new RoundBand { T = ROUND_BANNER_TIME, Round = roundIndex, Area = area ?? "", Sub = sub ?? "" };
+        }
+
+        public void SkipRoundBanner()
+        {
+            roundBanner.T = 0.0;
+        }
+
+        public void ShowBreak(string title, int mine, int theirs, int won, int nextRound, string area, string sub = "")
+        {
+            breakState = new BreakState
+            {
+                On = true, Age = 0.0, Title = title ?? "", Mine = mine, Theirs = theirs, Won = won, Round = nextRound,
+                Area = area ?? "", Sub = sub ?? "",
+            };
+            roundBanner.T = 0.0;
+        }
+
+        /// The step of the break on screen ("" outside one): "beat", "result", "score", "band".
+        public string BreakStep()
+        {
+            if (!breakState.On || arena == null || arena.Phase != 3)
+                return "";
+            string step = RoundRules.BreakStep(breakState.Age);
+            return step == "done" ? "band" : step;
+        }
+
+        /// A score plate's number now: the old score until the break's tick, then the new one.
+        public int BreakScore(bool mine)
+        {
+            if (!breakState.On)
+                return 0;
+            int after = mine ? breakState.Mine : breakState.Theirs;
+            bool gained = breakState.Won == (mine ? 1 : -1);
+            return (int)RoundRules.BreakScore(breakState.Age, gained ? after - 1 : after, after);
+        }
+
+        /// hud.gd show_result(title, sub, delay): `delay` -1 is RoundRules.BREAK_RESULT_AT (hud.gd's default).
+        public void ShowResult(string title, string sub = "", float delay = -1f)
+        {
+            double d = delay == -1f ? RoundRules.BREAK_RESULT_AT : delay;
+            result = new ResultState
+            {
+                On = true, Age = -Math.Max(d, 0.0), Title = title ?? "", Sub = sub ?? "", SubUpper = GStr.ToUpper(sub ?? ""),
+            };
+        }
+
+        public string ResultTitle() => result.On && result.Age >= 0.0 ? result.Title : "";
+
+        public bool ResultWon() => result.On && result.Title.StartsWith("VICTORY", StringComparison.Ordinal);
+
+        /// Whether the controls and the weapon panel are drawn: through the fight; in the break for a player still
+        /// standing, and for everyone from the next round's band; never at the match's end.
+        public bool ControlsShown()
+        {
+            if (!matchOver)
+                return true;
+            if (player == null || ResultTitle() != "")
+                return false;
+            string step = BreakStep();
+            if (step == "")
+                return false;
+            return player.Alive || step == "band";
+        }
+
+        /// The weapon pick panel (HudPanels.open_pick); a 1 vs 1 passes the guns on cooldown and the ROUNDS strip (who
+        /// picks for each round).
+        public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
+            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+        {
+            panels.OpenPick(options, preselect, seconds, onPick, Round(), cooldown, strip, "", LastRound());
+        }
+
+        /// The side that does not pick: the same panel read-only (HudPanels.open_pick's `watch`) with `picker`'s name in
+        /// the header; Process closes it once the arena's PickedWeapon is set or the prep is over.
+        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
+            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+        {
+            panels.OpenPick(options, "", seconds, null, Round(), cooldown, strip, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker,
+                LastRound());
+        }
+
+        int Round() => arena != null ? arena.RoundIndex : 1;
+
+        /// _last_round: the match's last round for the pick header's pair of rounds (0 against the target dummy, and for
+        /// an arena without last_round).
+        int LastRound()
+        {
+            if (arena == null || arena.Practice || !(arena is Arena a))
+                return 0;
+            return a.LastRound();
+        }
+
+        public void CloseWeaponPick()
+        {
+            panels.ClosePick();
+        }
+
+        /// The weapon panel while the round's gun is being picked: "" when it is not, "picking" while the other side
+        /// picks (or nothing is chosen yet), else the gun this player's open pick has chosen.
+        public string WeaponPicking()
+        {
+            if (player == null || editorMode || !player.AwaitingPick)
+                return "";
+            if (panels.PickOpen && !panels.Watching && HudKit.Has(panels.PickChoice))
+                return panels.PickChoice;
+            return "picking";
+        }
+
+        /// verb: what the line says instead of ELIMINATED / HEADSHOT ("LEFT": killer is then the one who left).
+        public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine,
+            string verb = "")
+        {
+            double life = feedLines > 2 ? FEED_LIFE : FEED_LIFE_SOLO;
+            var k = new FeedLine
+            {
+                Killer = killer ?? "", Victim = victim ?? "", Weapon = weaponName ?? "", Icon = weaponIcon ?? "",
+                Head = headshot, Mine = mine, T = life, Life = life, Verb = verb ?? "",
+            };
+            k.Parts = FeedParts(k, mine ? new Color(0.75f, 0.9f, 1.0f) : Color.white,
+                headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM, Color.white);
+            killFeed.Insert(0, k);
+            while (killFeed.Count > feedLines)
+                killFeed.RemoveAt(killFeed.Count - 1);
+        }
+
+        /// hud.gd _draw_kill_feed's parts: the verb in sentence case and its colour between the two names, then the gun.
+        static TextPart[] FeedParts(FeedLine k, Color killerCol, Color verbCol, Color victimCol)
+        {
+            var parts = new TextPart[k.Weapon != "" ? 4 : 3];
+            parts[0] = new TextPart(k.Killer + "  ", killerCol);
+            parts[1] = new TextPart(FeedVerb(k.Verb, k.Head) + "  ", verbCol);
+            parts[2] = new TextPart(k.Victim, victimCol);
+            if (k.Weapon != "")
+                parts[3] = new TextPart("  (" + k.Weapon + ")", new Color(1f, 1f, 1f, 0.82f));
+            return parts;
+        }
+
+        /// A feed line's verb as drawn: sentence case ("Eliminated", "Headshot", "Knocked"); `verb` "" is the plain
+        /// elimination.
+        public static string FeedVerb(string verb, bool head)
+        {
+            string v = !string.IsNullOrEmpty(verb) ? verb : (head ? "HEADSHOT" : "ELIMINATED");
+            return GStr.ToUpper(v.Substring(0, 1)) + GStr.ToLower(v.Substring(1));
+        }
+
+        /// The 1 vs 1's feed line `i` (0 = newest) of `n` on screen, as a fraction of the height: one line at
+        /// FEED_Y_SOLO; with two, the older stays there and the newer stacks under it (FEED_Y_SOLO2).
+        public static double SoloFeedY(int i, int n)
+        {
+            if (n <= 1)
+                return FEED_Y_SOLO;
+            return i == 0 ? FEED_Y_SOLO2 : FEED_Y_SOLO;
+        }
+
+        /// A name's colour in the team kill feed: the player's team blue, the other orange (HudTeam's text colours).
+        public static Color SideColor(bool ally) => ally ? BLUE_TEXT : ORANGE_TEXT;
+
+        /// DUO / SQUAD: a kill feed line with each side in its colour.
+        public void AddTeamFeed(string killer, bool killerAlly, string victim, bool victimAlly, string weaponName,
+            string weaponIcon, bool headshot, bool mine, string verb = "")
+        {
+            if (verb == "REVIVED" || verb == "LEFT")
+                weaponName = "";
+            AddKillFeed(killer, victim, weaponName, weaponIcon, headshot, mine, verb);
+            if (killFeed.Count == 0)
+                return;
+            FeedLine k = killFeed[0];
+            k.Team = true;
+            k.KillerAlly = killerAlly;
+            k.VictimAlly = victimAlly;
+            Color verbCol = FEED_VERB_COLORS.TryGetValue(k.Verb, out Color vc) ? vc : headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM;
+            k.Parts = FeedParts(k, SideColor(killerAlly), verbCol, SideColor(victimAlly));
+        }
+
+        /// The kill feed's lines now, newest first.
+        public IReadOnlyList<FeedLine> KillFeed => killFeed;
+
+        public void KnockBanner(string victimName)
+        {
+            SetKillBanner(KILL_BANNER_TIME * 0.8, victimName, false, "", true, "", "");
+        }
+
+        public void KillBanner(string victimName, bool headshot)
+        {
+            int r = arena != null ? arena.RoundIndex : 0;
+            streakN = streakRound == r ? streakN + 1 : 1;
+            streakRound = r;
+            if (SettingOn("kill_badges", true))
+                SetKillBanner(KILL_BANNER_TIME, victimName, headshot, "", false, player != null ? player.Fighter?.DisplayName ?? "" : "",
+                    StreakWord(streakN, HasTeam, headshot));
+            if (arena == null)
+                return;
+            IReadOnlyList<IFighterView> fighters = arena.Fighters;
+            for (int i = 0; i < fighters.Count; i++)
+            {
+                IFighterView f = fighters[i];
+                if (f != null && string.Equals(f.DisplayName, victimName, StringComparison.Ordinal))
+                {
+                    killXPos = HudFighters.Chest(f);
+                    killXT = KILL_X_TIME;
+                }
+            }
+        }
+
+        /// The badge's word for the player's `n`th kill this round: DOUBLE / TRIPLE in DUO / SQUAD, else HEADSHOT or
+        /// ELIMINATED.
+        public static string StreakWord(int n, bool teams, bool headshot)
+        {
+            if (teams && n >= 3)
+                return "TRIPLE";
+            if (teams && n == 2)
+                return "DOUBLE";
+            return headshot ? "HEADSHOT" : "ELIMINATED";
+        }
+
+        public void OutBanner(string victimName, string cause)
+        {
+            if (cause != null && OUT_LINES.ContainsKey(cause))
+                SetKillBanner(KILL_BANNER_TIME, victimName, false, cause, false, "", "");
+        }
+
+        void SetKillBanner(double t, string name, bool head, string cause, bool knock, string by, string word)
+        {
+            killBanner = new KillBadge
+            {
+                T = t, Name = name ?? "", Head = head, Cause = cause, Knock = knock, By = by, Word = word,
+                NameUpper = GStr.ToUpper(name ?? ""), ByUpper = GStr.ToUpper(by ?? ""),
+            };
+        }
+
+        /// What the banner in the elimination badge's place shows now: "", "knock", "kill" or an out_banner's cause.
+        public string BannerKind()
+        {
+            if (killBanner.T <= 0.0)
+                return "";
+            if (killBanner.Knock)
+                return "knock";
+            return killBanner.Cause != "" ? killBanner.Cause : "kill";
+        }
+
+        /// Whether a world point is in the player's view now (in front of the camera, inside the screen).
+        public bool OnScreen(Vector3 p)
+        {
+            Camera cam = player?.Camera;
+            if (cam == null || !cam.isActiveAndEnabled)
+                return false;
+            Vector3 sp = cam.WorldToScreenPoint(p);
+            if (sp.z < cam.nearClipPlane)
+                return false;     // Camera3D.is_position_behind
+            return sp.x >= 0f && sp.y >= 0f && sp.x < cam.pixelWidth && sp.y < cam.pixelHeight;
+        }
+
+        /// How much larger FIRE is drawn now: 1 at rest, FIRE_GROW while held, eased between.
+        public float FireScale() => (float)FireGrowth();
+
+        /// What the hit marker shows now: "kill", "head", "body" or "" (none).
+        public string HitKind()
+        {
+            if (killMarkT > 0.0)
+                return "kill";
+            if (hitT > 0.0)
+                return hitHead ? "head" : "body";
+            return "";
+        }
+
+        /// Area of the duel score bar at the top (a tap: the scoreboard).
+        public Rect ScoreRect()
+        {
+            GRect2 r = ScoreRectG();
+            return new Rect(r.position.x, r.position.y, r.size.x, r.size.y);
+        }
+
+        GRect2 ScoreRectG()
+        {
+            double u = HudLayout.Unit(Vs);
+            return new GRect2((float)(size.x * 0.5 - 0.33 * u), 0f, (float)(0.66 * u), (float)(0.09 * u));
+        }
+
+        /// ADD FRIEND on the SPECTATING card for the player watched (`who`): "add" (can be sent), "sent" (a request is
+        /// waiting), "friends" (they already are), or "" (no button: a bot, a match without internet, a blocked player;
+        /// also with no session to send the request through).
+        public string SpectateFriendState(IFighterView who)
+        {
+            if (arena == null || who == null)
+                return "";
+            string id = arena.WatchedPlayerId(who) ?? "";
+            GameState g = Game;
+            if (id.Length == 0 || (g != null && g.IsBlocked(id)))
+                return "";
+            if (g != null && g.IsFriend(id))
+                return "friends";
+            IHudNetLink l = NetLink;
+            if (l == null)
+                return "";
+            return l.FriendAsked(id) ? "sent" : "add";
+        }
+
+        /// A tap on the SPECTATING card's ADD FRIEND: the friend request goes to the player watched.
+        public bool SpectateAddFriend()
+        {
+            IFighterView who = player?.SpectatingNow();
+            if (SpectateFriendState(who) != "add")
+                return false;
+            bool ok = NetLink.RequestFriend(arena.WatchedPlayerId(who));
+            canvas?.QueueRedraw();
+            return ok;
+        }
+
+        /// What the HUD shows now (the checks read it; drawn with the rest of hud.gd's drawing).
+        public CenterText Center => center;
+        public RoundBand RoundBanner => roundBanner;
+        public BreakState Break => breakState;
+        public ResultState Result => result;
+        public KillBadge Badge => killBanner;
+        /// The red X of the player's last kill: where, and how long it stays.
+        public Vector3 KillXPos => killXPos;
+        public double KillXTime => killXT;
+
+        /// The weapon pick and the scoreboard.
+        public HudPanels Panels => panels;
+
+        /// The scoreboard is open (HudPanels.board_open).
+        public bool BoardOpen => panels.BoardOpen;
+
+        /// The weapon pick is open (HudPanels.pick_open) and what it has chosen.
+        public bool PickOpen => panels.PickOpen;
+        public string PickChoice => panels.PickChoice;
+
+        // ------------------------------------------------------------------ the frame
+
+        /// hud.gd _process(delta): the stick's move and sprint, the press highlights, FIRE's growth, the timers.
+        /// `timeScale`: Engine.time_scale (Time.timeScale), which the HUD's own clock does not follow.
+        public void Process(float delta, float timeScale = 1f)
+        {
+            double real = delta / Math.Max(timeScale, 0.01);
+            if (canvas != null)
+                size = ScreenCanvas();
+            if (Math.Floor(time + real) != Math.Floor(time))
+                UpdateSafeArea();
+            time += real;
+            if (editorMode)
+            {
+                PlaceMinimap();
+                canvas?.QueueRedraw();
+                minimap?.QueueRedraw();
+                team?.Tick(delta);         // (it draws nothing in the editor: redrawn blank)
+                netLayer?.Tick(delta);     // (the editor's preview)
+                return;
+            }
+            if (player != null)
+                UpdateMovement(delta);
+            TickPressed(real);
+            fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
+            TickHits(delta, real);
+            killXT = Math.Max(killXT - real, 0.0);
+            killMarkT = Math.Max(killMarkT - real, 0.0);
+            center.T = Math.Max(center.T - real, 0.0);
+            roundBanner.T = Math.Max(roundBanner.T - real, 0.0);
+            if (breakState.On)
+            {
+                breakState.Age += real;
+                if (arena == null || arena.Phase != 3)
+                    breakState = default;      // (the prep began: the host's "round" may end it early)
+            }
+            if (result.On)
+                result.Age += real;
+            killBanner.T = Math.Max(killBanner.T - real, 0.0);
+            tipsTime = Math.Max(tipsTime - real, 0.0);
+            for (int i = killFeed.Count - 1; i >= 0; i--)
+            {
+                killFeed[i].T -= real;
+                if (killFeed[i].T <= 0.0)
+                    killFeed.RemoveAt(i);
+            }
+            panels.Tick(delta, real);
+            team?.Tick(delta);
+            netLayer?.Tick(delta);
+            if (panels.Watching && arena != null && (!string.IsNullOrEmpty(arena.PickedWeapon) || arena.Phase != 0))
+                panels.ClosePick();            // the pick watched arrived (or the prep is over)
+            if (panels.BoardOpen)
+                SetBoardAvoid();
+            PlaceMinimap();
+            if (!uiMarked && player != null && size.y >= 240f && canvas != null && canvas.panel != null)
+            {
+                // Where FIRE and the joystick are on screen, for the on-device CI test (logged once).
+                uiMarked = true;
+                GameMarks.MarkUi("fire", canvas, V(HudLayout.Center(W("fire_r"), Vs)));
+                GameMarks.MarkUi("joystick", canvas, V(HudLayout.Center(W("joystick"), Vs)));
+            }
+            canvas?.QueueRedraw();
+            minimap?.QueueRedraw();
+        }
+
+        /// Keeps HudLayout.Inset at the screen's camera cutout (checked again every second: turning the phone over moves
+        /// the cutout to the other side without a size change). Without a canvas (the tests) it is left alone.
+        void UpdateSafeArea()
+        {
+            if (canvas == null)
+                return;
+            Vector2 m = UiKit.SafeMargins(canvas);
+            var g = new GVec2(m.x, m.y);
+            if (g != HudLayout.Inset)
+            {
+                HudLayout.Inset = g;
+                PlaceMinimap();
+            }
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        GVec2 Vs => new GVec2(size.x, size.y);
+
+        GDict W(string id) => layout.Get(id) as GDict ?? (GDict)HudLayout.DEFAULTS[id];
+
+        /// The layout's widget `id` (its defaults where the layout has none): the team layer's places.
+        internal GDict Widget(string id) => W(id);
+
+        /// The setting show_fps: the FPS line under the minimap's zone strip.
+        internal bool ShowFps => SettingOn("show_fps", false);
+
+        static double Opacity(GDict w) => GV.Float(w.Get("o", 1.0));
+
+        static Vector2 V(GVec2 g) => new Vector2(g.x, g.y);
+
+        static GVec2 G(Vector2 v) => new GVec2(v.x, v.y);
+
+        static Rect R(GRect2 r) => new Rect(r.position.x, r.position.y, r.size.x, r.size.y);
+
+        static GVec2 End(GRect2 r) => r.position + r.size;
+
+        static GVec2 Mid(GRect2 r) => r.position + r.size * 0.5f;
+
+        /// Color(col, a): `col` with its alpha replaced.
+        static Color A(Color col, double a) => new Color(col.r, col.g, col.b, (float)a);
+    }
+}

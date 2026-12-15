@@ -73,7 +73,7 @@ namespace WolfArena.Game
         void OnJump();
         void PlayReload(float seconds);
         void PlayHeal(bool on);
-        void PlaySwap(string modelName, Color tint, float seconds);
+        void PlaySwap(string modelName, float seconds);
         void PlayHit();
         void PlayThrow();
         void PlayDeath();
@@ -82,7 +82,7 @@ namespace WolfArena.Game
         void PlayLobby(bool cheer = false);
         Vector3 HeadUp();
         void EmptyHands();
-        void EquipWeapon(string modelName, Color tint);
+        void EquipWeapon(string modelName);
         Vector3 MuzzlePosition();
         bool ArmsUp();
         void PlaceGun();
