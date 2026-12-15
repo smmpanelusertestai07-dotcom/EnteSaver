@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
+import { SETTING_KEYS, AMOUNT_MAX, GIFT_AGE_MAX_D, GIFT_WAIT_MAX_H, INR_MAX, checkSetting } from '../../src/settings.js';
 import { SETTINGS_TTL } from '../../src/config.js';
 import { WHY } from '../../src/pay.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
@@ -44,6 +44,23 @@ test("BUY BEFORE WITHDRAW takes the server's range, rupees, 0 = none", () => {
   assert.equal(checkSetting('withdraw_min_bought', 0).ok, true);
   assert.equal(checkSetting('withdraw_min_bought', INR_MAX).ok, true);
   assert.equal(checkSetting('withdraw_min_bought', INR_MAX + 1).ok, false);
+});
+
+test("GIFT RULES: one group of the four gift settings, each with the server's range and 0 = off", () => {
+  const m = js.match(/\['GIFT RULES', \[([^\]]*)\]\]/);
+  assert.ok(m, 'the GIFT RULES group');
+  assert.deepEqual([...m[1].matchAll(/'([a-z_]+)'/g)].map((k) => k[1]), ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']);
+  for (const [k, max, unit] of [['gift_hold_h', GIFT_WAIT_MAX_H, 'hours'], ['gift_min_age_d', GIFT_AGE_MAX_D, 'days'], ['gift_restore_wait_h', GIFT_WAIT_MAX_H, 'hours'], ['gift_receive_max', AMOUNT_MAX, 'coins']]) {
+    const e = js.match(new RegExp(`\\n    ${k}: \\{([\\s\\S]*?)\\n    \\},`));
+    assert.ok(e, `${k} has its entry`);
+    assert.match(e[1], /type: 'int'/, k);
+    assert.match(e[1], /min: 0,/, k);
+    assert.match(e[1], new RegExp(`max: ${max},`), k);
+    assert.match(e[1], new RegExp(`unit: '${unit}'`), k);
+    assert.match(e[1], /zero: '/, k);
+    assert.equal(checkSetting(k, max).ok, true, k);
+    assert.equal(checkSetting(k, max + 1).ok, false, k);
+  }
 });
 
 test('a withdrawal and a player page show what the player bought (bought_inr)', () => {

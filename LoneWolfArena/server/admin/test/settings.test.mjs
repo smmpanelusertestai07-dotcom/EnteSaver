@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { SETTINGS_TTL } from '../../src/config.js';
-import { SETTING_KEYS, defaults } from '../../src/settings.js';
+import { HIDDEN, SETTING_KEYS, defaults, settings } from '../../src/settings.js';
 import { MIN, Player, SEC, T0, challenge, clock, give, hello, makeKeys, players, post, q, q1, send, setCfg } from '../../test/helpers.mjs';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
 
@@ -38,6 +38,7 @@ describe('the page', () => {
     assert.deepEqual(by.withdraw_amounts.value, [100]);
     assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true });
     assert.deepEqual(by.withdraw_min_bought, { key: 'withdraw_min_bought', value: 10, def: 10, stored: false, bad: false, at: 0, by: '' });
+    assert.deepEqual(by.gift_hold_h, { key: 'gift_hold_h', value: 0, def: 0, stored: false, bad: false, at: 0, by: '' }, 'the gift rules show too');
   });
 });
 
@@ -61,6 +62,10 @@ describe('a change', () => {
       ['gift_amounts', [2, 1], [1, 2]],
       ['gift_daily_max', 100, 100],
       ['withdraw_min_bought', 50, 50],
+      ['gift_hold_h', 2, 2],
+      ['gift_min_age_d', 1, 1],
+      ['gift_restore_wait_h', 3, 3],
+      ['gift_receive_max', 15, 15],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {
@@ -74,7 +79,12 @@ describe('a change', () => {
     assert.deepEqual([logs[0].target, logs[0].reason, logs[0].detail], ['fees', 'set fees', { before: [5, 10, 20, 30, 40, 50], after: [5, 10, 50] }]);
     assert.deepEqual(logs[3].detail, { before: { buy: true, paid: true, withdraw: true, gift: true }, after: { buy: false, paid: true, withdraw: true, gift: true } });
     const cfg = await status(env);
-    for (const [key, , want] of good) assert.deepEqual(cfg[key], want, `wa-api's /v1/status shows ${key}`);
+    for (const [key, , want] of good) {
+      if (HIDDEN.includes(key)) assert.ok(!(key in cfg), `wa-api's /v1/status does not list ${key}`);
+      else assert.deepEqual(cfg[key], want, `wa-api's /v1/status shows ${key}`);
+    }
+    const all = await settings(env, Date.now());
+    for (const key of HIDDEN) assert.deepEqual(all[key], good.find((x) => x[0] === key)[2], `wa-api applies ${key}`);
     // the same op again: answered, nothing written twice
     const op = newOp();
     await set(b, 'notice', 'once', { op });
@@ -99,6 +109,7 @@ describe('a change', () => {
       ['update_url', 'http://example.com/x'], ['update_url', 'javascript:alert(1)'], ['update_url', 'https://user:pw@example.com/'], ['update_url', 'https://x/"<>'],
       ['chat_keep_h', 0], ['chat_keep_h', 169], ['max_accounts', -1], ['signup_bonus', 10001], ['gift_daily_max', 0], ['withdraw_amounts', [0]],
       ['withdraw_min_bought', -1], ['withdraw_min_bought', 100001], ['withdraw_min_bought', 1.5], ['withdraw_min_bought', '10'], ['withdraw_min_bought', null],
+      ['gift_hold_h', -1], ['gift_hold_h', 721], ['gift_min_age_d', 366], ['gift_restore_wait_h', 1.5], ['gift_receive_max', '3'], ['gift_receive_max', 100001],
     ];
     for (const [key, value] of refused) {
       const r = await set(b, key, value);

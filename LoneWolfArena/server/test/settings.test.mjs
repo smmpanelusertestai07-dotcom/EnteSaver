@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
 import { SETTINGS_RETRY, SETTINGS_TTL } from '../src/config.js';
-import { SETTING_KEYS, checkSetting, defaults, forgetSettings, fromRows, rupees, settings } from '../src/settings.js';
+import { HIDDEN, SETTING_KEYS, checkSetting, defaults, forgetSettings, fromRows, publicCfg, rupees, settings } from '../src/settings.js';
 import {
   MIN,
   Player,
@@ -67,6 +67,10 @@ describe('checkSetting: every key', () => {
       'gift_amounts',
       'gift_daily_max',
       'withdraw_min_bought',
+      'gift_hold_h',
+      'gift_min_age_d',
+      'gift_restore_wait_h',
+      'gift_receive_max',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -181,7 +185,7 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought', () => {
+  test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought, the gift rules', () => {
     for (const [k, lo, hi] of [
       ['min_version_code', 0, 1000000],
       ['chat_keep_h', 1, 168],
@@ -189,11 +193,26 @@ describe('checkSetting: every key', () => {
       ['signup_bonus', 0, 10000],
       ['gift_daily_max', 1, 100000],
       ['withdraw_min_bought', 0, 100000], // rupees (INR_MAX); 0 = a withdrawal needs no purchase
+      ['gift_hold_h', 0, 720], // hours; 0 = no wait
+      ['gift_min_age_d', 0, 365], // days; 0 = at once
+      ['gift_restore_wait_h', 0, 720], // hours; 0 = at once
+      ['gift_receive_max', 0, 100000], // coins an IST day; 0 = no limit
     ]) {
       good(k, lo);
       good(k, hi);
       for (const v of [lo - 1, hi + 1, 1.5, '10', null, true, [5], NaN]) badValue(k, v);
     }
+  });
+
+  test('the gift rules: whole numbers, 0 = off; -1, 721, 1.5 and "3" are refused', () => {
+    for (const k of ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']) {
+      good(k, 0);
+      good(k, 3);
+      for (const v of [-1, 1.5, '3']) badValue(k, v);
+    }
+    for (const k of ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h']) badValue(k, 721);
+    good('gift_receive_max', 721);
+    badValue('gift_receive_max', 100001);
   });
 });
 
@@ -202,6 +221,7 @@ describe('the loader', () => {
     const d = defaults({});
     assert.deepEqual([d.withdraw_amounts, d.signup_bonus, d.gift_amounts, d.gift_daily_max, d.max_accounts, d.chat_keep_h], [[100], 10, [1, 5, 10], 50, 100, 24]);
     assert.equal(d.withdraw_min_bought, 10, "the owner's rule: a withdrawal needs coins bought for at least Rs 10");
+    assert.deepEqual([d.gift_hold_h, d.gift_min_age_d, d.gift_restore_wait_h, d.gift_receive_max], [0, 0, 0, 0], 'the gift rules: off until the owner sets them');
     assert.ok(Object.isFrozen(d) && Object.isFrozen(d.fees) && Object.isFrozen(d.packs[0]), 'nobody can change them by accident');
     assert.equal(defaults({ MAX_ACCOUNTS: '250' }).max_accounts, 250);
     for (const v of ['abc', '0', '-3', '2000000', '1.5', '']) assert.equal(defaults({ MAX_ACCOUNTS: v }).max_accounts, 100, v);
@@ -297,11 +317,16 @@ describe('the loader', () => {
       { k: 'unknown', v: '1' },
       { k: 'maintenance', v: 7 },
       { k: 'withdraw_min_bought', v: '-10' },
+      { k: 'gift_hold_h', v: '721' },
+      { k: 'gift_min_age_d', v: '"3"' },
+      { k: 'gift_restore_wait_h', v: '1.5' },
+      { k: 'gift_receive_max', v: '-1' },
       { k: 7, v: '1' },
       null,
       'junk',
     ]);
     assert.deepEqual([s.fees, s.signup_bonus, s.notice, s.gift_amounts, s.maintenance, s.withdraw_min_bought], [[10, 20], 10, '', [2], '', 10]);
+    assert.deepEqual([s.gift_hold_h, s.gift_min_age_d, s.gift_restore_wait_h, s.gift_receive_max], [0, 0, 0, 0], 'bad gift rule rows: off');
     assert.deepEqual(s.packs, d.packs, "a stored row with an old game's pack id: the default packs");
     assert.ok(!('unknown' in s));
   });
@@ -359,7 +384,20 @@ describe('the loader', () => {
     bare.DB.db.exec('DROP TABLE config');
     forgetSettings(bare);
     const b = await send(bare, new Request('http://wa.test/v1/status'));
-    assert.deepEqual([b.status, b.body.cfg], [200, { ...defaults({}) }]);
+    assert.deepEqual([b.status, b.body.cfg], [200, { ...publicCfg(defaults({})) }]);
+  });
+
+  test('GET /v1/status never shows a HIDDEN key, even when its row is set; the server has it all the same', async () => {
+    clock.set(T0);
+    const env = makeEnv({}, {});
+    for (const [k, v] of [['gift_hold_h', 2], ['gift_min_age_d', 1], ['gift_restore_wait_h', 3], ['gift_receive_max', 15]]) setCfg(env, k, v);
+    const s = await status(env);
+    assert.deepEqual(Object.keys(s.cfg), SETTING_KEYS.filter((k) => !HIDDEN.includes(k)), 'every other key, in its order');
+    for (const k of HIDDEN) assert.ok(!(k in s.cfg), k);
+    assert.ok(!JSON.stringify(s).includes('gift_hold_h'));
+    const all = await settings(env, T0);
+    assert.deepEqual([all.gift_hold_h, all.gift_min_age_d, all.gift_restore_wait_h, all.gift_receive_max], [2, 1, 3, 15]);
+    assert.ok(Object.isFrozen(publicCfg(all)));
   });
 });
 

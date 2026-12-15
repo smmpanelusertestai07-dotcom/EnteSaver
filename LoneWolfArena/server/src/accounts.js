@@ -6,15 +6,16 @@ import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
 import { creditOnReturn } from './pay.js';
-import { cfgOf } from './settings.js';
+import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
 import { cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
 
-// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting as it is
-// now (settings.js: at most one database read every SETTINGS_TTL per isolate); fees = cfg.fees.
+// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting but
+// settings.js HIDDEN as it is now (settings.js: at most one database read every SETTINGS_TTL per
+// isolate); fees = cfg.fees.
 export async function status(cx) {
   const cfg = await cfgOf(cx);
-  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg }, cx.now);
+  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg: publicCfg(cfg) }, cx.now);
 }
 
 // POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, bought, fresh, recovery, daily, bonus}:
