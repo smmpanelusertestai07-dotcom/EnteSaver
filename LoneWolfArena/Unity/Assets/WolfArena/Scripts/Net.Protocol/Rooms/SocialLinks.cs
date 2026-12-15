@@ -3,7 +3,8 @@
 // globals (the Game autoload, Game.cloud, Cloud's statics), answered by the game's GameState and Cloud. NetHost
 // (Net/NetHost.cs) installs them when it makes the Cloud (CloudService: Godot's Game exists before anything asks for
 // the Cloud, and the Cloud's first frame already reads them: a room card, a group's roster); a test sets its own
-// (TestSocialLink) and Install does not replace a link that is set. Held to that by SocialLinksTests.
+// (TestSocialLink) and Install does not replace a link that is set. It also gives NetRooms the app's frame count
+// (NetRooms.Frames: Godot's Engine.get_process_frames()). Held to that by SocialLinksTests.
 using System;
 using WolfArena.Core;
 using WolfArena.Save;
@@ -13,6 +14,7 @@ namespace WolfArena.Net.Protocol
     public sealed class SocialLinks : NetRooms.ILink, NetGroup.ILink, NetChat.ILink, NetMatch.ILink
     {
         static SocialLinks installed;
+        static Func<long> installedFrames;
 
         readonly GameState game;
         readonly Func<Cloud> cloud;
@@ -24,11 +26,17 @@ namespace WolfArena.Net.Protocol
             this.cloud = cloud ?? (() => null);
         }
 
-        /// The app's links over `game` and `cloud`, each set where none is set yet (a test's own stays).
-        public static SocialLinks Install(GameState game, Func<Cloud> cloud)
+        /// The app's links over `game` and `cloud`, each set where none is set yet (a test's own stays), and `frames`
+        /// (the app's frame count: NetHost gives Unity's Time.frameCount) as NetRooms.Frames where none is set yet.
+        public static SocialLinks Install(GameState game, Func<Cloud> cloud, Func<long> frames = null)
         {
             var links = new SocialLinks(game, cloud);
             installed = links;
+            if (frames != null && NetRooms.Frames == null)
+            {
+                NetRooms.Frames = frames;
+                installedFrames = frames;
+            }
             NetRooms.Link ??= links;
             NetGroup.Link ??= links;
             NetChat.Link ??= links;
@@ -36,9 +44,13 @@ namespace WolfArena.Net.Protocol
             return links;
         }
 
-        /// Tests only (NetHost.ResetForTests): takes back the links Install set; a link set since (a test's) stays.
+        /// Tests only (NetHost.ResetForTests): takes back the links (and the frame count) Install set; a link set since
+        /// (a test's) stays.
         public static void Uninstall()
         {
+            if (installedFrames != null && ReferenceEquals(NetRooms.Frames, installedFrames))
+                NetRooms.Frames = null;
+            installedFrames = null;
             if (installed == null)
                 return;
             if (ReferenceEquals(NetRooms.Link, installed))

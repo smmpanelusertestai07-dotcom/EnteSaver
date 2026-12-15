@@ -38,6 +38,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         [TearDown]
         public void Forget()
         {
+            NetRooms.Frames = null;
             NetRooms.Link = null;
             NetGroup.Link = null;
             NetChat.Link = null;
@@ -528,6 +529,36 @@ namespace WolfArena.Net.Protocol.Tests.Social
             a.C.CloseRoom();
             NetRooms.Hub().Stop(a.C);
             r.Run(0.5);
+        }
+
+        /// net_rooms.gd process runs once a frame (Engine.get_process_frames()), whoever calls: the lobby's call and
+        /// Cloud's (the host away in its room's match) in one frame count its delta once, though they read the clock
+        /// on either side of a millisecond; two frames in one millisecond count both deltas.
+        [Test]
+        public void PublicRoom_ItsCardCountsOnceAFrame_WhoeverCalls()
+        {
+            (MemRelay r, MemRelay.Phone a, _) = TwoPhones();
+            Services.Register<IClock>(r.Clock);  // (NetRooms' clock: the app's)
+            Open(r, a, 2, true);
+            long frame = 1;
+            NetRooms.Frames = () => frame;
+            NetRooms hub = NetRooms.Hub();
+            long ms = r.Clock.TicksMs;
+            hub.Process(0.05, a.C, ms);
+            Assert.That(hub.Every, Is.EqualTo(NetRooms.CARD_EVERY_S), "the card went out (online)");
+            hub.Process(0.05, a.C, ms + 1);
+            Assert.That(hub.Every, Is.EqualTo(NetRooms.CARD_EVERY_S), "the same frame a millisecond later: not again");
+            frame++;
+            hub.Process(0.05, a.C, ms + 1);
+            Assert.That(hub.Every, Is.EqualTo(NetRooms.CARD_EVERY_S - 0.05).Within(1e-9), "the next frame in the same millisecond counts");
+            hub.Process(0.05, a.C, ms + 2);
+            Assert.That(hub.Every, Is.EqualTo(NetRooms.CARD_EVERY_S - 0.05).Within(1e-9), "once a frame");
+            NetRooms.Frames = null;              // none: once a tick time (a test's, a tool's)
+            hub.Process(0.05, a.C, ms + 2);
+            hub.Process(0.05, a.C, ms + 2);
+            Assert.That(hub.Every, Is.EqualTo(NetRooms.CARD_EVERY_S - 0.1).Within(1e-9));
+            a.C.CloseRoom();
+            hub.Stop(a.C);
         }
     }
 }

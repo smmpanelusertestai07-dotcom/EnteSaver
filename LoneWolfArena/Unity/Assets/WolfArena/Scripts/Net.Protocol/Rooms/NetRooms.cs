@@ -145,6 +145,11 @@ namespace WolfArena.Net.Protocol
         /// once GameState and Cloud exist, by each test for its own run; null: a call that needs it throws.
         public static ILink Link { get; set; }
 
+        /// The app's frame count (Godot's Engine.get_process_frames()): Process runs once a frame of it, whoever calls
+        /// (the lobby's call, and Cloud's while the host is away in its room's match, read the clock at different
+        /// moments of one frame). SocialLinks.Install sets it (the app's: Unity's Time.frameCount); null: once a tick time.
+        public static Func<long> Frames { get; set; }
+
         static ILink L => Link ?? throw new InvalidOperationException("NetRooms.Link is not set: the App sets it once GameState and Cloud exist");
 
         /// net_rooms.gd hub(): the one list every page reads, kept for the whole app (Godot: on the Game autoload,
@@ -903,8 +908,8 @@ namespace WolfArena.Net.Protocol
         /// net_rooms.gd process: every frame from the lobby (and from Cloud while the host is away in its room's
         /// match: no lobby then): this phone's PUBLIC room's card, again every CARD_EVERY_S and at once when what it
         /// says changed; cleared once the room is closed, private or gone. Once a frame, whoever calls.
-        /// [C#: "once a frame" is once a tick time (Godot's Engine.get_process_frames(); the lobby's and Cloud's calls
-        /// in one frame pass the same tick time). PER FRAME: Godot makes my_fields, and its text, every frame; this
+        /// [C#: "once a frame" is once a frame of Frames (Godot's Engine.get_process_frames(): the app's, Unity's
+        /// Time.frameCount, which SocialLinks.Install sets); without it (a test, a tool) once a tick time. PER FRAME: Godot makes my_fields, and its text, every frame; this
         /// makes them only when what my_fields reads of Cloud changed (CardStamp: the same objects, the same card), so
         /// a frame with nothing to send allocates nothing. Godot's str(f) is GodotJson's text of it: either is only
         /// compared with itself.]
@@ -912,9 +917,10 @@ namespace WolfArena.Net.Protocol
 
         public void Process(double delta, Cloud cloud, long ticks)
         {
-            if (cloud == null || ticks == frameTicks)
+            long frame = Frames != null ? Frames() : ticks;
+            if (cloud == null || frame == frameKey)
                 return;
-            frameTicks = ticks;
+            frameKey = frame;
             var now = new CardStamp(cloud);
             if (stampF == null || !ReferenceEquals(stampCloud, cloud) || !now.Same(stamp))
             {
@@ -957,9 +963,9 @@ namespace WolfArena.Net.Protocol
                 Every = 2.0;                 // offline: again soon
         }
 
-        // process's frame (_frame: the tick time it last ran at) and the card it made last, with what my_fields read
+        // process's frame (_frame: the Frames count it last ran at, or its tick time) and the card it made last, with what my_fields read
         // of the Cloud then.
-        long frameTicks = long.MinValue;
+        long frameKey = long.MinValue;
         CardStamp stamp;
         Cloud stampCloud;
         GDict stampF;

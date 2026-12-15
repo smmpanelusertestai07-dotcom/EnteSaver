@@ -83,7 +83,7 @@ namespace WolfArena.Net
             if (Services.TryGet(out IRestoreLink restore))
                 made.Restore = restore;
             cloud = made;
-            SocialLinks.Install(Services.Get<GameState>(), () => cloud);   // (the social classes' Game; social lane)
+            SocialLinks.Install(Services.Get<GameState>(), () => cloud, () => UnityEngine.Time.frameCount);   // (the social classes' Game and Engine.get_process_frames(); social lane)
             Services.Register(made);
             Services.Register<ICloudLink>(made);
             if (Services.TryGet(out ServerApi api) && api.Cloud == null)

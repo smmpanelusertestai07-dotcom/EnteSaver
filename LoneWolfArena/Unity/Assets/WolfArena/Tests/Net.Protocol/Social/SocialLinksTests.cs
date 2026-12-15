@@ -18,6 +18,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Services.Reset();
             CarryOver.ResetForTests();
             SocialLinks.Uninstall();
+            NetRooms.Frames = null;
             NetRooms.Link = null;
             NetGroup.Link = null;
             NetChat.Link = null;
@@ -55,6 +56,27 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(NetChat.Link, Is.SameAs(mine));
             SocialLinks.Uninstall();            // (twice: nothing more)
             Assert.That(NetGroup.Link, Is.SameAs(later));
+        }
+
+        /// The app's frame count goes to NetRooms (its process runs once a frame of it: Godot's
+        /// Engine.get_process_frames()) where none is set; Uninstall takes back only its own.
+        [Test]
+        public void Install_GivesNetRoomsTheFrameCount_UninstallTakesItBack()
+        {
+            var clock = new FakeClock { TicksUs = 1000L * 1000 * 1000 };
+            System.Func<long> frames = () => 7;
+            SocialLinks.Install(Game(clock), () => null, frames);
+            Assert.That(NetRooms.Frames, Is.SameAs(frames));
+            SocialLinks.Uninstall();
+            Assert.That(NetRooms.Frames, Is.Null, "taken back with the links");
+            System.Func<long> mine = () => 3;
+            NetRooms.Frames = mine;             // (a test's own)
+            SocialLinks.Install(Game(clock), () => null, frames);
+            Assert.That(NetRooms.Frames, Is.SameAs(mine), "a frame count that is set stays");
+            SocialLinks.Uninstall();
+            Assert.That(NetRooms.Frames, Is.SameAs(mine), "and is not taken back");
+            SocialLinks.Install(Game(clock), () => null);
+            Assert.That(NetRooms.Frames, Is.SameAs(mine), "none given: nothing changes");
         }
 
         [Test]
