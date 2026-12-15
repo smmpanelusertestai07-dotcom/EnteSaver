@@ -32,9 +32,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch / PR supersedes the running check.
+# A newer push to the same branch / PR supersedes the running check. A private probe (below) runs
+# on its own: its group is named after its run id, never after the probed app.
 concurrency:
-  group: lonewolf-arena-${{ github.ref }}-${{ inputs.reference_app || 'ci' }}
+  group: lonewolf-arena-${{ github.ref }}-${{ inputs.reference_app != '' && format('probe-{0}', github.run_id) || 'ci' }}
   cancel-in-progress: true
 
 jobs:
@@ -170,20 +171,23 @@ jobs:
           PY
           done
 
+      # The emulator results only, never the APK (no later job needs it), kept for a few days.
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: lonewolf-arena-ci
           path: |
             emulator-results
-            LoneWolfArena/build/LoneWolfArena.apk
-          retention-days: 14
+            !emulator-results/**/*.apk
+          retention-days: 3
 
   # Manual runs only: a private look at a reference app on the emulator (screens and log, see
   # LoneWolfArena/tools/ci/reference_probe.sh). The app comes from a public APK mirror through
-  # apkeep (EFF); it runs only inside this throwaway emulator, and its signer is recorded so a
-  # re-signed copy is noticed. The results are uploaded encrypted with the public key given at
-  # dispatch and kept for a day, so the run publishes nothing of the probed app.
+  # apkeep (EFF, one pinned release built from crates.io); it runs only inside this throwaway
+  # emulator, and its signer is recorded so a re-signed copy is noticed. The results are uploaded
+  # encrypted with the public key given at dispatch and kept for a day, so the run publishes
+  # nothing of the probed app: the log shows *** for its id, the cache keys carry only a hash,
+  # nothing lists its files, and its signer and the probe's console go into the encrypted results.
   reference:
     if: github.event_name == 'workflow_dispatch' && inputs.reference_app != '' && inputs.testlab_minutes == '0'
     runs-on: ubuntu-latest
@@ -192,10 +196,25 @@ jobs:
       run:
         shell: bash
     env:
-      APP_ID: ${{ inputs.reference_app }}
-      RESULTS_KEY: ${{ inputs.results_key }}
       NAV_MINUTES: ${{ inputs.nav_minutes }}
+      APKEEP_VERSION: "1.1.0"
     steps:
+      # First of all: the app id and the results key come from the event file (the log would show
+      # an expression's value), are checked without being printed and are masked, so wherever they
+      # appear later the log shows ***. The cache keys use a hash of the two (tag), which says
+      # nothing without the key.
+      - name: Read the probe's inputs
+        id: probe
+        run: |
+          APP_ID="$(jq -r '.inputs.reference_app // ""' "$GITHUB_EVENT_PATH")"
+          RESULTS_KEY="$(jq -r '.inputs.results_key // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
+          [[ "$APP_ID" =~ ^[A-Za-z0-9._]+$ ]] || { echo "::error::reference_app is not a package name"; exit 1; }
+          [[ "$RESULTS_KEY" =~ ^[A-Za-z0-9+/]+=*$ ]] || { echo "::error::a probe needs results_key (base64 of the public key)"; exit 1; }
+          echo "::add-mask::$APP_ID"
+          echo "::add-mask::$RESULTS_KEY"
+          { echo "APP_ID=$APP_ID"; echo "RESULTS_KEY=$RESULTS_KEY"; } >> "$GITHUB_ENV"
+          echo "tag=$(printf '%s\n%s' "$RESULTS_KEY" "$APP_ID" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v5
         with:
@@ -216,41 +235,39 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_app
-          key: ref-app-${{ inputs.reference_app }}-${{ steps.week.outputs.w }}
+          key: ref-app-${{ steps.probe.outputs.tag }}-${{ steps.week.outputs.w }}
 
       - name: Restore the game data from an earlier run
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_state
-          key: ref-state-${{ inputs.reference_app }}-${{ github.run_id }}
-          restore-keys: ref-state-${{ inputs.reference_app }}-
+          key: ref-state-${{ steps.probe.outputs.tag }}-${{ github.run_id }}
+          restore-keys: ref-state-${{ steps.probe.outputs.tag }}-
 
-      - name: Fetch the app and show its signer
+      - name: Fetch the app and record its signer
         run: |
-          [[ "$APP_ID" =~ ^[A-Za-z0-9._]+$ ]]
           [[ "$NAV_MINUTES" =~ ^[0-9]{1,3}$ ]]
           mkdir -p ref_app
           if ! ls ref_app/*.apk > /dev/null 2>&1; then
-            curl -fsSL --retry 3 -o apkeep https://github.com/EFForg/apkeep/releases/latest/download/apkeep-x86_64-unknown-linux-gnu
-            chmod +x apkeep
-            ./apkeep -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app
+            # apkeep's crates.io release, exactly APKEEP_VERSION, built with the dependencies locked
+            # in that release (cargo checks every download against its recorded checksum)
+            cargo install apkeep --version "$APKEEP_VERSION" --locked --quiet --root "$RUNNER_TEMP/apkeep"
+            "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
           fi
           cd ref_app
           for f in *.xapk *.apks; do [ -f "$f" ] && unzip -q -o "$f" && rm -f "$f"; done
-          ls -la
-          ls -laR Android/obb 2>/dev/null | head -20 || true
           bt="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
           base="$APP_ID.apk"
           [ -f "$base" ] || base="$(ls ./*.apk | head -1)"
-          { "$bt/apksigner" verify --print-certs "$base" || true; } | grep -E "DN:|SHA-256|SHA-1" | tee signer.txt
-          du -sh . || true
+          # (the signer names the publisher: it goes into the encrypted results, not the log)
+          { "$bt/apksigner" verify --print-certs "$base" || true; } | grep -E "DN:|SHA-256|SHA-1" > signer.txt
 
       - name: Save the app for later runs
         if: steps.app_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_app
-          key: ref-app-${{ inputs.reference_app }}-${{ steps.week.outputs.w }}
+          key: ref-app-${{ steps.probe.outputs.tag }}-${{ steps.week.outputs.w }}
 
       - name: Screen reader for the navigation
         if: inputs.nav_minutes != '0'
@@ -276,14 +293,17 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash LoneWolfArena/tools/ci/reference_probe.sh "$APP_ID" ref_app ref-results 12 "$NAV_MINUTES" ref_state
+          # The probe's console goes into the encrypted results (ref-results/console.txt), not the log.
+          script: |
+            mkdir -p ref-results
+            bash LoneWolfArena/tools/ci/reference_probe.sh "$APP_ID" ref_app ref-results 12 "$NAV_MINUTES" ref_state > ref-results/console.txt 2>&1
 
       - name: Save the game data for later runs
         if: always() && hashFiles('ref_state/**') != ''
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_state
-          key: ref-state-${{ inputs.reference_app }}-${{ github.run_id }}
+          key: ref-state-${{ steps.probe.outputs.tag }}-${{ github.run_id }}
 
       - name: Encrypt the results
         if: always()
@@ -319,10 +339,22 @@ jobs:
       run:
         shell: bash
     env:
-      APP_ID: ${{ inputs.reference_app }}
-      RESULTS_KEY: ${{ inputs.results_key }}
       TL_MINUTES: ${{ inputs.testlab_minutes }}
+      APKEEP_VERSION: "1.1.0"
     steps:
+      # As in the emulator probe: masked first, and the same tag finds the app its cache kept.
+      - name: Read the probe's inputs
+        id: probe
+        run: |
+          APP_ID="$(jq -r '.inputs.reference_app // ""' "$GITHUB_EVENT_PATH")"
+          RESULTS_KEY="$(jq -r '.inputs.results_key // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
+          [[ "$APP_ID" =~ ^[A-Za-z0-9._]+$ ]] || { echo "::error::reference_app is not a package name"; exit 1; }
+          [[ "$RESULTS_KEY" =~ ^[A-Za-z0-9+/]+=*$ ]] || { echo "::error::a probe needs results_key (base64 of the public key)"; exit 1; }
+          echo "::add-mask::$APP_ID"
+          echo "::add-mask::$RESULTS_KEY"
+          { echo "APP_ID=$APP_ID"; echo "RESULTS_KEY=$RESULTS_KEY"; } >> "$GITHUB_ENV"
+          echo "tag=$(printf '%s\n%s' "$RESULTS_KEY" "$APP_ID" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v5
         with:
@@ -336,21 +368,20 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
         with:
           path: ref_app
-          key: ref-app-${{ inputs.reference_app }}-${{ steps.week.outputs.w }}
+          key: ref-app-${{ steps.probe.outputs.tag }}-${{ steps.week.outputs.w }}
 
       - name: Fetch the app
         run: |
-          [[ "$APP_ID" =~ ^[A-Za-z0-9._]+$ ]]
           [[ "$TL_MINUTES" =~ ^[0-9]{1,2}$ ]]
           mkdir -p ref_app
           if ! ls ref_app/*.apk > /dev/null 2>&1; then
-            curl -fsSL --retry 3 -o apkeep https://github.com/EFForg/apkeep/releases/latest/download/apkeep-x86_64-unknown-linux-gnu
-            chmod +x apkeep
-            ./apkeep -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
+            # (pinned and checked as in the emulator probe)
+            cargo install apkeep --version "$APKEEP_VERSION" --locked --quiet --root "$RUNNER_TEMP/apkeep"
+            "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
           fi
           cd ref_app
           for f in *.xapk *.apks; do [ -f "$f" ] && unzip -q -o "$f" && rm -f "$f"; done
-          ls -la ./*.apk
+          ls ./*.apk > /dev/null   # (stops here when nothing was fetched)
 
       - name: Build the phone-side driver
         working-directory: LoneWolfArena/tools/ci/devicelab
