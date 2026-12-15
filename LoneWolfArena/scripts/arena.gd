@@ -473,6 +473,7 @@ func _on_sync(data: Array) -> void:
 		if _in_hall(pos) and player.global_position.distance_to(pos) > 1.5:
 			player.global_position = pos           # where the others saw it stand meanwhile
 			player.velocity = Vector3.ZERO
+			player.fit_after_placing()             # (no room to stand there: crouched or lying)
 		var hp := clampf(float(data[5]), 0.0, Fighter.MAX_HP)
 		if bool(data[6]) and hp > 0.0:
 			player.hp = minf(player.hp, hp)

@@ -250,6 +250,7 @@ var _room_stance := -1
 var _room_yaw := 0.0
 var _room_tilt := Vector3.ZERO
 var _room_ver := -1
+var _fit_due := false             # placed anew: its stance fitted to the spot at the next tick (_fit_placed)
 var _probe := {}                 # shapes for the room checks: stance -> capsule, -1 -> a pad
 var _room_q: PhysicsShapeQueryParameters3D     # the room checks' query (_overlaps), made once
 ## Each fighter it touches (instance id): the flat way out of it at the first touch. A push out of it
@@ -710,6 +711,7 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 		model.position = Vector3.ZERO
 	set_stance(Stance.STAND, true, true)
 	_pose_pads()
+	fit_after_placing()             # (a spot with no room to stand: crouched or lying there)
 	collision_layer = LAYER_BODY
 	collision_mask = LAYER_WORLD | LAYER_BODY | LAYER_SHIELD
 	for hb in hitboxes:
@@ -1185,15 +1187,28 @@ func set_stance(s: Stance, instant := false, force := false) -> bool:
 	if not force and h > _capsule.height and not trace(global_position + Vector3.UP * (_capsule.height - 0.1), Vector3.UP, h - _capsule.height + 0.15, LAYER_WORLD).is_empty():
 		return false
 	var plan := stance_plan(s) if bodies_on else {"pos": global_position, "yaw": _lie_facing(), "tilt": Vector3.ZERO}
-	if plan.is_empty() and force and s == Stance.PRONE:
-		for reach: float in FORCE_REACH:
-			plan = stance_plan(s, reach)
-			if not plan.is_empty():
-				break
 	if plan.is_empty():
 		if not force:
 			return false
-		plan = {"pos": global_position, "yaw": _lie_facing(), "tilt": Vector3.ZERO}
+		plan = _forced_plan(s)
+	_take_plan(s, plan, instant)
+	return true
+
+
+## Where stance s is taken anyway (forced): lying as near as it can, out to FORCE_REACH; else where
+## it is.
+func _forced_plan(s: Stance, fighters := true) -> Dictionary:
+	if s == Stance.PRONE and bodies_on:
+		for reach: float in FORCE_REACH:
+			var plan := stance_plan(s, reach, fighters)
+			if not plan.is_empty():
+				return plan
+	return {"pos": global_position, "yaw": _lie_facing(), "tilt": Vector3.ZERO}
+
+
+## Takes stance s as `plan` (stance_plan) has it: the feet moved there (the drawn body eases over),
+## the lying yaw and lean, the capsule and pads for s.
+func _take_plan(s: Stance, plan: Dictionary, instant: bool) -> void:
 	var to: Vector3 = plan.pos
 	if to != global_position:
 		_ease_from = _ease_off + global_position - to      # (the drawn body eases over: no pop)
@@ -1203,6 +1218,7 @@ func set_stance(s: Stance, instant := false, force := false) -> bool:
 		global_position = to
 		velocity.x = 0.0
 		velocity.z = 0.0
+	var changed := s != stance
 	stance = s
 	sprinting = sprinting and s == Stance.STAND
 	prone_yaw = float(plan.yaw)
@@ -1212,15 +1228,48 @@ func set_stance(s: Stance, instant := false, force := false) -> bool:
 	_collider.position.y = _capsule.height * 0.5
 	_pose_pads()
 	stance_lock = 0.0 if instant else float(STANCE_TIME[s])
-	stance_changed.emit(s)
-	return true
+	if changed:
+		stance_changed.emit(s)
+
+
+## Placed anew where its body may have no room as it stands (a new round's spot, a resume's): at its
+## next tick (every fighter placed by then) it takes the first of standing, crouched and prone that
+## the map has room for there (_fit_placed).
+func fit_after_placing() -> void:
+	_fit_due = true
+
+
+## Where it was put the map or a wall holds its body other than from below (a shelf, a wall; the
+## floor alone is no reason: the move stands it on it): it takes the first of standing, crouched and
+## prone the map and the walls have room for there (moved up to NUDGE_MAX; lying also turned), else
+## lying forced out to FORCE_REACH: never left standing in a shelf or a wall. The other fighters are
+## no part of it (bodies put close together are eased apart by _keep_apart, never made to crouch).
+## Nothing for the other phone's fighter (drawn where its states say), a knocked one (lying already)
+## or without the body rules.
+func _fit_placed() -> void:
+	if knocked or not bodies_on or _placed_by_net() or _capsule == null or not is_inside_tree():
+		return
+	var held := false
+	for c: Array in _overlaps(stance, global_position, prone_yaw, _prone_tilt, false, false):
+		if float(c[1]) > FIT_SLOP and (c[0] as Vector3).y < 0.7:
+			held = true
+			break
+	if not held:
+		return
+	for st: Stance in [Stance.STAND, Stance.CROUCH, Stance.PRONE]:
+		var plan := stance_plan(st, NUDGE_MAX, false)
+		if not plan.is_empty():
+			_take_plan(st, plan, true)
+			return
+	_take_plan(Stance.PRONE, _forced_plan(Stance.PRONE, false), true)
 
 
 ## Where and how the body can take stance `s` now: {pos: its feet (at most `most` from where they
 ## are, nothing of the map in between), yaw: the way it lies (prone), tilt: its lean (prone)}, or
-## empty when there is no room for it anywhere so near. The other phone's fighter (_placed_by_net)
-## is drawn where its states say: it takes any stance where it is.
-func stance_plan(s: Stance, most := NUDGE_MAX) -> Dictionary:
+## empty when there is no room for it anywhere so near (`fighters` false: room in the map and the
+## walls alone). The other phone's fighter (_placed_by_net) is drawn where its states say: it takes
+## any stance where it is.
+func stance_plan(s: Stance, most := NUDGE_MAX, fighters := true) -> Dictionary:
 	var face := _lie_facing()
 	var pos := global_position
 	if _capsule == null or not is_inside_tree() or _placed_by_net():
@@ -1234,7 +1283,7 @@ func stance_plan(s: Stance, most := NUDGE_MAX) -> Dictionary:
 			if lean != Vector3.ZERO:
 				tilts = [lean, Vector3.ZERO]
 		for tilt: Vector3 in tilts:
-			var at := _find_room(s, pos, yaw, tilt, most)
+			var at := _find_room(s, pos, yaw, tilt, most, fighters)
 			if at != Vector3.INF:
 				return {"pos": at, "yaw": yaw, "tilt": tilt}
 	return {}
@@ -1249,12 +1298,12 @@ func _lie_facing() -> float:
 ## body fits (lying facing `yaw`, leaning by `tilt`), Vector3.INF if none: from `pos` it is moved
 ## out of what it overlaps, sideways (as the engine's recovery does, all of each overlap at once;
 ## from above or below there is no way out to the side).
-func _find_room(s: int, pos: Vector3, yaw: float, tilt: Vector3, most := NUDGE_MAX) -> Vector3:
+func _find_room(s: int, pos: Vector3, yaw: float, tilt: Vector3, most := NUDGE_MAX, fighters := true) -> Vector3:
 	var at := pos
 	for i in 6:
 		var push := Vector3.ZERO
 		var deepest := 0.0
-		for c: Array in _overlaps(s, at, yaw, tilt):
+		for c: Array in _overlaps(s, at, yaw, tilt, false, fighters):
 			var out: Vector3 = c[0]
 			deepest = maxf(deepest, float(c[1]))
 			var depth := float(c[1]) - out.dot(push)
@@ -1937,6 +1986,9 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	stance_lock = maxf(stance_lock - delta, 0.0)
+	if _fit_due:
+		_fit_due = false
+		_fit_placed()
 	if knocked and not frozen and revived_by == null and knock_hp > 0.0:
 		# Bleeding out: KNOCK_HP over BLEED_S while nobody revives it.
 		knock_hp = maxf(knock_hp - KNOCK_HP / BLEED_S * delta, 0.0)

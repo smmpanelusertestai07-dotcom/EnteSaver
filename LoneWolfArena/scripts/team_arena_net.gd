@@ -715,6 +715,7 @@ func _on_team_sync(data: Array) -> void:
 	if _in_hall(pos) and player.global_position.distance_to(pos) > 1.5:
 		player.global_position = pos           # where the others saw it stand meanwhile
 		player.velocity = Vector3.ZERO
+		player.fit_after_placing()             # (no room to stand there: crouched or lying)
 	var flags := int(data[7])
 	var cause := String(data[12]) if String(data[12]) in CAUSES else "zone"
 	var by := int(data[11])
@@ -776,6 +777,7 @@ func _on_stand_in_sync(data: Array) -> void:
 	if _in_hall(pos) and player.global_position.distance_to(pos) > 1.5:
 		player.global_position = pos
 		player.velocity = Vector3.ZERO
+		player.fit_after_placing()
 	var flags := int(data[7])
 	var mate := _slot(int(_slot_of.get(_from, -1)))
 	if mate == null or mate.team != player.team:
