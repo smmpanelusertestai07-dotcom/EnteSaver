@@ -792,7 +792,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 c.ResumeEmit = true;
                 c.IsHost = true;
                 c.Grp["gid"] = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
-                c.Grp["beat_t"] = 2.5;
+                c.GrpBeatT = 2.5;                    // (_grp.beat_t: the Cloud's field)
                 c.RoomCode = "123456";
                 c.GvTopic = R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd/v";
                 c.CardT = 99.0;
@@ -813,7 +813,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             foreach (byte[] p in rig.Packets())
                 beat |= (p[0] & 0xF0) == 0x30 && RelayLimits.TopicOf(p) == R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
             Assert.That(beat, Is.True, "the group hears this phone again at once");
-            Assert.That(GV.Float(cl.Grp["beat_t"]), Is.GreaterThan(Cloud.GROUP_BEAT_S - 0.1), "... and its next beat is a beat away");
+            Assert.That(cl.GrpBeatT, Is.GreaterThan(Cloud.GROUP_BEAT_S - 0.1), "... and its next beat is a beat away");
             Assert.That(cl.GvTopic, Is.EqualTo(R + "/g/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd/v"),
                 "the voice topic is listened to again: forgotten at the CONNACK, asked for in the same frame (_sync_group_voice: "
                 + "the speaker on ALL, Godot's default)");

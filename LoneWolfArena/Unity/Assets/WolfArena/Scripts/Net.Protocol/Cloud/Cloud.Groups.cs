@@ -23,9 +23,11 @@
 // - Where Godot would stop the function with a script error on state the code itself keeps (a group without one of its
 //   keys), this reads it with Get and goes on with the empty value; what comes off the wire is checked as Godot checks
 //   it before it is used.
-// PER FRAME (Cloud.Process: TickGroup while in a group): nothing is allocated but the two numbers GDict keeps boxed, as
-// Cloud.Connection.cs's custom-room join does: _grp.beat_t (and _grp.join_t while joining) each frame. A beat, a roster
-// and the voice keys (GvkTick) allocate when they go out.
+// PER FRAME (Cloud.Process: TickGroup while in a group): nothing is allocated on a quiet frame. _grp.beat_t and
+// _grp.join_t, which it counts down every frame, are the Cloud's fields GrpBeatT and GrpJoinT (Cloud.cs: a GDict would
+// box a double a frame), and GvkTick reads the group's members where they are (VoiceMembersNow). A beat, a roster and
+// the voice keys allocate when they go out; while an invite of the leader's waits, its loop takes one GDict enumerator
+// a frame (GDict's GetEnumerator is an iterator: CATCH-UP foundation, as Cloud.Connection.cs's peers loop).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -167,9 +169,10 @@ namespace WolfArena.Net.Protocol
             {
                 { "gid", gid }, { "aes", GCrypto.GenerateRandomBytes(32) }, { "mac", GCrypto.GenerateRandomBytes(32) },
                 { "seq", GroupSeq0() }, { "their", new GDict() }, { "seen", new GDict() }, { "invited", new GDict() },
-                { "beat_t", 0.0 }, { "join_t", 0.0 }, { "leader_ms", clock.TicksMs }, { "joining", false },
-                { "manual", false }, { "sign", true },
+                { "leader_ms", clock.TicksMs }, { "joining", false }, { "manual", false }, { "sign", true },
             };
+            GrpBeatT = 0.0;                      // (_grp.beat_t, _grp.join_t: the Cloud's fields, Cloud.cs)
+            GrpJoinT = 0.0;
             Group = new GDict
             {
                 { "gid", gid }, { "leader", MyId }, { "members", new List<object> { MeEntry() } }, { "status", "idle" },
@@ -249,10 +252,12 @@ namespace WolfArena.Net.Protocol
             Grp = new GDict
             {
                 { "gid", gid }, { "aes", inv.Get("aes") }, { "mac", inv.Get("mac") }, { "seq", GroupSeq0() }, { "their", new GDict() },
-                { "seen", new GDict() }, { "invited", new GDict() }, { "beat_t", GROUP_BEAT_S }, { "join_t", 0.0 },
+                { "seen", new GDict() }, { "invited", new GDict() },
                 { "leader_ms", now }, { "join_ms", now }, { "joining", true }, { "manual", false },
                 { "lpk", GV.Str(inv.Get("lpk", "")) },
             };
+            GrpBeatT = GROUP_BEAT_S;
+            GrpJoinT = 0.0;
             Group = new GDict
             {
                 { "gid", gid }, { "leader", inv.Get("id") },
@@ -506,6 +511,8 @@ namespace WolfArena.Net.Protocol
             }
             MmStop();
             Grp = new GDict();
+            GrpBeatT = 0.0;
+            GrpJoinT = 0.0;
             Group = new GDict();
             JoinedRules = new GDict();
             HostReopens = false;
@@ -842,11 +849,10 @@ namespace WolfArena.Net.Protocol
             string leader = GV.Str(Group.Get("leader", ""));
             if (GV.Truthy(Grp.Get("joining")))
             {
-                double joinT = Num(Grp, "join_t") - delta;
-                Grp["join_t"] = joinT;
-                if (joinT <= 0.0)
+                GrpJoinT -= delta;
+                if (GrpJoinT <= 0.0)
                 {
-                    Grp["join_t"] = GROUP_JOIN_S;
+                    GrpJoinT = GROUP_JOIN_S;
                     GDict shared = game?.ProfileToShare() ?? new GDict();
                     var gj = new GDict { { "k", "gjoin" }, { "name", GV.Str(shared.Get("name", "")) }, { "bundle", GV.Str(shared.Get("bundle", "")) } };
                     if (InRoom())
@@ -865,11 +871,10 @@ namespace WolfArena.Net.Protocol
                 }
                 return;
             }
-            double beatT = Num(Grp, "beat_t") - delta;
-            Grp["beat_t"] = beatT;
-            if (beatT <= 0.0)
+            GrpBeatT -= delta;
+            if (GrpBeatT <= 0.0)
             {
-                Grp["beat_t"] = GroupBeatS();
+                GrpBeatT = GroupBeatS();
                 if (leader == MyId)
                     GroupRoster();
                 else
@@ -1078,9 +1083,6 @@ namespace WolfArena.Net.Protocol
             sec[sec.Length - 1] = (byte)size;
             return sec;
         }
-
-        /// float(d[key]) of a number _grp keeps (0.0 when missing), without boxing a default (TickGroup: every frame).
-        static double Num(GDict d, string key) => d.TryGetValue(key, out object v) && v != null ? GV.Float(v) : 0.0;
 
         /// int(d.get(key, def)) of a tick time (ms), without boxing the default (TickGroup: every frame).
         static long Ms(GDict d, string key, long def) => d.TryGetValue(key, out object v) && v != null ? GV.Int(v) : def;

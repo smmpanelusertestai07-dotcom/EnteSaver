@@ -51,8 +51,9 @@
 // Cloud.Rooms.cs names one of them otherwise).
 // THE PORT'S OWN FIELDS (no cloud.gd var; CloudFieldsTests lists each with its reason): KeyUnreadable (the
 // carry-over rules of the key file, Cloud.Identity), deferred (call_deferred's queue: CallDeferred, RunDeferred),
-// randf (Godot's global randf(): the connection's jitter, Cloud.Connection) and publishTap (what _on_publish is
-// handed, for the tests: Cloud.Mqtt).
+// randf (Godot's global randf(): the connection's jitter, Cloud.Connection), publishTap (what _on_publish is
+// handed, for the tests: Cloud.Mqtt) and GrpBeatT / GrpJoinT (_grp.beat_t and _grp.join_t, counted down every frame
+// in a group: Cloud.Groups' TickGroup; asked for by the social lane's review, the rule "nothing allocated a frame").
 // THE CALLS BELOW THE FIELDS: CallDeferred / RunDeferred (Godot's call_deferred: Process runs the queue at the
 // start of the next frame), then THE CALLS NOT PORTED YET: what the ported functions call before the step that
 // ports it, each a stub that does nothing (or gives the empty value) under the name of that step, whose commit
@@ -707,6 +708,13 @@ namespace WolfArena.Net.Protocol
         /// What _on_publish is handed (topic, payload, kept), as it comes, before any section takes it: tests only
         /// (Godot's tests replace the section's function; a C# class is sealed), null in the game (Cloud.Mqtt).
         internal Action<string, byte[], bool> publishTap;
+        /// _grp.beat_t and _grp.join_t (cloud.gd keeps them in _grp): the seconds to this phone's next beat in its group
+        /// and, while it joins, to its next "gjoin". Fields, not _grp's values: _tick_group counts them down every frame
+        /// in a group, and a GDict would box a double a frame (AGENTS.txt). Set where Godot makes _grp (Cloud.Groups'
+        /// GroupCreate and AnswerGroupInvite, Cloud.GroupCode's OnCodeAnswer, Cloud.Rooms' RoomEnter), beat_t 0 at the
+        /// CONNACK (Cloud.Mqtt), both 0 when the group closes (GroupClose).
+        internal double GrpBeatT;
+        internal double GrpJoinT;
 
         // ---------------------------------------------------------------- the services (Godot's autoloads and engine)
 

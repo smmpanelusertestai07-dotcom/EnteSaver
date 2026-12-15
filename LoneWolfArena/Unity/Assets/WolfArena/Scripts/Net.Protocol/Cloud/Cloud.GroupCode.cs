@@ -394,9 +394,11 @@ namespace WolfArena.Net.Protocol
             Grp = new GDict
             {
                 { "gid", gid }, { "aes", Slice(sec, 16, 48) }, { "mac", Slice(sec, 48, 80) }, { "seq", GroupSeq0() }, { "their", new GDict() },
-                { "seen", new GDict() }, { "invited", new GDict() }, { "beat_t", GROUP_BEAT_S }, { "join_t", 0.0 },
+                { "seen", new GDict() }, { "invited", new GDict() },
                 { "leader_ms", now }, { "join_ms", now }, { "joining", true }, { "manual", false }, { "lpk", lpk },
             };
+            GrpBeatT = GROUP_BEAT_S;             // (_grp.beat_t, _grp.join_t: the Cloud's fields, Cloud.cs)
+            GrpJoinT = 0.0;
             Group = new GDict
             {
                 { "gid", gid }, { "leader", from },
