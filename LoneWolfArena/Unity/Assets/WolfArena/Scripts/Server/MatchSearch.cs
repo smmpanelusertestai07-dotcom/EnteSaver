@@ -127,6 +127,9 @@ namespace WolfArena.Server
         /// 403 "banned": until when (unix s; 0 for good) and its level (Err "banned").
         public long BanUntil { get; private set; }
         public long BanLevel { get; private set; }
+        /// 403 "banned": why, the server's reason code (aim, tamper, or the owner's: cheat, abuse_chat, ...; "" when it
+        /// sent none or not a code): BanWords.Why says it.
+        public string BanReason { get; private set; } = "";
         /// The last wait answer as it came (waiting, or a custom room's code, owner and members), for the screen.
         public GDict Lobby { get; private set; } = new GDict();
         /// Asks sent in this search.
@@ -172,6 +175,7 @@ namespace WolfArena.Server
             Err = "";
             BanUntil = 0;
             BanLevel = 0;
+            BanReason = "";
             Lobby = new GDict();
             Asks = 0;
             backoffS = RETRY_S;
@@ -274,6 +278,7 @@ namespace WolfArena.Server
             {
                 BanUntil = NumOf(data.Get("until"));
                 BanLevel = NumOf(data.Get("level"));
+                BanReason = ReasonOf(data.Get("reason"));
             }
             if (!IsPassing(err))
             {
@@ -381,6 +386,19 @@ namespace WolfArena.Server
             else
                 return false;
             return n >= lo && n <= hi;
+        }
+
+        /// A ban's reason code as the server writes them: 1 to 24 of a-z and "_", else "".
+        static string ReasonOf(object v)
+        {
+            if (!(v is string s) || s.Length == 0 || s.Length > 24)
+                return "";
+            foreach (char c in s)
+            {
+                if (!((c >= 'a' && c <= 'z') || c == '_'))
+                    return "";
+            }
+            return s;
         }
 
         static long NumOf(object v)
