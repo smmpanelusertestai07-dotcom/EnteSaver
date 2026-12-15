@@ -10,6 +10,7 @@ import { SETTING_KEYS, AMOUNT_MAX, GIFT_AGE_MAX_D, GIFT_WAIT_MAX_H, INR_MAX, che
 import { SETTINGS_TTL } from '../../src/config.js';
 import { WHY } from '../../src/pay.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
+import { TOP_DAYS } from '../src/gifts.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
 
@@ -218,4 +219,11 @@ test("ROOMS: every why a room can end without a winner has words, the ones its p
   assert.deepEqual([panel.nostart, panel.unconfirmed, panel.split, panel.draw], [
     'no player was seen playing', 'the result was not confirmed', 'players did not agree', 'draw or no result',
   ]);
+});
+
+test('GIFTS: a page of its own in the menus; TOP asks for at most the days GET gifts/top reads', () => {
+  assert.match(js, /\n {4}\['gifts', 'GIFTS', 'gift'\],\n/, 'the side bar');
+  assert.match(js, /\n {4}\['gifts', 'GIFTS', 'gift', '[^'\n]+'\],\n/, 'MORE');
+  assert.match(js, /\n {4}gifts: \{ title: 'GIFTS', nav: 'gifts', [^\n]*page: pageGifts \},\n/, 'its page');
+  assert.match(js, new RegExp(`\\n {2}const TOP_DAYS = ${TOP_DAYS};`));
 });

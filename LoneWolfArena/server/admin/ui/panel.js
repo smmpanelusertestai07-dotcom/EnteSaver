@@ -8,6 +8,7 @@
 // Pages (the part after # in the address):
 //   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
+//   #/gifts?pid=&from=&to=  #/gifts?tab=top&from=&to=
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
 // bottom bar (HOME, WITHDRAWALS, PLAYERS, MORE). A page shows grey shapes where it will be until its
 // first answer comes (nothing jumps), and keeps what it shows while REFRESH reads it again.
@@ -842,6 +843,7 @@
     ['users', 'PLAYERS', 'users'],
     ['tx', 'TRANSACTIONS', 'tx'],
     ['rooms', 'ROOMS', 'rooms'],
+    ['gifts', 'GIFTS', 'gift'],
     null,
     ['settings', 'SETTINGS', 'settings'],
     ['admin', 'ADMIN', 'admin'],
@@ -855,6 +857,7 @@
   const MORE = [
     ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
     ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
+    ['gifts', 'GIFTS', 'gift', 'Coins players sent each other'],
     ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, notice'],
     ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
     ['log', 'AUDIT LOG', 'log', 'Every change and login'],
@@ -3109,6 +3112,143 @@
     view.show(h('p.lede', { text: 'Every change and login in this panel, newest first. The panel never edits or deletes it.' }), form, list, more);
   }
 
+  // ---------------------------------------------------------------- GIFTS
+  // The coins players sent each other (GET gifts: newest first; one player's: the ones it sent and
+  // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
+  const TOP_DAYS = 31; // the most days GET gifts/top reads at a time (admin/src/gifts.js)
+
+  // One side of a gift: a link to the player, and its state when it is not open (a later life of
+  // the same id reads as the deleted player the gift was about).
+  const giftSide = (id, name, st) => [who(id, st === 'deleted' ? null : name), st === 'open' ? null : [' ', stateBadge(st)]];
+
+  function giftRow(g) {
+    const back = g.back ? (g.left ? `${num(g.back)} given back` : 'All given back') : '';
+    return h(
+      'div.row.orow',
+      null,
+      h('div', null, giftSide(g.pid, g.name, g.from_state), h('span.dim', { text: ' → ' }), giftSide(g.rid, g.rname, g.to_state)),
+      h('div.cell-r', null, money(g.amount, 'deposit')),
+      h(
+        'div.o-meta.meta',
+        null,
+        when(g.at),
+        back ? h('span.dotsep', { text: back }) : null,
+        g.to_state === 'deleted' && g.name_then ? h('span.dotsep', { text: `sent to ${g.name_then}` }) : null,
+      ),
+    );
+  }
+
+  function topRow(id, name, coins, line) {
+    return h('div.row.orow', null, h('div', null, who(id, name)), h('div.cell-r', null, money(coins, 'deposit')), h('div.o-meta.meta', { text: line }));
+  }
+
+  async function pageGifts(view, params) {
+    const top = params.get('tab') === 'top';
+    const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(k) || '') ? params.get(k) : '');
+    const f = { pid: !top && ID_RE.test(params.get('pid') || '') ? params.get('pid') : '', from: day('from'), to: day('to') };
+    const first = await api('GET', top ? 'gifts/top' : 'gifts', top ? { from: f.from, to: f.to } : f);
+    if (!view.live()) return;
+    const seg = h(
+      'nav.seg',
+      { 'aria-label': 'Gifts' },
+      [
+        [false, 'LIST', hrefOf('gifts', { pid: f.pid, from: f.from, to: f.to })],
+        [true, 'TOP', hrefOf('gifts', { tab: 'top', from: f.from, to: f.to })],
+      ].map(([k, label, href]) => h('a.seg-a', { href, cls: k === top ? 'on' : '', 'aria-current': k === top ? 'page' : null, text: label })),
+    );
+    const today = dayOf(Date.now());
+    const pid = textInput({ value: f.pid, maxLength: 32, placeholder: '32 characters 0-9 a-f', enterKeyHint: 'search' });
+    const from = h('input.input', { type: 'date', value: f.from, max: today });
+    const to = h('input.input', { type: 'date', value: f.to, max: today });
+    const fPid = field('PLAYER ID', pid, { opt: 'OPTIONAL' });
+    const fTo = field('TO (DAY)', to);
+    const form = h(
+      'form.filters',
+      { noValidate: true, role: 'search' },
+      top ? null : fPid,
+      field('FROM (DAY)', from),
+      fTo,
+      h(
+        'div.btns',
+        null,
+        h('button.btn.btn-primary', { type: 'submit' }, icon('search'), 'SHOW'),
+        f.pid || f.from || f.to ? h('a.btn.btn-ghost', { href: hrefOf('gifts', { tab: top ? 'top' : '' }), text: 'CLEAR' }) : null,
+      ),
+    );
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const p = pid.value.trim().toLowerCase();
+      if (!top && p && !ID_RE.test(p)) {
+        fPid.setErr('A full player id: 32 characters 0-9 a-f.');
+        pid.focus();
+        return;
+      }
+      // (TOP without a TO day reads until today, as the server does)
+      const end = to.value || (top ? today : '');
+      let err = '';
+      if (from.value && end && from.value > end) err = 'TO must not be before FROM.';
+      else if (top && from.value && (Date.parse(end) - Date.parse(from.value)) / DAY_MS + 1 > TOP_DAYS) err = `At most ${TOP_DAYS} days.`;
+      if (err) {
+        fTo.setErr(err);
+        to.focus();
+        return;
+      }
+      go(hrefOf('gifts', { tab: top ? 'top' : '', pid: top ? '' : p, from: from.value, to: to.value }));
+    });
+    if (top) {
+      const last = first.to - 1;
+      const span = dayOf(first.from) === dayOf(last) ? dateOf(first.from) : `${dateOf(first.from)} to ${dateOf(last)}`;
+      const list = (rows, row) => rowsOf(rows, row, emptyBox('gift', 'NO GIFTS', ''));
+      view.show(
+        seg,
+        form,
+        h('p.lede', { text: `Gifts of ${span}, India time. At most ${TOP_DAYS} days at a time.` }),
+        h(
+          'div.grid.grid-2',
+          null,
+          h(
+            'section',
+            null,
+            sectionHead('GOT THE MOST'),
+            list(first.receivers, (r) => topRow(r.rid, r.name, r.coins, `${plural(r.gifts, 'gift', 'gifts')} from ${plural(r.senders, 'player', 'players')}`)),
+          ),
+          h(
+            'section',
+            null,
+            sectionHead('SENT THE MOST'),
+            list(first.senders, (s) => topRow(s.pid, s.name, s.coins, `${plural(s.gifts, 'gift', 'gifts')} to ${plural(s.receivers, 'player', 'players')}`)),
+          ),
+        ),
+      );
+      return;
+    }
+    const t = first.totals;
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'gifts', { ...f, after }),
+      row: giftRow,
+      empty: emptyBox('gift', 'NO GIFTS', f.pid || f.from || f.to ? 'Change the player or the days.' : ''),
+    });
+    view.show(
+      seg,
+      form,
+      t
+        ? card(
+            'THIS PLAYER',
+            'gift',
+            kv([
+              ['PLAYER', who(f.pid)],
+              ['SENT', `${plural(t.sent, 'coin', 'coins')} in ${plural(t.sent_n, 'gift', 'gifts')} to ${plural(t.receivers, 'player', 'players')}`],
+              ['GOT', `${plural(t.got, 'coin', 'coins')} in ${plural(t.got_n, 'gift', 'gifts')} from ${plural(t.senders, 'player', 'players')}`],
+            ]),
+          )
+        : null,
+      h('p.lede', { text: f.pid ? 'The gifts this player sent and got, newest first.' : 'Every gift, newest first.' }),
+      list,
+      more,
+    );
+  }
+
   // ---------------------------------------------------------------- start
   // tab: a page of the phone's bottom bar (no back arrow); parent: where the back arrow goes when
   // the panel was opened on this page
@@ -3122,6 +3262,7 @@
     settings: { title: 'SETTINGS', nav: 'settings', skel: 'cards', page: pageSettings },
     admin: { title: 'ADMIN', nav: 'admin', skel: 'cards', page: pageAdmin },
     log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'log', page: pageLog },
+    gifts: { title: 'GIFTS', nav: 'gifts', skel: 'tx', page: pageGifts },
   };
 
   document.body.append(toastBox);
