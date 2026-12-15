@@ -3,16 +3,19 @@
 // (in lan.gd's order), the identity (_identity), the pairing code (new_code, _new_code), getting_ready, paired_with,
 // the discovery packets (beacon, read_beacon, is_seek, _number) and what the local match changes of Cloud's rules
 // (grace_ms, resume_allowed, self_grace_ms, direct_allowed, link_tag). The pairing (pairing_key, pair_text, room_keys,
-// pair_message, check_pair) and the frames (_frame_to): LanPairing.cs. STEP 2 ports the sockets and the match room
-// (host, seek, stop, _open_udp ... _poll_tcp, _on_frame, _room_send, _leave_room, _process, _multicast_lock) over
-// LanSockets.cs, and Cloud's match room into Cloud.MatchRoom.cs. Held to Godot's answers by LanGoldenTests
-// (Goldens/Lan/lan.json, made by Goldens/Lan/make_lan.gd from the game's own lan.gd) and to tests/lan_unit_check.gd by
-// LanUnitTests (Tests/Net.Protocol/Lan).
+// pair_message, check_pair) and the frames (_frame_to): LanPairing.cs. STEP 2: HOST, JOIN and discovery (host, seek,
+// stop, _open_udp, local_address, broadcast_addresses, _send_datagram, _poll_udp, _multicast_lock): Lan.Discovery.cs;
+// the connection, the room's transport and the frame loop (join, _poll_server, _send_frame, _poll_tcp, _on_frame,
+// _room_send, _leave_room, _process, address_towards, _dropped_out): Lan.Connection.cs; both over LanSockets.cs, and
+// Cloud's match room in Cloud.MatchRoom.cs. Held to Godot's answers by LanGoldenTests (Goldens/Lan/lan.json, made by
+// Goldens/Lan/make_lan.gd from the game's own lan.gd), to tests/lan_unit_check.gd by LanUnitTests and to
+// tests/lan_check.gd's two phones by LanPlayTests (Tests/Net.Protocol/Lan) and LanLoopbackTests (Tests/Net/Lan).
 // THE C# DIFFERENCES:
 //   - In Godot Lan extends Cloud. Unity's Cloud is sealed: a Lan holds its own Cloud (Lan.Cloud, made with the Lan's
 //     services; Godot's Lan.new() is a second Cloud node beside Game.cloud): the key, the player id, the room and the
 //     session lan.gd reads of itself are that Cloud's (Cloud.Key, MyId, Room, InSession, ...). What lan.gd overrides of
-//     Cloud is the Lan's own methods here; STEP 2's transport seam (IRoomTransport) hands them to that Cloud.
+//     Cloud is the Lan's own methods here, and the transport seam (IRoomTransport) hands _room_send and _leave_room
+//     to that Cloud (its RoomTransport).
 //   - Game.cloud_service() (the online Cloud whose key the Lan uses: _identity) is the function the Lan is made with
 //     (App's LanHooks: NetHost.CloudService); Game.profile, Game.clean_name and Game.is_blocked are the GameState's
 //     (Profile, CleanName, IsBlocked); CharacterModel.bundle_info(id).id is SaveTables.BundleInfoId. read_beacon is
@@ -59,11 +62,8 @@ namespace WolfArena.Net.Protocol
     {
         // ---------------------------------------------------------------- the signals (lan.gd 30-32)
 
-        // CS0067 (an event never raised) until STEP 2 ports the functions that raise them.
-#pragma warning disable CS0067
         public event Action HostsChanged;   // hosts_changed: the JOIN list changed
         public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "gone"
-#pragma warning restore CS0067
         public event Action CodeChanged;   // code_changed: the host shows a new pairing code
 
         // ---------------------------------------------------------------- the consts and vars (lan.gd 34-70, in its order)
@@ -116,16 +116,26 @@ namespace WolfArena.Net.Protocol
         internal readonly ILanNet net;
         internal readonly GameState game;
         readonly Func<Cloud> online;
+        readonly IClock clock;   // (Time.get_ticks_msec(): the Lan's and its Cloud's)
 
-        /// Lan.new(): every var at its first value; nothing is opened until HOST or JOIN. `net` makes the sockets
-        /// (STEP 2), `online` gives Game.cloud_service() (the online Cloud, whose key this phone uses here too; null:
-        /// none, as in tests that give the Lan its key themselves). The other services make the Lan's own Cloud.
+        /// Lan.new(): every var at its first value; nothing is opened until HOST or JOIN. `net` makes the sockets,
+        /// `online` gives Game.cloud_service() (the online Cloud, whose key this phone uses here too; null: none, as in
+        /// tests that give the Lan its key themselves). The other services make the Lan's own Cloud, whose match room
+        /// goes over this Lan (its RoomTransport: lan.gd's _room_send and _leave_room) and whose waits are lan.gd's
+        /// (grace_ms SILENCE_MS, self_grace_ms AWAY_MS: its GraceOverride, below).
         public Lan(ILanNet net, IClock clock, IFileStore files, GameState game, IServerLink server, ILog log, Func<Cloud> online)
         {
             this.net = net;
             this.game = game ?? throw new ArgumentNullException(nameof(game));
             this.online = online;
+            this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
             Cloud = new Cloud(null, clock, files, game, server, log);
+            Cloud.RoomTransport = this;
+            // Cloud's grace_ms() is GraceOverride when set, and its self_grace_ms() 1.5 s less: SILENCE_MS makes them
+            // lan.gd's grace_ms() (SILENCE_MS) and self_grace_ms() (AWAY_MS = SILENCE_MS - 1500), which Cloud's own
+            // _check_away (CheckAway) and process read. (The Lan's Cloud never runs Cloud.Ready(), which sets it from
+            // LW_AWAY_GRACE_MS for the online Cloud's checks.)
+            Cloud.GraceOverride = Cloud.SILENCE_MS;
         }
 
         /// (_ready) The node enters the tree (Game.lan_service()): offline until a pairing connects.

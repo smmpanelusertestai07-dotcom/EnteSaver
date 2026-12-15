@@ -663,8 +663,8 @@ namespace WolfArena.Net.Protocol
                 if (JoinT <= 0.0)
                 {
                     JoinT = 1.0;
-                    // (_room_send({"k": "join"}) unless an all-human match's host: the match room's handshake is not
-                    // ported, OWNER CHANGE)
+                    if (!(SessionMulti && IsHost))
+                        RoomSend(new GDict { ["k"] = "join", ["wv"] = (long)Core.Rules.Combat.Weapons.NUMBERS_V });
                 }
                 // An all-human match whose members do not all say "join" in time: the host starts with those
                 // that did (the others are LEFT at once), a member gives up on a host that never answers.
@@ -690,7 +690,7 @@ namespace WolfArena.Net.Protocol
                 if (KeepT <= 0.0)
                 {
                     KeepT = 1.0;
-                    // (_room_send({"k": "ka"}): the match room's traffic is not ported, OWNER CHANGE)
+                    RoomSend(new GDict { ["k"] = "ka" });
                 }
             }
             if (InSession && ArenaListens())
@@ -705,7 +705,7 @@ namespace WolfArena.Net.Protocol
                     PingN += 1;
                     PeerPings[PingN] = now;
                     PeerPings.Remove(PingN - 4);
-                    // (_room_send({"k": "pi", "i": _ping_n}): the match room's traffic is not ported, OWNER CHANGE)
+                    RoomSend(new GDict { ["k"] = "pi", ["i"] = PingN });
                 }
             }
             if (!Join.IsEmpty() && !InSession)

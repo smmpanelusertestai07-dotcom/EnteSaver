@@ -1,6 +1,6 @@
 // The lan lane, STEP 1: tests/lan_unit_check.gd (main b2353d6) as NUnit tests of the port, its checks up to "a second
 // guest is refused while the host is paired" (the room on top of the pairing, its tampered and replayed messages and the
-// drop rules a match keeps are STEP 2's, with the sockets): the pairing code, the discovery packets (a host's beacon
+// drop rules a match keeps: LanRoomTests, STEP 2): the pairing code, the discovery packets (a host's beacon
 // checked field by field, a guest's question), pairing (the right code gives both phones the same room keys; a wrong
 // code, a changed field, someone else's key or signature, an old nonce, a blocked player and a second guest are
 // refused; too many wrong codes change the code). Godot makes two new RSA keys for them; here the golden test keys

@@ -1,0 +1,357 @@
+// The lan lane, STEP 2: Assets/WolfArena/Scripts/Net.Protocol/Lan/Lan.Connection.cs, ported from scripts/lan.gd on main
+// (Tools/ported_from/lan.txt): JOIN's connection (join), the connection to the other phone (_poll_server, _send_frame,
+// _poll_tcp, _on_frame), the room's transport (_room_send, _leave_room), the frame loop (_process) and the address
+// checks of a match (address_towards, _dropped_out). The match itself is Cloud's own code (Cloud.MatchRoom.cs: the
+// handshake, states, events, pings, chat, voice; Cloud.Connection.cs: _tick_room, _check_away; Cloud.RoomCrypto.cs:
+// end_session) on the Lan's Cloud.
+// THE C# DIFFERENCES:
+//   - lan.gd's overrides of Cloud: _room_send and _leave_room are the Lan's IRoomTransport (its Cloud's RoomTransport:
+//     Cloud's RoomSend and LeaveRoom hand them over), so Cloud's code reaches them wherever Godot's does (_tick_room's
+//     "join", "ka" and "pi", end_session's "bye", _leave_room from the accept timeout and end_session); LeaveRoom() is
+//     lan.gd's _leave_room as the lobby calls it. grace_ms and self_grace_ms: the Lan's Cloud has GraceOverride
+//     SILENCE_MS (Lan.cs), so Cloud's CheckAway waits lan.gd's self_grace_ms (AWAY_MS).
+//   - _process is Process(delta), which App's LanHooks puts in its Pump once the Lan is made (Godot: the node's
+//     _process, PROCESS_MODE_ALWAYS); Time.get_ticks_msec() is the IClock's.
+//   - StreamPeerTCP.new() is the ILanNet's (the game's Net UnityTcpPeer: Godot's non-blocking socket, its status
+//     changes only in poll(); a test's on loopback and ephemeral ports).
+//   - A PackedByteArray is a byte[] (append_array and slice make new ones, as Godot's copy on write does).
+//   - _on_frame: a "t" that is no String and not null: Godot's == with "ok" is a script error that stops _on_frame
+//     there, so nothing happens; here nothing happens either (a type check).
+// PER FRAME: _poll_server walks its pending connections only while there are some (Godot makes `keep` every frame);
+// _poll_tcp allocates only for bytes that came (as Godot's arrays do); _process allocates nothing else.
+using System;
+using System.Collections.Generic;
+using WolfArena.Core;
+
+namespace WolfArena.Net.Protocol
+{
+    public sealed partial class Lan : IRoomTransport
+    {
+        // ---------------------------------------------------------------- JOIN (lan.gd 389-413)
+
+        /// (join) JOIN on a listed host with the code typed: connects and asks to pair. False when it cannot start (no
+        /// such host, a code that is not CODE_DIGITS digits, a match going on).
+        public bool Join(string hostId, string pin)
+        {
+            pin = GStr.StripEdges(pin ?? "");
+            if (!Hosts.Has(hostId) || GStr.Length(pin) != CODE_DIGITS || !GStr.IsValidInt(pin) || Cloud.InSession || Cloud.Room != "")
+                return false;
+            var h = (GDict)Hosts[hostId];
+            List<object> made = PairMessage(h, pin);
+            if (made.Count == 0)
+                return false;
+            Tcp = net.NewTcp();
+            if (Tcp.ConnectToHost(GV.Str(h["ip"]), (int)GV.Int(h["port"])) != 0)
+            {
+                Tcp = null;
+                return false;
+            }
+            Tcp.SetNoDelay(true);
+            Rxb = Array.Empty<byte>();
+            OutQ.Clear();
+            Ok = false;
+            PeerIp = GV.Str(h["ip"]);
+            SendFrame(GStr.Utf8(GodotJson.Stringify((GDict)made[0])));
+            Cloud.IsHost = false;
+            Cloud.SessionRules = new GDict();
+            var keys = (List<object>)made[1];
+            Cloud.EnterRoom(new GDict
+            {
+                ["id"] = hostId, ["name"] = h["name"], ["bundle"] = h["bundle"], ["room"] = "lan", ["aes"] = keys[0], ["mac"] = keys[1],
+            });
+            Cloud.AcceptMs = clock.TicksMs;         // Cloud's _tick_room gives up after JOIN_TIMEOUT_MS
+            return true;
+        }
+
+        // ---------------------------------------------------------------- the connection (lan.gd 428-570)
+
+        /// (_poll_server) HOST: the connections that came (MAX_PENDING at most, none while paired), each read until its
+        /// "pair" message is whole (PAIR_WAIT_MS at most): a pairing check_pair takes is answered "ok" and enters the
+        /// room, any other "no" with why.
+        internal void PollServer(long now)
+        {
+            if (Server == null)
+                return;
+            while (Server.IsConnectionAvailable())
+            {
+                ITcpPeer c = Server.TakeConnection();
+                if (c == null)
+                    break;                           // [C#: take_connection gave none: Godot's loop asks again, as here next frame]
+                if (Pending.Count >= MAX_PENDING || Cloud.Room != "" || Role != "host")
+                {
+                    c.DisconnectFromHost();
+                    continue;
+                }
+                c.SetNoDelay(true);
+                Pending.Add(new LanPending { Tcp = c, Rx = Array.Empty<byte>(), T = now });
+            }
+            if (Pending.Count == 0)
+                return;                              // (nothing to keep: no new list a frame)
+            var keep = new List<LanPending>();
+            for (int i = 0; i < Pending.Count; i++)      // (by index, as Godot's loop: a listener's stop() empties it)
+            {
+                LanPending c = Pending[i];
+                ITcpPeer tcp = c.Tcp;
+                tcp.Poll();
+                if (tcp.GetStatus() != TcpStatus.Connected || now - c.T > PAIR_WAIT_MS)
+                {
+                    tcp.DisconnectFromHost();
+                    continue;
+                }
+                byte[] rx = c.Rx;
+                int avail = tcp.GetAvailableBytes();
+                if (avail > 0)
+                {
+                    rx = Appended(rx, tcp.GetData(Math.Min(avail, (int)Cloud.MAX_MESSAGE)));
+                    c.Rx = rx;
+                }
+                if (rx.Length < 2)
+                {
+                    keep.Add(c);
+                    continue;
+                }
+                int size = rx[0] << 8 | rx[1];
+                if (size == 0 || size > Cloud.MAX_MESSAGE)
+                {
+                    tcp.DisconnectFromHost();
+                    continue;
+                }
+                if (rx.Length < 2 + size)
+                {
+                    keep.Add(c);
+                    continue;
+                }
+                object v = GodotJson.ParseString(GStr.FromUtf8(Slice(rx, 2, 2 + size)));
+                GDict r = v is GDict d ? CheckPair(d) : Refused("bad");
+                if (!GV.Truthy(r["ok"]) || Cloud.Room != "")
+                {
+                    FrameTo(tcp, new GDict { ["t"] = "no", ["why"] = GV.Str(r.Get("why", "busy")) });
+                    tcp.GetData(tcp.GetAvailableBytes());      // (unread bytes would make the close a reset that loses the answer)
+                    tcp.DisconnectFromHost();
+                    continue;
+                }
+                Tcp = tcp;
+                PeerIp = tcp.GetConnectedHost();
+                Rxb = Slice(rx, 2 + size, rx.Length);
+                OutQ.Clear();
+                FrameTo(tcp, new GDict { ["t"] = "ok" });
+                Ok = true;
+                Cloud.IsHost = true;
+                Cloud.SessionRules = new GDict();
+                var who = (GDict)r["who"];
+                var keys = (List<object>)r["keys"];
+                Cloud.EnterRoom(new GDict
+                {
+                    ["id"] = who["id"], ["name"] = who["name"], ["bundle"] = who["bundle"], ["room"] = "lan", ["aes"] = keys[0],
+                    ["mac"] = keys[1],
+                });
+                Cloud.AcceptMs = now;
+            }
+            Pending = keep;
+        }
+
+        /// (_send_frame) Bytes to the other phone as one frame (MAX_MESSAGE at most): at once while connected, else
+        /// when the connection opens.
+        internal void SendFrame(byte[] b)
+        {
+            if (Tcp == null || b.Length > Cloud.MAX_MESSAGE)
+                return;
+            byte[] f = Frame(b);
+            if (Tcp.GetStatus() == TcpStatus.Connected)
+                Tcp.PutData(f);
+            else
+                OutQ.Add(f);
+        }
+
+        /// (_poll_tcp) The connection to the other phone: its frames, in order. A connection that closed: the other
+        /// phone left (or, its address gone, this one dropped out), or the pairing in progress is gone.
+        internal void PollTcp()
+        {
+            if (Tcp == null)
+                return;
+            Tcp.Poll();
+            TcpStatus st = Tcp.GetStatus();
+            if (st == TcpStatus.Connecting)
+                return;
+            if (st != TcpStatus.Connected)
+            {
+                Tcp = null;
+                Cloud.Status = "offline";
+                if (Cloud.InSession)
+                    Cloud.EndSession(DroppedOut() ? "connection lost" : "left");     // else the other phone closed it
+                else if (Cloud.Room != "")
+                {
+                    LeaveRoom();
+                    PairFailed?.Invoke("gone");
+                }
+                return;
+            }
+            Cloud.Status = "online";
+            if (OutQ.Count > 0)
+            {
+                foreach (byte[] f in OutQ)
+                    Tcp.PutData(f);
+                OutQ.Clear();
+            }
+            int avail = Tcp.GetAvailableBytes();
+            if (avail > 0)
+                Rxb = Appended(Rxb, Tcp.GetData(Math.Min(avail, 1 << 16)));
+            int n = 0;
+            while (Rxb.Length >= 2 && n < 200 && Tcp != null)
+            {
+                n += 1;
+                int size = Rxb[0] << 8 | Rxb[1];
+                if (size == 0 || size > Cloud.MAX_MESSAGE)
+                {
+                    Rxb = Array.Empty<byte>();
+                    if (Cloud.InSession)
+                        Cloud.EndSession("left");
+                    else
+                        LeaveRoom();
+                    return;
+                }
+                if (Rxb.Length < 2 + size)
+                    break;
+                byte[] f = Slice(Rxb, 2, 2 + size);
+                Rxb = Slice(Rxb, 2 + size, Rxb.Length);
+                OnFrame(f);
+            }
+        }
+
+        /// (_on_frame) One frame from the other phone: a room message (version byte 1), or the host's answer to this
+        /// phone's pairing ({"t": "ok"} or {"t": "no", "why"}).
+        internal void OnFrame(byte[] f)
+        {
+            if (f[0] == 1)
+            {
+                if (Cloud.Room != "")
+                    Cloud.OnRoom(f);
+                return;
+            }
+            if (Cloud.IsHost || f[0] != 0x7B)
+                return;
+            if (!(GodotJson.ParseString(GStr.FromUtf8(f)) is GDict v))
+                return;
+            object t = v.Get("t");
+            if (!(t is string kind))
+                return;                      // (null is neither; another type: Godot's == with a String stops _on_frame)
+            if (kind == "ok")
+                Ok = true;
+            else if (kind == "no" && !Cloud.InSession)
+            {
+                string why = GV.Str(v.Get("why", "busy"));
+                LeaveRoom();
+                PairFailed?.Invoke(why == "code" || why == "busy" ? why : "busy");
+            }
+        }
+
+        /// (_room_send) The room's messages go on the connection (Cloud publishes them on the relay).
+        void IRoomTransport.RoomSend(GDict d)
+        {
+            if (Cloud.Room == "" || Tcp == null || !Ok)
+                return;
+            SendFrame(Cloud.RoomPacket(d));
+        }
+
+        /// (_leave_room) The room is left (Cloud's _leave_room, then this): the connection closes.
+        public void LeaveRoom() => Cloud.LeaveRoom();
+
+        /// (_leave_room, after super._leave_room())
+        void IRoomTransport.LeftRoom()
+        {
+            if (Tcp != null)
+            {
+                Tcp.DisconnectFromHost();
+                Tcp = null;
+            }
+            Rxb = Array.Empty<byte>();
+            OutQ.Clear();
+            MyIp = "";
+            Ok = false;
+            Cloud.Status = "offline";
+        }
+
+        // ---------------------------------------------------------------- every frame (lan.gd 586-604)
+
+        /// (_process) Every frame (App's Pump, paused or not): this phone's absence, a HOST or JOIN that waited for the
+        /// key, the sockets, then the match room (Cloud's _tick_room, the silence of the other phone, this phone's
+        /// address).
+        public void Process(double delta)
+        {
+            long now = clock.TicksMs;
+            Cloud.CheckAway(now);                    // before anything that waits is read
+            if (Want != "" && Identity())
+            {
+                string w = Want;
+                Want = "";
+                if (!(w == "host" ? Host() : Seek()))
+                    PairFailed?.Invoke("gone");
+                CodeChanged?.Invoke();
+            }
+            PollUdp(delta, now);
+            PollServer(now);
+            PollTcp();
+            if (Cloud.Room == "")
+                return;
+            Cloud.PongBudget = Math.Min(Cloud.PongBudget + delta, 3.0);
+            Cloud.TickRoom(delta, now);
+            if (Cloud.InSession && now - Cloud.LastHeard > Cloud.SILENCE_MS)
+                Cloud.EndSession("left");
+            if (Cloud.InSession)
+            {
+                // This phone's Wi-Fi went away (Wi-Fi off, out of range, the hotspot closed): it is the one that
+                // dropped out.
+                IpT -= delta;
+                if (IpT <= 0.0)
+                {
+                    IpT = 1.0;
+                    if (MyIp == "")
+                        MyIp = Autotest == "" ? AddressTowards(PeerIp) : "127.0.0.1";
+                    else if (DroppedOut())
+                        Cloud.EndSession("connection lost");
+                }
+            }
+        }
+
+        /// (address_towards) This phone's address on the other phone's network (the same first three numbers), else any
+        /// local one.
+        public string AddressTowards(string peer) => AddressTowards(peer, net.LocalAddresses());
+
+        /// address_towards over these addresses (IP.get_local_addresses()).
+        public static string AddressTowards(string peer, IReadOnlyList<string> addresses)
+        {
+            peer ??= "";
+            string prefix = peer.Substring(0, peer.LastIndexOf('.') + 1);
+            foreach (string a in addresses)
+            {
+                if (prefix != "" && a.StartsWith(prefix, StringComparison.Ordinal))
+                    return a;
+            }
+            return LocalAddress(addresses);
+        }
+
+        /// (_dropped_out) The address this phone had in the match is gone: its Wi-Fi or hotspot went away.
+        internal bool DroppedOut() => MyIp != "" && Autotest == "" && Array.IndexOf(net.LocalAddresses(), MyIp) < 0;
+
+        // ---------------------------------------------------------------- bytes
+
+        /// a.duplicate() with b appended (PackedByteArray.append_array).
+        static byte[] Appended(byte[] a, byte[] b)
+        {
+            if (b == null || b.Length == 0)
+                return a;
+            var all = new byte[a.Length + b.Length];
+            Buffer.BlockCopy(a, 0, all, 0, a.Length);
+            Buffer.BlockCopy(b, 0, all, a.Length, b.Length);
+            return all;
+        }
+
+        /// PackedByteArray.slice(from, to).
+        static byte[] Slice(byte[] a, int from, int to)
+        {
+            var part = new byte[Math.Max(0, to - from)];
+            Buffer.BlockCopy(a, from, part, 0, part.Length);
+            return part;
+        }
+    }
+}
