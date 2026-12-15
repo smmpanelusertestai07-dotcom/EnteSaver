@@ -283,14 +283,14 @@ function tamperOf(b) {
 }
 
 // Kicks only (no ban) while the reason's breaker is on.
-async function breakerOn(env, reason, now) {
+export async function breakerOn(env, reason, now) {
   const until = await env.DB.prepare('SELECT until FROM match_breaker WHERE reason = ?1').bind(reason).first('until');
   return until !== null && until > now;
 }
 
 // More than BAN.ACCOUNTS accounts banned for one reason within the hour: lift those bans, and
 // that reason only kicks for BAN.OFF_S (a broken build, not cheaters arriving together).
-async function checkBreaker(env, reason, now) {
+export async function checkBreaker(env, reason, now) {
   const db = env.DB;
   const since = now - BAN.WINDOW_S * 1000;
   const n = await db
@@ -309,7 +309,7 @@ async function checkBreaker(env, reason, now) {
 }
 
 // How many bans that still count an account has had (for the next level).
-const earlierBans = (env, account) =>
+export const earlierBans = (env, account) =>
   env.DB.prepare('SELECT COUNT(*) AS n FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0').bind(account).first('n');
 
 /** A host's tampering report: a ban at the account's next level (a kick only under the breaker). */

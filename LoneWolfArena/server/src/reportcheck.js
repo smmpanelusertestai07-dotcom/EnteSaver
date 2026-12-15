@@ -27,10 +27,12 @@
 //   reveal_h        hours before a reporter reads the outcome
 //   day_max         reports taken a day for the whole game (0: none, reports paused)
 // }
-import { FLAG } from '../match/src/core/anticheat.js';
+import { FLAG, pointsOf, strongOf } from '../match/src/core/anticheat.js';
 
 export const DAY_MAX = 500;      // reports a day for the whole game when REPORT_RULES has none
-export const POOL_DAYS = 14;     // the pool looks back this many days at most
+export const POOL_DAYS = 14;     // the pool looks back this many days at most...
+export const POOL_ROWS = 2000;   // ... over the newest 2,000 match rows of that window at most
+const DAY = 24 * 3600 * 1000;
 
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -117,4 +119,77 @@ export function parseRules(text) {
   if (rules.bad) console.error(`wa-api: REPORT_RULES is not used (${rules.bad}): every report waits for the owner`);
   memo = [text, rules];
   return rules;
+}
+
+// ------------------------------------------------------------ the pooled check
+
+// A player's own rows of his newest refereed matches (match_results): per match its aim measures
+// and whether he left. ONE query: the subquery reads at most POOL_ROWS of the newest rows after
+// ?2 (index match_results_at); the outer query keeps the rows that hold his id as text (instr)
+// before json_each parses any of them (rows are up to 256 KB, and the database runs one query at
+// a time). A row that holds his id and is not valid JSON fails the query: the check then fails.
+export const POOL_SQL = `SELECT m.room, m.at,
+  json_extract(p.value, '$.measures.r[0]') AS rn, json_extract(p.value, '$.measures.r[1]') AS rk,
+  json_extract(p.value, '$.measures.s[0]') AS sn, json_extract(p.value, '$.measures.s[1]') AS sk,
+  json_extract(p.value, '$.measures.h[0]') AS hn, json_extract(p.value, '$.measures.h[1]') AS hk,
+  json_extract(p.value, '$.measures.a[0]') AS an, json_extract(p.value, '$.measures.a[1]') AS ak,
+  json_extract(p.value, '$.joined') AS joined, json_extract(p.value, '$.left') AS quit
+FROM (SELECT room, row, at FROM match_results WHERE at > ?2 ORDER BY at DESC LIMIT ?3) m, json_each(m.row, '$.players') p
+WHERE instr(m.row, ?1) > 0 AND json_extract(p.value, '$.account') = ?1
+ORDER BY m.at DESC LIMIT ?4`;
+
+const count = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+const pair = (n, k) => [count(n), Math.min(count(k), count(n))];
+
+/**
+ * The player's last `lastN` refereed matches that ended after `sinceMs` and within `days` days of
+ * nowMs (at most POOL_DAYS), newest first: [{room, at, r, s, h, a: [events, of them], left}]
+ * (left: he left the match or never came into it). Needs no secret (the admin panel shows them).
+ */
+export async function matchesOf(db, account, lastN, days, nowMs, sinceMs = 0) {
+  const from = Math.max(sinceMs, nowMs - Math.min(days, POOL_DAYS) * DAY);
+  const rows = await db.prepare(POOL_SQL).bind(account, from, POOL_ROWS, lastN).all();
+  return rows.results.map((x) => ({
+    room: x.room, at: x.at, r: pair(x.rn, x.rk), s: pair(x.sn, x.sk), h: pair(x.hn, x.hk), a: pair(x.an, x.ak), left: x.quit === 1 || x.joined !== 1,
+  }));
+}
+
+/** The sums of those matches: {matches, r, s, h, a: [events, of them], left: how many he left}. */
+export function sumOf(list) {
+  const out = { matches: list.length, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0], left: 0 };
+  for (const m of list) {
+    for (const k of ['r', 's', 'h', 'a']) {
+      out[k][0] += m[k][0];
+      out[k][1] += m[k][1];
+    }
+    if (m.left) out.left++;
+  }
+  return out;
+}
+
+/** The pool of the check (rules.last_n matches within rules.days, after sinceMs: the cut). */
+export async function poolOf(db, account, rules, nowMs, sinceMs = 0) {
+  return sumOf(await matchesOf(db, account, rules.last_n, rules.days, nowMs, sinceMs));
+}
+
+/**
+ * The verdict on a pool: {verdict, flags}. A pooled flag per kind: at least min_events of its
+ * events and their share at least pool[KIND] (never looser than one match's flag: rulesOf).
+ *   nodata  fewer than min_matches_t matches, or too few aim events (R, S) to clear anyone
+ *   ban     strong points of the flags at or above ban_points
+ *   clear   points of the flags at or below clear_points
+ *   unsure  anything between
+ */
+export function verdictOf(pool, rules) {
+  const flags = {};
+  for (const K of ['R', 'S', 'H', 'A']) {
+    const [n, k] = pool[K.toLowerCase()];
+    const [a, b] = rules.pool[K];
+    flags[K] = n >= rules.min_events[K.toLowerCase()] && k * b >= n * a ? 1 : 0;
+  }
+  if (pool.matches < rules.min_matches_t) return { verdict: 'nodata', flags };
+  if (strongOf(flags) >= rules.ban_points) return { verdict: 'ban', flags };
+  if (pool.r[0] < rules.min_events.r || pool.s[0] < rules.min_events.s) return { verdict: 'nodata', flags };
+  if (pointsOf(flags) <= rules.clear_points) return { verdict: 'clear', flags };
+  return { verdict: 'unsure', flags };
 }

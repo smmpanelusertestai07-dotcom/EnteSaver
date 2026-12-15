@@ -6,10 +6,23 @@
 // referee played, and only when the REPORT_RULES secret says so (src/reportcheck.js); everything
 // else waits for the owner on the admin panel's REPORTS page. A reported player is never told who
 // reported him; a reporter never learns who else reported, the ban, its length or the check's numbers.
+//
+// What the server decides by itself (each new report, in the request that brings it; every change
+// in one batch, each statement gated on the report's own row):
+//   CHEATING, weight 1: the pooled check of the target's refereed matches (reportcheck.js) after his
+//     newest ban and the AIM breaker's last window. ban: an automatic ban (match_actions, reason AIM,
+//     the ladder of match.js: 1 day, 7 days, for good) when trigger weighted reporters stand behind
+//     it, no ban holds now, he has no live paid entry and the AIM breaker is off; his seen cheat
+//     reports that wait then read ACTION TAKEN after reveal_h. clear: NO VIOLATION FOUND after
+//     reveal_h, while fewer than trigger weighted reporters stand behind the reports. Else the owner.
+//   QUITTING, weight 1: clear when his last refereed matches show no quitting; never a ban.
+//   Under shadow, and for everything else, the owner decides (why says which rule sent it there).
 import { authenticate } from './auth.js';
 import { DAY } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
-import { parseRules } from './reportcheck.js';
+import { breakerOn, checkBreaker, earlierBans } from './match.js';
+import { matchesOf, parseRules, poolOf, sumOf, verdictOf } from './reportcheck.js';
+import { nextBan } from '../match/src/core/anticheat.js';
 import { ID_RE, TID_RE, cleanText, isInt, istDate, istDay, randomHex } from './util.js';
 
 export const REPORTS_SEND_PATH = '/v1/reports/send';
@@ -172,16 +185,128 @@ async function reporterWeight(env, rules, reporter, seen, now) {
   return weightOf(rules, seen, x, now);
 }
 
+// ------------------------------------------------------------ the decision
+
+// What the automatic decision on a target needs, in one read: the stored check, the cut (the
+// newest ban of any kind, lifted or not, and the end of the AIM breaker's last window: matches
+// before it never count), a ban that holds now, a live paid entry (a ban would keep him out of a
+// match he paid for), and the other distinct weighted reporters of this reason since the cut
+// within window_d days.
+const CONTEXT_SQL = `WITH cut AS (SELECT MAX(0,
+    COALESCE((SELECT MAX(at) FROM match_actions WHERE account = ?1 AND level > 0), 0),
+    COALESCE((SELECT MAX(at) FROM player_bans WHERE account = ?1), 0),
+    COALESCE((SELECT until FROM match_breaker WHERE reason = 'AIM'), 0)) AS t)
+SELECT (SELECT t FROM cut) AS since,
+  (SELECT at FROM report_checks WHERE target = ?1) AS check_at,
+  (SELECT verdict FROM report_checks WHERE target = ?1) AS check_verdict,
+  (SELECT matches FROM report_checks WHERE target = ?1) AS check_matches,
+  EXISTS (SELECT 1 FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2)) AS auto_ban,
+  EXISTS (SELECT 1 FROM player_bans WHERE account = ?1 AND lifted = 0 AND (until = 0 OR until > ?2)) AS owner_ban,
+  EXISTS (SELECT 1 FROM entries WHERE pid = ?1 AND st IN ('paid', 'in')) AS paid,
+  (SELECT COUNT(DISTINCT reporter) FROM reports WHERE target = ?1 AND reason = ?3 AND weight = 1 AND reporter <> ?4
+    AND at > MAX(?5, (SELECT t FROM cut))) AS others`;
+
+const owner = (why, check = null) => ({ state: 'owner', why, check, ban: null, clear: false, shown: 0 });
+const revealAt = (rules, now) => now + Math.round(rules.reveal_h * HOUR);
+
 /**
- * What becomes of a new report: {state, why} (state 'owner': why is the rule that sent it to the
- * owner, for the admin panel).
+ * What becomes of a new report: {state, why, check, ban, clear}. state 'owner': why is the rule
+ * that sent it to the owner (admin panel only): kind (not a kind the data can settle), off (no
+ * rules), weight, shadow, breaker, nodata, unsure, reporters (a ban verdict, too few reporters),
+ * many (a clear verdict, trigger or more reporters), banned (a ban holds), paid (a live paid
+ * entry), leave (QUITTING not cleared), held (the ban was held back at the last moment), error.
+ * check: a new report_checks row; ban: {level, until, evidence} (this report is inserted as
+ * 'owner', 'held' and moves to 'action' with the others once the ban is written); clear: this
+ * report is cleared; shown: when the reporters read the outcome.
  */
-function decide(r, rules, weight) {
-  if (r.reason !== 'cheat' && r.reason !== 'leaving') return { state: 'owner', why: 'kind' };
-  if (!rules.auto) return { state: 'owner', why: 'off' };
-  if (!weight) return { state: 'owner', why: 'weight' };
-  return { state: 'owner', why: '' };
+async function decide(env, rules, r, reporter, weight, now) {
+  if (r.reason !== 'cheat' && r.reason !== 'leaving') return owner('kind');
+  if (!rules.auto) return owner('off');
+  if (!weight) return owner('weight');
+  try {
+    if (r.reason === 'leaving') return await decideLeaving(env, rules, r, reporter, now);
+    return await decideCheat(env, rules, r, reporter, now);
+  } catch (e) {
+    console.error('wa-api: reports: the automatic check failed:', errText(e));
+    return owner('error');
+  }
 }
+
+const contextOf = (env, rules, r, reporter, now) =>
+  env.DB.prepare(CONTEXT_SQL).bind(r.target, Math.floor(now / 1000), r.reason, reporter, now - rules.window_d * DAY).first();
+
+const cleared = (rules, now, check = null) => ({ state: 'clear', why: '', check, ban: null, clear: true, shown: revealAt(rules, now) });
+
+async function decideCheat(env, rules, r, reporter, now) {
+  if (await breakerOn(env, 'AIM', now)) return owner('breaker');
+  const x = await contextOf(env, rules, r, reporter, now);
+  const reporters = x.others + 1;
+  let verdict;
+  let matches;
+  let check = null;
+  if (x.check_at !== null && x.check_at > Math.max(now - rules.recheck_h * HOUR, x.since)) {
+    verdict = x.check_verdict;
+    matches = x.check_matches;
+  } else {
+    const pool = await poolOf(env.DB, r.target, rules, now, x.since);
+    const v = verdictOf(pool, rules);
+    verdict = v.verdict;
+    matches = pool.matches;
+    check = { verdict, matches, detail: JSON.stringify({ ...pool, flags: v.flags, since: x.since }) };
+  }
+  if (rules.shadow) return owner('shadow', check);
+  if (verdict === 'ban') {
+    if (reporters < rules.trigger) return owner('reporters', check);
+    if (x.auto_ban || x.owner_ban) return owner('banned', check);
+    if (x.paid) return owner('paid', check);
+    const ban = { ...nextBan(await earlierBans(env, r.target), now / 1000), evidence: `report re-check: ${reporters} reporters, ${matches} matches` };
+    return { state: 'owner', why: 'held', check, ban, clear: false, shown: revealAt(rules, now) };
+  }
+  if (verdict === 'clear') {
+    if (reporters >= rules.trigger) return owner('many', check);
+    return cleared(rules, now, check);
+  }
+  return owner(verdict, check);
+}
+
+async function decideLeaving(env, rules, r, reporter, now) {
+  if (rules.shadow) return owner('shadow');
+  const x = await contextOf(env, rules, r, reporter, now);
+  if (x.others + 1 >= rules.trigger) return owner('many');
+  const l = rules.leave;
+  const pool = sumOf(await matchesOf(env.DB, r.target, l.last_n, rules.days, now));
+  if (pool.matches >= l.min && pool.left <= l.clear_max) return cleared(rules, now);
+  return owner('leave');
+}
+
+// The batch's statements are gated on the report's own row (this request's op): a report taken
+// before (the same reporter, target and place) changes nothing.
+const MINE = 'reporter = ?1 AND target = ?2 AND ctx = ?3 AND ctx_id = ?4 AND op = ?5';
+const CHECK_SQL = `INSERT INTO report_checks (target, at, verdict, matches, detail) SELECT ?2, ?6, ?7, ?8, ?9
+  WHERE EXISTS (SELECT 1 FROM reports WHERE ${MINE})
+  ON CONFLICT (target) DO UPDATE SET at = excluded.at, verdict = excluded.verdict, matches = excluded.matches, detail = excluded.detail`;
+// written the way match.js applyResult writes an AIM ban; the rules checked again in the statement
+// (a ban, a paid entry or the breaker that came since the reads holds it back)
+const BAN_SQL = `INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room)
+  SELECT 'rc:' || r.id || ':' || r.target, r.target, ?6, 'AIM', ?7, ?8, ?9, '' FROM reports r
+  WHERE r.reporter = ?1 AND r.target = ?2 AND r.ctx = ?3 AND r.ctx_id = ?4 AND r.op = ?5
+    AND NOT EXISTS (SELECT 1 FROM match_actions WHERE account = ?2 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?10))
+    AND NOT EXISTS (SELECT 1 FROM player_bans WHERE account = ?2 AND lifted = 0 AND (until = 0 OR until > ?10))
+    AND NOT EXISTS (SELECT 1 FROM entries WHERE pid = ?2 AND st IN ('paid', 'in'))
+    AND NOT EXISTS (SELECT 1 FROM match_breaker WHERE reason = 'AIM' AND until > ?6)
+  ON CONFLICT (report) DO NOTHING`;
+// the target's seen cheat reports that wait (this one too) -> 'action', only once the ban is written
+const ACTION_SQL = `UPDATE reports SET state = 'action', why = '', decider = 'auto', decided = ?6, shown = ?7
+  WHERE target = ?2 AND reason = 'cheat' AND state IN ('open', 'owner') AND seen <> ''
+    AND EXISTS (SELECT 1 FROM match_actions WHERE report = 'rc:' || (SELECT id FROM reports WHERE ${MINE}) || ':' || ?2)
+  RETURNING id`;
+// a clear: the target's other open seen reports of the reason go with this one
+const CLEAR_SQL = `UPDATE reports SET state = 'clear', why = '', decider = 'auto', decided = ?6, shown = ?7
+  WHERE target = ?2 AND reason = ?8 AND state = 'open' AND seen <> '' AND EXISTS (SELECT 1 FROM reports WHERE ${MINE})
+  RETURNING id`;
+
+/** NOTIFY's hook (a later wave): the reports decided automatically by a request. Nothing yet. */
+export async function reportsDecided(env, ids) {}
 
 // POST /v1/reports/send {target, reason, ctx, ctx_id?, ctx_t?, words?, lines?} -> {again: false, id}
 // | {again: true} (this reporter reported this player from this place before: nothing changes).
@@ -212,15 +337,28 @@ export async function sendReport(cx) {
   await takeSlot(env, dayN, rules.day_max);
   const seen = await seenOf(db, acct.id, r.target, r);
   const weight = await reporterWeight(env, rules, acct.id, seen, now);
-  const d = decide(r, rules, weight);
+  const d = await decide(env, rules, r, acct.id, weight, now);
   const op = randomHex(16);
-  const res = await db
-    .prepare(INSERT_SQL)
-    .bind(acct.id, r.target, r.ctx, r.ctxId, op, now, r.reason, r.ctxT, seen, r.words, r.lines, weight, day, d.state, d.why, '', 0, 0)
-    .all();
-  const id = res.results[0]?.id;
+  const key = [acct.id, r.target, r.ctx, r.ctxId, op, now];
+  const decided = d.state === 'clear';
+  const list = [
+    db
+      .prepare(INSERT_SQL)
+      .bind(...key, r.reason, r.ctxT, seen, r.words, r.lines, weight, day, d.state, d.why, decided ? 'auto' : '', decided ? now : 0, decided ? d.shown : 0),
+  ];
+  if (d.check) list.push(db.prepare(CHECK_SQL).bind(...key, d.check.verdict, d.check.matches, d.check.detail));
+  const banAt = d.ban ? list.push(db.prepare(BAN_SQL).bind(...key, d.ban.level, d.ban.until, d.ban.evidence, Math.floor(now / 1000))) - 1 : -1;
+  let movedAt = -1;
+  if (d.ban) movedAt = list.push(db.prepare(ACTION_SQL).bind(...key, d.shown)) - 1;
+  else if (d.clear) movedAt = list.push(db.prepare(CLEAR_SQL).bind(...key, d.shown, r.reason)) - 1;
+  const res = await db.batch(list);
+  const id = res[0].results[0]?.id;
   // (none: the same report a moment ago, from another call of this reporter)
   if (!id) return ok({ again: true }, now);
+  if (banAt >= 0 && res[banAt].meta.changes === 1) await checkBreaker(env, 'AIM', now);
+  const moved = movedAt >= 0 ? res[movedAt].results.map((x) => x.id) : [];
+  if (decided) moved.push(id);
+  if (moved.length) await reportsDecided(env, [...new Set(moved)]);
   return ok({ again: false, id }, now);
 }
 
