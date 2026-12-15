@@ -199,8 +199,15 @@ scripts/weapons.gd 041233d 65f9cbc
   (weapon_name, class_of, attachments_of, stat_bars, move_mult, magazine_text, attach_effect, PICKABLE, STATS,
   ATTACH_EFFECT, CLASS_MOVE), with the combat lane's names so its Weapons port can replace them. Tests: the stat
   bars, magazine_text and attach_effect Godot gives (weapons_unit.gd) in HudPanelsTests.
+  unity/integrate (the hud lane's F8): HudKit holds no copy of DEFS any more; every table and function above
+  forwards to the combat lane's port (Scripts/Core.Rules/Combat/Weapons.cs), and HudKit only lays its WeaponDef
+  rows out as the dictionaries and arrays the HUD reads. Test: HudPanelsTests.TheKitIsTheCombatLanesWeapons.
 scripts/fighter.gd 041233d 65f9cbc, scripts/weapon_state.gd 041233d 7ecf593
   next_weapon, can_draw and can_reload as the HUD asks them (Scripts/UI.Hud/HudPlayer.cs), from the player's kit
   (IKitView: Scripts/Game/Contracts/HudKitContracts.cs, the hud lane's contract for the player to implement) or,
   until the player gives it, from the weapon in hand. HudPlayer leaves out a Player member that still throws
   NotSupportedException (logged once) and the HUD goes on without it.
+  unity/integrate: the player gives the HUD its kit (IKitView) and IHudPlayerView, and every fighter its
+  IHudFighterView (Scripts/Game/Fighters/Player.cs, FighterBase.cs: the combat.txt fighter.gd and player.gd lines);
+  spectating_now() stays null until the arena lane's eliminated camera. Test:
+  Tests/Game/Fighters/FighterCombatTests.cs (TheFightersTellTheHudWhatHudGdReadsOfThem).

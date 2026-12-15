@@ -147,5 +147,22 @@ namespace WolfArena.Game.Tests
                     Assert.That(text, Does.Contain(part), known + ": the attribution's \"" + part + "\"");
             }
         }
+
+        /// <summary>
+        /// The integration (unity/integrate): the bundle bodies under Resources/Art/character/meshy (the four GLBs, ours)
+        /// are credited with one plain line in their entry among the game's own art: "made with Meshy AI (meshy.ai)".
+        /// </summary>
+        [Test]
+        public void TheMeshyBodiesEntryCreditsMeshyAi()
+        {
+            string[] bodies = Directory.GetFiles(Path.Combine(WolfArena, "Resources/Art/character/meshy"), "*.glb");
+            Assert.That(bodies.Length, Is.EqualTo(4), "the four bundle bodies");
+            string text = File.ReadAllText(Path.Combine(WolfArena, "Licences.txt")).Replace("\r\n", "\n");
+            string entry = text.Split(new[] { "\n\n" }, StringSplitOptions.None)
+                .Single(p => p.StartsWith("Resources/Art/character/meshy/", StringComparison.Ordinal));
+            Assert.That(entry, Does.Contain("Made for this game in Meshy"), "the game's own art");
+            Assert.That(entry.Split('\n').Select(l => l.Trim()), Does.Contain("Credit: made with Meshy AI (meshy.ai)."),
+                "the plain attribution line");
+        }
     }
 }

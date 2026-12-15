@@ -96,10 +96,10 @@ namespace WolfArena.App
         /// lobby.gd _apply_quality (at the start and on settings_changed), when the graphics level or VISUAL EFFECTS
         /// changed (another save leaves the governor's measurements alone, as Arena.ApplyGraphics): the level's Unity
         /// quality level (its URP asset: its MSAA), the stage's 3D scale (STAGE_SCALE_3D as GraphicsLevels.Scale3D),
-        /// the motes (LobbyStage.SetQuality), then PerfGovernor.Attach with no dynamic resolution: "The stage's
+        /// the hero's glow and the motes (LobbyStage.SetQuality), then PerfGovernor.Attach with no dynamic resolution: "The stage's
         /// PerfGovernor only measures the phone for AUTO graphics". Not here: the stage's own MSAA steps (MEDIUM 2x,
-        /// EXTREME 4x) and FXAA at LOW (URP's camera data: this assembly has no URP reference), the glow and the key
-        /// light's shadow (LobbyStage.BuildLights).
+        /// EXTREME 4x) and FXAA at LOW (URP's camera data: this assembly has no URP reference) and the key light's
+        /// shadow (LobbyStage.BuildLights).
         /// </summary>
         void ApplyQuality()
         {
