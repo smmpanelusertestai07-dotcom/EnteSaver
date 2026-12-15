@@ -28,7 +28,7 @@ namespace WolfArena.Tour.Tests
         static readonly string[] Options =
         {
             "LW_LAB_GUNS", "LW_LAB_DISTS", "LW_LAB_TARGETS", "LW_LAB_ASSIST", "LW_LAB_REPS", "LW_LAB_KILLS", "LW_LAB_SEED",
-            "LW_LAB_OUT", "LW_LAB_PRACTICE", "LW_LAB_START", "LW_LAB_GESTURES", "LW_LAB_REPEAT",
+            "LW_LAB_OUT", "LW_LAB_PRACTICE", "LW_LAB_START", "LW_LAB_GESTURES", "LW_LAB_REPEAT", "LW_ROUNDS_TO_WIN",
         };
 
         readonly Dictionary<string, string> optionsWere = new Dictionary<string, string>();
@@ -124,7 +124,8 @@ namespace WolfArena.Tour.Tests
             Time.captureFramerate = 60;                    // (--fixed-fps 60)
             string jsonl = Path.Combine(folder, "aim_lab_repeat.jsonl");
             yield return RunLab(("LW_LAB_GUNS", "smg"), ("LW_LAB_DISTS", "13"), ("LW_LAB_TARGETS", "stand,strafe"),
-                ("LW_LAB_ASSIST", "on,off"), ("LW_LAB_REPS", "1"), ("LW_LAB_KILLS", "1"), ("LW_LAB_REPEAT", "1"), ("LW_LAB_OUT", jsonl));
+                ("LW_LAB_ASSIST", "on,off"), ("LW_LAB_REPS", "1"), ("LW_LAB_KILLS", "1"), ("LW_LAB_REPEAT", "1"), ("LW_LAB_OUT", jsonl),
+                ("LW_ROUNDS_TO_WIN", "1"));          // (run_checks.sh: every step's one-round matches)
             string log = at.OutputText;
             AssertExit(0);
             Assert.That(Logged(@"^AIM LAB guns=smg dists=13 targets=stand,strafe assist=on,off reps=1 kills=1 seed=1 start=chest " +

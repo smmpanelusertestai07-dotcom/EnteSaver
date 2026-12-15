@@ -1,8 +1,10 @@
 // The qa lane (STEP 4): the FLOW SOAK end to end (tests/flow_soak.gd, pin 6882252: FlowSoak.cs), run as a script test
-// runs: tools/qa/run_checks.sh's step soak (LW_ROUNDS=4, headless: exit 0, a line for each round with the lobby's
-// counts, no FAIL line, "FLOW SOAK DONE bad=0", and its last scan: no SCRIPT ERROR in the log). PlayMode (the app's
-// scenes); it passes once the lanes the soak needs are in (combat: the kill and the invulnerable fighters,
-// Tests/Tour/TourGaps.cs; the lobby to go back to). The unit side: FlowSoakRulesTests.
+// runs: tools/qa/run_checks.sh's step soak (LW_ROUNDS=4 under run_checks.sh's LW_ROUNDS_TO_WIN=1, headless: exit 0, a
+// line for each round with the lobby's counts, no FAIL line, "FLOW SOAK DONE bad=0", and its last scan: no SCRIPT ERROR
+// in the log). One round to win matters: the time-out round's fighters cannot be hurt, so its rounds are drawn, and a
+// first-to-5 match of drawn 110 s rounds outlasts the soak's 200 s wait for the results. PlayMode (the app's scenes);
+// it passes once the lanes the soak needs are in (combat: the kill and the invulnerable fighters,
+// Tests/Tour/TourGaps.cs; the lobby to go back to: [Category] Needs.*). The unit side: FlowSoakRulesTests.
 using System;
 using System.Collections;
 using System.IO;
@@ -22,11 +24,13 @@ namespace WolfArena.Tour.Tests
         AutoTour at;
         string shots;
         string roundsWere;
+        string roundsToWinWere;
 
         [SetUp]
         public void Prepare()
         {
             roundsWere = Environment.GetEnvironmentVariable("LW_ROUNDS");
+            roundsToWinWere = Environment.GetEnvironmentVariable("LW_ROUNDS_TO_WIN");
             shots = Path.Combine(Path.GetTempPath(), "wolfarena-autotour-shots-" + Guid.NewGuid().ToString("N"));
         }
 
@@ -37,6 +41,7 @@ namespace WolfArena.Tour.Tests
                 yield return at.Close();
             at = null;
             Environment.SetEnvironmentVariable("LW_ROUNDS", roundsWere);
+            Environment.SetEnvironmentVariable("LW_ROUNDS_TO_WIN", roundsToWinWere);
             if (Directory.Exists(shots))
                 Directory.Delete(shots, true);
         }
@@ -45,6 +50,7 @@ namespace WolfArena.Tour.Tests
         [UnityTest, Timeout(SoakMs)]
         public IEnumerator FourMatchesInOneProcessLeakNothing()
         {
+            Environment.SetEnvironmentVariable("LW_ROUNDS_TO_WIN", "1");     // (run_checks.sh: every step, one-round matches)
             Environment.SetEnvironmentVariable("LW_ROUNDS", "4");
             at = new AutoTour(AutoTour.SCRIPT_PREFIX + Soak, shots);
             yield return at.Run();

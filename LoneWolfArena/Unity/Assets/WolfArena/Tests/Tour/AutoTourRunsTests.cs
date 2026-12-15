@@ -1,11 +1,12 @@
 // The qa lane (STEP 2): the harness's own runs end to end (scripts/autotest.gd, pin f469903: --autotest=screens,
 // sim, death, pose, victory, perf, aim), each as Godot's starts it (the app started as an automated run, its boot,
-// then the run): tools/qa/run_checks.sh's steps "sim" and "aim" (exit 0, and its last scan: no SCRIPT ERROR in the
-// log), and the runs tools/qa/capture.sh plays for their pictures (exit 0, their lines; the PNGs only with a renderer:
-// uwrun test runs the Editor without graphics, where Shot() takes none, as Godot's headless runs take none). A screen
-// this build does not have yet is skipped with its line instead of its PNG. PlayMode (the app's scenes); they pass once
-// the lanes the runs need are in (combat, hud2, lobby: Tests/Tour/TourGaps.cs). The unit side: RunRulesTests,
-// AimRulesTests, TourTicksTests.
+// then the run): tools/qa/run_checks.sh's steps "sim" and "aim" (under run_checks.sh's LW_ROUNDS_TO_WIN=1: one-round
+// matches; exit 0, and its last scan: no SCRIPT ERROR in the log), and the runs tools/qa/capture.sh plays for their
+// pictures (the game's first-to-5 matches: capture.sh sets no LW_ROUNDS_TO_WIN; exit 0, their lines; the PNGs only
+// with a renderer: uwrun test runs the Editor without graphics, where Shot() takes none, as Godot's headless runs take
+// none). A screen this build does not have yet is skipped with its line instead of its PNG. PlayMode (the app's
+// scenes); a run that needs other lanes' parts (Tests/Tour/TourGaps.cs) passes once they are in: [Category] Needs.*
+// names them. The unit side: RunRulesTests, AimRulesTests, TourTicksTests.
 using System;
 using System.Collections;
 using System.IO;
@@ -22,10 +23,12 @@ namespace WolfArena.Tour.Tests
     {
         AutoTour at;
         string shots;
+        string roundsToWinWere;
 
         [SetUp]
         public void Prepare()
         {
+            roundsToWinWere = Environment.GetEnvironmentVariable("LW_ROUNDS_TO_WIN");
             shots = Path.Combine(Path.GetTempPath(), "wolfarena-autotour-shots-" + Guid.NewGuid().ToString("N"));
         }
 
@@ -35,6 +38,7 @@ namespace WolfArena.Tour.Tests
             if (at != null)
                 yield return at.Close();
             at = null;
+            Environment.SetEnvironmentVariable("LW_ROUNDS_TO_WIN", roundsToWinWere);
             if (Directory.Exists(shots))
                 Directory.Delete(shots, true);
         }
@@ -43,6 +47,14 @@ namespace WolfArena.Tour.Tests
         {
             at = new AutoTour(mode, shots);
             yield return at.Run();
+        }
+
+        /// <summary>A step of tools/qa/run_checks.sh: it exports LW_ROUNDS_TO_WIN=1 for every step ("Matches are first
+        /// to 5 rounds; the checks play one-round matches unless they test the rounds").</summary>
+        IEnumerator RunCheck(string mode)
+        {
+            Environment.SetEnvironmentVariable("LW_ROUNDS_TO_WIN", "1");
+            yield return RunMode(mode);
         }
 
         bool Logged(string pattern) => at.LogLines.Any(l => Regex.IsMatch(l, pattern));
@@ -73,7 +85,7 @@ namespace WolfArena.Tour.Tests
         [UnityTest, Timeout(400000)]
         public IEnumerator TheSimPlaysAFullMatchToItsEnd()
         {
-            yield return RunMode("sim");
+            yield return RunCheck("sim");
             AssertExit(0);
             string log = at.OutputText;
             Assert.That(Logged(@"^SIM RESULT phase=2 elapsed=[0-9]+\.[0-9]s player_hp=-?[0-9]+ bot_hp=-?[0-9]+$"), Is.True, log);
@@ -86,7 +98,7 @@ namespace WolfArena.Tour.Tests
         [UnityTest, Timeout(300000)]
         public IEnumerator TheAimChecksAllPass()
         {
-            yield return RunMode("aim");
+            yield return RunCheck("aim");
             AssertExit(0);
             string log = at.OutputText;
             string[] checks =
