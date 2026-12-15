@@ -923,3 +923,86 @@ describe('gift switches (admin panel)', () => {
     giftsWithinBought(env);
   });
 });
+
+describe('GET /v1/gift/limits', () => {
+  async function limits(env, p) {
+    const r = await get(env, p, '/v1/gift/limits');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return { sendable: r.body.sendable, left: r.body.left, why: r.body.why, until: r.body.until };
+  }
+
+  test('what it can send now: sending exactly that goes; one more of the smallest amount is refused', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_hold_h: 2 });
+    const [a, b] = await players(env, 2, 'LA');
+    assert.deepEqual(await limits(env, a), { sendable: 0, left: 50, why: 'bought', until: 0 });
+    bought(env, a, 20);
+    clock.add(3 * HOUR);
+    give(env, a, -5);
+    const t = Date.now();
+    bought(env, a, 10); // DEPOSIT 25, 10 of it still waiting
+    assert.deepEqual(await limits(env, a), { sendable: 15, left: 50, why: '', until: 0 });
+    assert.equal((await gift(env, a, b, 10)).status, 200);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    assert.deepEqual(await limits(env, a), { sendable: 0, left: 35, why: 'held', until: t + 2 * HOUR });
+    waiting(await gift(env, a, b, 1), 'held', t + 2 * HOUR, 0);
+    clock.set(t + 2 * HOUR);
+    assert.deepEqual(await limits(env, a), { sendable: 10, left: 35, why: '', until: 0 });
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    assert.deepEqual(await limits(env, a), { sendable: 5, left: 30, why: '', until: 0 }, 'why is about the smallest amount');
+    assert.deepEqual([(await gift(env, a, b, 10)).body.err], ['deposit']);
+    assert.equal((await gift(env, a, b, 5)).status, 200);
+    assert.deepEqual(await limits(env, a), { sendable: 0, left: 25, why: 'deposit', until: 0 });
+    assert.deepEqual([(await gift(env, a, b, 1)).body.err], ['deposit']);
+    assert.deepEqual([wallet(env, a), wallet(env, b)], [W(0, 0), W(25, 0)]);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('why is what POST /v1/gift answers for the smallest amount', async () => {
+    clock.set(T0);
+    const env = realEnv({ gift_hold_h: 2, gift_min_age_d: 1, gift_restore_wait_h: 3 });
+    const [to, noSend, never, spent, restored, held, capped, free] = await players(env, 8, 'LB');
+    for (const p of [noSend, spent, restored, free]) bought(env, p, 10);
+    bought(env, capped, 60);
+    const x = new Player('LX1', { ip: '198.51.100.47' });
+    const code = (await hello(env, x)).body.recovery;
+    give(env, x, 10);
+    clock.set(T0 + DAY + HOUR); // the new-account waits are over, the purchases have waited
+    const fresh = new Player('LX2', { ip: '198.51.100.48' });
+    assert.equal((await hello(env, fresh)).body.fresh, true);
+    bought(env, fresh, 10);
+    blockGifts(env, noSend, 1);
+    give(env, spent, -10);
+    assert.equal((await post(env, restored, '/v1/recover', { code })).status, 200);
+    bought(env, held, 10);
+    for (let i = 0; i < 5; i++) assert.equal((await gift(env, capped, to, 10)).status, 200);
+    const whys = [];
+    for (const p of [noSend, never, spent, fresh, restored, held, capped, free]) {
+      const l = await limits(env, p);
+      const r = await gift(env, p, to, 1);
+      assert.deepEqual([l.why, l.until], [r.body.err ?? '', r.body.until ?? 0], `${p.name}: ${JSON.stringify(r.body)}`);
+      if (r.body.sendable !== undefined) assert.equal(l.sendable, r.body.sendable, p.name);
+      if (r.body.left !== undefined) assert.equal(l.left, r.body.left, p.name);
+      whys.push(l.why);
+    }
+    assert.deepEqual(whys, ['nosend', 'bought', 'deposit', 'new', 'restored', 'held', 'cap', '']);
+    audit(env);
+    giftsWithinBought(env);
+  });
+
+  test('closed with gifts: 403 "off" when gifts are off, 503 "maintenance" in maintenance', async () => {
+    clock.set(T0);
+    const env = realEnv();
+    const [a] = await players(env, 1, 'LC');
+    bought(env, a, 10);
+    assert.deepEqual(await limits(env, a), { sendable: 10, left: 50, why: '', until: 0 });
+    setCfg(env, 'features', { gift: false });
+    const off = await get(env, a, '/v1/gift/limits');
+    assert.deepEqual([off.status, off.body.err, off.body.what], [403, 'off', 'gift']);
+    setCfg(env, 'features', { gift: true });
+    setCfg(env, 'maintenance', 'Back soon');
+    const shut = await get(env, a, '/v1/gift/limits');
+    assert.deepEqual([shut.status, shut.body.err, shut.body.msg], [503, 'maintenance', 'Back soon']);
+  });
+});

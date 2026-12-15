@@ -1,5 +1,6 @@
 // GIFTS between players (SERVER.txt; the contract's part E): the spectator's SEND COINS.
 //   POST /v1/gift {to, amount, op} -> {coins, win_coins, gift: {to, name, amount}}
+//   GET /v1/gift/limits -> {sendable, left, why, until} (giftLimits below: the screen's line)
 // Moves DEPOSIT coins only: the sender's deposit (coins - win_coins) must cover the amount, so a
 // gift never touches winning coins on either side, and the receiver gets them as DEPOSIT (which
 // cannot be withdrawn). Only coins an account bought can be sent: it never sends more than it
@@ -77,6 +78,9 @@ const READ = `SELECT ${SENDER(SKIP)}, r.closed AS rclosed, r.gift_block AS rbloc
     LEFT JOIN gifts g ON g.pid = s.id AND g.op = ?7 AND g.at >= s.created
   WHERE s.id = ?1`;
 
+// The sender alone (GET /v1/gift/limits): ?1, ?5 and ?10 as in a gift's P.
+const LIMITS = `SELECT ${SENDER('0')} FROM accounts s WHERE s.id = ?1`;
+
 export async function gift(cx) {
   const b = parseJson(cx.raw);
   if (typeof b.to !== 'string' || !ID_RE.test(b.to) || typeof b.op !== 'string' || !OP_RE.test(b.op)) throw bad();
@@ -153,6 +157,29 @@ export async function gift(cx) {
   const why = await refusal(db, g, { pid: acct.id, amount: b.amount, cfg, now: cx.now, e, to: true });
   if (why) throw why;
   throw new HttpError(409, 'state');
+}
+
+// GET /v1/gift/limits -> {sendable, left, why, until}: what the SEND COINS screen shows before a
+// gift. sendable: the coins the account can send now by the gift rules (its switch, its waits, what
+// it bought, its DEPOSIT; not the day's cap, nor anything of a receiver); left: what is left of
+// gift_daily_max this IST day; why: '' when the smallest of gift_amounts can go now, else the err
+// POST /v1/gift answers for it ("nosend" | "bought" | "deposit" | "new" | "restored" | "held" |
+// "cap"; what depends on the receiver comes with the POST); until: when that wait ends (unix ms),
+// else 0. Closed with gifts (index.js: 403 "off", 503 "maintenance"). Errors: 401 "hello", 403
+// "closed" / "blocked" (as every signed call).
+export async function giftLimits(cx) {
+  const acct = await authenticate(cx);
+  const cfg = await cfgOf(cx);
+  const db = cx.env.DB;
+  const e = giftEdges(cfg, cx.now);
+  // a gift's P without the gift: no token, amount, receiver or op
+  const P = [acct.id, '', 0, '', istDayStart(cx.now), cfg.gift_daily_max, '', cx.now, e.age, e.hold, e.restore, cfg.gift_receive_max];
+  const g = await statement(db, LIMITS, P).first();
+  if (!g) throw new HttpError(401, 'hello'); // removed since the auth
+  if (g.closed) throw await closedError(cx.env, acct.id);
+  const why = await refusal(db, g, { pid: acct.id, amount: Math.min(...cfg.gift_amounts), cfg, now: cx.now, e, to: false });
+  const left = Math.max(0, cfg.gift_daily_max - g.sent);
+  return ok({ sendable: sendableOf(g, e), left, why: why ? why.code : '', until: why?.extra?.until ?? 0 }, cx.now);
 }
 
 // Why a gift of x.amount cannot go now (an HttpError), or null. g: the sender as SENDER reads it
