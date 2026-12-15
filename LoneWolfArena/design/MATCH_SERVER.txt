@@ -340,15 +340,17 @@ PREDICTION AND RECONCILIATION (the phone)
 - YOUR STATE carries all of the room's movement state but the way a lying body lies (BODIES: the
   phone turns its own as the room does), so an honest phone is never corrected, but where its
   fighter touches another (the room keeps bodies apart, and the phone sees the others about 100 ms
-  in the past, so it cannot know the push exactly: a small correction, smoothed). The phone runs
-  the room's body rules around its step as the room does (bodies.js initBody, fitStance as its
-  mover's fit, moveBody), with the others where it last saw them. test/predict.test.mjs has phones
-  step the room's own code from each YOUR STATE through their own inputs (walking, sprinting,
-  jumps, crouch, prone, ADS, the sidearm, shooting, crates, ramps, the barriers) and land exactly
-  where the next snapshot puts them, every time no other fighter is within reach (bodies.js NEAR,
-  plus what both may close in over the snapshot's ticks); within reach, a correction is a light
-  push of at most SOFT_PUSH (4 cm) a tick, never one of the stance (about one snapshot in ten
-  near another fighter is corrected, by 2 cm a tick at most).
+  in the past, so it cannot know the push exactly: a correction, smoothed). The phone runs the
+  room's body rules around its step as the room does (bodies.js initBody, fitStance as its mover's
+  fit, moveBody), with the others where it last saw them. test/predict.test.mjs has phones step
+  the room's own code from each YOUR STATE through their own inputs (walking, sprinting, jumps,
+  crouch, prone, ADS, the sidearm, shooting, crates, ramps, the barriers) and land exactly where
+  the next snapshot puts them (place, velocity, stance, floor, sprint) every time neither the
+  room's body rules nor the phone's pushed the fighter (bodies.js counts each push), near another
+  fighter too. Where one pushed, the correction is at most what a fighter moves in a tick and a
+  light push (SOFT_PUSH, 4 cm) a tick, never one of the stance: one it saw ahead that has since run
+  on held it back while the room's ran after it (the chase: about 5 cm a tick). In the wander of
+  four phones about one snapshot in thirty is pushed, by 2 cm a tick at most.
   Its timers (stance lock, cooldown, reload) come in whole ms: the phone keeps its own exact timers
   while they agree with YOUR STATE's to the ms, and takes YOUR STATE's when they do not.
 - Everything that is not movement (ammo, HP, items, shots that hit) is the room's word: the phone
