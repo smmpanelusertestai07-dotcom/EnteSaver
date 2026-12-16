@@ -726,9 +726,11 @@ namespace WolfArena.UI
             StartMatch();
         }
 
-        /// <summary>Android back: page 2 back to page 1; page 1 LOBBY, except while PLAY AGAIN's (or a rematch's) match loads.</summary>
+        /// <summary>Android back: an open REPORT sheet closes; page 2 back to page 1; page 1 LOBBY, except while PLAY AGAIN's (or a
+        /// rematch's) match loads.</summary>
         public void GoBack()
         {
+            if (ReportHooks.Back()) return;       // an open REPORT sheet closes first
             if (!built) return;
             if (Page == 2)
             {
@@ -743,7 +745,9 @@ namespace WolfArena.UI
 
         void BuildPaid()
         {
-            if (!Services.TryGet<ServerApi>(out var server) || !server.ResultDue()) return;
+            // G1, the paid guard: only the match of the paid challenge's own room (ResultDue), never a local one (a bot,
+            // TRAINING or PLAY WITHOUT INTERNET: result "local")
+            if (!Services.TryGet<ServerApi>(out var server) || !server.ResultDue() || GV.Truthy(result.Get("local", false))) return;
             var plate = new UiPanel { name = "PaidOutcome" };
             plate.pickingMode = PickingMode.Ignore;
             UiKit.Anchor(plate, 0.38f, 0.812f, 0.992f, 0.872f);

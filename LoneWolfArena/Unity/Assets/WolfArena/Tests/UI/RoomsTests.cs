@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Server;
@@ -9,7 +10,7 @@ using WolfArena.Server;
 namespace WolfArena.UI.Tests
 {
     /// <summary>The CUSTOM ROOM screens' wiring and money drawings: the rooms version, the per-frame allocations of the prize banner
-    /// and which result a room match settles by.</summary>
+    /// and which result a room match settles by (G1, the paid guard: only the match of the paid challenge's own room).</summary>
     public sealed class RoomsTests
     {
         /// <summary>A canvas that draws nothing (allocations of the drawing code alone).</summary>
@@ -36,6 +37,38 @@ namespace WolfArena.UI.Tests
             public void DrawSetTransformMatrix(Transform2D transform) { }
             public void ResetTransform() { }
         }
+
+        /// <summary>A phone in the room of challenge RoomTid (what the paid guard reads of Cloud: G1).</summary>
+        sealed class RoomPhone : ICloudLink
+        {
+            public string RoomTid { get; set; } = "";
+            public string MyId => "me";
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "";
+            public string JoinState => "";
+            public string JoiningCode() => "";
+            public string RoomStartedCode() => "";
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group => new GDict();
+        }
+
+        /// <summary>A server whose phone hosts the room of `roomTid` and holds the paid challenge `tid` (ServerApi.Paid's
+        /// and PaidBound's setters are the server's own: reached by reflection, as ResultsScreenTests does).</summary>
+        static ServerApi PaidHost(string tid, string roomTid, bool started = false)
+        {
+            var api = new ServerApi(null, new FakeClock(), null, null, null) { Cloud = new RoomPhone { RoomTid = roomTid } };
+            var paid = new GDict { ["tid"] = tid, ["role"] = "host", ["fee"] = 20L, ["size"] = 2L };
+            if (started)
+                paid["started"] = true;
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[] { paid });
+            return api;
+        }
+
+        static void Bind(ServerApi api, bool bound) => typeof(ServerApi).GetProperty("PaidBound").GetSetMethod(true).Invoke(api, new object[] { bound });
 
         [SetUp]
         public void Services_() => Services.Reset();
@@ -96,7 +129,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TicketStart_Selects_Referee_For_A_Paid_Room_And_Gives_It_Back()
         {
-            var api = new ServerApi(null, new FakeClock(), null, null, null);
+            var api = PaidHost("t1", "t1");
             Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>());
             Assert.That(RoomsHooks.StartMatch(api, true), Does.Contain("NOT READY"), "no ticket client yet: nothing starts, the votes stay");
             Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>());
@@ -113,6 +146,45 @@ namespace WolfArena.UI.Tests
             RoomsHooks.TicketStart = () => { during = api.PaidResult; return ""; };
             RoomsHooks.StartMatch(api, false);
             Assert.That(during, Is.InstanceOf<PhoneVotes>(), "a free room has no result to settle");
+        }
+
+        [Test]
+        public void TicketStart_Of_Another_Room_Keeps_The_Votes_And_EndMatch_Unbinds()
+        {
+            // G1: a paid challenge this phone holds for another room (or none any more): its room match settles nothing of it
+            var api = PaidHost("t1", "t2");
+            IPaidResult during = null;
+            RoomsHooks.TicketStart = () => { during = api.PaidResult; return ""; };
+            Assert.That(RoomsHooks.StartMatch(api, true), Is.EqualTo(""));
+            Assert.That(during, Is.InstanceOf<PhoneVotes>(), "another room's paid challenge: no referee is asked for it");
+            Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>());
+            var none = new ServerApi(null, new FakeClock(), null, null, null);
+            RoomsHooks.TicketStart = () => { during = none.PaidResult; return ""; };
+            RoomsHooks.StartMatch(none, true);
+            Assert.That(during, Is.InstanceOf<PhoneVotes>(), "no paid challenge (no cloud): the votes stay");
+            Bind(api, true);
+            Assert.That(api.PaidMatchNow(), Is.True);
+            RoomsHooks.EndMatch(api);
+            Assert.That(api.PaidBound || api.PaidMatchNow(), Is.False, "the room match is over: no match is the paid challenge's now");
+            RoomsHooks.EndMatch(null);                                 // (no server: nothing to give back)
+        }
+
+        [Test]
+        public void PrizeBanner_Shows_Only_For_The_Paid_Challenges_Own_Match()
+        {
+            // G1: the HUD passes ServerApi.ResultDue() (the choke point), never PaidResult.ResultDue(Paid) alone
+            var api = PaidHost("t1", "t1", true);
+            var banner = new PrizeBanner();
+            var view = new Vector2(1280f, 720f);
+            Assert.That(api.PaidResult.ResultDue(api.Paid), Is.True, "started and not reported: the challenge's result is due");
+            banner.Tick(0.016, api.ResultDue(), api.Paid, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "but no match is bound to it (TRAINING after it): no banner");
+            Bind(api, true);
+            banner.Tick(0.016, api.ResultDue(), api.Paid, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.Flex), "its own room's match: the banner");
+            api.UnbindPaid();
+            banner.Tick(0.016, api.ResultDue(), api.Paid, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "unbound again: hidden");
         }
     }
 }

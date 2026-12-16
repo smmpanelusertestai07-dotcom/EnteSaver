@@ -1,0 +1,35 @@
+// Wardrobe lane: the lobby's 3D half as WARDROBE uses it (lobby.gd's model, wear and _move_camera). The lobby's stage
+// is the App's (LobbyStage); App/WardrobeHooks.cs gives the wardrobe one over it, tests a recording one.
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// What WARDROBE does on the lobby's stage: the hero (lobby.model) puts an outfit on, takes a pose or plays a clip,
+    /// and the camera moves to the wardrobe's view and back.
+    /// </summary>
+    public interface IWardrobeStage
+    {
+        /// <summary>lobby.model.bundle: the outfit the hero wears now; null when no hero stands on the stage
+        /// (lobby.model == null).</summary>
+        string Worn { get; }
+
+        /// <summary>lobby.wear(id): the hero puts the outfit on, and the stage dresses for it.</summary>
+        void Wear(string bundleId);
+
+        /// <summary>model.pose_choice = clip (CharacterModel.STANCE, a gesture, or "" for a gesture now and then).</summary>
+        void SetPoseChoice(string clip);
+
+        /// <summary>model.play_lobby(cheer).</summary>
+        void PlayLobby(bool cheer);
+
+        /// <summary>model.play_victory(clip).</summary>
+        void PlayVictory(string clip);
+
+        /// <summary>model.anim.play(clip, blend) when the model has the clip (anim.has_animation); false when it has
+        /// not.</summary>
+        bool PlayClip(string clip, double blend);
+
+        /// <summary>lobby._move_camera to the wardrobe's view (_ward_view) when `wardrobe`, else to the main view
+        /// (_main_view), over the next 0.45 s.</summary>
+        void MoveCamera(bool wardrobe);
+    }
+}

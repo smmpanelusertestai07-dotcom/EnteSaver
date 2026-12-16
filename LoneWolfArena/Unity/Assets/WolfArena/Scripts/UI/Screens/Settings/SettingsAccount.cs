@@ -20,7 +20,9 @@ namespace WolfArena.UI
     ///  - along the bottom, as links in the hint's place: DELETE MY DATA on the left (in a match a note instead: it
     ///    belongs to the lobby), the TERMS OF USE and the PRIVACY NOTICE on the right (Login's own texts, as pages over
     ///    the panel: SettingsPanel.open_doc).
-    /// DELETE MY DATA asks twice, then shows a screen that waits (back and the X do nothing, the panel is `busy`): the
+    /// DELETE MY DATA asks twice (the first time, with coins or diamonds on the game's server, saying that they stay
+    /// there and come back only with the recovery code, and offering SAVE RECOVERY CODE while that code is still kept
+    /// on this phone), then shows a screen that waits (back and the X do nothing, the panel is `busy`): the
     /// restore stops (no save of this account goes out any more) and the game's server is asked to delete this phone's
     /// restore copy (DeviceRestore.forget, signed with the key before it goes and kept to be sent again later while the
     /// server does not confirm it), and a relay still connecting is waited for (RELAY_WAIT_S at most for both, with
@@ -28,7 +30,8 @@ namespace WolfArena.UI
     /// left there and resets the game's memory, and FLUSH_S later erase_files() deletes the saves, the key, the chats and
     /// the caches. A notice says what was done; its OK goes to the guest login."
     /// Node names: PlayerIdValue, CopyId, ClearCache, AccountLinks, DeleteData, DeleteNote, TermsLink, PrivacyLink,
-    /// Erasing (EraseText, EraseOk).
+    /// DeleteMoney, SaveRecovery, DeleteRecoveryCode, Erasing (EraseText, EraseOk). The words on the money and
+    /// money_note / money_now (the Godot game's change of 15 Dec 2026) are WolfArena.Server's DeleteMoneyNote.
     /// In the port: Game.cloud is the registered Cloud (Services.TryGet: null until something made it), its restore the
     /// IRestoreLink it was given (DeviceRestore; a Cloud without one has nothing filed: done(true), as a restore that is
     /// off), Server the registered ServerApi, DisplayServer.clipboard_set IPlatform.ClipboardSet, the login's scene
@@ -43,7 +46,9 @@ namespace WolfArena.UI
     /// reset (the hud lane's GameState.HudLayout: OPEN), Game.autotest's skip of erase_files (the tests' stores are their
     /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
     /// of what the erase deletes is left (Left); otherwise LEFT_TEXT says that some files are still there (a run whose
-    /// files folder lets nothing be written or removed: FileStore.ClosedWhy).
+    /// files folder lets nothing be written or removed: FileStore.ClosedWhy). And the crash reports (Unity only:
+    /// ICrashReports, App's CrashLog; SettingsCrash): ForgetEverything empties their log and deletes the reports not
+    /// sent yet, and EraseAll has a player's OFF and this run's marker written again a frame later.
     /// </summary>
     public static class SettingsAccount
     {
@@ -174,16 +179,65 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- DELETE MY DATA
 
         /// <summary>ask_delete: "DELETE MY DATA asks twice (the second time naming the player ID), then deletes
-        /// (run_delete)." Both questions' OK is red.</summary>
+        /// (run_delete). The first question says what becomes of the money (DeleteMoney: money_now) and, while this
+        /// account's recovery code is still kept on this phone, offers SAVE RECOVERY CODE (SaveRecovery: show_code)
+        /// before DELETE." Both questions' OK is red. (Server: the registered ServerApi; none: no word on the money.)
+        /// </summary>
         public static void AskDelete(SettingsPanel panel)
         {
-            panel.Ask("DELETE MY DATA", DELETE_TEXT, "DELETE", () =>
+            Cloud mine = CloudOrNull();
+            string me = mine != null ? mine.MyId ?? "" : "";
+            ServerApi server = Services.TryGet(out ServerApi s) ? s : null;
+            string code = server != null ? server.KeptRecovery(me, server.RecoveryPath) : "";
+            UiBox col = panel.Ask("DELETE MY DATA", DELETE_TEXT, "DELETE", () =>
             {
                 Cloud cloud = CloudOrNull();
                 string id = cloud != null ? cloud.MyId ?? "" : "";
                 string who = id != "" ? GStr.Format("Your player ID %s", Cloud.FriendCode(id)) : "Your profile";
                 panel.Ask("ARE YOU SURE?", GStr.Format(SURE_TEXT, who), "DELETE FOREVER", () => RunDelete(panel), true);
             }, true);
+            string note = DeleteMoneyNote.Now(server, me, code != "");
+            if (note == "" || col == null)
+                return;
+            var row = col.childCount > 0 ? col[col.childCount - 1] as UiBox : null;     // the question's buttons' row
+            var l = UiKit.Label(note, 17, UiKit.ACCENT, "bold");
+            l.name = "DeleteMoney";
+            l.style.whiteSpace = WhiteSpace.Normal;                     // autowrap_mode WORD_SMART
+            UiLayout.SetCustomMinimumSize(l, new Vector2(540f, 0f));
+            l.style.width = 540f;                                       // a wrapped Label is as wide as its minimum
+            AboveRow(col, row, l);
+            if (code != "" && row != null)
+            {
+                var save = UiKit.Button("SAVE RECOVERY CODE", 18, "primary", new Vector2(250f, 50f));
+                save.name = "SaveRecovery";
+                save.Pressed += () => ShowCode(panel, code);
+                row.Insert(1, save);                                    // CANCEL, SAVE RECOVERY CODE, DELETE
+                row.Sort();
+            }
+        }
+
+        /// <summary>show_code: "SAVE RECOVERY CODE (DELETE MY DATA's first question): the recovery code kept on this
+        /// phone, big (DeleteRecoveryCode), to write down; I SAVED IT asks DELETE MY DATA again, CANCEL closes it. The
+        /// code stays kept (the COINS page shows it until its own I SAVED IT; DELETE drops it)."</summary>
+        public static void ShowCode(SettingsPanel panel, string code)
+        {
+            UiBox col = panel.Ask("RECOVERY CODE", DeleteMoneyNote.CODE_TEXT, "I SAVED IT", () => AskDelete(panel));
+            if (col == null)
+                return;
+            var l = UiKit.Label(code, 34, UiKit.TEXT, "number");
+            l.name = "DeleteRecoveryCode";
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;           // horizontal_alignment CENTER
+            AboveRow(col, col.childCount > 0 ? col[col.childCount - 1] as UiBox : null, l);
+        }
+
+        /// <summary>A question's extra line, right above its buttons' row (`row`; none: at its end).</summary>
+        static void AboveRow(UiBox col, UiBox row, VisualElement line)
+        {
+            if (row != null)
+                col.Insert(col.IndexOf(row), line);
+            else
+                col.Add(line);
+            col.Sort();
         }
 
         /// <summary>run_delete: "The deletion behind its waiting screen, then the notice whose OK opens the guest login."
@@ -279,7 +333,9 @@ namespace WolfArena.UI
         /// install: settings, profile (the guest login comes back), HUD layout, the chats and the session's choices. The
         /// files are erase_files'. Returns whether the relay was told. The game's server: a PAID CUSTOM room not started
         /// yet is called off first (its fees back), then all this phone knew of it goes (ServerApi.forget: the coins shown,
-        /// the recovery code kept here)." Game.lan, Game.session, Game.match_notice and Game.hud_layout: see the class.</summary>
+        /// the recovery code kept here)." Game.lan, Game.session, Game.match_notice and Game.hud_layout: see the class.
+        /// The port's own: the crash reports' log, the reports not sent yet and the running marker's tail
+        /// (ICrashReports.Forget: the switch's position kept for EraseAll).</summary>
         public static bool ForgetEverything()
         {
             bool told = false;
@@ -300,6 +356,9 @@ namespace WolfArena.UI
                 game.RoomRules = new GDict();
                 game.ResetSettings();
             }
+            // The crash reports: no line logged before this goes into a report or the running marker.
+            if (Services.TryGet(out ICrashReports crash))
+                crash.Forget();
             // The chats: an empty store that is not read from the file again (erase_files deletes it).
             NetChat.ForgetAll();
             return told;
@@ -328,16 +387,25 @@ namespace WolfArena.UI
         /// lane's carry-over steps in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): erase_files,
         /// the quarantine copies of the saves (CarryOver.EraseCopies), GameState.AfterDeleteMyData (a save kept read-only
         /// and now gone is written again as on a first run), and last the snapshot of the Godot files (CarryOver.EraseSnapshot:
-        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went.</summary>
+        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went.
+        /// The usec lane: an account whose key is in the phone's key store has a note among the saves; the key goes
+        /// with it (IdentityKeys.NotedAlias before the files, IdentityKeys.Erase after them), and so does every other
+        /// of the game's keys there. Without a note or the key store's switch the store is not asked. The port's
+        /// own: the crash reports' ICrashReports.AfterDeleteMyData (a player's OFF and this run's marker written again at
+        /// the next frame, once Left has looked).</summary>
         public static int EraseAll(IFileStore files)
         {
             if (files == null)
                 return 0;
+            string noted = IdentityKeys.NotedAlias(files);
             int n = EraseFiles(files);
             n += CarryOver.EraseCopies(files);
             if (Services.TryGet(out GameState game))
                 game.AfterDeleteMyData();
+            if (Services.TryGet(out ICrashReports crash))
+                crash.AfterDeleteMyData();
             n += CarryOver.EraseSnapshot(files);
+            IdentityKeys.Erase(files, noted);
             return n;
         }
 

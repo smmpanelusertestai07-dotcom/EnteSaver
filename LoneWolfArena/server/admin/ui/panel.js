@@ -8,6 +8,9 @@
 // Pages (the part after # in the address):
 //   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
+//   #/reports?view=  #/report/<id>
+//   #/crashes?view=  #/crash/<hash>
+//   #/gifts?pid=&from=&to=  #/gifts?tab=top&from=&to=
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
 // bottom bar (HOME, WITHDRAWALS, PLAYERS, MORE). A page shows grey shapes where it will be until its
 // first answer comes (nothing jumps), and keeps what it shows while REFRESH reads it again.
@@ -842,10 +845,13 @@
     ['users', 'PLAYERS', 'users'],
     ['tx', 'TRANSACTIONS', 'tx'],
     ['rooms', 'ROOMS', 'rooms'],
+    ['gifts', 'GIFTS', 'gift'],
     null,
     ['settings', 'SETTINGS', 'settings'],
     ['admin', 'ADMIN', 'admin'],
     ['log', 'AUDIT LOG', 'log'],
+    ['reports', 'REPORTS', 'alert'],
+    ['crashes', 'CRASHES', 'alert'],
   ];
   const TABS = [
     ['home', 'HOME', 'home'],
@@ -855,9 +861,12 @@
   const MORE = [
     ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
     ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
+    ['gifts', 'GIFTS', 'gift', 'Coins players sent each other'],
     ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, notice'],
     ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
     ['log', 'AUDIT LOG', 'log', 'Every change and login'],
+    ['reports', 'REPORTS', 'alert', 'Player reports and bans'],
+    ['crashes', 'CRASHES', 'alert', 'Crash reports from the game'],
   ];
 
   function frame() {
@@ -1270,6 +1279,52 @@
     );
   }
 
+  // BACKUP AND CRASHES: wa-backup's weekly copy of the money database (its own database) and the new
+  // kinds of crash of the last 7 days (wa-diag's). Each says NOT SET UP while its database is not
+  // connected to the panel (admin/wrangler.toml).
+  const BACKUP_DB_MB = 500; // a D1 database's size limit (Free)
+
+  function sizeText(b) {
+    if (!(b > 0)) return '0 MB';
+    if (b >= 1e6) return `${(b / 1e6).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(b / 1e3))} KB`;
+  }
+
+  // the red and amber lines over HOME: the newest run failed, no good copy for more than 8 days, the
+  // newest good copy left tables out for size
+  function backupBanners(bk) {
+    if (!bk || bk.err) return [];
+    const banner = (cls, ico, title, text) => h(`div.banner.${cls}`, null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text })));
+    const out = [];
+    const n = bk.newest;
+    if (n && (n.state === 'failed' || n.state === 'too_big')) {
+      out.push(banner('banner-bad', 'alert', `BACKUP FAILED: ${n.error || n.state}`, `The copy of ${when(n.at)} (run ${n.run}). The next night tries again.`));
+    }
+    if (bk.late) {
+      const title = bk.last ? `BACKUP LATE: THE LAST GOOD COPY IS ${plural(Math.floor((Date.now() - bk.last.at) / DAY_MS), 'DAY', 'DAYS')} OLD` : 'BACKUP LATE: NO GOOD COPY YET';
+      out.push(banner('banner-bad', 'clock', title, 'wa-backup copies the money database every Sunday, 2:53 AM India time.'));
+    }
+    if (bk.last && bk.last.state === 'partial') {
+      out.push(banner('banner-warm', 'info', `BACKUP PARTIAL: ${bk.last.skipped_size.join(', ') || '-'}`, 'Left out of the last copy for size. Every money table was copied.'));
+    }
+    return out;
+  }
+
+  function backupStat(bk) {
+    if (!bk) return stat(null, 'LAST BACKUP', 'clock', 'NOT SET UP', 'The backup database is not connected yet.');
+    if (bk.err) return stat(null, 'LAST BACKUP', 'clock', '-', 'The backup database did not answer.');
+    const l = bk.last;
+    const db = h('div.stat-sub', { text: `Backup database ${sizeText(bk.db_size)} of ${BACKUP_DB_MB} MB` });
+    if (!l) return stat(null, 'LAST BACKUP', 'clock', 'NONE YET', 'No good copy yet.', db);
+    return stat(null, 'LAST BACKUP', 'clock', dateOf(l.at), `${timeOf(l.at)}, ${plural(l.rows, 'row', 'rows')}: ${sizeText(l.bytes)} in ${num(l.took_ms)} ms`, db);
+  }
+
+  function crashStat(c) {
+    if (!c) return stat(null, 'NEW CRASHES', 'alert', 'NOT SET UP', 'The crash database is not connected yet.');
+    if (c.err) return stat(null, 'NEW CRASHES', 'alert', '-', 'The crash database did not answer.');
+    return stat('#/crashes', 'NEW CRASHES', 'alert', num(c.new), 'kinds of crash, last 7 days');
+  }
+
   async function pageHome(view) {
     const d = await api('GET', 'home');
     if (!view.live()) return;
@@ -1312,6 +1367,7 @@
     const give = button('GIVE A BONUS', 'gift', 'btn-primary', () => bonusSheet(() => route(true)));
     view.show(
       banner,
+      ...backupBanners(d.backup),
       h('section.section', null, sectionHead('NEEDS YOU', h('span.meta', { text: `As of ${timeOf(Date.now())}, India time` })), needBox),
       h(
         'section.section',
@@ -1339,6 +1395,7 @@
         ),
       ),
       downloadsSection(d.downloads),
+      h('section.section', null, sectionHead('BACKUP AND CRASHES'), h('div.grid.grid-2', null, backupStat(d.backup), crashStat(d.crashes))),
       // (a box, not a section: its two cards are the sections, each with its heading)
       h(
         'div.section',
@@ -1497,7 +1554,17 @@
         'div.who',
         null,
         avatar(w.pid, w.name),
-        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, bought ? ` · ${bought}` : null, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
+        h(
+          'div',
+          null,
+          h('div.name', null, who(w.pid, w.name)),
+          h('div.meta', null, `Asked ${when(w.created)}`, bought ? ` · ${bought}` : null, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null),
+          // (its player's last GIFTS_SEEN_D days on this account, GET withdrawals: none on a player's page)
+          w.gifts_in > 0 ? h('div.meta', { text: `Got ${num(w.gifts_in)} coins as gifts from ${plural(w.gifts_from, 'player', 'players')} in ${GIFTS_SEEN_D} days` }) : null,
+          w.won > 0
+            ? h('div.meta', null, `Won ${num(w.won)} coins in ${GIFTS_SEEN_D} days. `, `In those rooms, players who never bought coins paid ${num(w.won_free)} coins.`)
+            : null,
+        ),
       );
       let end;
       if (waiting) {
@@ -1737,7 +1804,7 @@
 
   async function pageUser(view, params, id) {
     if (!ID_RE.test(id)) throw new ApiError(400, { msg: 'That is not a player id (32 characters 0-9 a-f).' });
-    const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'ledger', { pid: id, kind: 'gift' })]);
+    const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'gifts', { pid: id })]);
     if (!view.live()) return;
     const a = d.account;
     const name = a ? a.name || '(no name)' : d.deleted && d.deleted.name ? d.deleted.name : `deleted player ${short(id)}`;
@@ -1800,7 +1867,7 @@
         'div.hero-text',
         null,
         h('h2.hero-name', { text: name }),
-        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), a && a.active ? badge('IN A ROOM', 'warm') : null),
+        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), a && a.active ? badge('IN A ROOM', 'warm') : null, giftBadges(d.gift)),
         a ? h('p.meta', null, `Game ${verText(a.ver)}`, h('span.dotsep', { text: `seen ${ago(a.seen)}` })) : null,
         copyBox(id, 'the player id'),
       ),
@@ -1823,6 +1890,8 @@
       if (a.state === 'blocked') acts.push(button('UNBLOCK', 'unlock', '', () => unblockSheet(a, reload)));
       // never DELETE a blocked player: its phone would be back at once as a new player
       if (a.state !== 'blocked') acts.push(button('DELETE', 'trash', 'btn-soft-bad', () => deleteSheet(a, reload)));
+      // (an account RESTORE COINS closed: the switches are on the account it moved to)
+      if (a.state !== 'moved' && d.gift) acts.push(button('GIFT SWITCHES', 'gift', '', () => giftSwitchesSheet(a, d.gift, reload)));
       main.push(h('div.acts', null, acts));
       if (a.state === 'blocked') main.push(h('p.help', { text: NO_DELETE_BLOCKED.join(' ') }));
       // DETAILS folds away on a phone (the history tabs come first there); open on a wide screen
@@ -1837,7 +1906,7 @@
             ['JOINED', when(a.created)],
             ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`],
             ['GAME', verText(a.ver)],
-            ['COINS BOUGHT', num(a.paid_coins)],
+            ['COINS BOUGHT (THIS ACCOUNT)', d.gift ? num(d.gift.bought) : null],
             ['SPENT ON COINS', a.bought_inr === null || a.bought_inr === undefined ? '-' : rupees(a.bought_inr)],
             ['RECOVERY CODE', a.has_code ? 'Set' : 'Not set'],
             ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'None'],
@@ -1852,6 +1921,7 @@
         detailsOpen = det.open;
       });
       main.push(det);
+      if (d.gift) main.push(giftCard(d.gift));
     }
 
     const mineHead = h('div.rows-head.lhead', { 'aria-hidden': 'true' }, ['WHEN', 'WHAT', 'COINS', 'DIAMONDS', 'BALANCE'].map((t, i) => h('span', { cls: i > 1 ? 'cell-r' : '', text: t })));
@@ -1866,8 +1936,7 @@
       {
         key: 'gifts',
         text: 'GIFTS',
-        build: () =>
-          pager({ first: gifts, more: (before) => api('GET', 'ledger', { pid: id, kind: 'gift', before }), row: (r) => ledgerRow(r, true), head: mineHead.cloneNode(true), cls: 'mine', empty: emptyBox('gift', 'NO GIFTS', 'None sent or received.') }),
+        build: () => pager({ first: gifts, more: (after) => api('GET', 'gifts', { pid: id, after }), row: (g) => giftRow(g, reload), empty: emptyBox('gift', 'NO GIFTS', 'None sent or received.') }),
       },
       {
         key: 'withdrawals',
@@ -2456,8 +2525,10 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass']],
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
+    ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
+    ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
@@ -2493,6 +2564,46 @@
     },
     gift_amounts: { title: 'GIFT AMOUNTS', type: 'list', unit: 'coin', what: 'How many COINS a player can send in one gift.', old: `${OLD} have no gifts.` },
     gift_daily_max: { title: 'GIFTS A DAY', type: 'int', min: 1, max: 100000, unit: 'coins', what: 'The most COINS one player can send in one day (India time).', old: `${OLD} have no gifts.` },
+    gift_hold_h: {
+      title: 'BOUGHT COINS WAIT',
+      type: 'int',
+      min: 0,
+      max: 720,
+      unit: 'hours',
+      zero: 'no wait',
+      what: 'Coins bought less than this long ago cannot be sent yet. 0: no wait.',
+      old: SERVER_SIDE,
+    },
+    gift_min_age_d: {
+      title: 'NEW ACCOUNT WAIT',
+      type: 'int',
+      min: 0,
+      max: 365,
+      unit: 'days',
+      zero: 'at once',
+      what: 'An account can send coins this many days after it was made. 0: at once.',
+      old: SERVER_SIDE,
+    },
+    gift_restore_wait_h: {
+      title: 'GIFT WAIT AFTER RESTORE',
+      type: 'int',
+      min: 0,
+      max: 720,
+      unit: 'hours',
+      zero: 'at once',
+      what: 'After RESTORE COINS moved DEPOSIT coins in, the account can send coins after this long. 0: at once.',
+      old: SERVER_SIDE,
+    },
+    gift_receive_max: {
+      title: 'MOST COINS A PLAYER GETS A DAY',
+      type: 'int',
+      min: 0,
+      max: 100000,
+      unit: 'coins',
+      zero: 'no limit',
+      what: 'As gifts, per IST day. 0: no limit. Below the largest gift amount, that amount is always refused.',
+      old: SERVER_SIDE,
+    },
     signup_bonus: {
       title: 'WELCOME BONUS',
       type: 'int',
@@ -2513,8 +2624,37 @@
       what: 'Phones with an older game (its version code) are asked to update. 0: no minimum.',
       old: `${OLD} do not read it, so they are never asked.`,
     },
-    update_url: { title: 'UPDATE LINK', type: 'url', max: 200, what: 'Where an old game gets the update: an https address. Empty: none.', empty: 'Empty: no link', old: `${OLD} do not read it.` },
+    update_url: {
+      title: 'UPDATE LINK',
+      type: 'url',
+      max: 200,
+      what: 'Where an old game gets the update: an https address. Only a link on the download site is taken.',
+      empty: 'Empty: no link',
+      old: `${OLD} do not read it.`,
+    },
     chat_keep_h: { title: 'CHAT KEPT FOR', type: 'int', min: 1, max: 168, unit: 'hours', what: 'How long chat messages are kept: 1 to 168 hours. Applied within an hour.', old: SERVER_SIDE },
+    withdraw_restore_wait_h: {
+      title: 'WITHDRAWAL WAIT AFTER RESTORE',
+      type: 'int',
+      min: 0,
+      max: 720,
+      unit: 'hours',
+      zero: 'no wait',
+      what: 'Withdrawals of an account wait this long after RESTORE COINS brought coins into it. 0: no wait.',
+      old: SERVER_SIDE,
+    },
+    recovery_keyed: {
+      title: 'KEYED RECOVERY CODES',
+      type: 'flag',
+      what: 'New and renewed recovery codes are stored with the key REC_KEY. Keep a copy: it can never change.',
+      old: SERVER_SIDE,
+    },
+    room_pass: {
+      title: 'ROOM PASS',
+      type: 'flag',
+      what: 'Links to Cloudflare match rooms carry a pass. Turn it on only once wa-match takes it.',
+      old: SERVER_SIDE,
+    },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
 
@@ -2526,6 +2666,7 @@
     if (Array.isArray(v)) return v.map(num).join(', ');
     if (typeof v === 'number') return v === 0 && SET[key] && SET[key].zero ? `0 (${SET[key].zero})` : num(v);
     if (typeof v === 'string') return v === '' ? '(empty)' : v;
+    if (typeof v === 'boolean') return v ? 'ON' : 'OFF';
     return JSON.stringify(v);
   }
 
@@ -2536,6 +2677,7 @@
     if (m.type === 'packs' && Array.isArray(v)) return h('div.pills', null, v.map((p) => pill(p.id, { sub: `${num(p.coins)} coins · ${rupees(p.inr)}` })));
     if (m.type === 'list' && Array.isArray(v)) return h('div.pills', null, v.map((n) => h('span.pill', null, icon(m.unit), h('b', { text: num(n) }))));
     if (m.type === 'int') return h('div.set-num', null, num(v), m.unit ? h('small', { text: ` ${m.unit}` }) : null, v === 0 && m.zero ? h('small', { text: ` · ${m.zero}` }) : null);
+    if (m.type === 'flag') return h('div.pills', null, pill(v === true ? 'ON' : 'OFF', { off: v !== true, ico: v === true ? 'check' : 'x' }));
     return h('div.set-text', { text: settingPlain(key, v) });
   }
 
@@ -2646,6 +2788,10 @@
           return ns.sort((x, y) => x - y);
         },
       };
+    }
+    if (m.type === 'flag') {
+      const r = switchRow(m.title, '', v === true);
+      return { field: group('SWITCH', h('div', null, r.el)), read: () => r.input.checked };
     }
     if (m.type === 'features') {
       const rows = FEATURES.map(([k, t, sub]) => [k, switchRow(t, sub, v[k] !== false)]);
@@ -2921,6 +3067,8 @@
     ['unblock', 'UNBLOCK'],
     ['delete', 'DELETE'],
     ['room_refund', 'FORCE REFUND'],
+    ['gift_back', 'GIFT REVERSED'],
+    ['gift_block', 'GIFT SWITCHES'],
     ['setting', 'Setting changed'],
     ['setting_reset', 'Setting reset'],
     ['password', 'Password changed'],
@@ -2928,6 +3076,10 @@
     ['logout', 'Logged out'],
     ['logout_all', 'Logged out everywhere'],
     ['session_end', 'Ended a login'],
+    ['reports_clear', 'NO VIOLATION'],
+    ['reports_ban', 'BAN'],
+    ['bans_lift', 'Ban LIFTED'],
+    ['crash_state', 'Crash state'],
   ];
   const ACTION_TEXT = Object.fromEntries(ACTIONS);
   const ACTION_LOOK = {
@@ -2940,6 +3092,8 @@
     unblock: ['unlock', 'good'],
     delete: ['trash', 'bad'],
     room_refund: ['refund', 'money'],
+    gift_back: ['refund', 'money'],
+    gift_block: ['toggle', 'info'],
     setting: ['settings', 'info'],
     setting_reset: ['settings', 'info'],
     password: ['key', 'info'],
@@ -2947,6 +3101,10 @@
     logout: ['logout', ''],
     logout_all: ['logout', 'bad'],
     session_end: ['logout', ''],
+    reports_clear: ['check', 'good'],
+    reports_ban: ['block', 'bad'],
+    bans_lift: ['unlock', 'good'],
+    crash_state: ['alert', 'info'],
   };
   const DETAIL_KEYS = {
     name: 'Player',
@@ -2973,6 +3131,21 @@
     withdrawals_rejected: 'Withdrawals rejected',
     written_off: 'Written off',
     in_room: 'In a room',
+    reports: 'Reports',
+    days: 'Length',
+    ends: 'Ends',
+    ban_reason: 'For',
+    kind: 'Kind',
+    ban: 'Ban id',
+    given: 'Given',
+    told: 'Reports cleared',
+    crash: 'Crash',
+    fixed_in: 'Fixed in code',
+    back_again: 'Was BACK AGAIN',
+    note: 'Note',
+    gift: 'Gift',
+    taken_from: 'Taken from',
+    given_to: 'Given to',
   };
 
   function plain(v) {
@@ -2992,13 +3165,32 @@
     if (isSetting && 'after' in d) {
       return h('ul.facts', null, h('li', null, 'Value ', h('b', { text: `${settingPlain(l.target, d.before)} → ${settingPlain(l.target, d.after)}` })));
     }
+    if (l.action === 'gift_back' && d.gift && d.taken_from && d.given_to) {
+      const side = (x) => [who(x.id, x.name), `: ${num(x.before)} → ${num(x.after)} COINS`];
+      return h(
+        'ul.facts',
+        null,
+        h('li.fact-a', null, 'Gift ', h('b', null, who(d.gift.from), ' → ', who(d.gift.to), `: ${num(d.gift.amount)} COINS, ${when(d.gift.at)}`)),
+        h('li', null, 'Given back ', h('b', { text: `${num(d.amount)} COINS` })),
+        h('li.fact-a', null, 'Taken from ', h('b', null, side(d.taken_from))),
+        h('li.fact-a', null, 'Given to ', h('b', null, side(d.given_to))),
+      );
+    }
+    if (l.action === 'gift_block' && 'after' in d) {
+      return h('ul.facts', null, h('li', null, 'Player ', h('b', { text: d.name || '-' })), h('li', null, 'Switches ', h('b', { text: `${giftSwitchText(d.before)} → ${giftSwitchText(d.after)}` })));
+    }
     const rows = [];
     for (const [k, v] of Object.entries(d)) {
       if (v === null || v === undefined || v === '') continue;
       let text;
       if (k === 'wallet') text = v === 'winning' ? 'DIAMONDS (WINNING)' : 'COINS (DEPOSIT)';
       else if (k === 'once') text = v ? 'yes' : 'no';
-      else if (k === 'created') text = when(v);
+      else if (k === 'created' || k === 'given') text = when(v);
+      // (a ban: its end in unix s, 0 for good; its length in days; its reason; whose it was)
+      else if (k === 'ends' && typeof v === 'number') text = v === 0 ? 'never: for good' : when(v * 1000);
+      else if (k === 'days' && typeof v === 'number') text = v === 0 ? 'for good' : plural(v, 'day', 'days');
+      else if (k === 'ban_reason' && typeof v === 'string') text = reasonText(v);
+      else if (k === 'kind' && l.action === 'bans_lift') text = v === 'auto' ? 'automatic' : 'given here';
       else if (v && typeof v === 'object' && !Array.isArray(v) && 'before' in v && 'after' in v) text = `${plain(v.before)} → ${plain(v.after)}`;
       else if ((k === 'back_to' || k === 'player') && typeof v === 'string' && ID_RE.test(v)) text = who(v);
       else text = plain(v);
@@ -3012,6 +3204,7 @@
     if (ID_RE.test(l.target)) return who(l.target, l.name === undefined ? null : l.name);
     if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
     if (l.action === 'room_refund') return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    if (l.action === 'crash_state' && HASH_RE.test(l.target)) return h('a.mono.ref', { href: crashHref(l.target), text: l.target });
     return h('span.mono.dim', { text: l.target });
   }
 
@@ -3068,6 +3261,1012 @@
     view.show(h('p.lede', { text: 'Every change and login in this panel, newest first. The panel never edits or deletes it.' }), form, list, more);
   }
 
+  // ---------------------------------------------------------------- REPORTS
+  // REPORT A PLAYER (README.txt REPORTS; the API: src/reports.js): the players other players
+  // reported, what the server's referee saw in their matches, their bans; NO VIOLATION, BAN and
+  // LIFT. A report's words and the chat lines its reporter copied are a player's text: put in as
+  // text, like every name here.
+  const REPORT_TABS = [
+    ['needs', 'NEEDS YOU'],
+    ['auto', 'AUTOMATIC'],
+    ['all', 'ALL'],
+  ];
+  const REPORTS_LEDE = {
+    needs: 'Reported players with reports that wait for you, the newest report first.',
+    auto: 'Reported players whose reports the server decided by itself.',
+    all: 'Every reported player, the newest report first. A report is kept 90 days.',
+  };
+  // the reasons, in the words of the game's REPORT sheet (the server's REPORT_REASONS)
+  const REASON_TEXT = {
+    cheat: 'CHEATING OR HACKS',
+    abuse_chat: 'ABUSIVE CHAT',
+    abuse_voice: 'ABUSIVE VOICE CHAT',
+    name: 'OFFENSIVE NAME',
+    leaving: 'QUITTING MATCHES ON PURPOSE',
+    other: 'SOMETHING ELSE',
+  };
+  const reasonText = (r) => REASON_TEXT[r] || r;
+  // a report: WAITING for you, or what its reporter reads in MY REPORTS
+  const REPORT_LOOK = { open: ['WAITING', 'warm'], owner: ['WAITING', 'warm'], action: ['ACTION TAKEN', 'good'], clear: ['NO VIOLATION FOUND', 'info'], closed: ['CLOSED', ''] };
+  const waits = (r) => r.state === 'open' || r.state === 'owner';
+  // where the reporter was
+  const CTX_TEXT = { match: 'after a match', room: 'in a room', history: 'from HISTORY', card: 'from a player card', chat: 'from the chat' };
+  // the automatic check (src/reportcheck.js); in shadow it only says what it would do
+  const VERDICT_LOOK = { ban: ['BAN', 'bad'], clear: ['CLEAR', 'good'], unsure: ['UNSURE', 'warm'], nodata: ['TOO FEW MATCHES', ''] };
+  const verdictWord = (v) => (VERDICT_LOOK[v] || [v])[0];
+  // why a report waits for you: the rule that sent it here (the server's why)
+  const WAITS = {
+    kind: 'The server never decides this kind of report: you do.',
+    off: 'The automatic check is off (the REPORT_RULES secret).',
+    weight: 'It does not count, so the server left it to you.',
+    shadow: 'The check runs in shadow: it shows what it would do and leaves it to you.',
+    breaker: 'The AIM breaker was on: no automatic ban then.',
+    reporters: 'The check said BAN, but too few players who count reported it.',
+    many: 'The check found nothing, but many players reported it.',
+    banned: 'A ban held already.',
+    paid: 'They were in a paid room: no automatic ban during it.',
+    held: 'The automatic ban was held back: a ban, a paid room or the breaker came first.',
+    nodata: 'Too few refereed matches to check.',
+    unsure: 'The check could not say: neither a ban nor a clear.',
+    leave: 'Not cleared: too few refereed matches, or they left too many of them.',
+    error: 'The automatic check failed: the logs of wa-api say why.',
+  };
+  // what a ban here does: the ticket of an online match of the new game reads it; the current
+  // game asks for no ticket, so only BLOCK keeps its players out
+  const BAN_SCOPE = ['A ban here stops online matches in the new game only.', 'For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.'];
+  // a ban's length (the server's BAN_DAYS; 0: for good)
+  const BAN_LENGTHS = [
+    ['1', '1 DAY'],
+    ['3', '3 DAYS'],
+    ['7', '7 DAYS'],
+    ['30', '30 DAYS'],
+    ['0', 'FOR GOOD'],
+  ];
+  // what the referee counts in a match (match/src/core/anticheat.js): of a kind's events, how many
+  // look like aim help; a FLAG: enough of them (in one match the referee's flag; in the check the
+  // pooled one)
+  const AIM_KINDS = [
+    ['r', 'R', 'FAST REACTIONS', 'REACT'],
+    ['s', 'S', 'SNAPS', 'SNAP'],
+    ['h', 'H', 'HEADSHOTS', 'HEAD'],
+    ['a', 'A', 'LONG-RANGE HITS', 'LONG'],
+  ];
+  const IST_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  const reportHref = (id) => `#/report/${encodeURIComponent(id)}`;
+  // the end of a ban (unix s; 0: for good)
+  const endText = (s) => (s === 0 ? 'for good' : `${s * 1000 > Date.now() ? 'until' : 'ended'} ${when(s * 1000)}`);
+  // the latest end of the bans that hold now (unix s; 0: for good; null: none holds)
+  function banEnd(ends) {
+    const e = ends.filter((v) => typeof v === 'number');
+    return !e.length ? null : e.includes(0) ? 0 : Math.max(...e);
+  }
+
+  function bannerBox(tone, ico, title, lines) {
+    return h('div.banner', { cls: `banner-${tone}` }, icon(ico), h('div.banner-body', null, h('b', { text: title }), lines.map((t) => h('p', { text: t }))));
+  }
+
+  // someone decided first (409 "state"): the page shows what is true now
+  function decidedMeanwhile(e, s) {
+    if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+    s.close(true);
+    toast(errText(e), 'bad');
+    route(true);
+    return true;
+  }
+
+  async function pageReports(view, params) {
+    const v = REPORT_TABS.some(([k]) => k === params.get('view')) ? params.get('view') : 'needs';
+    const first = await api('GET', 'reports', { view: v });
+    if (!view.live()) return;
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'reports', { view: v, after }),
+      row: reportedRow,
+      empty: emptyBox('alert', v === 'needs' ? 'NOTHING WAITS FOR YOU' : 'NOBODY HERE', ''),
+    });
+    view.show(
+      h(
+        'nav.seg',
+        { 'aria-label': 'Reported players' },
+        REPORT_TABS.map(([k, label]) =>
+          h(
+            'a.seg-a',
+            { href: hrefOf('reports', { view: k === 'needs' ? '' : k }), cls: k === v ? 'on' : '', 'aria-current': k === v ? 'page' : null },
+            label,
+            k === 'needs' && first.needs ? h('span.seg-n', { text: num(first.needs) }) : null,
+          ),
+        ),
+      ),
+      h('p.lede', { text: REPORTS_LEDE[v] }),
+      list,
+      more,
+      h('p.help.more', { text: BAN_SCOPE.join(' ') }),
+    );
+  }
+
+  // one reported player of the list (a link to his page)
+  function reportedRow(x) {
+    const gone = x.state === null;
+    const name = gone ? `deleted player ${short(x.target)}` : x.name || '(no name)';
+    const ban = banEnd([x.auto_ban, x.owner_ban]);
+    const counts = Object.entries(x.counts || {})
+      .sort((m, n) => n[1] - m[1])
+      .map(([r, n]) => `${num(n)} ${reasonText(r)}`);
+    return h(
+      'a.row.orow',
+      { href: reportHref(x.target) },
+      h(
+        'div.who',
+        null,
+        avatar(x.target, gone ? '' : x.name),
+        h('div', null, h('div.name.one', { text: name }), h('div.meta', null, h('span.mono', { text: short(x.target) }), h('span.dotsep', { text: `reported ${ago(x.last)}` }))),
+      ),
+      h('div.cell-r', null, x.waiting ? badge(`${num(x.waiting)} WAITING`, 'warm') : null, ban !== null ? [' ', badge('BANNED', 'bad')] : null),
+      h(
+        'div.o-meta.meta',
+        null,
+        counts.join(' · '),
+        h('span.dotsep', { text: `${plural(x.reporters, 'reporter', 'reporters')} (${num(x.weighted)} count)` }),
+        x.verdict ? h('span.dotsep', { text: `check said ${verdictWord(x.verdict)}` }) : null,
+        ban !== null ? h('span.dotsep', { text: `banned ${endText(ban)}` }) : null,
+      ),
+    );
+  }
+
+  let reportTab = { id: '', key: '' };
+
+  async function pageReport(view, params, id) {
+    if (!ID_RE.test(id)) throw new ApiError(400, { msg: 'That is not a player id (32 characters 0-9 a-f).' });
+    const d = await api('GET', 'report', { target: id });
+    if (!view.live()) return;
+    const a = d.account;
+    const name = a ? a.name || '(no name)' : `deleted player ${short(id)}`;
+    view.title('REPORT', name);
+    const reload = () => route(true);
+    const chipOf = () => playerChip({ id, name });
+    const bans = [...d.bans.auto.map((b) => ({ ...b, kind: 'auto' })), ...d.bans.owner.map((b) => ({ ...b, kind: 'owner' }))].sort((x, y) => y.at - x.at);
+    const ban = banEnd(bans.filter((b) => b.holds).map((b) => b.until));
+    const banners = [];
+    if (!a) banners.push(bannerBox('bad', 'trash', 'DELETED', ['This account is not there any more.', 'If its phone comes back, it has the same id: a ban given here holds.']));
+    if (d.breaker) banners.push(bannerBox('info', 'power', 'AIM BREAKER ON', [`Until ${when(d.breaker)}, AIM only kicks: too many players were banned for it at once.`]));
+    if (d.shadow) banners.push(bannerBox('info', 'eye', 'SHADOW', ['The automatic check only says what it would do (WOULD BAN, WOULD CLEAR): you decide.']));
+
+    const hero = h(
+      'section.card.hero',
+      null,
+      avatar(id, a ? a.name : '', true),
+      h(
+        'div.hero-text',
+        null,
+        h('h2.hero-name', { text: name }),
+        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), ban !== null ? badge('BANNED', 'bad') : null, d.paid ? badge('IN A PAID ROOM NOW', 'warm') : null),
+        h(
+          'p.meta',
+          null,
+          plural(d.total, 'report', 'reports'),
+          d.waiting ? h('span.dotsep', { text: `${num(d.waiting)} waiting` }) : null,
+          ban !== null ? h('span.dotsep', { text: `banned ${endText(ban)}` }) : null,
+        ),
+        copyBox(id, 'the player id'),
+        h('div.btns', null, h('a.btn.btn-sm', { href: userHref(id) }, icon('user'), 'PLAYER PAGE')),
+      ),
+    );
+    const acts = [];
+    if (d.waiting) acts.push(button('NO VIOLATION', 'check', '', () => clearSheet(d, chipOf, reload)));
+    acts.push(button('BAN', 'block', 'btn-soft-bad', () => banSheet(d, chipOf, reload)));
+    const main = [hero, h('div.acts', null, acts)];
+    if (d.paid) main.push(paidLine(d.paid));
+    main.push(h('p.help', { text: BAN_SCOPE.join(' ') }), checkCard(d));
+
+    const items = [
+      {
+        key: 'reports',
+        text: 'REPORTS',
+        n: d.total,
+        build: () =>
+          h(
+            'div.stack',
+            null,
+            h('p.help', { text: 'A report COUNTS when the server saw both players in a match and the reporter is trusted.' }),
+            rowsOf(d.reports, reportRow, emptyBox('alert', 'NO REPORTS', 'Nobody reported this player in the last 90 days.')),
+            d.total > d.reports.length ? h('p.help', { text: `Showing the newest ${num(d.reports.length)}.` }) : null,
+          ),
+      },
+      { key: 'matches', text: 'MATCHES', n: d.matches.length, build: () => matchesTab(d) },
+      { key: 'bans', text: 'BANS', n: bans.length, build: () => rowsOf(bans, (b) => banRow(b, d, chipOf, reload), emptyBox('block', 'NO BANS', 'None automatic, none given here.')) },
+      {
+        key: 'log',
+        text: 'DECISIONS',
+        n: d.log.length,
+        build: () => [
+          rowsOf(d.log, (l) => logRow({ ...l, target: id, name: a ? a.name : null }, true), emptyBox('log', 'NO DECISION YET', 'NO VIOLATION, BAN and LIFT made here show here.')),
+          h('div.more', null, h('a.btn.btn-sm', { href: hrefOf('log', { target: id }) }, icon('log'), 'ALL OF THEM IN THE AUDIT LOG')),
+        ],
+      },
+    ];
+    const startKey = reportTab.id === id ? reportTab.key : 'reports';
+    const tabs = tabsBox('Reports of this player', items, startKey, (k) => {
+      reportTab = { id, key: k };
+    });
+    view.show(...banners, h('div.player', null, h('div.player-main', null, main), h('div.player-side', null, tabs)));
+  }
+
+  // a live paid entry: an automatic ban waits for its end; one given here keeps him out of it
+  const paidLine = (tid) =>
+    h('div.warn-line', null, icon('alert'), h('span', null, 'IN A PAID ROOM NOW: a ban keeps them out of the match they paid for. ', h('a.mono.ref', { href: hrefOf('tx', { ref: tid }), text: tid })));
+
+  // one report: who, why, where, the words and copied lines as typed, and what became of it
+  function reportRow(r) {
+    const [st, tone] = REPORT_LOOK[r.state] || [r.state, ''];
+    const place = r.ctx_id && !IST_DAY_RE.test(r.ctx_id) ? r.ctx_id : '';
+    return h(
+      'div.room',
+      null,
+      h('div.room-top', null, h('span.name', null, who(r.reporter, r.reporter_name || undefined)), badge(st, tone)),
+      h(
+        'div.meta',
+        null,
+        h('b', { text: reasonText(r.reason) }),
+        h('span.dotsep', { text: when(r.at) }),
+        h('span.dotsep', { text: CTX_TEXT[r.ctx] || r.ctx }),
+        place ? [h('span.dotsep'), r.ctx === 'room' ? h('a.mono.ref', { href: hrefOf('tx', { ref: place }), text: place }) : h('span.mono', { text: place })] : null,
+      ),
+      h('div', null, badge(r.seen ? 'SEEN TOGETHER' : 'NOT SEEN TOGETHER', r.seen ? 'info' : ''), ' ', badge(r.weight ? 'COUNTS' : 'DOES NOT COUNT', r.weight ? 'info' : '')),
+      r.words ? h('p.log-why', { text: `“${r.words}”` }) : null,
+      r.lines.length
+        ? [h('div.meta', { text: 'Copied by the reporter: the server cannot check chat.' }), h('div.entries', null, r.lines.map((t) => h('div.entry', null, h('span.log-why', { text: t }))))]
+        : null,
+      waits(r) ? (r.why ? h('p.help', { text: WAITS[r.why] || r.why }) : null) : h('div.meta', { text: outcomeOf(r) }),
+    );
+  }
+
+  function outcomeOf(r) {
+    if (r.state === 'closed') return `Closed ${when(r.decided)}: nobody decided it in time.`;
+    const by = r.decider === 'auto' ? 'the server' : r.decider || '-';
+    return `Decided by ${by}, ${when(r.decided)}${r.shown > Date.now() ? `; the reporter reads it from ${when(r.shown)}` : ''}.`;
+  }
+
+  // the sums of matches: of each kind, the events that look like aim help, of all of them
+  function sumsBox(s, flags) {
+    return h(
+      'div.room-nums',
+      null,
+      fig('MATCHES', num(s.matches)),
+      AIM_KINDS.map(([k, K, label]) => fig(label, [`${num(s[k][1])} of ${num(s[k][0])}`, flags && flags[K] ? [' ', badge('FLAG', 'bad')] : null])),
+      fig('LEFT', num(s.left)),
+    );
+  }
+
+  function checkCard(d) {
+    const c = d.check;
+    if (!c) return card('THE AUTOMATIC CHECK', 'spark', h('p.help', { text: 'No check yet: the server checks a CHEATING report that counts.' }));
+    const [word, tone] = VERDICT_LOOK[c.verdict] || [c.verdict, ''];
+    const would = d.shadow && (c.verdict === 'ban' || c.verdict === 'clear');
+    const x = c.detail || {};
+    return card(
+      'THE AUTOMATIC CHECK',
+      'spark',
+      h('div.room-top', null, badge(would ? `WOULD ${word}` : word, tone), h('span.meta', { text: `${when(c.at)} · ${plural(c.matches, 'match', 'matches')}` })),
+      x.r ? sumsBox(x, x.flags) : null,
+      x.since ? h('p.help', { text: `Only matches after ${when(x.since)}: their newest ban, or the AIM breaker.` }) : null,
+      would ? h('p.help', { text: 'In shadow: nothing happens by itself, the reports wait for you.' }) : null,
+    );
+  }
+
+  function matchesTab(d) {
+    if (!d.matches.length) return rowsOf([], null, emptyBox('rooms', 'NO REFEREED MATCHES', 'Only matches the server referees leave data: not relay, P2P or LAN ones.'));
+    return h(
+      'div.stack',
+      null,
+      h('section.card', null, h('div.card-head', null, h('h2.card-title', { text: 'THEIR NEWEST REFEREED MATCHES' })), h('div.card-body', null, sumsBox(d.sums, null))),
+      h('p.help', { text: AIM_KINDS.map(([, , label, abbr]) => `${abbr}: ${label}`).join(' · ') }),
+      rowsOf(d.matches, matchRow, null),
+    );
+  }
+
+  // one refereed match: each kind's events that look like aim help, of all of them; a red mark:
+  // the referee's flag
+  function matchRow(m) {
+    return h(
+      'div.row.orow',
+      null,
+      h('div', null, h('div.name.mono.one', { text: m.room }), h('div.meta', { text: AIM_KINDS.map(([k, , , abbr]) => `${abbr} ${num(m[k][1])}/${num(m[k][0])}`).join(' · ') })),
+      h('div.cell-r', null, AIM_KINDS.filter(([, K]) => m.flags[K]).map(([, , , abbr]) => [badge(abbr, 'bad'), ' ']), m.left ? badge('LEFT', 'warm') : null),
+      h('div.o-meta.meta', { text: when(m.at) }),
+    );
+  }
+
+  // one ban: the server's (the referee's kicks and AIM, match_actions) or one given here
+  function banRow(b, d, chipOf, reload) {
+    const auto = b.kind === 'auto';
+    return h(
+      'div.room',
+      null,
+      h('div.room-top', null, h('span.name', { text: auto ? `AUTOMATIC: ${b.reason}` : reasonText(b.reason) }), b.lifted ? badge('LIFTED', '') : b.holds ? badge('HOLDS NOW', 'bad') : badge('ENDED', '')),
+      h('div.meta', null, auto ? `Ban ${num(b.level)} by the server` : `By ${b.admin}`, h('span.dotsep', { text: when(b.at) }), h('span.dotsep', { text: endText(b.until) })),
+      auto && b.evidence ? h('div.log-why', { text: b.evidence }) : null,
+      !auto && b.note ? h('div.log-why', { text: `Note: ${b.note}` }) : null,
+      !auto && b.lifted ? h('div.meta', { text: `Lifted by ${b.lifted_by}, ${when(b.lifted_at)}` }) : null,
+      b.lifted ? null : h('div.btns', null, button('LIFT', 'unlock', 'btn-sm', () => liftSheet(d, b, chipOf, reload))),
+    );
+  }
+
+  function clearSheet(d, chipOf, reload) {
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'NO VIOLATION',
+      oneStep: true,
+      key: `clear:${d.target}`,
+      top: [
+        chipOf(),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: `${plural(d.waiting, 'waiting report', 'waiting reports')}: NO VIOLATION FOUND.` }),
+          h('li', { text: 'Their reporters read it in MY REPORTS at once. The reported player is never told.' }),
+          h('li', { text: 'A reporter whose reports you often clear stops counting.' }),
+          h('li', { text: 'No ban changes: LIFT is on BANS.' }),
+        ),
+      ],
+      fields: [fNote],
+      submit: 'YES, NO VIOLATION',
+      check: () => ({ payload: { target: d.target, note: note.value.trim() }, sig: note.value.trim() }),
+      run: (p, op) => api('POST', 'reports/clear', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict: decidedMeanwhile,
+      done(r) {
+        reload();
+        return r.again ? 'Done already: nothing more changed.' : `${plural(r.reports, 'report reads', 'reports read')} NO VIOLATION FOUND now.`;
+      },
+    });
+  }
+
+  // BAN: the length, the reason their game shows, the owner's note; then what will happen, then YES
+  function banSheet(d, chipOf, reload) {
+    const most = (list) => {
+      const n = {};
+      for (const r of list) n[r.reason] = (n[r.reason] || 0) + 1;
+      return Object.keys(n).sort((x, y) => n[y] - n[x])[0];
+    };
+    const len = choice('LENGTH', BAN_LENGTHS, '1');
+    const why = choice('REASON (THEIR GAME SHOWS IT)', Object.entries(REASON_TEXT), most(d.reports.filter(waits)) || most(d.reports) || 'other');
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { hint: 'Why you ban them. Kept in the audit log; the player never reads it.' });
+    changeSheet({
+      title: 'BAN FROM ONLINE MATCHES',
+      danger: true,
+      key: `ban:${d.target}`,
+      top: [chipOf(), d.paid ? paidLine(d.paid) : null],
+      fields: [len.el, why.el, fNote],
+      submit: 'REVIEW',
+      check() {
+        const n = note.value.trim();
+        if (!n) throw new Problem('Write a note: why you ban them.', fNote);
+        const days = Number(len.value);
+        const p = { target: d.target, days, reason: why.value, note: n };
+        return {
+          payload: p,
+          sig: JSON.stringify(p),
+          yes: 'YES, BAN',
+          danger: true,
+          review: [
+            chipOf(),
+            h(
+              'div.receipt',
+              null,
+              h('div.receipt-big', { cls: 'minus' }, icon('block'), days ? plural(days, 'DAY', 'DAYS') : 'FOR GOOD', h('small', { text: 'NO ONLINE MATCHES' })),
+              h(
+                'dl',
+                null,
+                h('dt', { text: 'ENDS' }),
+                h('dd', { text: days ? when(Date.now() + days * DAY_MS) : 'Never' }),
+                h('dt', { text: 'REASON' }),
+                h('dd', { text: reasonText(p.reason) }),
+                h('dt', { text: 'REPORTS' }),
+                h('dd', { text: d.waiting ? `${plural(d.waiting, 'waiting report', 'waiting reports')}: ACTION TAKEN` : 'None waits.' }),
+              ),
+            ),
+            d.paid ? paidLine(d.paid) : null,
+            h('p.help', { text: BAN_SCOPE.join(' ') }),
+          ],
+        };
+      },
+      run: (p, op) => api('POST', 'reports/ban', { ...p, op }),
+      fieldOf: { note: fNote },
+      done(r) {
+        reload();
+        if (r.again) return 'Banned already: nothing more changed.';
+        const told = r.reports ? ` ${plural(r.reports, 'report reads', 'reports read')} ACTION TAKEN now.` : '';
+        return `Banned ${r.until ? `until ${when(r.until * 1000)}` : 'for good'}.${told}`;
+      },
+    });
+  }
+
+  function liftSheet(d, b, chipOf, reload) {
+    const auto = b.kind === 'auto';
+    const tell = switchRow('TELL THE REPORTERS NO VIOLATION', 'Their reports that read ACTION TAKEN then read NO VIOLATION FOUND.', false);
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'LIFT THIS BAN',
+      oneStep: true,
+      key: `lift:${b.kind}:${b.id}`,
+      top: [
+        chipOf(),
+        h(
+          'div.receipt',
+          null,
+          h(
+            'dl',
+            null,
+            h('dt', { text: 'BAN' }),
+            h('dd', { text: auto ? `AUTOMATIC: ${b.reason}` : `GIVEN HERE: ${reasonText(b.reason)}` }),
+            h('dt', { text: 'GIVEN' }),
+            h('dd', { text: when(b.at) }),
+            h('dt', { text: 'ENDS' }),
+            h('dd', { text: b.until ? when(b.until * 1000) : 'Never' }),
+          ),
+        ),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'Their next online match is allowed at once, unless another ban holds.' }),
+          auto ? h('li', { text: 'A lifted automatic ban counts for nothing in the length of a later one.' }) : null,
+        ),
+      ],
+      fields: [tell.el, fNote],
+      submit: 'YES, LIFT',
+      check() {
+        const p = { target: d.target, kind: b.kind, id: b.id, tell: tell.input.checked, note: note.value.trim() };
+        return { payload: p, sig: JSON.stringify(p) };
+      },
+      run: (p, op) => api('POST', 'bans/lift', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict: decidedMeanwhile,
+      done(r) {
+        reload();
+        if (r.again) return 'Lifted already: nothing more changed.';
+        return r.told ? `Lifted. ${plural(r.told, 'report reads', 'reports read')} NO VIOLATION FOUND now.` : 'Lifted.';
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------- CRASHES
+  // The crash reports of the Unity game, which wa-diag keeps in a database of its own (old Godot
+  // games send none). Every field of a report comes from an address anyone can send to: like
+  // everything else here it goes into the page as text only, never as markup.
+  const CRASH_TABS = [
+    ['new', 'NEW'],
+    ['all', 'ALL'],
+    ['fixed', 'FIXED'],
+    ['ignored', 'IGNORED'],
+  ];
+  const CRASH_LOOK = { new: ['NEW', 'bad'], fixed: ['FIXED', 'good'], ignored: ['IGNORED', ''] };
+  const CRASH_KIND = {
+    exception: 'Script error',
+    crash: 'Crash',
+    native: 'Native crash',
+    anr: 'Froze (ANR)',
+    oom: 'Out of memory',
+    killed: 'Closed by Android',
+    start_fail: 'Did not start',
+  };
+  const HASH_RE = /^[0-9a-f]{16}$/;
+  const CODE_MAX = 1000000;
+  const crashHref = (hash) => `#/crash/${encodeURIComponent(hash)}`;
+  const crashBadge = (st) => badge(...(CRASH_LOOK[st] || [st, '']));
+  const kindText = (k) => CRASH_KIND[k] || k;
+  const crashName = (g) => g.type || kindText(g.kind);
+  const stateText = (g) => (g.state === 'fixed' ? `FIXED in code ${g.fixed_in}` : (CRASH_LOOK[g.state] || [g.state])[0]);
+  // a tab's number: the server counts up to 10,001
+  const countText = (n) => (n > 10000 ? '10,000+' : num(n));
+  const linesBox = (list) => h('ol.crash-lines', null, list.map((t) => h('li', { text: t })));
+
+  const crashOff = () => emptyBox('alert', 'CRASH SERVER NOT SET UP', 'The crash database is not connected to this panel yet.');
+
+  async function pageCrashes(view, params) {
+    const v = CRASH_TABS.some(([k]) => k === params.get('view')) ? params.get('view') : 'new';
+    const first = await api('GET', 'crashes', { view: v });
+    if (!view.live()) return;
+    if (first.off) {
+      view.show(crashOff());
+      return;
+    }
+    const c = { ...first.counts, all: first.counts.new + first.counts.fixed + first.counts.ignored };
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'crashes', { view: v, after }),
+      row: crashRow,
+      empty: emptyBox(v === 'new' ? 'check' : 'alert', 'NO CRASHES HERE', v === 'new' ? 'Nothing new to look at.' : ''),
+    });
+    view.show(
+      h(
+        'nav.seg',
+        { 'aria-label': 'Crashes by state' },
+        CRASH_TABS.map(([k, label]) => h('a.seg-a', { href: hrefOf('crashes', { view: k === 'new' ? '' : k }), cls: k === v ? 'on' : '', 'aria-current': k === v ? 'page' : null }, label, h('span.seg-n', { text: countText(c[k]) }))),
+      ),
+      h('p.lede', { text: 'Crash reports from the Unity game, the most in the last 7 days first.' }),
+      h('p.help', { text: 'Counts are lower bounds (per-address daily caps).' }),
+      list,
+      more,
+    );
+  }
+
+  function crashRow(g) {
+    return h(
+      'a.row.crow',
+      { href: crashHref(g.hash) },
+      h('div.c-what', null, h('div.name', { text: crashName(g) }), h('div.meta.mono', { text: g.top || '-' })),
+      h('div.cell-r', null, h('div.c-week', { text: num(g.week) }), h('div.meta', { text: 'in 7 days' })),
+      h(
+        'div.c-meta.meta',
+        null,
+        crashBadge(g.state),
+        g.back ? [' ', badge('BACK AGAIN', 'bad')] : null,
+        h('span.dotsep', { text: kindText(g.kind) }),
+        h('span.dotsep', { text: `${num(g.total)} in all` }),
+        h('span.dotsep', { text: `first ${dateOf(g.first_at)}` }),
+        h('span.dotsep', { text: `last ${when(g.last_at)}` }),
+        h('span.dotsep', { text: `code ${(g.codes.length ? g.codes : [g.last_code]).join(', ')}` }),
+        g.state === 'fixed' ? h('span.dotsep', { text: `fixed in ${g.fixed_in}` }) : null,
+      ),
+    );
+  }
+
+  async function pageCrash(view, params, id) {
+    if (!HASH_RE.test(id)) throw new ApiError(400, { msg: 'That is not a crash id (16 characters 0-9 a-f).' });
+    const d = await api('GET', 'crash', { hash: id });
+    if (!view.live()) return;
+    if (d.off) {
+      view.show(crashOff());
+      return;
+    }
+    const g = d.group;
+    view.title('CRASH', crashName(g));
+    const reload = () => route(true);
+    const hero = h(
+      'section.card.hero',
+      null,
+      h(
+        'div.hero-text',
+        null,
+        h('h2.hero-name', { text: crashName(g) }),
+        h('div.hero-badges', null, crashBadge(g.state), g.back ? badge('BACK AGAIN', 'bad') : null, badge(kindText(g.kind), 'info')),
+        h('div.meta.mono', { text: g.top || '-' }),
+      ),
+    );
+    const about = card(
+      'THIS CRASH',
+      'info',
+      kv([
+        ['REPORTS', `${num(g.total)} in all`],
+        ['FIRST SEEN', `${when(g.first_at)}, code ${g.first_code}`],
+        ['LAST SEEN', `${when(g.last_at)}, code ${g.last_code}`],
+        ['STATE', stateText(g)],
+        ['NOTE', g.note || h('span.dim', { text: 'No note' })],
+        ['ID', h('span.mono', { text: g.hash })],
+      ]),
+      h('p.help', { text: 'Counts are lower bounds (per-address daily caps).' }),
+      h('div.btns', null, button('CHANGE STATE', 'settings', 'btn-sm', () => crashSheet(g, reload))),
+    );
+    const days = card(
+      'LAST 30 DAYS',
+      'calendar',
+      d.days.length ? kv(d.days.map((x) => [dayText(x.day), plural(x.n, 'report', 'reports')])) : h('p.help', { text: 'No reports in the last 30 days.' }),
+    );
+    const codes = card(
+      'BY VERSION',
+      'tag',
+      d.codes.length
+        ? kv(d.codes.map((x) => [`CODE ${x.code}`, `${plural(x.n, 'report', 'reports')}, ${x.first === x.last ? dayText(x.first) : `${dayText(x.first)} to ${dayText(x.last)}`}`]))
+        : h('p.help', { text: 'No counts kept (they go after 90 days).' }),
+    );
+    const sample = (s, i) =>
+      h(
+        'section.card',
+        null,
+        h('div.card-head', null, h('h2.card-title', { text: `REPORT ${i + 1} OF ${d.samples.length}` }), h('span.meta', { text: when(s.got) })),
+        h(
+          'div.card-body',
+          null,
+          kv([
+            ['GAME', `v${s.ver}, code ${s.code}`],
+            ['PHONE', s.model],
+            ['ANDROID', `${s.os}, API ${s.api}`],
+            ['GRAPHICS', s.gfx],
+            ['MEMORY', `${num(s.mem)} MB`],
+            ['SCENE', s.scene],
+            ['PHONE CLOCK', when(s.at)],
+            s.reason ? ['ANDROID SAID', s.reason] : null,
+          ]),
+          s.frames.length ? [h('div.lbl', { text: 'TOP FRAMES' }), linesBox(s.frames)] : null,
+          s.log.length ? [h('div.lbl', { text: `LAST LOG LINES (${s.log.length})` }), linesBox(s.log)] : null,
+        ),
+      );
+    view.show(
+      h(
+        'div.player',
+        null,
+        h('div.player-main', null, hero, about, days, codes),
+        h(
+          'div.player-side',
+          null,
+          sectionHead('REPORTS KEPT', h('span.meta', { text: 'A few whole reports, the newest first' })),
+          d.samples.length ? h('div.stack', null, d.samples.map(sample)) : emptyBox('info', 'NO REPORT KEPT', 'Whole reports go after 30 days.'),
+          d.log.length ? [sectionHead('CHANGES'), rowsOf(d.log, (l) => logRow({ ...l, target: '' }, true), null)] : null,
+        ),
+      ),
+    );
+  }
+
+  // NEW, FIXED in a versionCode (a report from it or a later one makes it NEW again, BACK AGAIN),
+  // or IGNORED (still counted, never in NEW); a note.
+  function crashSheet(g, after) {
+    const state = choice(
+      'STATE',
+      [
+        ['new', 'NEW', 'Shown under NEW'],
+        ['fixed', 'FIXED', 'NEW again if it comes from that code or later'],
+        ['ignored', 'IGNORED', 'Still counted, never under NEW'],
+      ],
+      g.state,
+    );
+    const code = numInput({ maxLength: 7, value: g.state === 'fixed' ? String(g.fixed_in) : '', placeholder: `e.g. ${num(g.last_code + 1)}`, enterKeyHint: 'next' });
+    const fCode = field('FIXED IN (VERSIONCODE)', code, { hint: `The first build with the fix. The newest report came from code ${g.last_code}.` });
+    const note = textInput({ maxLength: 200, value: g.note, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept with the crash and in the audit log.' });
+    const showCode = () => {
+      fCode.hidden = state.value !== 'fixed';
+    };
+    state.el.addEventListener('change', showCode);
+    showCode();
+    changeSheet({
+      title: 'CRASH STATE',
+      oneStep: true,
+      key: `crash:${g.hash}`,
+      top: [h('p.help', { text: crashName(g) })],
+      fields: [state.el, fCode, fNote],
+      submit: 'SAVE',
+      check() {
+        const p = { hash: g.hash, state: state.value, note: note.value.trim() };
+        if (p.state === 'fixed') {
+          const v = intOf(code.value, 1, CODE_MAX);
+          if (v === null) throw new Problem(rangeErr(code.value, 1, CODE_MAX), fCode);
+          p.fixed_in = v;
+        }
+        return { payload: p, sig: JSON.stringify(p) };
+      },
+      run: (p, op) => api('POST', 'crash/state', { ...p, op }),
+      fieldOf: { fixed_in: fCode, note: fNote },
+      done(res) {
+        after();
+        return res.again ? 'Saved already: nothing more changed.' : `Saved: ${stateText(res)}.`;
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------- GIFTS
+  // The coins players sent each other (GET gifts: newest first; one player's: the ones it sent and
+  // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
+  const TOP_DAYS = 31; // the most days GET gifts/top reads at a time (admin/src/gifts.js)
+  const GIFTS_SEEN_D = 30; // the days the gift and win lines of a withdrawal look back (admin/src/withdrawals.js)
+
+  // One side of a gift: a link to the player, and its state when it is not open (a later life of
+  // the same id reads as the deleted player the gift was about).
+  const giftSide = (id, name, st) => [who(id, st === 'deleted' ? null : name), st === 'open' ? null : [' ', stateBadge(st)]];
+
+  // A gift of GET gifts; reload: the page again after a REVERSE.
+  function giftRow(g, reload) {
+    const back = g.back ? (g.left ? `${num(g.back)} given back` : 'All given back') : '';
+    const rev = g.left > 0 ? button('REVERSE', 'refund', 'btn-sm', (ev) => openReverse(g, ev.currentTarget, reload)) : null;
+    return h(
+      'div.row.orow',
+      null,
+      h('div', null, giftSide(g.pid, g.name, g.from_state), h('span.dim', { text: ' → ' }), giftSide(g.rid, g.rname, g.to_state)),
+      h('div.cell-r', null, money(g.amount, 'deposit')),
+      h(
+        'div.o-meta.meta',
+        null,
+        when(g.at),
+        back ? h('span.dotsep', { text: back }) : null,
+        g.to_state === 'deleted' && g.name_then ? h('span.dotsep', { text: `sent to ${g.name_then}` }) : null,
+      ),
+      rev ? h('div.o-meta', null, rev) : null,
+    );
+  }
+
+  // A sheet that only tells something (a REVERSE that cannot be done).
+  function noteSheet(title, text) {
+    const s = openSheet(title);
+    const close = h('button.btn.btn-primary', { type: 'button', text: 'CLOSE' });
+    close.addEventListener('click', () => s.close());
+    s.body.replaceChildren(h('p.help', { text }));
+    s.foot.replaceChildren(close);
+    close.focus();
+  }
+
+  // REVERSE: reads where both sides of the gift are now (GET gifts/back), then the sheet.
+  async function openReverse(g, btn, reload) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('busy');
+    let p;
+    try {
+      p = await api('GET', 'gifts/back', { pid: g.pid, gop: g.op });
+    } catch (e) {
+      if (!isAuthEnd(e)) toast(loadErr(e, 'press REVERSE again'), 'bad');
+      return;
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('busy');
+    }
+    btn.focus();
+    reverseSheet(g, p, reload);
+  }
+
+  // REVERSE (POST gifts/back): all or part of a gift back, from the COINS of the account the
+  // receiver's coins are in now (p.from) to the one the sender's are in (p.to).
+  function reverseSheet(g, p, reload) {
+    const title = 'REVERSE A GIFT';
+    if (!p.from || !p.to) return noteSheet(title, 'GONE: a player of this gift was deleted, or moved to an account that was.');
+    if (p.from.id === p.to.id) return noteSheet(title, 'Both sides of this gift are one account now: nothing to give back.');
+    if (p.left <= 0) return noteSheet(title, 'All of this gift was given back already.');
+    const fromName = p.from.name || short(p.from.id);
+    const toName = p.to.name || short(p.to.id);
+    const most = Math.min(p.left, p.from.deposit);
+    const amount = numInput({ maxLength: 6, value: most > 0 ? String(most) : '', enterKeyHint: 'next' });
+    const fAmount = field('AMOUNT', amount, { hint: `At most ${num(p.left)}: what is left of this gift.` });
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'next' });
+    const fReason = field('REASON (BOTH PLAYERS READ IT)', reason);
+    const typed = textInput({ maxLength: 80, autocapitalize: 'none', enterKeyHint: 'done' });
+    const fTyped = field('TYPE THE NAME OF THE PLAYER IT IS TAKEN FROM', typed, { hint: `${fromName}, or the first 8 characters of the id: ${short(p.from.id)}` });
+    const moved = p.from.id !== p.gift.rid || p.to.id !== p.gift.pid;
+    changeSheet({
+      title,
+      danger: true,
+      oneStep: true,
+      key: `gift_back:${g.pid}:${g.op}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h(
+            'dl',
+            null,
+            h('dt', { text: 'GIFT' }),
+            h('dd', null, who(g.pid, g.name), ' → ', who(g.rid, g.rname), ': ', money(p.gift.amount, 'deposit'), `, ${when(p.gift.at)}`),
+            h('dt', { text: 'LEFT' }),
+            h('dd', { text: p.left < p.gift.amount ? `${num(p.left)} of ${num(p.gift.amount)}` : num(p.left) }),
+            h('dt', { text: 'TAKEN FROM' }),
+            h('dd', null, who(p.from.id, p.from.name), ' has ', money(p.from.deposit, 'deposit'), p.from.state === 'blocked' ? [' ', stateBadge('blocked')] : null),
+            h('dt', { text: 'GIVEN TO' }),
+            h('dd', null, who(p.to.id, p.to.name)),
+          ),
+        ),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: `Takes the amount from ${fromName}'s COINS (never DIAMONDS) and gives it to ${toName}.` }),
+          moved ? h('li', { text: 'RESTORE COINS moved a player to a new phone: the new account is used.' }) : null,
+          h('li', { text: 'Both see it in their coin history with your reason.' }),
+          h('li', { text: 'The panel cannot undo a REVERSE.' }),
+        ),
+      ],
+      fields: [fAmount, fReason, fTyped],
+      submit: 'REVERSE',
+      focus: amount,
+      check() {
+        const n = intOf(amount.value, 1, 100000);
+        if (n === null) throw new Problem(rangeErr(amount.value, 1, 100000), fAmount);
+        if (n > p.left) throw new Problem(`Only ${num(p.left)} of this gift is left.`, fAmount);
+        if (n > p.from.deposit) throw new Problem(`${fromName} has only ${num(p.from.deposit)} COINS.`, fAmount);
+        const r = reason.value.trim();
+        if (!r) throw new Problem('Write the reason: both players read it.', fReason);
+        if (!nameMatches(p.from, typed.value)) throw new Problem("That is not this player's name or the first 8 characters of the id.", fTyped);
+        const x = { pid: g.pid, gop: g.op, amount: n, reason: r, confirm: typed.value.trim() };
+        return { payload: x, sig: JSON.stringify(x) };
+      },
+      run: (x, op) => api('POST', 'gifts/back', { ...x, op }),
+      fieldOf: { amount: fAmount, reason: fReason, confirm: fTyped },
+      done(r, x) {
+        reload();
+        if (r.again) return 'Done already: nothing more changed.';
+        return `Given back: ${num(x.amount)}. ${fromName} has ${num(r.from.deposit)} COINS now, ${toName} ${num(r.to.deposit)}.`;
+      },
+    });
+  }
+
+  // What the GIFT SWITCHES of an account (gift_block: 1 no sending, 2 no getting) say.
+  function giftSwitchText(bits) {
+    const on = [bits & 1 ? 'NO GIFT SENDING' : '', bits & 2 ? 'NO GIFT GETTING' : ''].filter(Boolean);
+    return on.length ? on.join(' + ') : 'none';
+  }
+
+  // GIFT SWITCHES (POST user/gift_block): this player may not send gifts, or get them. a: the
+  // account; g: its gift card (GET user: block_send, block_receive).
+  function giftSwitchesSheet(a, g, reload) {
+    const send = switchRow('NO GIFT SENDING', 'The game refuses the gifts this player sends.', g.block_send);
+    const receive = switchRow('NO GIFT GETTING', 'Nobody can send this player a gift.', g.block_receive);
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fReason = field('REASON', reason, { hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'GIFT SWITCHES',
+      oneStep: true,
+      key: `gift_block:${a.id}`,
+      top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'RESTORE COINS takes them to the new account.' }))],
+      fields: [group('GIFTS', [send.el, receive.el]), fReason],
+      submit: 'SAVE',
+      focus: send.input,
+      check() {
+        const x = { id: a.id, block_send: send.input.checked, block_receive: receive.input.checked, reason: reason.value.trim() };
+        if (x.block_send === !!g.block_send && x.block_receive === !!g.block_receive) throw new Problem('Change a switch first.');
+        if (!x.reason) throw new Problem('Write the reason.', fReason);
+        return { payload: x, sig: JSON.stringify(x) };
+      },
+      run: (x, op) => api('POST', 'user/gift_block', { ...x, op }),
+      fieldOf: { reason: fReason },
+      done(r) {
+        reload();
+        if (r.again) return 'Done already: nothing more changed.';
+        const b = r.gift_block || { send: false, receive: false };
+        return `Saved. Gift switches: ${giftSwitchText((b.send ? 1 : 0) | (b.receive ? 2 : 0))}.`;
+      },
+    });
+  }
+
+  // A player's GIFT SWITCHES as badges by its name (GET user: gift).
+  const giftBadges = (g) => (g ? [g.block_send ? badge('NO GIFT SENDING', 'warm') : null, g.block_receive ? badge('NO GIFT GETTING', 'warm') : null] : null);
+
+  // the player page's GIFTS card: open or folded as the owner left it (null: by the screen's width)
+  let giftsOpen = null;
+
+  // The GIFTS card of a player (GET user: gift): what it may still send of the coins it bought on
+  // this account, what the game lets it send now, its bought coins that still wait, what it sent
+  // and got (this account).
+  function giftCard(g) {
+    const det = h(
+      'details.card.fold',
+      null,
+      h('summary.fold-head', null, h('h2.card-title', { text: 'GIFTS' }), h('span.fold-sum', { text: `Can send ${num(g.can_send_now)} now · sent ${num(g.sent)} · got ${num(g.got)}` }), icon('chev', 'fold-chev')),
+      h(
+        'div.card-body',
+        null,
+        kv([
+          ['CAN STILL SEND', money(Math.max(0, g.may), 'deposit')],
+          ['CAN SEND NOW', money(g.can_send_now, 'deposit')],
+          ['WAITING', money(g.held, 'deposit')],
+          ['SENT', money(g.sent, 'deposit')],
+          ['GOT', money(g.got, 'deposit')],
+        ]),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'Only coins bought on this account can be sent.' }),
+          h('li', { text: 'WAITING: bought less than BOUGHT COINS WAIT ago (SETTINGS).' }),
+          h('li', { text: 'MINUS does not change what this player can send. To stop gifts, use GIFT SWITCHES.' }),
+        ),
+      ),
+    );
+    det.open = giftsOpen === null ? window.matchMedia('(min-width: 1000px)').matches : giftsOpen;
+    det.addEventListener('toggle', () => {
+      giftsOpen = det.open;
+    });
+    return det;
+  }
+
+  function topRow(id, name, coins, line) {
+    return h('div.row.orow', null, h('div', null, who(id, name)), h('div.cell-r', null, money(coins, 'deposit')), h('div.o-meta.meta', { text: line }));
+  }
+
+  async function pageGifts(view, params) {
+    const top = params.get('tab') === 'top';
+    const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(k) || '') ? params.get(k) : '');
+    const f = { pid: !top && ID_RE.test(params.get('pid') || '') ? params.get('pid') : '', from: day('from'), to: day('to') };
+    const first = await api('GET', top ? 'gifts/top' : 'gifts', top ? { from: f.from, to: f.to } : f);
+    if (!view.live()) return;
+    const seg = h(
+      'nav.seg',
+      { 'aria-label': 'Gifts' },
+      [
+        [false, 'LIST', hrefOf('gifts', { pid: f.pid, from: f.from, to: f.to })],
+        [true, 'TOP', hrefOf('gifts', { tab: 'top', from: f.from, to: f.to })],
+      ].map(([k, label, href]) => h('a.seg-a', { href, cls: k === top ? 'on' : '', 'aria-current': k === top ? 'page' : null, text: label })),
+    );
+    const today = dayOf(Date.now());
+    const pid = textInput({ value: f.pid, maxLength: 32, placeholder: '32 characters 0-9 a-f', enterKeyHint: 'search' });
+    const from = h('input.input', { type: 'date', value: f.from, max: today });
+    const to = h('input.input', { type: 'date', value: f.to, max: today });
+    const fPid = field('PLAYER ID', pid, { opt: 'OPTIONAL' });
+    const fTo = field('TO (DAY)', to);
+    const form = h(
+      'form.filters',
+      { noValidate: true, role: 'search' },
+      top ? null : fPid,
+      field('FROM (DAY)', from),
+      fTo,
+      h(
+        'div.btns',
+        null,
+        h('button.btn.btn-primary', { type: 'submit' }, icon('search'), 'SHOW'),
+        f.pid || f.from || f.to ? h('a.btn.btn-ghost', { href: hrefOf('gifts', { tab: top ? 'top' : '' }), text: 'CLEAR' }) : null,
+      ),
+    );
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const p = pid.value.trim().toLowerCase();
+      if (!top && p && !ID_RE.test(p)) {
+        fPid.setErr('A full player id: 32 characters 0-9 a-f.');
+        pid.focus();
+        return;
+      }
+      // (TOP without a TO day reads until today, as the server does)
+      const end = to.value || (top ? today : '');
+      let err = '';
+      if (from.value && end && from.value > end) err = 'TO must not be before FROM.';
+      else if (top && from.value && (Date.parse(end) - Date.parse(from.value)) / DAY_MS + 1 > TOP_DAYS) err = `At most ${TOP_DAYS} days.`;
+      if (err) {
+        fTo.setErr(err);
+        to.focus();
+        return;
+      }
+      go(hrefOf('gifts', { tab: top ? 'top' : '', pid: top ? '' : p, from: from.value, to: to.value }));
+    });
+    if (top) {
+      const last = first.to - 1;
+      const span = dayOf(first.from) === dayOf(last) ? dateOf(first.from) : `${dateOf(first.from)} to ${dateOf(last)}`;
+      const list = (rows, row) => rowsOf(rows, row, emptyBox('gift', 'NO GIFTS', ''));
+      view.show(
+        seg,
+        form,
+        h('p.lede', { text: `Gifts of ${span}, India time. At most ${TOP_DAYS} days at a time.` }),
+        h(
+          'div.grid.grid-2',
+          null,
+          h(
+            'section',
+            null,
+            sectionHead('GOT THE MOST'),
+            list(first.receivers, (r) => topRow(r.rid, r.name, r.coins, `${plural(r.gifts, 'gift', 'gifts')} from ${plural(r.senders, 'player', 'players')}`)),
+          ),
+          h(
+            'section',
+            null,
+            sectionHead('SENT THE MOST'),
+            list(first.senders, (s) => topRow(s.pid, s.name, s.coins, `${plural(s.gifts, 'gift', 'gifts')} to ${plural(s.receivers, 'player', 'players')}`)),
+          ),
+        ),
+      );
+      return;
+    }
+    const t = first.totals;
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'gifts', { ...f, after }),
+      row: (g) => giftRow(g, () => route(true)),
+      empty: emptyBox('gift', 'NO GIFTS', f.pid || f.from || f.to ? 'Change the player or the days.' : ''),
+    });
+    view.show(
+      seg,
+      form,
+      t
+        ? card(
+            'THIS PLAYER',
+            'gift',
+            kv([
+              ['PLAYER', who(f.pid)],
+              ['SENT', `${plural(t.sent, 'coin', 'coins')} in ${plural(t.sent_n, 'gift', 'gifts')} to ${plural(t.receivers, 'player', 'players')}`],
+              ['GOT', `${plural(t.got, 'coin', 'coins')} in ${plural(t.got_n, 'gift', 'gifts')} from ${plural(t.senders, 'player', 'players')}`],
+            ]),
+          )
+        : null,
+      h('p.lede', { text: f.pid ? 'The gifts this player sent and got, newest first.' : 'Every gift, newest first.' }),
+      list,
+      more,
+    );
+  }
+
   // ---------------------------------------------------------------- start
   // tab: a page of the phone's bottom bar (no back arrow); parent: where the back arrow goes when
   // the panel was opened on this page
@@ -3081,6 +4280,11 @@
     settings: { title: 'SETTINGS', nav: 'settings', skel: 'cards', page: pageSettings },
     admin: { title: 'ADMIN', nav: 'admin', skel: 'cards', page: pageAdmin },
     log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'log', page: pageLog },
+    reports: { title: 'REPORTS', nav: 'reports', skel: 'queue', page: pageReports },
+    report: { title: 'REPORT', nav: 'reports', parent: '#/reports', skel: 'player', page: pageReport },
+    crashes: { title: 'CRASHES', nav: 'crashes', skel: 'queue', page: pageCrashes },
+    crash: { title: 'CRASH', nav: 'crashes', parent: '#/crashes', skel: 'player', page: pageCrash },
+    gifts: { title: 'GIFTS', nav: 'gifts', skel: 'tx', page: pageGifts },
   };
 
   document.body.append(toastBox);

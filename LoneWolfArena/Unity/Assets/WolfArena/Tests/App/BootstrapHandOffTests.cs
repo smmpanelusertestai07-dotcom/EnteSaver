@@ -69,6 +69,7 @@ namespace WolfArena.App.Tests
                 Services.Reset();
                 AppRoot.ResetForTests();
                 Pump.ResetForTests();
+                CrashLog.Stop();
             }
             // The overlay outlives every scene: it goes before the server call is allowed again, so no later test
             // makes a live GET /v1/status.

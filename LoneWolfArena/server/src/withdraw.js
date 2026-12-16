@@ -10,6 +10,13 @@
 // be taken out, even after it was won as DIAMONDS; 0 = no such rule); 402 "win": enough coins but
 // not enough WINNING coins; 402 "coins": not enough coins at all; 429 "slow": more than
 // WITHDRAWS_PER_DAY requests in 24 hours; 403 "off" / 503 "maintenance" (index.js).
+// AFTER RESTORE COINS: for the runtime setting withdraw_restore_wait_h hours after RESTORE COINS
+// moved coins into this account (a 'recover_in' row of this account since it was made), a request
+// is refused: 403 "off" {what: "withdraw", why: "restored", until} (until: when it opens; a game
+// that does not know `why` says withdrawals are off for now). 0 = no wait. That wait and the day's
+// count are checked in the batch that takes the coins, so two requests at once cannot pass them.
+// When the settings could not be read at all (settings.js isFallback), 503 "maintenance": no
+// request is taken on defaults.
 //
 // BOUGHT (accounts.bought_paise, migration 0009): the price of the account's coin orders that were
 // really paid, plus the BOUGHT total of every account RESTORE COINS moved into it, however deep.
@@ -47,7 +54,7 @@
 import { authenticate } from './auth.js';
 import { CLAIM_WAIT, DAY, MINUTE, WITHDRAWS_PER_DAY, WITHDRAW_SWEEP_N, WITHDRAW_WAIT, autoReturn } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
-import { cfgOf } from './settings.js';
+import { cfgOf, isFallback } from './settings.js';
 import { istTime, randomHex, rupeesOf, statement } from './util.js';
 
 const UPI_RE = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/;
@@ -203,6 +210,12 @@ const BY_OP_SQL = `SELECT a.coins, a.win_coins, a.bought_paise, w.wid, w.pid, w.
     w.auto_return
   FROM accounts a LEFT JOIN withdrawals w ON w.pid = a.id AND w.req_op = ?2 AND ?2 != '' WHERE a.id = ?1`;
 
+// Why the gate refused, read in the same batch after it: the last RESTORE COINS into this account
+// (since it was made) and its requests of the last DAY (?7 now, ?11 DAY).
+const READ_WHY = `SELECT (SELECT MAX(l.at) FROM ledger l WHERE l.pid = a.id AND l.kind = 'recover_in' AND l.at >= a.created) AS restored,
+    (SELECT COUNT(*) FROM withdrawals x WHERE x.pid = a.id AND x.created > ?7 - ?11 AND x.created >= a.created) AS today
+  FROM accounts a WHERE a.id = ?1`;
+
 // A request's answer: the first one's, or the same op's again (its state and note as they are now).
 function answer(x, now) {
   const note = x.state === 'requested' ? `${WITHDRAW_NOTE}${backBy(x)}` : x.note;
@@ -216,6 +229,7 @@ export async function withdraw(cx) {
   if (!UPI_RE.test(upi) || (b.op !== undefined && (typeof b.op !== 'string' || !OP_RE.test(b.op)))) throw bad();
   const op = b.op ?? '';
   const cfg = await cfgOf(cx);
+  if (isFallback(cfg)) throw new HttpError(503, 'maintenance', { msg: 'Please try again in a minute.' });
   const offered = cfg.withdraw_amounts.includes(b.amount);
   if (!offered && op === '') throw bad();
   const need = cfg.withdraw_min_bought; // rupees
@@ -240,17 +254,22 @@ export async function withdraw(cx) {
   if (Number(n.n) >= WITHDRAWS_PER_DAY) throw new HttpError(429, 'slow');
   const wid = 'WD' + randomHex(8).toUpperCase();
   const auto = autoReturn(cx.env) ? 1 : 0;
+  const wait = cfg.withdraw_restore_wait_h * 60 * MINUTE;
   // ?1 the account, ?2 this batch's token, ?3 amount, ?4 the BOUGHT it needs (paise), ?5 wid, ?6 upi, ?7 now, ?8 op,
-  // ?9 auto_return
-  const P = [acct.id, randomHex(16), b.amount, need * 100, wid, upi, cx.now, op, auto];
+  // ?9 auto_return, ?10 the wait after RESTORE COINS (ms), ?11 DAY, ?12 WITHDRAWS_PER_DAY
+  const P = [acct.id, randomHex(16), b.amount, need * 100, wid, upi, cx.now, op, auto, wait, DAY, WITHDRAWS_PER_DAY];
   const r = await db.batch([
-    // the gate: only winning coins can be withdrawn, only by an account that bought coins, and one
-    // request per op
+    // the gate: only winning coins can be withdrawn, only by an account that bought coins, one
+    // request per op, none while the wait after RESTORE COINS runs, at most WITHDRAWS_PER_DAY a DAY
     statement(
       db,
       `UPDATE accounts SET coins = coins - ?3, win_coins = win_coins - ?3, op = ?2
         WHERE id = ?1 AND closed = 0 AND win_coins >= ?3 AND coins >= ?3 AND bought_paise >= ?4
-          AND (?8 = '' OR NOT EXISTS (SELECT 1 FROM withdrawals WHERE pid = ?1 AND req_op = ?8))`,
+          AND (?8 = '' OR NOT EXISTS (SELECT 1 FROM withdrawals WHERE pid = ?1 AND req_op = ?8))
+          AND (?10 = 0 OR NOT EXISTS (SELECT 1 FROM ledger l WHERE l.pid = ?1 AND l.kind = 'recover_in'
+            AND l.at > ?7 - ?10 AND l.at >= accounts.created))
+          AND (SELECT COUNT(*) FROM withdrawals x WHERE x.pid = ?1 AND x.created > ?7 - ?11
+            AND x.created >= accounts.created) < ?12`,
       P,
     ),
     statement(
@@ -266,12 +285,18 @@ export async function withdraw(cx) {
       P,
     ),
     db.prepare(BY_OP_SQL).bind(acct.id, op),
+    statement(db, READ_WHY, P),
   ]);
   const a = r[3].results[0];
   if (r[0].meta.changes === 1) {
     return answer({ ...a, wid, pid: acct.id, upi, amount: b.amount, state: 'requested', note: '', created: cx.now, claimed_at: 0, auto_return: auto }, cx.now);
   }
   if (op !== '' && a && a.wid !== null) return replay(a); // the same op at the same moment: that one made it
+  const why = r.at(-1).results[0];
+  if (why && wait > 0 && why.restored !== null && why.restored + wait > cx.now) {
+    throw new HttpError(403, 'off', { what: 'withdraw', why: 'restored', until: why.restored + wait });
+  }
+  if (why && Number(why.today) >= WITHDRAWS_PER_DAY) throw new HttpError(429, 'slow');
   if (a && a.bought_paise < need * 100) throw new HttpError(402, 'buy', { need, bought: rupeesOf(a.bought_paise) });
   throw new HttpError(402, a && a.coins >= b.amount ? 'win' : 'coins');
 }

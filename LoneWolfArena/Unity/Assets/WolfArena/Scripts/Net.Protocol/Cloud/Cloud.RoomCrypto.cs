@@ -125,7 +125,7 @@ namespace WolfArena.Net.Protocol
             bool was = InSession;
             if (InSession)
             {
-                // (_room_send({"k": "ev", "e": "bye", "d": []}): the match room's own traffic is not ported, OWNER CHANGE)
+                RoomSend(new GDict { ["k"] = "ev", ["e"] = "bye", ["d"] = new List<object>() });   // (Cloud.MatchRoom)
                 LastEndReason = reason;
                 RejoinNotice = new List<object>();
                 if (Resumed && !ArenaListens())
@@ -185,7 +185,7 @@ namespace WolfArena.Net.Protocol
                 SessionEnded?.Invoke(reason);
         }
 
-        // (send_state, _state_by_relay, states_by_relay and _on_state_msg, the fighters' states in a match: not ported,
-        // OWNER CHANGE)
+        // (send_state, _state_by_relay, states_by_relay and _on_state_msg, the fighters' states in a match: the lan
+        // lane's Cloud.MatchRoom.cs)
     }
 }

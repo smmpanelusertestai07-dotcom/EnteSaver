@@ -256,7 +256,8 @@ namespace WolfArena.Server.Tests
             ServerApi api = Api();
             string note = CoinsTexts.FullNote(api);
             Assert.That(note, Is.EqualTo("This is a private test with 100 players max, and every spot is taken. The game asks again the next time it starts.\n\n"
-                + "PRACTICE and PLAY WITHOUT INTERNET still work."));
+                + "TRAINING still works."), "OWNER CHANGE 15 Dec: Godot's last sentence is \"PRACTICE and PLAY WITHOUT INTERNET still work.\"");
+            Assert.That(note, Does.Not.Contain("WITHOUT INTERNET"));
             Assert.That(GStr.ToUpper(note), Does.Not.Contain("OWNER"));
             Assert.That(note, Does.Contain("asks again"));
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["max_accounts"] = 300L }));

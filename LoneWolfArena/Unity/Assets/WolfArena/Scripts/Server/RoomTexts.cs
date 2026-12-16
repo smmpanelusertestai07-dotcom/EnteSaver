@@ -717,5 +717,15 @@ namespace WolfArena.Server
 
         public const string PLACE_TAKEN = "THAT PLACE IS TAKEN";
         public const string COPIED = "COPIED: SEND IT TO YOUR FRIENDS";
+
+        // ---------------------------------------------------------------- G1, the paid guard (not at the pin: lobby.gd)
+
+        /// <summary>The lobby's notice before a TRAINING or bot match while the paid challenge is started but its match did
+        /// not start (ServerApi.TakePaidNotice: once a challenge; its OK goes on to the free match): the title (G1 names
+        /// none: this port's), the host's text while the same players are still seated (ServerApi.StartAgainNow: only
+        /// the host can START, and the server starts again only for that roster), everyone else's.</summary>
+        public const string PAID_NOT_STARTED_TITLE = "PAID MATCH";
+        public const string PAID_NOT_STARTED_HOST = "YOUR PAID MATCH DID NOT START. TAP START IN THE ROOM AGAIN. IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF. THIS MATCH IS FREE AND DOES NOT COUNT FOR IT.";
+        public const string PAID_NOT_STARTED = "YOUR PAID MATCH DID NOT START. NOBODY PLAYED IT, SO EVERY ENTRY FEE COMES BACK BY ITSELF IN A FEW MINUTES. THIS MATCH IS FREE AND DOES NOT COUNT FOR IT.";
     }
 }

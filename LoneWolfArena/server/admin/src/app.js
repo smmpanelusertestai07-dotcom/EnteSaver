@@ -20,6 +20,9 @@ import { ledger, orders, refundUpi } from './books.js';
 import { refundRoom, rooms } from './rooms.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
+import { banPlayer, clearReports, liftBan, report, reports } from './reports.js';
+import { crash, crashes, setCrashState } from './crashes.js';
+import { giftBack, giftBackPreview, giftBlock, gifts, giftsTop } from './gifts.js';
 
 const FILES = {
   '': ['text/html; charset=utf-8', PAGE_HTML],
@@ -62,6 +65,20 @@ const API = new Map([
   ['POST settings', [setSetting]],
   ['POST settings/reset', [resetSetting]],
   ['GET log', [log]],
+  ['GET reports', [reports]],
+  ['GET report', [report]],
+  ['POST reports/clear', [clearReports]],
+  ['POST reports/ban', [banPlayer]],
+  ['POST bans/lift', [liftBan]],
+  ['GET crashes', [crashes]],
+  ['GET crash', [crash]],
+  ['POST crash/state', [setCrashState]],
+  // GIFTS (gifts.js)
+  ['GET gifts', [gifts]],
+  ['GET gifts/top', [giftsTop]],
+  ['GET gifts/back', [giftBackPreview]],
+  ['POST gifts/back', [giftBack]],
+  ['POST user/gift_block', [giftBlock]],
 ]);
 
 let warned = false;

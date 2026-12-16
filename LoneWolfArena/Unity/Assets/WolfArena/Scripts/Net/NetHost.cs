@@ -10,6 +10,8 @@
 // UnityVoiceIo), its Process in App's Pump after the Cloud's, the app's pause, focus and end from its object.
 // Social lane: the Cloud's making installs the social classes' links (Net.Protocol/Rooms/SocialLinks.cs: what
 // net_rooms.gd, net_group.gd, net_chat.gd and net_match.gd read of Game); ResetForTests takes them back.
+// The usec lane: Register also registers the phone's key store for the account key (AndroidKeys.Register: on an Android
+// phone only; IdentityKeys' switch decides whether a new account uses it).
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -25,7 +27,8 @@ namespace WolfArena.Net
     /// made with); CloudService() is Game.cloud_service() and Cloud is Game.cloud (null until then). The Cloud made:
     ///   - talks to the relay through LiveRelayGate(the registered INetFactory, ServerConfig.LiveWrites): while live
     ///     writes are off (every dev and test build) RELAY_URL is never opened, only a test relay (LW_MQTT_URL, read
-    ///     in the Editor only: cloud.gd relay_url);
+    ///     in the Editor only: cloud.gd relay_url; without it the Editor's relay is RelayConfig.DeadUrl, a port of
+    ///     this machine where nothing listens);
     ///   - gets the registered IRestoreLink as Restore (cloud.gd's `restore := DeviceRestore.new()`), if there is one;
     ///   - is the registered ServerApi's Cloud when it has none (server_api.gd _cloud(): Game.cloud), and is
     ///     registered as itself and as ICloudLink (Services.TryGet&lt;Cloud&gt; is Godot's `Game.cloud != null`);
@@ -66,6 +69,7 @@ namespace WolfArena.Net
         {
             Services.Register<INetFactory>(new NetFactory());
             NetHost.pumpAdd = pumpAdd;
+            AndroidKeys.Register();                       // (the usec lane: an Android phone's key store, IIdentityKeystore)
         }
 
         /// <summary>

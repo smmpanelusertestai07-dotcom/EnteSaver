@@ -11,11 +11,12 @@ import { istDay } from '../../src/util.js';
 //   was deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI; one he marked
 //   REFUNDED BY UPI is 'upi_refunded' and no longer counts, nor does one credited when its phone
 //   made the account again: 'paid' then, in orders_today of that day, src/pay.js creditOnReturn).
-//   downloads: the download site's counter (downloadsOf).
+//   downloads: the download site's counter (downloadsOf). backup: wa-backup's copies (backupOf);
+//   crashes: the crash groups waiting (newCrashesOf).
 export async function home(cx) {
   const db = cx.env.DB;
   const today = istDay(cx.now) * DAY - IST_OFFSET;
-  const [r, cfg, downloads] = await Promise.all([
+  const [r, cfg, downloads, backup, crashes] = await Promise.all([
     db
       .prepare(`SELECT
           (SELECT COUNT(*) FROM accounts) AS accounts,
@@ -39,6 +40,8 @@ export async function home(cx) {
       .first(),
     settings(cx.env, cx.now),
     downloadsOf(db, cx.now),
+    backupOf(cx.env, cx.now),
+    newCrashesOf(cx.env, cx.now),
   ]);
   const rupees = (paise) => `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
   return ok({
@@ -47,7 +50,67 @@ export async function home(cx) {
     withdrawals: { n: r.wd_n, coins: r.wd_coins }, orders_today: { n: r.paid_n, inr: rupees(r.paid_paise) },
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
-    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads,
+    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads, backup, crashes,
+  });
+}
+
+// A database of another Worker, read through a binding that admin/wrangler.toml keeps commented out
+// until that database exists: null when the binding or its table is not there (NOT SET UP), {err:
+// true} when the read fails (HOME loads all the same; the log says which).
+async function other(name, db, read) {
+  if (!db) return null;
+  try {
+    return await read(db);
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    if (/no such table/i.test(msg)) return null;
+    console.error(`wa-admin: HOME could not read ${name}: ${msg.slice(0, 200)}`);
+    return { err: true };
+  }
+}
+
+export const BACKUP_LATE = 8 * DAY; // HOME turns red when the last good copy is older
+
+// wa-backup's weekly copies of this database (its own database wolf-arena-backup, the binding
+// BACKUP; ../../backup/README.txt), only SELECTs: {last: the newest good run ('ok', or 'partial':
+// some tables left out for size, skipped_size) {run, at, state, tables, rows, bytes, took_ms,
+// size, skipped_size} or null, newest: the newest run of any state {run, at, state, error} or null,
+// db_size: the backup database's bytes after its newest measured run, late: no good copy in
+// BACKUP_LATE}.
+function backupOf(env, now) {
+  return other('BACKUP', env.BACKUP, async (db) => {
+    const [good, newest, size] = await db.batch([
+      db.prepare(`SELECT run, started, state, tables, rows, bytes, took_ms, size, manifest FROM backup_runs
+        WHERE state IN ('ok', 'partial') ORDER BY run DESC LIMIT 1`),
+      db.prepare('SELECT run, started, state, error FROM backup_runs ORDER BY run DESC LIMIT 1'),
+      db.prepare('SELECT size FROM backup_runs WHERE size > 0 ORDER BY run DESC LIMIT 1'),
+    ]);
+    const g = good.results[0];
+    const n = newest.results[0];
+    let skipped = [];
+    if (g) {
+      try {
+        const m = JSON.parse(g.manifest);
+        if (Array.isArray(m.skipped_size)) skipped = m.skipped_size.filter((t) => typeof t === 'string');
+      } catch {
+        skipped = [];
+      }
+    }
+    return {
+      last: g ? { run: g.run, at: g.started, state: g.state, tables: g.tables, rows: g.rows, bytes: g.bytes, took_ms: g.took_ms, size: g.size, skipped_size: skipped } : null,
+      newest: n ? { run: n.run, at: n.started, state: n.state, error: n.error } : null,
+      db_size: size.results[0] ? size.results[0].size : 0,
+      late: !g || now - g.started > BACKUP_LATE,
+    };
+  });
+}
+
+// NEW CRASHES: the crash groups in state 'new' reported in the last 7 days (wa-diag's database, the
+// binding DIAG; its index on state and last_at), only a SELECT: {new}.
+function newCrashesOf(env, now) {
+  return other('DIAG', env.DIAG, async (db) => {
+    const r = await db.prepare("SELECT COUNT(*) AS n FROM crash_groups WHERE state = 'new' AND last_at > ?1").bind(now - 7 * DAY).first();
+    return { new: r.n };
   });
 }
 

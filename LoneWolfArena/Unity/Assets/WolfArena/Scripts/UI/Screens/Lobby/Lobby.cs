@@ -138,6 +138,8 @@ namespace WolfArena.UI
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
             LobbyHooks.BackInLobby?.Invoke(this);
+            LobbyHooks.WearAura?.Invoke(this);
+            Server?.UnbindPaid();                   // G1: a lobby again: no match is the paid challenge's now
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
@@ -544,12 +546,18 @@ namespace WolfArena.UI
                         Dialogs.Notice(t, text);
                         break;
                     }
-                    game.TeamMatch = team;
-                    LoadMatch();
+                    PaidNoticeFirst(() =>
+                    {
+                        game.TeamMatch = team;
+                        LoadMatch();
+                    });
                     break;
                 case "training":
-                    game.TeamMatch = new GDict();
-                    LoadMatch();
+                    PaidNoticeFirst(() =>
+                    {
+                        game.TeamMatch = new GDict();
+                        LoadMatch();
+                    });
                     break;
                 default:
                     StartOnline(route, size, groupN);
@@ -644,9 +652,38 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            game.Practice = true;
-            game.TeamMatch = new GDict();
-            LoadMatch();
+            PaidNoticeFirst(() =>
+            {
+                game.Practice = true;
+                game.TeamMatch = new GDict();
+                LoadMatch();
+            });
+        }
+
+        /// <summary>
+        /// G1, the paid guard (not as Godot at the pin: lane GPG's fix of lobby.gd): a TRAINING or bot match while the paid
+        /// challenge is started but no match is bound to it (its START reached the server, its match did not start:
+        /// ServerApi.PaidStartedUnbound) gets the notice first, once a challenge (ServerApi.TakePaidNotice: the host's text
+        /// while the same players are seated, everyone else's). Its OK goes on to the match (`go`), which is free: not the
+        /// paid one, so it beats, reports and shows nothing for it. X and back stay in the lobby. No notice: `go` at once.
+        /// </summary>
+        void PaidNoticeFirst(Action go)
+        {
+            var server = Server;
+            string text = server != null ? server.TakePaidNotice() : "";
+            if (text.Length == 0)
+            {
+                go();
+                return;
+            }
+            Dialogs.Notice(RoomTexts.PAID_NOT_STARTED_TITLE, text);
+            var ok = Dialogs.Modal?.Q<UiButton>("NoticeOk");
+            if (ok != null)
+                ok.Pressed += () =>
+                {
+                    if (!StartButton.Disabled)
+                        go();               // (unless a match started loading meanwhile: START is greyed then)
+                };
         }
 
         /// <summary>load_match: "The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs
@@ -834,6 +871,8 @@ namespace WolfArena.UI
             Dialogs.CloseSizeBox();
             Dialogs.CloseModal();
             FindSettings()?.ClosePanel();
+            if (Wardrobe.IsOpenOn(this))
+                Wardrobe.Find(this).Close();        // _close_wardrobe (what was not equipped goes back)
         }
 
         // ---------------------------------------------------------------- the pages (LobbyHooks)
@@ -857,9 +896,13 @@ namespace WolfArena.UI
             return null;
         }
 
-        /// <summary>_open_friends(kind) (lobby_friends.gd open): the online lane's pages; a stand-in without it.</summary>
+        /// <summary>_open_friends(kind) (lobby_friends.gd open): the online lane's pages; a stand-in without it. Not as Godot
+        /// (OWNER CHANGE 15 Dec): "local" (PLAY WITHOUT INTERNET) opens nothing while LobbyRules.LAN_SHOWN is off, even
+        /// when a lane's LobbyHooks.OpenFriends would open it.</summary>
         public void OpenFriends(string kind)
         {
+            if (string.Equals(kind, "local", StringComparison.Ordinal) && !LobbyRules.LAN_SHOWN)
+                return;
             if (LobbyHooks.OpenRooms != null
                 && (string.Equals(kind, "rooms", StringComparison.Ordinal) || string.Equals(kind, "room", StringComparison.Ordinal)))
             {
@@ -924,14 +967,17 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the frame, back
 
-        /// <summary>_modal_open: a popup, the TEAM box or SETTINGS over the lobby (the hero is not turned under them).</summary>
+        /// <summary>_modal_open: a popup, the TEAM box or SETTINGS over the lobby (the hero is not turned under them).
+        /// WARDROBE is none of them: it is a layer of the lobby's own, under the popups (HeroDrag turns the hero in its
+        /// zone).</summary>
         public bool ModalOpen() => Dialogs.Modal != null || Dialogs.SizeBox != null || FindSettings() != null || Match != null;
 
         /// <summary>lobby_bare: "Whether the lobby is bare: nothing open over it (no popup or page, panel, window or
-        /// TEAM box)." PROFILE and WARDROBE (LobbyHooks' pages) open as the lobby's page here: Dialogs.Modal. While
-        /// START's match card loads the lobby is not bare either (Godot: the card's CanvasLayer 100 is over everything,
-        /// so nothing new shows over it).</summary>
-        public bool Bare() => Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null && Match == null;
+        /// TEAM box)." PROFILE (LobbyHooks' page) opens as the lobby's page here: Dialogs.Modal; WARDROBE is a layer of
+        /// its own (Wardrobe.IsOpenOn). While START's match card loads the lobby is not bare either (Godot: the card's
+        /// CanvasLayer 100 is over everything, so nothing new shows over it).</summary>
+        public bool Bare() =>
+            Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null && Match == null && !Wardrobe.IsOpenOn(this);
 
         /// <summary>busy_for_invites: "Whether this phone is busy for an invite: in a room (hosting, joining or in one),
         /// a group, a search or a match (ServerApi.invite_shows' `busy`)", or START's match loading; busy without the
@@ -958,8 +1004,8 @@ namespace WolfArena.UI
         /// _process: one frame of `delta` seconds: START's pulse (and its hero slab drawn again: the light sweep), the
         /// drawn buttons that changed state redrawn, the search tab following what searches (FollowSearch, its drop),
         /// START's gate 4 times a second, the coins lane's frame over the bare lobby (LobbyHooks.ServerFull,
-        /// BareLobby), then what is open over the lobby (SETTINGS, the match card) runs its own frame, and the search
-        /// tab's layer and the match card go back on top (KeepLayersOnTop). Allocates nothing (the gate's reads of
+        /// BareLobby), then what is open over the lobby (WARDROBE, SETTINGS, the match card) runs its own frame, and the
+        /// search tab's layer and the match card go back on top (KeepLayersOnTop). Allocates nothing (the gate's reads of
         /// GameState.TeamSize box, 4 times a second).
         /// </summary>
         public void Process(double delta)
@@ -996,6 +1042,7 @@ namespace WolfArena.UI
                 LobbyHooks.BareLobby?.Invoke(this, BusyForInvites());
             }
             fullDue = false;
+            Wardrobe.Find(this)?.Process();         // wardrobe_ui.process()
             FindSettings()?.Process(delta);
             Match?.Process(delta);
             KeepLayersOnTop();
@@ -1021,6 +1068,8 @@ namespace WolfArena.UI
                 Dialogs.Back();
             else if (Dialogs.SizeBox != null)
                 Dialogs.CloseSizeBox();
+            else if (Wardrobe.IsOpenOn(this))
+                Wardrobe.Find(this).Close();        // _close_wardrobe
             else if (SearchKind().Length != 0 && Search != null && Search.OnCancel != null)
                 CancelSearch();             // with no window open, back cancels the search (not a member's)
             else

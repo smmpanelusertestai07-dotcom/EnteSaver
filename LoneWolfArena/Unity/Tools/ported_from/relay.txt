@@ -131,7 +131,8 @@ scripts/cloud.gd 19eeff1 ab0fb96
   relay_url 2: Tests/Net.Protocol/Relay/CloudConnectionTests.cs, CloudConnectionGoldenTests (13 tests, THE NODE
   CHECK's answers among them), CloudConnectionTests (33 tests, frame by frame on Tests/Net.Protocol/Relay/
   RelayFakes.cs's FakeWebSocketPeer, FakeNetFactory and FakeServerLink, with FakeClock) and
-  CloudConnectionEnvTests (3: LW_MQTT_URL, the checks' relay logged in to at once, LW_AWAY_GRACE_MS).
+  CloudConnectionEnvTests (6: LW_MQTT_URL, the checks' relay logged in to at once, LW_AWAY_GRACE_MS; the dead
+  relay without LW_MQTT_URL, LW_MQTT_URL over it, a player build's RELAY_URL).
   THE LIVE RELAY GATE (the port's own, PLAN 2.6: dev and test builds never log in to the live relay; review of
   STEP 2c): LiveRelayGate (Cloud.Connection.cs), the INetFactory RegisterNet (STEP 2e) puts between NetFactory
   and Cloud with ServerConfig.LiveWrites: while that is off a WebSocket's connect_to_url reaches only a test
@@ -139,8 +140,23 @@ scripts/cloud.gd 19eeff1 ab0fb96
   ServerConfig.IsTestServer) and answers ERR_UNAUTHORIZED to RELAY_URL before its socket is asked to connect
   (_connect: a link that could not open), logged once: CloudConnectionTests ADevBuildNeverOpensTheLiveRelay,
   ABuildWithLiveWritesLogsInToTheLiveRelay, ADevBuildLogsInToATestRelay,
-  ATestRelayIsOnThisMachineOrAtANameNeverOnTheInternet. CATCH-UP data: _tick_room's room join ask takes its
-  name and bundle from GameState.ProfileToShare() (the data lane's rule 1, data 33f93e0 on; until the merge
+  ATestRelayIsOnThisMachineOrAtANameNeverOnTheInternet. THE DEAD RELAY (the port's own, the owner's rule: local
+  tests never touch the live servers): outside a player build relay_url() without LW_MQTT_URL is RelayConfig.DeadUrl
+  (ws://127.0.0.1:9, where nothing listens), never RELAY_URL; a player build talks to RELAY_URL and reads no
+  variable (RelayConfig, Cloud.Connection.cs: RelayUrlFrom, PlayerBuild): CloudConnectionEnvTests, NetHostTests
+  WithoutLwMqttUrlTheEditorsCloudAsksForTheDeadPortOnly, StatusProbeUrlTests (the seam is Application.isEditor's
+  in the Editor); a player build's own wiring (the #else of RelayConfig.PlayerBuild and of Cloud.RelayUrl's read,
+  which only an APK runs): Dotnet/WolfArena.PlayerBuild.Tests PlayerBuildRelayTests (Net.Protocol built with a
+  player's defines). CATCH-UP gguard (the Godot game's own dead default, outside an exported game): relay_login.txt's
+  relay_url case without LW_MQTT_URL was made at the pin, where relay_url() gave RELAY_URL wherever it ran, so
+  CloudConnectionEnvTests.LwMqttUrlNamesTheChecksRelay reads that case as a player build's (RelayUrlFrom(env,
+  env == "")). When make_relay_login.gd makes it again at a pin with Godot's guard and it says ws://127.0.0.1:9,
+  that test reads every case as a run's that is no player build (RelayUrlFrom(env, false); RelayConfig.DeadUrl
+  without the variable) and leaves RELAY_URL to APlayerBuildTalksToRelayUrlWhateverTheEnvironmentSays and
+  PlayerBuildRelayTests. CATCH-UP direct: net_direct.gd is not ported (its STUN_SERVERS' hosts are only the privacy
+  text's, Login.STUN_HOSTS); its port gives a run that is no player build the same dead default for those hosts as
+  Godot's guard gives its direct link, and a player build Godot's hosts. CATCH-UP data: _tick_room's room join ask
+  takes its name and bundle from GameState.ProfileToShare() (the data lane's rule 1, data 33f93e0 on; until the merge
   Profile, the line marked "CATCH-UP data: ProfileToShare"), with a test at the merge: a profile that did not
   verify asks with its name and Godot's "default" bundle.
   call_deferred runs at the start of the next Process (App's Pump runs before every scene script), one frame
@@ -261,6 +277,10 @@ scripts/cloud.gd 19eeff1 ab0fb96
   the member's golden key, a voice packet made again byte for byte from Godot's IV and opened by another phone; the
   recv and on_gvk cases that reach _bucket wait for social's and run by themselves once merged; two hold the C#
   differences: where Godot stops with an error the function returns there, and in a match no GROUP key goes out)
+  unity/ua (Not as Godot, OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind UI's LobbyRules.LAN_SHOWN, so
+  offline_line's four lines that point to it (SERVER IS FULL, MOVED TO ANOTHER PHONE, BLOCKED, NO INTERNET) end in
+  TRAINING STILL WORKS (Cloud.Connection.cs OfflineLine); CloudConnectionGoldenTests.OfflineLineIsGodots takes
+  Godot's lines through that one change (OwnerChange15Dec)
 scripts/net_ping.gd 19eeff1 9c801cd
   Its engine-free half (STEP 2d): GOOD_MS, FAIR_MS, MAX_MS, the colours (GColor), color, bars, label, smooth and
   match_ms: Scripts/Net.Protocol/Ping/NetPing.cs (Cloud's _rtt_sample smooths with it). Not here: the engine half

@@ -396,7 +396,7 @@ namespace WolfArena.Server.Tests
         public void ABuildWithLiveWritesOffNeverAsksTheLiveServerAndGivesUpWithNet()
         {
             Assert.That(ServerConfig.LiveWrites, Is.False, "every dev and test build");
-            using var env = new ServerUrlEnv("");
+            using var env = new ServerUrlEnv(ServerApi.BASE_URL);   // (a player build's server, named on purpose: FakeHttp sends nothing)
             var http = new FakeHttp();
             ServerApi api = Api(http, new TestCloud());
             var search = new MatchSearch(api);
@@ -408,6 +408,43 @@ namespace WolfArena.Server.Tests
             Frames(search, 25);
             Assert.That(http.Sent, Is.Empty, "nothing to the live server");
             Assert.That(failed, Is.EqualTo(new[] { "net" }));
+        }
+
+        // ------------------------------------------------------------------------------------- the ban's reason (REPORT A PLAYER)
+
+        [Test]
+        public void ABanSaysWhyAndANewSearchForgetsIt()
+        {
+            MatchSearch s = NewSearch();
+            s.Quick(2, 1, 2);
+            Give(No("banned", 403, Dict("until", 1767225600.0, "level", 1.0, "reason", "aim")));
+            Assert.That((s.Err, s.BanUntil, s.BanLevel, s.BanReason), Is.EqualTo(("banned", 1767225600L, 1L, "aim")));
+            Assert.That(BanWords.Why(s.BanReason), Is.EqualTo("AIM HELP WAS FOUND IN YOUR MATCHES."));
+            s.Quick(2, 1, 2);
+            Assert.That((s.BanUntil, s.BanLevel, s.BanReason), Is.EqualTo((0L, 0L, "")), "a new search starts with no ban");
+            Give(No("banned", 403, Dict("until", 0.0, "level", 3.0, "reason", "abuse_chat")));
+            Assert.That((s.BanUntil, s.BanReason), Is.EqualTo((0L, "abuse_chat")));
+            Assert.That(BanWords.Until(s.BanUntil), Is.EqualTo("FOR GOOD"));
+        }
+
+        [Test]
+        public void ABanWithNoReasonOrAnOddOneSaysTheRulesLine()
+        {
+            foreach (object odd in new object[] { null, 5.0, true, "", "AIM", "aim help", "aim-2", "x123456789x123456789x12345" })
+            {
+                MatchSearch s = NewSearch();
+                s.Quick(2, 1, 2);
+                GDict data = Dict("until", 1767225600.0, "level", 1.0);
+                if (odd != null)
+                    data["reason"] = odd;
+                Give(No("banned", 403, data));
+                Assert.That(s.BanReason, Is.EqualTo(""), "" + odd);
+                Assert.That(BanWords.Why(s.BanReason), Is.EqualTo("BREAKING THE GAME'S RULES."));
+            }
+            MatchSearch other = NewSearch();
+            other.Quick(2, 1, 2);
+            Give(No("version", 426, Dict("reason", "aim")));
+            Assert.That(other.BanReason, Is.EqualTo(""), "only a ban has a reason");
         }
     }
 }

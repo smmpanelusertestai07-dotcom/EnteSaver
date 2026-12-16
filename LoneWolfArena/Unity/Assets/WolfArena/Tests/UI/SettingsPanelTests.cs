@@ -1545,6 +1545,25 @@ namespace WolfArena.UI.Tests
                 "A buzz when a duel challenge or a friend request comes in while you are in the lobby"),
         };
 
+        /// <summary>Not in Godot (Tools/ported_from/unity_only.txt, OWNER CHANGE 15 Dec): the rows the Unity game's ONLINE
+        /// page has after Godot's (ONLINE_ROWS), as those are given: CRASH REPORTS (SettingsCrash; its switch is the crash
+        /// reporter's, not a setting: ON as a new install's, with no crash log or files registered here). Its row is a
+        /// Toggle_&lt;key&gt; as Godot's are; the key is not a settings key.</summary>
+        static readonly (string title, string key, string[] choices, int picked, int font, float width, string note)[] ONLINE_UNITY_ROWS =
+        {
+            (SettingsCrash.SECTION, null, null, 0, 0, 0f, null),
+            (SettingsCrash.TITLE, "crash_reports", new[] { "OFF", "ON" }, 1, 17, 104f, SettingsCrash.NOTE),
+        };
+
+        /// <summary>The Unity game's ONLINE page top to bottom: Godot's rows, then the port's own.</summary>
+        static IEnumerable<(string title, string key, string[] choices, int picked, int font, float width, string note)> OnlinePageRows()
+        {
+            foreach (var r in ONLINE_ROWS)
+                yield return r;
+            foreach (var r in ONLINE_UNITY_ROWS)
+                yield return r;
+        }
+
         const string ONLINE_HINT = "No account: chat and voice are encrypted on your phone; the relay only passes them on.";
 
         /// <summary>game.gd's DEFAULT_SETTINGS for ONLINE's eight (main's, as the pin's).</summary>
@@ -1571,8 +1590,9 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The ONLINE page as Godot builds it, from Godot's own nodes: make_ui.gd's "sound 1280x720" (the page opened
         /// after the same pages; its section GAME AUDIO, its OFF / ON row with a note, Push to talk, its hint and RESET) with
-        /// ONLINE's sections and rows in their place (ONLINE_ROWS: each row Push to talk's, its titles, setting and choices
-        /// changed, a middle choice as CONTROLS' Run mode has it, DRAG) and ONLINE's hint.</summary>
+        /// ONLINE's sections and rows in their place (ONLINE_ROWS, then the port's own ONLINE_UNITY_ROWS: each row Push to
+        /// talk's, its titles, setting and choices changed, a middle choice as CONTROLS' Run mode has it, DRAG) and ONLINE's
+        /// hint.</summary>
         static Dictionary<string, object> OnlineTree()
         {
             var page = Golden.Obj(Copy(PageTree("sound 1280x720")));
@@ -1585,7 +1605,7 @@ namespace WolfArena.UI.Tests
             var middle = Golden.Obj(Golden.List(runMode["children"])[1]);
             Assert.That(Golden.Obj(middle["props"])["text"], Is.EqualTo("DRAG"), "a choice between two others: Run mode's DRAG");
             rows.Clear();
-            foreach (var r in ONLINE_ROWS)
+            foreach (var r in OnlinePageRows())
             {
                 if (r.key == null)
                 {
@@ -1623,10 +1643,21 @@ namespace WolfArena.UI.Tests
             return page;
         }
 
+        /// <summary>The ONLINE rows new in Unity (no Godot source: OWNER CHANGE 15 Dec), after Godot's, each marked
+        /// MyReports.NEW_IN_UNITY (REPORTS and My reports: MyReportsTests), taken out of the page so that the rest can be
+        /// held to Godot's.</summary>
+        static void LeaveOutNewInUnity(SettingsPanel p)
+        {
+            for (int i = p.Body.childCount - 1; i >= 0; i--)
+                if (UiLayout.HasMeta(p.Body[i], MyReports.NEW_IN_UNITY))
+                    p.Body.RemoveAt(i);
+            p.Body.Sort();
+        }
+
         /// <summary>settings_online.gd's page: CHAT, PROFILE and WHO CAN REACH YOU with their rows in Godot's order (no
-        /// CONNECTION: the owner's rule),
+        /// CONNECTION: the owner's rule), then the port's own CRASH REPORTS (ONLINE_UNITY_ROWS),
         /// texts and widths, over the default settings; its hint; RESET; no picture, no sub-tabs (make_ui.gd's order before
-        /// it: the panel opened, SENSITIVITY, CONTROLS, SOUND).</summary>
+        /// it: the panel opened, SENSITIVITY, CONTROLS, SOUND). The rows new in Unity are left out (LeaveOutNewInUnity).</summary>
         [Test]
         public void TheOnlinePageIsGodots()
         {
@@ -1635,6 +1666,7 @@ namespace WolfArena.UI.Tests
             p.ShowTab(2);
             p.ShowTab(3);
             p.ShowTab(4);
+            LeaveOutNewInUnity(p);
             AssertPage(p, OnlineTree(), "settings ONLINE");
         }
 
@@ -1642,7 +1674,8 @@ namespace WolfArena.UI.Tests
         /// row's control named Toggle_&lt;setting&gt;, and no VOICE CHAT (the voice is under the character, in a match and
         /// in SOUND); the sections and the titles top to bottom; the column's ONLINE opens it, without sub-tabs or picture,
         /// with RESET and the hint. All of TAB_KEYS[4] but direct_connect: no DIRECT CONNECTION row (the owner's rule:
-        /// the port has no direct path).</summary>
+        /// the port has no direct path). After them the port's own CRASH REPORTS (ONLINE_UNITY_ROWS: Toggle_crash_reports,
+        /// not a setting); the rows new in Unity come after those (MyReports.NEW_IN_UNITY).</summary>
         [Test]
         public void TheOnlineRowsAreInGodotsOrder()
         {
@@ -1657,9 +1690,16 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsOnline.HINT, Is.EqualTo(ONLINE_HINT));
             var seen = new List<string>();
             var controls = new List<string>();
+            bool newInUnity = false;
             for (int i = 0; i < p.Body.childCount; i++)
             {
                 var c = p.Body[i];
+                if (UiLayout.HasMeta(c, MyReports.NEW_IN_UNITY))
+                {
+                    newInUnity = true;
+                    continue;
+                }
+                Assert.That(newInUnity, Is.False, "row " + i + ": Godot's rows come before the ones new in Unity");
                 var labels = c.Query<Label>().ToList();
                 Assert.That(labels.Count, Is.GreaterThan(0), "row " + i + " has a title");
                 seen.Add(labels[0].text);
@@ -1668,21 +1708,23 @@ namespace WolfArena.UI.Tests
                     controls.Add(named[0].name);
             }
             var titles = new List<string>();
-            foreach (var r in ONLINE_ROWS)
+            foreach (var r in OnlinePageRows())
                 titles.Add(r.title);
             Assert.That(seen, Is.EqualTo(titles), "the sections and rows top to bottom");
             var keys = new List<string>();
             foreach (var k in SettingsPanel.TAB_KEYS[4])
                 if (k != "direct_connect")
                     keys.Add("Toggle_" + k);
-            Assert.That(controls, Is.EqualTo(keys), "a row a setting, in TAB_KEYS' order (no direct_connect)");
+            keys.Add("Toggle_crash_reports");
+            Assert.That(controls, Is.EqualTo(keys), "a row a setting, in TAB_KEYS' order (no direct_connect), then CRASH REPORTS");
+            Assert.That(SettingsPanel.TAB_KEYS[4], Has.No.Member("crash_reports"), "CRASH REPORTS is not a setting");
             Assert.That(p.Q("Toggle_direct_connect"), Is.Null, "no DIRECT CONNECTION row");
             Assert.That(SettingsPanel.TAB_KEYS[4], Is.EqualTo(new[]
             {
                 "chat", "friend_chat", "show_career", "challenges_from", "friend_requests", "paid_invites", "vibration", "direct_connect",
             }), "the ONLINE tab: chat, friends chat, SHOW MY CAREER, challenges, requests, paid invites, vibration out of a match, direct connection");
             Assert.That(p.Q("Toggle_voice_chat"), Is.Null, "no VOICE CHAT on ONLINE");
-            foreach (var r in ONLINE_ROWS)
+            foreach (var r in OnlinePageRows())
             {
                 if (r.key == null)
                     continue;

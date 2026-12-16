@@ -1,0 +1,373 @@
+// The tours lane (STEP 2): the MENUS tour's boot screen and lobby (tests/shots_menus.gd main 8dca1cd, run()'s first
+// part): the boot screen and LoadingCache, the first start's name prompt, the lobby's layout, the drag that turns the
+// hero, the name editor, PROFILE, the players online and FRIENDS, the wardrobe, and the quit dialog.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+using WolfArena.App;
+using WolfArena.Core;
+using WolfArena.Game;
+using WolfArena.UI;
+
+namespace WolfArena.Tour.Tests
+{
+    public sealed partial class MenusTour
+    {
+        /// <summary>The boot screen (Loading.hold_for_test keeps it up): its progress, its end, LoadingCache; then the
+        /// lobby again.</summary>
+        IEnumerator TourBoot()
+        {
+            Loading.HoldForTest = true;
+            Time.timeScale = 1f;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Loading, LoadSceneMode.Single);
+            double t = 0.0;
+            while (t < 20.0)
+            {
+                yield return Wait(0.1);
+                t += 0.1;
+                Loading l = BootScreen();
+                if (l != null && l.Progress > 0.45)
+                    break;
+            }
+            yield return Shot("m01_loading");
+            Loading ld = BootScreen();
+            Check(ld != null && ld.Progress > 0.0, "boot screen shows progress");
+            t = 0.0;
+            while (ld != null && !ld.Done && t < 20.0)
+            {
+                yield return Wait(0.2);
+                t += 0.2;
+            }
+            Check(ld != null && ld.Done, "boot loading finishes");
+            GameObject holder = GameObject.Find(LoadingCache.NAME);
+            LoadingCache cache = holder != null ? holder.GetComponent<LoadingCache>() : null;
+            Check(cache != null, "boot preloads kept by LoadingCache");
+            // The timeout path hands requests still in flight to the cache, which must collect them.
+            if (cache != null)
+            {
+                ResourceRequest request = Resources.LoadAsync(UiKit.ResourcePathOf(MenusRules.CACHE_ART));
+                if (request != null)
+                {
+                    int keptBefore = cache.Kept.Count;
+                    cache.Collect(new List<IBootRequest> { new StillLoading(request) });
+                    t = 0.0;
+                    while (cache.Pending > 0 && t < 10.0)
+                    {
+                        yield return Wait(0.1);
+                        t += 0.1;
+                    }
+                    UnityEngine.Object asset = request.isDone ? request.asset : null;
+                    Check(cache.Pending == 0 && asset != null && cache.Kept.LastIndexOf(asset) >= keptBefore,
+                        "LoadingCache collects a load that was still running at the timeout");
+                }
+            }
+            // (Godot turns hold_for_test off first, then goes to the lobby. Here the boot screen, held no more, goes on
+            // to the login by itself in its next frame: that scene change would race the lobby's. So it is turned off
+            // once the lobby is on the screen.)
+            yield return at.GotoLobby();
+            yield return WaitScene(SceneNames.Lobby, 30.0);
+            Loading.HoldForTest = false;
+            yield return Settle(1.0);
+        }
+
+        static Loading BootScreen()
+        {
+            LoadingEntry entry = AutoTour.Find<LoadingEntry>();
+            return entry != null ? entry.View : null;
+        }
+
+        /// <summary>A load still running (ResourceLoader.load_threaded_request) as the boot hands it to the cache.</summary>
+        sealed class StillLoading : IBootRequest
+        {
+            readonly ResourceRequest request;
+
+            public StillLoading(ResourceRequest request) => this.request = request;
+
+            public bool IsDone => request.isDone;
+            public float Progress => request.progress;
+            public UnityEngine.Object Asset => request.isDone ? request.asset : null;
+        }
+
+        /// <summary>First start (no name chosen yet): the name prompt sits at the top, clear of the keyboard; RANDOM rolls
+        /// a name and OK keeps it (the prompt does not come back).</summary>
+        IEnumerator TourFirstStart()
+        {
+            if (GV.Truthy(game.Profile.Get("name_set", false)))
+                yield break;
+            UiLineEdit firstEdit = lobby.Q<UiLineEdit>("NameEdit");
+            Check(firstEdit != null, "the first start asks for a name");
+            if (firstEdit == null)
+                yield break;
+            Check(firstEdit.worldBound.yMax < Canvas().y * MenusRules.NAME_TOP,
+                "the name field sits in the top part of the screen, above the on-screen keyboard");
+            string before = firstEdit.Text;
+            yield return Tap(lobby.Q("NameRandom"));
+            yield return Settle(0.3);
+            string rolled = firstEdit.Text ?? "";
+            Check(rolled != before && game.CleanName(rolled) == rolled && rolled.Length <= MenusRules.NAME_MAX,
+                GStr.Format("RANDOM rolls a valid name (%s)", rolled));
+            yield return Shot("m02a_name_prompt");
+            yield return Tap(lobby.Q("NameOk"));
+            yield return Settle(0.4);
+            Check(GV.Truthy(game.Profile.Get("name_set", false)) && lobby.Dialogs.Modal == null,
+                "OK keeps the name and closes the prompt");
+        }
+
+        /// <summary>The lobby's layout (the reference's): the bottom bar's captions bright, FRIENDS and the gear top
+        /// right, no left menu, stats chips, name plate or version; the START position report.</summary>
+        IEnumerator TourLobbyLayout()
+        {
+            Check(GameMarks.Marked("ui start"), "lobby reports the START position");
+            Check(lobby.Q("Coins") == null && lobby.Q("FeatureCard") == null && FindLabel(lobby, "OFFLINE") == null,
+                "no coin strip, OFFLINE chip or featured card in the lobby");
+            VisualElement pill = lobby.Q("CoinPill");
+            VisualElement pcard = lobby.Q("PlayerCard");
+            Check(pill != null && pcard != null && pill.worldBound.x >= pcard.worldBound.xMax && pill.layout.height >= UiKit.TOUCH_MIN,
+                "the coin pill sits right of the player card, a full touch target");
+            VisualElement bar = lobby.Q("BottomBar");
+            Button ward = lobby.Q<Button>("BundlesButton");
+            Button profBtn = lobby.Q<Button>("ProfileButton");
+            // (on purpose: no ONLINE 1 VS 1 there; LONE WOLF's team types are on the mode card and the players online
+            // are FRIENDS' PLAYERS tab)
+            Check(bar != null && ward != null && profBtn != null && ward.text == "WARDROBE" && profBtn.text == "PROFILE"
+                && bar.Contains(ward) && bar.Contains(profBtn) && lobby.Q("OnlineButton") == null
+                && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and PROFILE, no ONLINE 1 VS 1");
+            VisualElement strip = lobby.Q("ChatStrip");
+            VisualElement addBtn = lobby.Q("AddFriendButton");
+            bool chat = strip != null || addBtn != null;
+            Vector2 vs0 = Canvas();
+            const string stripWhat = "the chat strip sits on the bottom bar, ADD on the right edge";
+            if (chat)
+                Check(strip != null && bar != null && strip.worldBound.yMax <= bar.worldBound.yMin && addBtn != null
+                    && addBtn.worldBound.x > vs0.x * 0.9f, stripWhat);
+            else
+                Skip("lineup", stripWhat);     // TODO(lineup): the chat strip and ADD (lobby.gd _build_chat_strip, _build_add_button)
+            Check(bar != null && bar.worldBound.x < vs0.x * 0.05f && bar.worldBound.yMax > vs0.y * 0.9f
+                && bar.worldBound.xMax < vs0.x * 0.5f, "the bar sits bottom-left");
+            VisualElement pals = lobby.Q("FriendsButton");
+            VisualElement gear = lobby.Q("SettingsButton");
+            Check(pals != null && gear != null && pals.worldBound.x > vs0.x * 0.8f && pals.worldBound.xMax <= gear.worldBound.x
+                && gear.worldBound.yMax < vs0.y * 0.12f, "FRIENDS left of the gear, top-right");
+            Check(lobby.Q("Menu") == null && lobby.Q("HowToPlayButton") == null && lobby.Q("CustomHudButton") == null
+                && lobby.Q("HelpButton") == null && lobby.Q("Stats") == null && lobby.Q("OutfitName") == null
+                && FindLabel(lobby, "v" + Application.version) == null
+                && FindLabel(lobby, GV.Str(game.Profile.Get("name", ""))) == lobby.Q("PlayerName"),
+                "no left menu, stats chips, outfit or version text, no name plate: the name only in the player card");
+            if (NoRenderer)
+                at.LogLine(MenusRules.NoRenderer("the bar's captions are drawn bright (WARDROBE max lum)"));
+            else
+            {
+                yield return CaptionLum(ward);
+                Check(lum >= MenusRules.CAPTION_LUM, GStr.Format("the bar's captions are drawn bright (WARDROBE max lum %.0f)", lum));
+            }
+            TouchTarget(ward, "BundlesButton");
+            TouchTarget(profBtn, "ProfileButton");
+            TouchTarget(pals, "FriendsButton");
+            TouchTarget(gear, "SettingsButton");
+            if (chat)
+            {
+                TouchTarget(strip, "ChatStrip");
+                TouchTarget(addBtn, "AddFriendButton");
+            }
+            else
+            {
+                Skip("lineup", "ChatStrip is a full touch target");
+                Skip("lineup", "AddFriendButton is a full touch target");
+            }
+        }
+
+        void TouchTarget(VisualElement c, string nodeName)
+        {
+            Check(c != null && c.layout.height >= UiKit.TOUCH_MIN && c.layout.width >= UiKit.TOUCH_MIN,
+                GStr.Format("%s is a full touch target", c != null ? c.name : nodeName));
+        }
+
+        /// <summary>
+        /// A drag on the character turns it: finger 1 from (0.42, 0.5) of the screen, 6 moves of 30 px to the right. The
+        /// lobby turns its hero from the app's touches (LobbyEntry's Input reads, lobby.gd _input), which scripted
+        /// fingers do not reach: the same finger is handed to the entry's own handlers for them (HeroFingers).
+        /// </summary>
+        IEnumerator TourDrag()
+        {
+            float yaw0 = LobbyStage.HeroYaw;
+            Vector2 vs = Canvas();
+            Vector2 p0 = at.Win(new Vector2(vs.x * (float)MenusRules.DRAG_X, vs.y * (float)MenusRules.DRAG_Y));
+            Vector2 step = at.Win(new Vector2((float)MenusRules.DRAG_STEP_PX, 0f));
+            HeroFingers hero = HeroFingers.Reach(AutoTour.Find<LobbyEntry>(), out string why);
+            if (hero == null)
+                Note("the hero's drag handlers are not reached (" + why + "): the drag turns nothing");
+            at.Touch(1, p0, true);
+            hero?.Down(p0);
+            for (int k = 0; k < MenusRules.DRAG_STEPS; k++)
+            {
+                yield return Wait(0.05);
+                Vector2 to = p0 + step * (k + 1);
+                at.Drag(1, to, step);
+                hero?.Move(to);
+            }
+            at.Touch(1, p0 + step * MenusRules.DRAG_STEPS, false);
+            hero?.Up();
+            yield return Wait(0.1);
+            double turned = LobbyStage.HeroYaw - yaw0;
+            Check(Math.Abs(turned) > MenusRules.DRAG_TURN, GStr.Format("dragging on the character turns it (%.2f rad)", turned));
+        }
+
+        /// <summary>
+        /// LobbyEntry's drag handlers for a touch (lobby.gd _input: InputEventScreenTouch / ScreenDrag), found by their
+        /// names (ByName): Begin(id, screen position, screen size) where a finger goes down, Move(screen position,
+        /// screen size) as it moves; the lift sets its dragId back to none, as its Update does for a touch that ends.
+        /// Positions are the window pixels the tour's fingers use, turned to Unity's screen pixels (y up).
+        /// </summary>
+        sealed class HeroFingers
+        {
+            const int FINGER = 1;
+            const int NONE = -1;
+
+            readonly LobbyEntry entry;
+            readonly Action<LobbyEntry, int, Vector2, Vector2> begin;
+            readonly Action<LobbyEntry, Vector2, Vector2> move;
+            readonly FieldInfo dragId;
+
+            HeroFingers(LobbyEntry entry)
+            {
+                this.entry = entry;
+                begin = ByName.Method<Action<LobbyEntry, int, Vector2, Vector2>>(typeof(LobbyEntry), "Begin",
+                    typeof(int), typeof(Vector2), typeof(Vector2));
+                move = ByName.Method<Action<LobbyEntry, Vector2, Vector2>>(typeof(LobbyEntry), "Move", typeof(Vector2), typeof(Vector2));
+                dragId = ByName.Field(typeof(LobbyEntry), "dragId", typeof(int));
+            }
+
+            /// <summary>The handlers of the lobby's entry, or null (`why` says why) when there is no lobby or its
+            /// handlers are gone.</summary>
+            public static HeroFingers Reach(LobbyEntry entry, out string why)
+            {
+                why = "";
+                if (entry == null || entry.View == null)
+                {
+                    why = "no lobby";
+                    return null;
+                }
+                try
+                {
+                    return new HeroFingers(entry);
+                }
+                catch (InvalidOperationException e)
+                {
+                    why = e.Message;
+                    return null;
+                }
+            }
+
+            static Vector2 ScreenSize => new Vector2(Screen.width, Screen.height);
+
+            static Vector2 ToScreen(Vector2 window) => new Vector2(window.x, Screen.height - window.y);
+
+            public void Down(Vector2 window) => begin(entry, FINGER, ToScreen(window), ScreenSize);
+
+            public void Move(Vector2 window)
+            {
+                if ((int)dragId.GetValue(entry) == FINGER)
+                    move(entry, ToScreen(window), ScreenSize);
+            }
+
+            public void Up()
+            {
+                if ((int)dragId.GetValue(entry) == FINGER)
+                    dragId.SetValue(entry, NONE);
+            }
+        }
+
+        /// <summary>Name edit from the pencil; a long name ends in "..." inside the player card.</summary>
+        IEnumerator TourName()
+        {
+            yield return Tap(lobby.Q("EditName"));
+            yield return Settle(0.5);
+            UiLineEdit le = lobby.Q<UiLineEdit>("NameEdit");
+            Check(le != null, "the pencil opens the name editor");
+            if (le == null)
+                yield break;
+            yield return Shot("m03_name_edit");
+            le.Text = MenusRules.LONG_NAME;
+            yield return Tap(lobby.Q("NameOk"));
+            yield return Settle(0.4);
+            Label nl = lobby.Q<Label>("PlayerName");
+            double w = nl != null ? nl.layout.width : -1.0;
+            Check(GV.Str(game.Profile.Get("name", "")) == MenusRules.LONG_NAME && nl != null && w <= MenusRules.NAME_FITS_W,
+                GStr.Format("a 14-character name is saved and fits the card (%.0f px)", w));
+            yield return Shot("m03b_long_name");
+        }
+
+        /// <summary>
+        /// The whole player card opens PROFILE (tests/shots_profile.gd tours it); back closes it. The players online:
+        /// ADD opens FRIENDS on PLAYERS, FRIENDS on FRIENDS with the PLAYERS tab beside it. TODO(social): PROFILE
+        /// (lobby_profile.gd, LobbyHooks.OpenProfile) and the ONLINE window (lobby_friends.gd); TODO(lineup): ADD.
+        /// Without them the lobby opens stand-in pages, which this tour leaves alone.
+        /// </summary>
+        IEnumerator TourProfileAndFriends()
+        {
+            if (LobbyHooks.OpenProfile != null)
+            {
+                VisualElement card = lobby.Q("PlayerCard");
+                if (card != null)
+                {
+                    yield return TapAt(card.worldBound.position + new Vector2((float)MenusRules.CARD_TAP_X, (float)MenusRules.CARD_TAP_Y));
+                    yield return Settle(0.3);
+                }
+                Check(lobby.Q("Profile") != null, "tapping the player card opens PROFILE");
+                Back();
+                yield return Settle(0.3);
+                Check(lobby.Q("Profile") == null && lobby.Dialogs.Modal == null, "back closes PROFILE");
+            }
+            else
+            {
+                Skip("social", "tapping the player card opens PROFILE");
+                Skip("social", "back closes PROFILE");
+            }
+            Skip("lineup", "ADD opens FRIENDS on PLAYERS (the players online)");
+            SkipShot("lineup", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
+            Skip("social", "FRIENDS opens the ONLINE window on FRIENDS, its PLAYERS tab beside it");
+            SkipShot("social", "m04b_friends", "the ONLINE window on FRIENDS");
+            Skip("social", "back closes the ONLINE window");
+        }
+
+        /// <summary>The wardrobe (open with a tap, every outfit listed, a card tap previews and wears it, LOBBY POSE,
+        /// the X, EQUIP, back). TODO(wardrobe): the wardrobe page (lobby_wardrobe.gd; TourGaps.OpenWardrobe): until it is
+        /// in, the lobby opens a stand-in page, so every check and PNG of it is skipped.</summary>
+        void TourWardrobe()
+        {
+            const string lane = "wardrobe";
+            Skip(lane, "wardrobe lists Bundle_royal");
+            Skip(lane, "tapping a bundle card previews it");
+            Skip(lane, GStr.Format("the wardrobe lists all %d outfits, with no rarity tabs", (long)CharacterModel.BundleIds.Length));
+            Skip(lane, "a tapped outfit is worn at once, its name on the tag, EQUIP yellow");
+            SkipShot(lane, "m05_wardrobe", "the wardrobe with an outfit tapped");
+            Skip(lane, "LOBBY POSE lists STAND TALL, RANDOM and the poses");
+            SkipShot(lane, "m05b_wardrobe_pose", "LOBBY POSE with a pose tapped");
+            Skip(lane, "the X closes the wardrobe: nothing equipped, the outfit back");
+            Skip(lane, "EQUIP saves the outfit, EQUIPPED greyed");
+            SkipShot(lane, "m05c_wardrobe_equipped", "the wardrobe after EQUIP");
+            Skip(lane, "back closes the wardrobe and keeps the equipped outfit");
+        }
+
+        /// <summary>Back with nothing open asks before quitting; CANCEL and back both close the dialog.</summary>
+        IEnumerator TourQuitDialog()
+        {
+            Back();
+            yield return Settle(0.4);
+            Check(lobby.Q("QuitDialog") != null, "back in the lobby asks before quitting");
+            yield return Shot("m12b_quit_dialog");
+            yield return Tap(lobby.Q("QuitCancel"));
+            yield return Settle(0.3);
+            Check(lobby.Dialogs.Modal == null, "CANCEL closes the quit dialog");
+            Back();
+            yield return Settle(0.2);
+            Back();
+            yield return Settle(0.3);
+            Check(lobby.Dialogs.Modal == null, "a second back closes the quit dialog");
+        }
+    }
+}

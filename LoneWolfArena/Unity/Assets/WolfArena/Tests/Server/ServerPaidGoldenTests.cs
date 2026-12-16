@@ -18,7 +18,9 @@ namespace WolfArena.Server.Tests
     /// invites, _beat_t, the calls waiting, how often paid_changed, coins_changed and invites_changed came). The
     /// inputs Godot stops on with a script error are not in paid.json (ServerUnitTests.Paid.cs: here their item is
     /// unreadable, said once). Godot's client there is in no tree, as here (InTree false): _mark_started's lobby is 0,
-    /// _read_outcome says LATER_LINE at once.
+    /// _read_outcome says LATER_LINE at once. G1, the paid guard, is not at the pin (Tools/ported_from/server.txt): a
+    /// scenario's started challenge plays its own room's match (bound here as MatchStarting binds it), the pin's
+    /// result_due is the IPaidResult's, and ResultDue() is that while the match is the challenge's (PaidMatchNow).
     /// </summary>
     public class ServerPaidGoldenTests
     {
@@ -332,6 +334,10 @@ namespace WolfArena.Server.Tests
                         if (step.TryGetValue("started_ago_ms", out object ago))
                             p["started_ms"] = clock.TicksMs - Golden.Long(ago);
                         api.Paid = p;
+                        // G1, the paid guard (not at the pin, which binds no match): a scenario that puts a started
+                        // challenge in place plays the match of its own room, as MatchStarting binds it here
+                        if (ServerApi.Flag(p, "started"))
+                            api.PaidBound = true;
                         break;
                     case "coins":
                         api.SetCoins(Golden.Long(step["n"]), Golden.Long(step["win"]));
@@ -370,7 +376,10 @@ namespace WolfArena.Server.Tests
                 Assert.That(api.Coins, Is.EqualTo(Golden.Long(step["coins"])), where + ": coins");
                 Assert.That(api.WinCoins, Is.EqualTo(Golden.Long(step["win_coins"])), where + ": win_coins");
                 Assert.That(api.ActiveTid, Is.EqualTo(Golden.Str(step["active"])), where + ": active_tid");
-                Assert.That(api.ResultDue(), Is.EqualTo((bool)step["result_due"]), where + ": result_due()");
+                // result_due() at the pin is the IPaidResult's; G1 (not at the pin) asks the bound match too: a challenge
+                // started by /start (no match yet) is due only once MatchStarting binds its room's match
+                Assert.That(api.PaidResult.ResultDue(api.Paid), Is.EqualTo((bool)step["result_due"]), where + ": result_due()");
+                Assert.That(api.ResultDue(), Is.EqualTo((bool)step["result_due"] && api.PaidMatchNow()), where + ": ResultDue() (G1: and PaidMatchNow)");
                 Assert.That(api.Invites.ConvertAll(c => (object)GV.Str(((GDict)c)["tid"])), Is.EqualTo(step["invites"]), where + ": the invites");
                 Assert.That(api.BeatT, Is.EqualTo(Num(step["beat_t"])), where + ": _beat_t");
                 Assert.That(api.Queued, Is.EqualTo(Golden.Long(step["queued"])), where + ": the calls waiting");

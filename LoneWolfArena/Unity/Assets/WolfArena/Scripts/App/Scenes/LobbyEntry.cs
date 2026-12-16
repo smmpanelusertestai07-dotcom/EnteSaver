@@ -14,9 +14,10 @@ namespace WolfArena.App
     /// the sky, the floor, the podium, the yard, the motes, the hero and his lights, seen by the scene's Main Camera; the
     /// motes follow the graphics settings, as lobby.gd's _apply_quality on settings_changed) and its screen (WolfArena.UI Lobby)
     /// in the scene's UIDocument for the canvas the screen has, and runs it each frame: Android back (the popups, the
-    /// TEAM box, the quit question) and lobby.gd _input's drag that turns the hero (only in the drag zone round him,
-    /// with nothing open over the lobby). LOADING and the login open this scene through ISceneFlow (SceneFlow.GotoLogin
-    /// and GotoLobby: GameScenes); START goes on to the arena (the match card, then SceneFlow.GotoArena).
+    /// TEAM box, the quit question), lobby.gd _input's drag that turns the hero (HeroDrag: only in the drag zone round
+    /// him, or WARDROBE's while it is open, with nothing open over the lobby), _process's camera move (LobbyStage.StepCamera)
+    /// and _on_viewport_resized (LobbyStage.FollowViewport). LOADING and the login open this scene through ISceneFlow
+    /// (SceneFlow.GotoLogin and GotoLobby: GameScenes); START goes on to the arena (the match card, then SceneFlow.GotoArena).
     /// </summary>
     public sealed class LobbyEntry : MonoBehaviour
     {
@@ -38,11 +39,8 @@ namespace WolfArena.App
 
         GameState watched;          // the GameState whose settings_changed the stage follows
         (int level, bool effects)? qualityOn;      // the graphics level and VISUAL EFFECTS ApplyQuality last set
-        int dragId = NONE;          // the touch (or the mouse: MOUSE) that turns the hero, NONE when none
-        Vector2 dragLast;
-
-        const int NONE = -1;
-        const int MOUSE = 1000;
+        readonly HeroDrag drag = new HeroDrag();    // lobby.gd _input's drag (the lobby's and WARDROBE's)
+        int screenW, screenH;       // the screen's size the camera last followed (_on_viewport_resized)
 
         // In Start, not Awake: SceneEntry adds this component in its own Awake, when the scene's camera may not be
         // enabled yet (Camera.main would miss it); Start still runs before the scene's first frame is drawn.
@@ -64,17 +62,27 @@ namespace WolfArena.App
             View = new Lobby();
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
+            screenW = Screen.width;
+            screenH = Screen.height;
         }
 
-        // Android back first (KeyCode.Escape: Godot's NOTIFICATION_WM_GO_BACK_REQUEST), the drag, then the frame (Godot's
-        // process delta: the frame's real time; the scene flow sets the time scale back to 1 on its way here).
+        // Android back first (KeyCode.Escape: Godot's NOTIFICATION_WM_GO_BACK_REQUEST), the screen's size, the drag, the
+        // camera, then the frame (Godot's process delta: the frame's real time; the scene flow sets the time scale back to
+        // 1 on its way here).
         void Update()
         {
             if (View == null)
                 return;
             if (Input.GetKeyDown(KeyCode.Escape))
                 View.GoBack();
+            if (Screen.width != screenW || Screen.height != screenH)
+            {
+                screenW = Screen.width;
+                screenH = Screen.height;
+                Stage?.FollowViewport();                // lobby.gd _on_viewport_resized
+            }
             Drag();
+            Stage?.StepCamera(Time.unscaledDeltaTime);  // lobby.gd _process's camera move
             View.Process(Time.unscaledDeltaTime);
         }
 
@@ -115,51 +123,14 @@ namespace WolfArena.App
             PerfGovernor.Attach(gameObject, scale, false);
         }
 
-        /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone) with nothing open over the lobby
-        /// (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts; the mouse does the same in
-        /// the editor.</summary>
+        /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone: WARDROBE's while it is open)
+        /// with nothing open over the lobby (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts;
+        /// the mouse does the same in the editor (HeroDrag).</summary>
         void Drag()
         {
-            var vs = new Vector2(Screen.width, Screen.height);
-            if (Input.touchCount > 0)
-            {
-                for (int i = 0; i < Input.touchCount; i++)
-                {
-                    var t = Input.GetTouch(i);
-                    if (t.phase == TouchPhase.Began)
-                        Begin(t.fingerId, t.position, vs);
-                    else if (t.fingerId == dragId && (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled))
-                        dragId = NONE;
-                    else if (t.fingerId == dragId && t.phase == TouchPhase.Moved)
-                        Move(t.position, vs);
-                }
-                return;
-            }
-            if (Input.GetMouseButtonDown(0))
-                Begin(MOUSE, Input.mousePosition, vs);
-            else if (dragId == MOUSE && !Input.GetMouseButton(0))
-                dragId = NONE;
-            else if (dragId == MOUSE)
-                Move(Input.mousePosition, vs);
-        }
-
-        void Begin(int id, Vector2 screenPos, Vector2 vs)
-        {
-            // (Input's y goes up from the bottom; Godot's touch positions go down from the top)
-            var p = new Vector2(screenPos.x, vs.y - screenPos.y);
-            if (dragId == NONE && !View.ModalOpen() && Lobby.InDragZone(p, vs))
-            {
-                dragId = id;
-                dragLast = screenPos;
-            }
-        }
-
-        void Move(Vector2 screenPos, Vector2 vs)
-        {
-            float dx = screenPos.x - dragLast.x;
-            dragLast = screenPos;
-            if (dx != 0f)
-                Stage.TurnHero(LobbyRules.TurnYaw(LobbyStage.HeroYaw, dx, vs.x));
+            float dx = drag.Poll(View);
+            if (dx != 0f && Stage != null)
+                Stage.TurnHero(LobbyRules.TurnYaw(LobbyStage.HeroYaw, dx, Screen.width));
         }
     }
 }

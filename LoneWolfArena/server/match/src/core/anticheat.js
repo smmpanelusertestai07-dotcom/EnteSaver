@@ -47,7 +47,7 @@ export function flagsOf(m) {
 }
 
 export const pointsOf = (f) => 3 * f.R + 3 * f.S + f.H + f.A;
-const strongOf = (f) => 3 * f.R + 3 * f.S;
+export const strongOf = (f) => 3 * f.R + 3 * f.S;
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
 
 /**

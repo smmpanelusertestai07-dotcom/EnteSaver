@@ -10,10 +10,11 @@
 // A phone's input is only ever a wish: nothing here takes a position, a hit or a number from it.
 // The match (rules.js) owns the fighters and hears what happens through its on* methods.
 
-import { WEAPONS, WEAPON_IDS, KIT, ARMOUR, FIGHTER, PLAYER, GRENADE } from './gen/weapons.js';
+import { WEAPONS, WEAPON_IDS, KIT, ARMOUR, FIGHTER, PLAYER, GRENADE, SHIELD } from './gen/weapons.js';
 import HIT from './gen/hit_shapes.js';
 import { LAYER_WORLD, LAYER_SHIELD, MASK_SIGHT } from './world.js';
 import { MoveState, STAND, CROUCH, PRONE, setStance, fighterNumbers, resetMove } from './motion.js';
+import { partsOf, PRONE_FIRE_CONE } from './bodies.js';
 
 export const N = fighterNumbers(FIGHTER);
 export const GUN = KIT.GUN, FISTS = KIT.FISTS, SIDE = KIT.SIDE;
@@ -919,6 +920,15 @@ const tally = {
 export const shotTally = tally;
 
 /**
+ * Whether move state m may shoot along its aim: lying, only once the lying body (it turns toward the
+ * aim at PRONE_TURN_RATE) is within PRONE_FIRE_CONE of it, so the gun and the shot never point
+ * back along the body (fighter.gd perform_shot).
+ */
+export function proneFaces(m) {
+  return m.stance !== PRONE || Math.abs(wrapAngle((m.bodyYaw ?? m.yaw) - m.yaw)) <= PRONE_FIRE_CONE;
+}
+
+/**
  * The trigger for one tick (player.gd _try_fire, fighter.gd perform_shot): fires the weapon in
  * hand when it can, else starts the reload of an empty magazine. `view` is the tick time the
  * shooter saw the others at (already limited: LAG COMPENSATION); `assist` its drag headshot.
@@ -932,6 +942,7 @@ export function tryFire(match, f, view, assist) {
     return false;
   }
   if (!w.canFire() || f.healing || !f.alive || f.holdFire || f.roundOver || f.knocked || f.reviving >= 0) return false;
+  if (!proneFaces(f.m)) return false;
   f.m.sprinting = false;
   const d = w.def;
   const rig = aimRig(match.world, f, _rig);
@@ -1179,7 +1190,7 @@ export function knock(mover, f, by) {
   f.weapon().cancelReload();
   f.m.knocked = false;                   // (set_stance refuses a knocked fighter)
   f.m.alive = true;
-  setStance(mover, f.m, N, PRONE, true);
+  setStance(mover, f.m, N, PRONE, true, true);   // (down where it is, room or not: moved out if it can)
   f.knocked = true;
   f.knockHp = FIGHTER.KNOCK_HP;
   f.knockedBy = by && by !== f ? by.slot : -1;
@@ -1326,15 +1337,43 @@ export function explodeFrag(match, g) {
 /**
  * quick_wall's spot (fighter.gd shield_spot with player.gd wall_distance): along the aim,
  * flattened, nearer looking down and farther looking up, short of what is in the way, at the
- * thrower's own feet height, facing along the aim. Into out {x, y, z, yaw}.
+ * thrower's own feet height, facing along the aim. Never on the thrower's own lying body (the aim
+ * may point back over its legs: the lying body turns slower than the aim): past its pads, as far
+ * as what is in the way lets it, else none (null). Never inside a fighter (solids: the move states
+ * of the match, the living ones count): nearer, in front of one in the way; none when one is closer
+ * than the nearest spot. Into out {x, y, z, yaw}.
  */
-export function wallSpot(world, f, out) {
+export function wallSpot(world, f, out, solids = null) {
   const b = f.m.body;
   const pitch = clamp(f.pitch, PITCH_MIN, PITCH_MAX);
   const fx = -Math.sin(f.m.yaw), fz = -Math.cos(f.m.yaw);
   let dist = clamp(2.2 + (pitch / DEG) * 0.05, 1.2, 3.4);
+  // the thrower's own pads (its capsule is at its feet, nearer than any spot)
+  let least = 0.9;
+  const own = partsOf(f.m, _wallParts);
+  for (let k = 1; k < own; k++) {
+    const along = wallAlong(b, fx, fz, k);
+    if (along !== null && along[0] + along[1] > least) least = along[0] + along[1];
+  }
+  dist = Math.max(dist, least);
   if (world.raycast(b.x, b.y + 1.0, b.z, fx, 0, fz, dist + 0.6, LAYER_WORLD | LAYER_SHIELD, _hit)) {
     dist = clamp(_hit.t - 0.7, 0.9, dist);
+  }
+  if (dist < least) return null;
+  for (const o of solids ?? []) {
+    if (o === f.m || !o.alive) continue;
+    const n = partsOf(o, _wallParts);
+    for (let k = 0; k < n; k++) {
+      const p = k * 7, r = _wallParts[p + 6];
+      if (Math.min(_wallParts[p + 1], _wallParts[p + 4]) - r > b.y + SHIELD.SIZE[1]
+        || Math.max(_wallParts[p + 1], _wallParts[p + 4]) + r < b.y) continue;
+      const a = wallAlong(b, fx, fz, k);
+      if (a === null) continue;
+      const along = a[0], reach = a[1];
+      if (along - reach > dist || along + reach < least) continue;
+      if (along - reach < least) return null;
+      dist = along - reach;
+    }
   }
   out.x = b.x + fx * dist;
   out.y = b.y;
@@ -1342,6 +1381,25 @@ export function wallSpot(world, f, out) {
   out.yaw = f.m.yaw;
   return out;
 }
+
+const _wallParts = new Float64Array(4 * 7);
+
+/**
+ * Part k of _wallParts against a wall put down from body b along (fx, fz): [how far along the aim
+ * it is (the wall's face bends toward the one who puts it down, shield_wall.gd BEND), how near the
+ * wall's middle may come to it] (_along), or null when it is off to the side of the wall.
+ */
+function wallAlong(b, fx, fz, k) {
+  const p = k * 7, r = _wallParts[p + 6];
+  const rx = (_wallParts[p] + _wallParts[p + 3]) * 0.5 - b.x, rz = (_wallParts[p + 2] + _wallParts[p + 5]) * 0.5 - b.z;
+  const side = rx * -fz + rz * fx;
+  if (Math.abs(side) > SHIELD.SIZE[0] * 0.5 + 0.05 + r) return null;
+  const bend = SHIELD.BEND * (1 - Math.cos(clamp(side, -2, 2) / SHIELD.BEND));
+  _along[0] = rx * fx + rz * fz + bend;
+  _along[1] = (SHIELD.THICK + 0.06) * 0.5 + r + 0.05;
+  return _along;
+}
+const _along = new Float64Array(2);
 
 export function canWall(f) {
   return f.alive && !f.holdFire && !f.knocked && f.reviving < 0 && f.walls > 0;

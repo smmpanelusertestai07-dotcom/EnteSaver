@@ -115,6 +115,7 @@ namespace WolfArena.Server.Tests
             api.StartChallenge(List(Dict("id", "a", "team", 0L), Dict("id", "b", "team", 1L)));
             Assert.That(api.Coins == 10 && api.WinCoins == 10 && api.DepositCoins == 0, Is.True, "wallets: a fee of 40 from 20 coins and 30 diamonds: 20 coins, then 20 diamonds");
             http.Answer(200, Dict("ok", true, "settled", true, "outcome", Dict("win_team", 0L, "prize_each", 80L, "winners", List(cloud.MyId, "q")), "coins", 90L));
+            ItsRoomsMatch(api);
             api.ReportResult(0, false, _ => { });
             Assert.That(api.Coins == 90 && api.WinCoins == 90 && api.DepositCoins == 0, Is.True, "wallets: a prize goes to the diamonds (WINNING)");
             api.Paid = Dict("tid", "j2", "role", "player", "fee", 20L, "code", "2", "size", 1L, "started", false);

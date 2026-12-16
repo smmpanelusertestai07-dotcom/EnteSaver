@@ -5,6 +5,7 @@ using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -16,14 +17,20 @@ namespace WolfArena.UI
     /// once. With the session gone a tap sends the fresh challenge itself (the old guest first waits GUEST_GRACE_MS for the
     /// host's). DUO / SQUAD between two phones works alike with the other phone's player (PLAY AGAIN TOGETHER after a co-op
     /// match, REMATCH after one against them; the fresh invite is a team invite of the same size and coop). After a forfeit
-    /// REMATCH is off.
+    /// REMATCH is off. New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): REPORT, a small dark button left
+    /// of ADD FRIEND's place, for the other real player (friends and blocked players too), opens the REPORT sheet.
     /// </summary>
     public sealed partial class ResultsScreen
     {
         /// <summary>LobbyFriends.session_team_match(cloud): the team match of the session that started (the lobby lane's); null until it lands.</summary>
         public static Func<Cloud, GDict> SessionTeamMatch;
 
-        UiButton rematch, friend;
+        /// <summary>The result's referee room id of a match the game's server refereed (the online lanes' result gives it;
+        /// none: the report names no match, the server takes the day).</summary>
+        public const string MATCH_ROOM_KEY = "match_room";
+
+        UiButton rematch, friend, reportButton;
+        long reportT;
         Label status;
         bool want, theyWant, theyTake = true, starting, loading;
         long inviteMs, awaitMs, greyAtMs;
@@ -42,6 +49,8 @@ namespace WolfArena.UI
 
         public bool Loading => loading;
         public bool Starting => starting;
+        /// <summary>REPORT (node "Report"; null when there is nobody to report).</summary>
+        public UiButton ReportButton => reportButton;
 
         void MakeStatus()
         {
@@ -69,6 +78,7 @@ namespace WolfArena.UI
                 greyAtMs = UiTime.TicksMs + ResultsRules.REMATCH_GREY_MS;
                 Say(PeerName + " LEFT: NO REMATCH", UiKit.TEXT_DIM);
             }
+            AddReportButton(peerId, teamAgain ? peerName : GV.Str(result.Get("enemy", "")));
             var cl = Cl();
             if (!CoopAgain && game != null && !game.IsFriend(peerId) && !game.IsBlocked(peerId))
             {
@@ -121,6 +131,7 @@ namespace WolfArena.UI
                 BuildOnline();
                 return;
             }
+            AddReportButton(enemyId, GV.Str(result.Get("enemy", "")));
             if (game == null || !game.IsPlayerId(enemyId) || game.IsFriend(enemyId) || game.IsBlocked(enemyId)) return;
             MakeStatus();
             bool asked = Cl() != null && Cl().FriendAsked(enemyId);
@@ -129,6 +140,33 @@ namespace WolfArena.UI
             friend.Disabled = asked;
             friend.Pressed += OnAddFriend;
             AddFriendButton();
+        }
+
+        /// <summary>REPORT for `id` (another real player: ReportHooks.CanReport), left of ADD FRIEND on the head of the
+        /// opponent's table, else left of its place in the button band: the REPORT sheet over this screen for the match
+        /// ("match": the referee's room id when the result has one, the time the screen came up as the match's end).</summary>
+        void AddReportButton(string id, string who)
+        {
+            if (game == null || !game.IsPlayerId(id) || !ReportHooks.CanReport(id)) return;
+            reportT = Services.TryGet<IClock>(out var clock) ? clock.UnixMs : 0L;
+            reportButton = UiKit.Button(ReportRules.REPORT, 20, "dark", new Vector2(0f, 46f));
+            reportButton.name = "Report";
+            reportButton.Pressed += () => ReportHooks.Open(new ReportTarget
+            {
+                Id = id, Name = who, Ctx = ReportRules.CTX_MATCH, CtxId = ReportRules.CtxIdOf(GV.Str(result.Get(MATCH_ROOM_KEY, ""))),
+                CtxT = reportT,
+            }, this);
+            if (friendSlot != null)
+            {
+                UiLayout.SetCustomMinimumSize(reportButton, new Vector2(130f, 44f));
+                UiLayout.SetSizeFlagsVertical(reportButton, UiLayout.SIZE_SHRINK_CENTER);
+                friendSlot.Add(reportButton);
+            }
+            else
+            {
+                Place(reportButton, 0.36f, 0.455f);
+                page2.Add(reportButton);
+            }
         }
 
         bool TakesChallenges()
@@ -435,6 +473,50 @@ namespace WolfArena.UI
             if (loading) return;
             if (cl.HasInvite() && GV.Str(cl.InviteFrom().Get("id", "")) == peerId) cl.Answer(false);
             if (starting && !cl.InSession && cl.WaitingForId() == peerId && peerId != "") cl.CancelInvite();
+        }
+
+        /// <summary>netarena: a match on the match server, with no Arena behind it (so no arena.Rematch): `server`'s PLAY AGAIN on a new ticket.
+        /// After Setup: StartMatch leaves the old room (IMatchRematch.LeaveSession), then `playAgain` (the next match's search); PLAY AGAIN (PLAY
+        /// AGAIN TOGETHER for a group, `together`) goes in its place when the screen made none (a DUO / SQUAD's online band has none without the
+        /// other phone's player). The online band of a 1 vs 1 against a known player id (online) or of a team match between two phones
+        /// (teamAgain) goes first: its REMATCH asks the other phone over a session the server match does not have, so only its ADD FRIEND
+        /// stays (with the status line it answers on), and PLAY AGAIN takes REMATCH's place.</summary>
+        public void TakeServerRematch(IMatchRematch server, bool together, Action playAgain)
+        {
+            if (!built || server == null || playAgain == null) return;
+            StartMatch = () => { server.LeaveSession(); playAgain(); };
+            if (online || teamAgain)
+            {
+                if (subscribed != null)
+                {
+                    subscribed.Invited -= OnInvited;
+                    subscribed.InviteAnswered -= OnAnswered;
+                    subscribed.InviteCancelled -= OnTheirChallengeGone;
+                    subscribed.InviteFailed -= OnFailed;
+                    subscribed.SessionStarted -= OnSession;
+                    subscribed.SessionEnded -= OnSessionEnded;
+                    subscribed = null;
+                }
+                if (Match != null) Match.RematchAsked -= OnTheyWant;
+                ForgetPlayAgain();             // (while teamAgain still says whose it is)
+                if (rematch != null)
+                {
+                    rematch.Pressed -= OnRematch;
+                    rematch.RemoveFromHierarchy();
+                    rematch = null;
+                }
+                greyAtMs = 0;
+                Say("");
+                online = false;
+                teamAgain = false;
+            }
+            if (again != null || roomMatch) return;
+            var ag = UiKit.HeroButton(together ? "PLAY AGAIN TOGETHER" : "PLAY AGAIN", together ? 22 : 30, new Vector2(0f, 46f));
+            ag.name = together ? "PlayAgainTogether" : "PlayAgain";
+            Place(ag, together ? 0.56f : 0.661f, 0.819f);
+            again = ag;
+            ag.Pressed += PlayAgain;
+            Add(ag);
         }
     }
 }

@@ -23,7 +23,7 @@ namespace WolfArena.App
     /// cut), the environment's fog, tone map, adjustments and glow and the key light's shadow (a post pass and URP's
     /// additional-light shadows: the integrator's URP assets).
     /// </summary>
-    public sealed class LobbyStage
+    public sealed partial class LobbyStage
     {
         public const float PODIUM_TOP = 0.24f;
         public const float PODIUM_BACK = 0.4f;

@@ -6,20 +6,22 @@ import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
 import { creditOnReturn } from './pay.js';
-import { cfgOf } from './settings.js';
+import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
-import { cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
+import { b64decode, cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex, toHex, utf8 } from './util.js';
 
-// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting as it is
-// now (settings.js: at most one database read every SETTINGS_TTL per isolate); fees = cfg.fees.
+// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting but
+// settings.js HIDDEN as it is now (settings.js: at most one database read every SETTINGS_TTL per
+// isolate); fees = cfg.fees.
 export async function status(cx) {
   const cfg = await cfgOf(cx);
-  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg }, cx.now);
+  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg: publicCfg(cfg) }, cx.now);
 }
 
-// POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, bought, fresh, recovery, daily, bonus}:
-// signed with the key in the body (the id must be the start of its hash); creates the account on
-// first sight. bonus: the welcome bonus this call gave (only the call that made the account).
+// POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, bought, fresh, recovery, daily, bonus,
+// update_url}: signed with the key in the body (the id must be the start of its hash); creates the
+// account on first sight. bonus: the welcome bonus this call gave (only the call that made the
+// account). update_url: the runtime setting (a link on the download site, or ""), also in /v1/status.
 // bought: the BOUGHT total in whole rupees (src/withdraw.js; also in me, lobby, recover, withdraw
 // and an order's state). coins and bought of the call that makes an account again after an admin
 // DELETE include the orders of that id paid while it was deleted (createAccount).
@@ -56,8 +58,9 @@ export async function hello(cx) {
     db.prepare('SELECT coins, win_coins, bought_paise FROM accounts WHERE id = ?1').bind(id),
   ]);
   const a = r[3].results[0];
+  const { update_url } = await cfgOf(cx);
   return ok(
-    { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0 },
+    { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0, update_url },
     now
   );
 }
@@ -87,7 +90,7 @@ async function createAccount(cx, h, pk, name, ver) {
   const ip = cx.req.headers.get('cf-connecting-ip') || 'none';
   const ipHash = await ipDayHash(cx.env, 'accounts', ip, now);
   const recovery = newRecoveryCode();
-  const recHash = await sha256Hex(recovery.replaceAll('-', ''));
+  const recHash = (await recHashes(cx.env, recovery.replaceAll('-', ''), (await cfgOf(cx)).recovery_keyed)).store;
   const start = testMode(cx.env) ? START_COINS : 0;
   const cfg = await cfgOf(cx);
   const cap = cfg.max_accounts;
@@ -125,7 +128,7 @@ async function createAccount(cx, h, pk, name, ver) {
     throw n.n >= cap ? new HttpError(403, 'server_full') : new HttpError(429, 'accounts');
   }
   const a = r.at(-1).results[0];
-  return ok({ id: h.id, coins: a.coins, win_coins: 0, bought: rupeesOf(a.bought_paise), fresh: true, recovery, daily: 0, bonus }, now);
+  return ok({ id: h.id, coins: a.coins, win_coins: 0, bought: rupeesOf(a.bought_paise), fresh: true, recovery, daily: 0, bonus, update_url: cfg.update_url }, now);
 }
 
 const LEDGER_SQL = 'SELECT d, w, kind, ref, at, bal FROM ledger WHERE pid = ?1 ORDER BY n DESC LIMIT ?2';
@@ -168,7 +171,9 @@ const MINE = Object.freeze({ mine: true });
 // caller's account and closes that one for good: its restore blob goes too; a code works once.
 // The old account's BOUGHT total (src/withdraw.js) is added to the caller's in the same batch (the
 // old account keeps its own: an order of it paid later adds to both, src/pay.js credit), so a
-// player who bought on an old phone may still withdraw after restoring. 404 "code"
+// player who bought on an old phone may still withdraw after restoring. The old account's gift
+// switches (accounts.gift_block, set in the admin panel; src/gift.js) carry over the same way: the
+// caller's account keeps its own and gets the old one's too. 404 "code"
 // (no such code), 409 "self" (the caller's own code), 409 "busy" (that account is in a live
 // challenge), 409 "busy" {mine: true} (the caller's own account is: its fee is held there).
 // ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026): when the old account ever had a
@@ -185,17 +190,22 @@ export async function recover(cx) {
   if (!letters) throw bad();
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
-  const hash = await sha256Hex(letters);
-  const OLD_SQL = `SELECT a.id, e.tid AS active, c.state, c.deadline, c.first_report, c.started,
+  // the code in every form an account may keep it in (recHashes: keyed with REC_KEY, keyed with
+  // REC_KEY_OLD, plain; null for a form there is no key for)
+  const look = (await recHashes(cx.env, letters)).look;
+  const OLD_SQL = `SELECT a.id, a.rec_hash, e.tid AS active, c.state, c.deadline, c.first_report, c.started,
       ${missingSql('c')} AS missing FROM accounts a
     LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in') LEFT JOIN challenges c ON c.tid = e.tid
-    WHERE a.rec_hash = ?1 AND a.closed = 0`;
-  let old = await db.prepare(OLD_SQL).bind(hash).first();
-  if (!old) throw new HttpError(404, 'code');
+    WHERE a.rec_hash IN (?1, ?2, ?3) AND a.closed = 0`;
+  let old = await db.prepare(OLD_SQL).bind(...look).first();
+  if (!old) {
+    if (look[0] === null) recSay(cx.env, 'a keyed recovery form is unavailable (REC_KEY is not usable): a code kept with it cannot be found');
+    throw new HttpError(404, 'code');
+  }
   if (old.id === acct.id) throw new HttpError(409, 'self');
   if (old.active && isDue(old.state, old.deadline, old.first_report, cx.now, old.started, old.missing)) {
     await settleTid(cx.env, old.active, cx.now);
-    old = (await db.prepare(OLD_SQL).bind(hash).first()) || old;
+    old = (await db.prepare(OLD_SQL).bind(...look).first()) || old;
   }
   if (old.active) throw new HttpError(409, 'busy');
   if (acct.active) throw new HttpError(409, 'busy', MINE);
@@ -203,7 +213,7 @@ export async function recover(cx) {
   const op = randomHex(16);
   const now = cx.now;
   const moved = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)';
-  // ?1 the old account, ?2 op, ?3 the caller, ?4 now, ?5 the code's hash
+  // ?1 the old account, ?2 op, ?3 the caller, ?4 now, ?5 the code's hash as that account keeps it
   const r = await db.batch([
     // the gate: neither account in a live challenge (the caller may have joined one since the read)
     db
@@ -211,12 +221,13 @@ export async function recover(cx) {
         WHERE id = ?1 AND rec_hash = ?5 AND closed = 0 AND id != ?3
           AND NOT EXISTS (SELECT 1 FROM entries WHERE pid IN (?1, ?3) AND st IN ('paid', 'in'))
           AND EXISTS (SELECT 1 FROM accounts m WHERE m.id = ?3 AND m.closed = 0)`)
-      .bind(old.id, op, acct.id, now, hash),
+      .bind(old.id, op, acct.id, now, old.rec_hash),
     db
       .prepare(`UPDATE accounts SET coins = coins + (SELECT o.coins FROM accounts o WHERE o.id = ?1),
           paid_coins = paid_coins + (SELECT o.paid_coins FROM accounts o WHERE o.id = ?1),
           win_coins = win_coins + (SELECT o.win_coins FROM accounts o WHERE o.id = ?1),
-          bought_paise = bought_paise + (SELECT o.bought_paise FROM accounts o WHERE o.id = ?1)
+          bought_paise = bought_paise + (SELECT o.bought_paise FROM accounts o WHERE o.id = ?1),
+          gift_block = gift_block | (SELECT o.gift_block FROM accounts o WHERE o.id = ?1)
         WHERE id = ?3 AND ${moved}`)
       .bind(old.id, op, acct.id),
     db
@@ -255,7 +266,7 @@ export async function recover(cx) {
       .bind(acct.id, old.id, now),
   ]);
   if (r[0].meta.changes !== 1) {
-    const again = await db.prepare(OLD_SQL).bind(hash).first();
+    const again = await db.prepare(OLD_SQL).bind(...look).first();
     if (!again) throw new HttpError(404, 'code'); // used meanwhile
     if (again.active) throw new HttpError(409, 'busy');
     if ((await readAccount(cx.env, acct.id))?.active) throw new HttpError(409, 'busy', MINE); // joined one meanwhile
@@ -263,4 +274,79 @@ export async function recover(cx) {
   }
   const mine = r.at(-1).results[0];
   return ok({ coins: mine.coins, win_coins: mine.win_coins, bought: rupeesOf(mine.bought_paise), bonus_back: mine.bonus_back }, now);
+}
+
+// ---- KEYED RECOVERY CODES
+// An account keeps its recovery code only as a hash of the code's 12 letters: hex SHA-256 of them
+// (the plain form), or, with the runtime setting recovery_keyed on and the Worker secret REC_KEY
+// set, hex HMAC-SHA256(REC_KEY, "wolf-arena/rec/v2|" + letters) (the keyed form). REC_KEY is 32
+// random bytes in base64, like IP_KEY (src/iphash.js). A code is looked up in every form it may be
+// kept in: keyed with REC_KEY, keyed with REC_KEY_OLD (optional: a key that was replaced, looked up
+// and never used to keep a code) and plain, so codes kept before keep working; nothing is ever
+// hashed again. REC_KEY must never change or go: codes kept with it could no longer be found (a
+// key that has to change moves to REC_KEY_OLD). A secret that is set but not 32 bytes in base64
+// counts as not set. Without a usable REC_KEY new codes are kept in the plain form. The log says
+// each of these once per isolate, never with a key or a code: a secret that is not 32 bytes in
+// base64, recovery_keyed on without a usable REC_KEY, a code not found while REC_KEY is not usable.
+const REC_LABEL = 'wolf-arena/rec/v2|';
+// 32 bytes in base64: 43 characters and the padding "=" (or none); the URL-safe alphabet too
+const REC_KEY_RE = /^[A-Za-z0-9+/_-]{43}=?$/;
+const recKeys = new Map(); // secret name -> {text, key, set}: the key imported from that text
+const recSaid = new WeakMap(); // database binding (one an isolate) -> the log lines written for it
+
+// One log line, once per isolate.
+function recSay(env, line) {
+  const db = env?.DB;
+  let said = db !== null && typeof db === 'object' ? recSaid.get(db) : null;
+  if (!said) {
+    said = new Set();
+    if (db !== null && typeof db === 'object') recSaid.set(db, said);
+  }
+  if (said.has(line)) return;
+  said.add(line);
+  console.warn(`wa-api: ${line}`);
+}
+
+// The HMAC key of the secret env[name], or null (not set, or not 32 bytes in base64).
+async function recKey(env, name) {
+  const text = env?.[name];
+  let k = recKeys.get(name);
+  if (!k || k.text !== text) {
+    const t = String(text ?? '').trim();
+    let key = null;
+    if (REC_KEY_RE.test(t)) {
+      const raw = b64decode(`${t.replace(/=$/, '').replaceAll('-', '+').replaceAll('_', '/')}=`);
+      if (raw && raw.length === 32) key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    }
+    k = { text, key, set: t !== '' };
+    recKeys.set(name, k);
+  }
+  if (k.set && k.key === null) recSay(env, `${name} is not 32 bytes in base64: no recovery code is kept or looked up with it`);
+  return k.key;
+}
+
+// A code's 12 letters as an account may keep them: {store, look: [k1, k2, plain]}. k1, k2: keyed
+// with REC_KEY, REC_KEY_OLD (null without that key); plain: SHA-256. store: the form a new or
+// renewed code is kept in: k1 when `keyed` (the runtime setting recovery_keyed) is on and REC_KEY
+// is usable, else plain.
+export async function recHashes(env, letters, keyed = false) {
+  const mac = async (k) => (k ? toHex(await crypto.subtle.sign('HMAC', k, utf8(REC_LABEL + letters))) : null);
+  const k1 = await mac(await recKey(env, 'REC_KEY'));
+  const k2 = await mac(await recKey(env, 'REC_KEY_OLD'));
+  const plain = await sha256Hex(letters);
+  if (keyed === true && k1 === null) recSay(env, 'recovery_keyed is on but REC_KEY is not usable: new recovery codes are kept in the plain form');
+  return { store: keyed === true && k1 !== null ? k1 : plain, look: [k1, k2, plain] };
+}
+
+// POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
+// account, kept in place of the one it had (the old code no longer restores anything). A closed
+// account is refused (403 "closed", as by any call).
+export async function recoveryNew(cx) {
+  parseJson(cx.raw);
+  const acct = await authenticate(cx);
+  const recovery = newRecoveryCode();
+  const { store } = await recHashes(cx.env, recovery.replaceAll('-', ''), (await cfgOf(cx)).recovery_keyed);
+  const r = await cx.env.DB.prepare('UPDATE accounts SET rec_hash = ?2 WHERE id = ?1 AND closed = 0 RETURNING id').bind(acct.id, store).first();
+  if (!r) throw new HttpError(403, 'closed');
+  return ok({ recovery }, cx.now);
 }

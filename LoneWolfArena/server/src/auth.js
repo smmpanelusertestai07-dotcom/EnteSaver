@@ -3,7 +3,7 @@
 //   X-WA-Id: <id>   X-WA-Ts: <unix ms, newer than the last one taken>   X-WA-Sig: <base64>
 // over "WA1\n<METHOD>\n<PATH with query>\n<TS>\n<SHA-256 hex of the body>" (RSASSA-PKCS1-v1_5,
 // SHA-256: what Godot's Crypto.sign(HASH_SHA256, text.sha256_buffer(), key) makes).
-import { KEY_CACHE, PK_MAX, RATE, RATE_WINDOW } from './config.js';
+import { KEY_CACHE, PK_MAX, RATE, RATE_WINDOW, SEEN_STEP } from './config.js';
 import { HttpError } from './http.js';
 import { ID_RE, b64decode, b64encode, toHex, utf8 } from './util.js';
 
@@ -97,6 +97,7 @@ export const missingSql = (c) =>
 // The account, its live entry (active challenge) and that challenge's clock, in one read
 // (a_missing: a roster player has not entered the match, for the NOSTART rule of src/settle.js isDue).
 export const ACCOUNT_SQL = `SELECT a.id, a.pk, a.name, a.coins, a.win_coins, a.paid_coins, a.bought_paise, a.last_ts, a.closed,
+  a.seen, a.rate_n, a.rate_win,
   e.tid AS active, c.state AS a_state, c.deadline AS a_deadline, c.first_report AS a_first, c.started AS a_started,
   ${missingSql('c')} AS a_missing
 FROM accounts a
@@ -107,24 +108,82 @@ WHERE a.id = ?1`;
 export const readAccount = (env, id) => env.DB.prepare(ACCOUNT_SQL).bind(id).first();
 
 // Takes a verified call's ts (it must be newer than the last one: no replay) and counts it
-// against the rate limit, in one conditional write: two calls with the same ts cannot both pass.
+// against the rate limit, in one conditional write: two calls with the same ts cannot both pass,
+// and a call past RATE in the window writes nothing (?5 = RATE).
 const TAKE_SQL = `UPDATE accounts SET last_ts = ?2, seen = ?3,
   rate_n = CASE WHEN ?3 >= rate_win + ?4 OR ?3 < rate_win THEN 1 ELSE rate_n + 1 END,
   rate_win = CASE WHEN ?3 >= rate_win + ?4 OR ?3 < rate_win THEN ?3 ELSE rate_win END
-WHERE id = ?1 AND last_ts < ?2 AND closed = 0
+WHERE id = ?1 AND last_ts < ?2 AND closed = 0 AND NOT (?3 >= rate_win AND ?3 < rate_win + ?4 AND rate_n >= ?5)
 RETURNING rate_n`;
 
+// The calls the database counted in an account's rate window ({rate_n, rate_win}) at `now`: 0 when
+// that window is over.
+const counted = (a, now) => (now >= a.rate_win && now < a.rate_win + RATE_WINDOW ? a.rate_n : 0);
+
+// THE GETS THAT WRITE NOTHING. A signed GET writes its account row at most once every SEEN_STEP;
+// in between it is answered on the read alone (its ts must still be newer than the last one
+// written). Those GETs are counted here, in this isolate only: per database binding (an isolate
+// has one; the tests make many), id -> {win, n}, n = the calls of the id in the window that starts
+// at win, the database's own count of it included. Past RATE such a GET is refused before any
+// database call. Ids whose window is over are dropped once a minute, and at most GETS_MAX ids are
+// kept (the oldest goes first). Two things follow, both accepted: the count is per isolate, so an
+// account whose calls reach several isolates can read up to RATE a minute in each (its one write a
+// minute still reaches the database); and a call refused with 429 "slow" does not spend its ts, so
+// that ts stays valid until a newer one is taken (a GET only reads; every change keeps its own
+// guard).
+export const GETS_MAX = 5000;
+const gets = new WeakMap();
+const live = (g, now) => (g && now >= g.win && now < g.win + RATE_WINDOW ? g : null);
+
+function getsOf(db, now) {
+  let c = gets.get(db);
+  if (!c) gets.set(db, (c = { swept: now, ids: new Map() }));
+  if (now - c.swept >= RATE_WINDOW || now < c.swept) {
+    for (const [id, g] of c.ids) if (!live(g, now)) c.ids.delete(id);
+    c.swept = now;
+  }
+  return c.ids;
+}
+
+// One more GET of the id that wrote nothing (n: what the database counted in its window now).
+function countGet(ids, id, acct, n, now) {
+  let g = live(ids.get(id), now);
+  if (!g) {
+    ids.delete(id);
+    if (ids.size >= GETS_MAX) ids.delete(ids.keys().next().value);
+    g = { win: n > 0 ? acct.rate_win : now, n: 0 };
+    ids.set(id, g);
+  }
+  g.n = Math.max(g.n, n) + 1;
+}
+
+// Whether the GETs this isolate counted for the id are past RATE now (no database call).
+export const getsFull = (db, id, now) => (live(getsOf(db, now).get(id), now)?.n ?? 0) >= RATE;
+
+// The checks come first, from the account row read already (403, 409, 429): a refused call writes
+// nothing. The write's own WHERE repeats them for calls that race.
 export async function take(cx, h, acct) {
+  const now = cx.now;
   if (acct.closed) throw await closedError(cx.env, h.id);
   if (h.ts <= acct.last_ts) throw new HttpError(409, 'ts', { last: acct.last_ts });
-  const r = await cx.env.DB.prepare(TAKE_SQL).bind(h.id, h.ts, cx.now, RATE_WINDOW).first();
-  if (!r) {
-    // another call of this id took this ts (or a newer one) first, or a recovery or a block closed it
-    const now = await cx.env.DB.prepare('SELECT last_ts, closed FROM accounts WHERE id = ?1').bind(h.id).first();
-    if (now?.closed) throw await closedError(cx.env, h.id);
-    throw new HttpError(409, 'ts', { last: now ? now.last_ts : h.ts });
+  const ids = getsOf(cx.env.DB, now);
+  const g = live(ids.get(h.id), now);
+  const n = counted(acct, now);
+  if (n >= RATE || (g && g.n >= RATE)) throw new HttpError(429, 'slow');
+  if (cx.method === 'GET' && acct.seen > now - SEEN_STEP) {
+    countGet(ids, h.id, acct, n, now);
+    return;
   }
-  if (r.rate_n > RATE) throw new HttpError(429, 'slow');
+  const r = await cx.env.DB.prepare(TAKE_SQL).bind(h.id, h.ts, now, RATE_WINDOW, RATE).first();
+  if (!r) {
+    // another call of this id took this ts (or a newer one) or the window's last call first, or a
+    // recovery or a block closed it
+    const a = await cx.env.DB.prepare('SELECT last_ts, closed, rate_n, rate_win FROM accounts WHERE id = ?1').bind(h.id).first();
+    if (a?.closed) throw await closedError(cx.env, h.id);
+    if (a && h.ts > a.last_ts && counted(a, now) >= RATE) throw new HttpError(429, 'slow');
+    throw new HttpError(409, 'ts', { last: a ? a.last_ts : h.ts });
+  }
+  if (g) g.n = Math.max(g.n + 1, r.rate_n);
 }
 
 // A closed account's answer: 403 "blocked" when the admin panel blocked it (accounts.blocked,
@@ -142,9 +201,11 @@ export async function closedError(env, id) {
 }
 
 // The caller's account for any signed call but hello: 401 "hello" (unknown id), 401 "sig",
-// 403 "closed" / "blocked", 409 "ts", 429 "slow".
+// 403 "closed" / "blocked", 409 "ts", 429 "slow" (a GET past RATE in this isolate: at once, before
+// the account is read).
 export async function authenticate(cx) {
   const h = authHeaders(cx.req);
+  if (cx.method === 'GET' && getsFull(cx.env.DB, h.id, cx.now)) throw new HttpError(429, 'slow');
   const acct = await readAccount(cx.env, h.id);
   if (!acct) throw new HttpError(401, 'hello');
   const key = await keyFor(h.id, acct.pk);
