@@ -43,7 +43,9 @@ namespace WolfArena.UI
     /// reset (the hud lane's GameState.HudLayout: OPEN), Game.autotest's skip of erase_files (the tests' stores are their
     /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
     /// of what the erase deletes is left (Left); otherwise LEFT_TEXT says that some files are still there (a run whose
-    /// files folder lets nothing be written or removed: FileStore.ClosedWhy).
+    /// files folder lets nothing be written or removed: FileStore.ClosedWhy). And the crash reports (Unity only:
+    /// ICrashReports, App's CrashLog; SettingsCrash): ForgetEverything empties their log and deletes the reports not
+    /// sent yet, and EraseAll has a player's OFF and this run's marker written again a frame later.
     /// </summary>
     public static class SettingsAccount
     {
@@ -279,7 +281,9 @@ namespace WolfArena.UI
         /// install: settings, profile (the guest login comes back), HUD layout, the chats and the session's choices. The
         /// files are erase_files'. Returns whether the relay was told. The game's server: a PAID CUSTOM room not started
         /// yet is called off first (its fees back), then all this phone knew of it goes (ServerApi.forget: the coins shown,
-        /// the recovery code kept here)." Game.lan, Game.session, Game.match_notice and Game.hud_layout: see the class.</summary>
+        /// the recovery code kept here)." Game.lan, Game.session, Game.match_notice and Game.hud_layout: see the class.
+        /// The port's own: the crash reports' log, the reports not sent yet and the running marker's tail
+        /// (ICrashReports.Forget: the switch's position kept for EraseAll).</summary>
         public static bool ForgetEverything()
         {
             bool told = false;
@@ -300,6 +304,9 @@ namespace WolfArena.UI
                 game.RoomRules = new GDict();
                 game.ResetSettings();
             }
+            // The crash reports: no line logged before this goes into a report or the running marker.
+            if (Services.TryGet(out ICrashReports crash))
+                crash.Forget();
             // The chats: an empty store that is not read from the file again (erase_files deletes it).
             NetChat.ForgetAll();
             return told;
@@ -328,7 +335,9 @@ namespace WolfArena.UI
         /// lane's carry-over steps in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): erase_files,
         /// the quarantine copies of the saves (CarryOver.EraseCopies), GameState.AfterDeleteMyData (a save kept read-only
         /// and now gone is written again as on a first run), and last the snapshot of the Godot files (CarryOver.EraseSnapshot:
-        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went.</summary>
+        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went. The port's
+        /// own: the crash reports' ICrashReports.AfterDeleteMyData (a player's OFF and this run's marker written again at
+        /// the next frame, once Left has looked).</summary>
         public static int EraseAll(IFileStore files)
         {
             if (files == null)
@@ -337,6 +346,8 @@ namespace WolfArena.UI
             n += CarryOver.EraseCopies(files);
             if (Services.TryGet(out GameState game))
                 game.AfterDeleteMyData();
+            if (Services.TryGet(out ICrashReports crash))
+                crash.AfterDeleteMyData();
             n += CarryOver.EraseSnapshot(files);
             return n;
         }

@@ -4,15 +4,18 @@
 // game's and the Unity app's, and with them the snapshot the Unity app's first start made of the Godot files
 // (godot_snapshot_<versionCode>/, its late and half-made copies); what DELETE MY DATA keeps by design stays; the next
 // start is a first run; a file it could not delete is named, so the notice never says it is gone; the app's frame loop
-// erases the files when the lobby's scene goes during FLUSH_S (SettingsAccount.Step in App's Pump). The panel's half
-// (asking twice, CANCEL, the lobby only, the waits, the notices) is Tests/UI/SettingsAccountTests.
+// erases the files when the lobby's scene goes during FLUSH_S (SettingsAccount.Step in App's Pump). The port's own: the
+// crash reports' log (CrashLog, Unity only) keeps no line logged before DELETE MY DATA, and a player's OFF. The panel's
+// half (asking twice, CANCEL, the lobby only, the waits, the notices) is Tests/UI/SettingsAccountTests.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
@@ -29,13 +32,14 @@ namespace WolfArena.App.Tests
         const string User = "user://";
 
         /// Every save the game keeps on the phone, by the names its code writes them under: GameState's, NetChat's,
-        /// ServerApi's, DeviceRestore's state, Cloud's identity key and session file (also as a test run's role names
-        /// them: LW_NET_ROLE, an Editor's or a Godot debug build's). EveryFileTheGamesCodeNamesIsOneThisTestKnows holds
-        /// the game's code to this list.
+        /// ServerApi's, DeviceRestore's state, the crash reports' choice and running marker, Cloud's identity key and
+        /// session file (also as a test run's role names them: LW_NET_ROLE, an Editor's or a Godot debug build's).
+        /// EveryFileTheGamesCodeNamesIsOneThisTestKnows holds the game's code to this list.
         static readonly string[] Saves =
         {
             GameState.SETTINGS_PATH, GameState.PROFILE_PATH, GameState.HUD_PATH, NetChat.CHAT_PATH,
             ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, DeviceRestore.STATE_PATH,
+            DiagPrefs.PATH, DiagLog.MARKER,
             "user://net_identity.key", "user://net_identity_host.key", "user://match_resume.bin", "user://match_resume_host.bin",
         };
 
@@ -336,6 +340,73 @@ namespace WolfArena.App.Tests
             NetChat.ResetForTest();
             KeyboardLift.ResetForTests();
             SettingsAccount.ResetForTests();
+            CrashLog.Stop();
+        }
+
+        // ------------------------------------------------------------ the crash reports (Unity only)
+
+        /// The crash reports' log over the game's own files (CrashLog, its switch SettingsCrash's): DELETE MY DATA leaves
+        /// no line logged before it in a file, neither in a queued report nor in the running marker, and the notice may
+        /// still say everything is deleted; a frame later a player's OFF is written again with fresh counters (ON is a
+        /// new install's: no file), and this run's marker with only what was logged since.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DeleteMyDataLeavesNoCrashLineFromBeforeIt(bool on)
+        {
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Services.Register<IFileStore>(store);
+            try
+            {
+                DiagLog diag = CrashLog.Start(store, clock, null);
+                Debug.Log("WolfArena: SECRET-LINE logged");
+                LogAssert.Expect(LogType.Exception, new Regex("SECRET-LINE thrown"));
+                try
+                {
+                    throw new InvalidOperationException("SECRET-LINE thrown");
+                }
+                catch (InvalidOperationException e)
+                {
+                    Debug.LogException(e);
+                }
+                Pump.StepForTests(0.0);                     // the exception made into a report
+                diag.SceneChanged("Lobby");                 // the marker written with the ring's tail
+                Assert.That(diag.Queue.Files(), Has.Count.EqualTo(1), "a report waits to be sent");
+                Assert.That(File.ReadAllText(Path.Combine(dir, Rel(diag.Queue.Files()[0]))), Does.Contain("SECRET-LINE"), "the report's log");
+                Assert.That(File.ReadAllText(Path.Combine(dir, Rel(DiagLog.MARKER))), Does.Contain("SECRET-LINE"), "the marker's tail");
+                if (!on)
+                {
+                    SettingsCrash.SetOn(false);             // the player's OFF (the day's counters stay till DELETE MY DATA)
+                    Assert.That(diag.Queue.Files(), Is.Empty);
+                    Assert.That(DiagPrefs.Load(store).MadeToday, Is.EqualTo(1));
+                }
+
+                // run_delete: forget_everything, then the files; the crash log's writes wait for the next frame.
+                SettingsAccount.ForgetEverything();
+                SettingsAccount.EraseAll(store);
+                Assert.That(SettingsAccount.Left(store), Is.Empty, "the notice may say everything is deleted");
+                Assert.That(File.Exists(Path.Combine(dir, Rel(DiagPrefs.PATH))), Is.False, "the choice goes with the files");
+                Debug.Log("WolfArena: logged after the delete");
+                Pump.StepForTests(0.0);                     // ICrashReports.AfterDeleteMyData's writes
+
+                foreach (KeyValuePair<string, byte[]> f in PlatformTestKit.Files(dir))
+                    Assert.That(Encoding.UTF8.GetString(f.Value), Does.Not.Contain("SECRET-LINE"), f.Key + ": no line from before DELETE MY DATA");
+                Assert.That(diag.Queue.Files(), Is.Empty, "no report waits to be sent");
+                DiagMarker marker = DiagMarker.Load(store);
+                Assert.That(marker, Is.Not.Null, "this run's marker is written again");
+                Assert.That(marker.Tail, Has.Some.Match("I WolfArena: logged after the delete$"), "with what was logged since");
+                DiagPrefs prefs = DiagPrefs.Load(store);
+                Assert.That(prefs.On, Is.EqualTo(on), on ? "ON" : "the player's OFF stays");
+                Assert.That(File.Exists(Path.Combine(dir, Rel(DiagPrefs.PATH))), Is.EqualTo(!on),
+                    on ? "ON is a new install's: no file" : "OFF written again");
+                Assert.That(prefs.MadeToday, Is.EqualTo(0), "fresh counters");
+                Assert.That(prefs.HashesToday, Is.Empty);
+                Assert.That(SettingsCrash.On, Is.EqualTo(on), "the switch shows it");
+            }
+            finally
+            {
+                CrashLog.Stop();
+                Pump.ResetForTests();
+            }
         }
 
         // ------------------------------------------------------------ the game's files are this test's

@@ -148,7 +148,9 @@ namespace WolfArena.Server
         /// A version too old for the server (UpdateNeeded): what the online parts say instead.
         public const string UPDATE_TITLE = "UPDATE NEEDED";
         public const string UPDATE_TEXT = "A NEW VERSION OF THE GAME IS OUT. UPDATE IT TO PLAY ONLINE AND USE YOUR COINS AND DIAMONDS: THEY ARE SAFE ON THE SERVER.";
-        public const string UPDATE_OFFLINE = "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.";
+        /// Not as Godot (OWNER CHANGE 15 Dec: PLAY WITHOUT INTERNET is hidden): Godot's "PRACTICE AND PLAY WITHOUT
+        /// INTERNET STILL WORK." says TRAINING, the lobby's own word (ServerConstsTests holds both).
+        public const string UPDATE_OFFLINE = "TRAINING STILL WORKS.";
         /// The welcome bonus once shown (the account and its row), and how old a row may be to be shown.
         public const string BONUS_PATH = "user://server_bonus.json";
         public const long BONUS_SHOW_MS = 3L * 24 * 3600 * 1000;
@@ -286,8 +288,19 @@ namespace WolfArena.Server
         public List<object> Invites { get; private set; } = new List<object>();
         /// The paid challenge this phone is in (empty: none): {tid, fee, code, host, role, size, name, public, team,
         /// players, started, started_ms, lobby, invited, reported, beat_over} (CreateChallenge or JoinChallenge make it,
-        /// FollowPaid follows it, MatchStarting or StartChallenge start it; set: tests only).
-        public GDict Paid { get; internal set; } = new GDict();
+        /// FollowPaid follows it, MatchStarting or StartChallenge start it; set: tests only). Not at the pin (G1, the
+        /// paid guard: ServerApi.Paid.cs): a new one, or none, has no match bound to it (PaidBound) and no START roster.
+        public GDict Paid
+        {
+            get => paid;
+            internal set
+            {
+                paid = value;
+                paidBound = false;
+                startRoster = null;
+            }
+        }
+        GDict paid = new GDict();
         /// The DEPOSIT wallet: the coins that were not won (bought coins: they pay entry fees first). Never negative;
         /// 0 while the coins are not known.
         public long DepositCoins => Math.Max(TotalCoins() - WinCoins, 0);

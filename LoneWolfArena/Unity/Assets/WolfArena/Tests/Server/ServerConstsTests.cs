@@ -43,8 +43,23 @@ namespace WolfArena.Server.Tests
             Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have");
             Assert.That(golden.Count, Is.EqualTo(95));
             foreach (var kv in golden)
+            {
+                if (NOT_AS_GODOT.TryGetValue(kv.Key, out var change))
+                {
+                    Assert.That(Golden.Str(kv.Value), Is.EqualTo(GodotText(change.godot)), kv.Key + ": Godot's, at the pin");
+                    Assert.That(mine[kv.Key], Is.EqualTo(change.ours), kv.Key + ": not as Godot on purpose");
+                    continue;
+                }
                 Assert.That(GodotText(mine[kv.Key]), Is.EqualTo(Golden.Str(kv.Value)), kv.Key);
+            }
         }
+
+        /// The consts that are not Godot's on purpose: [Godot's value, this game's]. OWNER CHANGE 15 Dec: PLAY WITHOUT
+        /// INTERNET is hidden in this game (UI's LobbyRules.LAN_SHOWN), so no text promises it: TRAINING instead.
+        static readonly Dictionary<string, (string godot, string ours)> NOT_AS_GODOT = new Dictionary<string, (string godot, string ours)>(StringComparer.Ordinal)
+        {
+            ["UPDATE_OFFLINE"] = ("PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.", "TRAINING STILL WORKS."),
+        };
 
         [Test]
         public void VersionCodeIsTheGodotGamesAndTheVersionNameIsBuildInfos()

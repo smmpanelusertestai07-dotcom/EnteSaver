@@ -138,6 +138,7 @@ namespace WolfArena.UI
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
             LobbyHooks.BackInLobby?.Invoke(this);
+            Server?.UnbindPaid();                   // G1: a lobby again: no match is the paid challenge's now
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
@@ -544,12 +545,18 @@ namespace WolfArena.UI
                         Dialogs.Notice(t, text);
                         break;
                     }
-                    game.TeamMatch = team;
-                    LoadMatch();
+                    PaidNoticeFirst(() =>
+                    {
+                        game.TeamMatch = team;
+                        LoadMatch();
+                    });
                     break;
                 case "training":
-                    game.TeamMatch = new GDict();
-                    LoadMatch();
+                    PaidNoticeFirst(() =>
+                    {
+                        game.TeamMatch = new GDict();
+                        LoadMatch();
+                    });
                     break;
                 default:
                     StartOnline(route, size, groupN);
@@ -644,9 +651,38 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            game.Practice = true;
-            game.TeamMatch = new GDict();
-            LoadMatch();
+            PaidNoticeFirst(() =>
+            {
+                game.Practice = true;
+                game.TeamMatch = new GDict();
+                LoadMatch();
+            });
+        }
+
+        /// <summary>
+        /// G1, the paid guard (not as Godot at the pin: lane GPG's fix of lobby.gd): a TRAINING or bot match while the paid
+        /// challenge is started but no match is bound to it (its START reached the server, its match did not start:
+        /// ServerApi.PaidStartedUnbound) gets the notice first, once a challenge (ServerApi.TakePaidNotice: the host's text
+        /// while the same players are seated, everyone else's). Its OK goes on to the match (`go`), which is free: not the
+        /// paid one, so it beats, reports and shows nothing for it. X and back stay in the lobby. No notice: `go` at once.
+        /// </summary>
+        void PaidNoticeFirst(Action go)
+        {
+            var server = Server;
+            string text = server != null ? server.TakePaidNotice() : "";
+            if (text.Length == 0)
+            {
+                go();
+                return;
+            }
+            Dialogs.Notice(RoomTexts.PAID_NOT_STARTED_TITLE, text);
+            var ok = Dialogs.Modal?.Q<UiButton>("NoticeOk");
+            if (ok != null)
+                ok.Pressed += () =>
+                {
+                    if (!StartButton.Disabled)
+                        go();               // (unless a match started loading meanwhile: START is greyed then)
+                };
         }
 
         /// <summary>load_match: "The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs
@@ -857,9 +893,13 @@ namespace WolfArena.UI
             return null;
         }
 
-        /// <summary>_open_friends(kind) (lobby_friends.gd open): the online lane's pages; a stand-in without it.</summary>
+        /// <summary>_open_friends(kind) (lobby_friends.gd open): the online lane's pages; a stand-in without it. Not as Godot
+        /// (OWNER CHANGE 15 Dec): "local" (PLAY WITHOUT INTERNET) opens nothing while LobbyRules.LAN_SHOWN is off, even
+        /// when a lane's LobbyHooks.OpenFriends would open it.</summary>
         public void OpenFriends(string kind)
         {
+            if (string.Equals(kind, "local", StringComparison.Ordinal) && !LobbyRules.LAN_SHOWN)
+                return;
             if (LobbyHooks.OpenRooms != null
                 && (string.Equals(kind, "rooms", StringComparison.Ordinal) || string.Equals(kind, "room", StringComparison.Ordinal)))
             {

@@ -64,6 +64,7 @@ namespace WolfArena.App.Tests
             DataAppEvents.ResetForTests();
             Audio.ResetForTests();
             CarryOver.ResetForTests();
+            CrashLog.Stop();
         }
 
         // ------------------------------------------------------------------ AppRoot.Start
