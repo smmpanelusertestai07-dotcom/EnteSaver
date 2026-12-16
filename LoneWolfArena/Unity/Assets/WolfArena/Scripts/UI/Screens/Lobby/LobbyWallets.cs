@@ -13,7 +13,8 @@ namespace WolfArena.UI
     /// quiet notice line under it (notice_line, notice_now, notice_tap: UPDATE NEEDED, the maintenance, the owner's
     /// notice), the UPDATE NEEDED panel (update_panel), NOT AVAILABLE RIGHT NOW (closed_strip, closed_notice) and their
     /// round marks (mark_icon, draw_mark), our coin and gem (draw_coin, draw_gem). The COINS page itself is the coins
-    /// lane's. Not here: the pills' shine and burst (PillFx), the recovery code's dot (waiting_code).
+    /// lane's. The pills' shine and bursts are PillFx (the wardrobe lane's, over each pill: WalletPill). Not here: the
+    /// recovery code's dot (waiting_code).
     /// The server is read when the lobby asks (Follow, 4 times a second), not through its signals: nothing is left
     /// connected to it when the lobby goes.
     /// </summary>
@@ -121,6 +122,7 @@ namespace WolfArena.UI
                 UiKit.Play("ui_click", -4.0);
                 lobby.OpenCoins(gem ? "win" : "");
             };
+            b.Add(new PillFx(lobby, gem));      // its shine and bursts, over its drawing (PillFx: the wardrobe lane's)
             return b;
         }
 

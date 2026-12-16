@@ -128,6 +128,12 @@ namespace WolfArena.UI
         /// CoinsPopups.FullNotice(lobby).</summary>
         public static Action<Lobby> ServerFull;
 
+        /// <summary>lobby.gd _dress_stage at the lobby's start (Lobby.Ready, after the hero's play_lobby on the stage):
+        /// the lobby's stage dresses for the outfit its hero wears (an outfit with an aura, lobby_aura.gd: the aura
+        /// behind him and the podium's cyan). The wardrobe lane sets it (WardrobeHooks.Dress); null: the stage stays as
+        /// it was built.</summary>
+        public static Action<Lobby> WearAura;
+
         /// <summary>Tests: every hook back to none.</summary>
         public static void ResetForTests()
         {
@@ -141,6 +147,7 @@ namespace WolfArena.UI
             Online = null;
             BareLobby = null;
             ServerFull = null;
+            WearAura = null;
             Lobby.ownPick = null;
         }
 
