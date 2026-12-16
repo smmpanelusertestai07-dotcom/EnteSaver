@@ -54,13 +54,45 @@ import {
   SWEEP_MISSES,
   returnCredit,
 } from './config.js';
-import { HttpError, bad, ok, parseJson } from './http.js';
+import { HttpError, bad, ok, parseJson, readBody } from './http.js';
 import { INR_MAX, cfgOf } from './settings.js';
 import { randomHex, rupeesOf, toHex, utf8 } from './util.js';
 import { withdrawalView } from './withdraw.js';
 
 export const OID_RE = /^WA[0-9A-F]{24}$/;
 export const WEBHOOK_PATHS = new Set(['/ntoaa/api/payment-webhook', '/api/payment-webhook']);
+// The most a webhook's body may hold (TranzUPI posts a few short fields): past it the call is
+// answered 413 "big" before anything is read from the database (wa-pay keeps the same limit).
+export const WEBHOOK_MAX = 8192;
+
+// THE WEBHOOK TOKEN (optional): the Worker secret TRANZUPI_HOOK_TOKEN, 32 to 128 of A-Z a-z 0-9 _ -,
+// the same value as wa-pay's (pay/src/index.js). Not set: the webhook is taken on WEBHOOK_PATHS, as
+// before. Set: only on <path>/<token> for either of them (where wa-pay sends it on), and the plain
+// paths answer 404 "route" as any unknown path. Set but of another form: every webhook path answers
+// 404 (one log line an isolate says so, never the value). No log line prints a webhook path.
+const HOOK_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const hookSaid = new WeakSet(); // the bindings (one an isolate) the wrong form was logged for
+
+function hookToken(env) {
+  const t = env?.TRANZUPI_HOOK_TOKEN;
+  if (t === undefined || t === null || (typeof t === 'string' && t.trim() === '')) return null;
+  if (typeof t === 'string' && HOOK_TOKEN_RE.test(t)) return t;
+  const seen = env.DB !== null && typeof env.DB === 'object' ? env.DB : env;
+  if (!hookSaid.has(seen)) {
+    hookSaid.add(seen);
+    console.error('wa-api: the webhook token has the wrong form (32 to 128 of A-Z a-z 0-9 _ -): every webhook path answers 404');
+  }
+  return false;
+}
+
+// Whether a call on this path is TranzUPI's webhook now (src/index.js).
+export function webhookPath(pathname, env) {
+  const token = hookToken(env);
+  if (token === null) return WEBHOOK_PATHS.has(pathname);
+  if (token === false) return false;
+  const cut = pathname.lastIndexOf('/');
+  return cut > 0 && WEBHOOK_PATHS.has(pathname.slice(0, cut)) && sameToken(pathname.slice(cut + 1), token);
+}
 
 // A fetch that gives up after `wait` ms, its answer read by `read` within the same time: null when
 // it fails, does not answer in time or its answer cannot be read.
@@ -104,7 +136,14 @@ export const byHand = (o) => (o.state === 'pending' || o.state === 'failed') && 
 // (PAGE_GAME: the version its account's last hello gave), which shows OPEN PAYMENT PAGE (the
 // payment service's own page, pay_url) when it gets no QR: it gets its order with qr_svg "", open
 // and checked like any other, as before MONEY_AUTO D9 (1.13 and later have no such way to pay).
+// The day's ORDERS_PER_DAY is read first (no order is made past it) and counted again inside the
+// order's INSERT, so two calls at once cannot both pass it: an order refused there is stored closed
+// at once like one without a QR (kept for the books; a payment its webhook still brings is credited
+// as for any closed order) and answered 429 "slow" instead of its QR.
 const PAGE_GAME = /^1\.12(\.|$)/;
+
+// What else a new order must pass to be kept open, as SQL over the INSERT's binds: nothing yet.
+const SPEND_OK = '1';
 
 export async function buy(cx) {
   const b = parseJson(cx.raw);
@@ -139,14 +178,26 @@ export async function buy(cx) {
   const t = /var ttl\s*=\s*(\d+)/.exec(html);
   const ttl = t ? Math.max(30, Math.min(Number(t[1]), 900)) : ORDER_TTL_S;
   const shown = qr !== '' || PAGE_GAME.test(String(n.ver ?? ''));
-  await db
+  // ?9 expires and ?10 the first check when it is kept open, ?11 shown, ?12 DAY, ?13 ORDERS_PER_DAY;
+  // not kept open (no QR, or the day's orders are made): closed at once (closed_at = created)
+  const kept = await db
     .prepare(
       `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, next_check, closed_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8, ?9, ?10, ?11)`
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8,
+         CASE WHEN k.ok THEN ?9 ELSE ?8 END, CASE WHEN k.ok THEN ?10 ELSE 0 END, CASE WHEN k.ok THEN 0 ELSE ?8 END
+       FROM (SELECT ?11 = 1
+           AND (SELECT COUNT(*) FROM pay_orders WHERE pid = ?2 AND created > ?8 - ?12
+             AND created >= (SELECT created FROM accounts WHERE id = ?2) AND closed_at != created) < ?13
+           AND ${SPEND_OK} AS ok) k
+       RETURNING closed_at`
     )
-    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, shown ? now + ttl * 1000 : now, shown ? now + ORDER_CHECKS[0] : 0, shown ? 0 : now)
-    .run();
+    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, now + ttl * 1000, now + ORDER_CHECKS[0], shown ? 1 : 0, DAY, ORDERS_PER_DAY)
+    .first();
   if (!shown) throw new HttpError(502, 'pay');
+  if (Number(kept.closed_at) !== 0) {
+    console.warn(`wa-api pay: ${oid}: order closed at once: daily cap`);
+    throw new HttpError(429, 'slow');
+  }
   return ok({ oid, pack: pack.id, coins: pack.coins, inr: pack.inr, qr_svg: qr, ttl, pay_url: url }, now);
 }
 
@@ -387,10 +438,10 @@ export function creditOnReturn(db, id, op, now, on) {
 export async function webhook(req, env, now) {
   if (req.method !== 'POST') return text(405, 'POST only');
   const type = req.headers.get('content-type') || '';
+  // (past WEBHOOK_MAX: 413 "big" through the caller's catch, as any call with too big a body)
+  const raw = new TextDecoder().decode(await readBody(req, WEBHOOK_MAX));
   let f;
   try {
-    const raw = await req.text();
-    if (raw.length > 8192) return text(413, 'too big');
     f = await fieldsOf(raw, type);
   } catch {
     f = null;
@@ -588,19 +639,37 @@ export function orderReason(o, now) {
     : 'QR expired. The payment service has not confirmed it yet: if you paid, your coins are added by themselves as soon as it does.';
 }
 
-// GET /v1/pay/done: where the payment page sends a browser after paying.
+// GET /v1/pay/done: where the payment page sends a browser after paying. A fixed page: its headers
+// let it load nothing else (no script, no other source, no form, no referrer; HTTPS only, as the
+// JSON answers). No frame headers: a payment page that shows the redirect in a frame still shows it.
+const DONE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=63072000; includeSubDomains',
+};
+
 export function done() {
   const html =
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Wolf Arena</title><body style="font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:40px">' +
     '<h2>Payment sent</h2><p>Go back to Wolf Arena. Your coins show there in a few seconds.</p></body>';
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  return new Response(html, { headers: DONE_HEADERS });
 }
 
 function same(a, b) {
   if (a.length !== b.length) return false;
   let d = 0;
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+// a === token, in a time that depends only on the token's length
+function sameToken(a, token) {
+  let d = a.length ^ token.length;
+  for (let i = 0; i < token.length; i++) d |= a.charCodeAt(i) ^ token.charCodeAt(i);
   return d === 0;
 }
 

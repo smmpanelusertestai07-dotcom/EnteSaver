@@ -9,20 +9,22 @@
 //   MATCH (a service binding to wa-match) + MATCH_CF_URL (its public https address): the
 //     Cloudflare host, rooms of up to 8 players;
 //   MATCH_NODE_URL (https address): the Node host, BR and anything when there is no Cloudflare host.
-// Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them.
+// Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them;
+// a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey).
 // The tables are migration 0011's and 0013's (match_seats). Nothing here moves a coin: a paid room's
 // report writes the votes of the roster players it seated and the challenge is then settled by the
 // usual rule (settle.js).
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, settleTid } from './settle.js';
+import { cfgOf } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
 import { BAN, REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { MODE } from '../match/src/core/codec.js';
 import { modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
 import { checkSigned, signedJson } from '../match/src/host/sign.js';
-import { outfitId, signTicket } from '../match/src/host/ticket.js';
+import { b64url, hmacKey, outfitId, signTicket } from '../match/src/host/ticket.js';
 
 export const TICKET_PATH = '/v1/match/ticket';
 export const REPORT_PATH = '/v1/match/report';
@@ -58,11 +60,37 @@ export function hostsOf(env) {
 /** Where a room of this kind is made: BR on the Node host only; the rest on Cloudflare first. */
 export const hostFor = (hosts, mode) => (mode === MODE.BR ? hosts.node : hosts.cf ?? hosts.node) ?? null;
 
-const wsUrl = (base, room) => `${base.replace(/^http/, 'ws')}/v1/match/${room}`;
+/**
+ * The key wa-api and a host ('cf' or 'node') sign with: the host's own (MATCH_SERVER_KEY_CF,
+ * MATCH_SERVER_KEY_NODE) once it is set, else the one shared MATCH_SERVER_KEY; nothing for any other
+ * name. The same names and rule as the hosts' (match/src/host/sign.js hostKey), so a host keeps
+ * hearing wa-api when the keys are split, and a key of one host never speaks for the other.
+ */
+const HOST_KEYS = Object.freeze({ cf: 'MATCH_SERVER_KEY_CF', node: 'MATCH_SERVER_KEY_NODE' });
+export function hostKey(env, host) {
+  if (!Object.hasOwn(HOST_KEYS, host)) return undefined;
+  const own = env?.[HOST_KEYS[host]];
+  return typeof own === 'string' && own !== '' ? own : env?.MATCH_SERVER_KEY;
+}
+
+/**
+ * The pass of a room on the Cloudflare host, which takes a room's socket only with it (the runtime
+ * setting room_pass; the hosts' rule, match/src/host/sign.js roomPass): base64url of the first 16
+ * bytes of HMAC-SHA256(the host's key, "WAM1-ROOM\n" + room id), 22 characters. null without a
+ * usable key or for an id too long to carry one in the url's 64 characters.
+ */
+export async function roomPass(secret, room) {
+  const key = await hmacKey(secret);
+  if (!key || typeof room !== 'string' || !/^[A-Za-z0-9_-]{1,41}$/.test(room)) return null;
+  return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`WAM1-ROOM\n${room}`))).subarray(0, 16));
+}
+
+// A room's address for the phone: with a pass, /v1/match/<room id>_<pass>.
+const wsUrl = (base, room, pass = null) => `${base.replace(/^http/, 'ws')}/v1/match/${pass === null ? room : `${room}_${pass}`}`;
 
 /** One signed ask to a host's matchmaker: its answer ({ok, ...}); 503 "match_off" when it cannot. */
 async function askHost(env, host, body, now) {
-  const s = await signedJson(env.MATCH_SERVER_KEY, 'POST', MM_PATH, body, now);
+  const s = await signedJson(hostKey(env, host.name), 'POST', MM_PATH, body, now);
   if (!s) throw new HttpError(503, 'match_off');
   let res;
   try {
@@ -271,10 +299,16 @@ export async function ticket(cx) {
     return ok(rest, now);
   }
   if (!ROOM_RE.test(out.room ?? '') || !isInt(out.slot, 0, 254) || !isInt(out.team, 0, 254) || !isInt(out.mode, 1, 4)) throw new HttpError(503, 'match_off');
+  // the Cloudflare host's rooms carry their pass while the runtime setting room_pass is on
+  let pass = null;
+  if (host.name === 'cf' && (await cfgOf(cx)).room_pass === true) {
+    pass = await roomPass(hostKey(env, 'cf'), out.room);
+    if (pass === null) throw new HttpError(503, 'match_off');
+  }
   const t = await signTicket(env.MATCH_TICKET_KEY, { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
   if (!t) throw new HttpError(503, 'match_off');
   if (paid) await seat(env, a.tid, acct.id, now);
-  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room), ticket: t }, now);
+  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room, pass), ticket: t }, now);
 }
 
 // ------------------------------------------------------------ the phones' votes on a referee's room
@@ -368,6 +402,16 @@ async function applyTamper(env, id, t, now) {
  */
 async function applyResult(env, id, host, r, now) {
   const db = env.DB;
+  // a paid room's report counts only from the host the room is bound to (match_paid.host): one from
+  // another host writes nothing, so it can neither take the room's one result nor give its votes
+  const tid = PAID_ROOM_RE.exec(r.room)?.[1] ?? null;
+  if (tid) {
+    const bound = await db.prepare('SELECT host FROM match_paid WHERE tid = ?1 AND room = ?2').bind(tid, r.room).first('host');
+    if (bound !== null && bound !== host) {
+      console.warn(`wa-api: report from a host the room is not bound to (room ${r.room})`);
+      return false;
+    }
+  }
   const done = await db.prepare('SELECT 1 AS x FROM match_results WHERE report = ?1 OR room = ?2').bind(id, r.room).first('x');
   if (done) return false;
   const accounts = r.players.map((p) => p.account);
@@ -421,23 +465,22 @@ async function applyResult(env, id, host, r, now) {
   // (one his phone sent before he took his seat stays), and a player who never took a seat keeps
   // his phone's vote. One player's ticket never decides for another. (Until this report, a seated
   // player without a vote is present and the others' votes wait for his: src/settle.js seatSql.)
-  const tid = PAID_ROOM_RE.exec(r.room)?.[1] ?? null;
   const verdict = r.reason !== VOID && (r.winner === 0 || r.winner === 1) ? r.winner : -1;
   if (tid) {
     statements.push(
-      db.prepare(`UPDATE match_paid SET verdict = ?4, reported = ?5 WHERE tid = ?3 AND room = ?6 AND verdict IS NULL AND ${gate}`)
-        .bind(id, op, tid, verdict, now, r.room),
+      db.prepare(`UPDATE match_paid SET verdict = ?4, reported = ?5 WHERE tid = ?3 AND room = ?6 AND host = ?7 AND verdict IS NULL AND ${gate}`)
+        .bind(id, op, tid, verdict, now, r.room, host),
       db
         .prepare(`UPDATE entries SET vote = ?4, voted = ?5, cheat = 0 WHERE tid = ?3 AND st = 'in' AND vote IS NULL
           AND pid IN (SELECT account FROM match_seats WHERE tid = ?3)
-          AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?6) AND ${gate}`)
-        .bind(id, op, tid, verdict, now, r.room),
+          AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?6 AND host = ?7) AND ${gate}`)
+        .bind(id, op, tid, verdict, now, r.room, host),
       // (no vote before this one: first_report 0; set only when the verdict was somebody's vote)
       db
         .prepare(`UPDATE challenges SET first_report = ?4 WHERE tid = ?3 AND state = 'started' AND first_report = 0
           AND EXISTS (SELECT 1 FROM entries WHERE tid = ?3 AND st = 'in' AND vote IS NOT NULL)
-          AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?5) AND ${gate}`)
-        .bind(id, op, tid, now, r.room),
+          AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?5 AND host = ?6) AND ${gate}`)
+        .bind(id, op, tid, now, r.room, host),
     );
   }
   const res = await db.batch(statements);
@@ -447,13 +490,21 @@ async function applyResult(env, id, host, r, now) {
   return true;
 }
 
-// POST /v1/match/report (a host; X-WAM-Ts, X-WAM-Sig with MATCH_SERVER_KEY): {id, host: "cf" |
-// "node", kind: "result", row} | {id, host, kind: "tamper", room, account, reason, evidence}.
+// POST /v1/match/report (a host; X-WAM-Ts, X-WAM-Sig with that host's key, hostKey): {id, host: "cf"
+// | "node", kind: "result", row} | {id, host, kind: "tamper", room, account, reason, evidence}.
 // -> {applied}: false when this report was applied before (a host sends again until it hears 200).
+// 401 "sig" for a report its host's key did not sign (a body that is not JSON, or names no host).
 export async function report(cx) {
   const env = cx.env;
-  if (!(await checkSigned(env.MATCH_SERVER_KEY, cx.req.headers, 'POST', REPORT_PATH, cx.raw, cx.now))) throw new HttpError(401, 'sig');
-  const b = parseJson(cx.raw);
+  let b = null;
+  try {
+    b = parseJson(cx.raw);
+  } catch {
+    b = null;
+  }
+  if (!(await checkSigned(b === null ? undefined : hostKey(env, b.host), cx.req.headers, 'POST', REPORT_PATH, cx.raw, cx.now))) {
+    throw new HttpError(401, 'sig');
+  }
   if (typeof b.id !== 'string' || !REPORT_ID_RE.test(b.id) || (b.host !== 'cf' && b.host !== 'node')) throw bad();
   if (b.kind === 'result') {
     const r = resultOf(b);

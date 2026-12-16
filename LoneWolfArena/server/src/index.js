@@ -3,13 +3,14 @@
 import { hello, lobby, me, recover, status } from './accounts.js';
 import { gift, giftLimits } from './gift.js';
 import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
-import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './pay.js';
+import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket } from './match.js';
 import { REPORTS_BODY, REPORTS_PATH, REPORTS_SEND_PATH, myReports, sendReport, sweepReports } from './reports.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
+import { recoveryNew } from './accounts.js';
 import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
 import { EMPTY_SHA256, sha256Hex } from './util.js';
@@ -34,6 +35,7 @@ const ROUTES = new Map([
   ['/v1/t/open', ['GET', openList]],
   ['/v1/t/create', ['POST', create, 'paid']],
   ['/v1/recover', ['POST', recover, 'money']],
+  ['/v1/recovery/new', ['POST', recoveryNew, 'money']],
   ['/v1/buy', ['POST', buy, 'buy']],
   ['/v1/pay/done', ['GET', done]],
   ['/v1/tx', ['GET', tx]],
@@ -111,14 +113,28 @@ async function handle(req, env, now) {
   return fn(cx);
 }
 
+// A column or table this code reads that the database does not have yet (this Worker deployed
+// before its migration; README DEPLOY migrates first): answered as maintenance, 503 "maintenance"
+// {msg}, which the apps show and try again after, with one log line (its message only), not 500.
+const NO_SCHEMA_RE = /no such (column|table)/;
+
+function schemaMissing(e, now) {
+  const msg = e && e.message ? e.message : String(e);
+  if (!NO_SCHEMA_RE.test(msg)) return null;
+  console.error('wa-api: the database has no such column or table yet (a migration to apply):', msg);
+  return fail(503, 'maintenance', { msg: 'Please try again in a minute.' }, now);
+}
+
 export default {
   async fetch(req, env) {
     const now = Date.now();
     try {
-      if (WEBHOOK_PATHS.has(new URL(req.url).pathname)) return await webhook(req, env, now);
+      if (webhookPath(new URL(req.url).pathname, env)) return await webhook(req, env, now);
       return await handle(req, env, now);
     } catch (e) {
       if (e instanceof HttpError) return fail(e.status, e.code, e.extra, now);
+      const later = schemaMissing(e, now);
+      if (later) return later;
       // (never logs a request: no key, signature or recovery code reaches the log)
       console.error('wa-api: internal error:', e && e.message ? e.message : String(e));
       return fail(500, 'server', null, now);

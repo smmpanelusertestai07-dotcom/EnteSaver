@@ -39,10 +39,15 @@ export const CHAT_KEEP_MAX = 168; // hours: nothing the relay keeps lives longer
 export const BONUS_MAX = 10000; // coins of the welcome bonus
 export const GIFT_WAIT_MAX_H = 720; // hours of a gift wait (gift_hold_h, gift_restore_wait_h)
 export const GIFT_AGE_MAX_D = 365; // days an account waits before it can send gifts
+export const RESTORE_WAIT_MAX_H = 720; // hours withdrawals can wait after RESTORE COINS
 
 const yes = (value) => ({ ok: true, value });
 const no = (err) => ({ ok: false, err });
 const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const flag = (v) => (typeof v === 'boolean' ? yes(v) : no('true or false'));
+// '' (none) or a version name of the game: 2 to 4 numbers of 1 to 4 digits, "1.14.1"
+const VER_NAME_RE = /^\d{1,4}(\.\d{1,4}){1,3}$/;
+const verName = (v) => (v === '' || (typeof v === 'string' && VER_NAME_RE.test(v)) ? yes(v) : no('a version name such as 1.14.1, or nothing'));
 
 // 1..LIST_MAX different whole numbers from 1 to hi, kept in rising order.
 function amounts(v, hi) {
@@ -102,8 +107,13 @@ function text(v) {
   return t === null ? no(`one line of at most ${TEXT_MAX} characters`) : yes(t);
 }
 
-// "" (no link) or an https address: the game opens it in the phone's browser, so nothing else
-// (no other scheme, no user name in it, no spaces) is ever handed out.
+// The download site's host: the one place an update link may point to (the game keeps the same
+// list and opens no other link).
+export const UPDATE_HOSTS = Object.freeze(['wa-dl.wolfarena.workers.dev']);
+
+// "" (no link) or an https address on the download site: the game opens it in the phone's browser,
+// so nothing else (no other host or scheme, no user name in it, no port, no spaces) is ever handed
+// out. fromRows runs the same check, so a stored link on another host reads as "".
 function link(v) {
   const err = no(`an https:// address of at most ${URL_MAX} characters, or nothing`);
   if (v === '') return yes('');
@@ -115,10 +125,12 @@ function link(v) {
     return err;
   }
   if (u.protocol !== 'https:' || u.username || u.password || !u.hostname.includes('.') || u.href.length > URL_MAX) return err;
+  if (!UPDATE_HOSTS.includes(u.hostname) || u.port !== '') return no('The update link must be on the download site.');
   return yes(u.href);
 }
 
 const range = (lo, hi) => (v) => (whole(v, lo, hi) ? yes(v) : no(`a whole number from ${lo} to ${hi}`));
+const pct = range(0, 100);
 
 // The Worker variable MAX_ACCOUNTS (wrangler.toml), when it is a sane number, is the default of
 // max_accounts; else MAX_ACCOUNTS.
@@ -148,12 +160,20 @@ const SPEC = {
   gift_min_age_d: [() => 0, range(0, GIFT_AGE_MAX_D)],
   gift_restore_wait_h: [() => 0, range(0, GIFT_WAIT_MAX_H)],
   gift_receive_max: [() => 0, range(0, AMOUNT_MAX)],
+  // withdrawals after RESTORE COINS (withdraw.js), how recovery codes are stored (accounts.js), the
+  // room pass in seat urls (match.js): off by default
+  withdraw_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
+  recovery_keyed: [() => false, flag],
+  room_pass: [() => false, flag],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
 
 // The settings GET /v1/status does not list (the server applies them all the same).
-export const HIDDEN = Object.freeze(['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']);
+export const HIDDEN = Object.freeze([
+  'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
+  'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.
 export function publicCfg(cfg) {
@@ -198,12 +218,25 @@ export function fromRows(env, rows) {
 // One entry per database binding (an isolate has one; the tests make many): {at, s}.
 const cache = new WeakMap();
 
+// The defaults settings() gave because no stored settings could be read (isFallback).
+const fallbacks = new WeakSet();
+const fallback = (env) => {
+  const s = defaults(env);
+  fallbacks.add(s);
+  return s;
+};
+
+// True when s is the defaults settings() gave because the config table could not be read at all
+// (no database, or the read failed with no earlier copy): a caller that must not act on a default
+// it cannot confirm (a withdrawal) answers 503 "maintenance" instead.
+export const isFallback = (s) => s !== null && typeof s === 'object' && fallbacks.has(s);
+
 // The settings now. Read from D1 at most once every SETTINGS_TTL per isolate; when the read fails
-// (D1 does not answer, the table is not there yet) the last ones known stay, else the defaults,
-// and the next read comes SETTINGS_RETRY later.
+// (D1 does not answer, the table is not there yet) the last ones known stay, else the defaults
+// (marked: isFallback), and the next read comes SETTINGS_RETRY later.
 export async function settings(env, now = Date.now()) {
   const db = env?.DB;
-  if (db === null || typeof db !== 'object') return defaults(env);
+  if (db === null || typeof db !== 'object') return fallback(env);
   const hit = cache.get(db);
   if (hit && now >= hit.at && now - hit.at < SETTINGS_TTL) return hit.s;
   let s;
@@ -211,7 +244,7 @@ export async function settings(env, now = Date.now()) {
   try {
     s = fromRows(env, (await db.prepare('SELECT k, v FROM config').all()).results);
   } catch {
-    s = hit ? hit.s : defaults(env);
+    s = hit ? hit.s : fallback(env);
     at = now - SETTINGS_TTL + SETTINGS_RETRY;
   }
   cache.set(db, { at, s });

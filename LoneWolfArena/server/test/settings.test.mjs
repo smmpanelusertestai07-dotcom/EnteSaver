@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
 import { SETTINGS_RETRY, SETTINGS_TTL } from '../src/config.js';
-import { HIDDEN, SETTING_KEYS, checkSetting, defaults, forgetSettings, fromRows, publicCfg, rupees, settings } from '../src/settings.js';
+import { HIDDEN, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
 import {
   MIN,
   Player,
@@ -71,6 +71,9 @@ describe('checkSetting: every key', () => {
       'gift_min_age_d',
       'gift_restore_wait_h',
       'gift_receive_max',
+      'withdraw_restore_wait_h',
+      'recovery_keyed',
+      'room_pass',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -162,11 +165,33 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('update_url: nothing or an https address (no other scheme, no user name, no spaces)', () => {
+  test("update_url only on the download site's host", () => {
+    const [host] = UPDATE_HOSTS;
+    assert.deepEqual(UPDATE_HOSTS, ['wa-dl.wolfarena.workers.dev'], "the host the game's own list keeps");
     good('update_url', '');
-    good('update_url', 'https://example.com/wolf.apk');
-    good('update_url', 'https://Example.COM', 'https://example.com/');
+    good('update_url', `https://${host}/abc123/`);
+    good('update_url', `https://${host}/abc123/wolf.apk?v=32`);
+    good('update_url', `https://${host.toUpperCase()}`, `https://${host}/`);
+    good('update_url', `https://${host}:443/x`, `https://${host}/x`);
+    // another host, a look-alike, a port: refused, saying where a link may point
     for (const v of [
+      'https://example.com/wolf.apk',
+      'https://wa-qa.wolfarena.workers.dev/x',
+      `https://${host}.example.com/x`,
+      `https://x.${host}/`,
+      `https://${host}./x`,
+      `https://${host}:8443/x`,
+      `https://example.com/${host}/`,
+      `https://example.com?${host}`,
+      `https://example.com#${host}`,
+    ]) {
+      badValue('update_url', v);
+      assert.equal(checkSetting('update_url', v).err, 'update_url: The update link must be on the download site.', v);
+    }
+    for (const v of [
+      `http://${host}/x`,
+      `https://user@${host}/`,
+      `https://${host}@example.com/`,
       'http://example.com/x',
       'javascript:alert(1)',
       'https://user:pw@example.com/',
@@ -183,6 +208,19 @@ describe('checkSetting: every key', () => {
     ]) {
       badValue('update_url', v);
     }
+  });
+
+  test('withdraw_restore_wait_h: hours from 0 (no wait) to 720; recovery_keyed, room_pass: true or false (off by default)', () => {
+    good('withdraw_restore_wait_h', 0);
+    good('withdraw_restore_wait_h', 720);
+    for (const v of [-1, 721, 1.5, '3', null, true, [5], NaN]) badValue('withdraw_restore_wait_h', v);
+    for (const k of ['recovery_keyed', 'room_pass']) {
+      good(k, true);
+      good(k, false);
+      for (const v of [1, 0, 'true', null, [], {}]) badValue(k, v);
+    }
+    const d = defaults({});
+    assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass], [0, false, false]);
   });
 
   test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought, the gift rules', () => {
@@ -331,6 +369,77 @@ describe('the loader', () => {
     assert.ok(!('unknown' in s));
   });
 
+  test('a stored link on another host reads as none', async () => {
+    const link = `https://${UPDATE_HOSTS[0]}/abc123/`;
+    assert.equal(fromRows({}, [{ k: 'update_url', v: JSON.stringify(link) }]).update_url, link);
+    for (const v of ['https://example.com/wolf.apk', `http://${UPDATE_HOSTS[0]}/abc123/`, `https://${UPDATE_HOSTS[0]}:8443/`]) {
+      assert.equal(fromRows({}, [{ k: 'update_url', v: JSON.stringify(v) }]).update_url, '', v);
+    }
+    // (a row written by hand: the phones get no link, never the other host)
+    clock.set(T0);
+    const env = makeEnv({}, {});
+    setCfg(env, 'update_url', 'https://example.com/wolf.apk');
+    assert.equal((await status(env)).cfg.update_url, '');
+    const [a] = await players(env, 1, 'LNK');
+    assert.equal((await hello(env, a)).body.update_url, '');
+  });
+
+  test('/v1/status never shows a HIDDEN key even when its row is set', async () => {
+    assert.deepEqual([...HIDDEN], [
+      'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
+      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+    ]);
+    for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
+    clock.set(T0);
+    const env = makeEnv({}, { withdraw_restore_wait_h: 6, recovery_keyed: true, room_pass: true, notice: 'hi' });
+    const s = await settings(env, T0);
+    assert.deepEqual([s.withdraw_restore_wait_h, s.recovery_keyed, s.room_pass], [6, true, true], 'the server has them');
+    const cfg = (await status(env)).cfg;
+    assert.deepEqual(Object.keys(cfg), SETTING_KEYS.filter((k) => !HIDDEN.includes(k)), 'every other key, in its order');
+    for (const k of HIDDEN) assert.ok(!(k in cfg), k);
+    assert.equal(cfg.notice, 'hi');
+    assert.deepEqual(publicCfg(s), cfg);
+    assert.ok(Object.isFrozen(publicCfg(s)));
+  });
+
+  test('a failed config read gives defaults marked as fallback', async () => {
+    clock.set(T0);
+    const env = makeEnv({}, { notice: 'one' });
+    const read = await settings(env, T0);
+    assert.equal(read.notice, 'one');
+    assert.equal(isFallback(read), false, 'read from the table');
+    assert.equal(isFallback(fromRows(env, [])), false);
+    assert.equal(isFallback(defaults(env)), false, 'the defaults as such are no fallback');
+    for (const v of [null, undefined, 0, 'x']) assert.equal(isFallback(v), false);
+    // D1 fails with an earlier copy: that copy, not marked
+    const prepare = env.DB.prepare;
+    env.DB.prepare = () => {
+      throw new Error('D1 down');
+    };
+    const kept = await settings(env, T0 + SETTINGS_TTL);
+    assert.deepEqual([kept.notice, isFallback(kept)], ['one', false]);
+    // D1 fails with no copy: the defaults, marked, until a read works again
+    const other = makeEnv({}, { notice: 'two' });
+    other.DB.prepare = () => {
+      throw new Error('D1 down');
+    };
+    const fb = await settings(other, T0);
+    assert.deepEqual(fb, defaults({}));
+    assert.equal(isFallback(fb), true);
+    assert.equal(isFallback(await settings(other, T0 + SETTINGS_RETRY - 1)), true, 'kept until the next read');
+    assert.equal(isFallback(await settings(other, T0 + SETTINGS_RETRY)), true, 'the next read failed too');
+    other.DB.prepare = prepare;
+    const back = await settings(other, T0 + 2 * SETTINGS_RETRY);
+    assert.deepEqual([back.notice, isFallback(back)], ['two', false]);
+    // no table yet, or no database: the same
+    const bare = makeEnv({}, {});
+    bare.DB.db.exec('DROP TABLE config');
+    forgetSettings(bare);
+    assert.equal(isFallback(await settings(bare, T0)), true);
+    assert.equal(isFallback(await settings({}, T0)), true);
+    env.DB.prepare = prepare;
+  });
+
   test('settings(): one read per SETTINGS_TTL per database; a failing read keeps the last ones and asks again soon', async () => {
     clock.set(T0);
     const env = makeEnv({}, { notice: 'one' });
@@ -371,14 +480,14 @@ describe('the loader', () => {
     const env = makeEnv({}, {});
     setCfg(env, 'notice', '  Tournament on Sunday ');
     setCfg(env, 'min_version_code', 31);
-    setCfg(env, 'update_url', 'https://example.com/wolf.apk');
+    setCfg(env, 'update_url', `https://${UPDATE_HOSTS[0]}/abc123/`);
     setCfg(env, 'fees', [20, 10]);
     setCfg(env, 'chat_keep_h', 500); // too many: the default
     setCfg(env, 'gift_amounts', 'RAW:{not json');
     const s = await status(env);
     assert.deepEqual(
       [s.cfg.notice, s.cfg.min_version_code, s.cfg.update_url, s.fees, s.cfg.fees, s.cfg.chat_keep_h, s.cfg.gift_amounts],
-      ['Tournament on Sunday', 31, 'https://example.com/wolf.apk', [10, 20], [10, 20], 24, [1, 5, 10]],
+      ['Tournament on Sunday', 31, `https://${UPDATE_HOSTS[0]}/abc123/`, [10, 20], [10, 20], 24, [1, 5, 10]],
     );
     const bare = makeEnv({}, {});
     bare.DB.db.exec('DROP TABLE config');

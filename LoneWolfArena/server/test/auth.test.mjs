@@ -1,9 +1,9 @@
 // Signed calls, hello / accounts, daily coins, the rate and per-IP limits, input limits.
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
-import { MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE } from '../src/config.js';
+import { MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE, RATE_WINDOW, SEEN_STEP } from '../src/config.js';
 import { pemDer } from '../src/auth.js';
 import {
   MIN,
@@ -14,6 +14,7 @@ import {
   call,
   clock,
   get,
+  give,
   hello,
   ipDayOf,
   makeEnv,
@@ -22,6 +23,7 @@ import {
   q,
   q1,
   send,
+  setCfg,
   sha256,
   signedRequest,
   sweep,
@@ -29,7 +31,7 @@ import {
 
 before(async () => {
   clock.set(T0);
-  await makeKeys(40);
+  await makeKeys(64);
 });
 after(() => clock.restore());
 
@@ -85,6 +87,27 @@ describe('status', () => {
     const b = await post(env, p, '/v1/buy', { pack: 100 });
     assert.deepEqual([b.status, b.body.err], [501, 'soon']);
   });
+
+  test('every JSON answer carries HSTS and nosniff', async () => {
+    const env = makeEnv();
+    const p = new Player('H');
+    await hello(env, p);
+    const answers = [
+      await worker.fetch(new Request('http://wa.test/v1/status'), env),
+      await worker.fetch(new Request('http://wa.test/v1/nothing'), env),
+      await worker.fetch(new Request('http://wa.test/v1/status', { method: 'POST' }), env),
+      await worker.fetch(signedRequest(p, 'GET', '/v1/me'), env),
+      await worker.fetch(signedRequest(p, 'GET', '/v1/me', undefined, { sig: 'AAAA' }), env),
+      await worker.fetch(signedRequest(p, 'GET', '/v1/me'), { ...env, DB: { prepare() { throw new Error('db down'); } } }),
+    ];
+    assert.deepEqual(answers.map((r) => r.status), [200, 404, 405, 200, 401, 500]);
+    for (const r of answers) {
+      assert.equal(r.headers.get('content-type'), 'application/json; charset=utf-8');
+      assert.equal(r.headers.get('strict-transport-security'), 'max-age=63072000; includeSubDomains');
+      assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(r.headers.get('cache-control'), 'no-store');
+    }
+  });
 });
 
 describe('hello', () => {
@@ -111,6 +134,22 @@ describe('hello', () => {
     assert.deepEqual([again.body.fresh, again.body.recovery, again.body.coins, again.body.daily], [false, '', 200, 0]);
     assert.equal(q1(env, 'SELECT name FROM accounts WHERE id = ?', p.id).name, 'BRAVO');
     audit(env);
+  });
+
+  test('hello carries update_url', async () => {
+    // (the runtime setting, as /v1/status has it: "" for none, else a link on the download site)
+    const env = makeEnv();
+    const keys = ['id', 'coins', 'win_coins', 'bought', 'fresh', 'recovery', 'daily', 'bonus', 'update_url'];
+    const [p, p2] = [new Player('UPD1', { ip: '203.0.113.71' }), new Player('UPD2', { ip: '203.0.113.73' })];
+    const first = await hello(env, p);
+    assert.deepEqual([first.status, Object.keys(first.body).filter((k) => k !== 'ok' && k !== 'now'), first.body.update_url], [200, keys, '']);
+    const link = 'https://wa-dl.wolfarena.workers.dev/abc123/';
+    setCfg(env, 'update_url', link);
+    const again = await hello(env, p);
+    assert.deepEqual([again.status, Object.keys(again.body).filter((k) => k !== 'ok' && k !== 'now'), again.body.update_url], [200, keys, link]);
+    const made = await hello(env, p2);
+    assert.deepEqual([made.status, made.body.fresh, made.body.update_url], [200, true, link], 'the hello that makes an account too');
+    assert.equal((await send(env, new Request('http://wa.test/v1/status'))).body.cfg.update_url, link, 'and /v1/status still');
   });
 
   test('recovery codes are 12 letters without I or O, all different', async () => {
@@ -259,6 +298,7 @@ describe('signatures', () => {
     const env = makeEnv();
     const p = new Player('R');
     await hello(env, p);
+    clock.add(SEEN_STEP); // (a GET writes its account row at most once a minute: this one does)
     const req = signedRequest(p, 'GET', '/v1/me');
     const copy = req.clone();
     assert.equal((await send(env, req)).status, 200);
@@ -276,15 +316,20 @@ describe('signatures', () => {
     assert.equal((await send(env, tidCopy)).body.err, 'ts');
     assert.equal(q(env, 'SELECT * FROM challenges').length, 1);
     audit(env);
+    clock.set(T0);
   });
 
   test('two calls with the same ts at once: only one is taken', async () => {
     const env = makeEnv();
     const p = new Player('C');
     await hello(env, p);
+    clock.add(SEEN_STEP); // (GETs that write the account row)
     const ts = p.nextTs();
     const rs = await Promise.all([1, 2, 3].map(() => get(env, p, '/v1/me', { ts })));
     assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409, 409]);
+    const posts = await Promise.all([1, 2, 3].map(() => post(env, p, '/v1/restore/forget', {}, { ts: ts + 1 })));
+    assert.deepEqual(posts.map((r) => r.status).sort(), [200, 409, 409]);
+    clock.set(T0);
   });
 
   test('a closed account (its coins moved by a recovery) is refused: 403 "closed"', async () => {
@@ -325,6 +370,129 @@ describe('limits', () => {
     clock.set(T0);
   });
 
+  // (what the database holds of an account's calls, and the rows it has written in all)
+  const rateRow = (env, p) => q1(env, 'SELECT last_ts, seen, rate_n, rate_win FROM accounts WHERE id = ?', p.id);
+  const changes = (env) => env.DB.db.prepare('SELECT total_changes() AS n').get().n;
+
+  test('rate limit: a refused call writes nothing (changes 0)', async () => {
+    const env = makeEnv();
+    const p = new Player('RL');
+    await hello(env, p); // call 1
+    for (let i = 2; i <= RATE; i++) assert.equal((await post(env, p, '/v1/restore/forget')).status, 200, `call ${i}`);
+    const row = rateRow(env, p);
+    assert.deepEqual([row.rate_n, row.rate_win], [RATE, T0]);
+    const before = changes(env);
+    for (const r of [await post(env, p, '/v1/restore/forget'), await hello(env, p), await get(env, p, '/v1/me')]) {
+      assert.deepEqual([r.status, r.body.err], [429, 'slow']);
+    }
+    assert.equal(changes(env) - before, 0, 'nothing written');
+    assert.deepEqual(rateRow(env, p), row, 'the ts of a refused call is not taken');
+    // two at once with one call left in the window: one is taken, the other refused without a write
+    clock.add(RATE_WINDOW);
+    for (let i = 1; i < RATE; i++) assert.equal((await post(env, p, '/v1/restore/forget')).status, 200, `call ${i}`);
+    const left = changes(env);
+    const two = await Promise.all([1, 2].map(() => post(env, p, '/v1/restore/forget')));
+    assert.deepEqual(two.map((r) => [r.status, r.body.err ?? '']).sort(), [[200, ''], [429, 'slow']]);
+    assert.deepEqual([rateRow(env, p).rate_n, changes(env) - left], [RATE, 1], 'one row written: the call taken');
+    clock.set(T0);
+  });
+
+  test('lobby polling for 10 minutes writes at most 10 account rows', async () => {
+    const env = makeEnv();
+    const p = new Player('POLL');
+    await hello(env, p);
+    env.DB.db.exec(`CREATE TABLE acct_writes (n INTEGER NOT NULL); INSERT INTO acct_writes VALUES (0);
+      CREATE TRIGGER acct_writes_up AFTER UPDATE ON accounts BEGIN UPDATE acct_writes SET n = n + 1; END;`);
+    let polls = 0;
+    for (let t = 20 * SEC; t <= 10 * MIN; t += 20 * SEC) {
+      clock.set(T0 + t);
+      const r = await get(env, p, '/v1/lobby');
+      assert.equal(r.status, 200, `the poll at ${t / SEC} s`);
+      polls++;
+    }
+    const n = q1(env, 'SELECT n FROM acct_writes').n;
+    assert.deepEqual([polls, n], [30, 10], 'one write a minute, not one a poll');
+    assert.equal(rateRow(env, p).seen, T0 + 10 * MIN, 'seen to the minute');
+    clock.set(T0);
+  });
+
+  test('an older ts is still 409 after GETs that did not write', async () => {
+    const env = makeEnv();
+    const p = new Player('OLDTS');
+    await hello(env, p);
+    const taken = rateRow(env, p).last_ts;
+    for (let i = 0; i < 3; i++) assert.equal((await get(env, p, '/v1/me')).status, 200);
+    assert.equal(rateRow(env, p).last_ts, taken, 'the GETs wrote nothing');
+    for (const ts of [taken, taken - 1, taken - 1000]) {
+      const r = await get(env, p, '/v1/me', { ts });
+      assert.deepEqual([r.status, r.body.err, r.body.last], [409, 'ts', taken], String(ts));
+    }
+    const old = await post(env, p, '/v1/restore/forget', {}, { ts: taken });
+    assert.deepEqual([old.status, old.body.err, old.body.last], [409, 'ts', taken]);
+    // a minute on: the next GET writes its ts, and an older one is 409 again
+    clock.add(SEEN_STEP);
+    const ts = p.nextTs();
+    assert.equal((await get(env, p, '/v1/me', { ts })).status, 200);
+    assert.equal(rateRow(env, p).last_ts, ts);
+    const again = await get(env, p, '/v1/me', { ts: ts - 1 });
+    assert.deepEqual([again.status, again.body.err, again.body.last], [409, 'ts', ts]);
+    clock.set(T0);
+  });
+
+  test('a GET within the minute is answered without a write and still needs a newer ts', async () => {
+    const env = makeEnv();
+    const p = new Player('NOWRITE');
+    await hello(env, p);
+    const row = rateRow(env, p);
+    const before = changes(env);
+    clock.add(SEEN_STEP - 1);
+    const req = signedRequest(p, 'GET', '/v1/me');
+    const copy = req.clone();
+    const r = await send(env, req);
+    assert.deepEqual([r.status, r.body.id], [200, p.id]);
+    assert.equal(changes(env) - before, 0, 'nothing written');
+    assert.deepEqual(rateRow(env, p), row);
+    // (the same GET again inside the minute only reads)
+    assert.equal((await send(env, copy)).status, 200);
+    const stale = await get(env, p, '/v1/me', { ts: row.last_ts });
+    assert.deepEqual([stale.status, stale.body.err, stale.body.last], [409, 'ts', row.last_ts]);
+    // a POST writes as before
+    const ts = p.nextTs();
+    assert.equal((await post(env, p, '/v1/restore/forget', {}, { ts })).status, 200);
+    assert.deepEqual([rateRow(env, p).last_ts, rateRow(env, p).seen], [ts, T0 + SEEN_STEP - 1]);
+    // SEEN_STEP after the last write, a GET writes again
+    clock.set(T0 + 2 * SEEN_STEP - 1);
+    const g = p.nextTs();
+    assert.equal((await get(env, p, '/v1/me', { ts: g })).status, 200);
+    assert.deepEqual([rateRow(env, p).last_ts, rateRow(env, p).seen], [g, T0 + 2 * SEEN_STEP - 1]);
+    clock.set(T0);
+  });
+
+  test('GET flood in one isolate: 429 without a D1 write', async () => {
+    const env = makeEnv();
+    const p = new Player('FLOOD');
+    await hello(env, p); // call 1, written
+    for (let i = 2; i <= RATE; i++) assert.equal((await get(env, p, '/v1/me')).status, 200, `call ${i}`);
+    const row = rateRow(env, p);
+    assert.deepEqual([row.rate_n, row.rate_win], [1, T0], 'only the hello was written');
+    const [calls, written] = [env.DB.calls, changes(env)];
+    for (let i = 0; i < 5; i++) {
+      const r = await get(env, p, '/v1/lobby');
+      assert.deepEqual([r.status, r.body.err], [429, 'slow']);
+    }
+    assert.deepEqual([env.DB.calls - calls, changes(env) - written], [0, 0], 'no database call at all');
+    // a POST of the same window is refused too, without a write (it reads the account first)
+    const post1 = await post(env, p, '/v1/restore/forget');
+    assert.deepEqual([post1.status, post1.body.err, changes(env) - written], [429, 'slow', 0]);
+    const other = new Player('FLOOD2', { ip: '203.0.113.51' });
+    assert.equal((await hello(env, other)).status, 200, 'per id');
+    assert.equal((await get(env, other, '/v1/me')).status, 200);
+    // the next window: answered again
+    clock.add(RATE_WINDOW);
+    assert.equal((await get(env, p, '/v1/me')).status, 200);
+    clock.set(T0);
+  });
+
   test('the server takes at most MAX_ACCOUNTS accounts: then 403 "server_full"; existing ones still work', async () => {
     assert.equal(MAX_ACCOUNTS, 100);
     const env = makeEnv({ MAX_ACCOUNTS: '3' });
@@ -360,6 +528,18 @@ describe('limits', () => {
     await sweep(env);
     assert.equal(q(env, 'SELECT * FROM ip_days').length, 0);
     clock.set(T0);
+  });
+
+  test("two addresses of one /64 share the day's new-account count", async () => {
+    const env = makeEnv();
+    const ipOf = (i) => `2001:db8:77:1:${(i + 1).toString(16)}::${i + 2}`; // one /64, a new address each time
+    for (let i = 0; i < NEW_ACCOUNTS_PER_IP; i++) assert.equal((await hello(env, new Player(`V6${i}`, { ip: ipOf(i) }))).status, 200);
+    const late = await hello(env, new Player('V6LATE', { ip: '2001:DB8:77:1:ABCD::1' }));
+    assert.deepEqual([late.status, late.body.err], [429, 'accounts']);
+    assert.equal((await hello(env, new Player('V6NEXT', { ip: '2001:db8:77:2::1' }))).status, 200, 'the next /64 counts on its own');
+    const rows = q(env, 'SELECT h, n FROM ip_days');
+    assert.ok(rows.some((x) => x.h === ipDayOf('accounts', '2001:db8:77:1::/64', T0) && x.n === NEW_ACCOUNTS_PER_IP));
+    assert.ok(!JSON.stringify(rows).includes('2001:db8'), 'no address kept');
   });
 
   test('bodies: at most 4096 bytes (413 "big"), JSON objects only (400 "bad")', async () => {
@@ -456,6 +636,35 @@ describe('the log', () => {
   });
 });
 
+test('a missing column answers 503 maintenance, not 500', async (t) => {
+  // wa-api deployed before its migration: a column, then a table, it reads is not there yet
+  clock.set(T0);
+  const env = makeEnv();
+  const a = new Player('SCHEMA');
+  assert.equal((await hello(env, a)).status, 200);
+  const err = t.mock.method(console, 'error', () => {});
+  const lines = () => err.mock.calls.map((c) => c.arguments.join(' '));
+  const WAIT = [503, 'maintenance', 'Please try again in a minute.'];
+  env.DB.db.exec('ALTER TABLE accounts RENAME COLUMN bought_paise TO bought_paise_later');
+  const r = await get(env, a, '/v1/me');
+  assert.deepEqual([r.status, r.body.err, r.body.msg], WAIT);
+  assert.equal(lines().length, 1, 'one line');
+  assert.match(lines()[0], /^wa-api: the database has no such column or table yet \(a migration to apply\): no such column: (a\.)?bought_paise$/);
+  env.DB.db.exec('ALTER TABLE accounts RENAME COLUMN bought_paise_later TO bought_paise');
+  env.DB.db.exec('ALTER TABLE ledger RENAME TO ledger_later');
+  const l = await get(env, a, '/v1/me');
+  assert.deepEqual([l.status, l.body.err, l.body.msg], WAIT);
+  assert.equal(lines().length, 2, 'one line each');
+  assert.match(lines()[1], /no such table: ledger$/);
+  env.DB.db.exec('ALTER TABLE ledger_later RENAME TO ledger');
+  assert.equal((await get(env, a, '/v1/me')).status, 200, 'migrated: as before');
+  // any other failure is still 500 "server"
+  const broken = { ...env, DB: { prepare() { throw new Error('db down'); }, batch() { throw new Error('db down'); } } };
+  const b = await send(broken, signedRequest(a, 'GET', '/v1/me'));
+  assert.deepEqual([b.status, b.body.err], [500, 'server']);
+  assert.deepEqual(lines().slice(2), ['wa-api: internal error: db down']);
+});
+
 test('the signature check is the game\'s: PKCS#1 v1.5 over SHA-256 of the UTF-8 text', async () => {
   // sign() over the text = sign over SHA-256(text) with the SHA-256 DigestInfo, which is what
   // Crypto.sign(HASH_SHA256, text.sha256_buffer(), key) makes
@@ -472,4 +681,203 @@ test('the signature check is the game\'s: PKCS#1 v1.5 over SHA-256 of the UTF-8 
   assert.equal(res.status, 200);
   assert.equal(sig.length, 344);
   void SEC;
+});
+
+describe('recovery codes', () => {
+  const newKey = () => randomBytes(32).toString('base64');
+  const keyedForm = (key, code) => createHmac('sha256', Buffer.from(key, 'base64')).update(`wolf-arena/rec/v2|${code.replaceAll('-', '')}`).digest('hex');
+  const plainForm = (code) => sha256(code.replaceAll('-', ''));
+  const kept = (env, p) => q1(env, 'SELECT rec_hash FROM accounts WHERE id = ?', p.id).rec_hash;
+  const coinsOf = (env, p) => q1(env, 'SELECT coins FROM accounts WHERE id = ?', p.id).coins;
+  const restore = (env, p, code) => post(env, p, '/v1/recover', { code });
+  const renew = (env, p) => post(env, p, '/v1/recovery/new', {});
+  const lines = (m) => m.mock.calls.map((c) => c.arguments.join(' '));
+  const UNAVAILABLE = 'wa-api: a keyed recovery form is unavailable (REC_KEY is not usable): a code kept with it cannot be found';
+  const PLAIN = 'wa-api: recovery_keyed is on but REC_KEY is not usable: new recovery codes are kept in the plain form';
+
+  // A new account (from its own address) with the recovery code its hello gave.
+  async function fresh(env, name, ip) {
+    const p = new Player(name, { ip });
+    const h = await hello(env, p);
+    assert.equal(h.status, 200, JSON.stringify(h.body));
+    assert.match(h.body.recovery, CODE_RE);
+    p.code = h.body.recovery;
+    return p;
+  }
+
+  test('recovery/new: a fresh code restores, the old one no longer does', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const a = await fresh(env, 'RN-A', '192.0.2.101');
+    const b = await fresh(env, 'RN-B', '192.0.2.102');
+    const c = await fresh(env, 'RN-C', '192.0.2.103');
+    give(env, a, 50, 30);
+    const r = await renew(env, a);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(Object.keys(r.body), ['ok', 'recovery', 'now']);
+    assert.match(r.body.recovery, CODE_RE);
+    assert.notEqual(r.body.recovery, a.code);
+    assert.equal(kept(env, a), plainForm(r.body.recovery));
+    assert.deepEqual([(await restore(env, b, a.code)).status, (await restore(env, b, a.code)).body.err], [404, 'code'], 'the old code');
+    const [had, moving] = [coinsOf(env, c), coinsOf(env, a)];
+    const moved = await restore(env, c, r.body.recovery);
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.deepEqual([moved.body.coins, moved.body.win_coins], [had + moving, 30]);
+    assert.deepEqual(q1(env, 'SELECT coins, closed, moved_to FROM accounts WHERE id = ?', a.id), { coins: 0, closed: 1, moved_to: c.id });
+    assert.equal((await renew(env, a)).body.err, 'closed', 'a closed account gets no code');
+    // the call is closed with the money calls (maintenance) only
+    setCfg(env, 'maintenance', 'Back soon.');
+    assert.deepEqual([(await renew(env, b)).status, (await renew(env, b)).body.err], [503, 'maintenance']);
+    setCfg(env, 'maintenance', '');
+    setCfg(env, 'features', { paid: false, buy: false, withdraw: false, gift: false });
+    assert.equal((await renew(env, b)).status, 200);
+    audit(env);
+  });
+
+  test('codes are stored keyed when recovery_keyed is on (no plain hash in the row)', async () => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    const before = await fresh(env, 'RK-0', '192.0.2.110');
+    assert.equal(kept(env, before), plainForm(before.code), 'off (the default): plain, REC_KEY or not');
+    setCfg(env, 'recovery_keyed', true);
+    const a = await fresh(env, 'RK-A', '192.0.2.111');
+    assert.equal(kept(env, a), keyedForm(key, a.code));
+    const r = await renew(env, a);
+    assert.equal(kept(env, a), keyedForm(key, r.body.recovery), 'a renewed code too');
+    assert.deepEqual(q(env, 'SELECT id FROM accounts WHERE rec_hash IN (?, ?)', plainForm(a.code), plainForm(r.body.recovery)), []);
+    assert.equal(kept(env, before), plainForm(before.code), 'a code kept before is never hashed again');
+    setCfg(env, 'recovery_keyed', false);
+    const b = await fresh(env, 'RK-B', '192.0.2.112');
+    assert.equal(kept(env, b), plainForm(b.code), 'off again: new codes plain');
+    assert.equal(kept(env, a), keyedForm(key, r.body.recovery));
+  });
+
+  test('a keyed code restores (coins moved, recover_in row, old account closed)', async () => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RKR-OLD', '192.0.2.120');
+    const b = await fresh(env, 'RKR-B', '192.0.2.121');
+    give(env, old, 40, 60);
+    const [had, moving] = [coinsOf(env, b), coinsOf(env, old)];
+    const r = await restore(env, b, old.code.toLowerCase().replaceAll('-', ' '));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.coins, r.body.win_coins], [had + moving, 60]);
+    assert.deepEqual(q1(env, 'SELECT coins, win_coins, closed, moved_to, rec_hash FROM accounts WHERE id = ?', old.id), {
+      coins: 0, win_coins: 0, closed: 1, moved_to: b.id, rec_hash: null,
+    });
+    assert.deepEqual(q(env, "SELECT pid, d, w, ref FROM ledger WHERE kind = 'recover_in'"), [{ pid: b.id, d: moving, w: 60, ref: old.id }]);
+    assert.equal((await restore(env, b, old.code)).body.err, 'code', 'a code works once');
+    assert.equal((await restore(env, old, b.code)).body.err, 'closed');
+    audit(env);
+  });
+
+  test('a keyed code used twice at once restores once', async () => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RK2-OLD', '192.0.2.130');
+    const b = await fresh(env, 'RK2-B', '192.0.2.131');
+    const c = await fresh(env, 'RK2-C', '192.0.2.132');
+    const [had, moving] = [coinsOf(env, b), coinsOf(env, old)];
+    assert.equal(coinsOf(env, c), had);
+    // both find the code before either moves the coins
+    const batch = env.DB.batch.bind(env.DB);
+    const held = [];
+    env.DB.batch = (list) =>
+      new Promise((resolve, reject) => {
+        held.push(() => batch(list).then(resolve, reject));
+        if (held.length === 2) for (const go of held.splice(0)) go();
+      });
+    const out = await Promise.all([b, c].map((p) => restore(env, p, old.code)));
+    env.DB.batch = batch;
+    assert.deepEqual(out.map((o) => `${o.status} ${o.body.err ?? ''}`).sort(), ['200 ', '404 code']);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'recover_in'").n, 1);
+    assert.deepEqual([b, c].map((p) => coinsOf(env, p)).sort((x, y) => x - y), [had, had + moving]);
+    audit(env);
+  });
+
+  test('a code stored in the plain form still restores after keyed codes are on', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const old = await fresh(env, 'RKP-OLD', '192.0.2.140');
+    assert.equal(kept(env, old), plainForm(old.code));
+    const key = newKey();
+    env.REC_KEY = key;
+    setCfg(env, 'recovery_keyed', true);
+    const b = await fresh(env, 'RKP-B', '192.0.2.141');
+    assert.equal(kept(env, b), keyedForm(key, b.code), 'new codes are keyed now');
+    const moving = coinsOf(env, old);
+    const r = await restore(env, b, old.code);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(q1(env, 'SELECT closed, moved_to FROM accounts WHERE id = ?', old.id), { closed: 1, moved_to: b.id });
+    assert.equal(q1(env, "SELECT d FROM ledger WHERE kind = 'recover_in' AND pid = ?", b.id).d, moving);
+    audit(env);
+  });
+
+  test('a code stored with REC_KEY_OLD still restores', async () => {
+    clock.set(T0);
+    const [first, next] = [newKey(), newKey()];
+    const env = makeEnv({ REC_KEY: first });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RKO-OLD', '192.0.2.150');
+    assert.equal(kept(env, old), keyedForm(first, old.code));
+    // the key that had to change is looked up as REC_KEY_OLD; new codes are kept with the new one
+    env.REC_KEY_OLD = first;
+    env.REC_KEY = next;
+    const b = await fresh(env, 'RKO-B', '192.0.2.151');
+    assert.equal(kept(env, b), keyedForm(next, b.code), 'never with REC_KEY_OLD');
+    assert.equal((await restore(env, b, old.code)).status, 200);
+    assert.equal(q1(env, 'SELECT closed FROM accounts WHERE id = ?', old.id).closed, 1);
+    const c = await fresh(env, 'RKO-C', '192.0.2.152');
+    assert.equal((await restore(env, c, b.code)).status, 200, 'and a code kept with the new key');
+    audit(env);
+  });
+
+  test('keyed code with REC_KEY gone: 404 code and one console line', async (t) => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    setCfg(env, 'recovery_keyed', true);
+    const old = await fresh(env, 'RKG-OLD', '192.0.2.160');
+    const b = await fresh(env, 'RKG-B', '192.0.2.161');
+    delete env.REC_KEY;
+    const warn = t.mock.method(console, 'warn', () => {});
+    for (let i = 0; i < 3; i++) {
+      const r = await restore(env, b, old.code);
+      assert.deepEqual([r.status, r.body.err], [404, 'code']);
+    }
+    assert.deepEqual(lines(warn), [UNAVAILABLE], 'once');
+    for (const secret of [key, old.code, old.code.replaceAll('-', ''), kept(env, old)]) assert.ok(!lines(warn).join('\n').includes(secret));
+    assert.equal(q1(env, 'SELECT closed FROM accounts WHERE id = ?', old.id).closed, 0, 'nothing moved');
+    env.REC_KEY = key;
+    assert.equal((await restore(env, b, old.code)).status, 200, 'the key back: the code restores');
+    audit(env);
+  });
+
+  test('without REC_KEY the plain form is used and nothing fails', async (t) => {
+    clock.set(T0);
+    const env = makeEnv();
+    setCfg(env, 'recovery_keyed', true);
+    const warn = t.mock.method(console, 'warn', () => {});
+    const old = await fresh(env, 'RKN-OLD', '192.0.2.170');
+    const b = await fresh(env, 'RKN-B', '192.0.2.171');
+    assert.deepEqual([kept(env, old), kept(env, b)], [plainForm(old.code), plainForm(b.code)]);
+    const r = await renew(env, old);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(kept(env, old), plainForm(r.body.recovery));
+    assert.equal((await restore(env, b, r.body.recovery)).status, 200);
+    assert.deepEqual(lines(warn), [PLAIN], 'said once');
+    // a REC_KEY that is not 32 bytes in base64 counts as not set
+    const bad = makeEnv({ REC_KEY: 'c2hvcnQ=' });
+    setCfg(bad, 'recovery_keyed', true);
+    const c = await fresh(bad, 'RKN-C', '192.0.2.172');
+    assert.equal(kept(bad, c), plainForm(c.code));
+    assert.deepEqual(lines(warn).slice(1), ['wa-api: REC_KEY is not 32 bytes in base64: no recovery code is kept or looked up with it', PLAIN]);
+    assert.ok(!lines(warn).join('\n').includes('c2hvcnQ'));
+    audit(env);
+  });
 });
