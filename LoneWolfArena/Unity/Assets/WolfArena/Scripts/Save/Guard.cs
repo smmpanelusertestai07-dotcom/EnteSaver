@@ -19,6 +19,8 @@
 // Pump calls it every frame, paused or not, as PROCESS_MODE_ALWAYS); _notification's pause and resume call
 // ResetClock (the App's pause hook); _check_signature (deferred from _ready) is CheckSignature, which the App
 // calls once with the platform. The secret never appears in a log line or an exception.
+// The results go to the log (with the game's progress markers, GameState.Mark and the UI's GameMarks) only in the
+// builds that log them (LogsMarks, guard.gd logs_marks): the Editor and every test build, never a player's.
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -44,6 +46,29 @@ namespace WolfArena.Save
         public event Action<string> Tampered;
         public List<string> Flags { get; } = new List<string>();
         public string SignatureState { get; set; } = "unchecked";
+
+        /// guard.gd logs_marks: whether the integrity results (Flag, the APK signature) and the game's progress
+        /// markers (GameState.Mark, the UI's GameMarks) go to the log: in a debug or QA build (LogsMarksOf: the
+        /// Editor and every test build), never in a player's release build. A flag counts the same either way.
+        /// Fail closed: false for the game's Guard until DataStart sets it from the platform; true for the
+        /// tests' and tools' Guard (the constructor with a log), as their lines always were.
+        public bool LogsMarks { get; set; }
+
+        /// OS.has_feature("debug") or OS.has_feature("qa"): the rule of guard.gd logs_marks for a platform (false
+        /// without one).
+        public static bool LogsMarksOf(IPlatform platform) =>
+            platform != null && (platform.HasFeature("debug") || platform.HasFeature("qa"));
+
+        /// Whether the progress markers go to the log now, for the marks that have no GameState of their own (the
+        /// UI's GameMarks): the registered Guard's LogsMarks; before there is one (or in a run whose data did not
+        /// start), the registered platform's rule (LogsMarksOf); with neither (the tests and tools that register no
+        /// platform), they do. No allocation.
+        public static bool MarksLogged()
+        {
+            if (Services.TryGet(out Guard guard))
+                return guard.LogsMarks;
+            return !Services.TryGet(out IPlatform platform) || LogsMarksOf(platform);
+        }
 
         /// Whether the build's own secret keys the signer (the SAVE_SECRET given has 32 or more characters, counted
         /// as Godot counts them: code points); false while it signs with "dev" (the Editor, the tests, every test
@@ -89,6 +114,7 @@ namespace WolfArena.Save
             this.clock = clock;
             this.log = log;
             this.fromServices = fromServices;
+            LogsMarks = !fromServices;
             this.signers = signers == null ? new List<string>() : new List<string>(signers);
             // _salt = rng.randi() | (rng.randi() << 31); _mask_state = rng.randi() | 1 (randi(): 32 random bits).
             // Any unpredictable source will do: the masks never leave memory.
@@ -138,9 +164,12 @@ namespace WolfArena.Save
             if (Flags.Contains(reason))
                 return;
             Flags.Add(reason);
-            ILog l = Log;
-            l?.Warn("[Guard] integrity check failed: " + reason);     // push_warning
-            l?.Print("[LoneWolf] integrity flag: " + reason);
+            if (LogsMarks)
+            {
+                ILog l = Log;
+                l?.Warn("[Guard] integrity check failed: " + reason);     // push_warning
+                l?.Print("[LoneWolf] integrity flag: " + reason);
+            }
             Tampered?.Invoke(reason);
         }
 
@@ -264,11 +293,12 @@ namespace WolfArena.Save
         // ---------------------------------------------------------------- APK signature (Android)
 
         /// _check_signature (Godot defers it from _ready; the App calls it once at start with the platform):
-        /// the state, printed on Android ("[LoneWolf] signature <state>"), and the "signature" flag on a mismatch.
+        /// the state, printed on Android where the results are logged ("[LoneWolf] signature <state>": LogsMarks),
+        /// and the "signature" flag on a mismatch.
         public void CheckSignature(IPlatform platform)
         {
             SignatureState = SignatureStateNow(platform);
-            if (platform.OsName == "Android")
+            if (platform.OsName == "Android" && LogsMarks)
                 Log?.Print("[LoneWolf] signature " + SignatureState);
             if (SignatureState.StartsWith("mismatch", StringComparison.Ordinal))
                 Flag("signature");

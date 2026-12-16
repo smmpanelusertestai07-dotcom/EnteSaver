@@ -111,6 +111,37 @@ namespace WolfArena.Save.Tests
         }
 
         [Test]
+        public void OnlyADebugOrQaBuildsGuardLogsItsResults()
+        {
+            RegisterPlatform();
+            platform.Features.Add("template_release");
+            GameState game = DataStart.Start("dev", null, null, out Guard guard);
+            Assert.That(guard.LogsMarks, Is.False, "a player's release build");
+            log.Lines.Clear();
+            guard.Flag("memory");
+            guard.CheckSignature(platform);
+            game.Mark("lobby ready");
+            Assert.That(guard.Flags, Is.EqualTo(new[] { "memory", "signature" }), "the flags count the same");
+            Assert.That(log.Lines, Is.Empty, "no integrity result and no progress marker in the log");
+
+            foreach (string tag in new[] { "debug", "qa" })
+            {
+                Services.Reset();
+                platform = new FakePlatform { OsName = "Android" };
+                platform.Features.Add(tag);
+                RegisterPlatform();
+                game = DataStart.Start("dev", null, null, out guard);
+                Assert.That(guard.LogsMarks, Is.True, tag);
+                log.Lines.Clear();
+                guard.Flag("memory");
+                game.Mark("lobby ready");
+                Assert.That(log.Lines, Is.EqualTo(new[] {
+                    "warn: [Guard] integrity check failed: memory", "print: [LoneWolf] integrity flag: memory",
+                    "print: [LoneWolf] lobby ready" }), tag);
+            }
+        }
+
+        [Test]
         public void TheGameStateIsThereBeforeItLoadsAndAppliesTheLoadedSettingsOnce()
         {
             files = SettingsTests.Phone(Case(SettingsTests.Expected, "changed"));

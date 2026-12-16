@@ -242,6 +242,7 @@ namespace WolfArena.Net.Protocol
         /// told: offline, other phones stop listing the card CARD_MAX_AGE_S after it was last refreshed.
         public bool ForgetMe()
         {
+            DropStoreKeygen();                 // [C#, the usec lane: a key the phone's key store makes is not waited for]
             if (Keygen != null)
             {
                 try

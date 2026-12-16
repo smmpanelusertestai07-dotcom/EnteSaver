@@ -25,9 +25,20 @@
 // (the Editor and dotnet, never a player build); the key file is read and written through Cloud's own IFileStore
 // (CryptoKey.Load(files, path); its bytes: SaveToString, the bytes CryptoKey.save writes). unix_ms is static in
 // Godot: here it reads Cloud's IClock (an instance method; outside Cloud, IClock.UnixMs is Cloud.unix_ms()).
+// THE KEY STORE (the usec lane; Identity/IdentityKey.cs and IdentityKeys.cs say what it is): a new account may keep its
+// key in the phone's key store instead of the key file, while IdentityKeys' switch is on (off in every build so far).
+// The key file is looked for first, always (every account so far, and every one the Godot game carries over); where none
+// is, the key store's note next to it (IdentityKeys.NotePath) gives such an account, and a note that does not is
+// quarantined as a key file that does not load is (no key made over it while the migration window lasts; and never,
+// window or not, while it is not known to give no account: a store that could not be asked may answer the next time).
+// A first run makes its key in the store when IdentityKeys.StoreForNewKey gives one (on a thread of its own: the store
+// answers on the calling thread, slowly on some phones; DELETE MY DATA does not wait for it: DropStoreKeygen), else as
+// before; the key is saved through its IIdentityKey (the key file, or the note). Signing and decrypting do not change:
+// a key store's key is a CryptoKey.Held.
 using System;
-using System.Text;
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
@@ -43,6 +54,69 @@ namespace WolfArena.Net.Protocol
         /// (_tick_identity). null when it could not be made (GCrypto.GenerateRsa: as Godot's generate_rsa).
         internal void MakeKey() => KeygenOut.Enqueue(GCrypto.GenerateRsa(2048));     // appended once; read on the main thread
 
+        /// [C#, the usec lane: (_make_key) for a key in the phone's key store (IdentityKeys.StoreForNewKey: the switch
+        /// on), on its own thread, for the run `run` (BeginIdentity). A store that makes none: the key file's key, as ever
+        /// (the log says so). A run DELETE MY DATA dropped meanwhile (DropStoreKeygen) gives its key to nobody: it is
+        /// deleted from the store.]
+        void MakeKey(IIdentityKeystore store, StoreKeygen run)
+        {
+            KeystoreIdentityKey made = IdentityKeys.Make(store);
+            if (made == null)
+                log?.Warn("Cloud: the phone's key store made no key; this account keeps its key in a file.");
+            if (!run.Give(KeygenOut, made != null ? made.Key : GCrypto.GenerateRsa(2048)))
+                log?.Print("Cloud: DELETE MY DATA came while the phone's key store made a key; that key is deleted.");
+        }
+
+        /// [C#, the usec lane: one first run's key being made in the phone's key store (BeginIdentity): the state of its
+        /// Keygen task (Task.AsyncState; a key file's keygen has none). Its worker gives the key to KeygenOut unless the run
+        /// was dropped (DropStoreKeygen: DELETE MY DATA does not wait for the store); a key made for a dropped run is
+        /// deleted from the store at once (a key file's: never written).]
+        sealed class StoreKeygen
+        {
+            readonly object gate = new object();
+            bool dropped;
+
+            /// On the worker thread: `key` to `into` (true), or, the run dropped, forgotten (false).
+            internal bool Give(ConcurrentQueue<CryptoKey> into, CryptoKey key)
+            {
+                lock (gate)
+                {
+                    if (!dropped)
+                    {
+                        into.Enqueue(key);
+                        return true;
+                    }
+                }
+                IdentityKeys.Of(key)?.Forget();
+                return false;
+            }
+
+            /// On the main thread: nothing more goes to KeygenOut from this run.
+            internal void Drop()
+            {
+                lock (gate)
+                    dropped = true;
+            }
+        }
+
+        /// [C#, the usec lane: ForgetMe's first step (DELETE MY DATA, on the main thread) for a first run's key that the
+        /// phone's key store is making: forget_me waits for _keygen, but the store can take seconds (StrongBox), so this
+        /// run is dropped instead of waited for: Keygen ends here, a key it gave already is deleted from the store, and the
+        /// worker deletes the one it makes later (it never reaches Made). Nothing when no key store's key is being made:
+        /// ForgetMe waits for the key file's, as Godot does. A key the store made that is not settled yet (Made: never
+        /// used now) is deleted from it too.]
+        internal void DropStoreKeygen()
+        {
+            IdentityKeys.Of(Made)?.Forget();       // (a key file's: nothing to delete)
+            Made = null;
+            if (!(Keygen?.AsyncState is StoreKeygen run))
+                return;
+            run.Drop();
+            Keygen = null;
+            while (KeygenOut.TryDequeue(out CryptoKey given))
+                IdentityKeys.Of(given)?.Forget();
+        }
+
         /// Loads this phone's key, or starts making it (the first profile setup shows the player ID): my_id
         /// is set once the key exists; start_lobby() later reuses it. Nothing goes online but, on a first
         /// run, the restore look-up (_begin_identity).
@@ -57,7 +131,11 @@ namespace WolfArena.Net.Protocol
         /// asked for this phone's restore copy (DeviceRestore), and the key is used once that look-up is over
         /// (_settle_identity, in _process).
         /// [C#: a key file that is there and does not load is no first run (PLAN 2.5b): quarantined once a run,
-        /// and while CarryOver.MIGRATION_WINDOW no key is made: false until the file loads.]
+        /// and while CarryOver.MIGRATION_WINDOW no key is made: false until the file loads. The usec lane: where no key
+        /// file is, the key store's note is looked for (LoadHeldKey: the same rules), and a first run's key is made in
+        /// the key store when IdentityKeys.StoreForNewKey gives one. A note whose account is not known to be gone (the
+        /// note could not be read, no key store, a store that could not be asked: a failure that may pass) never gets a
+        /// new key over it, window or not: false until the store answers.]
         internal bool BeginIdentity()
         {
             if (Key != null)
@@ -83,12 +161,46 @@ namespace WolfArena.Net.Protocol
                     CarryOver.Quarantine(files, clock, log, path, KeyUnreadable);
                 }
             }
-            if (exists && CarryOver.MIGRATION_WINDOW)
+            else if (files.Exists(IdentityKeys.NotePath(path)))
+            {
+                exists = true;             // (an account whose key is in the key store: as a key file)
+                if (LoadHeldKey(path, out bool gone))
+                    return true;
+                if (!gone)
+                    return false;          // (not known to be gone: never a new key over it; asked again the next time)
+            }
+            if (exists && IdentityKeys.MigrationWindow())
                 return false;              // (never a new key over a key file: the identity stays absent)
             KeyUnreadable = "";
             Status = "preparing";
-            Keygen = Task.Run(MakeKey);
+            IIdentityKeystore store = IdentityKeys.StoreForNewKey();
+            Keygen = store == null ? Task.Run(MakeKey)
+                : Task.Factory.StartNew(run => MakeKey(store, (StoreKeygen)run), new StoreKeygen(), CancellationToken.None,
+                    TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Restore?.BeginLookup(this);
+            return false;
+        }
+
+        /// [C#, the usec lane: the account the key store's note next to the key file `path` names (IdentityKeys.Load:
+        /// its key, checked against the store). A note that does not give it is quarantined as a key file that does not
+        /// load is (once a run, with why); false then, and `gone` says whether it is known to give no account here
+        /// (IdentityKeys.Load).]
+        bool LoadHeldKey(string path, out bool gone)
+        {
+            string note = IdentityKeys.NotePath(path);
+            KeystoreIdentityKey held = IdentityKeys.Load(files, note, IdentityKeys.Store(), out string why, out gone);
+            if (held != null)
+            {
+                UseKey(held.Key);
+                KeyUnreadable = "";
+                log?.Print("Cloud: this account's key is in the phone's key store (" + held.Where() + ").");
+                return true;
+            }
+            if (KeyUnreadable == "")
+            {
+                KeyUnreadable = why;
+                CarryOver.Quarantine(files, clock, log, note, why);
+            }
             return false;
         }
 
@@ -96,12 +208,14 @@ namespace WolfArena.Net.Protocol
         /// before, and a copy the look-up opened gives the profile its progress (DeviceRestore.apply: the name and
         /// the look too while the login has not made the profile yet; the copy never holds a key). Then online.
         /// [C#: a key file there now (none was when the key was begun) is the account (PLAN 2.5b): it is loaded and
-        /// the new key dropped, never saved over it; nothing is taken from the look-up then (not a first run).]
+        /// the new key dropped, never saved over it; nothing is taken from the look-up then (not a first run). The usec
+        /// lane: so is a key store's note there now, and a dropped key in the key store is deleted from it.]
         internal void SettleIdentity()
         {
             string path = KeyPath();
-            if (CarryOver.MIGRATION_WINDOW && files.Exists(path))
+            if (IdentityKeys.MigrationWindow() && (files.Exists(path) || files.Exists(IdentityKeys.NotePath(path))))
             {
+                IdentityKeys.Of(Made)?.Forget();
                 Made = null;
                 if (BeginIdentity() && WantLobby)
                     Connect();
@@ -111,6 +225,8 @@ namespace WolfArena.Net.Protocol
             UseKey(Made);
             Made = null;
             SaveKey(path);
+            if (Key.Keeper is KeystoreIdentityKey held)
+                log?.Print("Cloud: this account's key is in the phone's key store (" + held.Where() + ").");
             if (back.Count > 0)
             {
                 Restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)));
@@ -127,15 +243,17 @@ namespace WolfArena.Net.Protocol
         /// Godot's error when they cannot be saved (the key is used all the same, as in Godot: the next run is a
         /// first run again). [C#: written as game.gd write_json writes a save, not in place (the header says why):
         /// <file>.tmp, read back (a write that failed or came back otherwise leaves no .tmp), then renamed over
-        /// the key file (none is there: SettleIdentity looked). A rename that fails leaves the .tmp, as write_json's.]
+        /// the key file (none is there: SettleIdentity looked). A rename that fails leaves the .tmp, as write_json's.
+        /// The usec lane: through the key's IIdentityKey (IdentityKeys.WriteWhole): the key file's bytes as above, or a
+        /// key store's note (its own error line: the key stays in the store, used this run).]
         void SaveKey(string path)
         {
-            byte[] text = Encoding.UTF8.GetBytes(Key.SaveToString());
-            string tmp = path + ".tmp";
-            bool whole = files.WriteBytes(tmp, text) && GCrypto.ConstantTimeCompare(text, files.ReadBytes(tmp));
-            if (!whole && files.Exists(tmp))
-                files.Remove(tmp);
-            if (!whole || !files.Rename(tmp, path))
+            IIdentityKey key = IdentityKeys.Of(Key);
+            if (key.Save(files, path))
+                return;
+            if (key is KeystoreIdentityKey)
+                log?.Error("Cloud: cannot save the key store's note '" + key.FilePath(path) + "'.");
+            else
                 log?.Error("Cannot save CryptoKeyMbedTLS file '" + path + "'.");
         }
 

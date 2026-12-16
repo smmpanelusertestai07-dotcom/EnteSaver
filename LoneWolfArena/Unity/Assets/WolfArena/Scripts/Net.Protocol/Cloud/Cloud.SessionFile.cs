@@ -59,10 +59,12 @@ namespace WolfArena.Net.Protocol
         public bool ResumeAllowed() => RoomTransport?.ResumeAllowed() ?? true;
 
         /// (_resume_keys) The file's two keys [aes, mac]: HMAC-SHA256 of this install's private key with a label and the
-        /// id.
+        /// id. [C#, the usec lane: of the key's IIdentityKey.ResumeSecret: the key file's private text, as Godot's; for
+        /// an account whose key is in the key store, the account's own random secret (nothing of a key that never
+        /// leaves the store).]
         internal byte[][] ResumeKeys()
         {
-            byte[] keyText = GStr.Utf8(Key.SaveToString(false));
+            byte[] keyText = IdentityKeys.Of(Key).ResumeSecret();
             return new[]
             {
                 GCrypto.HmacDigest(HashType.Sha256, keyText, GStr.Utf8("match-file-aes/" + MyId)),

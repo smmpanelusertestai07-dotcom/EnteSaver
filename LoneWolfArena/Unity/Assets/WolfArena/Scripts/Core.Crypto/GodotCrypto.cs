@@ -6,7 +6,8 @@
 // PEM text must be the same characters Godot writes (a player id is the SHA-256 of that text), RSA is
 // PKCS#1 v1.5, AES has no padding (the GDScript pads), errors come back the way Godot returns them.
 // STEP 1c: CryptoKey and GCrypto's RSA (Rsa.cs, SystemRsa.cs); STEP 1d: AES, hashing, HMAC, random bytes, compare
-// (SystemCiphers.cs).
+// (SystemCiphers.cs). Not Godot's: CryptoKey.Held (HeldKey.cs), a key whose private part stays in the phone's key
+// store; GCrypto signs and decrypts with it through its keeper, with the same rules and answers.
 // Ported from the Godot Engine 4.7.2 (MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c)
 // 2007-2014 Juan Linietsky, Ariel Manzur) and, for CBC's chaining, Mbed TLS 3.6's aes.c (Apache License 2.0,
 // Copyright The Mbed TLS Contributors), changed: rewritten in C#. Their notices: Assets/WolfArena/Licences.txt.
@@ -34,6 +35,7 @@ namespace WolfArena.Core.Crypto
         bool publicOnly = true;         // (CryptoKeyMbedTLS::public_only starts true)
         RsaKeyData crtKey;              // Rsa.CrtKey of the key, worked out once (null: not yet; NoCrt: none)
         string loadError = "";
+        IHeldRsaKey keeper;             // not Godot's: the private key's keeper (Held); null for a key held here
 
         /// <summary>CryptoKey.new(): no key, public only.</summary>
         public CryptoKey()
@@ -46,6 +48,30 @@ namespace WolfArena.Core.Crypto
             key = made;
             publicOnly = false;
         }
+
+        /// <summary>Not Godot's (HeldKey.cs): a key whose private part `keeper` keeps (the phone's key store), with its
+        /// public key: a SubjectPublicKeyInfo's DER (what a key store gives) or Godot's "PUBLIC KEY" text (UTF-8, as
+        /// SaveToString(true) writes it). Not public only: GCrypto.Sign and GCrypto.Decrypt go through the keeper;
+        /// Verify and Encrypt use the public key as for any key; SaveToString(true) is Godot's public text, and
+        /// SaveToString(false) "" (no private text). Null without a keeper or when the public key does not load.</summary>
+        public static CryptoKey Held(byte[] publicKey, IHeldRsaKey keeper)
+        {
+            if (keeper == null || publicKey == null || publicKey.Length == 0)
+                return null;
+            RsaKeyData parsed = KeyCodec.ParsePublic(publicKey, out _);
+            if (parsed == null)
+                return null;
+            return new CryptoKey(parsed.PublicPart()) { keeper = keeper };
+        }
+
+        /// <summary>Held with Godot's "PUBLIC KEY" text (as SaveToString(true) wrote it).</summary>
+        public static CryptoKey Held(string publicPem, IHeldRsaKey keeper) => Held(KeyCodec.TextBuffer(publicPem), keeper);
+
+        /// <summary>Not Godot's: the keeper of a key made with Held (it signs and decrypts); null for any other key.</summary>
+        public IHeldRsaKey Keeper => keeper;
+
+        /// <summary>Not Godot's: whether the private key is kept by a keeper (Held), never here.</summary>
+        public bool IsHeld() => keeper != null;
 
         /// <summary>The key's numbers (null: none).</summary>
         internal RsaKeyData Key => key;
@@ -132,6 +158,8 @@ namespace WolfArena.Core.Crypto
         {
             key = k;
             crtKey = null;
+            if (k == null)
+                keeper = null;          // (a held key freed: nothing left to sign with)
         }
     }
 
@@ -180,19 +208,44 @@ namespace WolfArena.Core.Crypto
 
         /// <summary>sign(hash type, digest, key): the PKCS#1 v1.5 signature of a digest of the hash type's size,
         /// with a key that is not public only; mbedtls checks it with the public key before it gives it (and so
-        /// does this). Empty on any failure.</summary>
+        /// does this). Empty on any failure. [Not Godot's: a held key (CryptoKey.Held) signs through its keeper.]</summary>
         public static byte[] Sign(HashType hash, byte[] digest, CryptoKey key)
         {
             if (key == null || key.IsPublicOnly())
                 return Nothing;
             RsaKeyData k = key.Key;
-            if (k == null || !k.IsPrivate)
+            if (k == null)
+                return Nothing;
+            if (key.Keeper != null)
+                return HeldSign(key.Keeper, k, hash, digest);
+            if (!k.IsPrivate)
                 return Nothing;
             byte[] block = Rsa.SignatureBlock(hash, digest, k.N.Length);
             RsaKeyData crt = block == null ? null : key.CrtKey;
             if (crt == null)
                 return Nothing;
             byte[] signature = Backend.Sign(crt, hash, digest, block);
+            byte[] check = signature == null ? null : Rsa.PublicOp(k, signature);
+            return check != null && Rsa.Same(check, block) ? signature : Nothing;
+        }
+
+        /// <summary>Not Godot's: Sign with a held key. The same block, the keeper's private-key operation over the
+        /// block's DigestInfo (it pads it so again), and the same check with the public key before the signature is
+        /// given: a keeper that answers with another key's signature, or none, gives nothing.</summary>
+        static byte[] HeldSign(IHeldRsaKey keeper, RsaKeyData k, HashType hash, byte[] digest)
+        {
+            byte[] block = Rsa.SignatureBlock(hash, digest, k.N.Length);
+            if (block == null)
+                return Nothing;
+            byte[] signature;
+            try
+            {
+                signature = keeper.SignDigestInfo(Rsa.DigestInfo(block, hash));
+            }
+            catch (Exception)
+            {
+                return Nothing;                 // (a keeper that throws: a failure, as any other)
+            }
             byte[] check = signature == null ? null : Rsa.PublicOp(k, signature);
             return check != null && Rsa.Same(check, block) ? signature : Nothing;
         }
@@ -218,18 +271,36 @@ namespace WolfArena.Core.Crypto
         }
 
         /// <summary>decrypt(key, ciphertext): with a key that is not public only, a ciphertext of exactly the
-        /// modulus's size and below n, padded as mbedtls reads it; the message, or empty.</summary>
+        /// modulus's size and below n, padded as mbedtls reads it; the message, or empty. [Not Godot's: a held key
+        /// (CryptoKey.Held) decrypts through its keeper, after the same checks.]</summary>
         public static byte[] Decrypt(CryptoKey key, byte[] ciphertext)
         {
             if (key == null || key.IsPublicOnly())
                 return Nothing;
             RsaKeyData k = key.Key;
-            if (k == null || !k.IsPrivate || ciphertext == null || ciphertext.Length != k.N.Length)
+            if (k == null || ciphertext == null || ciphertext.Length != k.N.Length)
+                return Nothing;
+            if (key.Keeper != null)
+                return Rsa.Below(ciphertext, k.N) ? HeldDecrypt(key.Keeper, ciphertext) : Nothing;
+            if (!k.IsPrivate)
                 return Nothing;
             RsaKeyData crt = Rsa.Below(ciphertext, k.N) ? key.CrtKey : null;
             if (crt == null)
                 return Nothing;
             return Backend.Decrypt(crt, ciphertext) ?? Nothing;
+        }
+
+        /// <summary>Not Godot's: Decrypt with a held key: the keeper's message, or empty.</summary>
+        static byte[] HeldDecrypt(IHeldRsaKey keeper, byte[] ciphertext)
+        {
+            try
+            {
+                return keeper.DecryptPkcs1((byte[])ciphertext.Clone()) ?? Nothing;
+            }
+            catch (Exception)
+            {
+                return Nothing;                 // (a keeper that throws: a failure, as any other)
+            }
         }
 
         /// <summary>hmac_digest(hash type, key, msg) (core/crypto/crypto.cpp): an HmacContext started, given `msg`

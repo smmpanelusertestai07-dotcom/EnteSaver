@@ -10,6 +10,8 @@
 // UnityVoiceIo), its Process in App's Pump after the Cloud's, the app's pause, focus and end from its object.
 // Social lane: the Cloud's making installs the social classes' links (Net.Protocol/Rooms/SocialLinks.cs: what
 // net_rooms.gd, net_group.gd, net_chat.gd and net_match.gd read of Game); ResetForTests takes them back.
+// The usec lane: Register also registers the phone's key store for the account key (AndroidKeys.Register: on an Android
+// phone only; IdentityKeys' switch decides whether a new account uses it).
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -66,6 +68,7 @@ namespace WolfArena.Net
         {
             Services.Register<INetFactory>(new NetFactory());
             NetHost.pumpAdd = pumpAdd;
+            AndroidKeys.Register();                       // (the usec lane: an Android phone's key store, IIdentityKeystore)
         }
 
         /// <summary>
