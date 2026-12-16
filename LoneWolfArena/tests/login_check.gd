@@ -243,7 +243,9 @@ static func _write_text(path: String, text: String) -> void:
 
 
 ## The host (with its port, if any) of every network address written in the game's scripts: the
-## "ws://", "wss://", "http://" and "https://" string literals of scripts/ and autoload/.
+## "ws://", "wss://", "http://" and "https://" string literals of scripts/ and autoload/, but the
+## loopback ones (the dead local server and relay of a run that is not an exported build: ServerApi.
+## DEAD_BASE_URL, Cloud.DEAD_RELAY_URL), which nothing reaches from outside the machine.
 func _script_hosts() -> Array:
 	var re := RegEx.create_from_string("\"(?:wss?|https?)://([^/\"]+)")
 	var out: Array = []
@@ -252,8 +254,9 @@ func _script_hosts() -> Array:
 			if not f.ends_with(".gd"):
 				continue
 			for m: RegExMatch in re.search_all(FileAccess.get_file_as_string(dir + "/" + f)):
-				if not out.has(m.get_string(1)):
-					out.append(m.get_string(1))
+				var host := m.get_string(1)
+				if not out.has(host) and not host.get_slice(":", 0) in ["127.0.0.1", "localhost"]:
+					out.append(host)
 	return out
 
 
@@ -353,6 +356,7 @@ func _check_delete_my_data() -> void:
 	while old.my_id == "" and t < 60.0:          # (its key is made on a worker thread)
 		await _at.wait(0.2)
 		t += 0.2
+	var relay_was := OS.get_environment("LW_MQTT_URL")
 	OS.set_environment("LW_MQTT_URL", "ws://127.0.0.1:9")
 	old.free()
 	Game.cloud = null
@@ -414,7 +418,7 @@ func _check_delete_my_data() -> void:
 		ok.pressed.emit()
 	var s := await _wait_scene("Login", 15.0)
 	_check(s != null and s.scene_file_path == "res://scenes/login.tscn", "OK opens the guest login")
-	OS.set_environment("LW_MQTT_URL", "")
+	OS.set_environment("LW_MQTT_URL", relay_was)      # (put back as it was)
 
 
 ## Every label text under `root`, joined with "|".

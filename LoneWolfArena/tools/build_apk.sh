@@ -5,6 +5,14 @@
 #   tools/build_apk.sh [preset] [out.apk]        preset defaults to "Android"
 #   tools/build_apk.sh Android-AAB out.aab       an App Bundle (any out path that ends in .aab)
 #
+# Version rule: every APK or bundle that leaves this machine (the download site, a store, a
+# tester's or the owner's phone) has a version code no build before it had. Raise version/code in
+# every preset of export_presets.cfg and ServerApi.VERSION_CODE (scripts/server_api.gd) together,
+# with a new version name (version/name and project.godot's config/version; tests/server_unit.gd
+# and tests/run_tests.gd hold them to each other) before such a build, never after: two different
+# builds with one code cannot be told apart, neither by Android nor by the server's
+# min_version_code, which then cannot keep one of them out.
+#
 # App Bundle: Google Play takes only bundles, and builds the APKs phones get from it. Godot makes
 # one through its Gradle build: this script unpacks the engine's Gradle template into android/
 # (git-ignored), declares the microphone and Wi-Fi as optional (the game runs without them; Play
@@ -43,6 +51,13 @@ if [[ "$OUT" == *.aab ]] || [ "$PRESET" = "Android-AAB" ]; then
   AAB=1
   PRESET="Android-AAB"
   [[ "$OUT" == *.aab ]] || OUT="build/LoneWolfArena.aab"
+fi
+# A preset with the custom feature "qa" (the CI emulator test's "Android-x86_64") logs the game's
+# progress markers and integrity results (Guard.logs_marks): never a build for players.
+if awk -v want="name=\"$PRESET\"" '/^\[/ {on = 0} $0 == want {on = 1} on && /^custom_features=/' export_presets.cfg \
+    | grep -qE '^custom_features="([^"]*,)? *qa *(,[^"]*)?"$'; then
+  echo "ERROR: preset $PRESET has the custom feature qa (the CI emulator test's build); build players' APKs from Android or Android-AAB"
+  exit 1
 fi
 
 if [ -z "${LW_KEYSTORE:-}" ]; then
