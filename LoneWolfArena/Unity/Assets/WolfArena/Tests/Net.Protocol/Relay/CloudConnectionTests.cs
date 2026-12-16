@@ -469,7 +469,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public void Fresh()
         {
             mqttUrl = Environment.GetEnvironmentVariable("LW_MQTT_URL");
-            Environment.SetEnvironmentVariable("LW_MQTT_URL", null);     // the relay is RELAY_URL: no test relay
+            // the relay is RELAY_URL, a player build's (named on purpose: without it this run's would be
+            // RelayConfig.DeadUrl, a test relay; the sockets are fakes, nothing leaves the machine)
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", Cloud.RELAY_URL);
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
@@ -499,7 +501,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void ADevBuildNeverOpensTheLiveRelay()
         {
-            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "no test relay: the relay is RELAY_URL");
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "no test relay: the relay is RELAY_URL (a dev APK's)");
             var r = new RelayRig(1, liveWrites: false);
             r.Server.HelloOk = false;                  // (ServerApi answers a dev build's hello "net")
             r.C.StartLobby();
@@ -683,7 +685,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void ServerFullOrAClosedAccountOpensNoLinkAndSaysWhy()
         {
-            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "the relay is RELAY_URL unless a check names its own");
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "the relay is RELAY_URL (Fresh: a player build's) unless a check names its own");
             var r = new RelayRig(1);
             r.C.WantLobby = true;
             r.Server.Full = true;
@@ -1584,14 +1586,85 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
+        /// relay_url() as Godot gave it at the pin (relay_login.txt relay_url), where no LW_MQTT_URL meant RELAY_URL
+        /// wherever it ran: now a player build's case (it never reads the variable: RelayUrlFrom's playerBuild). This
+        /// run is not one, so without the variable its relay is RelayConfig.DeadUrl, never the live one by accident.
         [Test]
         public void LwMqttUrlNamesTheChecksRelay()
         {
             foreach (GoldenLine c in RelayGolden.LoginCases("relay_url"))
             {
                 string env = c.Get("env");
-                WithEnv("LW_MQTT_URL", env == "" ? null : env, () => Assert.That(Cloud.RelayUrl(), Is.EqualTo(c.Get("url")), "LW_MQTT_URL=" + env));
+                Assert.That(RelayConfig.RelayUrlFrom(env, env == ""), Is.EqualTo(c.Get("url")), "relay_url with LW_MQTT_URL=" + env);
+                Assert.That(RelayConfig.RelayUrlFrom(env, true), Is.EqualTo(Cloud.RELAY_URL), "a player build reads no LW_MQTT_URL=" + env);
+                string here = env == "" ? RelayConfig.DeadUrl : c.Get("url");
+                WithEnv("LW_MQTT_URL", env == "" ? null : env, () => Assert.That(Cloud.RelayUrl(), Is.EqualTo(here), "LW_MQTT_URL=" + env));
             }
+        }
+
+        /// (a) This run is not a player build (dotnet; the Unity Editor alike): without LW_MQTT_URL its relay is
+        /// RelayConfig.DeadUrl, the discard port of this machine, never RELAY_URL (the owner's rule: local tests never
+        /// touch the live servers). The live relay gate lets it through (this machine: a test relay), so the lobby
+        /// tries its link there at once, without the hello the dead server never answers; nothing listens, so each try
+        /// closes before it opens (offline, the lobby's NO INTERNET line, the next try after retry_delay), and no try
+        /// ever goes to the live relay.
+        [Test]
+        public void WithoutLwMqttUrlTheLobbyTriesTheDeadPortNeverTheLiveRelay()
+        {
+            Assert.That(RelayConfig.PlayerBuild, Is.False, "dotnet, as the Unity Editor, is no player build");
+            Assert.That(RelayConfig.DeadUrl, Is.EqualTo("ws://127.0.0.1:9"), "the discard port of this machine");
+            Assert.That(RelayConfig.RelayUrlFrom("", false) == RelayConfig.DeadUrl && RelayConfig.RelayUrlFrom(null, false) == RelayConfig.DeadUrl,
+                Is.True, "the seam: no variable outside a player build");
+            Assert.That(LiveRelayGate.IsTestRelay(RelayConfig.DeadUrl), Is.True, "this machine: a test relay");
+            WithEnv("LW_MQTT_URL", null, () =>
+            {
+                Assert.That(Cloud.RelayUrl(), Is.EqualTo(RelayConfig.DeadUrl));
+                var r = new RelayRig(1, liveWrites: false);
+                r.Server.HelloOk = false;              // (the dead server answers no hello)
+                r.C.StartLobby();
+                Assert.That(r.Net.Made.Count, Is.EqualTo(1), "tried at once, as a test relay is");
+                for (int k = 0; k < 600; k++)          // 5 minutes of the lobby
+                {
+                    if (r.Ws.State == WsState.Connecting)
+                        r.Ws.ClosedBy(-1);             // (nothing listens there: closed before it opened)
+                    r.Frame(0.5);
+                    if (k == 0)
+                    {
+                        Assert.That(r.C.Ws, Is.Null, "the try failed");
+                        Assert.That(r.C.Status, Is.EqualTo("offline"));
+                        Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"));
+                    }
+                }
+                Assert.That(r.Net.Made.Count, Is.GreaterThan(5), "it kept trying, as with no internet");
+                foreach (FakeWebSocketPeer ws in r.Net.Made)
+                {
+                    Assert.That(ws.Url, Is.EqualTo(RelayConfig.DeadUrl), "every try: the dead port");
+                    Assert.That(ws.Sent, Is.Empty, "nothing sent");
+                }
+                Assert.That(r.C.SentConnect, Is.False, "no login");
+                Assert.That(r.Log.Lines, Is.Empty, "the gate refused nothing: nothing went for the live relay");
+            });
+        }
+
+        /// (b) LW_MQTT_URL wins outside a player build: the checks' relay, a reserved test name, or any relay a run names
+        /// on purpose (the live one too: a person's choice, never a default).
+        [Test]
+        public void AnLwMqttUrlWinsOverTheDeadPort()
+        {
+            foreach (string url in new[] { "ws://127.0.0.1:47821/mqtt", "ws://localhost:47821", "wss://relay.test/mqtt", Cloud.RELAY_URL })
+            {
+                Assert.That(RelayConfig.RelayUrlFrom(url, false), Is.EqualTo(url), "the seam: LW_MQTT_URL " + url);
+                WithEnv("LW_MQTT_URL", url, () => Assert.That(Cloud.RelayUrl(), Is.EqualTo(url), "LW_MQTT_URL " + url));
+            }
+        }
+
+        /// (c) A player build (an APK: RelayConfig.PlayerBuild true) talks to RELAY_URL whatever the environment says: it
+        /// never reads LW_MQTT_URL (Cloud.RelayUrl), and the seam gives RELAY_URL for any value, none, or the dead port's.
+        [Test]
+        public void APlayerBuildTalksToRelayUrlWhateverTheEnvironmentSays()
+        {
+            foreach (string env in new[] { "", null, "ws://127.0.0.1:47821/mqtt", "wss://relay.test/mqtt", RelayConfig.DeadUrl })
+                Assert.That(RelayConfig.RelayUrlFrom(env, true), Is.EqualTo(Cloud.RELAY_URL), "a player build with " + (env ?? "null"));
         }
 
         /// cloud_check.gd's start: start_lobby against the checks' relay (LW_MQTT_URL: tests/mqtt_mock.gd, which has no
@@ -1651,7 +1724,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             if (Environment.GetEnvironmentVariable("WA_MAKE_GOLDENS") != "relay")
                 Assert.Ignore("WA_MAKE_GOLDENS=relay makes the node check's logins");
             string was = Environment.GetEnvironmentVariable("LW_MQTT_URL");
-            Environment.SetEnvironmentVariable("LW_MQTT_URL", null);
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", Cloud.RELAY_URL);   // (a phone's relay: the sockets are fakes)
             Services.Reset();
             CarryOver.ResetForTests();
             try

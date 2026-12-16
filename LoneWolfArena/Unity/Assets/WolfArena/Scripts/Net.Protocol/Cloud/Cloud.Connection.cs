@@ -22,7 +22,10 @@
 //   A default argument that is a call (_link_failed's and _tick_room's `now := Time.get_ticks_msec()`) -> an
 //     overload without it.
 //   relay_url's LW_MQTT_URL and _ready's LW_AWAY_GRACE_MS are read where Godot reads them (not a "template", an
-//     exported build): the Unity Editor and dotnet, never a player build.
+//     exported build): the Unity Editor and dotnet, never a player build. Without LW_MQTT_URL the Editor and dotnet
+//     talk to RelayConfig.DeadUrl, a port of this machine where nothing listens, never to the live relay by accident
+//     (the port's own, the owner's rule: local tests never touch the live servers): RelayConfig, at the end of this
+//     file, says which relay a run talks to.
 //   THE LIVE RELAY GATE (the port's own, PLAN 2.6: dev and test builds never log in to the live relay; cloud.gd logs in
 //     wherever it runs): LiveRelayGate, at the end of this file, is the INetFactory App gives Cloud (RegisterNet,
 //     relay STEP 2e) with ServerConfig.LiveWrites; while that is off only a test relay (its IsTestRelay) is opened, and
@@ -71,7 +74,8 @@ namespace WolfArena.Net.Protocol
 
         /// The relay this build talks to: RELAY_URL; outside a release build LW_MQTT_URL when it is set (the
         /// checks' local relay, or a closed port that keeps a check offline: never the live relay).
-        /// [C#: "outside a release build" is Godot's not OS.has_feature("template"): the Unity Editor and dotnet.]
+        /// [C#: "outside a release build" is Godot's not OS.has_feature("template"): the Unity Editor and dotnet.
+        /// There, without LW_MQTT_URL, the relay is RelayConfig.DeadUrl, never the live one by accident: RelayConfig.]
         public static string RelayUrl()
         {
 #if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
@@ -79,7 +83,7 @@ namespace WolfArena.Net.Protocol
 #else
             string env = "";
 #endif
-            return env != "" ? env : RELAY_URL;
+            return RelayConfig.RelayUrlFrom(env, RelayConfig.PlayerBuild);
         }
 
         // ---------------------------------------------------------------- connection (cloud.gd 540-1158)
@@ -895,6 +899,45 @@ namespace WolfArena.Net.Protocol
             public int GetCloseCode() => ws.GetCloseCode();
             public string GetCloseReason() => ws.GetCloseReason();
             public string GetSelectedProtocol() => ws.GetSelectedProtocol();
+        }
+    }
+
+    /// [C#: the port's own (the owner's rule: local tests never touch the live servers).] Which relay a run talks to
+    /// (Cloud.RelayUrl, cloud.gd relay_url): a player build (an APK: Godot's "template" feature, an exported game)
+    /// talks to Cloud.RELAY_URL and never reads LW_MQTT_URL; any other run (the Unity Editor, its tests and uwrun's
+    /// shots; dotnet) talks to LW_MQTT_URL's relay, and without one to DeadUrl, never to the live relay by accident.
+    /// Beside Cloud, which declares cloud.gd's names only (CloudFieldsTests), as the Server assembly's ServerConfig
+    /// (DeadUrl, PlayerBuild, BaseUrlFrom) is beside ServerApi.
+    public static class RelayConfig
+    {
+        /// The relay of a run that is not a player build when LW_MQTT_URL names none: the discard port of this machine,
+        /// where nothing listens, so the link cannot open (offline, as with no internet) and nothing leaves the machine
+        /// by accident; tools/qa/run_checks.sh gives the Godot checks the same address.
+        public const string DeadUrl = "ws://127.0.0.1:9";
+
+        /// Whether this run is a player build. The defines say which, as Cloud.RelayUrl reads the environment
+        /// (UNITY_EDITOR; dotnet has no UNITY_5_3_OR_NEWER): this assembly is engine-free, so not UnityEngine's
+        /// Application.isEditor, which agrees with them in every Unity run.
+        public static bool PlayerBuild
+        {
+            get
+            {
+#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
+                return false;
+#else
+                return true;
+#endif
+            }
+        }
+
+        /// relay_url() for the environment's value `env` ("" none) in a player build or not: a player build talks to
+        /// Cloud.RELAY_URL whatever `env` is (it never reads the environment); any other run to `env`, and without one
+        /// to DeadUrl. Cloud.RelayUrl() passes LW_MQTT_URL and PlayerBuild.
+        public static string RelayUrlFrom(string env, bool playerBuild)
+        {
+            if (playerBuild)
+                return Cloud.RELAY_URL;
+            return string.IsNullOrEmpty(env) ? DeadUrl : env;
         }
     }
 }

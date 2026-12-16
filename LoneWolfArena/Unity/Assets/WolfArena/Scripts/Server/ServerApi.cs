@@ -350,9 +350,10 @@ namespace WolfArena.Server
         /// focus, and this phone's key made (nothing to sign with before).
         public static bool ShouldPoll(bool lobbyShown, bool focused, bool hasIdentity) => lobbyShown && focused && hasIdentity;
 
-        /// The server's base URL: BASE_URL, or the environment's LW_SERVER_URL (tests, a local server; never in a
-        /// player build), without a trailing "/".
-        public static string BaseUrl() => ServerConfig.BaseUrlFrom(ServerConfig.EnvUrl());
+        /// The server's base URL: BASE_URL in a player build; elsewhere (the Editor, dotnet) the environment's
+        /// LW_SERVER_URL (tests, a local server), and without one ServerConfig.DeadUrl, a port of this machine where
+        /// nothing listens (never the live server by accident); without a trailing "/".
+        public static string BaseUrl() => ServerConfig.BaseUrlFrom(ServerConfig.EnvUrl(), ServerConfig.PlayerBuild);
 
         /// The path part of the base URL ("" for a bare host): it starts every signed path.
         public static string BasePath() => ServerConfig.BasePath(BaseUrl());

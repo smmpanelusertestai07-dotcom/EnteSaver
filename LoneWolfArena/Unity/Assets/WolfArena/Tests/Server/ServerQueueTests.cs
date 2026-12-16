@@ -24,14 +24,16 @@ namespace WolfArena.Server.Tests
 
         /// While ServerConfig.LiveWrites is false (every dev and test build) nothing but GET /v1/status reaches the
         /// live server: hello (it would make an account), every other POST, the restore look-up (unsigned), a call
-        /// signed beforehand (request_signed) and the signed GETs are answered "net" at once, never sent.
+        /// signed beforehand (request_signed) and the signed GETs are answered "net" at once, never sent. (Only a
+        /// player build talks to the live server by itself; this run, which would talk to ServerConfig.DeadUrl, names
+        /// it in LW_SERVER_URL on purpose: FakeHttp sends nothing anywhere.)
         [Test]
         public void NoPostLeavesWhileLiveWritesIsOff()
         {
             Assert.That(ServerConfig.LiveWrites, Is.False, "dev builds: ServerConfig.LiveWrites stays false (PLAN 2.6)");
-            using (new ServerUrlEnv(null))
+            using (new ServerUrlEnv(ServerApi.BASE_URL))
             {
-                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL), "no LW_SERVER_URL: the live server");
+                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL), "the live server, as a player build has it");
                 var http = new FakeHttp { Hold = true };
                 var log = new TestLog();
                 var api = new ServerApi(http, new TestClock(), null, null, log) { Cloud = new TestCloud() };
@@ -80,6 +82,76 @@ namespace WolfArena.Server.Tests
             Assert.That(ServerConfig.MaySend("GET", ServerApi.STATUS_PATH, ServerApi.BASE_URL) && !ServerConfig.MaySend("POST", ServerApi.STATUS_PATH, ServerApi.BASE_URL)
                 && !ServerConfig.MaySend("GET", ServerApi.STATUS_PATH + "?x=1", ServerApi.BASE_URL) && ServerConfig.MaySend("POST", "/v1/hello", "http://127.0.0.1:47841"),
                 Is.True, "the live server: GET /v1/status only");
+        }
+
+        // ------------------------------------------------------------------ the dead port (the owner's rule: local
+        // tests never touch the live servers)
+
+        /// (a) This run is not a player build (dotnet; the Unity Editor alike): without LW_SERVER_URL its server is
+        /// ServerConfig.DeadUrl, the discard port of this machine, never BASE_URL. The port counts as a test server, so
+        /// every call goes there and, with nothing listening (FakeHttp without an answer: CANT_CONNECT), ends as with no
+        /// internet ("net"); none goes to the live server.
+        [Test]
+        public void WithoutLwServerUrlTheCallsGoToTheDeadPortNeverTheLiveServer()
+        {
+            Assert.That(ServerConfig.PlayerBuild, Is.False, "dotnet, as the Unity Editor, is no player build");
+            Assert.That(ServerConfig.DeadUrl, Is.EqualTo("http://127.0.0.1:9"), "the discard port of this machine");
+            Assert.That(ServerConfig.BaseUrlFrom("", false) == ServerConfig.DeadUrl && ServerConfig.BaseUrlFrom(null, false) == ServerConfig.DeadUrl,
+                Is.True, "the seam: no variable outside a player build");
+            using (new ServerUrlEnv(null))
+            {
+                Assert.That(ServerConfig.EnvUrl(), Is.EqualTo(""), "no LW_SERVER_URL");
+                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerConfig.DeadUrl));
+                Assert.That(ServerConfig.IsTestServer(ServerApi.BaseUrl()), Is.True, "this machine: every call may go there");
+                var http = new FakeHttp();
+                var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+                var got = new List<ServerReply>();
+                api.Request("POST", ServerApi.HELLO_PATH, null, got.Add);
+                api.Request("POST", "/v1/buy", new GDict(), got.Add);
+                api.Request("GET", "/v1/me", null, got.Add);
+                api.Request("GET", ServerApi.STATUS_PATH, null, got.Add);
+                Assert.That(http.Sent.ConvertAll(r => r.Method + " " + r.Url), Is.EqualTo(new[]
+                {
+                    "POST " + ServerConfig.DeadUrl + ServerApi.HELLO_PATH, "POST " + ServerConfig.DeadUrl + "/v1/buy",
+                    "GET " + ServerConfig.DeadUrl + "/v1/me", "GET " + ServerConfig.DeadUrl + ServerApi.STATUS_PATH,
+                }), "each call to the dead port");
+                Assert.That(http.Sent.TrueForAll(r => !r.Url.StartsWith(ServerApi.BASE_URL, StringComparison.Ordinal)), Is.True, "none to the live server");
+                Assert.That(Said(got), Is.EqualTo(new[] { "no net", "no net", "no net", "no net" }), "nothing listens: as with no internet");
+            }
+        }
+
+        /// (b) LW_SERVER_URL wins outside a player build: a test server on this machine, a reserved test name, or any
+        /// server a run names on purpose (the live one too: a person's choice, never a default), without one trailing
+        /// "/".
+        [Test]
+        public void AnLwServerUrlWinsOverTheDeadPort()
+        {
+            foreach (string[] c in new[]
+                     {
+                         new[] { "http://127.0.0.1:47841", "http://127.0.0.1:47841" }, new[] { "http://localhost:8787/", "http://localhost:8787" },
+                         new[] { "https://x.test/api/", "https://x.test/api" }, new[] { ServerApi.BASE_URL, ServerApi.BASE_URL },
+                     })
+            {
+                Assert.That(ServerConfig.BaseUrlFrom(c[0], false), Is.EqualTo(c[1]), "the seam: LW_SERVER_URL " + c[0]);
+                using (new ServerUrlEnv(c[0]))
+                {
+                    Assert.That(ServerApi.BaseUrl(), Is.EqualTo(c[1]), "LW_SERVER_URL " + c[0]);
+                    var http = new FakeHttp { Hold = true };
+                    var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+                    api.Request("GET", ServerApi.STATUS_PATH, null);
+                    Assert.That(http.Sent.Count == 1 && http.Sent[0].Url == c[1] + ServerApi.STATUS_PATH, Is.True, "asked there: " + c[0]);
+                }
+            }
+        }
+
+        /// (c) A player build (an APK: ServerConfig.PlayerBuild true) talks to BASE_URL whatever the environment says:
+        /// it never reads LW_SERVER_URL (EnvUrl), and the seam gives BASE_URL for any value, none, or the dead port's.
+        [Test]
+        public void APlayerBuildTalksToBaseUrlWhateverTheEnvironmentSays()
+        {
+            foreach (string env in new[] { "", null, "http://127.0.0.1:47841", "https://x.test/api/", ServerConfig.DeadUrl })
+                Assert.That(ServerConfig.BaseUrlFrom(env, true), Is.EqualTo(ServerApi.BASE_URL), "a player build with " + (env ?? "null"));
+            Assert.That(ServerConfig.BasePath(ServerConfig.BaseUrlFrom("", true)), Is.EqualTo(""), "its signed paths start at /v1");
         }
 
         /// request_signed and drop_queued (DeviceRestore's DELETE MY DATA): the restore calls waiting are answered

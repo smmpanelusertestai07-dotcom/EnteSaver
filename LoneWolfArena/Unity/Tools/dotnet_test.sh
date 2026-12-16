@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The engine-free tests in seconds, without Unity: Tools/check_project.py and its unit tests
-# (Tools/test_check_project.py), the pre-commit hook's tests (Tools/test_githooks.py), then `dotnet test`
-# over Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Core.Crypto, Core.Rules, Save, Server and
-# Net.Protocol as netstandard2.1 libraries built from the same .cs files as their asmdefs, and their NUnit
-# tests from Assets/WolfArena/Tests/<Area>), TWICE: as the machine is, then under de-DE, a culture that
-# writes 1,5 for 1.5 (a phone's language may: PLAN 2.9). The second run tests the binaries the first run
-# built, in the locale de_DE.UTF-8 (LC_ALL and LANG: .NET takes the tests' culture from them, so the run is
-# de-DE whatever the tests do) and with WA_TEST_CULTURE=de-DE, which the test projects' CultureFixture
+# (Tools/test_check_project.py), the pre-commit hook's tests (Tools/test_githooks.py), then `dotnet test` over
+# Dotnet/WolfArena.Engineless.sln (WolfArena.Core, Core.Crypto, Core.Rules, Save, Server and Net.Protocol as
+# netstandard2.1 libraries built from the same .cs files as their asmdefs, and their NUnit tests from
+# Assets/WolfArena/Tests/<Area>; and WolfArena.PlayerBuild.Tests, which builds Server and Net.Protocol again
+# with a player's defines: an APK's live server and relay), TWICE: as the machine is, then under de-DE, a
+# culture that writes 1,5 for 1.5 (a phone's language may: PLAN 2.9). The second run tests the binaries the
+# first run built, in the locale de_DE.UTF-8 (LC_ALL and LANG: .NET takes the tests' culture from them, so the
+# run is de-DE whatever the tests do) and with WA_TEST_CULTURE=de-DE, which the test projects' CultureFixture
 # (Tests/Core, the foundation lane's) reads to set both cultures. dotnet's own messages stay English in both
 # runs (DOTNET_CLI_UI_LANGUAGE=en): the counts below read its "Passed:" lines, which de_DE would turn into
 # "erfolgreich:". One MSBuild node (-maxcpucount:1): the machine's CPUs are shared with every lane.

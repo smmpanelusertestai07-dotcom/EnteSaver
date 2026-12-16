@@ -26,7 +26,9 @@ namespace WolfArena.App
     /// only while the lobby shows): once at start, then StatusRefreshS after an answer (StatusRetryS after
     /// none), counted only while the app has the focus and no match scene is on (server_api.gd sends nothing in
     /// the background, and in a match only the paid challenge's calls). Once the server lane's ServerApi asks
-    /// itself (fetch_config), the overlay should show that answer instead of asking a second time.
+    /// itself (fetch_config), the overlay should show that answer instead of asking a second time. It asks the
+    /// server ServerApi talks to (StatusProbe.Url): the live one in a player build; in the Editor LW_SERVER_URL's,
+    /// and without one a port of this machine where nothing listens ("server not reachable").
     /// OFF in a release build (BuildInfo.ReleasePackage): there Ensure makes nothing.
     /// </summary>
     public sealed class DebugOverlay : MonoBehaviour
