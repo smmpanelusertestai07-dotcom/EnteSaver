@@ -39,7 +39,8 @@
 //     matchmaking (_mm, _mm_topic, _on_gseek): their guards are never true here (the social lane's FIELDLIST, P5);
 //     their topics still end _on_publish there, as in Godot (no other section takes them).
 //   The calls into later steps' functions (the social lane's lobby, friends, cards, chat, rooms, group code and
-//     group; relay STEP 3b's _on_room, 3d's _on_group_voice) go to the stubs at the end of Cloud.cs.
+//     group; relay STEP 3d's _on_group_voice) go to the stubs at the end of Cloud.cs. The match room's topic
+//     (_on_room: its own traffic, OWNER CHANGE) ends _on_publish there, taken by nobody.
 //   Godot reads Game.profile.withdrawn on every CONNACK: here the GameState App gives (RegisterNet). The relay's
 //     own tests make Cloud without one (null): no withdrawals are owed then. (A profile whose "withdrawn" is
 //     missing or not a list stops Godot's _on_connack with a script error; Game's profile always has the list:
@@ -634,7 +635,9 @@ namespace WolfArena.Net.Protocol
                     OnInbox(d);
             }
             else if (Room != "" && topic == ROOT + "/r/" + Room)
-                OnRoom(payload);
+            {
+                // (_on_room(payload): the match room's own traffic is not ported, OWNER CHANGE)
+            }
             else if (!Grp.IsEmpty() && topic == ROOT + "/g/" + GV.Str(Grp["gid"]))
                 OnGroup(payload);
             else if (GvTopic != "" && topic == GvTopic)

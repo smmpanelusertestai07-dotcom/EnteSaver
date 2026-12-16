@@ -1231,33 +1231,46 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         // ---------------------------------------------------------------- away from a match (run_tests.gd)
 
         /// run_tests.gd: a frame gap while the match loads, and in the first seconds after the arena appears, is not
-        /// being away; a longer one is: the match is kept and this phone rejoins it. (The grace's end, end_session
-        /// "connection lost": relay STEP 3b.)
+        /// being away; a longer one is: the match is kept and this phone rejoins it; away about as long as the other
+        /// phone waits (the grace), or asleep through the match, this phone ends it as "connection lost" (end_session).
         [Test]
         public void AFrameGapWhileTheMatchLoadsIsNotBeingAway()
         {
             var clock = new FakeClock { TicksUs = 1000L * 1000 * 1000 };
             var c = new Cloud(null, clock, new MemoryFileStore(), null, null, new RecordingLog());
-            c.InSession = true;                              // (the session as the room handshake starts it: STEP 3b)
+            var ended = new List<string>();
+            c.SessionEnded += ended.Add;
+            c.InSession = true;                              // (as the room handshake starts it: _on_room, not ported, OWNER CHANGE)
             c.SessionMs = clock.TicksMs;
             c.Process(0.016);
             Assert.That(c.InSession, Is.True, "a normal frame keeps the session");
             c.CheckAway(c.FrameMs + Cloud.AWAY_MS + 2000);
+            Assert.That(c.InSession, Is.True);
+            Assert.That(ended, Is.Empty);
             Assert.That(c.Absent, Is.False, "a frame gap while the match loads (shaders compile) is not being away");
             Assert.That(c.Rejoining(), Is.False);
             c.EventReceived += ArenaUp;
             c.CheckAway(c.FrameMs + 16);
             c.CheckAway(c.FrameMs + Cloud.AWAY_MS + 2000);
+            Assert.That(c.InSession, Is.True);
+            Assert.That(ended, Is.Empty);
             Assert.That(c.Absent, Is.False, "nor is one in the first seconds after the arena appears");
             c.CheckAway(c.FrameMs + Cloud.LOAD_STALL_MS);
             Assert.That(c.InSession, Is.True, "a frame gap shorter than the other phone waits keeps the session");
             Assert.That(c.Absent, Is.True);
             c.CheckAway(c.FrameMs + Cloud.AWAY_MS + 500);
             Assert.That(c.InSession, Is.True, "a phone away a while keeps its match");
+            Assert.That(ended, Is.Empty);
             Assert.That(c.Rejoining(), Is.True, "(AWAY, back it waits for the other phone's word)");
+            c.CheckAway(c.FrameMs + Cloud.SELF_GRACE_MS + 500);
             c.EventReceived -= ArenaUp;
+            Assert.That(c.InSession, Is.False, "a phone away about as long as the other one waits (the grace) ends its match");
+            Assert.That(ended, Is.EqualTo(new[] { "connection lost" }), "as connection lost");
+            Assert.That(c.LastEndReason, Is.EqualTo("connection lost"));
 
             var s = new Cloud(null, clock, new MemoryFileStore(), null, null, new RecordingLog());
+            var slept = new List<string>();
+            s.SessionEnded += slept.Add;
             s.InSession = true;
             s.Process(0.016);
             s.PauseChanged(true);
@@ -1265,8 +1278,15 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             s.PauseChanged(false);
             s.Process(0.016);
             Assert.That(s.InSession, Is.True, "a phone that slept 30 s keeps its match");
+            Assert.That(slept, Is.Empty);
             Assert.That(s.Rejoining(), Is.True, "and rejoins it");
             Assert.That(s.AbsentMs, Is.EqualTo(clock.TicksMs - 30000));
+            s.PauseChanged(true);
+            s.PausedUnix -= 100.0;                           // then 100 s more: past the grace
+            s.PauseChanged(false);
+            s.Process(0.016);
+            Assert.That(s.InSession, Is.False, "a phone that slept through the match ends it");
+            Assert.That(slept, Is.EqualTo(new[] { "connection lost" }), "as connection lost");
         }
 
         [Test]

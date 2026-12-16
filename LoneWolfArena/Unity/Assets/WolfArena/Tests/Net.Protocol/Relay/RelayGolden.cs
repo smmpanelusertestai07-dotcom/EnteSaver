@@ -10,7 +10,11 @@
 // login and the connection's rules as cloud.gd gives them), with THE NODE CHECK's files in from_unity (PLAN 7 kind
 // 8: the logins the Unity code made, and what the relay's own code said of them: check_relay_login.mjs). And the
 // MQTT golden relay_mqtt.txt (make_relay_mqtt.gd: the packets, the pace, _flush and _parse runs, the topic rule and
-// NetPing as Godot gives them), with THE NODE CHECK's session files in from_unity (check_relay_mqtt.mjs).
+// NetPing as Godot gives them), with THE NODE CHECK's session files in from_unity (check_relay_mqtt.mjs). And the
+// session file golden session_file.txt (make_session_file.gd: user://match_resume.bin as cloud.gd writes it, and what
+// its load_resume and try_resume make of it and of files that must not read). And the room golden room_crypto.txt
+// (make_room_crypto.gd: the packets cloud.gd's _seal makes and what its _unseal opens them to, and what its
+// end_session does on a phone in each state it tells apart).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -202,6 +206,60 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 Assert.That(OfKind(mqttCases, "meta", "relay_mqtt.txt")[0].Get("pin"), Is.EqualTo(Pin));
             }
             return OfKind(mqttCases, kind, "relay_mqtt.txt");
+        }
+
+        // ---------------------------------------------------------------- the session file golden (session_file.txt)
+
+        static List<GoldenLine> sessionCases;
+
+        /// Every case of a kind in session_file.txt ("meta", "path", "keys", "load", "late": make_session_file.gd's
+        /// header), in the file's order (at least one), the pin checked.
+        internal static List<GoldenLine> SessionCases(string kind)
+        {
+            if (sessionCases == null)
+            {
+                string path = Path.Combine(Dir, "session_file.txt");
+                Assert.That(HeaderLines(path), Has.Some.Contains("at the Godot pin " + Pin + " "), "session_file.txt was not made at the pin " + Pin);
+                sessionCases = ReadLines(path);
+                Assert.That(OfKind(sessionCases, "meta", "session_file.txt")[0].Get("pin"), Is.EqualTo(Pin));
+            }
+            return OfKind(sessionCases, kind, "session_file.txt");
+        }
+
+        // ---------------------------------------------------------------- the room golden (room_crypto.txt)
+
+        static List<GoldenLine> roomCases;
+
+        /// Every case of a kind in room_crypto.txt ("meta", "seal", "end": make_room_crypto.gd's header), in the file's
+        /// order (at least one), the pin checked.
+        internal static List<GoldenLine> RoomCases(string kind)
+        {
+            if (roomCases == null)
+            {
+                string path = Path.Combine(Dir, "room_crypto.txt");
+                Assert.That(HeaderLines(path), Has.Some.Contains("at the Godot pin " + Pin + " "), "room_crypto.txt was not made at the pin " + Pin);
+                roomCases = ReadLines(path);
+                Assert.That(OfKind(roomCases, "meta", "room_crypto.txt")[0].Get("pin"), Is.EqualTo(Pin));
+            }
+            return OfKind(roomCases, kind, "room_crypto.txt");
+        }
+
+        // ---------------------------------------------------------------- the voice golden (voice.txt)
+
+        static List<GoldenLine> voiceCases;
+
+        /// Every case of a kind in voice.txt ("const", "encode", "gate", "recv", ...: make_voice.gd's header), in the
+        /// file's order (at least one), the pin checked.
+        internal static List<GoldenLine> VoiceCases(string kind)
+        {
+            if (voiceCases == null)
+            {
+                string path = Path.Combine(Dir, "voice.txt");
+                Assert.That(HeaderLines(path), Has.Some.Contains("at the Godot pin " + Pin), "voice.txt was not made at the pin " + Pin);
+                voiceCases = ReadLines(path);
+                Assert.That(OfKind(voiceCases, "meta", "voice.txt")[0].Get("pin"), Is.EqualTo(Pin));
+            }
+            return OfKind(voiceCases, kind, "voice.txt");
         }
 
         // ---------------------------------------------------------------- the reverse golden (Goldens/Relay/from_unity)

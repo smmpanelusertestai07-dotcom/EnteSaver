@@ -1,0 +1,112 @@
+# TRANSPORT GOLDEN (make_transport.gd): Godot's WebSocketPeer and PacketPeerUDP answers, at the pin 19eeff1
+# <case>\t<value>; states: 0 CONNECTING, 1 OPEN, 2 CLOSING, 3 CLOSED; codes: Godot's Error (0 OK)
+meta.pin	19eeff1
+meta.godot	4.7.2-stable (official)
+ws.default.supported_protocols	
+ws.default.heartbeat_interval	0.0
+ws.default.inbound_buffer_size	65535
+ws.default.outbound_buffer_size	65535
+ws.default.max_queued_packets	4096
+ws.default.state	3
+ws.default.close_code	-1
+ws.default.close_reason	
+ws.default.selected_protocol	
+ws.default.buffered	0
+ws.default.count	0
+ws.closed.send	1
+ws.closed.get_packet.size	0
+ws.closed.close.state	3
+ws.closed.close.code	-1
+ws.connect.empty	31
+ws.connect.http	31
+ws.connect.ftp	31
+ws.connect.port_zero	31
+ws.connect.port_big	31
+ws.connect.port_word	31
+ws.connect.no_host	31
+ws.connect.ipv6_open	31
+ws.connect.no_scheme	0
+ws.connecting.state	0
+ws.connecting.send	1
+ws.connecting.count	0
+ws.connect.again	22
+ws.connecting.close.state	3
+ws.connecting.close.code	-1
+udp.unbound.is_bound	false
+udp.unbound.local_port	0
+udp.unbound.put_packet	3
+udp.unbound.count	-1
+udp.unbound.get_packet.size	0
+udp.unbound.packet_ip	
+udp.unbound.packet_port	0
+udp.unbound.leave	3
+udp.bind.bad_address	31
+udp.bind.short_address	31
+udp.bind.bad_port	31
+udp.bind.negative_port	31
+udp.bind	0
+udp.bound.is_bound	true
+udp.bound.local_port_set	true
+udp.bind.again	22
+udp.bind.port_in_use	2
+udp.bind.port_in_use.is_bound	false
+udp.dest.bad_host	26
+udp.dest.self	0
+udp.self.put	0
+udp.self.put_empty	0
+udp.self.count	1
+udp.self.packet	7,8,9
+udp.self.packet_ip	127.0.0.1
+udp.self.packet_port_is_local	true
+udp.self.empty_packet.size	0
+udp.self.count_after	0
+udp.self.none.size	0
+udp.multicast.bad_address	31
+udp.closed.is_bound	false
+udp.closed.count	-1
+udp.closed.local_port	0
+udp.closed.packet_ip	127.0.0.1
+udp.closed.put_packet	0
+udp.closed.reopened.is_bound	true
+udp.autobind.dest	0
+udp.autobind.put	0
+udp.autobind.is_bound	true
+udp.autobind.local_port_set	true
+udp.small40.bind	0
+udp.small40.count	1
+udp.small39.bind	0
+udp.small39.count	2
+ws.open.selected_protocol	mqtt
+ws.open.count	0
+ws.open.send	0
+ws.open.server_got	1,2,3
+ws.open.server_got_text	false
+ws.open.got_count	2
+ws.open.got	4,5
+ws.open.got_text	104,105
+ws.open.none.size	0
+ws.remote_close.states	3
+ws.remote_close.count	0
+ws.remote_close.get_packet.size	0
+ws.remote_close.code	4000
+ws.remote_close.reason	bye now
+ws.remote_close.send	1
+ws.remote_close.selected_protocol	mqtt
+ws.remote_close.close_again.state	3
+ws.local_close.state	2
+ws.local_close.count	0
+ws.local_close.send	1
+ws.local_close.close_again	called
+ws.local_close.close_again.state	2
+ws.local_close.states	3
+ws.local_close.server_got	
+ws.local_close.server_code	1000
+ws.local_close.code	1000
+ws.local_close.reason	
+ws.big_send.fits	0
+ws.big_send.over	6
+ws.close_now.state	3
+ws.close_now.code	-1
+ws.big_message.states	3
+ws.big_message.count	0
+ws.big_message.code	1009

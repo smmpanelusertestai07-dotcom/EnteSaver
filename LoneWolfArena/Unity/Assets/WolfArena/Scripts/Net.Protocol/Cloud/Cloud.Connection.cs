@@ -12,7 +12,8 @@
 // Relay); THE NODE CHECK (Goldens/Relay/check_relay_login.mjs) verifies the login with the relay's own code.
 // The C# differences:
 //   _notification -> PauseChanged(paused): App calls it from Unity's OnApplicationPause (APPLICATION_PAUSED and
-//     _RESUMED); _ready -> Ready(): RegisterNet calls it once (its NetVoice.hub(): relay's voice step, STEP 3d).
+//     _RESUMED); _ready -> Ready(): NetHost.CloudService calls it once, then makes the NetVoice hub (its
+//     NetVoice.hub(): NetHost.VoiceService, STEP 3d).
 //   _process -> Process(delta): App's Pump, every frame; it first runs the calls deferred since the last one
 //     (call_deferred: Cloud.cs's RunDeferred; Godot runs them at the end of the frame they were deferred in, so they
 //     run one frame later here: Cloud.Mqtt.cs's header, CATCH-UP foundation).
@@ -33,8 +34,8 @@
 //     _room_send: "join", "ka", "pi") are left out where they stand, each with a line saying so; the two
 //     NetRooms.hub() calls wait for the social lane's NetRooms hub (CATCH-UP social), RoomRules.TEXT_V for the
 //     foundation lane's RoomRules (CATCH-UP foundation: its value, 1, is written here).
-//   The calls into functions a later step ports (relay STEP 2d / 3b / 3d, the social lane's sections) go to the
-//     stubs at the end of Cloud.cs, each named with that step.
+//   The calls into functions a later step ports (relay STEP 3d, the social lane's sections) go to the stubs at
+//     the end of Cloud.cs, each named with that step; end_session is Cloud.RoomCrypto.cs's (STEP 3b).
 //   cloud.gd prints nothing in this section (no "[LoneWolf] ..." line: the relay's three warnings are _subscribe's
 //     and _publish's, STEP 2d).
 // PER FRAME (AGENTS.txt: nothing allocated): Process allocates nothing a frame but where Godot's Dictionary does
@@ -54,9 +55,10 @@ namespace WolfArena.Net.Protocol
     {
         // ---------------------------------------------------------------- the node (cloud.gd 521-538)
 
-        /// (_ready) The node enters the tree. [C#: RegisterNet calls it once, after it made Cloud; Godot's name and
-        /// process mode have no counterpart (Pump runs Process every frame, paused or not). NetVoice.hub() (it
-        /// plays the players' voice_from and sends the microphone's): relay's voice step, STEP 3d.]
+        /// (_ready) The node enters the tree. [C#: NetHost.CloudService calls it once, after it made Cloud; Godot's
+        /// name and process mode have no counterpart (Pump runs Process every frame, paused or not). NetVoice.hub() (it
+        /// plays the players' voice_from and sends the microphone's) is NetHost.VoiceService's, which CloudService
+        /// calls right after: the engine-free Cloud cannot make Unity's microphone and players.]
         public void Ready()
         {
 #if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
@@ -653,7 +655,7 @@ namespace WolfArena.Net.Protocol
 
         internal void TickRoom(double delta, long now)
         {
-            TickHeldVoice(now);
+            // (_tick_held_voice(now): the match voice's hold before a state is not ported, OWNER CHANGE)
             // (_mk_tick(now) in an all-human match with a room: the all-human match is not ported, OWNER CHANGE)
             if (Room != "" && !InSession)
             {

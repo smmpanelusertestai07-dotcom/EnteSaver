@@ -47,6 +47,29 @@ engine:core/crypto 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   goldens (STEP 1d): aes 25, hash 19, hash_text 3, hmac 14, hmac_digest 10, random 7, ctc 7:
   Tests/Core.Crypto/AesHashHmacTests.cs (8 tests, one of them 4 KB of CBC in many updates against the
   system's own CBC)
+engine:modules/websocket 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  wsl_peer.cpp and websocket_peer.cpp (WebSocketPeer, the client half cloud.gd uses: connect_to_url's checks and
+  their order, poll, the ready states, get_packet / get_available_packet_count while OPEN only, send's FAILED and
+  ERR_OUT_OF_MEMORY (outbound_buffer_size, max_queued_packets), close (CLOSING until answered, CLOSED at once from
+  CONNECTING or with -1), the other side's close (OPEN straight to CLOSED, what came with it gone), a break without
+  a close (-1), a message over inbound_buffer_size (1009), the subprotocol check, the defaults) and wslay's
+  ordering of what is sent before a close; String.parse_url (core/string/ustring.cpp) as connect_to_url reads a
+  URL: Scripts/Net/Transport/UnityWebSocketPeer.cs on ClientWebSocket (STEP 2e). heartbeat_interval is
+  ClientWebSocket's KeepAliveInterval: a PING each interval, as Godot's, but no PONG waited for (a link whose
+  PONG never comes stays OPEN: the file's header). Not ported: the server half (accept_stream), TLS options,
+  handshake_headers (cloud.gd sets none)
+  goldens (STEP 2e): Goldens/Relay/transport.txt (make_transport.gd: Godot's own client against Godot's own
+  server on 127.0.0.1) ws.* 64 cases: Tests/Net/Transport/UnityWebSocketPeerTests.cs (13 tests, against a
+  WebSocket server of the tests' own on 127.0.0.1: LocalWsServer.cs; one holds the heartbeat's difference)
+engine:core/io/packet_peer_udp.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  PacketPeerUDP (bind's checks and their order, put_packet's automatic socket, set_dest_address's look-up, the
+  receive ring of recv_buf_size (nearest_shift, one byte never used, 24 bytes a packet), the last sender after
+  close, join / leave_multicast_group) and IPAddress's text rules (four decimal parts, or an IPv6 text):
+  Scripts/Net/Transport/UnityUdpPeer.cs on a non-blocking Socket (STEP 2e; no caller in the game yet: the direct
+  path and LAN are skipped, OWNER CHANGE 5 Dec 22:40; SO_REUSEADDR, which Unity's runtime sets on every socket,
+  taken off as Godot's sockets have none); NetFactory.cs makes both transports
+  goldens (STEP 2e): transport.txt udp.* 44 cases (two of them, udp.small40 and udp.small39, the ring's size):
+  Tests/Net/Transport/UnityUdpPeerTests.cs (7 tests on 127.0.0.1; a name is looked up by the test's own resolver)
 scripts/cloud.gd 19eeff1 ab0fb96
   Its declarations (STEP 2a): every signal (29), const (126), var (190) and static var (2) of the whole file, in
   its order with Godot's comments: Scripts/Net.Protocol/Cloud/Cloud.cs (PLAN 2.9's names; the exceptions are in
@@ -176,7 +199,68 @@ scripts/cloud.gd 19eeff1 ab0fb96
   _seal / _unseal's packet layout (0x01 | IV | AES-256-CBC of the JSON, padded | HMAC-SHA256) is pinned by
   goldens: seal 6 (made for STEP 1d from the real _seal; make_crypto.gd keeps a packet while _unseal still
   opens it), opened and made again from the same IV by AesContext and HmacDigest in
-  Tests/Core.Crypto/NetSecurityUnitTests.cs SealedPacketLayout; the port of _seal and _unseal: STEP 3b
+  Tests/Core.Crypto/NetSecurityUnitTests.cs SealedPacketLayout; the port of _unseal: STEP 3a (below), of _seal:
+  STEP 3b
+  Its session file (STEP 3a), as far as it is not the match resume (OWNER CHANGE 5 Dec 22:40: the Unity game
+  never enters a match from the file and never writes one): the section "the session file (rejoining)"
+  (2546-2801) by name, resume_path, resume_allowed, _resume_keys, clear_resume, load_resume, multi_from_file,
+  try_resume and _record_resume_left: Scripts/Net.Protocol/Cloud/Cloud.SessionFile.cs; _unseal (4113-4132):
+  Scripts/Net.Protocol/Cloud/Cloud.RoomCrypto.cs, which also says why a packet does not open. try_resume (the
+  lobby asks it once it is up: lobby_friends.gd 86, the lobby's port) handles every session the file holds as
+  one too late (resume_left_ms(d) <= 0): LEFT in the profile if it was counted (Game.record_match:
+  GameState.RecordMatch, CATCH-UP data), the file gone, false. THE CARRY-OVER RULE (PLAN 2.5b's one exception):
+  a file that does not read is quarantined first (CarryOver.Quarantine: the copy, "[LoneWolf] unreadable
+  match_resume.bin <why>", GameState.Unreadable), then goes as load_resume's clear_resume deletes it; one that
+  cannot be copied stays as it is; with no identity nothing is read or touched. Not ported (the match resume):
+  _save_resume, note_match, match_recorded, app_paused, resume_left_ms and the half of try_resume that enters
+  the session again. multi_from_file asks NetGroup.roster_from (the social lane's net_group.gd, its STEP 1c): a
+  stub at the end of Cloud.cs that throws until that merge (CATCH-UP social). No reverse golden (PLAN 2.5g):
+  nothing in the Unity game writes a session file
+  goldens (STEP 3a): Goldens/Relay/session_file.txt (make_session_file.gd, Godot 4.7.2 at the pin: the files
+  cloud.gd's own note_match and _save_resume wrote for the golden test keys 1-3: a counted 1 vs 1, an all-human
+  DUO with a member who had left, a custom room not counted, with its rules; files sealed with the same keys
+  around contents a case changed; packets that are no session file; sealed plain texts _seal never makes; and
+  try_resume on files too late, with what Game.record_match got): meta 1, path 2, keys 3, load 47, late 6:
+  Tests/Net.Protocol/Relay/CloudSessionFileTests.cs, CloudSessionFileTests (10 tests, [Category("Golden")]: each
+  file that does not read with its reason, copy and lines; two wait for other lanes and run by themselves once
+  merged: the all-human files (NetGroup.roster_from, 8 load cases) and the LEFT recorded in the profile
+  (GameState)) and CloudSessionFilePathTests (1: each role's file, as CloudKeyPathTests not on the phone)
+  The room (STEP 3b), as far as the OWNER CHANGE of 5 Dec 22:40 keeps it on the phones (online matches go to the
+  match server): of the section "the room (end-to-end encrypted)" (4072-4420), _seal (4093-4110: the lobby's group
+  rooms and their voice seal with it) and end_session (4288-4337): Scripts/Net.Protocol/Cloud/Cloud.RoomCrypto.cs
+  (Seal takes the tests' IV; the game's draws 16 random bytes, as _seal does). Left out where they stand, each with
+  a line saying so (OWNER CHANGE): end_session's "bye" in the match room (_room_send), _multi_reset (the all-human
+  match: the social lane's FIELDLIST) and _direct_end (STEP 3c, skipped: Direct stays null); _room_send,
+  _room_packet and _on_room (the match room's own traffic: _on_publish leaves its topic to nobody, Cloud.Mqtt.cs),
+  _on_voice_msg (the 1 vs 1's voice frame, from the match room or the direct path), send_state, _state_by_relay,
+  states_by_relay and _on_state_msg (the fighters' states in a match). Not here: the room keys' KDF (_room_key, _code_key), the social lane's (its FIELDLIST, point 4); _leave_room,
+  which end_session calls: the social lane's (STEP 2d)
+  goldens (STEP 3b): Goldens/Relay/room_crypto.txt (make_room_crypto.gd, Godot 4.7.2 at the pin: the packets _seal
+  made for fixed keys, sender and counter around messages of every JSON shape and with keys of the wrong size,
+  what the caller's dictionary held after and what _unseal opened each to; end_session on a phone in each state it
+  tells apart, with everything it reset, what Game.record_match got, the notice it left and session_ended): meta
+  1, seal 17, end 16: Tests/Net.Protocol/Relay/CloudRoomCryptoTests.cs (9 tests, [Category("Golden")]: each
+  packet made again byte for byte from Godot's IV; two wait for other lanes and run by themselves once merged:
+  what _leave_room resets (social STEP 2d) and the LEFT / ENDED recorded in the profile (GameState)). No reverse
+  golden: a packet that is byte for byte the one Godot's _seal makes from its IV is one Godot's _unseal opens
+  The group voice (STEP 3d): the GROUP keys and who counts as GROUP (4917-5072: _vk_channel, _vk_out, _vk_mate_ids,
+  _vk_sync, _vk_seal, _vk_open, _vk_b64, _vk_on, voice_mate, team_line_mates, voice_mates; the part of the direct
+  path's range 4919-5193 that the lobby's group voice is, the integrator's answer P4), the group's voice topic
+  (5075-5153: voice_group_ready, send_group_voice, _sync_group_voice, _on_group_voice) and who sent a frame there
+  (5156-5320: gv_text, _gvk_pk, _gvk_tick, _on_gvk, _gv_tag, _gv_tag_ok): Scripts/Net.Protocol/Cloud/
+  Cloud.GroupVoice.cs (_arena_listens, 5376, since STEP 2c). It calls the social lane's _bucket, _inbox_take and
+  _inbox_waited (5338-5399, its Cloud.Lobby.cs: the answer P3; a throwing stand-in for _bucket in Cloud.cs until the
+  merge) and, until social STEP 3, Godot's own in_room, in_group, _group_has, _member_key and a _group_send that
+  sends nothing (Cloud.cs). Left out (OWNER CHANGE: the match room's traffic): _vk_out's "vp" and "vk" in a match
+  room, send_voice, _tick_held_voice and _send_held_voice (the voice held for the states), relay_voice_out; the
+  14 calls into social functions not ported yet (the answer P5)
+  goldens (STEP 3d): Goldens/Relay/voice.txt (make_voice.gd, Godot 4.7.2 at the pin: each function on phones in
+  every state it tells apart, with what it published, subscribed and kept): gv_text 10, gv_tag 5, tag_ok 10,
+  vk_seal 6, vk_open 15, mates 14, send 10, recv 31, vk_sync 9, gvk_pk 12, gvk 4, on_gvk 10, sync 9:
+  Tests/Net.Protocol/Relay/CloudGroupVoiceTests.cs (15 tests, [Category("Golden")]: a GROUP key's wrap opened with
+  the member's golden key, a voice packet made again byte for byte from Godot's IV and opened by another phone; the
+  recv and on_gvk cases that reach _bucket wait for social's and run by themselves once merged; two hold the C#
+  differences: where Godot stops with an error the function returns there, and in a match no GROUP key goes out)
 scripts/net_ping.gd 19eeff1 9c801cd
   Its engine-free half (STEP 2d): GOOD_MS, FAIR_MS, MAX_MS, the colours (GColor), color, bars, label, smooth and
   match_ms: Scripts/Net.Protocol/Ping/NetPing.cs (Cloud's _rtt_sample smooths with it). Not here: the engine half
@@ -197,7 +281,10 @@ tests/net_security_unit.gd 19eeff1 762307b
   tells a timeout from a decline): Tests/Net.Protocol/Relay/CloudConnectionTests.cs InvitesThatWaitedTooLongEnd
   (STEP 2c). Its oversized packet (938-958, with _mqtt_publish 1080-1096: a PUBLISH that says 300000 bytes is
   dropped as it comes, at most MAX_PACKET_IN bytes kept, and the next packet read): Tests/Net.Protocol/Relay/
-  CloudMqttTests.cs AnOversizedPacketIsDroppedAsItComes (STEP 2d)
+  CloudMqttTests.cs AnOversizedPacketIsDroppedAsItComes (STEP 2d). Its cases that forge sealed packets with _seal
+  (Cloud.RoomCrypto.cs, STEP 3b): the group room's go to _on_group (the social lane's) and the group voice's to
+  _on_group_voice (STEP 3d); the match room's (_on_room: floods, counters, bye, voice, old rooms) are not ported
+  (OWNER CHANGE 5 Dec 22:40)
 tests/relay_unit.gd 19eeff1 93e76dd
   Its connection half (STEP 2c): _login (relay_text and relay_password, the CONNECT's form, the login with the
   time on the server's clock, a client id of its own each link), _start_order (the server's hello first, the
@@ -216,14 +303,16 @@ tests/relay_unit.gd 19eeff1 93e76dd
   traffic, a stall found within STALL_MS, a late answer's backlog under the relay's limit; the match's senders
   are a stand-in with their stall rule, cloud.gd 4376, 4872, 4905, 5326, as the match traffic is not ported:
   OWNER CHANGE 5 Dec 22:40): Tests/Net.Protocol/Relay/CloudMqttTests.cs. Not here: _presence, _groups and the
-  rest of _topics and _junk_senders (the lobby, cards, groups): the social lane; _voice_rides: STEP 3d
+  rest of _topics and _junk_senders (the lobby, cards, groups): the social lane. Not ported: _voice_rides (the
+  match room's voice held for the states: OWNER CHANGE 5 Dec 22:40)
 tests/run_tests.gd 19eeff1 ab0fb96
   _test_session_ends (2839-2905), its connection cases: a challenge accepted here waits for its room handshake
   and gives up when it never comes, a session whose arena loads sends keep-alives, a frame gap while the match
   loads (or in the arena's first seconds) is not being away, a phone away a while keeps its match and rejoins
   it, so does one that slept 30 s: Tests/Net.Protocol/Relay/CloudConnectionTests.cs (STEP 2c). The challenge
   called off as it was accepted and the handshake that starts the session: the social lane; the end of this
-  phone's own grace (end_session "connection lost"): STEP 3b
+  phone's own grace and of a phone that slept through the match (end_session "connection lost"):
+  CloudConnectionTests AFrameGapWhileTheMatchLoadsIsNotBeingAway (STEP 3b)
 tests/cloud_check.gd 19eeff1 ed20d82
   run's start (start_lobby on the checks' relay, LW_MQTT_URL, with no game's server of its own: logged in to at
   once): Tests/Net.Protocol/Relay/CloudConnectionTests.cs CloudConnectionEnvTests (STEP 2c); the invite, the
@@ -237,3 +326,69 @@ tests/menus_unit.gd 19eeff1 723a866
   The relay back while the room list is open (440-451): the CONNACK read by the parser takes the phone online and
   tells the open page once: Tests/Net.Protocol/Relay/CloudMqttTests.cs ANewLinkAsksForEverythingItListensTo
   (STEP 2d). The room cards and the list's page: the social and ui lanes
+autoload/game.gd 19eeff1 ab0fb96
+  cloud_service() (332-336: made on first use, it outlives scene changes) and the var cloud: App's RegisterNet
+  step (Scripts/App/RegisterNet.cs) and Scripts/Net/NetHost.cs (STEP 2e): NetFactory as INetFactory; the Cloud
+  made on first use behind THE LIVE RELAY GATE (new Cloud(new LiveRelayGate(the game's sockets,
+  ServerConfig.LiveWrites, log), ...): PLAN 2.6), its Restore the registered IRestoreLink, the server's Cloud,
+  Ready() at once, Process in App's Pump; cloud.gd _notification's pause and resume from Unity's
+  OnApplicationPause on a phone only (CloudAppEvents): Tests/Net/Transport/NetHostTests.cs (6 tests: a Cloud made
+  by RegisterNet never asks for RELAY_URL in 15 minutes of retries while LiveWrites is off, and only for the test
+  relay with LW_MQTT_URL)
+tests/resume_check.gd 19eeff1 ed20d82
+  Its late run (LW_RESUME_RUN=2, _guest_again 108-120: a restart after the grace stays in the lobby, the match in
+  HISTORY as LEFT, counted once, no session file left, not in a session): try_resume on the golden's late
+  files: Tests/Net.Protocol/Relay/CloudSessionFileTests.cs
+  ASessionNotCountedOrNotReadOrWithThePhoneBusyGoesAsGodotsTryResumeSays,
+  WhatALateCountedSessionRecordsIsGodots and ALateCountedSessionIsRecordedLeftOnceAndItsFileGoes (STEP 3a; the
+  profile half waits for GameState). Not ported (OWNER CHANGE 5 Dec 22:40): run 1, the rejoin of the same match
+  (REJOINING MATCH..., the host's sync, the score and HP carried on), and the host's half (the guest frozen while
+  away, the forfeit win): online matches go to the match server
+tests/team_resume_check.gd 19eeff1 ed20d82
+  Not ported (OWNER CHANGE 5 Dec 22:40): every case is the rejoin of an all-human match (its roster, host and
+  counters again, the members who had left). What its file must hold for that (the "multi" part
+  multi_from_file checks) is read as load_resume reads it: Goldens/Relay/session_file.txt godot_multi,
+  multi_older and the multi_* cases (STEP 3a)
+scripts/net_voice.gd 19eeff1 faf0b6b
+  All of it (STEP 3d): the consts, the codec (IMA ADPCM: encode, decode, frame_ok, rms_of), the open microphone's
+  gate, hears / sends, the modes and their settings, the permission's states through the OS seam, the capture's cut
+  to 8 kHz, the test tone, the talkers' jitter rules, the MIC TEST loop, the NO MIC INPUT detector, _process and
+  _notification: Scripts/Net.Protocol/Voice/NetVoice.cs (engine-free: what it asks of Godot's audio is IVoiceIo,
+  the OS's permission IPlatform's MicGranted and RequestMic); the talkers' generator ring: VoiceRing.cs. Its engine
+  half (_ready's capture bus and microphone player, _new_player, source_rate, out_loud, _read_mic, hub()'s node,
+  _notification's sources, _exit_tree): Scripts/Net/Voice (UnityVoiceIo: Unity's Microphone; UnityVoicePlayer and
+  VoicePlayerFilter: an AudioSource playing the ring through Godot's resampler; VoiceAppEvents) and
+  NetHost.VoiceService. Left out (OWNER CHANGE 5 Dec 22:40): the channel "match" (Game.session's match voice: a
+  Cloud in a session gives no channel) and Game.lan's voice (LAN deferred)
+  goldens (STEP 3d): Goldens/Relay/voice.txt const 48, encode 15, decode 11, gate 8, hears 12, sends 27, capture
+  13, tone 4: Tests/Net.Protocol/Relay/NetVoiceTests.cs NetVoiceGoldenTests (8 tests, [Category("Golden")]: every
+  frame byte for byte, every sample bit for bit) and NetVoiceTests (21 tests: _process with a fake microphone and
+  players, the ring, the resampler; seven save the settings through GameState.SaveSettings and one asks
+  GameState.IsBlocked, which wait for the foundation and data lanes' code on this branch and run by themselves once
+  merged)
+tests/voice_unit.gd 19eeff1 faf0b6b
+  Every case (STEP 3d), by its name: _grant, _deny, _deny_for_good, _no_input, _resample, _system_calls,
+  _saved_mode: Tests/Net.Protocol/Relay/NetVoiceTests.cs Grant, Deny, DenyForGood, NoInput, Resample,
+  SystemCalls, SavedMode (the OS seam: IPlatform's, with Godot's answers: ThePermissionGoesThroughThePlatform-
+  WithGodotsAnswers)
+tests/voice_check.gd 19eeff1 39e0b7f
+  Not ported yet: its part a (the 1 vs 1) and c (the room's DUO match) are the match's voice (OWNER CHANGE 5 Dec
+  22:40); part b (the custom room's voice between two copies through the mock relay) needs the social lane's rooms
+  (open_room, join_room, room_take: social STEP 3). What it checks of the engine (the tone in for the microphone,
+  the frames pushed into a talker's generator and played): Tests/Net/Voice/UnityVoiceIoTests.cs (10 tests) and
+  NetHostTests' voice tests (STEP 3d)
+engine:servers/audio 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  effects/audio_stream_generator.cpp (AudioStreamGenerator: the ring of 2^nearest_shift(mix_rate * buffer_length)
+  frames, one never used; push_buffer all or nothing; _mix_internal's silence and its one skip a dry read):
+  Scripts/Net.Protocol/Voice/VoiceRing.cs; audio_stream.cpp AudioStreamPlaybackResampled (begin_resample, mix: the
+  16.16 read position, the cubic interpolation, 128 frames read at a time) as it plays a generator:
+  Scripts/Net.Protocol/Voice/VoicePlayback.cs, which UnityVoicePlayer's filter runs on Unity's audio thread
+  (STEP 3d); AudioServer's bus peak (linear_to_db with AUDIO_PEAK_OFFSET) as out_loud reads it, and
+  AudioEffectCapture's half second: Scripts/Net/Voice/UnityVoiceIo.cs. Held by NetVoiceTests
+  TheRingIsGodotsGeneratorRing and ThePlaybackIsGodotsResamplerOverTheRing, and UnityVoiceIoTests (no golden: a
+  mixer's output is not something Godot's headless build gives)
+tests/mqtt_mock.gd 19eeff1 07b2000
+  Not ported: run as it is (the Godot game's mock relay, its login form and topic rules). The end to end check
+  (STEP 2e): two Clouds made as the game makes them, each with a golden test key, log in to it on
+  127.0.0.1:47821 (LW_MQTT_URL: cloud.gd relay_url()), subscribe, measure the round trip, publish to each other's
+  inbox, receive, and close cleanly: Tests/Net/Transport/RelayEndToEndTests.cs (ignored when no mock listens)
