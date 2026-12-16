@@ -5,8 +5,8 @@
 -- REPORTS page, which also gives and lifts the owner's bans. Only wa-api and wa-admin write these
 -- tables. New tables and indexes only: nothing else changes, and a wa-api without the reports code
 -- never reads them. Apply it before the wa-api that has the code (its routes, its ticket and its cron
--- read them). The number 0099 only sorts it after the others while it waits: it gets the next free
--- number before it is applied anywhere.
+-- read them). It waited as 0099 on its lane and got the next free number, 0014, when it was merged
+-- (numbers are given at merge time, in the order of the merges).
 
 -- One row per report (a player, a place, a day: the same reporter, target, ctx and ctx_id is taken
 -- once). Kept 90 days (the cron deletes older ones); one still waiting after 30 days is closed.

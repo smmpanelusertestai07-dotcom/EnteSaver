@@ -235,7 +235,7 @@ test('REPORTS says what a ban here stops: online matches of the new game, not th
 test("REPORTS speaks the server's words: every reason, length, state and why the server writes", () => {
   const api = readFileSync(new URL('../../src/reports.js', import.meta.url), 'utf8');
   const check = readFileSync(new URL('../../src/reportcheck.js', import.meta.url), 'utf8');
-  const sql = readFileSync(new URL('../../migrations/0099_reports.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../migrations/0014_reports.sql', import.meta.url), 'utf8');
   // the reasons in the game's words (its REPORT sheet), in the server's order
   assert.deepEqual(Object.keys(table('REASON_TEXT')), REPORT_REASONS);
   assert.equal(table('REASON_TEXT').leaving, 'QUITTING MATCHES ON PURPOSE');

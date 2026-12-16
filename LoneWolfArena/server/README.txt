@@ -12,8 +12,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
   migrations/0001..0010      the schema, applied in order (SERVER.txt TABLES)
-  migrations/0099_reports.sql  the tables of REPORT A PLAYER (REPORTS below; it gets the next free
-                             number before it is applied)
+  migrations/0014_reports.sql  the tables of REPORT A PLAYER (REPORTS below)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
   src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
@@ -401,7 +400,7 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
   back by UPI by hand.
 
-REPORTS (REPORT A PLAYER: wa-api src/reports.js, src/reportcheck.js, migration 0099_reports.sql;
+REPORTS (REPORT A PLAYER: wa-api src/reports.js, src/reportcheck.js, migration 0014_reports.sql;
 the admin panel's REPORTS page, admin/src/reports.js)
   A player reports another one from the new game: after an online match, in a room, from a player
   card or a chat line. A reason (CHEATING OR HACKS, ABUSIVE CHAT, ABUSIVE VOICE CHAT, OFFENSIVE
@@ -439,9 +438,8 @@ the admin panel's REPORTS page, admin/src/reports.js)
   hour, at most 100 rows a statement); the bans given on the REPORTS page for good (the account's
   history). A report writes at most 8 rows; the day's cap keeps them far below the daily writes.
   DEPLOY (only on the owner's go):
-    1. The migration: 0099_reports.sql first gets the next free number (0099 only sorts it last
-       while it waits), then npx wrangler d1 migrations apply wolf-arena --remote. New tables
-       only: the running wa-api and wa-admin never read them.
+    1. The migration 0014_reports.sql: npx wrangler d1 migrations apply wolf-arena --remote. New
+       tables only: the running wa-api and wa-admin never read them.
     2. wa-api (npx wrangler deploy). It needs the tables: without them every report, MY REPORTS
        and every ticket of an online match answer 500. REPORT_RULES may come later (until then
        nothing is automatic); start with shadow.

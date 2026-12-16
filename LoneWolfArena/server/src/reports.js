@@ -1,4 +1,4 @@
-// REPORT A PLAYER (README.txt REPORTS; migration 0099_reports.sql). Two calls, signed like every
+// REPORT A PLAYER (README.txt REPORTS; migration 0014_reports.sql). Two calls, signed like every
 // /v1 call but hello:
 //   POST /v1/reports/send  a player reports another one -> {again, id}
 //   GET  /v1/reports       the caller's own reports of the last REPORTS_SHOWN_D days and what became of them

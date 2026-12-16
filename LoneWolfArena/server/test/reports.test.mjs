@@ -1,4 +1,4 @@
-// REPORT A PLAYER (README.txt REPORTS; src/reports.js; migration 0099_reports.sql): the tables and
+// REPORT A PLAYER (README.txt REPORTS; src/reports.js; migration 0014_reports.sql): the tables and
 // what they refuse; POST /v1/reports/send (its checks, the reporter's and the game's caps of the day,
 // a report taken once, where the server saw both players, whether the report counts), GET
 // /v1/reports (what a reporter reads of his reports) and the cron's upkeep of the reports.
@@ -22,13 +22,15 @@ const schemaUpTo = (last) => {
   for (const f of MIGRATION_FILES.filter((x) => x <= last)) DB.db.exec(migrationSql(f));
   return DB.db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
 };
-const F99 = MIGRATION_FILES.find((f) => f.startsWith('0099'));
+// The lane's 0099 got the next free number at its merge: right after 0013 (test/migration_numbers.test.mjs
+// checks the numbers as a whole: one file each, no gap).
+const F14 = '0014_reports.sql';
 
-test('migration 0099: four new tables and their indexes only; every earlier table and index exactly as it was', () => {
-  assert.equal(F99, '0099_reports.sql');
-  assert.equal(MIGRATION_FILES.at(-1), F99, 'it sorts last');
-  const before = schemaUpTo(MIGRATION_FILES[MIGRATION_FILES.indexOf(F99) - 1]);
-  const after = schemaUpTo(F99);
+test('migration 0014: four new tables and their indexes only; every earlier table and index exactly as it was', () => {
+  assert.ok(MIGRATION_FILES.includes(F14), F14);
+  assert.equal(MIGRATION_FILES[MIGRATION_FILES.indexOf(F14) - 1], '0013_match_seats.sql', 'it comes right after 0013');
+  const before = schemaUpTo(MIGRATION_FILES[MIGRATION_FILES.indexOf(F14) - 1]);
+  const after = schemaUpTo(F14);
   for (const o of before) assert.deepEqual(after.find((x) => x.name === o.name), o, o.name);
   const added = after.filter((o) => !before.some((x) => x.name === o.name)).map((o) => [o.type, o.name, o.tbl_name]);
   assert.deepEqual(added, [
@@ -42,12 +44,12 @@ test('migration 0099: four new tables and their indexes only; every earlier tabl
     ['index', 'reports_state', 'reports'],
     ['index', 'reports_target', 'reports'],
   ]);
-  const migration = migrationSql(F99);
+  const migration = migrationSql(F14);
   assert.doesNotMatch(migration, /\b(ALTER|DROP|UPDATE|DELETE|INSERT)\b/i, 'it creates and changes nothing else');
   assert.doesNotMatch(migration, /\bBEGIN\b|\bCOMMIT\b/i, 'D1 runs the file as one batch');
 });
 
-test('migration 0099: what the tables refuse', () => {
+test('migration 0014: what the tables refuse', () => {
   const DB = new D1Shim();
   for (const f of MIGRATION_FILES) DB.db.exec(migrationSql(f));
   const report = (o = {}) =>

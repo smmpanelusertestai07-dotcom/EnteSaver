@@ -139,7 +139,7 @@ const STANDING_SQL = `SELECT
   (SELECT reason FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS reason,
   (SELECT at FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS at,
   (SELECT MAX(low) FROM match_trust WHERE account IN (SELECT value FROM json_each(?3))) AS low`;
-// The owner's ban that holds now (REPORTS in the admin panel, migration 0099: player_bans), the
+// The owner's ban that holds now (REPORTS in the admin panel, migration 0014: player_bans), the
 // longest: read in the same batch.
 const OWNER_BAN_SQL = `SELECT until, reason, at FROM player_bans WHERE account = ?1 AND lifted = 0 AND (until = 0 OR until > ?2)
   ORDER BY until = 0 DESC, until DESC, at DESC LIMIT 1`;
