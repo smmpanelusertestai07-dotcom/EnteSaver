@@ -142,10 +142,7 @@ namespace WolfArena.App.Tests
         public void APaymentsToastIsTheSocialLanesOnceItsHooksAreIn()
         {
             // lobby_coins.gd PillFx._on_added: "+N COINS ADDED" through LobbyNet.toast, which the social lane's hooks set
-            // before the first scene (PillFx.Toast). TODO(social): not on this base; the integration drops this Ignore
-            // with the social lane's merge, so a hook left unset fails here.
-            if (PillFx.Toast == null)
-                Assert.Ignore("TODO(social): PillFx.Toast waits for the social lane's LobbyNet.toast (lobby_net.gd)");
+            // before the first scene (PillFx.Toast: App's SocialIntegration), so a hook left unset fails here.
             Assert.That(PillFx.Toast, Is.Not.Null);
         }
 

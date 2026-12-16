@@ -303,8 +303,9 @@ namespace WolfArena.Game
             Locomotion = new Vector2((float)(v.x * c - v.z * sn), (float)-(v.x * sn + v.z * c));
             // TODO(chars): model.sprint, model.aiming, model.update_locomotion(Locomotion, stance, net floor, delta) and
             // _set_model_aim() once the character model is in.
-            // TODO(brain): _footsteps(delta, net floor): its steps as loud as a bot's and its footprints on the minimap
-            // (FighterBase.Steps.cs, the brain lane's); the other phone sends no steps, they follow its movement here.
+            // Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its footprints on the
+            // minimap: the other phone sends no steps, they follow its movement here (_footsteps: FighterBase.Steps.cs).
+            Footsteps(delta, netFloor);
         }
 
         /// <summary>

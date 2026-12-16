@@ -2,7 +2,7 @@
 // names), engine-free over two Lans paired on the local network in memory (LanFakes): every member is its Lan's Cloud's,
 // events added to it are the Cloud's own (so the arena listening there is the Cloud's arena listening), and what the
 // LAN changes is kept (Local, no resume after a restart, the LOCAL tag). Its members are checked by name against
-// ISession's, which the Game side's LanArenaSession (TODO(duelnet)) then only declares. STEP 4: the match's talk through
+// ISession's, which App's LanArenaSession (LanHooks.cs) then only declares. STEP 4: the match's talk through
 // the session (send_chat, send_quick, send_sticker: the match room's, Cloud.MatchRoom.Talk.cs) reaches the other phone.
 using System;
 using System.Collections.Generic;

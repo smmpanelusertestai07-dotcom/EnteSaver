@@ -14,7 +14,7 @@
 //     at its start and when the server turns full.
 //   - global_position is the element's worldBound, in the panel's design space (Godot's canvas). A notice line that
 //     was not laid out yet counts from 0, as a node at the origin would.
-//   - LobbyNet.toast is the social lane's (lobby_net.gd), not on this base: it goes through the Toast hook below.
+//   - LobbyNet.toast is the social lane's (lobby_net.gd): it goes through the Toast hook below (App's SocialIntegration).
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -43,8 +43,8 @@ namespace WolfArena.UI
         public const float TOAST_TOP = 10f;
 
         /// <summary>
-        /// LobbyNet.toast(owner_lobby, text, caption, on_tap, icon_name, top): the social lane's toast (lobby_net.gd).
-        /// It is not on this base. TODO(social): set it from the social lane's hooks to its LobbyNet.Toast. Null: no
+        /// LobbyNet.toast(owner_lobby, text, caption, on_tap, icon_name, top): the social lane's toast (lobby_net.gd),
+        /// which App's SocialIntegration sets before the first scene (the social screens' SocialLobby.Toast). Null: no
         /// toast; the burst and the sound still go.
         /// </summary>
         public static Action<Lobby, string, string, Action, string, float> Toast;

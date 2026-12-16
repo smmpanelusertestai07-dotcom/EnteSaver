@@ -2,10 +2,11 @@
 // (50e2852): the 1 vs 1's session with the other phone (cloud.gd's members by the mirror rule: snake_case ->
 // PascalCase, the same parameters and answers). In Unity the only such session is PLAY WITHOUT INTERNET's (lan.gd's
 // Lan, which extends Cloud: resume_allowed() false, link_tag() "LOCAL"); the online 1 vs 1 plays on the match server
-// (the unet and netarena lanes), whose arena never reads this. TODO(lan): the lan lane's Cloud match room (send_state,
-// send_event, match_ping, the keep-alive, the silence and AWAY) implements ISession, or an adapter over Cloud does, and
-// its LAN lobby sets Arena.GameSession (game.gd: Game.session = lan) with GameState.Online before the Arena scene loads.
-// Until then the tests' loopback session (Tests/Game/Arena/LoopbackSession.cs) is the only one.
+// (the unet and netarena lanes), whose arena never reads this. The lan lane's Cloud match room (send_state,
+// send_event, match_ping, the keep-alive, the silence and AWAY) is one through App's LanArenaSession (LanSession's
+// members over a Lan's Cloud), which its LAN lobby puts in Arena.GameSession (game.gd: Game.session = lan:
+// LanHooks.SetSession) with GameState.Online before the Arena scene loads; the tests' loopback session
+// (Tests/Game/Arena/LoopbackSession.cs) is another.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;

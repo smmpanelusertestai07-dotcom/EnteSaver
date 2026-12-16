@@ -102,8 +102,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// game.gd Game.session: the session the next arena plays its 1 vs 1 over (with GameState.Online); null: none.
-        /// TODO(lan): PLAY WITHOUT INTERNET's lobby sets it (lobby_lan.gd: Game.session = lan) before the Arena scene
-        /// loads; until then only the tests' loopback session does.
+        /// PLAY WITHOUT INTERNET's lobby sets it (lobby_lan.gd: Game.session = lan: App's LanHooks.SetSession, a
+        /// LanArenaSession) before the Arena scene loads; the tests' loopback session does too.
         /// </summary>
         public static ISession GameSession { get; set; }
 

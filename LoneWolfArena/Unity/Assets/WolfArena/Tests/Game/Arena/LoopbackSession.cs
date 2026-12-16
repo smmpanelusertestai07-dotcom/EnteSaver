@@ -1,5 +1,5 @@
 // duelnet lane, tests only (EditMode): the two ends of a 1 vs 1 session in one process, as the arena's ISession sees
-// them, in the stead of the lan lane's match room (TODO(lan): its Cloud.MatchRoom behind ISession) and of
+// them, in the stead of the lan lane's match room (App's LanArenaSession: its Cloud.MatchRoom behind ISession) and of
 // tests/mqtt_mock.gd (which holds every message 300 ms). Nothing leaves the process: no socket, no relay.
 using System.Collections.Generic;
 using System.Text;

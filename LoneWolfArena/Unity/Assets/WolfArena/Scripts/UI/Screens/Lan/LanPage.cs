@@ -4,8 +4,9 @@
 // scroll), _refresh_friends's local branch (the status line, the list built again when its signature changed), process's
 // two local parts (HOST / JOIN stop once the page is gone; the page refreshed every 0.4 s), redraw_local and
 // on_lobby_exit's lan.on_lobby_exit(). It opens in the lobby's popup stack (IPopupFrame: main's LobbyDialogs, through
-// CoinsFrame.For). TODO(social): SocialEnv.OpenOther("local") opens it (App's LanHooks.OpenPage), and open()'s
-// cloud.start_lobby() and start_directory("window") for this page are the social lane's link (StartOnline).
+// CoinsFrame.For). SocialEnv.OpenOther("local") opens it (LobbyHooks.OpenLocal: App's LanHooks.OpenPage).
+// TODO(social): open()'s cloud.start_lobby() and start_directory("window") for this page are the social lane's link
+// (StartOnline).
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Net.Protocol;

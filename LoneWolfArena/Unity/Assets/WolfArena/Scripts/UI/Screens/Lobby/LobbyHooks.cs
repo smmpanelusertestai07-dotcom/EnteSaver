@@ -134,6 +134,10 @@ namespace WolfArena.UI
         /// it was built.</summary>
         public static Action<Lobby> WearAura;
 
+        /// <summary>lobby_friends.gd open("local"): the page PLAY WITHOUT INTERNET over the lobby (the lan lane's page;
+        /// App's LanHooks sets it). The social screens' SocialEnv.OpenOther("local") calls it; null: the stand-in page.</summary>
+        public static Action<Lobby> OpenLocal;
+
         /// <summary>Tests: every hook back to none.</summary>
         public static void ResetForTests()
         {
@@ -148,6 +152,7 @@ namespace WolfArena.UI
             BareLobby = null;
             ServerFull = null;
             WearAura = null;
+            OpenLocal = null;
             Lobby.ownPick = null;
         }
 

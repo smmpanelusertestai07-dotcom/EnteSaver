@@ -199,8 +199,8 @@ namespace WolfArena.Game
             return new GVec3(MathF.Cos(a), 0f, -MathF.Sin(a));
         }
 
-        // another fighter's movement state (its velocity, stance and aim): a bot's or the player's (TODO(duelnet): a
-        // RemoteFighter's, as bot.gd reads any Fighter's)
+        // another fighter's movement state (its velocity, stance and aim): a bot's (a RemoteFighter's too: it is a Bot)
+        // or the player's, as bot.gd reads any Fighter's
         static FighterMotionState MotionOf(FighterBase f) => f is Bot b ? b.Motion : f is Player p ? p.Motion : default;
     }
 }

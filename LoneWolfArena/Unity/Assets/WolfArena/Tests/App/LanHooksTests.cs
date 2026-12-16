@@ -17,6 +17,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -150,6 +151,54 @@ namespace WolfArena.App.Tests
             Assert.That(LanHooks.LocalMatch(), Is.False, "not online: no match against another phone");
             Assert.That(LanHooks.LocalMatch(true, lan.Cloud), Is.True);
             Assert.That(LanHooks.LocalMatch(false, lan.Cloud), Is.False);
+        }
+
+        [Test]
+        public void TheLanTabsSessionIsTheArenasAndTheMatchHudsLink()
+        {
+            // game.gd's Game.session = lan as the arena reads it (Arena.GameSession, the duelnet lane's ISession) and as
+            // the match HUD does (hud_net.gd's Game.session: the registered IHudNetLink, a SessionHudLink over it).
+            Lan lan = LanHooks.LanService();
+            Assert.That(Arena.GameSession, Is.Null, "no Game.session yet");
+            LanHooks.SetSession(lan);
+            Assert.That(Arena.GameSession, Is.InstanceOf<LanArenaSession>());
+            Assert.That(Arena.GameSession, Is.SameAs(LanHooks.GameSession), "Game.session = lan: the arena's session");
+            Assert.That(LanHooks.GameSession.Lan, Is.SameAs(lan));
+            Assert.That(Arena.GameSession.Local, Is.True, "the arena says LOCAL");
+            Assert.That(Arena.GameSession.ResumeAllowed(), Is.False, "no resume after a restart on the LAN");
+            Assert.That(Arena.GameSession.InSession, Is.False, "not paired yet");
+            Assert.That(Services.TryGet(out IHudNetLink link), Is.True, "the match HUD's session");
+            Assert.That(link, Is.InstanceOf<SessionHudLink>());
+            Assert.That(((SessionHudLink)link).Session, Is.SameAs(Arena.GameSession));
+            game.Online = true;
+            Assert.That(LanHooks.LocalMatch(), Is.True, "Game.local_match() reads the arena's session");
+            Arena.GameSession = null;
+            Assert.That(LanHooks.LocalMatch(), Is.False, "another Game.session (none): not a local match");
+            LanHooks.SetSession(lan);
+            LanHooks.SetSession(null);
+            Assert.That(Arena.GameSession, Is.Null, "Game.session = null");
+            LanHooks.SetSession(lan);
+            LanHooks.ResetForTests();
+            Assert.That(Arena.GameSession, Is.Null, "forgotten with the Lan");
+        }
+
+        [Test]
+        public void TheLobbysWayToPlayWithoutInternetIsThePage()
+        {
+            // lobby_friends.gd open("local"): the social screens' SocialEnv.OpenOther("local") goes to LobbyHooks.OpenLocal,
+            // which Install sets before the first scene (the other lobby hooks of this run stay as they are).
+            Action<Lobby> was = LobbyHooks.OpenLocal;
+            try
+            {
+                LobbyHooks.OpenLocal = null;
+                LanHooks.Install();
+                Assert.That(LobbyHooks.OpenLocal, Is.Not.Null, "SocialEnv.OpenOther(\"local\") opens the LAN page");
+                Assert.That(LanHooks.Lan, Is.Null, "a hook only: nothing is made before something asks for the Lan");
+            }
+            finally
+            {
+                LobbyHooks.OpenLocal = was;
+            }
         }
 
         [Test]

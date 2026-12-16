@@ -1,7 +1,7 @@
 // The lan lane, STEP 2: Assets/WolfArena/Scripts/Net.Protocol/Cloud/Cloud.MatchRoom.cs, ported from scripts/cloud.gd on
 // main (Tools/ported_from/lan.txt): the match room's own traffic, which the relay lane left out (Cloud.RoomCrypto.cs's
 // NOT PORTED: OWNER CHANGE of 5 Dec 22:40, online matches go to the match server) and which PLAY WITHOUT INTERNET plays
-// over (lan.gd: a Lan is a Cloud whose room runs over the local network). By name: same_numbers (SameGunNumbers, see
+// over (lan.gd: a Lan is a Cloud whose room runs over the local network). By name: same_numbers (SameNumbers, see
 // below), _other_numbers, _room_send, _room_packet, _on_room, _on_voice_msg, send_state, _state_by_relay,
 // states_by_relay, _on_state_msg, relay_ping, match_ping, compact_state, send_event, app_paused, match_recorded and
 // note_match. The talk _on_room hands on (_talk_kind, _on_talk, team_line_open): Cloud.MatchRoom.Talk.cs. With them go
@@ -18,13 +18,11 @@
 // these paths), the direct path (_direct_begin's NetDirect, "dh" / "dc", direct.send_state: Direct stays null) and
 // the match resume (_save_resume: no session file is written; a Lan's resume_allowed() is false anyway).
 // The C# differences:
-//   - same_numbers is Cloud.Rooms.cs's SameNumbers on ulane/social (with NumbersV, the online lane's copy of
-//     Weapons.NUMBERS_V): a second one here would be CS0111 at that merge, so this file's is SameGunNumbers
-//     (TODO(social): call SameNumbers once merged). numbers_clash (a var main added after the relay's pin 19eeff1) has
-//     no field on this branch: what _enter_room and _other_numbers write to it is left out (TODO(relay)); only the
-//     online lobby reads it (lobby_friends.gd), never the LAN lobby.
-//   - RemoteFighter.STATE_SIZE is the duelnet lane's (Core.Rules' RemotePack.STATE_SIZE, not on this branch): its value
-//     is _on_state_msg's own const (no field: CloudFieldsTests holds Cloud to cloud.gd's names; TODO(duelnet)).
+//   - same_numbers is the social lane's Cloud.Rooms.cs's SameNumbers (with NumbersV, the online lane's copy of
+//     Weapons.NUMBERS_V): one rule for the custom rooms and this match room. numbers_clash (a var main added after
+//     the relay's pin 19eeff1) has no field on this branch: what _enter_room and _other_numbers write to it is left
+//     out (TODO(relay)); only the online lobby reads it (lobby_friends.gd), never the LAN lobby.
+//   - RemoteFighter.STATE_SIZE is the duelnet lane's Core.Rules' RemotePack.STATE_SIZE.
 //   - Time.get_ticks_msec() and get_unix_time_from_system() are the IClock's; `at := -1` (now) stays -1 (now).
 //   - Godot's Arrays and Dictionaries are List<object> and GDict; JSON numbers come as double; an int is a long; a
 //     PackedFloat32Array is a float[].
@@ -33,7 +31,6 @@
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
-using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.Net.Protocol
 {
@@ -46,17 +43,6 @@ namespace WolfArena.Net.Protocol
         internal IRoomTransport RoomTransport;
 
         // ---------------------------------------------------------------- the match room (cloud.gd's "the room")
-
-        /// (same_numbers) Whether a room handshake ("join" / "joined") comes from a build with this one's gun numbers:
-        /// its "wv" is Weapons.NUMBERS_V (builds up to 1.13.0 say none). A hit is worked out on the shooter's phone and
-        /// its armour on the target's (and each bounds the other's reports by its own numbers), so two builds with other
-        /// numbers never play each other: over the relay this check, on the local network Lan.PROTOCOL.
-        /// [C#: social's Cloud.Rooms.cs names its copy SameNumbers: TODO(social), one of them once merged.]
-        static bool SameGunNumbers(GDict d)
-        {
-            object v = d.Get("wv");
-            return GV.IsNum(v) && GV.Int(v) == Weapons.NUMBERS_V;
-        }
 
         /// (_other_numbers) A 1 vs 1's other phone has other gun numbers: no match. Before one starts, this phone says
         /// "bye" (an older build that took this phone's "join" already loads its match: it ends it, nothing counted),
@@ -142,13 +128,13 @@ namespace WolfArena.Net.Protocol
                     // numbers are not this one's (same_numbers, _other_numbers).
                     if (game != null && game.IsBlocked(opp))
                         return;
-                    if (!SameGunNumbers(d))
+                    if (!SameNumbers(d))         // (same_numbers: Cloud.Rooms.cs)
                     {
                         OtherNumbers();
                         return;
                     }
                     if (kind == "join")
-                        RoomSend(new GDict { ["k"] = "joined", ["wv"] = (long)Weapons.NUMBERS_V });
+                        RoomSend(new GDict { ["k"] = "joined", ["wv"] = NumbersV() });
                     Outgoing = new GDict();
                     if (!InSession)
                         StartSession();
@@ -386,7 +372,7 @@ namespace WolfArena.Net.Protocol
         /// own limits).
         internal bool OnStateMsg(GDict d)
         {
-            const int STATE_SIZE = 10;       // RemoteFighter.STATE_SIZE (TODO(duelnet): RemotePack.STATE_SIZE once merged)
+            const int STATE_SIZE = Core.Rules.Net.RemotePack.STATE_SIZE;     // RemoteFighter.STATE_SIZE
             object s = d.Get("s", null);
             if (!InSession || !(s is List<object> list) || list.Count != STATE_SIZE)
                 return false;

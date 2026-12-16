@@ -133,11 +133,14 @@ namespace WolfArena.UI
         }
 
         /// <summary>lobby_friends.gd open(kind) for the kinds other lanes build: the CUSTOM ROOM pages ("rooms", "room":
-        /// LobbyHooks.OpenRooms when set) and PLAY WITHOUT INTERNET ("local"); a stand-in page until they are in.</summary>
+        /// LobbyHooks.OpenRooms when set) and PLAY WITHOUT INTERNET ("local": LobbyHooks.OpenLocal when set, the lan
+        /// lane's page); a stand-in page until they are in.</summary>
         public static void OpenOther(Lobby lobby, string kind)
         {
             if ((kind == "rooms" || kind == "room") && LobbyHooks.OpenRooms != null)
                 LobbyHooks.OpenRooms(lobby, kind);
+            else if (kind == "local" && LobbyHooks.OpenLocal != null)
+                LobbyHooks.OpenLocal(lobby);
             else
                 LobbyHooks.StubPage(lobby, Lobby.FriendsTitle(kind));
         }

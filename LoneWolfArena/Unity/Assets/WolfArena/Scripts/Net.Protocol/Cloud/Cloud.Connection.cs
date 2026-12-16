@@ -662,7 +662,7 @@ namespace WolfArena.Net.Protocol
                 {
                     JoinT = 1.0;
                     if (!(SessionMulti && IsHost))
-                        RoomSend(new GDict { ["k"] = "join", ["wv"] = (long)Core.Rules.Combat.Weapons.NUMBERS_V });
+                        RoomSend(new GDict { ["k"] = "join", ["wv"] = NumbersV() });
                 }
                 // An all-human match whose members do not all say "join" in time: the host starts with those
                 // that did (the others are LEFT at once), a member gives up on a host that never answers.
