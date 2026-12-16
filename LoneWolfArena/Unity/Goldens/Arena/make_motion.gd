@@ -495,6 +495,7 @@ func _motion_goldens(head: Dictionary) -> Array:
 	stage.add_child(p)
 	p.global_position = START
 	p.setup_fighter("default", weapons_gd.DEFAULT_PICK)
+	p.bodies_on = false          # the engine's step alone: motion.js's (bodies.js runs around it)
 	await physics_frame
 	await physics_frame
 	var factor: float = weapons_gd.move_mult(p.weapon().def)
@@ -630,6 +631,7 @@ func _turned_goldens(head: Dictionary, motion: Dictionary) -> Dictionary:
 	stage.add_child(p)
 	p.global_position = START
 	p.setup_fighter("default", weapons_gd.DEFAULT_PICK)
+	p.bodies_on = false          # the engine's step alone: motion.js's (bodies.js runs around it)
 	await physics_frame
 	await physics_frame
 	var turned := head.duplicate()
