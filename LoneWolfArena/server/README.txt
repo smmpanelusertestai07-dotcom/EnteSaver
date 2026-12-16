@@ -1,18 +1,24 @@
-WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl)
-=============================================================
+WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl, wa-diag, wa-backup)
+=================================================================================
 
 The backend of ../design/SERVER.txt (which is the spec): guest accounts, the two wallets (WINNING,
 DEPOSIT), PAID CUSTOM challenges, BUY COINS, withdrawal requests, gifts, restore after a reinstall,
-the owner's runtime settings, the game's own MQTT relay, the owner's admin panel, and the private
-download site of the APK. Cloudflare Workers (free plan) + one D1 database (+ one KV namespace for
-the APK). Plain JavaScript ES modules, no runtime dependencies; wrangler is the only (dev)
-dependency. The .gdignore keeps Godot out of this folder: none of it goes into the APK.
+REPORT A PLAYER, the owner's runtime settings, the game's own MQTT relay, the owner's admin panel,
+the private download site of the APK, the Unity game's crash reports and the weekly backup of the
+money database. Cloudflare Workers (free plan) + one D1 database (+ one KV namespace for the APK;
+wa-diag and wa-backup each have a D1 database of their own). Plain JavaScript ES modules, no runtime
+dependencies; wrangler is the only (dev) dependency. The .gdignore keeps Godot out of this folder:
+none of it goes into the APK.
 
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0010      the schema, applied in order (SERVER.txt TABLES)
-  migrations/0014_reports.sql  the tables of REPORT A PLAYER (REPORTS below)
+  migrations/0001..0015      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+                             0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
+                             0015_gift_rules.sql the gift rules' column, table and indexes
+                             (MONEY SAFETY below). Each number once, from 0001 with no gap: a
+                             lane's new file gets the next free number when it is merged
+                             (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
   src/config.js              every constant and the runtime settings' defaults (SERVER.txt CONSTANTS)
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
@@ -38,17 +44,19 @@ FILES
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
   relay/                     Worker "wa-relay" (relay/wrangler.toml: the D1 binding, the Durable
                              Object Hub): src/index.js the entry, src/hub.js the Durable Object
-                             (login, rules, retained messages, the retention alarm), src/mqtt.js the
-                             packets and the topic rules
+                             (login, rules, the daily budget, retained messages, the retention
+                             alarm), src/mqtt.js the packets and the topic rules, src/front.js the
+                             HTTP answers (nosniff on each; 503 when the hub does not answer)
   pay/                       Worker "wa-pay": the payment webhook's own address (pay/src/index.js)
   admin/                     Worker "wa-admin": the owner's admin panel (ADMIN PANEL below).
-                             admin/wrangler.toml (the D1 binding; no secret in it); src/ the router
-                             and the API (app.js, http.js: the private link, the headers, CSRF;
-                             session.js, password.js: logging in; db.js: the guarded change; home.js,
-                             withdrawals.js, users.js, books.js, rooms.js, runtime.js, log.js,
-                             reports.js: the pages); ui/ the page itself (index.html, panel.css,
-                             panel.js, icon.svg, served by the Worker with the game's two fonts
-                             from dl/site/);
+                             admin/wrangler.toml (the D1 binding, and the DIAG and BACKUP blocks
+                             commented out until those databases exist; no secret in it); src/ the
+                             router and the API (app.js, http.js: the private link, the headers,
+                             CSRF; session.js, password.js: logging in; db.js: the guarded change;
+                             home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
+                             log.js, reports.js, crashes.js, gifts.js: the pages); ui/ the page
+                             itself (index.html, panel.css, panel.js, icon.svg, served by the
+                             Worker with the game's two fonts from dl/site/);
                              tools/make_admin.mjs (an admin user);
                              tools/ui_smoke.mjs (an optional check in a real browser)
   dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
@@ -61,6 +69,13 @@ FILES
                              fonts and pictures; tools/pack.sh (publishes a build or goes back to
                              the previous one), tools/make_site.py (the pictures, from the game's
                              own screenshots), tools/check_local.mjs (an optional check in workerd)
+  match/                     Worker "wa-match": the referee of online matches, one Durable Object
+                             per room, and its Node host (design/MATCH_SERVER.txt)
+  diag/                      Worker "wa-diag": the Unity game's crash reports, POST /v1/diag, on a
+                             D1 database of its own (diag/README.txt)
+  backup/                    Worker "wa-backup": the weekly copy of the money database (which it
+                             only reads) into a D1 database of its own, and the crash database's
+                             retention (backup/README.txt)
   test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)
@@ -68,6 +83,9 @@ FILES
   admin/test/*.test.mjs      wa-admin's tests (the same D1 stand-in, the real fetch handler)
   dl/test/*.test.mjs         wa-dl's tests (a KV stand-in, the same D1 stand-in, the real fetch
                              handler; pack.sh against a stand-in of the KV API on 127.0.0.1)
+  match/test/*.test.mjs      wa-match's tests (the rooms, the referee, both hosts, offline)
+  diag/test/*.test.mjs       wa-diag's tests; backup/test/*.test.mjs wa-backup's (the money
+                             database behind a stand-in that refuses anything but a read)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
@@ -83,7 +101,8 @@ TEST
   npm install
   npm test
   (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs
-  dl/test/*.test.mjs: offline, under a minute)
+  dl/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs backup/test/*.test.mjs: offline,
+  about a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
@@ -118,6 +137,13 @@ TEST
   automatic check with the tests' own rules only (shadow, ban, clear, quitting, the breaker, the
   cut after a ban), nothing automatic without REPORT_RULES, the ticket's reason, the upkeep, and
   the REPORTS page's decisions (once each, in the audit log).
+  For the gift rules (test/gift.test.mjs, admin/test/gifts.test.mjs, migration 0015 in
+  test/migration.test.mjs): only bought coins go, the waits, the day limits, the switches, RESTORE
+  COINS, REVERSE (all or part of a gift, once). For wa-diag and wa-backup: their own READMEs. The
+  non-money gate (relay/test/no_money_writes.test.mjs): wa-relay, wa-match and wa-dl send the
+  game's database no SQL write but wa-dl's download counter, read from their sources, and for the
+  relay and the download site also while they run; the relay's daily budget (RELAY_LIMITS) is in
+  the relay's tests. The migrations' numbers: test/migration_numbers.test.mjs.
 
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
@@ -164,7 +190,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.
   1. The database exists already (database_id in the wrangler.toml files). Only when starting over:
        npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
-       relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml and dl/wrangler.toml.
+       relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml, dl/wrangler.toml,
+       match/wrangler.toml and backup/wrangler.toml (its DB block).
   2. npx wrangler d1 migrations apply wolf-arena --remote
      It applies, in order, only the files the database has not had yet. From 0005: 0006 (the
      tables config, restores and gifts, the withdrawals' note and by, the ledger's note and new
@@ -180,9 +207,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      passes all its own tests on that schema); the new wa-api and wa-admin need them (they read
      accounts.bought_paise: without 0009 every signed call of the new wa-api fails with 500
      "server"; wa-admin's HOME reads downloads: without 0010 it fails), so they come first.
-     0015 (the gift rules: accounts.gift_block, the table gift_backs and gift indexes; nothing that
-     is there changes) also comes before the wa-api that reads it: without it POST /v1/gift and
-     POST /v1/recover fail with 500 "server".
+     0014 (REPORT A PLAYER's tables, new tables only: REPORTS below) and 0015 (the gift rules:
+     accounts.gift_block, the table gift_backs and gift indexes; nothing that is there changes)
+     also come before the wa-api that reads them: without 0015 POST /v1/gift and POST /v1/recover
+     fail with 500 "server" (without 0014: REPORTS below, DEPLOY).
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -244,7 +272,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      right after it, as above.
   4. cd relay && npx wrangler deploy                         (wa-relay)
      Its first hourly alarm deletes the retained messages older than 7 days, the chat lines older
-     than chat_keep_h (24 h), and those of accounts that are closed or gone.
+     than chat_keep_h (24 h), and those of accounts that are closed or gone. The daily budget of
+     each account (SERVER.txt THE RELAY, DAILY BUDGET) is off until the Worker secret RELAY_LIMITS
+     is set (JSON {"day", "save"}; the numbers live in the secret only, never in this repository):
+       npx wrangler secret put RELAY_LIMITS      (in relay/; paste the JSON when asked)
   5. The admin panel, wa-admin (ADMIN PANEL below: DEPLOY, FIRST ADMIN USER, CHECK), then the
      one-time WELCOME BONUS for the accounts that exist (ADMIN PANEL below).
   6. The download site, wa-dl (DOWNLOAD SITE below: DEPLOY, then CHECK).
@@ -253,6 +284,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      welcome bonus. Skip it when the accounts are needed for players. On the relay it uses only
      its own two accounts' topics and deletes its card again.
   wa-pay (pay/) is deployed on its own (cd pay && npx wrangler deploy).
+  wa-diag (diag/) and wa-backup (backup/) are deployed on their own, only on the owner's go: first
+  diag/README.txt DEPLOY, then backup/README.txt DEPLOY (its DIAG block needs wa-diag's database
+  id), then the DIAG and BACKUP blocks of admin/wrangler.toml and wa-admin again (CRASHES, LAST
+  BACKUP).
   Later schema changes: a new migrations/000N_*.sql file, then step 2 again. Never edit an applied
   migration.
   The runtime settings need no deploy: a row in the table config (the admin panel) is everywhere
@@ -260,19 +295,21 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
-  at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than
-  8 days old or the newest run failed), WITHDRAWALS (PAID / REJECT), PLAYERS (every player; ADD / MINUS coins,
-  BLOCK, UNBLOCK, DELETE), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE
-  REFUND), SETTINGS (the runtime settings, no game update: the server obeys within about 30 s, every
-  phone with a game that reads them within about 5 minutes, as it asks again every CFG_REFRESH_S
-  while its lobby shows, and the relay obeys chat_keep_h within an hour, at its hourly alarm; the
-  panel says so; phones on 1.13.0 or older read none of them and keep
-  their own fees, packs and withdrawal amounts, and their packs are no longer sold, so they cannot
-  buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
-  ADMIN (the password, the sessions, the audit log), CRASHES (the Unity game's crash reports from
-  wa-diag's own database, the binding DIAG: NEW, FIXED in a versionCode, IGNORED; every field shown
-  as text only; CRASH SERVER NOT SET UP while the binding is not there: diag/README.txt). One Worker
-  on the game's D1 database; it serves its own page (plain HTML, CSS and JavaScript: no framework,
+  at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than 8
+  days old or the newest run failed), WITHDRAWALS (PAID / REJECT; the gifts a player got and its
+  paid-room wins), PLAYERS (every player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES,
+  its GIFTS card), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
+  GIFTS (the coins players sent each other, TOP, REVERSE), SETTINGS (the runtime settings, no game
+  update: the server obeys within about 30 s, every phone with a game that reads them within about 5
+  minutes, as it asks again every CFG_REFRESH_S while its lobby shows, and the relay obeys
+  chat_keep_h within an hour, at its hourly alarm; the panel says so; phones on 1.13.0 or older read
+  none of them and keep their own fees, packs and withdrawal amounts, and their packs are no longer
+  sold, so they cannot buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES), ADMIN
+  (the password, the sessions, the audit log), REPORTS (REPORT A PLAYER: REPORTS below), CRASHES
+  (the Unity game's crash reports from wa-diag's own database, the binding DIAG: NEW, FIXED in a
+  versionCode, IGNORED; every field shown as text only; CRASH SERVER NOT SET UP while the binding is
+  not there: diag/README.txt). One Worker on the game's D1 database (and, once they exist, wa-diag's
+  and wolf-arena-backup's); it serves its own page (plain HTML, CSS and JavaScript: no framework,
   nothing loaded from anywhere else).
 
   THE PRIVATE LINK
@@ -298,8 +335,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     npx wrangler deploy
       admin/wrangler.toml: name "wa-admin", workers_dev = true (wa-admin.wolfarena.workers.dev),
       preview_urls = false, the D1 binding DB (database "wolf-arena", the same database_id as
-      wa-api), the page's files bundled as text; no secret in it. Until ADMIN_PATH is set, every
-      path answers 404.
+      wa-api), the page's files bundled as text; no secret in it. Its DIAG and BACKUP blocks
+      (CRASHES, LAST BACKUP) stay commented out until wa-diag's and wa-backup's databases exist
+      (DEPLOY above). Until ADMIN_PATH is set, every path answers 404.
     node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
       prints a new ADMIN_PATH (43 characters): put it in the password manager, then
     npx wrangler secret put ADMIN_PATH
@@ -462,12 +500,14 @@ the admin panel's REPORTS page, admin/src/reports.js)
 DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
   game's name and emblem, the hero picture, six screenshots, what the game is, what is new, the
-  current build with its version, size, date and SHA-256, one big DOWNLOAD, the Android install
-  steps, TERMS AND PRIVACY), and the APK itself at /<TOKEN>/WolfArena-<version>.apk. Every other
-  path answers the same bare 404 "Not found". The page runs no script, loads nothing from anywhere
-  else, sets no cookie, has no share tags, keeps search engines out, and never talks about money (a
-  build's notes are checked too). The APK is in Workers KV (parts of 20 MiB and a manifest, written
-  by pack.sh); the page's pictures and fonts are in the Worker itself (dl/site/, about 750 KB).
+  current build with its version, size, date and SHA-256, the SHA-256 of the release signing
+  certificate (dl/src/page.js SIGNING_CERT_SHA256: the same for every build, in the Worker's own
+  code), one big DOWNLOAD, the Android install steps, TERMS AND PRIVACY), and the APK itself at
+  /<TOKEN>/WolfArena-<version>.apk. Every other path answers the same bare 404 "Not found". The page
+  runs no script, loads nothing from anywhere else, sets no cookie, has no share tags, keeps search
+  engines out, and never talks about money (a build's notes are checked too). The APK is in Workers
+  KV (parts of 20 MiB and a manifest, written by pack.sh); the page's pictures and fonts are in the
+  Worker itself (dl/site/, about 750 KB).
 
   THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
   first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the
@@ -499,7 +539,8 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
       (a build the first pack.sh stored shows its version from its name, no date and no notes);
       curl -sI on it shows content-security-policy, x-robots-tag noindex, referrer-policy
       no-referrer, cache-control no-store and no set-cookie.
-    - On a phone: DOWNLOAD gives the APK; its SHA-256 (sha256sum on a computer) is the page's.
+    - On a phone: DOWNLOAD gives the APK; its SHA-256 (sha256sum on a computer) is the page's, and
+      apksigner verify --print-certs on it prints the page's SIGNING CERTIFICATE SHA-256.
     - The admin panel's HOME shows DOWNLOADS (0 until the first download after this deploy).
 
   PUBLISH A BUILD, OR GO BACK (dl/tools/pack.sh, the integrator's tool: it changes what every
@@ -599,6 +640,9 @@ LIMITS TO KEEP IN MIND (free plan)
     all (pack.sh keeps two builds), 100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh
     writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts of the build
     that drops out).
+  - wa-diag: a crash report is 1 request and 2 D1 queries (at most 15 rows written), under its own
+    daily caps (diag/README.txt CAPS); wa-backup: one cron a night (a backup run is 8 queries, the
+    crash prune 1), its bytes bounded by the cron's CPU time (backup/README.txt SIZE).
 
 MONEY SAFETY (how it is built)
   - Every balance change and its ledger row are in one D1 batch (one transaction). The batch starts
@@ -617,6 +661,11 @@ MONEY SAFETY (how it is built)
     gate, with gift_daily_max and gift_amounts as before.
   - The schema refuses negative balances, a second entry for the same player and challenge, and a
     second live entry for a player.
+  - Only wa-api, wa-pay and wa-admin write money. wa-relay, wa-match and wa-dl hold the same
+    database and write none of it (relay/test/no_money_writes.test.mjs reads their code, and runs
+    the relay and the download site against tables that refuse writes); wa-backup only reads it
+    (backup/test: through a stand-in that refuses anything but a read); wa-diag has no binding to
+    it.
   - Only WINNING coins (prizes) can be withdrawn, and a withdrawal is a request the owner pays by
     hand (there is no payout code). 1 coin = 1 diamond = Rs 1: the packs sell a coin for Rs 1 and
     a diamond withdrawn pays Rs 1. Bought coins are ordinary DEPOSIT coins and pay entry fees
@@ -632,6 +681,11 @@ PRIVACY
     restore blobs are never logged.
   - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the
     blob (never the account), the same 404 for an unknown and a closed account.
-  - The relay logs nothing; it keeps retained messages only as long as SERVER.txt THE RELAY says.
+  - The relay's log has no IP, key, code or account id (a line when an account uses up its daily
+    budget, when RELAY_LIMITS cannot be read, when an alarm run fails or when the hub does not
+    answer); it keeps retained messages only as long as SERVER.txt THE RELAY says.
+  - A crash report (wa-diag) has no account id, name or IP: the phone scrubs it and the server
+    scrubs it again; its daily caps keep only a keyed hash (DIAG_IP_KEY) of the address and the
+    IST day (diag/README.txt PRIVACY). REPORT A PLAYER never tells a player who reported him.
   - The download site keeps nothing about who opens it or downloads: no IP, no user agent, no
     cookie, no analytics; its counter is a number per build and per day (DOWNLOAD SITE above).
