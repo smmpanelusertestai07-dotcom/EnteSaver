@@ -1152,18 +1152,20 @@ func level_progress() -> float:
 
 var _marks := {}
 
-## Logs a progress marker once per session (the emulator test reads these from logcat).
+## Logs a progress marker once per session (the emulator test reads these from logcat), in the
+## builds that log them (Guard.logs_marks: never a player's release build).
 func mark(what: String) -> void:
-	if not _marks.has(what):
+	if Guard.logs_marks and not _marks.has(what):
 		_marks[what] = true
 		print("[LoneWolf] ", what)
 
 
 ## Logs where a control is on screen, once per name and session: "[LoneWolf] ui <name> <x> <y>"
-## in screen pixels (local_point is in the item's own coordinates). The emulator test taps there.
+## in screen pixels (local_point is in the item's own coordinates), where mark logs (Guard.logs_marks).
+## The emulator test taps there.
 func mark_ui(what: String, item: CanvasItem, local_point: Vector2) -> void:
 	var key := "ui " + what
-	if _marks.has(key) or item == null or not item.is_inside_tree():
+	if not Guard.logs_marks or _marks.has(key) or item == null or not item.is_inside_tree():
 		return
 	_marks[key] = true
 	var p := item.get_viewport().get_screen_transform() * item.get_global_transform_with_canvas() * local_point

@@ -437,9 +437,10 @@ func _wallet_ui() -> void:
 	Server.cfg = ServerApi.clean_cfg({"packs": [{"id": "p10", "coins": 10, "inr": 1}, {"id": "p100", "coins": 100, "inr": 100}]})
 	_check(LobbyCoins.closed_words(["buy", "withdraw"]) == String(ServerApi.OFF_TEXT.withdraw) and Server.closed_why("buy") == "",
 		"mispriced packs (10 coins for ₹1): withdrawals say switched off, adding coins stays open")
-	Server.cfg = ServerApi.clean_cfg({"maintenance": "Back at 6 PM", "min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/wolf.apk"})
+	Server.cfg = ServerApi.clean_cfg({"maintenance": "Back at 6 PM", "min_version_code": ServerApi.VERSION_CODE + 1,
+		"update_url": "https://wa-dl.wolfarena.workers.dev/wolf.apk"})
 	_check(Server.update_needed() and String(LobbyCoins.notice_now()[0]) == "update" and String(LobbyCoins.notice_now()[1]).begins_with(ServerApi.UPDATE_TITLE)
-		and Server.update_url() == "https://example.com/wolf.apk", "update needed: said first in the lobby's line, with the link")
+		and Server.update_url() == "https://wa-dl.wolfarena.workers.dev/wolf.apk", "update needed: said first in the lobby's line, with the link")
 	Server.cfg = ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE})
 	_check(not Server.update_needed(), "update needed: not for this very version")
 	Server.cfg = keep

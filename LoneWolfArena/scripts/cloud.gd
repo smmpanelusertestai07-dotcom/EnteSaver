@@ -389,6 +389,8 @@ const RESUME_V := 2
 const SEQ_RESERVE := 2000      # the counter the file keeps runs this far ahead of the one in use
 const RESUME_SAVE_MS := 3000   # the file's "last in the match" time is this fresh at worst
 var resumed := false           # this session was entered again from the file after a restart
+var session_paid := false      # ... and the file says it is a PAID CUSTOM room's match (paid_match)
+var session_strangers := true  # ... and whether the server let its direct path go to non-friends then (direct_peer_ok)
 var resume_note := {}          # the arena's note on the match: {"counted", "mine", "theirs", "mode"} (note_match)
 var _seq_kept := 0             # the counter the file holds: this phone's counter stays below it
 var _resume_save_ms := -100000 # when the file was last written (the tick clock)
@@ -2578,7 +2580,10 @@ func _leave_room() -> void:
 # (no "join": the others never stopped) and TeamArenaNet enters the match from the host's "sync"
 # (or, this phone the host, from its stand-in's "sync" and every member's "rep"). A DUO / SQUAD
 # between two phones (a TEAM INVITE: session_team without session_multi) and PLAY WITHOUT INTERNET
-# (resume_allowed) keep no file.
+# (resume_allowed) keep no file. "paid" says the match is a PAID CUSTOM room's (paid_match): entered
+# again, it never opens the direct path, before the server has said anything this run too; and
+# "strangers" whether the server let the direct path go to players who are not friends
+# (direct_peer_ok): false keeps it to friends after a restart as well.
 
 ## The file (each test role keeps its own, as with the identity key).
 static func resume_path() -> String:
@@ -2615,7 +2620,8 @@ func _save_resume() -> void:
 	var d := {"v": RESUME_V, "me": my_id, "relay": relay_url(), "room": _room,
 		"aes": Marshalls.raw_to_base64(_aes), "mac": Marshalls.raw_to_base64(_mac), "opp": opponent.duplicate(),
 		"host": is_host, "rules": session_rules.duplicate(), "seq": _seq_kept, "their": _their_seq,
-		"t": _in_match_unix, "note": resume_note.duplicate(), "wv": Weapons.NUMBERS_V}
+		"t": _in_match_unix, "note": resume_note.duplicate(), "wv": Weapons.NUMBERS_V, "paid": paid_match(),
+		"strangers": session_strangers and Server.direct_strangers()}
 	if session_multi:
 		d.opp = {"id": session_host_id}
 		d.multi = {"roster": NetGroup.pack_roster(session_roster), "host": session_host_id, "size": int(session_team.get("size", 2)),
@@ -2789,6 +2795,8 @@ func try_resume() -> bool:
 	_chat_out_ms = 0
 	_last_heard = now
 	queue.clear()
+	session_paid = d.get("paid") == true         # (the server's word on it is not there yet this run)
+	session_strangers = d.get("strangers") != false
 	if multi.is_empty():
 		_direct_begin()
 	else:
@@ -4425,6 +4433,8 @@ func end_session(reason := "left", theirs := false) -> void:
 					if counted else "The match could not be rejoined in time. Nothing was counted."]
 	in_session = false
 	resumed = false
+	session_paid = false
+	session_strangers = true
 	resume_note = {}
 	_resume_emit = false
 	_resume_wait = false
@@ -4533,7 +4543,8 @@ func _on_state_msg(d: Dictionary) -> bool:
 
 # ---------------------------------------------------------------- the direct path (NetDirect)
 
-## The session started: with DIRECT CONNECTION on (NetDirect.mode) the socket opens and gathering
+## The session started: with DIRECT CONNECTION on (NetDirect.mode), in a session that allows it
+## (direct_allowed) and with an opponent it may go to (direct_peer_ok), the socket opens and gathering
 ## starts; a hello ("dh") tells the other phone. Candidates go out only once its hello (or its
 ## candidates) came, so a phone whose player turned it off never gets this phone's addresses.
 func _direct_begin() -> void:
@@ -4542,7 +4553,7 @@ func _direct_begin() -> void:
 	relay_states_out = 0
 	relay_states_in = 0
 	var m := NetDirect.mode()
-	if m == "off" or not direct_allowed():
+	if m == "off" or not direct_allowed() or not direct_peer_ok(String(opponent.get("id", ""))):
 		return
 	direct = NetDirect.new(is_host, _mac, m == "local")
 	if not direct.open(Time.get_ticks_msec()):
@@ -4553,11 +4564,31 @@ func _direct_begin() -> void:
 	_direct_hello_t = 0.0
 
 
-## Whether this session's matches may try the direct path: those through the internet relay do. A
-## session whose room already runs straight between the phones (a local-network one) returns false,
-## so it never asks a STUN server or sends an address.
+## Whether this session's matches may try the direct path: those through the internet relay do,
+## but never a PAID CUSTOM room's (paid_match): its players reach each other only through the relay,
+## so no address of theirs is gathered or sent. A session whose room already runs straight between
+## the phones (a local-network one) returns false, so it never asks a STUN server or sends an address.
 func direct_allowed() -> bool:
-	return true
+	return not paid_match()
+
+
+## Whether this session is a PAID CUSTOM room's match: this account is in a paid room
+## (ServerApi.in_paid_room: the paid challenge made or joined here, until its match is over, or the
+## one the server says it is in), or the match entered again from the session file was one
+## (session_paid: after a restart the server has not said anything yet).
+func paid_match() -> bool:
+	return session_paid or Server.in_paid_room()
+
+
+## Whether the direct path may be tried with the player `id` (the 1 vs 1's opponent, a member of an
+## all-human match) in a session that allows it (direct_allowed): always with a friend
+## (Game.is_friend); with anyone else while the server lets it (ServerApi.direct_strangers, the
+## owner's switch: on unless switched off) and, for a session entered again from the file, while it
+## did when the file was written (session_strangers). Not allowed: no path is opened for that player,
+## so its hello gets nothing back and this phone's address never goes to it; its state and voice
+## go through the relay.
+func direct_peer_ok(id: String) -> bool:
+	return Game.is_friend(id) or (session_strangers and Server.direct_strangers())
 
 
 func _direct_end() -> void:
@@ -4594,10 +4625,11 @@ func _tick_direct(delta: float) -> void:
 
 # An all-human match's pairs: one direct path per other member (NetDirect with the pair's label),
 # opened when the match starts (or is entered again from the session file) while DIRECT CONNECTION
-# is on. Each pair says hello ("dh" {"to"}) up to 5 times, 2 s apart; its candidates ("dc" {"to",
-# "c"}) go only to a member whose hello (or candidates) came, so a player with DIRECT CONNECTION off
-# never sends or gets an address. A pair closes when its member LEFT or is blocked, and with the
-# session. What comes over it is taken as that member's (never an id from the packet).
+# is on, never in a paid room's match (direct_allowed) and only for members it may go to
+# (direct_peer_ok). Each pair says hello ("dh" {"to"}) up to 5 times, 2 s apart; its candidates
+# ("dc" {"to", "c"}) go only to a member whose hello (or candidates) came, so a player with DIRECT
+# CONNECTION off never sends or gets an address. A pair closes when its member LEFT or is blocked,
+# and with the session. What comes over it is taken as that member's (never an id from the packet).
 
 ## The members of this all-human match still in it (not LEFT), this phone left out.
 func _live_members() -> Array:
@@ -4619,7 +4651,7 @@ func _pairs_begin() -> void:
 	if m == "off" or not direct_allowed() or not session_multi or _mac.is_empty():
 		return
 	for id: String in _live_members():
-		if _pairs.size() >= PAIRS_MAX or Game.is_blocked(id):
+		if _pairs.size() >= PAIRS_MAX or Game.is_blocked(id) or not direct_peer_ok(id):
 			continue
 		var p := NetDirect.new(NetDirect.dir_low_for(my_id, id), _mac, m == "local", NetDirect.pair_label_for(my_id, id))
 		if p.open(Time.get_ticks_msec()):
