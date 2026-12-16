@@ -156,13 +156,19 @@ namespace WolfArena.Tour.Tests
         public static Vector2 FireCenter(Vector2 vs) => throw Missing("hud2", "HudLayout.center(HudLayout.current().fire_r)");
 
         /// <summary>
-        /// hud.visible = false (the pose run's clean pictures). This base has no HUD: the arena's temporary touch
-        /// driver, whose controls are drawn over the view, is switched off instead. TODO(hud2): the HUD's Visible.
+        /// hud.visible = false (the pose run's clean pictures): the match HUD's Visible (UI.Hud's HUD, main's since the
+        /// wave B1 integration). An arena without a HUD (the qa lane's base had none) has its temporary touch driver,
+        /// whose controls are drawn over the view, switched off instead.
         /// </summary>
         public static void HideHud(Arena arena)
         {
+            if (arena.Hud is WolfArena.UI.Hud.HUD hud)
+            {
+                hud.Visible = false;
+                return;
+            }
             if (arena.Hud != null)
-                throw Missing("hud2", "the HUD's visible");
+                throw Missing("hud2", "the visible of a HUD other than UI.Hud's");
             foreach (TempTouchDriver driver in UnityEngine.Object.FindObjectsByType<TempTouchDriver>(FindObjectsSortMode.None))
                 driver.enabled = false;
         }
