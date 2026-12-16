@@ -6,10 +6,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
+import { SETTING_KEYS, AMOUNT_MAX, GIFT_AGE_MAX_D, GIFT_WAIT_MAX_H, INR_MAX, checkSetting } from '../../src/settings.js';
 import { SETTINGS_TTL } from '../../src/config.js';
 import { WHY } from '../../src/pay.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
+import { REPORT_REASONS } from '../../src/reports.js';
+import { BAN_DAYS } from '../src/reports.js';
+import { TOP_DAYS } from '../src/gifts.js';
+import { GIFTS_SEEN_D } from '../src/withdrawals.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
 
@@ -33,6 +37,11 @@ test('SETTINGS lists every runtime setting of the server, once', () => {
   for (const k of keys) assert.match(js, new RegExp(`\\n    ${k}: \\{[\\s\\S]*?title: '`), `${k} has its title and words`);
 });
 
+test('no two settings share a title (the audit log, the CHANGE button and the saved line name a setting by it)', () => {
+  const titles = groupedKeys().map((k) => new RegExp(`\\n    ${k}: \\{[\\s\\S]*?title: '([^']+)'`).exec(js)[1]);
+  assert.deepEqual(titles.filter((t, i) => titles.indexOf(t) !== i), [], titles.join(', '));
+});
+
 test("BUY BEFORE WITHDRAW takes the server's range, rupees, 0 = none", () => {
   const m = js.match(/withdraw_min_bought: \{([\s\S]*?)\n    \},/);
   assert.ok(m, 'withdraw_min_bought has its entry');
@@ -44,6 +53,23 @@ test("BUY BEFORE WITHDRAW takes the server's range, rupees, 0 = none", () => {
   assert.equal(checkSetting('withdraw_min_bought', 0).ok, true);
   assert.equal(checkSetting('withdraw_min_bought', INR_MAX).ok, true);
   assert.equal(checkSetting('withdraw_min_bought', INR_MAX + 1).ok, false);
+});
+
+test("GIFT RULES: one group of the four gift settings, each with the server's range and 0 = off", () => {
+  const m = js.match(/\['GIFT RULES', \[([^\]]*)\]\]/);
+  assert.ok(m, 'the GIFT RULES group');
+  assert.deepEqual([...m[1].matchAll(/'([a-z_]+)'/g)].map((k) => k[1]), ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']);
+  for (const [k, max, unit] of [['gift_hold_h', GIFT_WAIT_MAX_H, 'hours'], ['gift_min_age_d', GIFT_AGE_MAX_D, 'days'], ['gift_restore_wait_h', GIFT_WAIT_MAX_H, 'hours'], ['gift_receive_max', AMOUNT_MAX, 'coins']]) {
+    const e = js.match(new RegExp(`\\n    ${k}: \\{([\\s\\S]*?)\\n    \\},`));
+    assert.ok(e, `${k} has its entry`);
+    assert.match(e[1], /type: 'int'/, k);
+    assert.match(e[1], /min: 0,/, k);
+    assert.match(e[1], new RegExp(`max: ${max},`), k);
+    assert.match(e[1], new RegExp(`unit: '${unit}'`), k);
+    assert.match(e[1], /zero: '/, k);
+    assert.equal(checkSetting(k, max).ok, true, k);
+    assert.equal(checkSetting(k, max + 1).ok, false, k);
+  }
 });
 
 test('a withdrawal and a player page show what the player bought (bought_inr)', () => {
@@ -201,4 +227,94 @@ test("ROOMS: every why a room can end without a winner has words, the ones its p
   assert.deepEqual([panel.nostart, panel.unconfirmed, panel.split, panel.draw], [
     'no player was seen playing', 'the result was not confirmed', 'players did not agree', 'draw or no result',
   ]);
+});
+
+// The entries of one of panel.js's small tables (`    key: 'Text',` lines), in their order.
+function table(name) {
+  const m = new RegExp(`\\n  const ${name} = \\{\\n([\\s\\S]*?)\\n  \\};\\n`).exec(js);
+  assert.ok(m, `${name} was found in panel.js`);
+  return Object.fromEntries([...m[1].matchAll(/^ {4}(\w+): '([^'\n]+)',$/gm)].map((x) => [x[1], x[2]]));
+}
+
+test("REPORTS: a reporter's words and copied chat lines go in as text only, the lines marked as unchecked", () => {
+  // (a report's words and lines are a player's text, sent unchecked: src/reports.js keeps them
+  // as typed; h() puts { text } in as textContent; access.test.mjs refuses every other way in)
+  const row = body('reportRow');
+  assert.equal([...js.matchAll(/\.words\b/g)].length, 2, 'the words: only in reportRow');
+  assert.match(row, /r\.words \? h\('p\.log-why', \{ text: `“\$\{r\.words\}”` \}\) : null,/);
+  assert.equal([...js.matchAll(/\.lines\b/g)].length, 2, 'the copied lines: only in reportRow');
+  assert.match(row, /r\.lines\.map\(\(t\) => h\('div\.entry', null, h\('span\.log-why', \{ text: t \}\)\)\)/);
+  assert.ok(quoted(row).includes('Copied by the reporter: the server cannot check chat.'));
+});
+
+test('REPORTS says what a ban here stops: online matches of the new game, not the current game', () => {
+  // (the ticket of an online match of the new game reads the ban, src/match.js standingOf; games
+  // 1.13 and 1.14 ask for no ticket: only BLOCK on PLAYERS keeps their players out)
+  const m = /\n {2}const BAN_SCOPE = \['([^']+)', '([^']+)'\];/.exec(js);
+  assert.ok(m, 'BAN_SCOPE was found');
+  assert.equal(`${m[1]} ${m[2]}`, 'A ban here stops online matches in the new game only. For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.');
+  for (const name of ['pageReports', 'pageReport', 'banSheet']) assert.match(body(name), /\{ text: BAN_SCOPE\.join\(' '\) \}/, name);
+});
+
+test("REPORTS speaks the server's words: every reason, length, state and why the server writes", () => {
+  const api = readFileSync(new URL('../../src/reports.js', import.meta.url), 'utf8');
+  const check = readFileSync(new URL('../../src/reportcheck.js', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../migrations/0014_reports.sql', import.meta.url), 'utf8');
+  // the reasons in the game's words (its REPORT sheet), in the server's order
+  assert.deepEqual(Object.keys(table('REASON_TEXT')), REPORT_REASONS);
+  assert.equal(table('REASON_TEXT').leaving, 'QUITTING MATCHES ON PURPOSE');
+  // BAN's lengths: the server's (0: for good)
+  const lengths = /\n {2}const BAN_LENGTHS = \[([\s\S]*?)\n {2}\];/.exec(js);
+  assert.ok(lengths, 'BAN_LENGTHS was found');
+  assert.deepEqual([...lengths[1].matchAll(/\['(\d+)', '([^']+)'\]/g)].map((x) => Number(x[1])), BAN_DAYS);
+  // every state a report can have; what a reporter reads, in MY REPORTS' words
+  const states = [.../state TEXT NOT NULL DEFAULT 'open' CHECK \(state IN \(([^)]*)\)\)/.exec(sql)[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]);
+  const look = /\n {2}const REPORT_LOOK = \{([^\n]*)\};/.exec(js);
+  assert.ok(look, 'REPORT_LOOK was found');
+  assert.deepEqual([...look[1].matchAll(/(\w+): \['/g)].map((x) => x[1]).sort(), [...states].sort());
+  for (const [state, words] of [['action', 'ACTION TAKEN'], ['clear', 'NO VIOLATION FOUND'], ['closed', 'CLOSED']]) {
+    assert.match(look[1], new RegExp(`${state}: \\['${words}'`), state);
+    assert.match(api, new RegExp(`\\n// {3}\\w+ +${words}\\b`), `${words}: the reporter's word`);
+  }
+  // every why: the rules of decide() (owner('...')), the held ban, the verdicts the owner gets
+  const whys = new Set([...api.matchAll(/\bowner\('([a-z]+)'/g), ...api.matchAll(/\bwhy: '([a-z]+)'/g)].map((x) => x[1]));
+  for (const v of [...check.matchAll(/\bverdict: '([a-z]+)'/g)].map((x) => x[1])) if (v !== 'ban' && v !== 'clear') whys.add(v);
+  assert.ok(whys.size >= 12, `the whys were read (${whys.size})`);
+  const waits = table('WAITS');
+  assert.deepEqual([...whys].filter((w) => !waits[w]), [], 'a why without words');
+});
+
+test('GIFTS: a page of its own in the menus; TOP asks for at most the days GET gifts/top reads', () => {
+  assert.match(js, /\n {4}\['gifts', 'GIFTS', 'gift'\],\n/, 'the side bar');
+  assert.match(js, /\n {4}\['gifts', 'GIFTS', 'gift', '[^'\n]+'\],\n/, 'MORE');
+  assert.match(js, /\n {4}gifts: \{ title: 'GIFTS', nav: 'gifts', [^\n]*page: pageGifts \},\n/, 'its page');
+  assert.match(js, new RegExp(`\\n {2}const TOP_DAYS = ${TOP_DAYS};`));
+});
+
+test('GIFTS: REVERSE takes from COINS only and says so; the AUDIT LOG names REVERSE and GIFT SWITCHES', () => {
+  assert.ok(quoted(body('reverseSheet')).some((t) => /^Takes the amount from XXXXXXXX's COINS \(never DIAMONDS\) and gives it to XXXXXXXX\.$/.test(t)));
+  assert.ok(quoted(body('reverseSheet')).includes('The panel cannot undo a REVERSE.'));
+  assert.match(js, /\n {4}\['gift_back', 'GIFT REVERSED'\],\n {4}\['gift_block', 'GIFT SWITCHES'\],\n/, 'ACTIONS');
+  assert.match(js, /\n {4}gift_back: \['[a-z]+', '[a-z]+'\],\n {4}gift_block: \['[a-z]+', '[a-z]+'\],\n/, 'ACTION_LOOK');
+});
+
+test("the player page: COINS BOUGHT (THIS ACCOUNT) is what its 'buy' rows bought (GET user: gift), its GIFTS card, GIFT SWITCHES and the gifts with REVERSE", () => {
+  const page = body('pageUser');
+  assert.match(page, /\['COINS BOUGHT \(THIS ACCOUNT\)', d\.gift \? num\(d\.gift\.bought\) : null\],/, 'DETAILS');
+  assert.ok(!page.includes('paid_coins'), 'never the legacy column paid_coins');
+  assert.match(page, /giftBadges\(d\.gift\)/, 'NO GIFT SENDING / NO GIFT GETTING by the name');
+  assert.match(page, /button\('GIFT SWITCHES', [^\n]*giftSwitchesSheet\(a, d\.gift, reload\)/, 'the action');
+  assert.match(page, /main\.push\(giftCard\(d\.gift\)\)/, 'the GIFTS card');
+  assert.match(page, /api\('GET', 'gifts', \{ pid: id \}\)/, 'the GIFTS tab reads GET gifts (rows that REVERSE can name)');
+  assert.match(page, /row: \(g\) => giftRow\(g, reload\)/);
+  const card = quoted(body('giftCard'));
+  for (const k of ['CAN STILL SEND', 'CAN SEND NOW', 'WAITING', 'SENT', 'GOT']) assert.ok(card.includes(k), k);
+  assert.ok(card.includes('MINUS does not change what this player can send. To stop gifts, use GIFT SWITCHES.'));
+});
+
+test('WITHDRAWALS: the gifts a player got and its paid-room wins, over the days GET withdrawals counts', () => {
+  assert.match(js, new RegExp(`\\n {2}const GIFTS_SEEN_D = ${GIFTS_SEEN_D};`));
+  const row = body('wdRow');
+  assert.match(row, /w\.gifts_in > 0 \? h\('div\.meta', \{ text: `Got \$\{num\(w\.gifts_in\)\} coins as gifts from \$\{plural\(w\.gifts_from, 'player', 'players'\)\} in \$\{GIFTS_SEEN_D\} days` \}\)/);
+  assert.match(row, /w\.won > 0\s*\? h\('div\.meta', null, `Won \$\{num\(w\.won\)\} coins in \$\{GIFTS_SEEN_D\} days\. `, `In those rooms, players who never bought coins paid \$\{num\(w\.won_free\)\} coins\.`\)/);
 });

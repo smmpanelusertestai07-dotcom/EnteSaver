@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
 import { SETTINGS_RETRY, SETTINGS_TTL } from '../src/config.js';
-import { SETTING_KEYS, checkSetting, defaults, forgetSettings, fromRows, rupees, settings } from '../src/settings.js';
+import { HIDDEN, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
 import {
   MIN,
   Player,
@@ -67,6 +67,13 @@ describe('checkSetting: every key', () => {
       'gift_amounts',
       'gift_daily_max',
       'withdraw_min_bought',
+      'gift_hold_h',
+      'gift_min_age_d',
+      'gift_restore_wait_h',
+      'gift_receive_max',
+      'withdraw_restore_wait_h',
+      'recovery_keyed',
+      'room_pass',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -158,11 +165,33 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('update_url: nothing or an https address (no other scheme, no user name, no spaces)', () => {
+  test("update_url only on the download site's host", () => {
+    const [host] = UPDATE_HOSTS;
+    assert.deepEqual(UPDATE_HOSTS, ['wa-dl.wolfarena.workers.dev'], "the host the game's own list keeps");
     good('update_url', '');
-    good('update_url', 'https://example.com/wolf.apk');
-    good('update_url', 'https://Example.COM', 'https://example.com/');
+    good('update_url', `https://${host}/abc123/`);
+    good('update_url', `https://${host}/abc123/wolf.apk?v=32`);
+    good('update_url', `https://${host.toUpperCase()}`, `https://${host}/`);
+    good('update_url', `https://${host}:443/x`, `https://${host}/x`);
+    // another host, a look-alike, a port: refused, saying where a link may point
     for (const v of [
+      'https://example.com/wolf.apk',
+      'https://wa-qa.wolfarena.workers.dev/x',
+      `https://${host}.example.com/x`,
+      `https://x.${host}/`,
+      `https://${host}./x`,
+      `https://${host}:8443/x`,
+      `https://example.com/${host}/`,
+      `https://example.com?${host}`,
+      `https://example.com#${host}`,
+    ]) {
+      badValue('update_url', v);
+      assert.equal(checkSetting('update_url', v).err, 'update_url: The update link must be on the download site.', v);
+    }
+    for (const v of [
+      `http://${host}/x`,
+      `https://user@${host}/`,
+      `https://${host}@example.com/`,
       'http://example.com/x',
       'javascript:alert(1)',
       'https://user:pw@example.com/',
@@ -181,7 +210,20 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought', () => {
+  test('withdraw_restore_wait_h: hours from 0 (no wait) to 720; recovery_keyed, room_pass: true or false (off by default)', () => {
+    good('withdraw_restore_wait_h', 0);
+    good('withdraw_restore_wait_h', 720);
+    for (const v of [-1, 721, 1.5, '3', null, true, [5], NaN]) badValue('withdraw_restore_wait_h', v);
+    for (const k of ['recovery_keyed', 'room_pass']) {
+      good(k, true);
+      good(k, false);
+      for (const v of [1, 0, 'true', null, [], {}]) badValue(k, v);
+    }
+    const d = defaults({});
+    assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass], [0, false, false]);
+  });
+
+  test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought, the gift rules', () => {
     for (const [k, lo, hi] of [
       ['min_version_code', 0, 1000000],
       ['chat_keep_h', 1, 168],
@@ -189,11 +231,26 @@ describe('checkSetting: every key', () => {
       ['signup_bonus', 0, 10000],
       ['gift_daily_max', 1, 100000],
       ['withdraw_min_bought', 0, 100000], // rupees (INR_MAX); 0 = a withdrawal needs no purchase
+      ['gift_hold_h', 0, 720], // hours; 0 = no wait
+      ['gift_min_age_d', 0, 365], // days; 0 = at once
+      ['gift_restore_wait_h', 0, 720], // hours; 0 = at once
+      ['gift_receive_max', 0, 100000], // coins an IST day; 0 = no limit
     ]) {
       good(k, lo);
       good(k, hi);
       for (const v of [lo - 1, hi + 1, 1.5, '10', null, true, [5], NaN]) badValue(k, v);
     }
+  });
+
+  test('the gift rules: whole numbers, 0 = off; -1, 721, 1.5 and "3" are refused', () => {
+    for (const k of ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']) {
+      good(k, 0);
+      good(k, 3);
+      for (const v of [-1, 1.5, '3']) badValue(k, v);
+    }
+    for (const k of ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h']) badValue(k, 721);
+    good('gift_receive_max', 721);
+    badValue('gift_receive_max', 100001);
   });
 });
 
@@ -202,6 +259,7 @@ describe('the loader', () => {
     const d = defaults({});
     assert.deepEqual([d.withdraw_amounts, d.signup_bonus, d.gift_amounts, d.gift_daily_max, d.max_accounts, d.chat_keep_h], [[100], 10, [1, 5, 10], 50, 100, 24]);
     assert.equal(d.withdraw_min_bought, 10, "the owner's rule: a withdrawal needs coins bought for at least Rs 10");
+    assert.deepEqual([d.gift_hold_h, d.gift_min_age_d, d.gift_restore_wait_h, d.gift_receive_max], [0, 0, 0, 0], 'the gift rules: off until the owner sets them');
     assert.ok(Object.isFrozen(d) && Object.isFrozen(d.fees) && Object.isFrozen(d.packs[0]), 'nobody can change them by accident');
     assert.equal(defaults({ MAX_ACCOUNTS: '250' }).max_accounts, 250);
     for (const v of ['abc', '0', '-3', '2000000', '1.5', '']) assert.equal(defaults({ MAX_ACCOUNTS: v }).max_accounts, 100, v);
@@ -297,13 +355,89 @@ describe('the loader', () => {
       { k: 'unknown', v: '1' },
       { k: 'maintenance', v: 7 },
       { k: 'withdraw_min_bought', v: '-10' },
+      { k: 'gift_hold_h', v: '721' },
+      { k: 'gift_min_age_d', v: '"3"' },
+      { k: 'gift_restore_wait_h', v: '1.5' },
+      { k: 'gift_receive_max', v: '-1' },
       { k: 7, v: '1' },
       null,
       'junk',
     ]);
     assert.deepEqual([s.fees, s.signup_bonus, s.notice, s.gift_amounts, s.maintenance, s.withdraw_min_bought], [[10, 20], 10, '', [2], '', 10]);
+    assert.deepEqual([s.gift_hold_h, s.gift_min_age_d, s.gift_restore_wait_h, s.gift_receive_max], [0, 0, 0, 0], 'bad gift rule rows: off');
     assert.deepEqual(s.packs, d.packs, "a stored row with an old game's pack id: the default packs");
     assert.ok(!('unknown' in s));
+  });
+
+  test('a stored link on another host reads as none', async () => {
+    const link = `https://${UPDATE_HOSTS[0]}/abc123/`;
+    assert.equal(fromRows({}, [{ k: 'update_url', v: JSON.stringify(link) }]).update_url, link);
+    for (const v of ['https://example.com/wolf.apk', `http://${UPDATE_HOSTS[0]}/abc123/`, `https://${UPDATE_HOSTS[0]}:8443/`]) {
+      assert.equal(fromRows({}, [{ k: 'update_url', v: JSON.stringify(v) }]).update_url, '', v);
+    }
+    // (a row written by hand: the phones get no link, never the other host)
+    clock.set(T0);
+    const env = makeEnv({}, {});
+    setCfg(env, 'update_url', 'https://example.com/wolf.apk');
+    assert.equal((await status(env)).cfg.update_url, '');
+    const [a] = await players(env, 1, 'LNK');
+    assert.equal((await hello(env, a)).body.update_url, '');
+  });
+
+  test('/v1/status never shows a HIDDEN key even when its row is set', async () => {
+    assert.deepEqual([...HIDDEN], [
+      'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
+      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+    ]);
+    for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
+    clock.set(T0);
+    const env = makeEnv({}, { withdraw_restore_wait_h: 6, recovery_keyed: true, room_pass: true, notice: 'hi' });
+    const s = await settings(env, T0);
+    assert.deepEqual([s.withdraw_restore_wait_h, s.recovery_keyed, s.room_pass], [6, true, true], 'the server has them');
+    const cfg = (await status(env)).cfg;
+    assert.deepEqual(Object.keys(cfg), SETTING_KEYS.filter((k) => !HIDDEN.includes(k)), 'every other key, in its order');
+    for (const k of HIDDEN) assert.ok(!(k in cfg), k);
+    assert.equal(cfg.notice, 'hi');
+    assert.deepEqual(publicCfg(s), cfg);
+    assert.ok(Object.isFrozen(publicCfg(s)));
+  });
+
+  test('a failed config read gives defaults marked as fallback', async () => {
+    clock.set(T0);
+    const env = makeEnv({}, { notice: 'one' });
+    const read = await settings(env, T0);
+    assert.equal(read.notice, 'one');
+    assert.equal(isFallback(read), false, 'read from the table');
+    assert.equal(isFallback(fromRows(env, [])), false);
+    assert.equal(isFallback(defaults(env)), false, 'the defaults as such are no fallback');
+    for (const v of [null, undefined, 0, 'x']) assert.equal(isFallback(v), false);
+    // D1 fails with an earlier copy: that copy, not marked
+    const prepare = env.DB.prepare;
+    env.DB.prepare = () => {
+      throw new Error('D1 down');
+    };
+    const kept = await settings(env, T0 + SETTINGS_TTL);
+    assert.deepEqual([kept.notice, isFallback(kept)], ['one', false]);
+    // D1 fails with no copy: the defaults, marked, until a read works again
+    const other = makeEnv({}, { notice: 'two' });
+    other.DB.prepare = () => {
+      throw new Error('D1 down');
+    };
+    const fb = await settings(other, T0);
+    assert.deepEqual(fb, defaults({}));
+    assert.equal(isFallback(fb), true);
+    assert.equal(isFallback(await settings(other, T0 + SETTINGS_RETRY - 1)), true, 'kept until the next read');
+    assert.equal(isFallback(await settings(other, T0 + SETTINGS_RETRY)), true, 'the next read failed too');
+    other.DB.prepare = prepare;
+    const back = await settings(other, T0 + 2 * SETTINGS_RETRY);
+    assert.deepEqual([back.notice, isFallback(back)], ['two', false]);
+    // no table yet, or no database: the same
+    const bare = makeEnv({}, {});
+    bare.DB.db.exec('DROP TABLE config');
+    forgetSettings(bare);
+    assert.equal(isFallback(await settings(bare, T0)), true);
+    assert.equal(isFallback(await settings({}, T0)), true);
+    env.DB.prepare = prepare;
   });
 
   test('settings(): one read per SETTINGS_TTL per database; a failing read keeps the last ones and asks again soon', async () => {
@@ -346,20 +480,33 @@ describe('the loader', () => {
     const env = makeEnv({}, {});
     setCfg(env, 'notice', '  Tournament on Sunday ');
     setCfg(env, 'min_version_code', 31);
-    setCfg(env, 'update_url', 'https://example.com/wolf.apk');
+    setCfg(env, 'update_url', `https://${UPDATE_HOSTS[0]}/abc123/`);
     setCfg(env, 'fees', [20, 10]);
     setCfg(env, 'chat_keep_h', 500); // too many: the default
     setCfg(env, 'gift_amounts', 'RAW:{not json');
     const s = await status(env);
     assert.deepEqual(
       [s.cfg.notice, s.cfg.min_version_code, s.cfg.update_url, s.fees, s.cfg.fees, s.cfg.chat_keep_h, s.cfg.gift_amounts],
-      ['Tournament on Sunday', 31, 'https://example.com/wolf.apk', [10, 20], [10, 20], 24, [1, 5, 10]],
+      ['Tournament on Sunday', 31, `https://${UPDATE_HOSTS[0]}/abc123/`, [10, 20], [10, 20], 24, [1, 5, 10]],
     );
     const bare = makeEnv({}, {});
     bare.DB.db.exec('DROP TABLE config');
     forgetSettings(bare);
     const b = await send(bare, new Request('http://wa.test/v1/status'));
-    assert.deepEqual([b.status, b.body.cfg], [200, { ...defaults({}) }]);
+    assert.deepEqual([b.status, b.body.cfg], [200, { ...publicCfg(defaults({})) }]);
+  });
+
+  test('GET /v1/status never shows a HIDDEN key, even when its row is set; the server has it all the same', async () => {
+    clock.set(T0);
+    const env = makeEnv({}, {});
+    for (const [k, v] of [['gift_hold_h', 2], ['gift_min_age_d', 1], ['gift_restore_wait_h', 3], ['gift_receive_max', 15]]) setCfg(env, k, v);
+    const s = await status(env);
+    assert.deepEqual(Object.keys(s.cfg), SETTING_KEYS.filter((k) => !HIDDEN.includes(k)), 'every other key, in its order');
+    for (const k of HIDDEN) assert.ok(!(k in s.cfg), k);
+    assert.ok(!JSON.stringify(s).includes('gift_hold_h'));
+    const all = await settings(env, T0);
+    assert.deepEqual([all.gift_hold_h, all.gift_min_age_d, all.gift_restore_wait_h, all.gift_receive_max], [2, 1, 3, 15]);
+    assert.ok(Object.isFrozen(publicCfg(all)));
   });
 });
 

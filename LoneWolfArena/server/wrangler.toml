@@ -3,6 +3,7 @@ name = "wa-api"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+preview_urls = false
 
 [vars]
 # "true": START_COINS / DAILY_COINS are given. "false" (now): no free coins; coins are bought.
@@ -12,6 +13,8 @@ MAX_ACCOUNTS = "100"   # the private test: at most this many accounts on the who
 
 # Secrets (npx wrangler secret put <NAME>; never in this file): TRANZUPI_KEY, and IP_KEY (32 random
 # bytes in base64: the key of the per-IP counters' hash, src/iphash.js; README DEPLOY step 3).
+# REPORT_RULES (optional, JSON: what REPORT A PLAYER may decide by itself, src/reportcheck.js;
+# without it every report waits for the owner: README REPORTS).
 
 [[d1_databases]]
 binding = "DB"
@@ -20,6 +23,15 @@ database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
 migrations_dir = "migrations"
 
 # The sweep: open challenges past OPEN_MAX are refunded, started ones past their deadline or
-# REPORT_WAIT are decided, and the per-IP account counters older than two days are deleted.
+# REPORT_WAIT are decided, and the per-IP account counters older than two days are deleted; once
+# an hour, the reports' upkeep (README REPORTS).
 [triggers]
 crons = ["*/5 * * * *"]
+
+# Workers Logs: what the code writes (never a key, a signature, a recovery code, a UPI ID or an IP).
+# No invocation logs: those would keep every request's URL, headers and IP.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

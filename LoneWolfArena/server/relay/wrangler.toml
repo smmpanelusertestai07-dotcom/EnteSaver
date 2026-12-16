@@ -1,10 +1,22 @@
 # Wolf Arena relay (see src/index.js): the game's own MQTT-over-WebSocket relay, in place of the
 # free public brokers. A Worker of its own with one Durable Object (Hub, SQLite storage); it reads
 # the accounts' public keys from the game's D1 database (no migrations of its own).
+# Worker secret (wrangler secret put, never in a file): RELAY_LIMITS, the daily budget as JSON
+# (src/hub.js limitsOf); without it there is no budget.
 name = "wa-relay"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+# no preview URL for each uploaded version: only the one address the game uses
+preview_urls = false
+
+# Workers Logs: what the code writes (no IP, key, code or account id). No invocation logs: those
+# would keep every request's URL, headers and the caller's IP.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
 
 [[d1_databases]]
 binding = "DB"

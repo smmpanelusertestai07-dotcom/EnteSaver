@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { IST_OFFSET, ORDERS_WATCHED_FROM, WITHDRAW_WAIT } from '../src/config.js';
 import { DUE_SQL } from '../src/pay.js';
-import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, IP_KEY, MIGRATION_FILES, Player, T0, audit, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
+import { CHECK_BOUGHT, D1Shim, FILL_BOUGHT, IP_KEY, MIGRATION_FILES, Player, T0, audit, bought, clock, fakePay, get, give, hello, makeKeys, migrationSql, post, q, q1, sweep } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -141,6 +141,7 @@ test('0006 on a lived database: every row kept, the new tables and columns there
   assert.equal((await hello(env, b)).body.err, 'closed');
   const h = await hello(env, c);
   assert.deepEqual([h.status, h.body.coins, h.body.bonus], [200, 240, 0], 'an old account gets no welcome bonus');
+  bought(env, c, 10); // (only coins an account bought can be sent)
   assert.equal((await post(env, c, '/v1/gift', { to: a.id, amount: 10, op: 'first-gift-after-0006' })).status, 200);
   assert.deepEqual((await post(env, a, '/v1/t/fedcba9876543210/leave')).body.coins, 335);
   const s = await post(env, a, '/v1/restore/save', { dev: 'ab'.repeat(32), blob: 'QUJDRA==' });
@@ -581,4 +582,64 @@ test('0012 on a lived database: every row kept, the new order columns at their d
   } finally {
     gw.restore();
   }
+});
+
+// GIFT RULES (0015): a new column (accounts.gift_block, the gift switches), a new table
+// (gift_backs) and three indexes, on lived8() with every migration before it, as the deploy applies
+// them. Every row is kept (each account's gift_block 0), the old gift reads as before.
+const GIFT_RULES = MIGRATION_FILES.filter((f) => f >= '0015' && f < '0016');
+
+test('gift rules: old rows get gift_block 0; 4 is refused; gift_backs refuses amount 0; the three indexes exist; gifts rows untouched', async () => {
+  clock.set(T0);
+  assert.deepEqual(GIFT_RULES, ['0015_gift_rules.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < GIFT_RULES[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+  assert.deepEqual(before.gifts.map((g) => [g.pid, g.rid, g.amount]), [[c.id, a.id, 5]], 'a gift from before');
+  audit(env);
+
+  for (const f of GIFT_RULES) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) {
+    const want = t === 'accounts' ? before[t].map((r) => ({ ...r, gift_block: 0 })) : before[t];
+    assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), want, `${t}: every row kept`);
+  }
+  // the switches: 0 to 3, nothing else
+  for (const v of [1, 2, 3, 0]) DB.db.exec(`UPDATE accounts SET gift_block = ${v} WHERE id = '${a.id}'`);
+  for (const v of [4, -1]) assert.throws(() => DB.db.exec(`UPDATE accounts SET gift_block = ${v} WHERE id = '${a.id}'`), /CHECK/, String(v));
+  // gift_backs: empty; never an amount of 0 (a negative one, a later correction, goes in)
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM gift_backs').n, 0);
+  const back = DB.db.prepare('INSERT INTO gift_backs (pid, op, rid, amount, gat, at, log) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const g = before.gifts[0];
+  assert.throws(() => back.run(g.pid, g.op, g.rid, 0, g.at, T0, 1), /CHECK/);
+  DB.db.exec('SAVEPOINT s');
+  back.run(g.pid, g.op, g.rid, 5, g.at, T0, 1);
+  back.run(g.pid, g.op, g.rid, -5, g.at, T0, 2);
+  DB.db.exec('ROLLBACK TO s');
+  DB.db.exec('RELEASE s');
+  // every object from before as it was, but the accounts table (its new column); the new ones
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore.filter((x) => x.name !== 'accounts')) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.match(objectsAfter.find((x) => x.name === 'accounts').sql, /gift_block INTEGER NOT NULL DEFAULT 0 CHECK \(gift_block IN \(0, 1, 2, 3\)\)/);
+  assert.deepEqual(
+    objectsAfter.filter((o) => !objectsBefore.some((x) => x.name === o.name)).map((o) => [o.type, o.name]),
+    [['table', 'gift_backs'], ['index', 'gift_backs_gift'], ['index', 'gifts_at'], ['index', 'gifts_rid']],
+  );
+  const plan = (sql, ...a) => DB.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...a).map((r) => r.detail).join(' | ');
+  assert.match(plan('SELECT * FROM gifts WHERE rid = ? AND at >= ? ORDER BY at DESC', a.id, 0), /USING INDEX gifts_rid/);
+  assert.match(plan('SELECT * FROM gifts WHERE at >= ? AND at < ? ORDER BY at DESC', 0, T0), /USING INDEX gifts_at/);
+  assert.match(plan('SELECT SUM(amount) FROM gift_backs WHERE pid = ? AND op = ?', g.pid, g.op), /USING INDEX gift_backs_gift/);
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(GIFT_RULES[0]).db), 'the same schema as a database made from nothing');
+  audit(env);
+
+  // the server on it: the old gift is in the sender's history as before
+  const tx = (await get(env, c, '/v1/tx')).body.rows;
+  assert.deepEqual(tx.filter((r) => r.kind === 'gift').map((r) => [r.d, r.reason]), [[-5, 'Gift to ALPHA']]);
+  audit(env);
 });

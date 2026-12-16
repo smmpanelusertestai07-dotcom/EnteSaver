@@ -7,7 +7,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { DAY, RESTORE_FINDS_PER_IP } from '../src/config.js';
-import { IP_USES, ipDayHash } from '../src/iphash.js';
+import { IP_USES, ipDayHash, netOf } from '../src/iphash.js';
 import { istDay } from '../src/util.js';
 import { IP_KEY, MIN, Player, T0, audit, clock, get, hello, ipDayOf, makeEnv, makeKeys, post, q, q1, send, sweep } from './helpers.mjs';
 
@@ -192,6 +192,60 @@ async function logged(fn) {
   }
   return lines;
 }
+
+describe('one network, one count (netOf)', () => {
+  test('netOf: IPv4 unchanged', async () => {
+    for (const ip of ['203.0.113.7', '100.64.12.34', '0.0.0.0', '255.255.255.255']) assert.equal(netOf(ip), ip);
+    assert.equal(await ipDayHash({ IP_KEY }, 'accounts', IP, T0), hmac(IP_KEY, `wolf-arena/ip-day/v2|accounts|${DATE}|${IP}`), 'the same h as before');
+  });
+
+  test('IPv6 cut to its /64 (short and long forms give one key)', async () => {
+    const key = '2001:db8:1:2::/64';
+    for (const ip of [
+      '2001:db8:1:2:3:4:5:6',
+      '2001:0db8:0001:0002:0003:0004:0005:0006',
+      '2001:db8:1:2::',
+      '2001:db8:1:2::9',
+      '2001:db8:1:2:ffff::1',
+      '2001:db8:1:2:0:0:0:1',
+      '2001:db8:1:2:3:4:5::',
+      ' 2001:db8:1:2::9 ',
+    ]) {
+      assert.equal(netOf(ip), key, ip);
+    }
+    assert.equal(netOf('2001:db8::1'), '2001:db8:0:0::/64');
+    assert.equal(netOf('::1'), '0:0:0:0::/64');
+    for (const other of ['2001:db8:1:3::1', '2001:db8:2:2::1', '2001:db9:1:2::1']) assert.notEqual(netOf(other), key, other);
+    const h = (ip) => ipDayHash({ IP_KEY }, 'accounts', ip, T0);
+    assert.equal(await h('2001:db8:1:2:3:4:5:6'), await h('2001:0db8:1:2::abcd'));
+    assert.equal(await h('2001:db8:1:2:3:4:5:6'), ipDayOf('accounts', key, T0));
+    assert.notEqual(await h('2001:db8:1:2::1'), await h('2001:db8:1:3::1'));
+  });
+
+  test('upper and lower case give one key', () => {
+    assert.equal(netOf('2001:DB8:ABCD:12::1'), '2001:db8:abcd:12::/64');
+    assert.equal(netOf('2001:Db8:aBcD:0012:FFFF::'), netOf('2001:db8:abcd:12::1'));
+  });
+
+  test('a zone id is ignored', () => {
+    assert.equal(netOf('fe80::1%eth0'), 'fe80:0:0:0::/64');
+    assert.equal(netOf('fe80::1%25'), netOf('fe80::2'));
+    assert.equal(netOf('2001:db8:1:2::1%wlan0'), '2001:db8:1:2::/64');
+  });
+
+  test('an IPv4-mapped IPv6 counts as its IPv4', async () => {
+    for (const ip of ['::ffff:203.0.113.77', '::FFFF:203.0.113.77', '::ffff:cb00:714d', '0:0:0:0:0:ffff:203.0.113.77', '0000:0000:0000:0000:0000:ffff:cb00:714d']) {
+      assert.equal(netOf(ip), IP, ip);
+    }
+    assert.equal(await ipDayHash({ IP_KEY }, 'restore', '::ffff:203.0.113.77', T0), await ipDayHash({ IP_KEY }, 'restore', IP, T0));
+  });
+
+  test('an address that does not parse is kept as it is', () => {
+    for (const ip of ['none', '', '1::2::3', '1:2:3', ':1:2:3:4:5:6:7', '2001:db8:1:2:3:4:5:6:7', '2001:db8::1.2.3', '1.2.3.4:80', 'x:y', '::ffff:300.1.1.1', 'gggg::1']) {
+      assert.equal(netOf(ip), ip, JSON.stringify(ip));
+    }
+  });
+});
 
 describe('the Worker', () => {
   test('without IP_KEY the calls that count per IP fail closed: a new account and restore find get 500 "server", write nothing and log why (no IP); the rest works', async () => {

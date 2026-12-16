@@ -4,11 +4,20 @@
 // URL: https://wa-pay.wolfarena.workers.dev/ntoaa/api/payment-webhook (also /api/payment-webhook)
 //
 // TRANZUPI (the gateway in use): every POST on those paths goes on, as it came (body, type,
-// headers), to the game API (the service binding API = wa-api), which owns the orders and the coins:
+// headers; a body of at most WEBHOOK_MAX bytes, else 413 and nothing goes on), to the game API (the
+// service binding API = wa-api), which owns the orders and the coins:
 // its word alone adds nothing there (the order must be ours, its verify_key must match, and
 // TranzUPI's check-order-status decides; src/pay.js webhook). TranzUPI does not document its
 // webhook's form, so a form, JSON or multipart body all go on (design/MONEY_AUTO.txt D15); wa-api
 // logs a call it refuses, and its cron credits a payment whose webhook never came.
+//
+// THE WEBHOOK TOKEN (optional): the Worker secret TRANZUPI_HOOK_TOKEN, 32 to 128 of A-Z a-z 0-9 _ -,
+// set to the same value on wa-pay and on wa-api. Once it is set, the webhook's address is
+// <path>/<token> for either path above (TranzUPI's dashboard: this Worker's URL, a "/" and the
+// token), and a call there goes on to wa-api on that same path, where wa-api takes it with the same
+// token; the plain paths and any other token answer 404, and nothing goes on. A value of another
+// form closes every webhook path (404, and one log line an isolate says so, never the value). The
+// token is part of an address: no log line here prints a path.
 //
 // OTHER GATEWAYS (Razorpay, Cashfree: not connected): their calls, known by their signature
 // headers, are only recorded in the D1 table pay_events (ids, amount, state), never the payer's
@@ -17,23 +26,54 @@
 // Workers & Pages > wa-pay > Settings > Variables and Secrets, type Secret) to the webhook secret
 // entered in the gateway. From then on only signed calls are taken: Razorpay (X-Razorpay-Signature
 // = hex HMAC-SHA256 of the body) and Cashfree (x-webhook-signature = base64 HMAC-SHA256 of
-// x-webhook-timestamp + body). Without the secret, calls are kept marked unverified (200 a day).
+// x-webhook-timestamp + body). Without the secret, a call with their signature headers answers 404
+// and nothing is kept; one without them while wa-pay has no API binding is kept marked unverified
+// (200 a day).
 
 const PATHS = new Set(["/ntoaa/api/payment-webhook", "/api/payment-webhook"]);
 const MAX_BODY = 64 * 1024;
+// A TranzUPI call's body at most (it posts a few short fields): wa-api keeps the same limit.
+const WEBHOOK_MAX = 8192;
 const UNVERIFIED_PER_DAY = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // A call of another gateway (recorded here) rather than TranzUPI's (sent on to wa-api).
 const otherGateway = (request) => request.headers.has("x-razorpay-signature") || request.headers.has("x-webhook-signature");
 
+const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const tokenSaid = new WeakSet(); // the bindings (one an isolate) the wrong form was logged for
+
+// TRANZUPI_HOOK_TOKEN: null when it is not set, false when it is set but of the wrong form (logged
+// once an isolate, never the value), else the token.
+function hookToken(env) {
+  const t = env.TRANZUPI_HOOK_TOKEN;
+  if (t === undefined || t === null || (typeof t === "string" && t.trim() === "")) return null;
+  if (typeof t === "string" && TOKEN_RE.test(t)) return t;
+  const seen = env.DB !== null && typeof env.DB === "object" ? env.DB : env;
+  if (!tokenSaid.has(seen)) {
+    tokenSaid.add(seen);
+    console.error("wa-pay: the webhook token has the wrong form (32 to 128 of A-Z a-z 0-9 _ -): every webhook path answers 404");
+  }
+  return false;
+}
+
+// Where TranzUPI's call on `path` goes on to in wa-api, or null when the path takes no webhook call
+// now: without the token, either of PATHS (sent on to the first, as before); with it, only
+// <PATH>/<token> (sent on to that same path); a token of the wrong form closes them all.
+function hookOf(path, env) {
+  const token = hookToken(env);
+  if (token === null) return PATHS.has(path) ? "/ntoaa/api/payment-webhook" : null;
+  if (token === false) return null;
+  const cut = path.lastIndexOf("/");
+  return cut > 0 && PATHS.has(path.slice(0, cut)) && sameToken(path.slice(cut + 1), token) ? path : null;
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
-    if (PATHS.has(path)) {
-      if (request.method === "POST" && env.API && !otherGateway(request)) {
-        return env.API.fetch(new Request("https://wa-api/ntoaa/api/payment-webhook", request));
-      }
+    const to = hookOf(path, env);
+    if (to !== null) {
+      if (request.method === "POST" && env.API && !otherGateway(request)) return forward(request, env, to);
       if (request.method === "POST") return webhook(request, env);
       if (request.method === "GET" || request.method === "HEAD") {
         return json(200, { ok: true, service: "payment-webhook", use: "POST" });
@@ -45,12 +85,54 @@ export default {
   },
 };
 
+// A TranzUPI call goes on to wa-api with its method, its headers (its type, a multipart boundary
+// too) and the bytes read here: at most WEBHOOK_MAX of them, else 413 and nothing goes on.
+async function forward(request, env, path) {
+  const bytes = await bodyWithin(request, WEBHOOK_MAX);
+  if (bytes === null) return json(413, { ok: false, err: "big" });
+  return env.API.fetch(new Request("https://wa-api" + path, { method: "POST", headers: request.headers, body: bytes }));
+}
+
+// A body's bytes, at most `max` of them: null when its Content-Length says more or it sends more
+// (nothing more is read then).
+async function bodyWithin(request, max) {
+  const len = request.headers.get("content-length");
+  if (len !== null && !(/^\d{1,9}$/.test(len) && Number(len) <= max)) return null;
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) {
+      try {
+        await reader.cancel();
+      } catch {
+        // the body is dropped either way
+      }
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
+}
+
 async function webhook(request, env) {
+  const secret = env.PAY_WEBHOOK_SECRET || "";
+  // (another gateway's call is taken only when its signature can be checked)
+  if (!secret && otherGateway(request)) return json(404, { ok: false, err: "path" });
   if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return json(413, { ok: false, err: "big" });
   const raw = new Uint8Array(await request.arrayBuffer());
   if (raw.byteLength > MAX_BODY) return json(413, { ok: false, err: "big" });
   const header = (name) => (request.headers.get(name) || "").trim();
-  const secret = env.PAY_WEBHOOK_SECRET || "";
 
   let gateway = "unknown";
   let signed = false;
@@ -144,6 +226,13 @@ function same(a, b) {
   if (a.length !== b.length) return false;
   let d = 0;
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+// a === token, in a time that depends only on the token's length
+function sameToken(a, token) {
+  let d = a.length ^ token.length;
+  for (let i = 0; i < token.length; i++) d |= a.charCodeAt(i) ^ token.charCodeAt(i);
   return d === 0;
 }
 

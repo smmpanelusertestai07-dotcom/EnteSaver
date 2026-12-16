@@ -1,0 +1,195 @@
+// THE RESTORE (src/restore.js, tools/restore.mjs, README.txt RESTORE DRILL), proved locally: three
+// weekly runs, each restored into a new database made by server/migrations and server/pay/migrations
+// (as the drill does), equal to the copied tables as they were at that run; the schema check; an
+// input that lacks rows refused; the tool on wrangler's --json output.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { describe, test } from 'node:test';
+import { STATEMENT_MAX, checkSql, literal, restoreSql, rowsOf, schemaDiff, wranglerRows } from '../src/restore.js';
+import { kindOf } from '../src/snapshot.js';
+import { MONEY_MIGRATIONS, PAY_MIGRATIONS, backupEnv, cronAt, cronTime, insertRow, rowOf, seed } from './helpers.mjs';
+
+const SERVER = new URL('../../', import.meta.url);
+const README = readFileSync(new URL('backup/README.txt', SERVER), 'utf8');
+const TOOL = fileURLToPath(new URL('backup/tools/restore.mjs', SERVER));
+const DAY = 86400000;
+const sunday = (k) => cronTime(2026, 12, 19) + k * 7 * DAY;
+const bytes = (s) => new TextEncoder().encode(s).length;
+const plain = (rows) => rows.map((r) => ({ ...r }));
+
+// A new database as step 2 of the drill makes it.
+function newDb() {
+  const db = new DatabaseSync(':memory:');
+  for (const f of MONEY_MIGRATIONS) db.exec(readFileSync(new URL(`migrations/${f}`, SERVER), 'utf8'));
+  for (const f of PAY_MIGRATIONS) db.exec(readFileSync(new URL(`pay/migrations/${f}`, SERVER), 'utf8'));
+  return db;
+}
+const masterOf = (db) => plain(db.prepare('SELECT type, name, tbl_name, sql FROM sqlite_master').all());
+
+// Every copied table's rows as SQLite's JSON text, in rowid order (no number goes through a double).
+function textOf(db, t) {
+  const cols = db.prepare(`PRAGMA table_info("${t}")`).all().map((c) => `"${c.name}"`);
+  return db.prepare(`SELECT json_array(${cols.join(', ')}) AS j FROM "${t}" ORDER BY rowid`).all().map((r) => r.j);
+}
+function snapshot(sqlite) {
+  const names = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid").all().map((r) => r.name);
+  return Object.fromEntries(names.filter((t) => kindOf(t) !== 'skip').map((t) => [t, textOf(sqlite, t)]));
+}
+
+// The drill's SELECT of run.json (README step 3), as wa-backup's database answers it.
+const DRILL = README.match(/wolf-arena-backup --remote --json --command "([^"]+)" > run\.json/)[1];
+function drillInput(env, n) {
+  const [runs, parts] = DRILL.replaceAll('<N>', String(n)).split('; ').map((sql) => plain(env.BACKUP.db.prepare(sql).all()));
+  return { runs, parts };
+}
+
+// Three Sundays: 30 rows everywhere; 10 more, updates and deletes in FULL tables; 600 ledger rows,
+// a config row of 240 KB (over one statement), a NUL in a text, an integer past 2^53.
+async function threeRuns() {
+  const env = backupEnv();
+  const at = {};
+  seed(env.DB, 0, 30);
+  await cronAt(env, sunday(0));
+  at[1] = snapshot(env.DB.db);
+  seed(env.DB, 30, 10);
+  env.DB.db.exec('UPDATE accounts SET coins = coins + 5 WHERE rowid % 2 = 1');
+  env.DB.db.exec('DELETE FROM match_seats WHERE rowid <= 3');
+  env.DB.db.exec('DELETE FROM pay_orders WHERE rowid = 2');
+  await cronAt(env, sunday(1));
+  at[2] = snapshot(env.DB.db);
+  seed(env.DB, 40, 600, ['ledger']);
+  insertRow(env.DB, 'config', { ...rowOf(env.DB, 'config', 900), v: `${'x'.repeat(120000)}'${'\u{1F600}'.repeat(30000)}` });
+  insertRow(env.DB, 'accounts', { ...rowOf(env.DB, 'accounts', 901), name: 'nul\u0000inside' });
+  env.DB.db.exec('UPDATE accounts SET last_ts = 1152921504606846977 WHERE rowid = 1');
+  await cronAt(env, sunday(2));
+  at[3] = snapshot(env.DB.db);
+  const states = env.BACKUP.db.prepare('SELECT state FROM backup_runs ORDER BY run').all().map((r) => r.state);
+  assert.deepEqual(states, ['ok', 'ok', 'ok']);
+  return { env, at };
+}
+
+describe('restore, the local proof', () => {
+  test('each of three weekly runs restores to every copied table as it was at that run (APPEND tables from their chain of runs)', async () => {
+    const { env, at } = await threeRuns();
+    for (const n of [1, 2, 3]) {
+      const { runs, parts } = drillInput(env, n);
+      const got = restoreSql(runs, parts, n);
+      const db = newDb();
+      assert.deepEqual(schemaDiff(got.manifest.schema, masterOf(db)), [], `run ${n}`);
+      for (const s of got.statements) {
+        assert.ok(bytes(s) <= STATEMENT_MAX, `run ${n}: a statement of ${bytes(s)} bytes`);
+        assert.match(s, /^(INSERT INTO "\w+" \(|UPDATE "config" SET "v" = "v" \|\| ')/, s.slice(0, 60));
+        db.exec(s);
+      }
+      assert.deepEqual(Object.keys(at[n]).sort(), Object.keys(got.counts).sort(), `run ${n}`);
+      for (const [t, rows] of Object.entries(at[n])) {
+        assert.deepEqual(textOf(db, t), rows, `run ${n}: ${t}`);
+        assert.equal(got.counts[t], rows.length, `run ${n}: ${t}`);
+      }
+      assert.deepEqual(plain(db.prepare(checkSql(got.counts)).all()), [], `run ${n}`);
+      assert.deepEqual(got.chains.ledger, Array.from({ length: n }, (_, i) => i + 1));
+      assert.deepEqual(got.chains.accounts, [n]);
+      if (n === 3) {
+        assert.ok(got.statements.filter((s) => s.startsWith('INSERT INTO "ledger"')).length >= 2, 'ledger in several INSERTs');
+        assert.ok(got.statements.filter((s) => s.startsWith('UPDATE "config"')).length >= 7, 'the long config row in pieces');
+        assert.equal(db.prepare('SELECT CAST(last_ts AS TEXT) AS v FROM accounts WHERE rowid = 1').get().v, '1152921504606846977');
+      }
+    }
+  });
+
+  test('the schema check names every difference: a column missing, an index missing, one index more', () => {
+    const run = newDb();
+    const schema = masterOf(run).filter((r) => r.sql && kindOf(r.tbl_name) !== 'skip').map((r) => [r.type, r.name, r.sql]);
+    assert.deepEqual(schemaDiff(schema, masterOf(newDb())), []);
+    const db = newDb();
+    db.exec('ALTER TABLE accounts DROP COLUMN bought_paise');
+    db.exec('DROP INDEX ledger_pid');
+    db.exec('CREATE INDEX ledger_at_extra ON ledger (at)');
+    db.exec('CREATE TABLE not_in_the_run (x)');
+    assert.deepEqual(schemaDiff(schema, masterOf(db)).sort(), [
+      'index ledger_at_extra: not in the run', 'index ledger_pid: missing', 'table accounts: another CREATE sql',
+    ]);
+  });
+
+  test('an input without every row of the run is refused, never restored with a gap', async () => {
+    const { env } = await threeRuns();
+    const { runs, parts } = drillInput(env, 3);
+    const noPart = parts.filter((p) => !(p.run === 2 && p.tbl === 'ledger'));
+    assert.throws(() => restoreSql(runs, noPart, 3), /^Error: ledger: run 2 has 0 of its 10 rows in the input$/);
+    assert.throws(() => restoreSql(runs.filter((r) => r.run !== 2), parts, 3), /ledger: run 1 ends at rowid 30, run 3 starts after 40: a good run is missing/);
+    assert.throws(() => restoreSql(runs.filter((r) => r.run !== 1), parts, 3), /ledger: no base \(a copy from its first row\) at or before run 3/);
+    assert.throws(() => restoreSql(runs.map((r) => (r.run === 3 ? { ...r, state: 'failed' } : r)), parts, 3), /run 3 is not in the input as a good run/);
+    // run 1's FULL parts pruned (a run past the newest 8)
+    env.BACKUP.db.exec("DELETE FROM backup_parts WHERE run = 1 AND kind = 'full'");
+    const one = drillInput(env, 1);
+    assert.throws(() => restoreSql(one.runs, one.parts, 1), /accounts: run 1 has 0 of its 30 rows in the input \(only the newest 8 good runs keep their FULL parts\)/);
+  });
+
+  test('values: NULL, quotes, NUL, numbers as SQLite wrote them', () => {
+    assert.deepEqual(rowsOf('[[null, "it\'s", 1152921504606846977, 2.0, -0.5, 1.0e+300]]'), [[null, "it's", { num: '1152921504606846977' }, { num: '2.0' }, { num: '-0.5' }, { num: '1.0e+300' }]]);
+    assert.equal(literal(null), 'NULL');
+    assert.equal(literal("it's ''"), "'it''s '''''");
+    assert.equal(literal('a\u0000b'), "'a' || char(0) || 'b'");
+    assert.equal(literal({ num: '2.0' }), '2.0');
+    for (const bad of [{ num: '1; DROP TABLE x' }, true, [1], { x: 1 }]) assert.throws(() => literal(bad), /not a value a backup holds/);
+    assert.deepEqual(wranglerRows([{ results: [{ a: 1 }], success: true }, { results: [{ b: 2 }] }]), [{ a: 1 }, { b: 2 }]);
+  });
+});
+
+describe('tools/restore.mjs', () => {
+  test("wrangler's --json output in, restore.sql and restore.check.sql out; counts printed, never a value; a wrong schema writes nothing", async () => {
+    const { env, at } = await threeRuns();
+    const dir = mkdtempSync(join(tmpdir(), 'wa-restore-'));
+    try {
+      const { runs, parts } = drillInput(env, 3);
+      const wrap = (rows) => ({ results: rows, success: true, meta: {} });
+      writeFileSync(join(dir, 'run.json'), JSON.stringify([wrap(runs), wrap(parts)]));
+      writeFileSync(join(dir, 'schema.json'), JSON.stringify([wrap(masterOf(newDb()))]));
+      const out = execFileSync(process.execPath, [TOOL, join(dir, 'run.json'), join(dir, 'schema.json'), join(dir, 'restore.sql')], { encoding: 'utf8' });
+      assert.match(out, /^run 3: \d+ statements in /);
+      assert.match(out, /\n {2}ledger +640 rows {2}runs 1-3\n/);
+      assert.match(out, /\n {2}accounts +41 rows {2}run 3\n/);
+      assert.doesNotMatch(out, /quoted|plain|emoji/);
+      const db = newDb();
+      db.exec(readFileSync(join(dir, 'restore.sql'), 'utf8'));
+      for (const [t, rows] of Object.entries(at[3])) assert.deepEqual(textOf(db, t), rows, t);
+      assert.deepEqual(plain(db.prepare(readFileSync(join(dir, 'restore.check.sql'), 'utf8')).all()), []);
+      // a count check that finds a table short
+      db.exec('DELETE FROM gifts WHERE rowid = 1');
+      assert.deepEqual(plain(db.prepare(readFileSync(join(dir, 'restore.check.sql'), 'utf8')).all()), [{ t: 'gifts', n: 39, want: 40 }]);
+
+      // the new database without an index: nothing written, exit 1
+      const bad = newDb();
+      bad.exec('DROP INDEX ledger_pid');
+      writeFileSync(join(dir, 'schema.json'), JSON.stringify([wrap(masterOf(bad))]));
+      rmSync(join(dir, 'restore.sql'));
+      const r = (() => {
+        try {
+          execFileSync(process.execPath, [TOOL, join(dir, 'run.json'), join(dir, 'schema.json'), join(dir, 'restore.sql'), '3'], { encoding: 'utf8', stdio: 'pipe' });
+          return { status: 0, stderr: '' };
+        } catch (e) {
+          return { status: e.status, stderr: String(e.stderr) };
+        }
+      })();
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /index ledger_pid: missing/);
+      assert.equal(existsSync(join(dir, 'restore.sql')), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('README.txt RESTORE DRILL names the tool as it is called and keeps wolf-arena out of it', () => {
+    const drill = README.slice(README.indexOf('RESTORE DRILL ('), README.indexOf('DEPLOY ('));
+    assert.match(drill, /^ {7}node tools\/restore\.mjs run\.json schema\.json restore\.sql <N>$/m);
+    assert.match(drill, /--file=restore\.sql$/m);
+    for (const line of drill.split('\n').filter((l) => /npx wrangler d1 (execute|migrations apply)/.test(l))) {
+      assert.doesNotMatch(line, /d1 (execute|migrations apply) wolf-arena /, line);
+    }
+  });
+});

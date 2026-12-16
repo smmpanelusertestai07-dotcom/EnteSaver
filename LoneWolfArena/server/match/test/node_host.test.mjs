@@ -179,7 +179,7 @@ test('HTTP: the Worker\'s answers (404, 405, 426); a socket for a room this host
 test('a whole match: wa-api\'s signed asks make the room here; tickets checked; the result reported to wa-api, signed, and the save gone', async () => {
   const api = await fakeApi();
   const logged = [];
-  const host = await startNodeHost({ ...configOf({ PORT: '0', MATCH_DB: ':memory:', MATCH_API_URL: `${api.url}/`, MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY }) }, (l) => logged.push(l));
+  const host = await startNodeHost({ ...configOf({ PORT: '0', MATCH_DB: ':memory:', MATCH_API_URL: `${api.url}/`, MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_NODE: SERVER_KEY }) }, (l) => logged.push(l));
   try {
     const { port } = host.server.address();
     const url = `http://127.0.0.1:${port}`;
@@ -219,7 +219,7 @@ test('a whole match: wa-api\'s signed asks make the room here; tickets checked; 
   }
 });
 
-test('POST /v1/mm: signed with MATCH_SERVER_KEY only, at most 16 KB, JSON only', async () => {
+test('POST /v1/mm: signed with this host\'s key only, at most 16 KB, JSON only', async () => {
   const h = await startHost();
   try {
     assert.equal((await signedPost(h.url, askBody(1), { key: 'another-key-0123456789abcdefghijkl' })).status, 401);
@@ -476,9 +476,16 @@ test('the one command: node src/node/main.js listens, answers, and stops cleanly
   assert.throws(() => configOf({ PORT: '70000' }), /PORT/);
   assert.throws(() => configOf({ MATCH_API_URL: 'http://wa-api.example' }), /MATCH_API_URL/);
   assert.throws(() => configOf({ MATCH_API_URL: 'https://wa-api.example/v1' }), /MATCH_API_URL/);
-  const c = configOf({ MATCH_API_URL: 'https://wa-api.example/', MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY, MATCH_HOST: '0.0.0.0', PORT: '9000', MATCH_DB: 'x.db' });
+  const c = configOf({ MATCH_API_URL: 'https://wa-api.example/', MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_NODE: SERVER_KEY, MATCH_HOST: '0.0.0.0', PORT: '9000', MATCH_DB: 'x.db' });
   assert.deepEqual(c, { port: 9000, host: '0.0.0.0', db: 'x.db', api: 'https://wa-api.example', ticketKey: TICKET_KEY, serverKey: SERVER_KEY, warnings: [] });
   assert.deepEqual(configOf({ MATCH_TICKET_KEY: 'short' }).warnings.length, 3);
+  // this host's own key; the shared one only without it (with a word in the log); the Cloudflare host's never
+  const other = 'the-shared-key-0123456789abcdefghijkl';
+  assert.equal(configOf({ MATCH_SERVER_KEY_NODE: SERVER_KEY, MATCH_SERVER_KEY: other }).serverKey, SERVER_KEY);
+  const shared = configOf({ MATCH_API_URL: 'https://wa-api.example', MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: other });
+  assert.deepEqual([shared.serverKey, shared.warnings], [other, ['no MATCH_SERVER_KEY_NODE: the shared MATCH_SERVER_KEY signs (give this host its own key)']]);
+  const cfOnly = configOf({ MATCH_API_URL: 'https://wa-api.example', MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_CF: other });
+  assert.deepEqual([cfOnly.serverKey, cfOnly.warnings], [undefined, ['no MATCH_SERVER_KEY_NODE (32 characters at least): no ask is taken and no report goes']]);
   assert.equal(configOf({}).api, null);
   assert.equal(configOf({ MATCH_API_URL: 'http://127.0.0.1:8787' }).api, 'http://127.0.0.1:8787');
 
@@ -492,7 +499,7 @@ test('the one command: node src/node/main.js listens, answers, and stops cleanly
     p.exited = new Promise((ok) => p.on('exit', (code) => ok(code)));
     return p;
   };
-  const p = run({ PORT: '0', MATCH_DB: file, MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY });
+  const p = run({ PORT: '0', MATCH_DB: file, MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_NODE: SERVER_KEY });
   await until(() => /listening on 127\.0\.0\.1 port \d+/.test(p.err), 'it listens', 10000);
   assert.match(p.err, /^wa-match: no MATCH_API_URL: the reports wait in the file until it is set\n/);
   const port = Number(/port (\d+)/.exec(p.err)[1]);

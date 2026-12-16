@@ -65,13 +65,23 @@ PIECES (server/match/)
 - load/            the load test (LOAD TEST): load.mjs (the command), phones.mjs (the phones),
                    node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
                    workerd).
-- wrangler.toml    the Cloudflare host's config. test/: node --test (npm test in server/ runs it).
+- wrangler.toml    the Cloudflare host's config (no preview addresses; Workers Logs keep what the
+                   code writes, without invocation logs: no request's url, headers or address).
+                   test/: node --test (npm test in server/ runs it).
 
 PROTOCOL V1: GENERAL
-- One WebSocket per player: wss://<wa-match host>/v1/match/<room id>. The room id and the ticket
+- One WebSocket per player: wss://<wa-match host>/v1/match/<room id> on the Node host,
+  wss://<wa-match host>/v1/match/<room id>_<pass> on the Cloudflare host. The url and the ticket
   come from wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request
   that is not a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket
   (KICK BAD_MESSAGE).
+- The room pass (src/host/sign.js): pass = base64url(the first 16 bytes of HMAC-SHA256(
+  MATCH_SERVER_KEY_CF, "WAM1-ROOM\n" room id)), 22 characters without padding, so a room id that
+  carries one is 1 to 41 characters (the whole part stays within the 64). The Cloudflare host
+  checks it before it names a room's object: a part without the right pass is HTTP 404 and reaches
+  no object; with no key of at least 32 characters, every part is a 404 (no room is reached).
+  wa-api makes the pass when it answers a seat on the Cloudflare host (src/match.js; until it does,
+  that host takes no socket). A phone takes the url as it comes: the part is one name to it.
 - Every message is one frame. Byte 0 is its type. All numbers are little-endian. i8/i16/i32 are
   two's complement, f32 is IEEE 754 single. Every layout is exact: a message whose length is not
   exactly what its layout and counts give is malformed (no trailing bytes, nothing missing).
@@ -657,7 +667,8 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
-  Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>",
+  Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
+  (on the Cloudflare host "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
@@ -829,7 +840,8 @@ HOSTS AND STORAGE (free first)
     seed      a random u32 for the match (spread, the drawn guns); error(e) logs a fault (ROOM
               LIFECYCLE 5); done() when the room has closed.
 - The Cloudflare host (src/cf/, Worker "wa-match"): one Durable Object per room, named by the
-  room id and placed near India (location hint "apac" on the first call), the tick a setTimeout
+  room id once its pass checks (PROTOCOL V1: GENERAL; no other name reaches or makes an object)
+  and placed near India (location hint "apac" on the first call), the tick a setTimeout
   chain, the sockets accepted with the hibernation API as wa-relay's (a running match never
   hibernates). The matchmaker makes a room by calling its object's make(config) (an RPC call from
   our own Worker; no public request can); until then a socket for it gets KICK ROOM_CLOSED. For
@@ -853,7 +865,7 @@ HOSTS AND STORAGE (free first)
 - The Node host (src/node/): one Node.js process holds many rooms, on any Linux VM or container
   with Node.js 22.13 or later (node:http, node:sqlite and an RFC 6455 WebSocket server written on
   node:crypto: no dependency). One command, from server/match/:
-      MATCH_TICKET_KEY=... MATCH_SERVER_KEY=... MATCH_API_URL=https://<wa-api> node src/node/main.js
+      MATCH_TICKET_KEY=... MATCH_SERVER_KEY_NODE=... MATCH_API_URL=https://<wa-api> node src/node/main.js
   (and PORT 8080, MATCH_HOST 127.0.0.1, MATCH_DB match.db, the SQLite file, on a disk that outlives
   the process). The keys are secrets in the environment, never in a file; a key missing is logged
   and then works as on Cloudflare (every ticket refused; no ask taken, no report sent). It listens
@@ -863,8 +875,8 @@ HOSTS AND STORAGE (free first)
   the process makes the room before it answers: MATCHMAKING).
   - its store (store.js): rooms (each running room's last save) and outbox (its reports); the
     result and the save's removal are one transaction. The reports go to wa-api (POST
-    /v1/match/report, signed with MATCH_SERVER_KEY) from the same outbox as the Cloudflare host's,
-    tried again on a timer. At its start it makes every saved room again (resumed or VOID:
+    /v1/match/report, signed with MATCH_SERVER_KEY_NODE) from the same outbox as the Cloudflare
+    host's, tried again on a timer. At its start it makes every saved room again (resumed or VOID:
     PERSISTENCE) and sends what its outbox kept.
   - SIGTERM or SIGINT: every room saved as it is at that moment, every phone told to come back
     (close 1012), the file closed. A new process within 60 s goes on with the round that was going.
@@ -880,12 +892,18 @@ HOSTS AND STORAGE (free first)
   says and cannot tell them apart. The load test runs against both (LOAD TEST).
 - wa-api and the hosts talk in signed HTTPS requests (src/host/sign.js): wa-api asks a host's
   matchmaker (POST /v1/mm) and a host reports to wa-api (POST /v1/match/report). Each carries
-  X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(MATCH_SERVER_KEY, "WAM1\n" method "\n"
+  X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(the host's key, "WAM1\n" method "\n"
   path "\n" ts "\n" the body's SHA-256 in hex)); the receiver takes a time within 60 s of its own
   clock only, and an ask of at most 16 KB. A copy sent again within the 60 s changes nothing: an ask
-  answers the same seat again, a report carries its own id. On Cloudflare a Worker cannot reach
-  another Worker of the same account through its workers.dev address, so wa-api reaches wa-match
-  through a service binding (MATCH) and wa-match reaches wa-api through one (API).
+  answers the same seat again, a report carries its own id. Each host has a key of its own, at
+  least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
+  too) and MATCH_SERVER_KEY_NODE (the Node host's environment); wa-api holds both, signs an ask with
+  that host's key and checks a report with the key of the host it names, so one host's key cannot
+  speak for the other. Until wa-api does so, a host without its own key uses the one key both had
+  before, MATCH_SERVER_KEY (sign.js hostKey); with its own key set, that one is never read. On
+  Cloudflare a Worker cannot reach another Worker of the same account through its workers.dev
+  address, so wa-api reaches wa-match through a service binding (MATCH) and wa-match reaches wa-api
+  through one (API).
 
 LIMITS (per socket and per room)
 - A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.

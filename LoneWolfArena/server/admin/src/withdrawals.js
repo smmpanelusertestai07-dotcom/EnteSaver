@@ -11,11 +11,15 @@
 import { HttpError, ok } from './http.js';
 import { GATED, HOME, NEW_OP, PAGE, UPI_SHOWN, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
-import { CLAIM_WAIT, WITHDRAW_WAIT } from '../../src/config.js';
+import { CLAIM_WAIT, DAY, WITHDRAW_WAIT } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
 import { BACK_NOTES, untilOf } from '../../src/withdraw.js';
 
 const STATES = ['requested', 'paid', 'rejected'];
+
+// The days the gift and win lines of a request look back (the list below): what the panel shows,
+// not a limit of anything.
+export const GIFTS_SEEN_D = 30;
 
 // How a request ended, in one word ('' while it waits): paid; rejected (an admin's REJECT, or the
 // DELETE of its account); returned (by 'SERVER': the cron gave its diamonds back, not paid in
@@ -53,6 +57,11 @@ export const courseOf = (w) => ({
 // withdraw_min_bought (a request made before that rule, or while it was 0, may have less); and its
 // course (courseOf). 'rejected' lists the returned and cancelled ones too (their result says which).
 // upi: null on a request with auto_return that waits unclaimed (CLAIM answers it with its UPI ID).
+// Its player's last GIFTS_SEEN_D days, in this life of the account (since its created; all four
+// null when it is deleted): gifts_in, gifts_from (the coins it got as gifts, from how many
+// players); won (its paid-room prizes); won_free (in the rooms of those prizes, the entry fees of
+// the players who lost and never bought coins: bought_paise 0, which follows RESTORE COINS; a
+// player deleted since is not counted).
 export async function withdrawals(cx) {
   const s = cx.url.searchParams;
   const state = s.get('state') || 'requested';
@@ -64,12 +73,19 @@ export async function withdrawals(cx) {
   if (after) w.add(up ? '(w.created > $1 OR (w.created = $1 AND w.wid > $2))' : '(w.created < $1 OR (w.created = $1 AND w.wid < $2))', after.n, after.key);
   const dir = up ? 'ASC' : 'DESC';
   const db = cx.env.DB;
+  const seen = `l.pid = w.pid AND l.at >= MAX(?${w.params.length + 1}, a.created)`; // (bound after the filter's values)
   const [l, c] = await db.batch([
     db
       .prepare(`SELECT w.wid, w.pid, a.name, a.closed, a.blocked, a.bought_paise, ${UPI_SHOWN('w')} AS upi, w.amount, w.state, w.created,
-          w.done_at, w.note, w.by, w.claimed_at, w.claimed_by, w.auto_return, w.bounced_at, w.bounced_by
+          w.done_at, w.note, w.by, w.claimed_at, w.claimed_by, w.auto_return, w.bounced_at, w.bounced_by,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(l.d), 0) FROM ledger l WHERE ${seen} AND l.kind = 'gift' AND l.d > 0) END AS gifts_in,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COUNT(DISTINCT l.ref) FROM ledger l WHERE ${seen} AND l.kind = 'gift' AND l.d > 0) END AS gifts_from,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(l.d), 0) FROM ledger l WHERE ${seen} AND l.kind = 'prize') END AS won,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(o.amt), 0) FROM ledger l
+            JOIN entries o ON o.tid = l.ref AND o.st = 'lost' JOIN accounts oa ON oa.id = o.pid
+            WHERE ${seen} AND l.kind = 'prize' AND oa.bought_paise = 0) END AS won_free
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid WHERE ${w.sql} ORDER BY w.created ${dir}, w.wid ${dir} LIMIT ${PAGE + 1}`)
-      .bind(...w.params),
+      .bind(...w.params, cx.now - GIFTS_SEEN_D * DAY),
     db.prepare('SELECT state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS coins FROM withdrawals GROUP BY state'),
   ]);
   const counts = Object.fromEntries(STATES.map((k) => [k, { n: 0, coins: 0 }]));
@@ -79,6 +95,7 @@ export async function withdrawals(cx) {
       wid: x.wid, pid: x.pid, name: x.name ?? null, player: x.name === null ? 'deleted' : x.closed ? (x.blocked ? 'blocked' : 'moved') : 'open',
       upi: x.upi, amount: x.amount, state: x.state, created: x.created, done_at: x.done_at, note: x.note, by: x.by,
       bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise), ...courseOf(x),
+      gifts_in: x.gifts_in, gifts_from: x.gifts_from, won: x.won, won_free: x.won_free,
     })),
     (x) => `${x.created}.${x.wid}`,
   );
