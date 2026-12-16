@@ -135,6 +135,7 @@ func _ready() -> void:
 	preload("res://tests/body_parity_unit.gd").run(self)   # an outfit with a body changes no hit zone, no muzzle, and the sight stays out of the face (tests/body_parity_unit.gd)
 	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
 	preload("res://tests/tls_unit.gd").run(self)   # the CAs the game trusts for https and wss: its own list, certs/ca-bundle.crt (tests/tls_unit.gd)
+	preload("res://tests/local_runs_unit.gd").run(self)   # local runs never contact the live servers: dead local addresses unless named (tests/local_runs_unit.gd)
 	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, late take, forget, shared ids (tests/restore_unit.gd)
 	preload("res://tests/hero_body_unit.gd").run(self)   # 1.14's hero body on the locked gameplay skeleton (tests/hero_body_unit.gd)
 	preload("res://tests/autotest_unit.gd").run(self)   # the autotest harness's verdict: a stopped run, SCRIPT ERRORs (tests/autotest_unit.gd)

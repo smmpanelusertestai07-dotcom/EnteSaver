@@ -110,8 +110,12 @@ const TOPIC_MAX := 200
 ## QUICK MATCH (NetMatch): searching players say so here every SEEK_S, never retained.
 const SEEK_TOPIC := ROOT + "/mm/seek"
 ## THE RELAY: the game's own (server/relay), on port 443 like any web page, so a network that lets
-## only the web out still plays. A build that is not a release takes LW_MQTT_URL instead (checks).
+## only the web out still plays. An exported build talks to it, and only to it (relay_url_for).
 const RELAY_URL := "wss://wa-relay.wolfarena.workers.dev/mqtt"
+## The relay of any other run (the editor, a check, a screenshot tour) whose LW_MQTT_URL names none: a
+## closed local port (nothing listens on port 9), so the link fails at once and the lobby plays
+## offline. Local runs never contact the live relay by accident (they would join its real topics).
+const DEAD_RELAY_URL := "ws://127.0.0.1:9"
 const RELAY_PATH := "/mqtt"               # what the login's signature names (relay_text)
 const CONNECT_FLAGS := 0xC2               # CONNECT: a user name, a password, a clean session
 ## The server's hello makes the account the relay checks: the first login of a run waits this long
@@ -536,11 +540,18 @@ func configured() -> bool:
 	return true
 
 
-## The relay this build talks to: RELAY_URL; outside a release build LW_MQTT_URL when it is set (the
-## checks' local relay, or a closed port that keeps a check offline: never the live relay).
+## The relay this run talks to (relay_url_for; an exported build does not even read LW_MQTT_URL).
 static func relay_url() -> String:
-	var env := OS.get_environment("LW_MQTT_URL") if not OS.has_feature("template") else ""
-	return env if env != "" else RELAY_URL
+	var exported := OS.has_feature("template")
+	return relay_url_for(exported, "" if exported else OS.get_environment("LW_MQTT_URL"))
+
+
+## The relay for a run: an exported build (every APK: the OS feature "template") RELAY_URL, whatever
+## `env` says; any other run `env` (LW_MQTT_URL: the checks' local relay, or a closed port that keeps a
+## check offline) or, when that names none, DEAD_RELAY_URL. So a local run never contacts the live
+## relay by accident: one meant for it sets LW_MQTT_URL to it on purpose.
+static func relay_url_for(exported: bool, env: String) -> String:
+	return RELAY_URL if exported else (env if env != "" else DEAD_RELAY_URL)
 
 
 # ---------------------------------------------------------------- connection
