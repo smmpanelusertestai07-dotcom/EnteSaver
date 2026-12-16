@@ -474,5 +474,49 @@ namespace WolfArena.UI
             if (cl.HasInvite() && GV.Str(cl.InviteFrom().Get("id", "")) == peerId) cl.Answer(false);
             if (starting && !cl.InSession && cl.WaitingForId() == peerId && peerId != "") cl.CancelInvite();
         }
+
+        /// <summary>netarena: a match on the match server, with no Arena behind it (so no arena.Rematch): `server`'s PLAY AGAIN on a new ticket.
+        /// After Setup: StartMatch leaves the old room (IMatchRematch.LeaveSession), then `playAgain` (the next match's search); PLAY AGAIN (PLAY
+        /// AGAIN TOGETHER for a group, `together`) goes in its place when the screen made none (a DUO / SQUAD's online band has none without the
+        /// other phone's player). The online band of a 1 vs 1 against a known player id (online) or of a team match between two phones
+        /// (teamAgain) goes first: its REMATCH asks the other phone over a session the server match does not have, so only its ADD FRIEND
+        /// stays (with the status line it answers on), and PLAY AGAIN takes REMATCH's place.</summary>
+        public void TakeServerRematch(IMatchRematch server, bool together, Action playAgain)
+        {
+            if (!built || server == null || playAgain == null) return;
+            StartMatch = () => { server.LeaveSession(); playAgain(); };
+            if (online || teamAgain)
+            {
+                if (subscribed != null)
+                {
+                    subscribed.Invited -= OnInvited;
+                    subscribed.InviteAnswered -= OnAnswered;
+                    subscribed.InviteCancelled -= OnTheirChallengeGone;
+                    subscribed.InviteFailed -= OnFailed;
+                    subscribed.SessionStarted -= OnSession;
+                    subscribed.SessionEnded -= OnSessionEnded;
+                    subscribed = null;
+                }
+                if (Match != null) Match.RematchAsked -= OnTheyWant;
+                ForgetPlayAgain();             // (while teamAgain still says whose it is)
+                if (rematch != null)
+                {
+                    rematch.Pressed -= OnRematch;
+                    rematch.RemoveFromHierarchy();
+                    rematch = null;
+                }
+                greyAtMs = 0;
+                Say("");
+                online = false;
+                teamAgain = false;
+            }
+            if (again != null || roomMatch) return;
+            var ag = UiKit.HeroButton(together ? "PLAY AGAIN TOGETHER" : "PLAY AGAIN", together ? 22 : 30, new Vector2(0f, 46f));
+            ag.name = together ? "PlayAgainTogether" : "PlayAgain";
+            Place(ag, together ? 0.56f : 0.661f, 0.819f);
+            again = ag;
+            ag.Pressed += PlayAgain;
+            Add(ag);
+        }
     }
 }
