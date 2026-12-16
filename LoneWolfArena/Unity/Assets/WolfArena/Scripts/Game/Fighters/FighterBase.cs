@@ -363,7 +363,7 @@ namespace WolfArena.Game
         /// left; endless_hp: shown, not taken). At 0 the fighter dies (team modes: it is knocked; a teammate's damage takes
         /// nothing, a knocked fighter's goes to its knock HP: FighterBase.Team.cs). `fromPos` is Unity space.
         /// </summary>
-        public double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
+        public virtual double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
         {
             if (!motion.Alive || RoundOver)
                 return 0.0;
