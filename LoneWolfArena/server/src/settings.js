@@ -5,7 +5,9 @@
 //
 //   settings(env, now)   the checked values, read at most once every SETTINGS_TTL per isolate
 //   checkSetting(k, v)   the one check of a value (the loader and the admin panel both use it)
-//   GET /v1/status       shows them all as `cfg`: every setting is public
+//   GET /v1/status       shows them as `cfg` (publicCfg): every setting but HIDDEN, which the server
+//                        applies without listing them (a phone learns what applies to it from its
+//                        answers and GET /v1/gift/limits)
 //
 // The server obeys them itself (index.js `closed`, accounts.js, challenges.js, pay.js, withdraw.js,
 // gift.js; the relay reads chat_keep_h); the game reads them from /v1/status.
@@ -35,6 +37,8 @@ export const ACCOUNTS_MAX = 1000000;
 export const VERSION_MAX = 1000000;
 export const CHAT_KEEP_MAX = 168; // hours: nothing the relay keeps lives longer than a week
 export const BONUS_MAX = 10000; // coins of the welcome bonus
+export const GIFT_WAIT_MAX_H = 720; // hours of a gift wait (gift_hold_h, gift_restore_wait_h)
+export const GIFT_AGE_MAX_D = 365; // days an account waits before it can send gifts
 
 const yes = (value) => ({ ok: true, value });
 const no = (err) => ({ ok: false, err });
@@ -139,9 +143,24 @@ const SPEC = {
   gift_amounts: [() => GIFT_AMOUNTS, (v) => amounts(v, AMOUNT_MAX)],
   gift_daily_max: [() => GIFT_DAILY_MAX, range(1, AMOUNT_MAX)],
   withdraw_min_bought: [() => WITHDRAW_MIN_BOUGHT, range(0, INR_MAX)],
+  // the gift rules (gift.js, giftrules.js); 0: that rule is off
+  gift_hold_h: [() => 0, range(0, GIFT_WAIT_MAX_H)],
+  gift_min_age_d: [() => 0, range(0, GIFT_AGE_MAX_D)],
+  gift_restore_wait_h: [() => 0, range(0, GIFT_WAIT_MAX_H)],
+  gift_receive_max: [() => 0, range(0, AMOUNT_MAX)],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
+
+// The settings GET /v1/status does not list (the server applies them all the same).
+export const HIDDEN = Object.freeze(['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']);
+
+// cfg without the HIDDEN keys: what GET /v1/status shows.
+export function publicCfg(cfg) {
+  const out = {};
+  for (const [k, v] of Object.entries(cfg)) if (!HIDDEN.includes(k)) out[k] = v;
+  return Object.freeze(out);
+}
 
 // Checks one setting's value (as parsed JSON): {ok: true, value} with the value as it is used and
 // stored (lists in rising order, prices as "10.00", texts trimmed), or {ok: false, err} with what

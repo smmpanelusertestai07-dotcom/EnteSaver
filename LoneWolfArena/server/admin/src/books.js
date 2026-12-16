@@ -52,7 +52,7 @@ export const KINDS = Object.freeze([
 ]);
 
 // An IST date (YYYY-MM-DD) as the unix ms its day starts at.
-function dayStart(v, field) {
+export function dayStart(v, field) {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw bad(field, 'A date: YYYY-MM-DD.');
   const ms = Date.parse(`${v}T00:00:00Z`);
   if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== v) throw bad(field, 'A date: YYYY-MM-DD.');
