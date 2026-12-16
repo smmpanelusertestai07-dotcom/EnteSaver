@@ -26,9 +26,12 @@ say() { echo "test_release_fence: $*"; }
 [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ] || { say "set UW_ENV to this machine's env.sh"; exit 3; }
 # (nothing of the machine's key folder: neither the caller's variables nor env.sh's)
 unset LW_KEY_DIR LW_KEY_ALIAS LW_EXTRA_SIGNERS LW_SAVE_SECRET LW_KEYSTORE LW_KEY_PASS UW_RELEASE_KEYS UW_RELEASE_KEYS_FD
+# (the machine's tools, and its settings for uwrun: env.sh's alone count, THE MACHINE in AGENTS.txt)
 TOOLVARS="UNITY_VERSION UNITY_EDITOR UNITY_CLI DOTNET UW_HOME UW_SLOT_DIR UW_SLOTS UW_EDITORS_MAX UNITY_ANDROID
   ANDROID_SDK_ROOT ANDROID_NDK_ROOT ANDROID_JDK ANDROID_BUILD_TOOLS DO_NOT_TRACK UNITY_NO_BANNER UNITY_NON_INTERACTIVE
-  UNITY_NO_PAGER DOTNET_CLI_TELEMETRY_OPTOUT DOTNET_NOLOGO DOTNET_SKIP_FIRST_TIME_EXPERIENCE GRADLE_OPTS UW_GRADLE_HOME"
+  UNITY_NO_PAGER DOTNET_CLI_TELEMETRY_OPTOUT DOTNET_NOLOGO DOTNET_SKIP_FIRST_TIME_EXPERIENCE GRADLE_OPTS UW_GRADLE_HOME
+  UW_MIN_FREE_MB UW_EDITOR_MB UW_EDITOR_START_S UW_APK_MAX UW_JOB_WORKERS UW_GRADLE_HEAP_MB UW_PRIORITY_LANES
+  UW_PRIORITY_AGE_S UW_RUN_LOG"
 since="$(date +%s)"   # (before any stand-in value exists)
 T="$(mktemp -d)" || { say "no temporary folder (mktemp failed)"; exit 3; }
 [ -n "$T" ] && [ -d "$T" ] || { say "no temporary folder (mktemp failed)"; exit 3; }
@@ -39,6 +42,9 @@ trap 'say "interrupted"; exit 130' INT TERM HUP
 
 # This run's env.sh: the machine's tools (read in a subshell), the stand-in key folder, this worktree's uwrun.
 (
+  # (the machine's settings from env.sh alone, as uwrun takes them)
+  unset UW_SLOTS UW_EDITORS_MAX UW_MIN_FREE_MB UW_EDITOR_MB UW_EDITOR_START_S UW_APK_MAX UW_JOB_WORKERS \
+    UW_GRADLE_HEAP_MB UW_PRIORITY_LANES UW_PRIORITY_AGE_S UW_RUN_LOG
   # shellcheck disable=SC1090
   . "$UW_ENV"
   for v in $TOOLVARS; do

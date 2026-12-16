@@ -22,7 +22,11 @@ printf '#!/usr/bin/env bash\n# Wolf Arena Unity slot tool launcher (this machine
   "$UW_ENV" "$UW_BIN/uwrun.sh" > "$UW_LAUNCHER.new"
 chmod 755 "$UW_LAUNCHER.new"
 mv -f "$UW_LAUNCHER.new" "$UW_LAUNCHER"
-if [ -w /usr/local/bin ] && { [ ! -e /usr/local/bin/uwrun ] || [ -L /usr/local/bin/uwrun ]; }; then
-  ln -sfn "$UW_LAUNCHER" /usr/local/bin/uwrun
+# (every file replaced whole, by a rename: a lane that starts uwrun meanwhile gets the old one or the new one, never
+# none; a running uwrun keeps the file it was started from)
+if [ -w /usr/local/bin ] && { [ ! -e /usr/local/bin/uwrun ] || [ -L /usr/local/bin/uwrun ]; } \
+  && [ "$(readlink /usr/local/bin/uwrun 2> /dev/null)" != "$UW_LAUNCHER" ]; then
+  ln -sfn "$UW_LAUNCHER" /usr/local/bin/uwrun.new
+  mv -fT /usr/local/bin/uwrun.new /usr/local/bin/uwrun
 fi
 echo "installed: $UW_BIN/uwrun.sh ($(sha256sum "$UW_BIN/uwrun.sh" | cut -c1-12)), launcher $UW_LAUNCHER"

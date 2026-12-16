@@ -12,7 +12,9 @@
 # build never leaves one that looks new). <out.apk> is refused inside a git work tree unless git ignores that
 # path (as uwrun shot refuses a PNG there): an APK is never committed, and a release APK holds the save secret.
 # Test builds: the package com.lonewolf.arena.unity, Unity's debug key (no --release); the key folder is
-# never read.
+# never read. WA_FAST (a fast test APK: ARM64 alone, IL2CPP's C++ Debug) is refused: this is the full build,
+# whose checks want both ARM libraries (a fast test APK is `uwrun apk <worktree> <out.apk> fast`), and a release
+# build is never a fast build.
 # --release (THE RELEASE FENCE, PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD): only for the package
 # com.lonewolf.arena (the carry-over rehearsal and the switch-over; any other package is refused before the
 # key folder is read). From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
@@ -322,6 +324,17 @@ main() {
   [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ] || { say "set UW_ENV to this machine's env.sh"; exit 3; }
   # shellcheck disable=SC1090
   . "$UW_ENV"
+  case "${WA_FAST:-}" in
+    "" | 0) ;;
+    *)
+      if [ "$release" = 1 ]; then
+        say "WA_FAST: a release build is never a fast build: unset WA_FAST"
+      else
+        say "WA_FAST: this is the full build (both ARM libraries, checked); a fast test APK is \`uwrun apk <worktree> <out.apk> fast\`"
+      fi
+      exit 2
+      ;;
+  esac
   setup_tools || exit 3
   project="$(find_project "$worktree")" || { say "no Unity project in '$worktree'"; exit 3; }
   licences="$project/Assets/WolfArena/Licences.txt"
