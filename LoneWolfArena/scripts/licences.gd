@@ -2,9 +2,10 @@ class_name Licences
 extends RefCounted
 ## The notices the shipped parts' licences ask for: Godot's MIT licence and its third-party
 ## components (read from the engine itself), the AndroidX and Kotlin libraries the Android
-## template adds, the CC0 character assets and the fonts' SIL Open Font Licence (also shipped as
-## assets/fonts/LICENSE.txt). The game has no credits screen: Game prints them to the system log
-## (logcat on Android) at start, which Godot's licence guide accepts on Android and desktop.
+## template adds, the CC0 character assets, the fonts' SIL Open Font Licence (also shipped as
+## assets/fonts/LICENSE.txt) and the Mozilla CA list the game trusts for its secure connections
+## (certs/ca-bundle.crt, MPL 2.0). The game has no credits screen: Game prints them to the system
+## log (logcat on Android) at start, which Godot's licence guide accepts on Android and desktop.
 
 const FONT_LICENCE := "res://assets/fonts/LICENSE.txt"
 
@@ -22,6 +23,8 @@ static func text() -> String:
 	out.append("FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1.")
 	if FileAccess.file_exists(FONT_LICENCE):
 		out.append(FileAccess.get_file_as_string(FONT_LICENCE).strip_edges())
+	out.append("")
+	out.append("CA CERTIFICATES - certs/ca-bundle.crt, the certificate authorities the game trusts for its secure connections: Mozilla's list as Godot Engine 4.7.2 ships it (Mozilla Contributors), Mozilla Public License 2.0 (text below).")
 	out.append("")
 	out.append("ENGINE - made with Godot Engine (godotengine.org).")
 	out.append(Engine.get_license_text().strip_edges())

@@ -788,7 +788,7 @@ func run(at: Node) -> int:
 		"a maintenance: the lobby's line says it (before the notice)")
 	await at.shot("u20_maintenance")
 	# UPDATE NEEDED: the online parts show the panel; PRACTICE goes on
-	_cfg = {"min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/wolf-arena.apk"}
+	_cfg = {"min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://wa-dl.wolfarena.workers.dev/wolf-arena.apk"}
 	Server.fetch_config()
 	await at.wait(0.5)
 	_check(LobbyCoins.notice_now()[0] == "update", "update needed: the lobby's line says UPDATE NEEDED")

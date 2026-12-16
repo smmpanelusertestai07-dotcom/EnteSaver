@@ -483,7 +483,8 @@ static func closed_notice(lobby: Lobby, what: String, back := Callable()) -> voi
 ## UPDATE NEEDED (UpdateNeeded) over an online part (COINS, the CUSTOM ROOM page, online START) when
 ## the server asks for a newer version (Server.update_needed): what to do, that the coins and
 ## diamonds are safe, that PRACTICE and PLAY WITHOUT INTERNET still work; UPDATE (UpdateGo) opens the
-## server's link when it sent one (an https address: ServerApi.clean_url), LATER closes.
+## server's link when it sent one (an https address on the game's download site: ServerApi.clean_url),
+## LATER closes.
 static func update_panel(lobby: Lobby) -> void:
 	var v := lobby.dialogs.open_modal(ServerApi.UPDATE_TITLE, 720.0)
 	v.name = "UpdateNeeded"

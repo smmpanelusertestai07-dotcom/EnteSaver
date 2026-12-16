@@ -71,6 +71,7 @@ func _ready() -> void:
 	_test_hud_close_up()
 	_test_guard()
 	_test_signer_digests()
+	_test_log_marks()
 	_test_settings_sanitize()
 	_test_settings_v6()
 	_test_minimap()
@@ -80,6 +81,7 @@ func _ready() -> void:
 	_test_settings_panel()
 	_test_in_match_question()
 	_test_delete_my_data()
+	_test_delete_money()
 	_test_auto_graphics()
 	_test_perf_governor()
 	_test_modes()
@@ -132,6 +134,7 @@ func _ready() -> void:
 	preload("res://tests/body_fit_unit.gd").run(self)   # the clips fitted to those bodies: the support hand, the shoes on the floor, the gun clear of the thigh (tests/body_fit_unit.gd)
 	preload("res://tests/body_parity_unit.gd").run(self)   # an outfit with a body changes no hit zone, no muzzle, and the sight stays out of the face (tests/body_parity_unit.gd)
 	preload("res://tests/relay_unit.gd").run(self)   # the game's own relay: login, CONNACK 5, back-off, presence, pace (tests/relay_unit.gd)
+	preload("res://tests/tls_unit.gd").run(self)   # the CAs the game trusts for https and wss: its own list, certs/ca-bundle.crt (tests/tls_unit.gd)
 	preload("res://tests/restore_unit.gd").run(self)   # RESTORE AFTER A REINSTALL: keys, copy, find, late take, forget, shared ids (tests/restore_unit.gd)
 	preload("res://tests/hero_body_unit.gd").run(self)   # 1.14's hero body on the locked gameplay skeleton (tests/hero_body_unit.gd)
 	preload("res://tests/autotest_unit.gd").run(self)   # the autotest harness's verdict: a stopped run, SCRIPT ERRORs (tests/autotest_unit.gd)
@@ -961,6 +964,79 @@ func _test_signer_digests() -> void:
 	_check(Guard._signature_state() == "not android", "signature check only runs on Android")
 
 
+## The lines of the game's progress markers ("[LoneWolf] ...") and integrity warnings ("[Guard] ...")
+## while it is added (OS.add_logger): _test_log_marks.
+class MarkLines extends Logger:
+	var lines: Array[String] = []
+
+	func _log_message(message: String, _error: bool) -> void:
+		if message.contains("[LoneWolf]") or message.contains("[Guard]"):
+			lines.append(message.strip_edges())
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool,
+			_error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if (code + rationale).contains("[Guard]"):
+			lines.append((code + rationale).strip_edges())
+
+
+## The integrity results and the progress markers go to the log only where Guard.logs_marks: in this
+## run (a debug build) and in the emulator test's build (the custom feature "qa", which only the
+## export preset the CI exports has); a player's release build logs none of them, and a flag counts
+## there all the same.
+func _test_log_marks() -> void:
+	_check(Guard.logs_marks and OS.has_feature("debug"), "log: a debug build (this run) logs the markers and the integrity results")
+	var keep_marks: Dictionary = Game._marks.duplicate()
+	var flags_before := Guard.flags.size()
+	var spot := Control.new()
+	add_child(spot)
+	var seen := MarkLines.new()
+	OS.add_logger(seen)
+	Guard.logs_marks = false          # a player's release build
+	Game.mark("unit quiet")
+	Game.mark_ui("unit_quiet", spot, Vector2(4, 4))
+	Guard.flag("unit quiet")
+	var quiet := seen.lines.duplicate()
+	var quiet_flagged := Guard.flags.has("unit quiet")
+	Guard.logs_marks = true
+	Game.mark("unit loud")
+	Game.mark("unit loud")
+	Game.mark_ui("unit_loud", spot, Vector2(4, 4))
+	Game.mark_ui("unit_loud", spot, Vector2(4, 4))
+	Guard.flag("unit loud")
+	Game.mark("unit quiet")
+	OS.remove_logger(seen)
+	Guard.flags.resize(flags_before)
+	Game._marks = keep_marks
+	spot.free()
+	_check(quiet.is_empty() and quiet_flagged,
+		"log: a release build prints no marker, no control's place and no integrity result, and the flag still counts (%s)" % str(quiet))
+	var loud := seen.lines
+	_check(loud.size() == 5 and loud[0] == "[LoneWolf] unit loud" and loud[1].begins_with("[LoneWolf] ui unit_loud ")
+		and loud[2].contains("[Guard] integrity check failed: unit loud") and loud[3] == "[LoneWolf] integrity flag: unit loud",
+		"log: a build that logs prints each marker and control once, and the integrity result (%s)" % str(loud))
+	_check(loud.size() == 5 and loud[4] == "[LoneWolf] unit quiet", "log: a marker the quiet build left out is printed once the build logs (%s)" % str(loud))
+	# only the emulator test's export preset has the feature qa (a player's APK or bundle never)
+	var presets := ConfigFile.new()
+	var read := presets.load("res://export_presets.cfg") == OK
+	var names: Array[String] = []
+	var qa: Array[String] = []
+	for sec: String in presets.get_sections():
+		if sec.begins_with("preset.") and not sec.ends_with(".options"):
+			var preset := String(presets.get_value(sec, "name", ""))
+			names.append(preset)
+			if "qa" in String(presets.get_value(sec, "custom_features", "")).replace(" ", "").split(",", false):
+				qa.append(preset)
+	_check(read and qa == ["Android-x86_64"] and names.has("Android") and names.has("Android-AAB"),
+		"log: of the export presets only the emulator test's Android-x86_64 has the feature qa (%s of %s)" % [qa, names])
+	# ... and it is the one the CI exports for that test (when the repository's workflow is there)
+	var ci_path := ProjectSettings.globalize_path("res://").path_join("../.github/workflows/lonewolf-arena.yml").simplify_path()
+	if FileAccess.file_exists(ci_path):
+		var ci := FileAccess.get_file_as_string(ci_path)
+		_check(ci.contains("--export-release \"Android-x86_64\" build/LoneWolfArena.apk")
+			and ci.contains("emulator_test.sh LoneWolfArena/build/LoneWolfArena.apk"),
+			"log: the CI's emulator test installs the APK of the preset with the feature qa")
+
+
 func _test_settings_sanitize() -> void:
 	var saved := Game.settings.duplicate(true)
 	Game.settings.sens_reddot = 5000
@@ -1744,6 +1820,147 @@ func _test_delete_my_data() -> void:
 	Game.settings = saved_settings
 	Game.autotest = at
 	Game.auto_graphics_pending = pending
+	Game.apply_settings()
+
+
+## DELETE MY DATA and the money (SettingsAccount.ask_delete, money_note): with coins or diamonds on
+## the game's server the first question says that they stay there and that only the recovery code
+## brings them back; while that code is kept on this phone SAVE RECOVERY CODE comes before DELETE
+## (its I SAVED IT asks again, the code stays kept), and with diamonds while WITHDRAW is open it says
+## that they can be withdrawn first. Empty wallets, no player ID, no account on the server
+## (Server.full) or coins moved to another phone (Server.closed): no word on the money.
+func _test_delete_money() -> void:
+	var have := SettingsAccount.MONEY_HAVE
+	_check(SettingsAccount.money_note(true, 0, 0, true, true) == "", "DELETE MY DATA: empty wallets, no word on the money")
+	_check(SettingsAccount.money_note(true, 120, 35, true, true) == (have % "120 coins and 35 diamonds") + " " + SettingsAccount.MONEY_SAVE
+		+ " " + SettingsAccount.MONEY_WITHDRAW, "coins and diamonds: where they stay, the code first, the diamonds can be withdrawn first")
+	_check(SettingsAccount.money_note(true, 1, 0, false, true) == (have % "1 coin") + " " + SettingsAccount.MONEY_NO_CODE,
+		"1 coin with no code kept here: have it written down (no diamonds: no WITHDRAW)")
+	_check(SettingsAccount.money_note(true, 0, 1, true, false) == (have % "1 diamond") + " " + SettingsAccount.MONEY_SAVE,
+		"1 diamond while WITHDRAW is closed: no WITHDRAW")
+	_check(SettingsAccount.money_note(false, 0, 0, false, true) == SettingsAccount.MONEY_TEXT + " " + SettingsAccount.MONEY_NO_CODE
+		and SettingsAccount.money_note(false, 5, 9, true, true) == SettingsAccount.MONEY_TEXT + " " + SettingsAccount.MONEY_SAVE,
+		"wallets not known: coins and diamonds in general, no numbers")
+	# The question itself (automated: nothing is saved; the code in a file of its own).
+	var saved_cfg := Server.cfg
+	var saved_wallets := [Server.coins, Server.win_coins, Server.paid_coins, Server._win_known]
+	var saved_flags := [Server.full, Server.closed, Server.account_blocked]
+	var saved_path := Server.recovery_path
+	var saved_cloud := Game.cloud
+	var saved_settings := Game.settings.duplicate(true)
+	var saved_at := Game.autotest
+	var saved_pending := Game.auto_graphics_pending
+	Game.autotest = "unit"
+	Game.settings = Game.DEFAULT_SETTINGS.duplicate(true)
+	Game.settings.merge(Game.FIXED_SETTINGS, true)
+	Server.cfg = ServerApi.default_cfg()
+	Server.recovery_path = "user://delete_money_check.json"
+	Server.full = false
+	Server.closed = false
+	Server.account_blocked = false
+	Server.paid_coins = 0
+	Server._set_coins(150, 40)
+	Server._win_known = true
+	var me := "money-me".sha256_text().left(32)
+	var cl := RecordingCloud.new()
+	cl.my_id = me
+	Game.cloud = cl
+	var code := "ABCD-EFGH-JKLM"
+	ServerApi.keep_recovery(code, me, Server.recovery_path)
+	var panel := SettingsPanel.new()
+	add_child(panel)
+	panel._show_tab(5)
+	var open_delete := func() -> Control:
+		(panel.find_child("DeleteData", true, false) as Button).pressed.emit()
+		return panel._ask_layer
+	var buttons := func(layer: Control) -> Array:
+		var out := []
+		var yes := layer.find_child("ConfirmOk", true, false) if layer else null
+		if yes:
+			for b in yes.get_parent().get_children():
+				out.append(String(b.name))
+		return out
+	var q: Control = open_delete.call()
+	var note := q.find_child("DeleteMoney", true, false) as Label if q else null
+	var ok := q.find_child("ConfirmOk", true, false) if q else null
+	var row := ok.get_parent() if ok else null
+	_check(Server.closed_why("withdraw") == "" and note != null and note.text.begins_with(have % "110 coins and 40 diamonds")
+		and note.text.contains(SettingsAccount.MONEY_SAVE) and note.text.ends_with(SettingsAccount.MONEY_WITHDRAW),
+		"DELETE MY DATA with coins and diamonds on the server: they stay there, the code brings them back, save it first, WITHDRAW first")
+	_check(note != null and row != null and note.get_parent() == row.get_parent() and note.get_index() == row.get_index() - 1,
+		"the word on the money sits right above the buttons")
+	_check(buttons.call(q) == ["ConfirmCancel", "SaveRecovery", "ConfirmOk"], "SAVE RECOVERY CODE comes before DELETE (%s)" % str(buttons.call(q)))
+	var save := q.find_child("SaveRecovery", true, false) as Button if q else null
+	if save:
+		save.pressed.emit()
+	var shown := panel._ask_layer
+	var shown_code := shown.find_child("DeleteRecoveryCode", true, false) as Label if shown else null
+	var saved_it := shown.find_child("ConfirmOk", true, false) as Button if shown else null
+	_check(save != null and shown != null and shown != q and _label_under(shown, "RECOVERY CODE") and shown_code != null
+		and shown_code.text == code and saved_it != null and saved_it.text == "I SAVED IT",
+		"SAVE RECOVERY CODE shows the code kept on this phone, to write down")
+	if saved_it:
+		saved_it.pressed.emit()
+	var again := panel._ask_layer
+	_check(again != null and again != shown and _label_under(again, "DELETE MY DATA") and again.find_child("SaveRecovery", true, false) != null
+		and ServerApi.kept_recovery(me, Server.recovery_path) == code, "its I SAVED IT asks DELETE MY DATA again; the code stays kept")
+	if again:
+		(again.find_child("ConfirmOk", true, false) as Button).pressed.emit()
+	var sure := panel._ask_layer
+	_check(sure != null and _label_under(sure, "ARE YOU SURE?") and sure.find_child("DeleteMoney", true, false) == null,
+		"DELETE still asks a second time")
+	if sure:
+		(sure.find_child("ConfirmCancel", true, false) as Button).pressed.emit()
+	_check(panel._ask_layer == null and panel.find_child("Erasing", false, false) == null and not panel.busy
+		and ServerApi.kept_recovery(me, Server.recovery_path) == code, "CANCEL deletes nothing and keeps the code")
+	# No code kept here (written down already), WITHDRAW switched off.
+	ServerApi.drop_recovery(Server.recovery_path)
+	Server.cfg.features.withdraw = false
+	q = open_delete.call()
+	note = q.find_child("DeleteMoney", true, false) as Label if q else null
+	_check(note != null and note.text.ends_with(SettingsAccount.MONEY_NO_CODE) and buttons.call(q) == ["ConfirmCancel", "ConfirmOk"],
+		"no code kept here: no SAVE RECOVERY CODE, have it written down; WITHDRAW off: no word on it")
+	Server.cfg.features.withdraw = true
+	Server.closed = true
+	Server.account_blocked = true
+	q = open_delete.call()
+	note = q.find_child("DeleteMoney", true, false) as Label if q else null
+	_check(note != null and note.text.begins_with(have % "110 coins and 40 diamonds") and not note.text.contains(SettingsAccount.MONEY_WITHDRAW),
+		"a blocked account's coins still stay on the server (no WITHDRAW)")
+	Server.account_blocked = false
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null, "coins moved to another phone (closed): no word on the money")
+	Server.closed = false
+	Server._set_coins(0, 0)
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null and buttons.call(q) == ["ConfirmCancel", "ConfirmOk"],
+		"empty wallets: the question as before")
+	Server._set_coins(-1)
+	q = open_delete.call()
+	note = q.find_child("DeleteMoney", true, false) as Label if q else null
+	_check(note != null and note.text == SettingsAccount.MONEY_TEXT + " " + SettingsAccount.MONEY_NO_CODE, "wallets not known: the word in general")
+	Server.full = true
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null, "no account on the server for this phone: no word on the money")
+	Server.full = false
+	cl.my_id = ""
+	q = open_delete.call()
+	_check(q != null and q.find_child("DeleteMoney", true, false) == null, "no player ID: no word on the money")
+	panel.free()
+	ServerApi.drop_recovery(Server.recovery_path)
+	Game.cloud = saved_cloud
+	cl.free()
+	Server.cfg = saved_cfg
+	Server.recovery_path = saved_path
+	Server.full = saved_flags[0]
+	Server.closed = saved_flags[1]
+	Server.account_blocked = saved_flags[2]
+	Server.paid_coins = saved_wallets[2]
+	Server._set_coins(saved_wallets[0], saved_wallets[1])
+	Server._win_known = saved_wallets[3]
+	Game.settings = saved_settings
+	Game.autotest = saved_at
+	Game.auto_graphics_pending = saved_pending
 	Game.apply_settings()
 
 
@@ -3218,7 +3435,7 @@ func _test_release_fixes() -> void:
 	var clear: Color = ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color")
 	_check(clear.get_luminance() < 0.05, "scene changes never flash a light clear colour (%s)" % str(clear))
 	var ver := String(ProjectSettings.get_setting("application/config/version", ""))
-	_check(ver == "1.14.0", "the version shown (login) is the project's 1.14.0 (%s)" % ver)
+	_check(ver == "1.14.1", "the version shown (login) is the project's 1.14.1 (%s)" % ver)
 	# The version is on the login screen only (the reference's convention); the boot screen has none.
 	_check(FileAccess.get_file_as_string("res://scripts/login.gd").contains("application/config/version"),
 		"the login screen shows the project's version")

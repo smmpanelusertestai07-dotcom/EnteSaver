@@ -12,7 +12,9 @@ extends RefCounted
 ##     same socket to STUN_SERVERS; XOR-MAPPED-ADDRESS, IPv4 and IPv6) within STUN_WAIT_MS.
 ##  2. Cloud swaps the candidates over the end-to-end encrypted room ("dh" hello, "dc" candidates):
 ##     only when BOTH players have DIRECT CONNECTION on, so a player who turned it off never sends
-##     an address (and never gets one).
+##     an address (and never gets one). Never in a PAID CUSTOM room's match (Cloud.direct_allowed),
+##     and with a player who is not a friend only while the server's settings allow it
+##     (Cloud.direct_peer_ok, ServerApi.direct_strangers).
 ##  3. Both phones send PUNCH packets to every candidate of the other (simultaneous open): PUNCH_S
 ##     apart for PUNCH_MS, then every RETRY_S while the path is down. Every packet is sealed with keys
 ##     derived from the room's own (fresh for each match): header (MAGIC, direction byte, sequence
