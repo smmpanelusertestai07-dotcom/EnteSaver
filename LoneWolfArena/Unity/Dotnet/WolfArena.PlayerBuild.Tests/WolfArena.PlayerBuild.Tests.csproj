@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A player build's server and relay (the owner's rule: local tests never touch the live servers, and an APK
+       always talks to them). dotnet and the Unity Editor are no player build, so neither ever compiles the #else
+       branches of ServerConfig.PlayerBuild / ServerConfig.EnvUrl and RelayConfig.PlayerBuild / Cloud.RelayUrl,
+       which only an APK runs. This project builds Scripts/Server and Scripts/Net.Protocol again, with a player's
+       defines (UNITY_5_3_OR_NEWER, which Unity defines in every build; no UNITY_EDITOR), into one test assembly with
+       PlayerBuildTests.cs: a change that would make an APK talk to the dead port (127.0.0.1:9) fails here. Its
+       asserts hold no #if of their own: without these defines they fail, they never vanish. Core, Core.Crypto,
+       Core.Rules and Save are referenced as they are: no branch of theirs depends on the defines. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>WolfArena.PlayerBuild.Tests</AssemblyName>
+    <RootNamespace>WolfArena.PlayerBuild.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WolfArenaAssets)Scripts/Server/**/*.cs" />
+    <Compile Include="$(WolfArenaAssets)Scripts/Net.Protocol/**/*.cs" />
+    <Compile Include="PlayerBuildTests.cs" />
+    <!-- Tests/Core/CultureFixture.cs (the foundation lane's): the whole test assembly runs under
+         WA_TEST_CULTURE, de-DE in Tools/dotnet_test.sh's second run. -->
+    <Compile Include="$(WolfArenaAssets)Tests/Core/CultureFixture.cs" Link="CultureFixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NUnit 3 (Unity's Test Framework is NUnit 3 too): Assert.That and the classic asserts work in both. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WolfArena.Core/WolfArena.Core.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Crypto/WolfArena.Core.Crypto.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Rules/WolfArena.Core.Rules.csproj" />
+    <ProjectReference Include="../WolfArena.Save/WolfArena.Save.csproj" />
+  </ItemGroup>
+</Project>

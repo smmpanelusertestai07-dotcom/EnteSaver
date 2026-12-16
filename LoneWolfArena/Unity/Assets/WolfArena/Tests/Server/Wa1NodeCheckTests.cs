@@ -63,7 +63,9 @@ namespace WolfArena.Server.Tests
         }
 
         /// Godot's golden requests (signing.json "signed": 15, on the live base URL and on a test server with a path of
-        /// its own), signed again here: ServerApi.SignedHeaders over Core.Crypto (GoldenCloud), sent to BaseUrl() + path.
+        /// its own), signed again here: ServerApi.SignedHeaders over Core.Crypto (GoldenCloud), sent to BaseUrl() +
+        /// path (without LW_SERVER_URL this run's is ServerConfig.DeadUrl, whose path is "" as the live one's: the
+        /// check reads the path, not the host).
         static void GoldenRequests(List<object> requests)
         {
             var cloud = new GoldenCloud();

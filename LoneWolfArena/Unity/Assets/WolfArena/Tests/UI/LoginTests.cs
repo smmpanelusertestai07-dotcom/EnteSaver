@@ -297,7 +297,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>login_check _script_hosts for the port: the hosts of the URL literals ("ws://", "wss://", "http://",
-        /// "https://") in the game's runtime scripts (Scripts/, without the Editor's tools).</summary>
+        /// "https://") in the game's runtime scripts (Scripts/, without the Editor's tools), but DeadHosts'.</summary>
         static List<string> ScriptHosts()
         {
             var re = new Regex("\"(?:wss?|https?)://([^/\"]+)");
@@ -314,12 +314,18 @@ namespace WolfArena.UI.Tests
                     int colon = host.IndexOf(':');
                     if (colon >= 0)
                         host = host.Substring(0, colon);
-                    if (!hosts.Contains(host))
+                    if (!hosts.Contains(host) && Array.IndexOf(DeadHosts, host) < 0)
                         hosts.Add(host);
                 }
             }
             return hosts;
         }
+
+        /// <summary>[The port's own.] The hosts of the dead addresses (ServerConfig.DeadUrl, RelayConfig.DeadUrl):
+        /// this machine's own, which a run that is not a player build talks to without LW_SERVER_URL / LW_MQTT_URL (the
+        /// owner's rule: local tests never touch the live servers). A phone's build never asks them, and nothing
+        /// leaves a machine for them: no address of the Privacy Notice.</summary>
+        static readonly string[] DeadHosts = { Login.Host(ServerConfig.DeadUrl), Login.Host(RelayConfig.DeadUrl) };
 
         // ------------------------------------------------------------------ the notice and the match server
 
@@ -804,6 +810,37 @@ namespace WolfArena.UI.Tests
                 Assert.That(log.Lines[0], Does.Match(@"^\[LoneWolf\] ui probe -?\d+ -?\d+$"));
                 GameMarks.MarkUi("loose", new VisualElement(), Vector2.zero);
                 Assert.That(GameMarks.Marked("ui loose"), Is.False, "an element on no panel is not marked");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void AReleaseBuildLeavesNoMarker()
+        {
+            // game.gd mark / mark_ui log only where Guard.logs_marks (a debug or QA build): a player's release build's
+            // Guard is quiet, and then nothing is logged or remembered.
+            var guard = new Guard("0123456789abcdef", "", new List<string>(), clock, log) { LogsMarks = false };
+            Services.Register(guard);
+            var host = new GameObject("LoginQuietMarks");
+            try
+            {
+                var root = UiRoot.Create(host.transform, fonts).rootVisualElement;
+                var e = new VisualElement();
+                root.Add(e);
+                GameMarks.Mark("login ready");
+                GameMarks.MarkUi("probe", e, new Vector2(240f, 42f));
+                Assert.That(log.Lines, Is.Empty);
+                Assert.That(GameMarks.Marked("login ready"), Is.False);
+                Assert.That(GameMarks.Marked("ui probe"), Is.False);
+                guard.LogsMarks = true;                       // a test build's
+                GameMarks.Mark("login ready");
+                GameMarks.MarkUi("probe", e, new Vector2(240f, 42f));
+                Assert.That(log.Lines.Count, Is.EqualTo(2));
+                Assert.That(log.Lines[0], Is.EqualTo("[LoneWolf] login ready"));
+                Assert.That(log.Lines[1], Does.Match(@"^\[LoneWolf\] ui probe -?\d+ -?\d+$"));
             }
             finally
             {

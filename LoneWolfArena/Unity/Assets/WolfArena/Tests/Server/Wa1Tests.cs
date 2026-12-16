@@ -46,10 +46,12 @@ namespace WolfArena.Server.Tests
         {
             // "server: LW_SERVER_URL sets the base URL; its own path starts the signed path": base_path() reads
             // base_url(), which has dropped one trailing "/" already (Goldens/Server/signing.json "base" has more).
-            Assert.That(ServerConfig.BaseUrlFrom("https://x.test/api/"), Is.EqualTo("https://x.test/api"));
-            Assert.That(ServerConfig.BasePath(ServerConfig.BaseUrlFrom("https://x.test/api/")), Is.EqualTo("/api"));
-            Assert.That(ServerConfig.BaseUrlFrom(""), Is.EqualTo(ServerConfig.BaseUrl));
+            Assert.That(ServerConfig.BaseUrlFrom("https://x.test/api/", false), Is.EqualTo("https://x.test/api"));
+            Assert.That(ServerConfig.BasePath(ServerConfig.BaseUrlFrom("https://x.test/api/", false)), Is.EqualTo("/api"));
+            Assert.That(ServerConfig.BaseUrlFrom("", true), Is.EqualTo(ServerConfig.BaseUrl), "a player build");
+            Assert.That(ServerConfig.BaseUrlFrom("", false), Is.EqualTo(ServerConfig.DeadUrl), "the Editor, dotnet: never the live server by accident");
             Assert.That(ServerConfig.BasePath(ServerConfig.BaseUrl), Is.EqualTo(""));
+            Assert.That(ServerConfig.BasePath(ServerConfig.DeadUrl), Is.EqualTo(""));
             Assert.That(ServerConfig.BasePath("https://x.test"), Is.EqualTo(""));
             Assert.That(ServerConfig.BasePath("not a url"), Is.EqualTo(""));
         }

@@ -77,10 +77,17 @@ namespace WolfArena.Net
     /// </summary>
     public static class StatusProbe
     {
+        /// <summary>
+        /// What it asks: the server ServerApi talks to (ServerApi.BaseUrl()), so the live one only in a player build;
+        /// in the Editor LW_SERVER_URL's, and without one ServerConfig.DeadUrl, where nothing listens ("server not
+        /// reachable"): an Editor run never asks the live server by accident.
+        /// </summary>
+        public static string Url() => ServerApi.BaseUrl() + ServerConfig.StatusPath;
+
         public static IEnumerator Run(Action<StatusResult> done)
         {
             var watch = Stopwatch.StartNew();
-            using (var request = UnityWebRequest.Get(ServerConfig.BaseUrl + ServerConfig.StatusPath))
+            using (var request = UnityWebRequest.Get(Url()))
             {
                 request.timeout = (int)Math.Ceiling(ServerConfig.HttpTimeoutS);
                 yield return request.SendWebRequest();

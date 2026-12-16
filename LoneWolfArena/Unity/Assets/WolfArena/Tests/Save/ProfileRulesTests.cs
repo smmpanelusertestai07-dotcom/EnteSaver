@@ -473,6 +473,20 @@ namespace WolfArena.Save.Tests
             Assert.That(log.Lines.Count, Is.EqualTo(3));
         }
 
+        [Test]
+        public void AReleaseBuildMarksNothing()
+        {
+            // game.gd mark: only where Guard.logs_marks (a debug or QA build); a quiet mark is not remembered either.
+            var log = new RecordingLog();
+            var guard = new Guard(GuardTests.TestId, "dev", null, null, log) { LogsMarks = false };
+            var gs = new GameState(new MemoryFiles(), null, guard, log);
+            gs.Mark("lobby");
+            Assert.That(log.Lines, Is.Empty);
+            guard.LogsMarks = true;
+            gs.Mark("lobby");
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] lobby" }));
+        }
+
         // ------------------------------------------------------------ helpers
 
         /// A first start's GameState (no files): its profile writable, each save going to files.

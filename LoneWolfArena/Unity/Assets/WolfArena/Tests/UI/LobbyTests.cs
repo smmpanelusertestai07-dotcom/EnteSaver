@@ -320,6 +320,82 @@ namespace WolfArena.UI.Tests
             Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena), "game.gd's team arena");
         }
 
+        /// <summary>G1, the paid guard: a server whose paid challenge `tid` started (its START reached the server) and has no
+        /// match bound to it (ServerApi.Paid's and PaidBound's setters are the server's own: reached by reflection).</summary>
+        ServerApi PaidStarted(string tid, bool reported = false)
+        {
+            var api = new ServerApi(null, clock, null, game, log);
+            var paid = new GDict { ["tid"] = tid, ["role"] = "host", ["fee"] = 20L, ["size"] = 2L, ["started"] = true };
+            if (reported)
+                paid["reported"] = true;
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[] { paid });
+            Services.Register(api);
+            return api;
+        }
+
+        [Test]
+        public void TrainingAfterAPaidMatchThatDidNotStartSaysSoOnce()
+        {
+            var api = PaidStarted("t7");
+            var view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo(RoomTexts.PAID_NOT_STARTED_TITLE));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(RoomTexts.PAID_NOT_STARTED),
+                "not the host with its players seated: nobody plays it, every fee comes back");
+            Assert.That(view.Match, Is.Null, "no match card before the notice is answered");
+            Button(view.Dialogs.Modal, "Close").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "X: back in the lobby");
+            Assert.That(view.Match, Is.Null, "and no match");
+            Assert.That(view.StartButton.Disabled, Is.False);
+            view.StartButton.EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "once a challenge: START again goes straight on");
+            Assert.That(view.Match, Is.Not.Null, "TRAINING loads");
+            Assert.That(api.ResultDue(), Is.False, "a free match: it reports nothing of the challenge");
+        }
+
+        [Test]
+        public void ThePaidNoticesOkGoesOnToTheFreeMatch()
+        {
+            PaidStarted("t8");
+            var view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(OpenTitle(view), Is.EqualTo("PAID MATCH"));
+            Assert.That(game.TeamMatch.IsEmpty(), Is.True);
+            Button(view.Dialogs.Modal, "NoticeOk").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "OK closes the notice");
+            Assert.That(view.Match, Is.Not.Null, "and TRAINING loads");
+            Assert.That(Caption(view.StartButton), Is.EqualTo("LOADING"));
+            Assert.That(game.Online, Is.False);
+        }
+
+        [Test]
+        public void PracticeAfterAPaidMatchThatDidNotStartSaysSoFirst()
+        {
+            PaidStarted("t9");
+            var view = Make();
+            view.StartPractice();
+            Assert.That(OpenTitle(view), Is.EqualTo(RoomTexts.PAID_NOT_STARTED_TITLE));
+            Assert.That(game.Practice, Is.False, "nothing set before OK");
+            Button(view.Dialogs.Modal, "NoticeOk").EmitPressed();
+            Assert.That(game.Practice, Is.True, "OK: the target dummy");
+            Assert.That(view.Match, Is.Not.Null);
+        }
+
+        [Test]
+        public void ALobbyUnbindsThePaidMatchAndAReportedChallengeAsksNothing()
+        {
+            var api = PaidStarted("t10");
+            typeof(ServerApi).GetProperty("PaidBound").GetSetMethod(true).Invoke(api, new object[] { true });
+            Assert.That(api.PaidMatchNow(), Is.True, "(its room's match was bound)");
+            var view = Make();
+            Assert.That(api.PaidBound, Is.False, "a lobby again: no match is the paid challenge's now");
+            PaidStarted("t11", true);                      // (its result reported: a referee's match, or this phone's vote)
+            view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "nothing to say of a reported challenge");
+            Assert.That(view.Match, Is.Not.Null, "TRAINING loads at once");
+        }
+
         [Test]
         public void WithoutTheTeamArenaTrainingGroundsDuoDimsStartAndSaysSo()
         {
@@ -523,8 +599,10 @@ namespace WolfArena.UI.Tests
                 names.Add(ways[i].name);
                 texts.Add(((UiButton)ways[i]).text);
             }
-            Assert.That(names, Is.EqualTo(new[] { "ModeWay_rooms", "ModeWay_local", "ModeWay_training", "ModeWay_help" }));
-            Assert.That(texts, Is.EqualTo(new[] { "CUSTOM ROOM", "PLAY WITHOUT INTERNET", "TRAINING", "HOW TO PLAY" }));
+            // not as Godot (OWNER CHANGE 15 Dec): no PLAY WITHOUT INTERNET while LobbyRules.LAN_SHOWN is off
+            Assert.That(names, Is.EqualTo(new[] { "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }));
+            Assert.That(texts, Is.EqualTo(new[] { "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
+            Assert.That(page.Q<UiButton>("ModeWay_local"), Is.Null);
             var rooms = page.Q<UiPanel>("RoomsOpen");
             Assert.That(rooms, Is.Not.Null, "set_rooms_count(page, 0): the tag made");
             Assert.That(UiLayout.IsVisible(rooms), Is.False, "none counted: hidden");
@@ -561,9 +639,10 @@ namespace WolfArena.UI.Tests
             view.Dialogs.SelectMode();
             Button(view.Dialogs.Modal, "ModeWay_rooms").EmitPressed();
             AssertStubPage(view, "CUSTOM ROOM");
-            view.Dialogs.SelectMode();
-            Button(view.Dialogs.Modal, "ModeWay_local").EmitPressed();
-            AssertStubPage(view, "PLAY WITHOUT INTERNET");
+            // PLAY WITHOUT INTERNET: hidden (OWNER CHANGE 15 Dec), and OpenFriends("local") opens nothing, not even the
+            // stand-in page (OfflineHiddenTests has the lane hook's case)
+            view.OpenFriends("local");
+            Assert.That(view.Dialogs.Modal, Is.Null, "nothing opens");
             var got = new List<string>();
             LobbyHooks.OpenFriends = (lobby, kind) => got.Add(kind);
             view.Dialogs.SelectMode();
@@ -1178,6 +1257,121 @@ namespace WolfArena.UI.Tests
             view.GoBack();
             Button(view.Dialogs.Modal, "QuitConfirm").EmitPressed();
             Assert.That(quits, Is.EqualTo(1), "no server, no cloud: QUIT quits at once");
+        }
+    }
+
+    /// <summary>
+    /// PLAY WITHOUT INTERNET hidden (not as Godot on purpose: OWNER CHANGE 15 Dec): while LobbyRules.LAN_SHOWN is off the
+    /// mode page has no way to it and Lobby.OpenFriends("local") opens nothing, not even when a lane's
+    /// LobbyHooks.OpenFriends would open it; the other kinds still reach the hooks. The LAN lane's U3 turns it on.
+    /// </summary>
+    public class OfflineHiddenTests
+    {
+        static readonly Vector2 VIEW = new Vector2(1280f, 720f);
+
+        UiFonts fonts;
+        GameState game;
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            Services.Reset();
+            LobbyHooks.ResetForTests();
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            CarryOver.ResetForTests();
+            fonts = new UiFonts();
+            var log = new FakeLog();
+            var clock = new FakeClock { Ms = 1000 };
+            var files = new FakeFiles();
+            game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            foreach (var pair in GameState.DEFAULT_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            foreach (var pair in GameState.FIXED_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            var profile = GameState.DefaultProfile();
+            profile["name"] = "NEO WOLF 7";
+            profile["name_set"] = true;
+            game.Profile = profile;
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(new FakeAudio());
+            Services.Register<ILog>(log);
+            Services.Register<IClock>(clock);
+            Services.Register<GameState>(game);
+            Services.Register<ISceneFlow>(new FakeSceneFlow());
+            Services.Register<AutoGraphics>(new AutoGraphics(game, null, () => 1) { Autotest = "unit" });
+            GameMarks.ResetForTests();
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            Loading.TopicForTest = "rounds";
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            Loading.TopicForTest = "";
+            LobbyHooks.ResetForTests();
+            GameMarks.ResetForTests();
+            CarryOver.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        static Lobby Make()
+        {
+            var view = new Lobby();
+            view.Ready(VIEW);
+            return view;
+        }
+
+        [Test]
+        public void TheSwitchIsOffAndTheModePageHasNoWayToIt()
+        {
+            Assert.That(LobbyRules.LAN_SHOWN, Is.False);
+            foreach (var w in LobbyRules.MODE_WAYS)
+                Assert.That(w.kind, Is.Not.EqualTo("local"), w.text);
+            var view = Make();
+            view.Dialogs.SelectMode();
+            var ways = view.Dialogs.Modal.Q("ModeWays");
+            Assert.That(ways, Is.Not.Null);
+            for (int i = 0; i < ways.childCount; i++)
+            {
+                Assert.That(ways[i].name, Is.Not.EqualTo("ModeWay_local"));
+                Assert.That(((UiButton)ways[i]).text, Does.Not.Contain("WITHOUT INTERNET"));
+            }
+        }
+
+        [Test]
+        public void ALanesHookThatWouldOpenItOpensNothing()
+        {
+            var view = Make();
+            var got = new List<string>();
+            LobbyHooks.OpenFriends = (lobby, kind) =>
+            {
+                got.Add(kind);
+                lobby.Dialogs.OpenPage("PLAY WITHOUT INTERNET");      // (what a LAN page would open)
+            };
+            view.OpenFriends("local");
+            Assert.That(got, Is.Empty, "the hook is not asked");
+            Assert.That(view.Dialogs.Modal, Is.Null, "nothing opens");
+            LobbyHooks.OpenRooms = (lobby, kind) => got.Add("rooms hook " + kind);
+            view.OpenFriends("local");
+            Assert.That(got, Is.Empty, "with the rooms' hook as well");
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            // the other kinds still go to their hooks
+            view.OpenFriends("rooms");
+            view.OpenFriends("friends");
+            Assert.That(got, Is.EqualTo(new[] { "rooms hook rooms", "friends" }));
+        }
+
+        [Test]
+        public void WithoutAnyHookNoStandInPageOpensEither()
+        {
+            var view = Make();
+            view.OpenFriends("local");
+            Assert.That(view.Dialogs.Modal, Is.Null, "no PLAY WITHOUT INTERNET stand-in page");
+            view.OpenFriends("friends");
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "FRIENDS' stand-in page still opens");
         }
     }
 }

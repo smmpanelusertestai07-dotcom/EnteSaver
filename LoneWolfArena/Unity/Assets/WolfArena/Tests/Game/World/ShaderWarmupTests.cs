@@ -22,6 +22,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Game.World;
+using Guard = WolfArena.Save.Guard;
 // (UnityEngine.Experimental.Rendering has a ShaderWarmup of its own: Unity's experimental shader prewarm API)
 using ShaderWarmup = WolfArena.Game.World.ShaderWarmup;
 using static WolfArena.Game.Tests.World.GodotChecks;
@@ -542,6 +543,30 @@ namespace WolfArena.Game.Tests.World
                 Services.Reset();
             }
             Assert.AreEqual(new[] { "[LoneWolf] shader warm-up: 3 materials in 0.4 s" }, log.Printed);
+        }
+
+        /// ... in the builds that log the markers only (Guard.MarksLogged, as GameState.Mark): a release build's Guard
+        /// logs none of them.
+        [Test]
+        public void Mark_WithoutAGameState_GoesToTheLogOnlyInTheBuildsThatLogMarkers()
+        {
+            var log = new Lines();
+            Services.Reset();
+            try
+            {
+                Services.Register<ILog>(log);
+                var guard = new Guard("test-device-0001", "dev", null);     // (the game's: LogsMarks false until DataStart)
+                Services.Register(guard);
+                keepMark("shader warm-up: 3 materials in 0.4 s");
+                Assert.AreEqual(new string[0], log.Printed, "a release build's: nothing");
+                guard.LogsMarks = true;
+                keepMark("shader warm-up: 3 materials in 0.4 s");
+            }
+            finally
+            {
+                Services.Reset();
+            }
+            Assert.AreEqual(new[] { "[LoneWolf] shader warm-up: 3 materials in 0.4 s" }, log.Printed, "a test build's");
         }
 
         sealed class Lines : ILog

@@ -9,7 +9,8 @@
 // Not as in Godot:
 // - THE LIVE SERVER (PLAN 2.6). The restore's calls (find, save, forget) leave this build only where ServerApi may
 //   send a call: ServerConfig.MaySend (LiveWrites, a const false in every dev and test build, or a test server:
-//   LW_SERVER_URL, read in the Editor and dotnet only). Elsewhere nothing of the restore goes out and nothing waits
+//   LW_SERVER_URL, read in the Editor and dotnet only; without it they ask ServerConfig.DeadUrl, a port of this
+//   machine where every call fails as with no internet). Elsewhere nothing of the restore goes out and nothing waits
 //   for it: begin_lookup ends at once with no copy, so the new key is never held. Its answer is "net" (the server was
 //   not asked, as when it cannot be reached; ServerApi answers a call it may not send "net" too): settled keeps it for
 //   the look before this account's first save in a build that may send it, where another account's copy found then

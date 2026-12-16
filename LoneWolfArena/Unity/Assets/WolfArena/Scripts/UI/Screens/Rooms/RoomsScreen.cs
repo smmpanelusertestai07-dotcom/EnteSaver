@@ -103,9 +103,11 @@ namespace WolfArena.UI
             env.Close();
         }
 
-        /// <summary>Android back and X: the open popup's own back, else the page's X.</summary>
+        /// <summary>Android back and X: an open REPORT sheet closes; the open popup's own back, else the page's X.</summary>
         public void Back()
         {
+            if (ReportHooks.Back())
+                return;
             if (popup == null)
             {
                 OnClose();

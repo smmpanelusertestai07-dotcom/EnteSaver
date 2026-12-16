@@ -5,7 +5,6 @@
 // them through its seams (LobbyHooks.OpenCoins, BareLobby, ServerFull).
 using UnityEngine;
 using WolfArena.Core;
-using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using WolfArena.Save;
 using WolfArena.UI;
@@ -57,12 +56,7 @@ namespace WolfArena.App
         }
 
         /// <summary>game.gd lobby_pose_clip(v): "" (STAND TALL) the stance, "random" a gesture now and then (""), else
-        /// the clip itself.</summary>
-        public static string LobbyPoseClip(string v)
-        {
-            if (string.IsNullOrEmpty(v))
-                return CharacterClips.STANCE;
-            return v == "random" ? "" : v;
-        }
+        /// the clip itself (one rule: the wardrobe lane's WardrobeRules.LobbyPoseClip, which WARDROBE plays by).</summary>
+        public static string LobbyPoseClip(string v) => WardrobeRules.LobbyPoseClip(v);
     }
 }

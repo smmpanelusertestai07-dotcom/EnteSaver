@@ -265,6 +265,17 @@ said "  ... saying why" "is in a git work tree: set TMPDIR to a folder outside e
 [ -z "$(ls -A "$WORK/repo/tmp")" ] && echo "ok:   ... and leaves nothing there" || { echo "FAILED: left $(ls -A "$WORK/repo/tmp")"; FAILS=$((FAILS + 1)); }
 rmdir "$WORK/repo/tmp"
 BUILD_TMP="$WORK/tmp"
+# A fast test APK (WA_FAST: ARM64 alone, IL2CPP's C++ Debug) is uwrun's alone: this build is the full one (both
+# ARM libraries, checked), and a release build is never a fast build.
+: > "$STUB_LOG"
+WA_FAST=1 script fail "build_apk.sh refuses WA_FAST (it is the full build)" "$here/.." "$WORK/out/fast.apk"
+said "  ... saying where a fast test APK comes from" "a fast test APK is \`uwrun apk <worktree> <out.apk> fast\`"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+WA_FAST=1 script fail "build_apk.sh --release refuses WA_FAST" --release "$here/.." "$WORK/out/rel.apk"
+said "  ... saying why" "a release build is never a fast build"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before the key folder is read or anything is built" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+WA_FAST=0 script 0 "build_apk.sh with WA_FAST=0 builds as without it" "$here/.." "$WORK/out/game.apk"
+grep -q "^apk " "$STUB_LOG" && ! grep -q " fast$" "$STUB_LOG" && echo "ok:   ... a full build" || { echo "FAILED: $(head -1 "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
 : > "$STUB_LOG"
 script fail "build_apk.sh --release refuses the test package" --release "$here/.." "$WORK/out/rel.apk"
 said "  ... saying why" "only for com.lonewolf.arena"

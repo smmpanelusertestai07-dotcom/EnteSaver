@@ -128,6 +128,16 @@ namespace WolfArena.UI
         /// CoinsPopups.FullNotice(lobby).</summary>
         public static Action<Lobby> ServerFull;
 
+        /// <summary>lobby.gd _dress_stage at the lobby's start (Lobby.Ready, after the hero's play_lobby on the stage):
+        /// the lobby's stage dresses for the outfit its hero wears (an outfit with an aura, lobby_aura.gd: the aura
+        /// behind him and the podium's cyan). The wardrobe lane sets it (WardrobeHooks.Dress); null: the stage stays as
+        /// it was built.</summary>
+        public static Action<Lobby> WearAura;
+
+        /// <summary>lobby_friends.gd open("local"): the page PLAY WITHOUT INTERNET over the lobby (the lan lane's page;
+        /// App's LanHooks sets it). The social screens' SocialEnv.OpenOther("local") calls it; null: the stand-in page.</summary>
+        public static Action<Lobby> OpenLocal;
+
         /// <summary>Tests: every hook back to none.</summary>
         public static void ResetForTests()
         {
@@ -141,6 +151,8 @@ namespace WolfArena.UI
             Online = null;
             BareLobby = null;
             ServerFull = null;
+            WearAura = null;
+            OpenLocal = null;
             Lobby.ownPick = null;
         }
 

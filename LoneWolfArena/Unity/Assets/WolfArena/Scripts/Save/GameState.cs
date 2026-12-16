@@ -976,9 +976,13 @@ namespace WolfArena.Save
         /// How far into the level the player is, 0 <= p < 1 (the level bar).
         public double LevelProgress() => (double)(IntOr(Profile.Get("xp"), 0) % XP_PER_LEVEL) / XP_PER_LEVEL;
 
-        /// Logs a progress marker once per run ("[LoneWolf] <what>": the emulator test reads these from logcat).
+        /// Logs a progress marker once per run ("[LoneWolf] <what>": the emulator test reads these from logcat), in the
+        /// builds that log them (the Guard's LogsMarks: never a player's release build, where nothing is marked); a
+        /// GameState without a Guard (tests, tools) logs them.
         public void Mark(string what)
         {
+            if (guard != null && !guard.LogsMarks)
+                return;
             what = what ?? "";
             if (marks.Add(what))
                 Log?.Print("[LoneWolf] " + what);
