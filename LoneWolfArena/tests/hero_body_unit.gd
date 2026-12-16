@@ -10,8 +10,9 @@ extends RefCounted
 ##   sum of every key's value as in 1.13;
 ## - the ROOKIE tee is grown TEE_GROW_M over the shorts' waistband (CharacterModel._fix_materials);
 ## - the hair (tools/character/make_hair.py): one opaque, single-sided mass on the head bone alone,
-##   its top within reach of the head zone, little sheen (CharacterModel.HAIR_SPECULAR), hidden under
-##   the cap and the helmet;
+##   its crown past the head zone by at most HeadShare.FIT_END_M (head_share_check.gd's own rule,
+##   measured its way), little sheen (CharacterModel.HAIR_SPECULAR), hidden under the cap and the
+##   helmet;
 ## - the lobby's light on his face (Lobby.face_light): soft, shadowless, on the hero's face on the
 ##   podium and on the line-up's platform, the members' faces outside it;
 ## - the neck under the collars of the outfits that hide the torso (SHADOW OPS, ROYAL GOLD): each
@@ -27,6 +28,8 @@ extends RefCounted
 
 const GLB := "res://assets/character/character.glb"
 const EPS_M := 0.0005
+## The head's hit zone and the mesh's head: FIT_END_M, the most the hair's crown may reach past it.
+const HeadShare := preload("res://tests/head_share_check.gd")
 
 ## Rest positions in the skeleton's space (m, the model facing +Z): the centre bones and the left
 ## side (x > 0); each "_l" bone has an "_r" twin at -x.
@@ -153,11 +156,13 @@ func _tee() -> void:
 
 
 ## The hair: drawn as an opaque, single-sided mass (no alpha-cut cards), every vertex on the head
-## bone alone (it moves with the head, never with the neck or the hood), its top in the rest pose at
-## most 2.5 cm over the head zone's (Fighter.HEAD_LIFT + HEAD_RADIUS over the head bone: a shot at the
-## quiff is a headshot only inside the zone, never at its top; tests/head_share_check.gd measures the
-## posed head), within its
-## triangle budget, dull (HAIR_SPECULAR, rough); hidden in the bundles with a cap or a helmet.
+## bone alone (it moves with the head, never with the neck or the hood), its crown past the head's
+## hit zone by at most HeadShare.FIT_END_M, measured as tests/head_share_check.gd measures every
+## outfit on a fighter: from the zone's centre (Fighter.HEAD_LIFT up the head bone's up axis from
+## the bone) along that axis, against Fighter.HEAD_RADIUS. The hair is rigid on the head bone, so the
+## rest pose gives every pose's number. A shot at the quiff is a headshot only inside the zone, never
+## at its top. Within its triangle budget, dull (HAIR_SPECULAR, rough); hidden in the bundles with a
+## cap or a helmet.
 func _hair() -> void:
 	var m := CharacterModel.new()
 	t.add_child(m)
@@ -177,8 +182,11 @@ func _hair() -> void:
 		"the hair is opaque, single-sided and dull (HAIR_SPECULAR %.2f, rough)" % CharacterModel.HAIR_SPECULAR)
 	var sk := m.skeleton
 	var head := sk.find_bone("head")
+	var head_rest := sk.get_bone_global_rest(head)
+	var up := head_rest.basis.y.normalized()
+	var centre := head_rest.origin + up * Fighter.HEAD_LIFT
 	var on_head := true
-	var top := -INF
+	var crown := -INF
 	var tris := 0
 	for s in hair.mesh.get_surface_count():
 		var arr := hair.mesh.surface_get_arrays(s)
@@ -197,11 +205,12 @@ func _hair() -> void:
 			if bone < 0:
 				bone = sk.find_bone(hair.skin.get_bind_name(bind))
 			on_head = on_head and bone == head and weights[v * per] > 0.999
-			top = maxf(top, (sk.get_bone_global_rest(bone) * hair.skin.get_bind_pose(bind) * verts[v]).y)
+			var p := sk.get_bone_global_rest(bone) * hair.skin.get_bind_pose(bind) * verts[v]
+			crown = maxf(crown, (p - centre).dot(up))
 	_check(on_head, "every vertex of the hair is on the head bone alone")
-	var zone_top := sk.get_bone_global_rest(head).origin.y + Fighter.HEAD_LIFT + Fighter.HEAD_RADIUS
-	_check(top > zone_top and top <= zone_top + 0.025,
-		"the hair's top (rest %.4f m) is at most 2.5 cm over the head zone's (%.4f m)" % [top, zone_top])
+	_check(crown > Fighter.HEAD_RADIUS and crown - Fighter.HEAD_RADIUS <= HeadShare.FIT_END_M,
+		"the hair's crown is past the head zone by at most %.3f m (%.4f m from the zone's centre along the head's up, radius %.3f m)"
+		% [HeadShare.FIT_END_M, crown, Fighter.HEAD_RADIUS])
 	_check(tris > 500 and tris <= 3500, "the hair keeps to its budget (%d triangles, at most 3500)" % tris)
 	m.free()
 	var hidden := {}

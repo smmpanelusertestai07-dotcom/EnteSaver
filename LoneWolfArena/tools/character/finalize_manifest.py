@@ -44,8 +44,9 @@ m["notes"] = [
     "near-black brown. The lobby lights the face with a narrow, shadowless spot (Lobby.face_light).",
     "Hair (1.14): our own sculpted mass, made by tools/character/make_hair.py (procedural and seeded, no external input): "
     "a quiff swept up and to his right, chunky clumps with a strand texture and a warm highlight, opaque and single-sided, "
-    "every vertex on the head bone, its top under make_hair.MAX_Z: at most 2.5 cm over the head hit zone "
-    "(tests/hero_body_unit.gd). LW_HAIR=proxy builds the "
+    "every vertex on the head bone, its crown at most FIT_END_M past the head hit zone along the head's up "
+    "(tests/head_share_check.gd's rule; make_hair.MAX_Z builds it under that, tests/hero_body_unit.gd checks it). "
+    "LW_HAIR=proxy builds the "
     "MakeHuman hair culturalibre_hair_05 (CC-0, author culturalibre) instead; 1.12 / 1.13 wore culturalibre_hair_02.",
     "Rig = MPFB 'game_engine' (53 deform bones incl. fingers). MPFB names its root bone 'Root'; it was renamed to 'root'.",
     "Body was decimated from 26.8k to ~19.5k triangles with per-region budgets (head 6.9k, hands 3.9k, feet 1k), then split "

@@ -1,9 +1,12 @@
 extends Node
 ## Headshots take skill, the aim sticks to the body (runs inside the game, headless is fine):
 ##   godot --headless --path . -- --autotest=script:res://tests/head_share_check.gd
-## - the head's hit zone fits the head the mesh has: the skin and hair skinned to the head bone,
-##   measured on a fighter standing in the arena, reach from the chin to the crown; the zone's sphere
-##   ends within FIT_END_M of both and is at most FIT_SPARE_M wider than the head on either side
+## - the head's hit zone fits the head the mesh has, in every outfit (CharacterModel.BUNDLE_INFO; a
+##   cap or a helmet hides the hair): the skin and hair skinned to the head bone, measured on a
+##   fighter standing in the arena, reach from the chin to the crown; the zone's sphere ends within
+##   FIT_END_M of both and is at most FIT_SPARE_M wider than the head on either side. FIT_END_M is
+##   the hair's rule too: its crown at most that past the zone (tests/hero_body_unit.gd checks the
+##   built hair with it, tools/character/make_hair.py builds it under it)
 ## The player's rules (Player.ASSIST, DRAG_HEAD_*, the recoil), on a target 10-16 m away:
 ## - no drag: FIRE held on the chest (bursts of the rifles and the SMGs, as long as thumbs hold it:
 ##   NO_DRAG_BURST_S in turn) lands on the body; the climb and the spread find the head now and
@@ -61,7 +64,7 @@ extends Node
 ## part; every bound keeps a margin over that.
 ## Prints the measured numbers ("HEAD ..." lines) and "HEAD SHARE DONE bad=N"; exits with N.
 
-const FIT_END_M := 0.02
+const FIT_END_M := 0.02           # (tests/hero_body_unit.gd holds the hair's crown to it too)
 const FIT_SPARE_M := 0.04
 const NO_DRAG_HEAD_MIN := 0.01
 const NO_DRAG_HEAD_MAX := 0.10
@@ -166,7 +169,12 @@ func _expect(ok: bool, what: String) -> void:
 
 
 ## The head's skin and hair (vertices skinned mostly to the head bone, posed as drawn) against the
-## head's hit zone: along the head's up from the chin to the crown, and its widest half width.
+## head's hit zone: along the head's up from the chin to the crown, and its widest half width. In
+## every outfit a fighter can wear (CharacterModel.BUNDLE_INFO: the arena's bots wear one of them, an
+## online opponent any), not only the one the bot drew at random (a cap or a helmet hides the hair,
+## so a run measured the hair about 3 times in 5). An outfit only shows and hides meshes
+## (CharacterModel.apply_bundle), so each mesh is measured once; the bot wears its own again after.
+## One "HEAD FIT <outfit>" line each.
 func _check_head_fit(f: Fighter) -> void:
 	var m := f.model
 	var sk := m.skeleton
@@ -184,14 +192,15 @@ func _check_head_fit(f: Fighter) -> void:
 	var up := m.head_up()
 	var head_xf := sk.global_transform * sk.get_bone_global_pose(head_i)
 	var side := head_xf.basis.x.normalized()
-	var lo := INF
-	var hi := -INF
-	var half := 0.0
-	var n := 0
+	var fit := {}               # mesh name -> [chin, crown, half width, vertices]
 	for mesh_name: String in m.meshes:
 		var mi: MeshInstance3D = m.meshes[mesh_name]
-		if not mi.visible or mi.skin == null or not (mesh_name.begins_with("Body_") or mesh_name.begins_with("Hair")):
+		if mi.skin == null or not (mesh_name.begins_with("Body_") or mesh_name.begins_with("Hair")):
 			continue
+		var lo := INF
+		var hi := -INF
+		var half := 0.0
+		var n := 0
 		for s in mi.mesh.get_surface_count():
 			var arr := mi.mesh.surface_get_arrays(s)
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -225,12 +234,33 @@ func _check_head_fit(f: Fighter) -> void:
 				hi = maxf(hi, d.dot(up))
 				half = maxf(half, absf(d.dot(side)))
 				n += 1
-	_expect(n > 1000, "measured the head: %d vertices of skin and hair on the head bone" % n)
-	at.log_line("HEAD FIT: head %.3f m tall (chin %.3f, crown %+.3f m from the zone's centre), %.3f m wide; zone radius %.3f m, centre %.3f m above the head bone"
-		% [hi - lo, lo, hi, half * 2.0, r, (c - head_xf.origin).dot(up)])
-	_expect(absf(-r - lo) <= FIT_END_M and absf(r - hi) <= FIT_END_M,
-		"the head zone reaches from the chin to the crown (its ends %+.3f and %+.3f m off)" % [-r - lo, r - hi])
-	_expect(r - half <= FIT_SPARE_M, "the head zone is at most %.2f m wider than the head on a side (%.3f m)" % [FIT_SPARE_M, r - half])
+		if n > 0:
+			fit[mesh_name] = [lo, hi, half, n]
+	var worn := m.bundle
+	for info: Dictionary in CharacterModel.BUNDLE_INFO:
+		m.apply_bundle(String(info.id))
+		var outfit := "%s (%s)" % [info.name, info.id]
+		var lo := INF
+		var hi := -INF
+		var half := 0.0
+		var n := 0
+		for mesh_name: String in fit:
+			if not (m.meshes[mesh_name] as MeshInstance3D).visible:
+				continue
+			var e: Array = fit[mesh_name]
+			lo = minf(lo, e[0])
+			hi = maxf(hi, e[1])
+			half = maxf(half, e[2])
+			n += int(e[3])
+		_expect(n > 1000, "%s: measured the head: %d vertices of skin and hair on the head bone" % [outfit, n])
+		at.log_line("HEAD FIT %s: head %.3f m tall (chin %+.4f, crown %+.4f m from the zone's centre), %.3f m wide; zone radius %.3f m, centre %.3f m above the head bone"
+			% [outfit, hi - lo, lo, hi, half * 2.0, r, (c - head_xf.origin).dot(up)])
+		_expect(absf(-r - lo) <= FIT_END_M and absf(r - hi) <= FIT_END_M,
+			"%s: the head zone reaches from the chin to the crown (its ends %+.4f and %+.4f m off, at most %.3f)"
+			% [outfit, -r - lo, r - hi, FIT_END_M])
+		_expect(r - half <= FIT_SPARE_M,
+			"%s: the head zone is at most %.2f m wider than the head on a side (%.3f m)" % [outfit, FIT_SPARE_M, r - half])
+	m.apply_bundle(worn)
 
 
 ## The bot frozen 10-16 m ahead (or at one of dists, within tol) where the player's eye and the
