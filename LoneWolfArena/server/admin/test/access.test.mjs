@@ -119,7 +119,10 @@ describe('the private link', () => {
     assert.ok(calls.length >= 30, 'the API calls of panel.js were read');
     for (const c of calls) assert.ok(routes.has(c.route), `panel.js asks for ${c.route}, which the server does not have`);
     // the calls that change something name an op, so a retry after a lost answer is never done twice
-    const once = new Set(['POST bonus', 'POST withdrawals/answer', 'POST user/coins', 'POST user/block', 'POST user/unblock', 'POST user/delete', 'POST rooms/refund', 'POST settings', 'POST settings/reset']);
+    const once = new Set([
+      'POST bonus', 'POST withdrawals/answer', 'POST user/coins', 'POST user/block', 'POST user/unblock', 'POST user/delete', 'POST rooms/refund', 'POST settings',
+      'POST settings/reset', 'POST reports/clear', 'POST reports/ban', 'POST bans/lift',
+    ]);
     for (const r of once) assert.ok(calls.some((c) => c.route === r), `panel.js still makes ${r}`);
     for (const c of calls.filter((x) => once.has(x.route))) assert.match(c.args, /\bop \}$/, `${c.route} sends its op`);
   });
@@ -199,7 +202,7 @@ describe('CSRF', () => {
     const b = await loggedIn(env);
     const tables = () => q(env, "SELECT (SELECT COUNT(*) FROM admin_log) AS log, (SELECT COUNT(*) FROM config) AS cfg, (SELECT COUNT(*) FROM ledger) AS ledger");
     const was = tables();
-    for (const name of ['me', 'home', 'withdrawals', 'users', 'ledger', 'orders', 'rooms', 'settings', 'log', 'sessions']) {
+    for (const name of ['me', 'home', 'withdrawals', 'users', 'ledger', 'orders', 'rooms', 'settings', 'log', 'sessions', 'reports']) {
       assert.equal((await b.get(name)).status, 200, name);
     }
     assert.deepEqual(tables(), was);
