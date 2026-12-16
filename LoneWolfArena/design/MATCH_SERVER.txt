@@ -475,10 +475,20 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   slides off, and cannot jump from it.
 - The game's own online matches have no room (each phone runs its own fighter and draws the
   other's from its states, a trip and NetSmoother.DELAY_MS late): fighter.gd also keeps out of
-  the other's newest state carried on over the measured trip (it only holds a move back), and
-  never pushes toward the far side of the first touch, so two players running at each other stop
-  where they really touch and never pass through on either phone (tests/collide_check.gd: two
-  phones in one, 0 .. 250 ms on the way). The room has every body where it is and needs neither.
+  the other's newest state carried on over the trip (it only holds a move back), and never pushes
+  toward the far side of the first touch. The trip is taken on the safe side: half the measured
+  round trip (at least 0.3 s before it is measured: arena.gd ahead_trip) plus 250 ms
+  (NetSmoother.AHEAD_MARGIN_MS), as one way may take longer than the other and nothing on a phone
+  tells which. Erring long, two players running at each other stop a little short; once one is
+  seen at rest there, each goes halfway across the gap left and waits for the other
+  (fighter.gd _standoff_with) rather than both stepping in at once, blind.
+  tests/collide_check.gd (two phones in one, running and sprinting head on, 0 .. 400 ms on the way,
+  the trip up to 250 ms longer than taken, 400 ms one way and 100 the other): never through on
+  either phone, at most 0.12 m deep with the trip as taken, at most 0.2 m with it longer (0.11 m
+  measured). Not a guarantee: with a trip more than about 0.35 s longer than taken (0.55 s one way
+  where 0.15 s is measured), or two who start toward each other from a step apart with a long trip
+  (neither sees the other move until its states come), they can still pass through each other;
+  only a room, with every body where it is, rules that out. The room needs none of this.
 - FighterMotion (Unity) must do the same around its step (bodies.js initBody, fitStance, moveBody),
   the others' bodies where the phone draws them, and smooth the room's pushes it could not know.
 

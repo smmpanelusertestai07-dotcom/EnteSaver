@@ -34,10 +34,11 @@ extends Node
 ## - online, two phones in one (the other phone's fighter run by the same code on a copy of the
 ##   stage, each phone drawing the other from its states, 20 a second, 0 / 100 / 250 ms on the way):
 ##   the two run and sprint head on at each other: they stop where they really touch, never pass
-##   through each other on either phone, the drawn other never comes deeper than SHOW_MAX into
-##   either, and the player is never pushed back harder than a light push; with the trip 100 ms
-##   longer than the phones take it to be (their guess of it is all they have), the same but the
-##   drawn other up to SHOW_OFF_MAX deep;
+##   through each other on either phone, neither comes deeper than SHOW_MAX into the other (really,
+##   or as drawn on either phone), they end up within MEET_MAX of touching, and the player is
+##   never pushed back harder than a light push; with the trip up to 250 ms longer than the phones
+##   take it to be (their guess of it is all they have: half the round trip, and one way may take
+##   longer than the other), the same with SHOW_OFF_MAX;
 ## - TRAINING SQUAD's bots playing on their own (4 v 4, everyone invulnerable) for SQUAD_S: no
 ##   living fighter overlaps the map, a wall or another by PEN_MAX after any tick.
 ## Prints "COLLIDE CHECK DONE bad=N" and exits with N.
@@ -50,7 +51,7 @@ const POP_MAX := 0.05            # m a tick the drawn body may move without the 
 const SQUAD_S := 20.0
 const SHOW_MAX := 0.12           # m: online, the deepest the other phone's fighter may be drawn into one
 const MEET_MAX := 0.15           # m: online, how far apart two that ran into each other may stop
-const SHOW_OFF_MAX := 0.35       # m: the same as SHOW_MAX with the trip 100 ms longer than the phones take it to be
+const SHOW_OFF_MAX := 0.2        # m: the same as SHOW_MAX with the trip up to 250 ms longer than the phones take it to be
 const SOLID := Fighter.MASK_ROOM | Fighter.LAYER_BODY | Fighter.LAYER_PUPPET
 ## The stage: beside the map (whose floor ends long before), on a floor of its own.
 const O := Vector3(150.0, 0.0, 150.0)
@@ -986,16 +987,25 @@ func _puppet_comes_in() -> void:
 ## a second, `lat` ms on the way, drawn NetSmoother.DELAY_MS later still). Two phones in one: this
 ## phone's player on the stage at z 14, the other phone's player (a bot there, run by the same
 ## Fighter code) on a copy of the stage 10 m over, each phone with a RemoteFighter of the other fed
-## its states (TickPuppet). They run, then sprint, head on at each other.
+## its states (TickPuppet). They run, then sprint, head on at each other: with the trip as the phones
+## take it to be, and up to 250 ms longer (one way may take longer than the other: 400 ms here and
+## 100 there is a round trip of 500, taken to be 250 each way).
 func _two_phones() -> void:
 	for sprint: bool in [false, true]:
 		for lat: int in [0, 100, 250]:
 			await _head_on(lat, sprint, lat)
-		await _head_on(250, sprint, 150)
+		# [ms on the way to this phone, the phones take it to be, ms on the way to the other]
+		for c: Array in [[250, 150, 250], [280, 150, 280], [300, 150, 300], [350, 150, 350], [400, 150, 400],
+				[400, 250, 400], [400, 250, 100]]:
+			await _head_on(c[0], sprint, c[1], c[2])
 
 
-## `trip`: the ms the phones take the way to be (RemoteFighter.trip_ms: in a match, the measured ping's).
-func _head_on(lat: int, sprint: bool, trip: int) -> void:
+## `lat`: the ms the other's states take to this phone (`lat_b`: the player's to the other; -1: the
+## same); `trip`: the ms the phones take it to be (RemoteFighter.trip_ms: in a match, half the
+## measured round trip).
+func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1) -> void:
+	if lat_b < 0:
+		lat_b = lat
 	var gap := Vector3(0, 0, -10)            # the other phone's copy of the stage
 	_place(p, O + Vector3(30, 0, 14), -PI / 2.0)
 	var other := _walker("OTHER PLAYER", Vector3(40, 0, 14) + gap, PI / 2.0)
@@ -1007,19 +1017,25 @@ func _head_on(lat: int, sprint: bool, trip: int) -> void:
 		if i % 3 == 0:
 			var sa := RemoteFighter.pack(p)
 			sa[2] += gap.z
-			mail.append([now + float(lat), now, pup_a, sa])
+			mail.append([now + float(lat_b), now, pup_a, sa])
 			var sb := RemoteFighter.pack(other)
 			sb[2] -= gap.z
 			mail.append([now + float(lat), now, pup_b, sb])
-		while not mail.is_empty() and float(mail[0][0]) <= now + 0.5:
-			var m: Array = mail.pop_front()
-			(m[2] as RemoteFighter).apply_state(m[3], int(m[1]))
+		var k := 0
+		while k < mail.size():               # (each way in the order sent)
+			if float(mail[k][0]) <= now + 0.5:
+				var m: Array = mail.pop_at(k)
+				(m[2] as RemoteFighter).apply_state(m[3], int(m[1]))
+			else:
+				k += 1
 	for i in 30:
 		await get_tree().physics_frame
 		post.call(i)
-	await _tick(int(float(lat) / 1000.0 * 60.0) + 15)
-	_begin("online, %d ms on the way%s: the player and the other phone's player %s head on at each other" % [
-		lat, "" if trip == lat else " (the phones take it to be %d)" % trip, "sprinting" if sprint else "running"])
+	await _tick(int(float(maxi(lat, lat_b)) / 1000.0 * 60.0) + 15)
+	var same := trip == lat and lat_b == lat
+	var way := ("%d ms on the way" % lat) if lat_b == lat else ("%d ms on the way here, %d there" % [lat, lat_b])
+	_begin("online, %s%s: the player and the other phone's player %s head on at each other" % [
+		way, "" if same else " (the phones take it to be %d)" % trip, "sprinting" if sprint else "running"])
 	var worst := [0.0, 0.0, 0.0, INF, 0.0]   # [deepest really, drawn here, drawn there; the least x apart of the three; the biggest step back]
 	var last_x := [p.global_position.x]
 	var drive := func(i: int) -> void:
@@ -1041,12 +1057,11 @@ func _head_on(lat: int, sprint: bool, trip: int) -> void:
 	p.move_dir = Vector2.ZERO
 	p.set_sprint(false)
 	var apart := Vector2(other.global_position.x - p.global_position.x, other.global_position.z - gap.z - p.global_position.z).length()
-	# (the trip longer than taken: each phone stops its fighter where the other's states, that much
-	# older than it thinks, touch it; they meet deeper and keep bumping while both run on, never through)
-	var show := SHOW_MAX if trip == lat else SHOW_OFF_MAX
-	var met := (float(worst[0]) <= SHOW_MAX and apart <= 0.72 + MEET_MAX) if trip == lat else true
-	_end(float(worst[3]) > 0.0 and float(worst[1]) <= show and float(worst[2]) <= show and met
-			and float(worst[4]) <= Fighter.SOFT_PUSH + 0.005,
+	# (the trip longer than taken: each phone holds its fighter back from where the other's states,
+	# that much older than it thinks, have the other; they meet a little deeper, never through)
+	var most := SHOW_MAX if same else SHOW_OFF_MAX
+	_end(float(worst[3]) > 0.0 and float(worst[0]) <= most and float(worst[1]) <= most and float(worst[2]) <= most
+			and apart <= 0.72 + MEET_MAX and float(worst[4]) <= Fighter.SOFT_PUSH + 0.005,
 		", deepest really %.3f m, drawn on this phone %.3f m, on the other %.3f m; at least %.2f m apart along the way (never through); pushed back at most %.3f m a tick; %.2f m apart at the end" % [
 			float(worst[0]), float(worst[1]), float(worst[2]), float(worst[3]), float(worst[4]), apart])
 	other.queue_free()

@@ -94,6 +94,18 @@ const FORCE_REACH := [0.25, 0.5, 1.0, 1.5]
 ## a wall) eases out at half of it per tick, at most SOFT_PUSH m (a light push, no jerk; the other
 ## takes its half).
 const SOFT_PUSH := 0.04
+## The other phone's fighter is held back from where its phone has it now as taken here (a guess that
+## errs long: NetSmoother.AHEAD_MARGIN_MS), and that phone holds this body back the same way: two
+## players running at each other stop a little short. Each would then see the other at rest short of
+## it and step in at once, both blind (neither sees the other's step for a trip): into each other. So
+## a body held back by the other's body on its way (coming at it), once that body is seen at rest
+## short of it, goes no further than halfway across the gap left (its phone does the same: they meet
+## there), until the other is there, goes another way, or the newest state's age and
+## STANDOFF_WAIT_S have gone by (put off while it still comes on): _standoff_with.
+const STANDOFF_REST := 0.3       # m/s: the other moving slower than this is at rest
+const STANDOFF_MIN := 0.02       # m: a gap this small is met as it is
+const STANDOFF_HELD_S := 1.0     # s: a hold longer ago than this starts no standoff
+const STANDOFF_WAIT_S := 0.15    # s: a standoff waits at most this past the newest state's age
 const NEAR := 3.2                # m: feet farther apart than this (flat) never touch (a lying body reaches 1.26 m)
 const EASE_S := 0.25             # s a nudged body's drawn offset takes to ease out (smoothstep: at most 0.54 m/s for a nudge)
 const TILT_MIN := 0.0785         # rad (4.5 degrees): a slope under a prone body flatter than this: it lies level
@@ -237,6 +249,11 @@ var _room_q: PhysicsShapeQueryParameters3D     # the room checks' query (_overla
 ## coming at each other are never pushed through; the other phone's fighter, drawn late, may come in
 ## deeper than its middle): _keep_apart.
 var _touch_side := {}
+## The other phone's fighters (instance id) whose body on its way, coming at this one, last held its
+## move back: when (s, _tick_s); and the standoffs with them (_standoff_with): [where they meet (the
+## other's feet), until when (s), the flat way from the other to this body].
+var _held_ahead := {}
+var _standoff := {}
 ## The group's fighters, fetched once a physics frame for all of them (_all_fighters).
 static var _all_at := -1
 static var _all: Array = []
@@ -685,6 +702,8 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	_ease_off = Vector3.ZERO
 	_ease_from = Vector3.ZERO
 	_ease_t = 1.0
+	_held_ahead.clear()
+	_standoff.clear()
 	if model != null:
 		model.rotation = Vector3.ZERO
 		model.position = Vector3.ZERO
@@ -1364,10 +1383,9 @@ static func _all_fighters(tree: SceneTree) -> Array:
 	return _all
 
 
-## Where its phone has it now, if that is not where it is drawn: [its newest state's feet, its
-## movement (m/s, flat), for how long (s)] to be carried on from (_ahead_of). The other phone's
-## fighter (RemoteFighter) is drawn a little in the past; the fighters run here are where they are
-## (empty).
+## Where its phone has it now: [its newest state's feet, its movement (m/s, flat), for how long (s)]
+## to be carried on from (_ahead_of). The other phone's fighter (RemoteFighter) is drawn a little in
+## the past; the fighters run here are where they are (empty).
 func ahead_motion() -> Array:
 	return []
 
@@ -1571,7 +1589,8 @@ func _update_lean(delta: float) -> void:
 ## map blocks that, back along its own move as far as that frees it (the velocity along it goes).
 ## The other phone's fighter is drawn a little in the past: it is kept out of also where its phone
 ## has it now (_ahead_of), which only holds a move back, never pushes (two players running at each
-## other stop where they really touch, not where one is drawn). What was there before (the
+## other stop where they really touch or a little short of it, not where one is drawn; held back so,
+## they meet halfway: _standoff_with). What was there before (the
 ## other came into it: the other phone's fighter, a revive, a wall) eases out at half its depth a
 ## tick, at most SOFT_PUSH (a light push), to the side (off a head too), never toward the far side
 ## of the first touch (_touch_side): one that came in deeper than its middle is never pushed
@@ -1581,16 +1600,33 @@ func _keep_apart(from: Vector3) -> void:
 	var near := _near_bodies(from)
 	if near.is_empty():
 		_touch_side.clear()
+		_held_ahead.clear()
+		_standoff.clear()
 		return
-	# what it keeps out of: [fighter, its parts, ahead (where its phone has it: holds back, no push)]
+	# what it keeps out of: [fighter, its parts, ahead (where its phone has it, or where they meet in a
+	# standoff: holds back, no push), coming (its body on its way, coming at this one: a hold by it
+	# starts a standoff)]
+	var now := _tick_s()
+	var ids := {}
 	var solids: Array = []
 	for f: Fighter in near:
-		solids.append([f, f.parts(), false])
+		ids[f.get_instance_id()] = true
+		solids.append([f, f.parts(), false, false])
 		var motion := f.ahead_motion()
+		var meet := _standoff_with(f, motion, from, now)
+		if meet != Vector3.INF:
+			solids.append([f, f._parts(f.stance, meet, f.prone_yaw, f._prone_tilt), true, false])
 		if not motion.is_empty():
 			var ahead_at := _ahead_of(motion, f, from)
 			if ahead_at.distance_to(f.global_position) > 0.01:
-				solids.append([f, f._parts(f.stance, ahead_at, f.prone_yaw, f._prone_tilt), true])
+				var p0: Vector3 = motion[0]
+				var to_me := Vector3(from.x - p0.x, 0.0, from.z - p0.z)
+				var coming := (motion[1] as Vector3).dot(to_me.normalized()) > STANDOFF_REST
+				solids.append([f, f._parts(f.stance, ahead_at, f.prone_yaw, f._prone_tilt), true, coming])
+	for d: Dictionary in [_held_ahead, _standoff]:
+		for id: int in d.keys():
+			if not ids.has(id):
+				d.erase(id)
 	var start := _parts(stance, from, prone_yaw, _prone_tilt)
 	var was: Array[float] = []
 	for e: Array in solids:
@@ -1620,6 +1656,8 @@ func _keep_apart(from: Vector3) -> void:
 			# (one it was in deeper than the middle of: the push took it out through that middle,
 			# none of the depth is its own move's)
 			var made := 0.0 if through[i] else clampf(depth - was[i], 0.0, depth)
+			if made > 0.0005 and solids[i][3]:
+				_held_ahead[f.get_instance_id()] = now
 			var soft := minf((depth - made) * 0.5, SOFT_PUSH) if pass_i == 0 and not ahead else 0.0
 			var id := f.get_instance_id() * (-1 if ahead else 1)
 			var keep: Vector3 = sides.get(id, _touch_side.get(id, Vector3.ZERO))
@@ -1675,6 +1713,47 @@ func _keep_apart(from: Vector3) -> void:
 			var along := velocity.dot(u)
 			if along > 0.0:
 				velocity -= u * along
+
+
+## Where this body (its feet at `from`) meets fighter f in a standoff (f's feet; INF: none), see
+## STANDOFF_REST. One starts when f, whose body on its way held this one back while coming at it
+## (_held_ahead), is seen at rest (its newest state, `motion`: ahead_motion) short of it: halfway
+## across the gap left. It is over once f is there (at rest within reach), goes another way, or the
+## newest state's age and STANDOFF_WAIT_S have gone by (put off while f still comes on).
+func _standoff_with(f: Fighter, motion: Array, from: Vector3, now: float) -> Vector3:
+	var id := f.get_instance_id()
+	if motion.is_empty():
+		_standoff.erase(id)
+		return Vector3.INF
+	var newest: Vector3 = motion[0]
+	var vel: Vector3 = motion[1]
+	var until := now + float(motion[2]) + STANDOFF_WAIT_S
+	var moving := vel.length() > STANDOFF_REST
+	var reach := _stance_radius(stance) + f._stance_radius(f.stance)
+	var to_me := Vector3(from.x - newest.x, 0.0, from.z - newest.z)
+	if _standoff.has(id):
+		var so: Array = _standoff[id]
+		if moving and vel.dot(so[2] as Vector3) > STANDOFF_REST:
+			so[1] = maxf(float(so[1]), until)        # it still comes on
+		elif moving or now > float(so[1]) or to_me.length() <= reach + 0.05:
+			_standoff.erase(id)
+			return Vector3.INF
+		return so[0]
+	if moving or not _held_ahead.has(id) or now - float(_held_ahead[id]) > STANDOFF_HELD_S:
+		return Vector3.INF
+	_held_ahead.erase(id)
+	var gap := to_me.length() - reach
+	if gap <= STANDOFF_MIN:
+		return Vector3.INF
+	var u := to_me / to_me.length()
+	_standoff[id] = [newest + u * (gap * 0.5), until, u]
+	return newest + u * (gap * 0.5)
+
+
+## The physics ticks' clock (s): a standoff's times (it runs with the game's steps, a check's fixed
+## steps too).
+static func _tick_s() -> float:
+	return float(Engine.get_physics_frames()) / float(Engine.physics_ticks_per_second)
 
 
 ## Direction h with no part toward the far side of a touch whose way out was `keep` at the first

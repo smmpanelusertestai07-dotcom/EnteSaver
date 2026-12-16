@@ -1530,6 +1530,20 @@ func _one_way() -> float:
 	return 0.15
 
 
+## The trip the other phone's states are taken to take (s) for where its fighter is now
+## (RemoteFighter.ahead_motion: the fighters run here hold back from it), which errs long: _one_way
+## once the round trip to that phone is measured, before that at least AHEAD_TRIP_S (this phone's
+## own round trip to the relay says nothing of the other phone's link). NetSmoother.ahead adds its
+## margin on top.
+const AHEAD_TRIP_S := 0.3
+
+
+func ahead_trip() -> float:
+	if int(Game.session.peer_rtt) > 0:
+		return _one_way()
+	return maxf(_one_way(), AHEAD_TRIP_S)
+
+
 ## The guest's prep starts when the host's "begin" / "round" arrives, the one-way trip late: it is
 ## shortened by that, so both fights (and their zones) start about together, on the host's clock.
 func _follow_host_clock() -> void:
