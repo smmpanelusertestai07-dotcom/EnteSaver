@@ -6,12 +6,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
+import { SETTING_KEYS, AMOUNT_MAX, GIFT_AGE_MAX_D, GIFT_WAIT_MAX_H, INR_MAX, checkSetting } from '../../src/settings.js';
 import { SETTINGS_TTL } from '../../src/config.js';
 import { WHY } from '../../src/pay.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
 import { REPORT_REASONS } from '../../src/reports.js';
 import { BAN_DAYS } from '../src/reports.js';
+import { TOP_DAYS } from '../src/gifts.js';
+import { GIFTS_SEEN_D } from '../src/withdrawals.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
 
@@ -46,6 +48,23 @@ test("BUY BEFORE WITHDRAW takes the server's range, rupees, 0 = none", () => {
   assert.equal(checkSetting('withdraw_min_bought', 0).ok, true);
   assert.equal(checkSetting('withdraw_min_bought', INR_MAX).ok, true);
   assert.equal(checkSetting('withdraw_min_bought', INR_MAX + 1).ok, false);
+});
+
+test("GIFT RULES: one group of the four gift settings, each with the server's range and 0 = off", () => {
+  const m = js.match(/\['GIFT RULES', \[([^\]]*)\]\]/);
+  assert.ok(m, 'the GIFT RULES group');
+  assert.deepEqual([...m[1].matchAll(/'([a-z_]+)'/g)].map((k) => k[1]), ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']);
+  for (const [k, max, unit] of [['gift_hold_h', GIFT_WAIT_MAX_H, 'hours'], ['gift_min_age_d', GIFT_AGE_MAX_D, 'days'], ['gift_restore_wait_h', GIFT_WAIT_MAX_H, 'hours'], ['gift_receive_max', AMOUNT_MAX, 'coins']]) {
+    const e = js.match(new RegExp(`\\n    ${k}: \\{([\\s\\S]*?)\\n    \\},`));
+    assert.ok(e, `${k} has its entry`);
+    assert.match(e[1], /type: 'int'/, k);
+    assert.match(e[1], /min: 0,/, k);
+    assert.match(e[1], new RegExp(`max: ${max},`), k);
+    assert.match(e[1], new RegExp(`unit: '${unit}'`), k);
+    assert.match(e[1], /zero: '/, k);
+    assert.equal(checkSetting(k, max).ok, true, k);
+    assert.equal(checkSetting(k, max + 1).ok, false, k);
+  }
 });
 
 test('a withdrawal and a player page show what the player bought (bought_inr)', () => {
@@ -258,4 +277,39 @@ test("REPORTS speaks the server's words: every reason, length, state and why the
   assert.ok(whys.size >= 12, `the whys were read (${whys.size})`);
   const waits = table('WAITS');
   assert.deepEqual([...whys].filter((w) => !waits[w]), [], 'a why without words');
+});
+
+test('GIFTS: a page of its own in the menus; TOP asks for at most the days GET gifts/top reads', () => {
+  assert.match(js, /\n {4}\['gifts', 'GIFTS', 'gift'\],\n/, 'the side bar');
+  assert.match(js, /\n {4}\['gifts', 'GIFTS', 'gift', '[^'\n]+'\],\n/, 'MORE');
+  assert.match(js, /\n {4}gifts: \{ title: 'GIFTS', nav: 'gifts', [^\n]*page: pageGifts \},\n/, 'its page');
+  assert.match(js, new RegExp(`\\n {2}const TOP_DAYS = ${TOP_DAYS};`));
+});
+
+test('GIFTS: REVERSE takes from COINS only and says so; the AUDIT LOG names REVERSE and GIFT SWITCHES', () => {
+  assert.ok(quoted(body('reverseSheet')).some((t) => /^Takes the amount from XXXXXXXX's COINS \(never DIAMONDS\) and gives it to XXXXXXXX\.$/.test(t)));
+  assert.ok(quoted(body('reverseSheet')).includes('The panel cannot undo a REVERSE.'));
+  assert.match(js, /\n {4}\['gift_back', 'GIFT REVERSED'\],\n {4}\['gift_block', 'GIFT SWITCHES'\],\n/, 'ACTIONS');
+  assert.match(js, /\n {4}gift_back: \['[a-z]+', '[a-z]+'\],\n {4}gift_block: \['[a-z]+', '[a-z]+'\],\n/, 'ACTION_LOOK');
+});
+
+test("the player page: COINS BOUGHT (THIS ACCOUNT) is what its 'buy' rows bought (GET user: gift), its GIFTS card, GIFT SWITCHES and the gifts with REVERSE", () => {
+  const page = body('pageUser');
+  assert.match(page, /\['COINS BOUGHT \(THIS ACCOUNT\)', d\.gift \? num\(d\.gift\.bought\) : null\],/, 'DETAILS');
+  assert.ok(!page.includes('paid_coins'), 'never the legacy column paid_coins');
+  assert.match(page, /giftBadges\(d\.gift\)/, 'NO GIFT SENDING / NO GIFT GETTING by the name');
+  assert.match(page, /button\('GIFT SWITCHES', [^\n]*giftSwitchesSheet\(a, d\.gift, reload\)/, 'the action');
+  assert.match(page, /main\.push\(giftCard\(d\.gift\)\)/, 'the GIFTS card');
+  assert.match(page, /api\('GET', 'gifts', \{ pid: id \}\)/, 'the GIFTS tab reads GET gifts (rows that REVERSE can name)');
+  assert.match(page, /row: \(g\) => giftRow\(g, reload\)/);
+  const card = quoted(body('giftCard'));
+  for (const k of ['CAN STILL SEND', 'CAN SEND NOW', 'WAITING', 'SENT', 'GOT']) assert.ok(card.includes(k), k);
+  assert.ok(card.includes('MINUS does not change what this player can send. To stop gifts, use GIFT SWITCHES.'));
+});
+
+test('WITHDRAWALS: the gifts a player got and its paid-room wins, over the days GET withdrawals counts', () => {
+  assert.match(js, new RegExp(`\\n {2}const GIFTS_SEEN_D = ${GIFTS_SEEN_D};`));
+  const row = body('wdRow');
+  assert.match(row, /w\.gifts_in > 0 \? h\('div\.meta', \{ text: `Got \$\{num\(w\.gifts_in\)\} coins as gifts from \$\{plural\(w\.gifts_from, 'player', 'players'\)\} in \$\{GIFTS_SEEN_D\} days` \}\)/);
+  assert.match(row, /w\.won > 0\s*\? h\('div\.meta', null, `Won \$\{num\(w\.won\)\} coins in \$\{GIFTS_SEEN_D\} days\. `, `In those rooms, players who never bought coins paid \$\{num\(w\.won_free\)\} coins\.`\)/);
 });

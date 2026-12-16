@@ -35,15 +35,15 @@ server/pay/migrations that is in no list, or in two)
           again with ../admin/tools/make_admin.mjs), and SQLite's, D1's and Cloudflare's own tables
           (sqlite_*, d1_*, _cf_*). The two migrations tables (d1_migrations, and wa-pay's
           d1_migrations_pay) go into the run's manifest instead.
-  APPEND  ledger, admin_log, pay_events, gifts: tables whose rows are only ever inserted (a test
-          reads every statement of server/ and fails on an UPDATE, DELETE, REPLACE or upsert of
-          them). Copied as increments: each run only the rows past the mark (the highest rowid a
-          good run copied, and that row as it was). When the row at the mark is gone or not the
-          same any more (another database behind DB, one restored from an older run, a column
-          added), the run copies that table from its first row: a new base.
+  APPEND  ledger, admin_log, pay_events, gifts, gift_backs: tables whose rows are only ever
+          inserted (a test reads every statement of server/ and fails on an UPDATE, DELETE,
+          REPLACE or upsert of them). Copied as increments: each run only the rows past the mark
+          (the highest rowid a good run copied, and that row as it was). When the row at the mark
+          is gone or not the same any more (another database behind DB, one restored from an
+          older run, a column added), the run copies that table from its first row: a new base.
   FULL    every other table, a table no list knows yet too: copied whole every run.
   The money tables first: accounts, ledger, challenges, entries, pay_orders, withdrawals,
-  pay_events, gifts, restores, config, match_paid, match_seats.
+  pay_events, gifts, gift_backs, restores, config, match_paid, match_seats.
   A new table in a migration (of this lane's or any other) fails the list test until it is put in a
   list: decide SKIP, APPEND (only when nothing ever changes its rows) or FULL.
 

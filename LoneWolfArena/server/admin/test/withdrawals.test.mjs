@@ -3,8 +3,9 @@
 // player who moved to a new phone going back to that phone, and what the player reads in /v1/tx.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { MIN, Player, T0, audit, buyCoins, clock, get, give, hello, makeKeys, post, q, q1, sweep, wallet } from '../../test/helpers.mjs';
-import { CLAIM_WAIT, WITHDRAW_WAIT } from '../../src/config.js';
+import { MIN, Player, T0, audit, bought, buyCoins, challenge, clock, get, give, hello, makeKeys, post, q, q1, startWith, sweep, wallet } from '../../test/helpers.mjs';
+import { CLAIM_WAIT, DAY, WITHDRAW_WAIT } from '../../src/config.js';
+import { GIFTS_SEEN_D } from '../src/withdrawals.js';
 import { istTime } from '../../src/util.js';
 import { BACK_NOTES } from '../../src/withdraw.js';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
@@ -58,6 +59,7 @@ describe('the list', () => {
       wid, pid: p.id, name: `W${i + 1}`, player: 'open', upi: ['first@ybl', 'second@okicici', 'third@paytm'][i], amount: 100,
       state: 'requested', created: T0 + i * MIN, done_at: 0, note: '', by: '', bought_inr: ['0.00', '50.00', '10.00'][i],
       claimed_at: 0, claimed_by: '', until: 0, result: '', auto_return: 0, bounced_at: 0, bounced_by: '',
+      gifts_in: 0, gifts_from: 0, won: 0, won_free: 0,
     })));
     assert.equal(r.body.next, null);
     assert.deepEqual(r.body.counts, { requested: { n: 3, coins: 300 }, paid: { n: 0, coins: 0 }, rejected: { n: 0, coins: 0 } });
@@ -94,6 +96,75 @@ describe('the list', () => {
     const sorted = [...order].sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : 1));
     assert.deepEqual(order, sorted, 'oldest first, then by id');
     assert.equal((await b.get('withdrawals', { after: 'nonsense' })).status, 400);
+  });
+});
+
+describe("the player's gifts and paid-room wins", () => {
+  // A player made now (no request yet).
+  async function joined(env, name) {
+    const p = new Player(name, { ip: `198.51.100.${++ips % 200}` });
+    assert.equal((await hello(env, p)).status, 200);
+    return p;
+  }
+  let gifts = 0;
+  const gift = async (env, from, to, amount) => {
+    const r = await post(env, from, '/v1/gift', { to: to.id, amount, op: `wd_gift_${++gifts}_0123456789` });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  };
+  // A paid room of winner's that p joins and loses (both say the winner's team won).
+  async function beat(env, winner, p, fee) {
+    const tid = await challenge(env, winner, [p], { fee });
+    await startWith(env, winner, tid, [[winner, 0], [p, 1]]);
+    await post(env, winner, `/v1/t/${tid}/result`, { win_team: 0 });
+    assert.equal((await post(env, p, `/v1/t/${tid}/result`, { win_team: 0 })).body.settled, true);
+  }
+
+  test(`each request: the coins its player got as gifts (from how many players) and won in paid rooms in ${GIFTS_SEEN_D} days, and what the losers who never bought coins paid in those rooms`, async () => {
+    const env = freshEnv();
+    clock.set(T0 - 41 * DAY);
+    const [w, g, free, buyer] = [await joined(env, 'WINNER'), await joined(env, 'GIVER'), await joined(env, 'FREE'), await joined(env, 'BUYER')];
+    give(env, w, 0, 150);
+    give(env, free, 20); // (coins an admin added: no purchase)
+    bought(env, g, 20); // (only bought coins can be sent)
+    clock.set(T0 - 40 * DAY); // before the days the lines look back
+    await gift(env, g, w, 10);
+    await beat(env, w, free, 10);
+    clock.set(T0 - DAY);
+    await buyCoins(env, buyer, 'p10');
+    await gift(env, g, w, 5);
+    await gift(env, g, w, 1);
+    await beat(env, w, free, 10);
+    await beat(env, w, buyer, 10);
+    clock.set(T0);
+    const req = await post(env, w, '/v1/withdraw', { upi: 'winner@testbank', amount: 100 });
+    assert.equal(req.status, 200, JSON.stringify(req.body));
+    const b = await loggedIn(env);
+    const [row] = (await b.get('withdrawals')).body.list;
+    assert.equal(row.wid, req.body.wid);
+    assert.deepEqual([row.gifts_in, row.gifts_from, row.won, row.won_free], [6, 1, 40, 10]);
+    audit(env);
+  });
+
+  test('a deleted player: all four null; its phone back as a new account: only that account counts', async () => {
+    const env = freshEnv();
+    const g = await joined(env, 'GIVER');
+    bought(env, g, 10);
+    const { p, wid } = await requester(env, 'GONE');
+    await gift(env, g, p, 5);
+    const b = await loggedIn(env);
+    const four = async () => {
+      const [row] = (await b.get('withdrawals', { state: 'all' })).body.list;
+      assert.equal(row.wid, wid);
+      return [row.player, row.gifts_in, row.gifts_from, row.won, row.won_free];
+    };
+    assert.deepEqual(await four(), ['open', 5, 1, 0, 0]);
+    const del = await b.post('user/delete', { id: p.id, reason: 'asked to', confirm: 'GONE', op: newOp() });
+    assert.equal(del.status, 200, JSON.stringify(del.body));
+    assert.deepEqual(await four(), ['deleted', null, null, null, null]);
+    clock.add(MIN);
+    assert.equal((await hello(env, p)).status, 200); // (the same id, a new account)
+    assert.deepEqual(await four(), ['open', 0, 0, 0, 0]);
+    audit(env);
   });
 });
 

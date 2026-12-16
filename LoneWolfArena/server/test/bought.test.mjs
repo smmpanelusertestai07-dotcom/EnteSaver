@@ -168,6 +168,7 @@ describe('what counts', () => {
     clock.add(DAY);
     assert.equal((await hello(env, a)).body.daily, 50);
     give(env, a, 20, 100); // an admin's coins, WINNING too
+    await buyCoins(env, b, 'p10'); // (only coins an account bought can be sent: b's purchase, not a's)
     assert.equal((await post(env, b, '/v1/gift', { to: a.id, amount: 10, op: 'gift-to-a-0123456789' })).status, 200);
     // a paid room a wins: the prize goes to WINNING
     const tid = await challenge(env, a, [c], { fee: 50 });

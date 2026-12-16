@@ -38,9 +38,9 @@ describe('the parts', () => {
     const names = Object.keys(m.tables);
     assert.equal(r.state, 'ok');
     assert.equal(r.tables, names.length);
-    // (the 17 copied tables of migrations 0001..0013 and pay/, and 0014's reports, report_checks,
-    // report_days and player_bans)
-    assert.equal(names.length, 21);
+    // (the 17 copied tables of migrations 0001..0013 and pay/, 0014's reports, report_checks,
+    // report_days and player_bans, and 0015's gift_backs)
+    assert.equal(names.length, 22);
     for (const t of names) {
       assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
       assert.equal(m.tables[t].rows, 40, t);
@@ -61,7 +61,7 @@ describe('the parts', () => {
     const env = backupEnv();
     seed(env.DB, 0, 20);
     await cronAt(env, sunday(0));
-    assert.deepEqual(marksOf(env), { ledger: 20, pay_events: 20, gifts: 20, admin_log: 20 });
+    assert.deepEqual(marksOf(env), { ledger: 20, pay_events: 20, gifts: 20, gift_backs: 20, admin_log: 20 });
     for (const t of APPEND) assert.deepEqual([manifestOf(env, 1).tables[t].from, manifestOf(env, 1).tables[t].to], [0, 20], t);
 
     seed(env.DB, 20, 5);
@@ -74,7 +74,7 @@ describe('the parts', () => {
     }
     assert.deepEqual(copiedOf(env, 2, 'accounts'), tableRows(env.DB, 'accounts'));
     assert.equal(copiedOf(env, 2, 'accounts')[2][4], 1003);
-    assert.deepEqual(marksOf(env), { ledger: 25, pay_events: 25, gifts: 25, admin_log: 25 });
+    assert.deepEqual(marksOf(env), { ledger: 25, pay_events: 25, gifts: 25, gift_backs: 25, admin_log: 25 });
 
     // nothing new: no APPEND part, the marks stay
     await cronAt(env, sunday(2));
@@ -306,7 +306,7 @@ describe('the run row', () => {
     };
     const got = await backup(env, sunday(0));
     const r = runRow(env, 1);
-    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 21, 210, got.bytes]);
+    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 22, 220, got.bytes]);
     assert.ok(Number.isInteger(r.took_ms) && r.took_ms >= 0);
     // the size after the batch that wrote the parts (Q5; Q0 was the first)
     assert.equal(sizes.length, 2);

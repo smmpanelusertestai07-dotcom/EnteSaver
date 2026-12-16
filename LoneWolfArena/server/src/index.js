@@ -1,7 +1,7 @@
 // Wolf Arena server (LoneWolfArena/design/SERVER.txt): one Cloudflare Worker + one D1 database.
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
 import { hello, lobby, me, recover, status } from './accounts.js';
-import { gift } from './gift.js';
+import { gift, giftLimits } from './gift.js';
 import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { WEBHOOK_PATHS, buy, buyState, done, sweepOrders, tx, webhook } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
@@ -25,7 +25,7 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 // a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to its
 // end), an order's state (a payment made is always credited), the restore calls, the payment
 // webhook, the cron and the match server's two calls (src/match.js: a ticket, a host's report;
-// they move no coins).
+// they move no coins). The one read that closes: GET /v1/gift/limits, with gifts ('gift').
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],
@@ -40,6 +40,7 @@ const ROUTES = new Map([
   ['/v1/withdraw', ['POST', withdraw, 'withdraw']],
   ['/v1/withdraw/cancel', ['POST', cancelWithdrawal]],
   ['/v1/gift', ['POST', gift, 'gift']],
+  ['/v1/gift/limits', ['GET', giftLimits, 'gift']],
   ['/v1/restore/save', ['POST', restoreSave, '', RESTORE_BODY]],
   ['/v1/restore/find', ['POST', restoreFind]],
   ['/v1/restore/forget', ['POST', restoreForget]],

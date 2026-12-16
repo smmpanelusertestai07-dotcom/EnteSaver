@@ -34,6 +34,10 @@ async function books() {
   const a = await player(env, 'Asha');
   const z = await player(env, 'Zed');
   give(env, a, 100, 150);
+  // (a paid order before the gift: only coins an account bought can be sent)
+  order(env, 'WA0000000000000000000000D1', a, 'paid', T0, { paid_at: T0, utr: 'UTR777' });
+  q(env, "UPDATE accounts SET coins = coins + 100 WHERE id = ?", a.id);
+  q(env, "INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, 100, 'buy', 'WA0000000000000000000000D1', ?, coins FROM accounts WHERE id = ?", T0, a.id);
   assert.equal((await post(env, a, '/v1/gift', { to: z.id, amount: 5, op: 'gift_op_books_000001' })).status, 200);
   const w = (await post(env, a, '/v1/withdraw', { upi: 'asha@ybl', amount: 100 })).body.wid;
   clock.set(T0 + DAY);
@@ -41,9 +45,6 @@ async function books() {
   await b.post('user/coins', { id: z.id, action: 'add', wallet: 'deposit', amount: 20, reason: 'goodwill', op: newOp() });
   const [log] = logRows(env, 'coins_add');
   const tid = await challenge(env, z, [a], { name: 'BOOK ROOM' });
-  order(env, 'WA0000000000000000000000D1', a, 'paid', T0 + DAY, { paid_at: T0 + DAY, utr: 'UTR777' });
-  q(env, "UPDATE accounts SET coins = coins + 100 WHERE id = ?", a.id);
-  q(env, "INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, 100, 'buy', 'WA0000000000000000000000D1', ?, coins FROM accounts WHERE id = ?", T0 + DAY, a.id);
   return { env, b, a, z, w, tid, ref: `L${log.n}` };
 }
 
@@ -53,24 +54,24 @@ describe('the ledger', () => {
     const r = await b.get('ledger');
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.list.map((x) => [x.name, x.kind, x.deposit, x.w, x.reason]), [
-      ['Asha', 'buy', 100, 0, 'Coins bought (UPI ₹10.00)'],
       ['Asha', 'fee', -10, 0, 'Entry fee: BOOK ROOM'],
       ['Zed', 'admin', 20, 0, 'Added by admin: goodwill'],
       ['Asha', 'withdraw', 0, -100, 'Withdrawal to asha@ybl (requested)'],
       ['Zed', 'gift', 5, 0, 'Gift from Asha'],
       ['Asha', 'gift', -5, 0, 'Gift to Zed'],
+      ['Asha', 'buy', 100, 0, 'Coins bought (UPI ₹10.00)'],
       ['Asha', 'admin', 100, 150, 'Added by admin: test'],
     ]);
-    const row = r.body.list[2];
+    const row = r.body.list[1];
     assert.deepEqual(Object.keys(row).sort(), ['at', 'bal', 'd', 'deposit', 'kind', 'n', 'name', 'note', 'pd', 'pid', 'reason', 'ref', 'w']);
     assert.deepEqual([row.pid, row.ref, row.d, row.bal, row.note, row.at], [z.id, ref, 20, 25, 'goodwill', T0 + DAY]);
     const kinds = async (params) => (await b.get('ledger', params)).body.list.map((x) => `${x.name}:${x.kind}`);
     assert.deepEqual(await kinds({ kind: 'gift' }), ['Zed:gift', 'Asha:gift'], 'a gift shows on both sides');
     assert.deepEqual(await kinds({ q: 'zed' }), ['Zed:admin', 'Zed:gift'], 'a name');
-    assert.deepEqual(await kinds({ q: a.id.slice(0, 6) }), ['Asha:buy', 'Asha:fee', 'Asha:withdraw', 'Asha:gift', 'Asha:admin'], 'the start of an id');
+    assert.deepEqual(await kinds({ q: a.id.slice(0, 6) }), ['Asha:fee', 'Asha:withdraw', 'Asha:gift', 'Asha:buy', 'Asha:admin'], 'the start of an id');
     assert.deepEqual(await kinds({ pid: z.id }), ['Zed:admin', 'Zed:gift']);
-    assert.deepEqual(await kinds({ from: '2026-12-18' }), ['Asha:buy', 'Asha:fee', 'Zed:admin'], 'from a date (IST)');
-    assert.deepEqual(await kinds({ to: '2026-12-17' }), ['Asha:withdraw', 'Zed:gift', 'Asha:gift', 'Asha:admin'], 'up to a date (IST), the whole day');
+    assert.deepEqual(await kinds({ from: '2026-12-18' }), ['Asha:fee', 'Zed:admin'], 'from a date (IST)');
+    assert.deepEqual(await kinds({ to: '2026-12-17' }), ['Asha:withdraw', 'Zed:gift', 'Asha:gift', 'Asha:buy', 'Asha:admin'], 'up to a date (IST), the whole day');
     assert.deepEqual(await kinds({ from: '2026-12-17', to: '2026-12-17', kind: 'gift', q: 'asha' }), ['Asha:gift']);
     assert.deepEqual(await kinds({ ref: w }), ['Asha:withdraw'], 'a withdrawal id');
     assert.deepEqual(await kinds({ ref: tid }), ['Asha:fee'], 'a room id');

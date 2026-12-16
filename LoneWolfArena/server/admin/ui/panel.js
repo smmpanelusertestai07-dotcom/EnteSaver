@@ -10,6 +10,7 @@
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
 //   #/reports?view=  #/report/<id>
 //   #/crashes?view=  #/crash/<hash>
+//   #/gifts?pid=&from=&to=  #/gifts?tab=top&from=&to=
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
 // bottom bar (HOME, WITHDRAWALS, PLAYERS, MORE). A page shows grey shapes where it will be until its
 // first answer comes (nothing jumps), and keeps what it shows while REFRESH reads it again.
@@ -844,6 +845,7 @@
     ['users', 'PLAYERS', 'users'],
     ['tx', 'TRANSACTIONS', 'tx'],
     ['rooms', 'ROOMS', 'rooms'],
+    ['gifts', 'GIFTS', 'gift'],
     null,
     ['settings', 'SETTINGS', 'settings'],
     ['admin', 'ADMIN', 'admin'],
@@ -859,6 +861,7 @@
   const MORE = [
     ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
     ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
+    ['gifts', 'GIFTS', 'gift', 'Coins players sent each other'],
     ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, notice'],
     ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
     ['log', 'AUDIT LOG', 'log', 'Every change and login'],
@@ -1551,7 +1554,17 @@
         'div.who',
         null,
         avatar(w.pid, w.name),
-        h('div', null, h('div.name', null, who(w.pid, w.name)), h('div.meta', null, `Asked ${when(w.created)}`, bought ? ` · ${bought}` : null, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null)),
+        h(
+          'div',
+          null,
+          h('div.name', null, who(w.pid, w.name)),
+          h('div.meta', null, `Asked ${when(w.created)}`, bought ? ` · ${bought}` : null, w.player && w.player !== 'open' ? [' ', stateBadge(w.player)] : null),
+          // (its player's last GIFTS_SEEN_D days on this account, GET withdrawals: none on a player's page)
+          w.gifts_in > 0 ? h('div.meta', { text: `Got ${num(w.gifts_in)} coins as gifts from ${plural(w.gifts_from, 'player', 'players')} in ${GIFTS_SEEN_D} days` }) : null,
+          w.won > 0
+            ? h('div.meta', null, `Won ${num(w.won)} coins in ${GIFTS_SEEN_D} days. `, `In those rooms, players who never bought coins paid ${num(w.won_free)} coins.`)
+            : null,
+        ),
       );
       let end;
       if (waiting) {
@@ -1791,7 +1804,7 @@
 
   async function pageUser(view, params, id) {
     if (!ID_RE.test(id)) throw new ApiError(400, { msg: 'That is not a player id (32 characters 0-9 a-f).' });
-    const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'ledger', { pid: id, kind: 'gift' })]);
+    const [d, gifts] = await Promise.all([api('GET', 'user', { id }), api('GET', 'gifts', { pid: id })]);
     if (!view.live()) return;
     const a = d.account;
     const name = a ? a.name || '(no name)' : d.deleted && d.deleted.name ? d.deleted.name : `deleted player ${short(id)}`;
@@ -1854,7 +1867,7 @@
         'div.hero-text',
         null,
         h('h2.hero-name', { text: name }),
-        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), a && a.active ? badge('IN A ROOM', 'warm') : null),
+        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), a && a.active ? badge('IN A ROOM', 'warm') : null, giftBadges(d.gift)),
         a ? h('p.meta', null, `Game ${verText(a.ver)}`, h('span.dotsep', { text: `seen ${ago(a.seen)}` })) : null,
         copyBox(id, 'the player id'),
       ),
@@ -1877,6 +1890,8 @@
       if (a.state === 'blocked') acts.push(button('UNBLOCK', 'unlock', '', () => unblockSheet(a, reload)));
       // never DELETE a blocked player: its phone would be back at once as a new player
       if (a.state !== 'blocked') acts.push(button('DELETE', 'trash', 'btn-soft-bad', () => deleteSheet(a, reload)));
+      // (an account RESTORE COINS closed: the switches are on the account it moved to)
+      if (a.state !== 'moved' && d.gift) acts.push(button('GIFT SWITCHES', 'gift', '', () => giftSwitchesSheet(a, d.gift, reload)));
       main.push(h('div.acts', null, acts));
       if (a.state === 'blocked') main.push(h('p.help', { text: NO_DELETE_BLOCKED.join(' ') }));
       // DETAILS folds away on a phone (the history tabs come first there); open on a wide screen
@@ -1891,7 +1906,7 @@
             ['JOINED', when(a.created)],
             ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`],
             ['GAME', verText(a.ver)],
-            ['COINS BOUGHT', num(a.paid_coins)],
+            ['COINS BOUGHT (THIS ACCOUNT)', d.gift ? num(d.gift.bought) : null],
             ['SPENT ON COINS', a.bought_inr === null || a.bought_inr === undefined ? '-' : rupees(a.bought_inr)],
             ['RECOVERY CODE', a.has_code ? 'Set' : 'Not set'],
             ['CLOUD SAVE', a.restore_at ? when(a.restore_at) : 'None'],
@@ -1906,6 +1921,7 @@
         detailsOpen = det.open;
       });
       main.push(det);
+      if (d.gift) main.push(giftCard(d.gift));
     }
 
     const mineHead = h('div.rows-head.lhead', { 'aria-hidden': 'true' }, ['WHEN', 'WHAT', 'COINS', 'DIAMONDS', 'BALANCE'].map((t, i) => h('span', { cls: i > 1 ? 'cell-r' : '', text: t })));
@@ -1920,8 +1936,7 @@
       {
         key: 'gifts',
         text: 'GIFTS',
-        build: () =>
-          pager({ first: gifts, more: (before) => api('GET', 'ledger', { pid: id, kind: 'gift', before }), row: (r) => ledgerRow(r, true), head: mineHead.cloneNode(true), cls: 'mine', empty: emptyBox('gift', 'NO GIFTS', 'None sent or received.') }),
+        build: () => pager({ first: gifts, more: (after) => api('GET', 'gifts', { pid: id, after }), row: (g) => giftRow(g, reload), empty: emptyBox('gift', 'NO GIFTS', 'None sent or received.') }),
       },
       {
         key: 'withdrawals',
@@ -2512,6 +2527,7 @@
   const GROUPS = [
     ['THE GAME', ['maintenance', 'notice', 'features']],
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
+    ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
@@ -2547,6 +2563,46 @@
     },
     gift_amounts: { title: 'GIFT AMOUNTS', type: 'list', unit: 'coin', what: 'How many COINS a player can send in one gift.', old: `${OLD} have no gifts.` },
     gift_daily_max: { title: 'GIFTS A DAY', type: 'int', min: 1, max: 100000, unit: 'coins', what: 'The most COINS one player can send in one day (India time).', old: `${OLD} have no gifts.` },
+    gift_hold_h: {
+      title: 'BOUGHT COINS WAIT',
+      type: 'int',
+      min: 0,
+      max: 720,
+      unit: 'hours',
+      zero: 'no wait',
+      what: 'Coins bought less than this long ago cannot be sent yet. 0: no wait.',
+      old: SERVER_SIDE,
+    },
+    gift_min_age_d: {
+      title: 'NEW ACCOUNT WAIT',
+      type: 'int',
+      min: 0,
+      max: 365,
+      unit: 'days',
+      zero: 'at once',
+      what: 'An account can send coins this many days after it was made. 0: at once.',
+      old: SERVER_SIDE,
+    },
+    gift_restore_wait_h: {
+      title: 'WAIT AFTER RESTORE',
+      type: 'int',
+      min: 0,
+      max: 720,
+      unit: 'hours',
+      zero: 'at once',
+      what: 'After RESTORE COINS moved DEPOSIT coins in, the account can send coins after this long. 0: at once.',
+      old: SERVER_SIDE,
+    },
+    gift_receive_max: {
+      title: 'MOST COINS A PLAYER GETS A DAY',
+      type: 'int',
+      min: 0,
+      max: 100000,
+      unit: 'coins',
+      zero: 'no limit',
+      what: 'As gifts, per IST day. 0: no limit. Below the largest gift amount, that amount is always refused.',
+      old: SERVER_SIDE,
+    },
     signup_bonus: {
       title: 'WELCOME BONUS',
       type: 'int',
@@ -2975,6 +3031,8 @@
     ['unblock', 'UNBLOCK'],
     ['delete', 'DELETE'],
     ['room_refund', 'FORCE REFUND'],
+    ['gift_back', 'GIFT REVERSED'],
+    ['gift_block', 'GIFT SWITCHES'],
     ['setting', 'Setting changed'],
     ['setting_reset', 'Setting reset'],
     ['password', 'Password changed'],
@@ -2998,6 +3056,8 @@
     unblock: ['unlock', 'good'],
     delete: ['trash', 'bad'],
     room_refund: ['refund', 'money'],
+    gift_back: ['refund', 'money'],
+    gift_block: ['toggle', 'info'],
     setting: ['settings', 'info'],
     setting_reset: ['settings', 'info'],
     password: ['key', 'info'],
@@ -3047,6 +3107,9 @@
     fixed_in: 'Fixed in code',
     back_again: 'Was BACK AGAIN',
     note: 'Note',
+    gift: 'Gift',
+    taken_from: 'Taken from',
+    given_to: 'Given to',
   };
 
   function plain(v) {
@@ -3065,6 +3128,20 @@
     const isSetting = l.action === 'setting' || l.action === 'setting_reset';
     if (isSetting && 'after' in d) {
       return h('ul.facts', null, h('li', null, 'Value ', h('b', { text: `${settingPlain(l.target, d.before)} → ${settingPlain(l.target, d.after)}` })));
+    }
+    if (l.action === 'gift_back' && d.gift && d.taken_from && d.given_to) {
+      const side = (x) => [who(x.id, x.name), `: ${num(x.before)} → ${num(x.after)} COINS`];
+      return h(
+        'ul.facts',
+        null,
+        h('li.fact-a', null, 'Gift ', h('b', null, who(d.gift.from), ' → ', who(d.gift.to), `: ${num(d.gift.amount)} COINS, ${when(d.gift.at)}`)),
+        h('li', null, 'Given back ', h('b', { text: `${num(d.amount)} COINS` })),
+        h('li.fact-a', null, 'Taken from ', h('b', null, side(d.taken_from))),
+        h('li.fact-a', null, 'Given to ', h('b', null, side(d.given_to))),
+      );
+    }
+    if (l.action === 'gift_block' && 'after' in d) {
+      return h('ul.facts', null, h('li', null, 'Player ', h('b', { text: d.name || '-' })), h('li', null, 'Switches ', h('b', { text: `${giftSwitchText(d.before)} → ${giftSwitchText(d.after)}` })));
     }
     const rows = [];
     for (const [k, v] of Object.entries(d)) {
@@ -3834,6 +3911,326 @@
     });
   }
 
+  // ---------------------------------------------------------------- GIFTS
+  // The coins players sent each other (GET gifts: newest first; one player's: the ones it sent and
+  // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
+  const TOP_DAYS = 31; // the most days GET gifts/top reads at a time (admin/src/gifts.js)
+  const GIFTS_SEEN_D = 30; // the days the gift and win lines of a withdrawal look back (admin/src/withdrawals.js)
+
+  // One side of a gift: a link to the player, and its state when it is not open (a later life of
+  // the same id reads as the deleted player the gift was about).
+  const giftSide = (id, name, st) => [who(id, st === 'deleted' ? null : name), st === 'open' ? null : [' ', stateBadge(st)]];
+
+  // A gift of GET gifts; reload: the page again after a REVERSE.
+  function giftRow(g, reload) {
+    const back = g.back ? (g.left ? `${num(g.back)} given back` : 'All given back') : '';
+    const rev = g.left > 0 ? button('REVERSE', 'refund', 'btn-sm', (ev) => openReverse(g, ev.currentTarget, reload)) : null;
+    return h(
+      'div.row.orow',
+      null,
+      h('div', null, giftSide(g.pid, g.name, g.from_state), h('span.dim', { text: ' → ' }), giftSide(g.rid, g.rname, g.to_state)),
+      h('div.cell-r', null, money(g.amount, 'deposit')),
+      h(
+        'div.o-meta.meta',
+        null,
+        when(g.at),
+        back ? h('span.dotsep', { text: back }) : null,
+        g.to_state === 'deleted' && g.name_then ? h('span.dotsep', { text: `sent to ${g.name_then}` }) : null,
+      ),
+      rev ? h('div.o-meta', null, rev) : null,
+    );
+  }
+
+  // A sheet that only tells something (a REVERSE that cannot be done).
+  function noteSheet(title, text) {
+    const s = openSheet(title);
+    const close = h('button.btn.btn-primary', { type: 'button', text: 'CLOSE' });
+    close.addEventListener('click', () => s.close());
+    s.body.replaceChildren(h('p.help', { text }));
+    s.foot.replaceChildren(close);
+    close.focus();
+  }
+
+  // REVERSE: reads where both sides of the gift are now (GET gifts/back), then the sheet.
+  async function openReverse(g, btn, reload) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('busy');
+    let p;
+    try {
+      p = await api('GET', 'gifts/back', { pid: g.pid, gop: g.op });
+    } catch (e) {
+      if (!isAuthEnd(e)) toast(loadErr(e, 'press REVERSE again'), 'bad');
+      return;
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('busy');
+    }
+    btn.focus();
+    reverseSheet(g, p, reload);
+  }
+
+  // REVERSE (POST gifts/back): all or part of a gift back, from the COINS of the account the
+  // receiver's coins are in now (p.from) to the one the sender's are in (p.to).
+  function reverseSheet(g, p, reload) {
+    const title = 'REVERSE A GIFT';
+    if (!p.from || !p.to) return noteSheet(title, 'GONE: a player of this gift was deleted, or moved to an account that was.');
+    if (p.from.id === p.to.id) return noteSheet(title, 'Both sides of this gift are one account now: nothing to give back.');
+    if (p.left <= 0) return noteSheet(title, 'All of this gift was given back already.');
+    const fromName = p.from.name || short(p.from.id);
+    const toName = p.to.name || short(p.to.id);
+    const most = Math.min(p.left, p.from.deposit);
+    const amount = numInput({ maxLength: 6, value: most > 0 ? String(most) : '', enterKeyHint: 'next' });
+    const fAmount = field('AMOUNT', amount, { hint: `At most ${num(p.left)}: what is left of this gift.` });
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'next' });
+    const fReason = field('REASON (BOTH PLAYERS READ IT)', reason);
+    const typed = textInput({ maxLength: 80, autocapitalize: 'none', enterKeyHint: 'done' });
+    const fTyped = field('TYPE THE NAME OF THE PLAYER IT IS TAKEN FROM', typed, { hint: `${fromName}, or the first 8 characters of the id: ${short(p.from.id)}` });
+    const moved = p.from.id !== p.gift.rid || p.to.id !== p.gift.pid;
+    changeSheet({
+      title,
+      danger: true,
+      oneStep: true,
+      key: `gift_back:${g.pid}:${g.op}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h(
+            'dl',
+            null,
+            h('dt', { text: 'GIFT' }),
+            h('dd', null, who(g.pid, g.name), ' → ', who(g.rid, g.rname), ': ', money(p.gift.amount, 'deposit'), `, ${when(p.gift.at)}`),
+            h('dt', { text: 'LEFT' }),
+            h('dd', { text: p.left < p.gift.amount ? `${num(p.left)} of ${num(p.gift.amount)}` : num(p.left) }),
+            h('dt', { text: 'TAKEN FROM' }),
+            h('dd', null, who(p.from.id, p.from.name), ' has ', money(p.from.deposit, 'deposit'), p.from.state === 'blocked' ? [' ', stateBadge('blocked')] : null),
+            h('dt', { text: 'GIVEN TO' }),
+            h('dd', null, who(p.to.id, p.to.name)),
+          ),
+        ),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: `Takes the amount from ${fromName}'s COINS (never DIAMONDS) and gives it to ${toName}.` }),
+          moved ? h('li', { text: 'RESTORE COINS moved a player to a new phone: the new account is used.' }) : null,
+          h('li', { text: 'Both see it in their coin history with your reason.' }),
+          h('li', { text: 'The panel cannot undo a REVERSE.' }),
+        ),
+      ],
+      fields: [fAmount, fReason, fTyped],
+      submit: 'REVERSE',
+      focus: amount,
+      check() {
+        const n = intOf(amount.value, 1, 100000);
+        if (n === null) throw new Problem(rangeErr(amount.value, 1, 100000), fAmount);
+        if (n > p.left) throw new Problem(`Only ${num(p.left)} of this gift is left.`, fAmount);
+        if (n > p.from.deposit) throw new Problem(`${fromName} has only ${num(p.from.deposit)} COINS.`, fAmount);
+        const r = reason.value.trim();
+        if (!r) throw new Problem('Write the reason: both players read it.', fReason);
+        if (!nameMatches(p.from, typed.value)) throw new Problem("That is not this player's name or the first 8 characters of the id.", fTyped);
+        const x = { pid: g.pid, gop: g.op, amount: n, reason: r, confirm: typed.value.trim() };
+        return { payload: x, sig: JSON.stringify(x) };
+      },
+      run: (x, op) => api('POST', 'gifts/back', { ...x, op }),
+      fieldOf: { amount: fAmount, reason: fReason, confirm: fTyped },
+      done(r, x) {
+        reload();
+        if (r.again) return 'Done already: nothing more changed.';
+        return `Given back: ${num(x.amount)}. ${fromName} has ${num(r.from.deposit)} COINS now, ${toName} ${num(r.to.deposit)}.`;
+      },
+    });
+  }
+
+  // What the GIFT SWITCHES of an account (gift_block: 1 no sending, 2 no getting) say.
+  function giftSwitchText(bits) {
+    const on = [bits & 1 ? 'NO GIFT SENDING' : '', bits & 2 ? 'NO GIFT GETTING' : ''].filter(Boolean);
+    return on.length ? on.join(' + ') : 'none';
+  }
+
+  // GIFT SWITCHES (POST user/gift_block): this player may not send gifts, or get them. a: the
+  // account; g: its gift card (GET user: block_send, block_receive).
+  function giftSwitchesSheet(a, g, reload) {
+    const send = switchRow('NO GIFT SENDING', 'The game refuses the gifts this player sends.', g.block_send);
+    const receive = switchRow('NO GIFT GETTING', 'Nobody can send this player a gift.', g.block_receive);
+    const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fReason = field('REASON', reason, { hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'GIFT SWITCHES',
+      oneStep: true,
+      key: `gift_block:${a.id}`,
+      top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'RESTORE COINS takes them to the new account.' }))],
+      fields: [group('GIFTS', [send.el, receive.el]), fReason],
+      submit: 'SAVE',
+      focus: send.input,
+      check() {
+        const x = { id: a.id, block_send: send.input.checked, block_receive: receive.input.checked, reason: reason.value.trim() };
+        if (x.block_send === !!g.block_send && x.block_receive === !!g.block_receive) throw new Problem('Change a switch first.');
+        if (!x.reason) throw new Problem('Write the reason.', fReason);
+        return { payload: x, sig: JSON.stringify(x) };
+      },
+      run: (x, op) => api('POST', 'user/gift_block', { ...x, op }),
+      fieldOf: { reason: fReason },
+      done(r) {
+        reload();
+        if (r.again) return 'Done already: nothing more changed.';
+        const b = r.gift_block || { send: false, receive: false };
+        return `Saved. Gift switches: ${giftSwitchText((b.send ? 1 : 0) | (b.receive ? 2 : 0))}.`;
+      },
+    });
+  }
+
+  // A player's GIFT SWITCHES as badges by its name (GET user: gift).
+  const giftBadges = (g) => (g ? [g.block_send ? badge('NO GIFT SENDING', 'warm') : null, g.block_receive ? badge('NO GIFT GETTING', 'warm') : null] : null);
+
+  // the player page's GIFTS card: open or folded as the owner left it (null: by the screen's width)
+  let giftsOpen = null;
+
+  // The GIFTS card of a player (GET user: gift): what it may still send of the coins it bought on
+  // this account, what the game lets it send now, its bought coins that still wait, what it sent
+  // and got (this account).
+  function giftCard(g) {
+    const det = h(
+      'details.card.fold',
+      null,
+      h('summary.fold-head', null, h('h2.card-title', { text: 'GIFTS' }), h('span.fold-sum', { text: `Can send ${num(g.can_send_now)} now · sent ${num(g.sent)} · got ${num(g.got)}` }), icon('chev', 'fold-chev')),
+      h(
+        'div.card-body',
+        null,
+        kv([
+          ['CAN STILL SEND', money(Math.max(0, g.may), 'deposit')],
+          ['CAN SEND NOW', money(g.can_send_now, 'deposit')],
+          ['WAITING', money(g.held, 'deposit')],
+          ['SENT', money(g.sent, 'deposit')],
+          ['GOT', money(g.got, 'deposit')],
+        ]),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'Only coins bought on this account can be sent.' }),
+          h('li', { text: 'WAITING: bought less than BOUGHT COINS WAIT ago (SETTINGS).' }),
+          h('li', { text: 'MINUS does not change what this player can send. To stop gifts, use GIFT SWITCHES.' }),
+        ),
+      ),
+    );
+    det.open = giftsOpen === null ? window.matchMedia('(min-width: 1000px)').matches : giftsOpen;
+    det.addEventListener('toggle', () => {
+      giftsOpen = det.open;
+    });
+    return det;
+  }
+
+  function topRow(id, name, coins, line) {
+    return h('div.row.orow', null, h('div', null, who(id, name)), h('div.cell-r', null, money(coins, 'deposit')), h('div.o-meta.meta', { text: line }));
+  }
+
+  async function pageGifts(view, params) {
+    const top = params.get('tab') === 'top';
+    const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(k) || '') ? params.get(k) : '');
+    const f = { pid: !top && ID_RE.test(params.get('pid') || '') ? params.get('pid') : '', from: day('from'), to: day('to') };
+    const first = await api('GET', top ? 'gifts/top' : 'gifts', top ? { from: f.from, to: f.to } : f);
+    if (!view.live()) return;
+    const seg = h(
+      'nav.seg',
+      { 'aria-label': 'Gifts' },
+      [
+        [false, 'LIST', hrefOf('gifts', { pid: f.pid, from: f.from, to: f.to })],
+        [true, 'TOP', hrefOf('gifts', { tab: 'top', from: f.from, to: f.to })],
+      ].map(([k, label, href]) => h('a.seg-a', { href, cls: k === top ? 'on' : '', 'aria-current': k === top ? 'page' : null, text: label })),
+    );
+    const today = dayOf(Date.now());
+    const pid = textInput({ value: f.pid, maxLength: 32, placeholder: '32 characters 0-9 a-f', enterKeyHint: 'search' });
+    const from = h('input.input', { type: 'date', value: f.from, max: today });
+    const to = h('input.input', { type: 'date', value: f.to, max: today });
+    const fPid = field('PLAYER ID', pid, { opt: 'OPTIONAL' });
+    const fTo = field('TO (DAY)', to);
+    const form = h(
+      'form.filters',
+      { noValidate: true, role: 'search' },
+      top ? null : fPid,
+      field('FROM (DAY)', from),
+      fTo,
+      h(
+        'div.btns',
+        null,
+        h('button.btn.btn-primary', { type: 'submit' }, icon('search'), 'SHOW'),
+        f.pid || f.from || f.to ? h('a.btn.btn-ghost', { href: hrefOf('gifts', { tab: top ? 'top' : '' }), text: 'CLEAR' }) : null,
+      ),
+    );
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const p = pid.value.trim().toLowerCase();
+      if (!top && p && !ID_RE.test(p)) {
+        fPid.setErr('A full player id: 32 characters 0-9 a-f.');
+        pid.focus();
+        return;
+      }
+      // (TOP without a TO day reads until today, as the server does)
+      const end = to.value || (top ? today : '');
+      let err = '';
+      if (from.value && end && from.value > end) err = 'TO must not be before FROM.';
+      else if (top && from.value && (Date.parse(end) - Date.parse(from.value)) / DAY_MS + 1 > TOP_DAYS) err = `At most ${TOP_DAYS} days.`;
+      if (err) {
+        fTo.setErr(err);
+        to.focus();
+        return;
+      }
+      go(hrefOf('gifts', { tab: top ? 'top' : '', pid: top ? '' : p, from: from.value, to: to.value }));
+    });
+    if (top) {
+      const last = first.to - 1;
+      const span = dayOf(first.from) === dayOf(last) ? dateOf(first.from) : `${dateOf(first.from)} to ${dateOf(last)}`;
+      const list = (rows, row) => rowsOf(rows, row, emptyBox('gift', 'NO GIFTS', ''));
+      view.show(
+        seg,
+        form,
+        h('p.lede', { text: `Gifts of ${span}, India time. At most ${TOP_DAYS} days at a time.` }),
+        h(
+          'div.grid.grid-2',
+          null,
+          h(
+            'section',
+            null,
+            sectionHead('GOT THE MOST'),
+            list(first.receivers, (r) => topRow(r.rid, r.name, r.coins, `${plural(r.gifts, 'gift', 'gifts')} from ${plural(r.senders, 'player', 'players')}`)),
+          ),
+          h(
+            'section',
+            null,
+            sectionHead('SENT THE MOST'),
+            list(first.senders, (s) => topRow(s.pid, s.name, s.coins, `${plural(s.gifts, 'gift', 'gifts')} to ${plural(s.receivers, 'player', 'players')}`)),
+          ),
+        ),
+      );
+      return;
+    }
+    const t = first.totals;
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'gifts', { ...f, after }),
+      row: (g) => giftRow(g, () => route(true)),
+      empty: emptyBox('gift', 'NO GIFTS', f.pid || f.from || f.to ? 'Change the player or the days.' : ''),
+    });
+    view.show(
+      seg,
+      form,
+      t
+        ? card(
+            'THIS PLAYER',
+            'gift',
+            kv([
+              ['PLAYER', who(f.pid)],
+              ['SENT', `${plural(t.sent, 'coin', 'coins')} in ${plural(t.sent_n, 'gift', 'gifts')} to ${plural(t.receivers, 'player', 'players')}`],
+              ['GOT', `${plural(t.got, 'coin', 'coins')} in ${plural(t.got_n, 'gift', 'gifts')} from ${plural(t.senders, 'player', 'players')}`],
+            ]),
+          )
+        : null,
+      h('p.lede', { text: f.pid ? 'The gifts this player sent and got, newest first.' : 'Every gift, newest first.' }),
+      list,
+      more,
+    );
+  }
+
   // ---------------------------------------------------------------- start
   // tab: a page of the phone's bottom bar (no back arrow); parent: where the back arrow goes when
   // the panel was opened on this page
@@ -3851,6 +4248,7 @@
     report: { title: 'REPORT', nav: 'reports', parent: '#/reports', skel: 'player', page: pageReport },
     crashes: { title: 'CRASHES', nav: 'crashes', skel: 'queue', page: pageCrashes },
     crash: { title: 'CRASH', nav: 'crashes', parent: '#/crashes', skel: 'player', page: pageCrash },
+    gifts: { title: 'GIFTS', nav: 'gifts', skel: 'tx', page: pageGifts },
   };
 
   document.body.append(toastBox);

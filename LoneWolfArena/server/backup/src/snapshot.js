@@ -82,14 +82,14 @@ export const KEEP_BAD_DAYS = 30;
 
 export const SKIP = Object.freeze(['match_results', 'ip_days', 'admin_sessions', 'admin_fails', 'admin_locks', 'admin_users']);
 export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
-export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts']);
+export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);
 export const FULL = Object.freeze([
   'accounts', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'restores', 'config', 'match_paid', 'match_seats',
   'downloads', 'match_trust', 'match_actions', 'match_breaker', 'reports', 'report_checks', 'report_days', 'player_bans',
 ]);
 export const MONEY = Object.freeze([
-  'accounts', 'ledger', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'pay_events', 'gifts', 'restores', 'config',
-  'match_paid', 'match_seats',
+  'accounts', 'ledger', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'pay_events', 'gifts', 'gift_backs', 'restores',
+  'config', 'match_paid', 'match_seats',
 ]);
 
 // skip, append or full (a table no list knows: full).

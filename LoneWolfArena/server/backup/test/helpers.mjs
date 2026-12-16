@@ -105,7 +105,7 @@ const pick = (list, i) => list[i % list.length];
 const REPORT_REASONS = ['cheat', 'abuse_chat', 'abuse_voice', 'name', 'leaving', 'other'];
 const LEDGER_KINDS = ['start', 'daily', 'fee', 'refund', 'prize', 'recover_out', 'recover_in', 'admin', 'buy', 'test', 'withdraw', 'bonus', 'gift', 'admin_bonus', 'withdraw_back', 'writeoff'];
 const CHECKED = {
-  accounts: (i) => ({ closed: i % 2, blocked: (i >> 1) % 2 }),
+  accounts: (i) => ({ closed: i % 2, blocked: (i >> 1) % 2, gift_block: i % 4 }),
   challenges: (i) => {
     const size = pick([1, 2, 4], i);
     return { size, total: 2 * size, public: i % 2, pw: (i >> 1) % 2, state: pick(['open', 'started', 'done', 'refunded'], i) };

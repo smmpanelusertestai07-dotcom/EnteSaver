@@ -22,6 +22,7 @@ import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
 import { banPlayer, clearReports, liftBan, report, reports } from './reports.js';
 import { crash, crashes, setCrashState } from './crashes.js';
+import { giftBack, giftBackPreview, giftBlock, gifts, giftsTop } from './gifts.js';
 
 const FILES = {
   '': ['text/html; charset=utf-8', PAGE_HTML],
@@ -72,6 +73,12 @@ const API = new Map([
   ['GET crashes', [crashes]],
   ['GET crash', [crash]],
   ['POST crash/state', [setCrashState]],
+  // GIFTS (gifts.js)
+  ['GET gifts', [gifts]],
+  ['GET gifts/top', [giftsTop]],
+  ['GET gifts/back', [giftBackPreview]],
+  ['POST gifts/back', [giftBack]],
+  ['POST user/gift_block', [giftBlock]],
 ]);
 
 let warned = false;

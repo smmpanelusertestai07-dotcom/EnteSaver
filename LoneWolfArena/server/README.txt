@@ -24,7 +24,10 @@ FILES
   src/pay.js                 buy (TranzUPI), an order's state, the webhook, /v1/tx and its reasons
   src/withdraw.js            withdrawal requests (WINNING coins only, by an account that bought
                              coins: SERVER.txt POST /v1/withdraw)
-  src/gift.js                gifts between players (DEPOSIT coins only)
+  src/gift.js                gifts between players (DEPOSIT coins only; the gift rules below)
+                             and GET /v1/gift/limits (what the account can send now)
+  src/giftrules.js           what an account may send as gifts (only coins it bought) and the
+                             gift waits' edges; constants only, so wa-admin can use it too
   src/restore.js             restore after a reinstall
   src/iphash.js              the IP as a keyed hash (HMAC-SHA256 under the Worker secret IP_KEY):
                              all that the per-IP counters (new accounts, restore look-ups) keep
@@ -177,6 +180,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      passes all its own tests on that schema); the new wa-api and wa-admin need them (they read
      accounts.bought_paise: without 0009 every signed call of the new wa-api fails with 500
      "server"; wa-admin's HOME reads downloads: without 0010 it fails), so they come first.
+     0015 (the gift rules: accounts.gift_block, the table gift_backs and gift indexes; nothing that
+     is there changes) also comes before the wa-api that reads it: without it POST /v1/gift and
+     POST /v1/recover fail with 500 "server".
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -601,6 +607,14 @@ MONEY SAFETY (how it is built)
   - A challenge settles once: the state change (started -> done / refunded) is the gate and
     re-checks the votes, the winners and the escrow the decision rested on.
   - A gift is idempotent: the phone's op token is the gift's key; the same op again moves nothing.
+    An account never sends more coins than it bought on this account, less what it sent, plus its
+    gifts the admin gave back (src/giftrules.js); the welcome bonus, admin coins, prizes, coins
+    moved in by RESTORE COINS and gifts got do not add to it. The gift rules' settings (0 = off):
+    coins bought less than gift_hold_h hours ago are not sent yet; an account sends gift_min_age_d
+    days after it was made, and gift_restore_wait_h hours after RESTORE COINS moved DEPOSIT coins
+    into it; a player gets at most gift_receive_max coins a day as gifts; the admin panel can
+    switch sending and/or getting gifts off for one account. All of it is checked in the gift's
+    gate, with gift_daily_max and gift_amounts as before.
   - The schema refuses negative balances, a second entry for the same player and challenge, and a
     second live entry for a player.
   - Only WINNING coins (prizes) can be withdrawn, and a withdrawal is a request the owner pays by
