@@ -76,6 +76,8 @@ FILES
   backup/                    Worker "wa-backup": the weekly copy of the money database (which it
                              only reads) into a D1 database of its own, and the crash database's
                              retention (backup/README.txt)
+  qa/                        Worker "wa-qa": the QA download link, the download site's test slot
+                             alone, with a KV namespace and a secret of its own (qa/README.txt)
   test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)
@@ -86,6 +88,7 @@ FILES
   match/test/*.test.mjs      wa-match's tests (the rooms, the referee, both hosts, offline)
   diag/test/*.test.mjs       wa-diag's tests; backup/test/*.test.mjs wa-backup's (the money
                              database behind a stand-in that refuses anything but a read)
+  qa/test/*.test.mjs         wa-qa's tests (its answers are wa-dl's at the test link; deploy.sh)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
@@ -101,8 +104,8 @@ TEST
   npm install
   npm test
   (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs
-  dl/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs backup/test/*.test.mjs: offline,
-  about a minute)
+  dl/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs backup/test/*.test.mjs
+  qa/test/*.test.mjs: offline, about a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
