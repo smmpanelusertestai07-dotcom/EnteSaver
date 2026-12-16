@@ -1,0 +1,2569 @@
+{
+	"action_for": [
+		["ChatField",null,"SEND"],
+		["RoomName",null,"OK"],
+		["RoomName","DONE","DONE"],
+		["ChatField","OK","OK"],
+		["WithdrawUpi","OK","OK"],
+		["NameField",null,"OK"],
+		["ChatField","",""]
+	],
+	"autoload": {
+		"processing": false,
+		"tree": {
+			"children": [
+				{
+					"children": [
+						{
+							"class": "Control",
+							"name": "KbText",
+							"props": {
+								"anchor_bottom": 1.0,
+								"anchor_right": 1.0,
+								"clip_contents": true,
+								"mouse_filter": "Ignore",
+								"offset_bottom": -10.0,
+								"offset_left": 16.0,
+								"offset_right": -196.0,
+								"offset_top": 10.0
+							}
+						},
+						{
+							"class": "Button",
+							"name": "KbOk",
+							"props": {
+								"anchor_left": 1.0,
+								"anchor_right": 1.0,
+								"custom_minimum_size": [164.0,56.0],
+								"focus_mode": "None",
+								"offset_bottom": 66.0,
+								"offset_left": -180.0,
+								"offset_right": -16.0,
+								"offset_top": 10.0,
+								"text": "OK",
+								"theme_override_colors/font_color": [0.07000000029802322,0.06499999761581421,0.05000000074505806,1.0],
+								"theme_override_colors/font_disabled_color": [0.07000000029802322,0.06499999761581421,0.05000000074505806,0.44999998807907104],
+								"theme_override_colors/font_focus_color": [0.07000000029802322,0.06499999761581421,0.05000000074505806,1.0],
+								"theme_override_colors/font_hover_color": [0.07000000029802322,0.06499999761581421,0.05000000074505806,1.0],
+								"theme_override_colors/font_hover_pressed_color": [0.07000000029802322,0.06499999761581421,0.05000000074505806,1.0],
+								"theme_override_colors/font_pressed_color": [0.07000000029802322,0.06499999761581421,0.05000000074505806,1.0],
+								"theme_override_font_sizes/font_size": 26,
+								"theme_override_fonts/font": {
+									"kind": "heavy"
+								},
+								"theme_override_styles/disabled": {
+									"bg_color": [0.6344000101089478,0.48684999346733093,0.015599999576807022,0.6000000238418579],
+									"border_color": [0.7369999885559082,0.5099999904632568,0.0,1.0],
+									"border_width_bottom": 3,
+									"class": "StyleBoxFlat",
+									"content_margin_bottom": 7.199999809265137,
+									"content_margin_left": 12.0,
+									"content_margin_right": 12.0,
+									"content_margin_top": 7.199999809265137,
+									"corner_detail": 1,
+									"corner_radius_bottom_right": 8
+								},
+								"theme_override_styles/focus": {
+									"class": "StyleBoxEmpty"
+								},
+								"theme_override_styles/hover": {
+									"bg_color": [0.9779199957847595,0.7690799832344055,0.10208000242710114,1.0],
+									"border_color": [0.7369999885559082,0.5099999904632568,0.0,1.0],
+									"border_width_bottom": 3,
+									"class": "StyleBoxFlat",
+									"content_margin_bottom": 7.199999809265137,
+									"content_margin_left": 12.0,
+									"content_margin_right": 12.0,
+									"content_margin_top": 7.199999809265137,
+									"corner_detail": 1,
+									"corner_radius_bottom_right": 8
+								},
+								"theme_override_styles/hover_pressed": {
+									"bg_color": [0.8198400139808655,0.6291600465774536,0.020160000771284103,1.0],
+									"border_color": [0.7369999885559082,0.5099999904632568,0.0,1.0],
+									"border_width_bottom": 3,
+									"class": "StyleBoxFlat",
+									"content_margin_bottom": 7.199999809265137,
+									"content_margin_left": 12.0,
+									"content_margin_right": 12.0,
+									"content_margin_top": 7.199999809265137,
+									"corner_detail": 1,
+									"corner_radius_bottom_right": 8
+								},
+								"theme_override_styles/normal": {
+									"bg_color": [0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+									"border_color": [0.7369999885559082,0.5099999904632568,0.0,1.0],
+									"border_width_bottom": 3,
+									"class": "StyleBoxFlat",
+									"content_margin_bottom": 7.199999809265137,
+									"content_margin_left": 12.0,
+									"content_margin_right": 12.0,
+									"content_margin_top": 7.199999809265137,
+									"corner_detail": 1,
+									"corner_radius_bottom_right": 8
+								},
+								"theme_override_styles/pressed": {
+									"bg_color": [0.8198400139808655,0.6291600465774536,0.020160000771284103,1.0],
+									"border_color": [0.7369999885559082,0.5099999904632568,0.0,1.0],
+									"border_width_bottom": 3,
+									"class": "StyleBoxFlat",
+									"content_margin_bottom": 7.199999809265137,
+									"content_margin_left": 12.0,
+									"content_margin_right": 12.0,
+									"content_margin_top": 7.199999809265137,
+									"corner_detail": 1,
+									"corner_radius_bottom_right": 8
+								}
+							},
+							"tap_sound": ["ui_click",-4.0]
+						}
+					],
+					"class": "Panel",
+					"name": "KbBar",
+					"props": {
+						"theme_override_styles/panel": {
+							"bg_color": [0.05999999865889549,0.05000000074505806,0.06499999761581421,0.9800000190734863],
+							"border_color": [0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+							"border_width_top": 2,
+							"class": "StyleBoxFlat"
+						},
+						"visible": false
+					}
+				}
+			],
+			"class": "CanvasLayer",
+			"name": "Keyboard",
+			"props": {
+				"layer": 120,
+				"process_mode": "Always"
+			}
+		}
+	},
+	"bar_top": [
+		[300,720.0,720.0,344.0],
+		[1080,720.0,1440.0,104.0],
+		[540,720.0,1080.0,284.0],
+		[330,720.0,720.0,314.0],
+		[0,720.0,720.0,644.0],
+		[400,960.0,768.0,384.0],
+		[700,720.0,1080.0,177.33333333333331],
+		[1,720.0,1080.0,643.3333333333334],
+		[863,720.0,1080.0,68.66666666666663],
+		[300,720.0,0.0,-215356.0],
+		[300,720.0,0.5,-215356.0],
+		[2000,720.0,1080.0,-689.3333333333333]
+	],
+	"constants": {
+		"BAR_H": 76.0,
+		"LAYER": 120,
+		"fake_height": -1
+	},
+	"draw_text": {
+		"cases": [
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[80.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 599,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[80.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 600,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 1500,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[80.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 27.0,
+				"caret_column": 2,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[42.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 0.0,
+				"caret_column": 0,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[15.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 0.0,
+				"caret_column": 0,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"YOUR NAME",
+						0,
+						-1.0,
+						26,
+						[0.6399999856948853,0.6399999856948853,0.6600000262260437,1.0]
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[15.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "YOUR NAME",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": ""
+			},
+			{
+				"before": 0.0,
+				"caret_column": 0,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"",
+						0,
+						-1.0,
+						26,
+						[0.6399999856948853,0.6399999856948853,0.6600000262260437,1.0]
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[15.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": ""
+			},
+			{
+				"before": 31.0,
+				"caret_column": 4,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"••••",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[46.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": true,
+				"size": [1068.0,56.0],
+				"text": "1234"
+			},
+			{
+				"before": 1333.0,
+				"caret_column": 109,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[-291.0,36.0],
+						"THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[1043.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM"
+			},
+			{
+				"before": 116.0,
+				"caret_column": 10,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[131.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM"
+			},
+			{
+				"before": 218.0,
+				"caret_column": 18,
+				"ms": 300,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"wolf.player@okbank",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[233.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "UPI ID",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "wolf.player@okbank"
+			},
+			{
+				"before": 23.0,
+				"caret_column": 3,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"•••",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[38.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": true,
+				"size": [1068.0,56.0],
+				"text": "a😀b"
+			},
+			{
+				"before": 39.0,
+				"caret_column": 2,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"a😀b",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[54.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1068.0,56.0],
+				"text": "a😀b"
+			},
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[80.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 599,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[80.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 600,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 65.0,
+				"caret_column": 5,
+				"ms": 1500,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[80.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 27.0,
+				"caret_column": 2,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[42.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 0.0,
+				"caret_column": 0,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"HELLO",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[15.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "HELLO"
+			},
+			{
+				"before": 0.0,
+				"caret_column": 0,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"YOUR NAME",
+						0,
+						-1.0,
+						26,
+						[0.6399999856948853,0.6399999856948853,0.6600000262260437,1.0]
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[15.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "YOUR NAME",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": ""
+			},
+			{
+				"before": 0.0,
+				"caret_column": 0,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"",
+						0,
+						-1.0,
+						26,
+						[0.6399999856948853,0.6399999856948853,0.6600000262260437,1.0]
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[15.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": ""
+			},
+			{
+				"before": 31.0,
+				"caret_column": 4,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"••••",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[46.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": true,
+				"size": [1388.0,56.0],
+				"text": "1234"
+			},
+			{
+				"before": 1333.0,
+				"caret_column": 109,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[1348.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM"
+			},
+			{
+				"before": 116.0,
+				"caret_column": 10,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[131.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "THE QUICK BROWN WOLF RUNS PAST THE OLD WAREHOUSE AND INTO THE ZONE WHILE THE STORM CLOSES IN ON THE LAST TEAM"
+			},
+			{
+				"before": 218.0,
+				"caret_column": 18,
+				"ms": 300,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"wolf.player@okbank",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[233.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "UPI ID",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "wolf.player@okbank"
+			},
+			{
+				"before": 23.0,
+				"caret_column": 3,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"•••",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[38.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": true,
+				"size": [1388.0,56.0],
+				"text": "a😀b"
+			},
+			{
+				"before": 39.0,
+				"caret_column": 2,
+				"ms": 0,
+				"ops": [
+					["rect",[0.0,0.0,1388.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1388.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					],
+					[
+						"string",
+						{
+							"kind": "bold"
+						},
+						[14.0,36.0],
+						"a😀b",
+						0,
+						-1.0,
+						26,
+						[0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0]
+					],
+					[
+						"rect",
+						[54.0,11.199999809265137,3.0,33.599998474121094],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"placeholder": "",
+				"secret": false,
+				"size": [1388.0,56.0],
+				"text": "a😀b"
+			},
+			{
+				"field": null,
+				"ops": [
+					["rect",[0.0,0.0,1068.0,56.0],[0.0,0.0,0.0,0.550000011920929],true,-1.0,false],
+					[
+						"rect",
+						[0.0,54.0,1068.0,2.0],
+						[0.9760000109672546,0.7490000128746033,0.024000000208616257,1.0],
+						true,
+						-1.0,
+						false
+					]
+				],
+				"size": [1068.0,56.0]
+			}
+		],
+		"font": {
+			"ascent": 25.0,
+			"descent": 9.0,
+			"kind": "bold",
+			"size": 26
+		}
+	},
+	"godot": "4.7.2-stable (official)",
+	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd",
+	"pin": "19eeff1",
+	"scenes": [
+		{
+			"field": "RoomName",
+			"metas": {
+				"kb_action": "DONE"
+			},
+			"name": "ui3_unit _keyboard",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,0.0],
+						"processing": true,
+						"seen": false,
+						"size": [0.0,0.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",0],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,0.0],
+						"processing": true,
+						"seen": false,
+						"size": [0.0,0.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,0.0],
+						"processing": true,
+						"seen": false,
+						"size": [0.0,0.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,0.0],
+						"processing": true,
+						"seen": false,
+						"size": [0.0,0.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["text","HELLO"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["submit"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "DONE",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": ["HELLO"],
+						"visible": false
+					}
+				],
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": ["HELLO"],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["HELLO"],
+						"visible": true
+					}
+				],
+				[
+					["kb",0],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "DONE",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["HELLO"],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "DONE",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": ["HELLO"],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "ChatField",
+			"metas": {
+				"kb_keep": true
+			},
+			"name": "a chat goes on (kb_keep), SEND",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",330],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["text","SEE YOU IN THE ROOM"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["submit"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM"],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM"],
+						"visible": true
+					}
+				],
+				[
+					["text","GG"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM"],
+						"visible": true
+					}
+				],
+				[
+					["ok"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM","GG"],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM","GG"],
+						"visible": true
+					}
+				],
+				[
+					["kb",0],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM","GG"],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM","GG"],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": ["SEE YOU IN THE ROOM","GG"],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "NameField",
+			"metas": {},
+			"name": "the keyboard comes up late, then moves",
+			"steps": [
+				[
+					["kb",0],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "SEND",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",280],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,364.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,364.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["kb",0],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "another control takes the focus",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["other"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "another field takes the focus",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["field2"],
+					{
+						"field": "field2",
+						"focus": false,
+						"ok": "SEND",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field2",
+						"focus": false,
+						"ok": "SEND",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "the page releases the field",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["release"],
+					{
+						"field": "field",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "the field leaves the tree",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["remove"],
+					{
+						"field": "field",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "a field that is not editable",
+			"steps": [
+				[
+					["editable",false],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["focus"],
+					{
+						"field": "none",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "none",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {
+				"no_kb_bar": true
+			},
+			"name": "a field marked no_kb_bar",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "none",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "none",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "WithdrawUpi",
+			"metas": {
+				"kb_action": "OK"
+			},
+			"name": "OK on the bar (the UPI ID)",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["text","wolf.player@okbank"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",330],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				],
+				[
+					["ok"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": ["wolf.player@okbank"],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": ["wolf.player@okbank"],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "submit with no field",
+			"steps": [
+				[
+					["submit"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "none",
+						"focus": false,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": false,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				]
+			],
+			"window": [1280,720]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "a 2400 x 1080 screen",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,314.0],
+						"processing": true,
+						"seen": false,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": true,
+						"size": [1600.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				]
+			],
+			"window": [2400,1080]
+		},
+		{
+			"field": "Field",
+			"metas": {},
+			"name": "a 1024 x 768 screen",
+			"steps": [
+				[
+					["focus"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1600.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["kb",300],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,344.0],
+						"processing": true,
+						"seen": false,
+						"size": [1600.0,76.0],
+						"submitted": [],
+						"visible": false
+					}
+				],
+				[
+					["process"],
+					{
+						"field": "field",
+						"focus": true,
+						"ok": "OK",
+						"position": [0.0,584.0],
+						"processing": true,
+						"seen": true,
+						"size": [1280.0,76.0],
+						"submitted": [],
+						"visible": true
+					}
+				]
+			],
+			"window": [1024,768]
+		}
+	],
+	"shown_text": [
+		["",false,""],
+		["HELLO",false,"HELLO"],
+		["1234",true,"••••"],
+		["",true,""],
+		["wolf.player@okbank",false,"wolf.player@okbank"],
+		["héllo wörld",true,"•••••••••••"],
+		["a😀b",true,"•••"],
+		["a😀b",false,"a😀b"],
+		["  two  ",true,"•••••••"]
+	],
+	"sources": ["scripts/keyboard_lift.gd","scripts/ui.gd"],
+	"types_text": [
+		["LineEdit",true,false,true],
+		["LineEdit",false,false,false],
+		["LineEdit",true,true,false],
+		["LineEdit",false,true,false],
+		["Button",true,false,false],
+		["Control",true,false,false],
+		[null,false,false,false]
+	],
+	"what": "scripts/keyboard_lift.gd: the typing bar on top of the phone's keyboard (the autoload Keyboard): its constants; the autoload's tree as _ready builds it (its layer, process mode and the bar: KbBar with KbText and KbOk; KbOk tapped once for its sound) and whether it processes; bar_top [kb_px, canvas_h, window_h, top]; action_for [name, meta kb_action or null, caption]; types_text [class, editable, meta no_kb_bar, result]; shown_text [text, secret, shown]; scenes {name, window, field, metas, steps}, in order on the autoload itself (each one starts with what the one before left; its _on_focus through the viewport's gui_focus_changed) with a LineEdit \"field\" (the scene's name and metas), a LineEdit ChatField (\"field2\") and a Button Other (focus_mode ALL) in a host under the root of the scene's window size, each step [step, what it left: the bar's visible, position and size, OK's text, the field's focus, which field the bar serves, _seen, processing, the texts the field submitted]: focus / field2 / other (grab_focus), release (the field's release_focus), kb h (fake_height = h), process (_process(0.0)), text s (the field's text, its caret at the end), submit, ok (KbOk pressed), remove (the field taken out of the tree), editable b; draw_text: the file's own _draw_text with its text_box a recorder of the given size and its clock at ms, for a LineEdit of the given text, caret_column, secret and placeholder (or none), with the bold font's ascent and descent at 26 px and the width of the shown text before the caret"
+}

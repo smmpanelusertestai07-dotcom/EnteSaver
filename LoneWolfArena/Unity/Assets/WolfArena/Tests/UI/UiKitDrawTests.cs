@@ -60,7 +60,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>The same polygon, maybe starting at another point (Godot's Clipper starts where it likes).</summary>
-        static void AssertSamePolygon(IReadOnlyList<Vector2> actual, IReadOnlyList<Vector2> expected, string what)
+        internal static void AssertSamePolygon(IReadOnlyList<Vector2> actual, IReadOnlyList<Vector2> expected, string what)
         {
             Assert.That(actual.Count, Is.EqualTo(expected.Count), what + ": points");
             int n = expected.Count;

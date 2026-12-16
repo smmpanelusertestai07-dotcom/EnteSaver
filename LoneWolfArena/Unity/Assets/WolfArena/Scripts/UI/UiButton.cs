@@ -1,3 +1,6 @@
+// Ported from the Godot Engine 4.7.2 (Button and BaseButton: scene/gui/button.cpp, base_button.cpp), MIT: Copyright
+// (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+// The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -7,10 +10,12 @@ namespace WolfArena.UI
 {
     /// <summary>
     /// Godot's Button as ui.gd builds it, on UI Toolkit's Button: the theme overrides ui.gd sets (a StyleBox and a
-    /// font colour per draw mode, the font, its size), BaseButton's draw modes (normal, hover, pressed,
-    /// hover_pressed, disabled) from the pointer, the `pressed` and `draw` signals, `disabled` and
-    /// custom_minimum_size. It draws the draw mode's StyleBox under its text (its padding is the StyleBoxes'
-    /// content margins), then what the `draw` signal adds (a hero button's slab), then its children.
+    /// font colour per draw mode, the font, its size) over Godot's default theme (the item a button has no
+    /// override of), BaseButton's draw modes (normal, hover, pressed, hover_pressed, disabled) from the pointer,
+    /// the `pressed` and `draw` signals, `disabled` and custom_minimum_size. It draws the draw mode's StyleBox
+    /// under its text (its padding is that box's content margins), then what the `draw` signal adds (a hero
+    /// button's slab), then its children. The focus box is not drawn (ui.gd's buttons take no focus). Ported from
+    /// the Godot Engine (MIT): its notice ships as Licences.txt's Godot Engine entry.
     /// </summary>
     public class UiButton : Button
     {
@@ -22,14 +27,61 @@ namespace WolfArena.UI
 
         readonly Dictionary<string, StyleBox> styles = new Dictionary<string, StyleBox>(StringComparer.Ordinal);
         readonly Dictionary<string, Color> colors = new Dictionary<string, Color>(StringComparer.Ordinal);
+        readonly Dictionary<string, int> constants = new Dictionary<string, int>(StringComparer.Ordinal);
         Vector2 customMinimumSize;
-        bool disabled, buttonPressed, hovering, pressAttempt, pressingInside;
+        bool disabled, buttonPressed, hovering, pressAttempt, pressingInside, clipText, flat;
         int pressPointer = PointerId.invalidPointerId;
+        UiButtonGroup group;
+        Texture2D icon;
 
         static readonly UiMesh boxMesh = new UiMesh();   // a repaint's scratch (the UI runs on one thread)
 
+        /// <summary>Godot 4.7.2's default theme for Button (the game sets no theme): the colours a Button draws its
+        /// text and icon with where it has no override of the item (Goldens/UI/ui_kit.json button_theme).</summary>
+        public static readonly IReadOnlyDictionary<string, Color> DEFAULT_COLORS = new Dictionary<string, Color>(StringComparer.Ordinal)
+        {
+            { "font_color", new Color(0.875f, 0.875f, 0.875f, 1f) },
+            { "font_hover_color", new Color(0.95f, 0.95f, 0.95f, 1f) },
+            { "font_pressed_color", new Color(1f, 1f, 1f, 1f) },
+            { "font_hover_pressed_color", new Color(1f, 1f, 1f, 1f) },
+            { "font_focus_color", new Color(0.95f, 0.95f, 0.95f, 1f) },
+            { "font_disabled_color", new Color(0.875f, 0.875f, 0.875f, 0.5f) },
+            { "icon_normal_color", new Color(1f, 1f, 1f, 1f) },
+            { "icon_hover_color", new Color(1f, 1f, 1f, 1f) },
+            { "icon_pressed_color", new Color(1f, 1f, 1f, 1f) },
+            { "icon_hover_pressed_color", new Color(1f, 1f, 1f, 1f) },
+            { "icon_focus_color", new Color(1f, 1f, 1f, 1f) },
+            { "icon_disabled_color", new Color(1f, 1f, 1f, 0.4f) },
+        };
+
+        /// <summary>Godot's default theme: Button icon_disabled_color.</summary>
+        public static readonly Color DEFAULT_ICON_DISABLED_COLOR = DEFAULT_COLORS["icon_disabled_color"];
+
+        /// <summary>Godot 4.7.2's default theme for Button: the StyleBoxes a Button draws where it has no override of
+        /// the box (the theme has no hover_pressed box; its focus box is not drawn here). Shared by every button, as
+        /// the theme's are: not to be changed.</summary>
+        public static readonly IReadOnlyDictionary<string, StyleBox> DEFAULT_STYLES = new Dictionary<string, StyleBox>(StringComparer.Ordinal)
+        {
+            { "normal", DefaultBox(new Color(0.1f, 0.1f, 0.1f, 0.6f)) },
+            { "hover", DefaultBox(new Color(0.225f, 0.225f, 0.225f, 0.6f)) },
+            { "pressed", DefaultBox(new Color(0f, 0f, 0f, 0.6f)) },
+            { "disabled", DefaultBox(new Color(0.1f, 0.1f, 0.1f, 0.3f)) },
+        };
+
+        /// <summary>The default theme's Button box: content margins 4, corner radius 3 drawn with 5 segments.</summary>
+        static StyleBoxFlat DefaultBox(Color bg)
+        {
+            var box = new StyleBoxFlat { BgColor = bg, CornerDetail = 5 };
+            box.SetCornerRadiusAll(3);
+            box.ContentMarginLeft = box.ContentMarginTop = box.ContentMarginRight = box.ContentMarginBottom = 4f;
+            return box;
+        }
+
         /// <summary>Godot's `pressed` signal: a tap that ends on the button (UI Toolkit's clicked), or EmitPressed.</summary>
         public event Action Pressed;
+
+        /// <summary>Godot's `toggled(toggled_on)` signal (toggle_mode buttons).</summary>
+        public event Action<bool> Toggled;
 
         /// <summary>Godot's `draw` signal: custom drawing over the button's StyleBox and text, under its children.</summary>
         public event Action<MeshGenerationContext> Draw;
@@ -46,6 +98,7 @@ namespace WolfArena.UI
         public UiButton()
         {
             enableRichText = false;    // a Godot Button shows its text as it is (a name with "<b>" is not markup)
+            style.unityTextAlign = TextAnchor.MiddleCenter;   // Button.alignment CENTER, the line in the middle
             var text = generateVisualContent;
             generateVisualContent = PaintStyleBox;    // the StyleBox first, under the text,
             if (text != null) generateVisualContent += text;
@@ -58,10 +111,106 @@ namespace WolfArena.UI
             RegisterCallback<PointerMoveEvent>(OnPointerMove, TrickleDown.TrickleDown);
             RegisterCallback<PointerUpEvent>(OnPointerUp, TrickleDown.TrickleDown);
             RegisterCallback<PointerCancelEvent>(_ => EndPress(), TrickleDown.TrickleDown);
+            // a scrolling list took the finger over (UiScroll past its dead zone): the press is dropped, as Godot's
+            // BaseButton does on NOTIFICATION_SCROLL_BEGIN
+            RegisterCallback<PointerCaptureOutEvent>(_ => EndPress());
+            Refresh();   // the default theme's normal look until overrides come
         }
 
-        /// <summary>Emits `pressed` (BaseButton.pressed.emit()).</summary>
-        public void EmitPressed() => Pressed?.Invoke();
+        /// <summary>A tap: BaseButton.on_action_event's release inside the button. A toggle_mode button flips its
+        /// state first (in a ButtonGroup it stays pressed and the group's other buttons are released), emits
+        /// `toggled`, then `pressed` (Godot's order).</summary>
+        public void EmitPressed()
+        {
+            if (ToggleMode)
+            {
+                buttonPressed = !buttonPressed;
+                UnpressGroup();
+                Toggled?.Invoke(buttonPressed);
+                Refresh();
+            }
+            Pressed?.Invoke();
+        }
+
+        /// <summary>BaseButton.toggle_mode.</summary>
+        public bool ToggleMode { get; set; }
+
+        /// <summary>BaseButton.button_group: at most one of its toggle buttons is pressed.</summary>
+        public UiButtonGroup ButtonGroup
+        {
+            get => group;
+            set
+            {
+                group?.Buttons.Remove(this);
+                group = value;
+                if (value != null && !value.Buttons.Contains(this)) value.Buttons.Add(this);
+            }
+        }
+
+        /// <summary>BaseButton._unpress_group: a pressed toggle in a group stays pressed (allow_unpress is off) and
+        /// releases the group's others.</summary>
+        void UnpressGroup()
+        {
+            if (group == null) return;
+            if (ToggleMode && !group.AllowUnpress) buttonPressed = true;
+            foreach (var other in group.Buttons)
+            {
+                if (other == this) continue;
+                other.ButtonPressed = false;
+            }
+        }
+
+        /// <summary>Button.clip_text: the text is cut at the button's edge and does not widen it (the button is as
+        /// wide as its custom_minimum_size, or as a container makes it).</summary>
+        public bool ClipText
+        {
+            get => clipText;
+            set
+            {
+                clipText = value;
+                style.overflow = value ? Overflow.Hidden : Overflow.Visible;
+                if (value) style.width = customMinimumSize.x;
+                else style.width = StyleKeyword.Null;
+            }
+        }
+
+        /// <summary>Button.icon, drawn over the StyleBox and under the text. With a text and icon_alignment LEFT, the
+        /// icon and h_separation take their width from the text's room: the text is centred in what is left right
+        /// of them (Button's NOTIFICATION_DRAW), and the button's minimum width counts them (get_minimum_size).</summary>
+        public Texture2D Icon
+        {
+            get => icon;
+            set
+            {
+                icon = value;
+                Refresh();
+            }
+        }
+
+        /// <summary>Godot's default theme: Button h_separation (the room between a button's icon and its text).</summary>
+        public const int DEFAULT_H_SEPARATION = 4;
+
+        /// <summary>Button.expand_icon: the icon is scaled to fit the button (keeping its shape, at most
+        /// icon_max_width wide).</summary>
+        public bool ExpandIcon { get; set; }
+
+        /// <summary>Button.flat: the draw mode's StyleBox (the theme's too) is not drawn; its content margins still
+        /// pad the button.</summary>
+        public bool Flat
+        {
+            get => flat;
+            set
+            {
+                flat = value;
+                MarkDirtyRepaint();
+            }
+        }
+
+        /// <summary>Button.icon_alignment (ui.gd only centres icons).</summary>
+        public HorizontalAlignment IconAlignment { get; set; } = HorizontalAlignment.Left;
+
+        /// <summary>HorizontalAlignment (Godot's values).</summary>
+        public enum HorizontalAlignment { Left = 0, Center = 1, Right = 2, Fill = 3 }
 
         /// <summary>Control.size: the button's size on the canvas (once laid out).</summary>
         public Vector2 Size => layout.size;
@@ -75,6 +224,7 @@ namespace WolfArena.UI
                 customMinimumSize = value;
                 style.minWidth = value.x;
                 style.minHeight = value.y;
+                if (clipText) style.width = value.x;
             }
         }
 
@@ -98,7 +248,9 @@ namespace WolfArena.UI
             get => buttonPressed;
             set
             {
+                if (buttonPressed == value) return;
                 buttonPressed = value;
+                if (value && ToggleMode) UnpressGroup();
                 Refresh();
             }
         }
@@ -133,23 +285,110 @@ namespace WolfArena.UI
         public void AddThemeStyleboxOverride(string name, StyleBox box)
         {
             styles[name] = box;
-            ApplyPadding();
-            MarkDirtyRepaint();
+            Refresh();
         }
 
         public StyleBox GetThemeStyleboxOverride(string name) => styles.TryGetValue(name, out var box) ? box : null;
 
+        /// <summary>Control.has_theme_stylebox: an override, or a box of the default theme.</summary>
+        public bool HasThemeStylebox(string name) => styles.ContainsKey(name) || DEFAULT_STYLES.ContainsKey(name);
+
+        /// <summary>Control.get_theme_stylebox: the override, else the default theme's box (null: neither has one).</summary>
+        public StyleBox GetThemeStylebox(string name)
+        {
+            if (styles.TryGetValue(name, out var box)) return box;
+            return DEFAULT_STYLES.TryGetValue(name, out var theme) ? theme : null;
+        }
+
+        /// <summary>add_theme_color_override(name, color): the font colours of the draw modes, the icon's, and
+        /// "font_outline_color" (the text's outline, drawn when "outline_size" is set).</summary>
         public void AddThemeColorOverride(string name, Color color)
         {
             colors[name] = color;
+            if (name == "font_outline_color")
+                style.unityTextOutlineColor = color;
             Refresh();
         }
 
         public bool HasThemeColorOverride(string name) => colors.ContainsKey(name);
 
-        public Color GetThemeColorOverride(string name) => colors.TryGetValue(name, out var c) ? c : UiTheme.DEFAULT_FONT_COLOR;
+        /// <summary>Control.get_theme_color: the override, else the default theme's colour (black for an item the
+        /// theme has not, as Godot's fallback Color()).</summary>
+        public Color GetThemeColor(string name)
+        {
+            if (colors.TryGetValue(name, out var c)) return c;
+            return DEFAULT_COLORS.TryGetValue(name, out var theme) ? theme : new Color(0f, 0f, 0f, 1f);
+        }
 
         public IReadOnlyDictionary<string, Color> ColorOverrides => colors;
+
+        /// <summary>add_theme_constant_override(name, value) ("icon_max_width"; "outline_size": an outline of that
+        /// size round the text's glyphs, in font_outline_color: Godot's default theme's black until overridden).</summary>
+        public void AddThemeConstantOverride(string name, int value)
+        {
+            constants[name] = value;
+            if (name == "outline_size")
+            {
+                style.unityTextOutlineWidth = value;
+                style.unityTextOutlineColor = GetThemeColor("font_outline_color");
+            }
+            if (name == "h_separation")
+                Refresh();
+            MarkDirtyRepaint();
+        }
+
+        public bool HasThemeConstantOverride(string name) => constants.ContainsKey(name);
+
+        public int GetThemeConstantOverride(string name) => constants.TryGetValue(name, out var v) ? v : 0;
+
+        public IReadOnlyDictionary<string, int> ConstantOverrides => constants;
+
+        /// <summary>The colour Button draws its icon with in a draw mode: the mode's icon_*_color (the default
+        /// theme's white, 40 % when disabled, where the button has no override of it).</summary>
+        public Color IconColorFor(DrawMode mode)
+        {
+            switch (mode)
+            {
+                case DrawMode.HoverPressed: return GetThemeColor("icon_hover_pressed_color");
+                case DrawMode.Pressed: return GetThemeColor("icon_pressed_color");
+                case DrawMode.Hover: return GetThemeColor("icon_hover_color");
+                case DrawMode.Disabled: return GetThemeColor("icon_disabled_color");
+                default: return GetThemeColor("icon_normal_color");
+            }
+        }
+
+        /// <summary>Where Button draws its icon for a button of `size` with the draw mode's StyleBox: inside the
+        /// StyleBox's content margins; with expand_icon scaled to the content height (keeping its shape, no wider
+        /// than the content), then held to icon_max_width; centred (icon_alignment center), else at the left.</summary>
+        public Rect IconRect(Vector2 size, DrawMode mode)
+        {
+            if (icon == null || icon.width <= 0 || icon.height <= 0) return Rect.zero;
+            var box = StyleBoxFor(mode);
+            float ml = box?.GetMargin(StyleBox.Side.Left) ?? 0f, mt = box?.GetMargin(StyleBox.Side.Top) ?? 0f;
+            float mr = box?.GetMargin(StyleBox.Side.Right) ?? 0f, mb = box?.GetMargin(StyleBox.Side.Bottom) ?? 0f;
+            var area = new Vector2(size.x - ml - mr, size.y - mt - mb);
+            var s = new Vector2(icon.width, icon.height);
+            if (ExpandIcon)
+            {
+                float w = icon.width * area.y / icon.height, h = area.y;
+                if (w > area.x)
+                {
+                    w = area.x;
+                    h = icon.height * w / icon.width;
+                }
+                s = new Vector2(w, h);
+            }
+            int max = GetThemeConstantOverride("icon_max_width");
+            if (max > 0 && s.x > max)
+            {
+                s.y = s.y * max / s.x;
+                s.x = max;
+            }
+            float x = IconAlignment == HorizontalAlignment.Center ? ml + (area.x - s.x) * 0.5f
+                : IconAlignment == HorizontalAlignment.Right ? size.x - mr - s.x : ml;
+            float y = mt + (area.y - s.y) * 0.5f;
+            return new Rect(x, y, s.x, s.y);
+        }
 
         public IReadOnlyDictionary<string, StyleBox> StyleboxOverrides => styles;
 
@@ -163,32 +402,33 @@ namespace WolfArena.UI
         /// <summary>add_theme_font_size_override("font_size", size).</summary>
         public void AddThemeFontSizeOverride(int size) => style.fontSize = size;
 
-        /// <summary>The StyleBox Button draws in a draw mode (Button::_notification NOTIFICATION_DRAW).</summary>
+        /// <summary>The StyleBox Button draws in a draw mode (Button::_get_current_stylebox): the mode's box, its
+        /// override or else the default theme's; hover_pressed falls back to pressed where neither has a
+        /// hover_pressed box.</summary>
         public StyleBox StyleBoxFor(DrawMode mode)
         {
             switch (mode)
             {
-                case DrawMode.HoverPressed: return GetThemeStyleboxOverride("hover_pressed") ?? GetThemeStyleboxOverride("pressed") ?? GetThemeStyleboxOverride("normal");
-                case DrawMode.Pressed: return GetThemeStyleboxOverride("pressed") ?? GetThemeStyleboxOverride("normal");
-                case DrawMode.Hover: return GetThemeStyleboxOverride("hover") ?? GetThemeStyleboxOverride("normal");
-                case DrawMode.Disabled: return GetThemeStyleboxOverride("disabled") ?? GetThemeStyleboxOverride("normal");
-                default: return GetThemeStyleboxOverride("normal");
+                case DrawMode.HoverPressed: return HasThemeStylebox("hover_pressed") ? GetThemeStylebox("hover_pressed") : GetThemeStylebox("pressed");
+                case DrawMode.Pressed: return GetThemeStylebox("pressed");
+                case DrawMode.Hover: return GetThemeStylebox("hover");
+                case DrawMode.Disabled: return GetThemeStylebox("disabled");
+                default: return GetThemeStylebox("normal");
             }
         }
 
-        /// <summary>The font colour Button draws its text with in a draw mode.</summary>
+        /// <summary>The font colour Button draws its text with in a draw mode: the mode's font_*_color (its
+        /// override, else the default theme's; focus is not ported, ui.gd's buttons take none).</summary>
         public Color FontColorFor(DrawMode mode)
         {
-            string name;
             switch (mode)
             {
-                case DrawMode.HoverPressed: name = HasThemeColorOverride("font_hover_pressed_color") ? "font_hover_pressed_color" : "font_pressed_color"; break;
-                case DrawMode.Pressed: name = "font_pressed_color"; break;
-                case DrawMode.Hover: name = "font_hover_color"; break;
-                case DrawMode.Disabled: name = "font_disabled_color"; break;
-                default: name = "font_color"; break;
+                case DrawMode.HoverPressed: return GetThemeColor("font_hover_pressed_color");
+                case DrawMode.Pressed: return GetThemeColor("font_pressed_color");
+                case DrawMode.Hover: return GetThemeColor("font_hover_color");
+                case DrawMode.Disabled: return GetThemeColor("font_disabled_color");
+                default: return GetThemeColor("font_color");
             }
-            return HasThemeColorOverride(name) ? colors[name] : GetThemeColorOverride("font_color");
         }
 
         // ------------------------------------------------------------------ the pointer
@@ -227,55 +467,117 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ drawing
 
-        /// <summary>The text colour of the draw mode and a repaint (Godot's queue_redraw on a status change).</summary>
+        /// <summary>The draw mode's text colour and padding, and a repaint (Godot's queue_redraw on a status change).</summary>
         void Refresh()
         {
-            style.color = FontColorFor(GetDrawMode());
+            var mode = GetDrawMode();
+            style.color = FontColorFor(mode);
+            ApplyPadding(StyleBoxFor(mode));
             MarkDirtyRepaint();
         }
 
-        /// <summary>The padding is the StyleBoxes' content margins (Button::_get_largest_stylebox_size: the largest
-        /// of each side over the draw modes).</summary>
-        void ApplyPadding()
+        /// <summary>The padding is the draw mode's StyleBox's content margins: the game's theme has
+        /// align_to_largest_stylebox 0, so Button sizes and lays out its content by its current box (not the
+        /// largest over the draw modes).</summary>
+        void ApplyPadding(StyleBox box)
         {
-            float l = 0f, t = 0f, r = 0f, b = 0f;
-            foreach (var box in styles.Values)
-            {
-                if (box == null) continue;
-                l = Mathf.Max(l, box.GetMargin(StyleBox.Side.Left));
-                t = Mathf.Max(t, box.GetMargin(StyleBox.Side.Top));
-                r = Mathf.Max(r, box.GetMargin(StyleBox.Side.Right));
-                b = Mathf.Max(b, box.GetMargin(StyleBox.Side.Bottom));
-            }
-            style.paddingLeft = l;
-            style.paddingTop = t;
-            style.paddingRight = r;
-            style.paddingBottom = b;
+            style.paddingLeft = (box?.GetMargin(StyleBox.Side.Left) ?? 0f) + IconRoom(box);
+            style.paddingTop = box?.GetMargin(StyleBox.Side.Top) ?? 0f;
+            style.paddingRight = box?.GetMargin(StyleBox.Side.Right) ?? 0f;
+            style.paddingBottom = box?.GetMargin(StyleBox.Side.Bottom) ?? 0f;
         }
+
+        /// <summary>The width a left icon and h_separation take from the text's room (Button's draw: the icon's
+        /// drawn width, then the separation, when the button has a text too); 0 without.</summary>
+        public float IconRoom(StyleBox box)
+        {
+            if (icon == null || IconAlignment != HorizontalAlignment.Left || string.IsNullOrEmpty(text)) return 0f;
+            var r = IconRect(new Vector2(icon.width + (box?.GetMinimumSize().x ?? 0f), icon.height + (box?.GetMinimumSize().y ?? 0f)), GetDrawMode());
+            int sep = constants.TryGetValue("h_separation", out var v) ? v : DEFAULT_H_SEPARATION;
+            return r.width + Mathf.Max(0, sep);
+        }
+
+        /// <summary>The StyleBox Button's NOTIFICATION_DRAW draws in a draw mode: StyleBoxFor's, none when flat.</summary>
+        public StyleBox DrawnStyleBox(DrawMode mode) => flat ? null : StyleBoxFor(mode);
 
         void PaintStyleBox(MeshGenerationContext mgc)
         {
-            var box = StyleBoxFor(GetDrawMode());
-            if (box == null) return;
+            var mode = GetDrawMode();
+            var box = DrawnStyleBox(mode);
             var size = layout.size;
             if (!(size.x > 0f) || !(size.y > 0f)) return;
-            box.Draw(boxMesh, new Rect(Vector2.zero, size));
-            boxMesh.Paint(mgc);
+            if (box != null)
+            {
+                box.Draw(boxMesh, new Rect(Vector2.zero, size));
+                boxMesh.Paint(mgc);
+            }
+            if (icon != null) UiMesh.PaintTexture(mgc, icon, IconRect(size, mode), IconColorFor(mode));
         }
 
         void PaintDrawSignal(MeshGenerationContext mgc) => Draw?.Invoke(mgc);
     }
 
+    /// <summary>Godot's ButtonGroup: its toggle buttons, at most one pressed (allow_unpress off: tapping the pressed one
+    /// keeps it pressed).</summary>
+    public sealed class UiButtonGroup
+    {
+        public readonly List<UiButton> Buttons = new List<UiButton>();
+
+        /// <summary>ButtonGroup.allow_unpress.</summary>
+        public bool AllowUnpress;
+
+        /// <summary>ButtonGroup.get_pressed_button.</summary>
+        public UiButton GetPressedButton()
+        {
+            foreach (var b in Buttons) if (b.ButtonPressed) return b;
+            return null;
+        }
+    }
+
     /// <summary>Godot's PanelContainer as ui.gd builds it: its "panel" StyleBox drawn behind its children, which sit
-    /// inside the StyleBox's content margins (the padding).</summary>
-    public class UiPanel : VisualElement
+    /// inside the StyleBox's content margins (the padding) and fill them (SIZE_FILL; a SHRINK_CENTER child keeps its
+    /// size in the middle). The panel is as big as its biggest child plus the margins. What its `draw` signal
+    /// draws lies over the StyleBox, under the children.</summary>
+    public class UiPanel : VisualElement, ISortsChildren
     {
         static readonly UiMesh boxMesh = new UiMesh();
         StyleBox panelBox;
 
+        /// <summary>Godot's `draw` signal: custom drawing over the panel's StyleBox, under its children.</summary>
+        public event Action<MeshGenerationContext> Draw;
+
         public UiPanel()
         {
             generateVisualContent += Paint;
+            style.flexShrink = 0f;
+            schedule.Execute(Sort).Every(0);
+        }
+
+        /// <summary>Control.size: the panel's size on the canvas (once laid out).</summary>
+        public Vector2 Size => layout.size;
+
+        /// <summary>add_child: adds and sorts at once.</summary>
+        public T AddChild<T>(T child) where T : VisualElement
+        {
+            Add(child);
+            Sort();
+            return child;
+        }
+
+        /// <summary>Container.fit_child_in_rect for each child: the vertical flags along the panel's column (FILL
+        /// grows to the full height), the horizontal ones across it.</summary>
+        public void Sort()
+        {
+            var justify = Justify.FlexStart;
+            for (int i = 0; i < childCount; i++)
+            {
+                var c = this[i];
+                int v = UiLayout.GetSizeFlagsVertical(c);
+                UiLayout.ApplyFlags(c, (v & UiLayout.SIZE_FILL) != 0 ? UiLayout.SIZE_EXPAND_FILL : v, UiLayout.GetSizeFlagsHorizontal(c));
+                if ((v & UiLayout.SIZE_FILL) == 0)
+                    justify = (v & UiLayout.SIZE_SHRINK_CENTER) != 0 ? Justify.Center : (v & UiLayout.SIZE_SHRINK_END) != 0 ? Justify.FlexEnd : Justify.FlexStart;
+            }
+            if (style.justifyContent.keyword != StyleKeyword.Undefined || style.justifyContent.value != justify) style.justifyContent = justify;
         }
 
         /// <summary>The "panel" StyleBox override.</summary>
@@ -298,11 +600,14 @@ namespace WolfArena.UI
 
         void Paint(MeshGenerationContext mgc)
         {
-            if (panelBox == null) return;
             var size = layout.size;
             if (!(size.x > 0f) || !(size.y > 0f)) return;
-            panelBox.Draw(boxMesh, new Rect(Vector2.zero, size));
-            boxMesh.Paint(mgc);
+            if (panelBox != null)
+            {
+                panelBox.Draw(boxMesh, new Rect(Vector2.zero, size));
+                boxMesh.Paint(mgc);
+            }
+            Draw?.Invoke(mgc);
         }
     }
 }

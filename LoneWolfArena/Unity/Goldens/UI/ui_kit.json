@@ -1,4 +1,113 @@
 {
+	"button_theme": {
+		"colors": {
+			"font_color": [0.875,0.875,0.875,1.0],
+			"font_disabled_color": [0.875,0.875,0.875,0.5],
+			"font_focus_color": [0.949999988079071,0.949999988079071,0.949999988079071,1.0],
+			"font_hover_color": [0.949999988079071,0.949999988079071,0.949999988079071,1.0],
+			"font_hover_pressed_color": [1.0,1.0,1.0,1.0],
+			"font_pressed_color": [1.0,1.0,1.0,1.0],
+			"icon_disabled_color": [1.0,1.0,1.0,0.4000000059604645],
+			"icon_focus_color": [1.0,1.0,1.0,1.0],
+			"icon_hover_color": [1.0,1.0,1.0,1.0],
+			"icon_hover_pressed_color": [1.0,1.0,1.0,1.0],
+			"icon_normal_color": [1.0,1.0,1.0,1.0],
+			"icon_pressed_color": [1.0,1.0,1.0,1.0]
+		},
+		"constants": {
+			"align_to_largest_stylebox": 0,
+			"icon_max_width": 0
+		},
+		"min_size": {
+			"disabled": [8.0,8.0],
+			"hover": [32.0,34.0],
+			"hover_pressed": [42.0,44.0],
+			"normal": [22.0,24.0],
+			"pressed": [42.0,44.0]
+		},
+		"min_size_overrides": {
+			"hover": [15.0,16.0,17.0,18.0],
+			"normal": [10.0,11.0,12.0,13.0],
+			"pressed": [20.0,21.0,22.0,23.0]
+		},
+		"styles": {
+			"disabled": {
+				"bg_color": [0.10000000149011612,0.10000000149011612,0.10000000149011612,0.30000001192092896],
+				"class": "StyleBoxFlat",
+				"content_margin_bottom": 4.0,
+				"content_margin_left": 4.0,
+				"content_margin_right": 4.0,
+				"content_margin_top": 4.0,
+				"corner_detail": 5,
+				"corner_radius_bottom_left": 3,
+				"corner_radius_bottom_right": 3,
+				"corner_radius_top_left": 3,
+				"corner_radius_top_right": 3
+			},
+			"focus": {
+				"bg_color": [1.0,1.0,1.0,0.75],
+				"border_width_bottom": 2,
+				"border_width_left": 2,
+				"border_width_right": 2,
+				"border_width_top": 2,
+				"class": "StyleBoxFlat",
+				"content_margin_bottom": 4.0,
+				"content_margin_left": 4.0,
+				"content_margin_right": 4.0,
+				"content_margin_top": 4.0,
+				"corner_detail": 5,
+				"corner_radius_bottom_left": 3,
+				"corner_radius_bottom_right": 3,
+				"corner_radius_top_left": 3,
+				"corner_radius_top_right": 3,
+				"draw_center": false,
+				"expand_margin_bottom": 2.0,
+				"expand_margin_left": 2.0,
+				"expand_margin_right": 2.0,
+				"expand_margin_top": 2.0
+			},
+			"hover": {
+				"bg_color": [0.22499999403953552,0.22499999403953552,0.22499999403953552,0.6000000238418579],
+				"class": "StyleBoxFlat",
+				"content_margin_bottom": 4.0,
+				"content_margin_left": 4.0,
+				"content_margin_right": 4.0,
+				"content_margin_top": 4.0,
+				"corner_detail": 5,
+				"corner_radius_bottom_left": 3,
+				"corner_radius_bottom_right": 3,
+				"corner_radius_top_left": 3,
+				"corner_radius_top_right": 3
+			},
+			"hover_pressed": null,
+			"normal": {
+				"bg_color": [0.10000000149011612,0.10000000149011612,0.10000000149011612,0.6000000238418579],
+				"class": "StyleBoxFlat",
+				"content_margin_bottom": 4.0,
+				"content_margin_left": 4.0,
+				"content_margin_right": 4.0,
+				"content_margin_top": 4.0,
+				"corner_detail": 5,
+				"corner_radius_bottom_left": 3,
+				"corner_radius_bottom_right": 3,
+				"corner_radius_top_left": 3,
+				"corner_radius_top_right": 3
+			},
+			"pressed": {
+				"bg_color": [0.0,0.0,0.0,0.6000000238418579],
+				"class": "StyleBoxFlat",
+				"content_margin_bottom": 4.0,
+				"content_margin_left": 4.0,
+				"content_margin_right": 4.0,
+				"content_margin_top": 4.0,
+				"corner_detail": 5,
+				"corner_radius_bottom_left": 3,
+				"corner_radius_bottom_right": 3,
+				"corner_radius_top_left": 3,
+				"corner_radius_top_right": 3
+			}
+		}
+	},
 	"chamfer_points": {
 		"chamfer_points(Rect2(0, 0, 200, 54), 8.0, [\"br\"])": [[0.0,0.0],[200.0,0.0],[200.0,46.0],[192.0,54.0],[0.0,54.0]],
 		"chamfer_points(Rect2(0, 0, 200, 54), 8.0, [\"tl\", \"br\"])": [[0.0,8.0],[8.0,0.0],[200.0,0.0],[200.0,46.0],[192.0,54.0],[0.0,54.0]],
@@ -4990,5 +5099,5 @@
 	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd",
 	"pin": "19eeff1",
 	"sources": ["scripts/ui.gd","autoload/audio.gd","autoload/game.gd"],
-	"what": "scripts/ui.gd: constants, fonts, the kit's controls (the tap_sound of a button is [Audio.play's sound name, volume_db]; int properties with names are Godot enums by name), the hero button's outline and drawing, chamfer outlines, the slider grip"
+	"what": "scripts/ui.gd: constants, fonts, the kit's controls (the tap_sound of a button is [Audio.play's sound name, volume_db]; int properties with names are Godot enums by name), the hero button's outline and drawing, chamfer outlines, the slider grip; button_theme: Godot's default theme for Button (the game sets no theme)"
 }

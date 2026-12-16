@@ -1,0 +1,700 @@
+{
+	"constants": {
+		"FADE_IN": 0.3,
+		"HOLD_END": 1.0,
+		"LAYER_NAME": "IntroLayer",
+		"LENGTH": 1.3,
+		"MARK": "emblem.png",
+		"MARK_H": 0.36,
+		"MARK_Y": 0.46,
+		"SKIP_AFTER": 0.4
+	},
+	"godot": "4.7.2-stable (official)",
+	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd",
+	"mark_alpha": [
+		[-0.5,0.0],
+		[0.0,0.0],
+		[0.001,0.0033333333333333335],
+		[0.05,0.16666666666666669],
+		[0.1,0.33333333333333337],
+		[0.15,0.5],
+		[0.2,0.6666666666666667],
+		[0.25,0.8333333333333334],
+		[0.2999999,0.9999996666666666],
+		[0.3,1.0],
+		[0.3000001,1.0],
+		[0.4,1.0],
+		[0.6,1.0],
+		[0.99,1.0],
+		[0.9999999,1.0],
+		[1.0,0.0],
+		[1.0000001,0.0],
+		[1.1,0.0],
+		[1.3,0.0],
+		[2.0,0.0]
+	],
+	"pin": "19eeff1",
+	"scenes": {
+		"30 fps": {
+			"built": [2000000,0.0,0.0,false,true,null],
+			"start_us": 2000000,
+			"steps": [
+				[["frame",2033333],[2033333,0.0,0.0,false,true,null]],
+				[["frame",2066667],[2066667,0.033334,0.11111333221197128,false,true,null]],
+				[["frame",2100000],[2100000,0.066667,0.22222332656383514,false,true,null]],
+				[["frame",2133333],[2133333,0.1,0.3333333432674408,false,true,null]],
+				[["frame",2166667],[2166667,0.133334,0.4444466531276703,false,true,null]],
+				[["frame",2200000],[2200000,0.166667,0.5555566549301147,false,true,null]],
+				[["frame",2233333],[2233333,0.2,0.6666666865348816,false,true,null]],
+				[["frame",2266667],[2266667,0.233334,0.7777799963951111,false,true,null]],
+				[["frame",2300000],[2300000,0.266667,0.8888900279998779,false,true,null]],
+				[["frame",2333333],[2333333,0.3,1.0,false,true,null]],
+				[["frame",2366667],[2366667,0.333334,1.0,false,true,null]],
+				[["frame",2400000],[2400000,0.366667,1.0,false,true,null]],
+				[["frame",2433333],[2433333,0.4,1.0,false,true,null]],
+				[["frame",2466667],[2466667,0.433334,1.0,false,true,null]],
+				[["frame",2500000],[2500000,0.466667,1.0,false,true,null]],
+				[["frame",2533333],[2533333,0.5,1.0,false,true,null]],
+				[["frame",2566667],[2566667,0.533334,1.0,false,true,null]],
+				[["frame",2600000],[2600000,0.566667,1.0,false,true,null]],
+				[["frame",2633333],[2633333,0.6,1.0,false,true,null]],
+				[["frame",2666667],[2666667,0.633334,1.0,false,true,null]],
+				[["frame",2700000],[2700000,0.666667,1.0,false,true,null]],
+				[["frame",2733333],[2733333,0.7,1.0,false,true,null]],
+				[["frame",2766667],[2766667,0.733334,1.0,false,true,null]],
+				[["frame",2800000],[2800000,0.766667,1.0,false,true,null]],
+				[["frame",2833333],[2833333,0.8,1.0,false,true,null]],
+				[["frame",2866667],[2866667,0.833334,1.0,false,true,null]],
+				[["frame",2900000],[2900000,0.866667,1.0,false,true,null]],
+				[["frame",2933333],[2933333,0.9,1.0,false,true,null]],
+				[["frame",2966667],[2966667,0.933334,1.0,false,true,null]],
+				[["frame",3000000],[3000000,0.966667,1.0,false,true,null]],
+				[["frame",3033333],[3033333,1.0,0.0,false,true,null]],
+				[["frame",3066667],[3066667,1.033334,0.0,false,true,null]],
+				[["frame",3100000],[3100000,1.066667,0.0,false,true,null]],
+				[["frame",3133333],[3133333,1.1,0.0,false,true,null]],
+				[["frame",3166667],[3166667,1.133334,0.0,false,true,null]],
+				[["frame",3200000],[3200000,1.166667,0.0,false,true,null]],
+				[["frame",3233333],[3233333,1.2,0.0,false,true,null]],
+				[["frame",3266667],[3266667,1.233334,0.0,false,true,null]],
+				[["frame",3300000],[3300000,1.266667,0.0,false,true,null]],
+				[["frame",3333333],[3333333,1.3,0.0,true,false,null]],
+				[["frame",3366667],[3366667,1.333334,0.0,true,false,null]]
+			]
+		},
+		"60 fps": {
+			"built": [2000000,0.0,0.0,false,true,null],
+			"start_us": 2000000,
+			"steps": [
+				[["frame",2016667],[2016667,0.0,0.0,false,true,null]],
+				[["frame",2033333],[2033333,0.016666,0.05555333197116852,false,true,null]],
+				[["frame",2050000],[2050000,0.033333,0.11111000180244446,false,true,null]],
+				[["frame",2066667],[2066667,0.05,0.1666666716337204,false,true,null]],
+				[["frame",2083333],[2083333,0.066666,0.22222000360488892,false,true,null]],
+				[["frame",2100000],[2100000,0.083333,0.27777665853500366,false,true,null]],
+				[["frame",2116667],[2116667,0.1,0.3333333432674408,false,true,null]],
+				[["frame",2133333],[2133333,0.116666,0.3888866603374481,false,true,null]],
+				[["frame",2150000],[2150000,0.133333,0.44444334506988525,false,true,null]],
+				[["frame",2166667],[2166667,0.15,0.5,false,true,null]],
+				[["frame",2183333],[2183333,0.166666,0.5555533170700073,false,true,null]],
+				[["frame",2200000],[2200000,0.183333,0.6111099720001221,false,true,null]],
+				[["frame",2216667],[2216667,0.2,0.6666666865348816,false,true,null]],
+				[["frame",2233333],[2233333,0.216666,0.7222200036048889,false,true,null]],
+				[["frame",2250000],[2250000,0.233333,0.7777766585350037,false,true,null]],
+				[["frame",2266667],[2266667,0.25,0.8333333134651184,false,true,null]],
+				[["frame",2283333],[2283333,0.266666,0.8888866901397705,false,true,null]],
+				[["frame",2300000],[2300000,0.283333,0.9444433450698853,false,true,null]],
+				[["frame",2316667],[2316667,0.3,1.0,false,true,null]],
+				[["frame",2333333],[2333333,0.316666,1.0,false,true,null]],
+				[["frame",2350000],[2350000,0.333333,1.0,false,true,null]],
+				[["frame",2366667],[2366667,0.35,1.0,false,true,null]],
+				[["frame",2383333],[2383333,0.366666,1.0,false,true,null]],
+				[["frame",2400000],[2400000,0.383333,1.0,false,true,null]],
+				[["frame",2416667],[2416667,0.4,1.0,false,true,null]],
+				[["frame",2433333],[2433333,0.416666,1.0,false,true,null]],
+				[["frame",2450000],[2450000,0.433333,1.0,false,true,null]],
+				[["frame",2466667],[2466667,0.45,1.0,false,true,null]],
+				[["frame",2483333],[2483333,0.466666,1.0,false,true,null]],
+				[["frame",2500000],[2500000,0.483333,1.0,false,true,null]],
+				[["frame",2516667],[2516667,0.5,1.0,false,true,null]],
+				[["frame",2533333],[2533333,0.516666,1.0,false,true,null]],
+				[["frame",2550000],[2550000,0.533333,1.0,false,true,null]],
+				[["frame",2566667],[2566667,0.55,1.0,false,true,null]],
+				[["frame",2583333],[2583333,0.566666,1.0,false,true,null]],
+				[["frame",2600000],[2600000,0.583333,1.0,false,true,null]],
+				[["frame",2616667],[2616667,0.6,1.0,false,true,null]],
+				[["frame",2633333],[2633333,0.616666,1.0,false,true,null]],
+				[["frame",2650000],[2650000,0.633333,1.0,false,true,null]],
+				[["frame",2666667],[2666667,0.65,1.0,false,true,null]],
+				[["frame",2683333],[2683333,0.666666,1.0,false,true,null]],
+				[["frame",2700000],[2700000,0.683333,1.0,false,true,null]],
+				[["frame",2716667],[2716667,0.7,1.0,false,true,null]],
+				[["frame",2733333],[2733333,0.716666,1.0,false,true,null]],
+				[["frame",2750000],[2750000,0.733333,1.0,false,true,null]],
+				[["frame",2766667],[2766667,0.75,1.0,false,true,null]],
+				[["frame",2783333],[2783333,0.766666,1.0,false,true,null]],
+				[["frame",2800000],[2800000,0.783333,1.0,false,true,null]],
+				[["frame",2816667],[2816667,0.8,1.0,false,true,null]],
+				[["frame",2833333],[2833333,0.816666,1.0,false,true,null]],
+				[["frame",2850000],[2850000,0.833333,1.0,false,true,null]],
+				[["frame",2866667],[2866667,0.85,1.0,false,true,null]],
+				[["frame",2883333],[2883333,0.866666,1.0,false,true,null]],
+				[["frame",2900000],[2900000,0.883333,1.0,false,true,null]],
+				[["frame",2916667],[2916667,0.9,1.0,false,true,null]],
+				[["frame",2933333],[2933333,0.916666,1.0,false,true,null]],
+				[["frame",2950000],[2950000,0.933333,1.0,false,true,null]],
+				[["frame",2966667],[2966667,0.95,1.0,false,true,null]],
+				[["frame",2983333],[2983333,0.966666,1.0,false,true,null]],
+				[["frame",3000000],[3000000,0.983333,1.0,false,true,null]],
+				[["frame",3016667],[3016667,1.0,0.0,false,true,null]],
+				[["frame",3033333],[3033333,1.016666,0.0,false,true,null]],
+				[["frame",3050000],[3050000,1.033333,0.0,false,true,null]],
+				[["frame",3066667],[3066667,1.05,0.0,false,true,null]],
+				[["frame",3083333],[3083333,1.066666,0.0,false,true,null]],
+				[["frame",3100000],[3100000,1.083333,0.0,false,true,null]],
+				[["frame",3116667],[3116667,1.1,0.0,false,true,null]],
+				[["frame",3133333],[3133333,1.116666,0.0,false,true,null]],
+				[["frame",3150000],[3150000,1.133333,0.0,false,true,null]],
+				[["frame",3166667],[3166667,1.15,0.0,false,true,null]],
+				[["frame",3183333],[3183333,1.166666,0.0,false,true,null]],
+				[["frame",3200000],[3200000,1.183333,0.0,false,true,null]],
+				[["frame",3216667],[3216667,1.2,0.0,false,true,null]],
+				[["frame",3233333],[3233333,1.216666,0.0,false,true,null]],
+				[["frame",3250000],[3250000,1.233333,0.0,false,true,null]],
+				[["frame",3266667],[3266667,1.25,0.0,false,true,null]],
+				[["frame",3283333],[3283333,1.266666,0.0,false,true,null]],
+				[["frame",3300000],[3300000,1.283333,0.0,false,true,null]],
+				[["frame",3316667],[3316667,1.3,0.0,true,false,null]],
+				[["frame",3333333],[3333333,1.316666,0.0,true,false,null]]
+			]
+		},
+		"a key 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["key"],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"a key 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["key"],[1616667,0.6,0.0,false,true,null]]
+			]
+		},
+		"a key 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["key"],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"a left button's release 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["mouse",1,false],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"a left button's release 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["mouse",1,false],[1616667,0.6,0.0,false,true,null]]
+			]
+		},
+		"a left button's release 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["mouse",1,false],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"a left click 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["mouse",1,true],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"a left click 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["mouse",1,true],[1616667,0.6,0.0,true,false,null]]
+			]
+		},
+		"a left click 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["mouse",1,true],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"a right click 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["mouse",2,true],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"a right click 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["mouse",2,true],[1616667,0.6,0.0,true,false,null]]
+			]
+		},
+		"a right click 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["mouse",2,true],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"a slow frame in the fade: 0.5 s more from frame 10": {
+			"built": [2000000,0.0,0.0,false,true,null],
+			"start_us": 2000000,
+			"steps": [
+				[["frame",2016667],[2016667,0.0,0.0,false,true,null]],
+				[["frame",2033333],[2033333,0.016666,0.05555333197116852,false,true,null]],
+				[["frame",2050000],[2050000,0.033333,0.11111000180244446,false,true,null]],
+				[["frame",2066667],[2066667,0.05,0.1666666716337204,false,true,null]],
+				[["frame",2083333],[2083333,0.066666,0.22222000360488892,false,true,null]],
+				[["frame",2100000],[2100000,0.083333,0.27777665853500366,false,true,null]],
+				[["frame",2116667],[2116667,0.1,0.3333333432674408,false,true,null]],
+				[["frame",2133333],[2133333,0.116666,0.3888866603374481,false,true,null]],
+				[["frame",2150000],[2150000,0.133333,0.44444334506988525,false,true,null]],
+				[["frame",2666667],[2666667,0.65,1.0,false,true,null]],
+				[["frame",2683333],[2683333,0.666666,1.0,false,true,null]],
+				[["frame",2700000],[2700000,0.683333,1.0,false,true,null]],
+				[["frame",2716667],[2716667,0.7,1.0,false,true,null]],
+				[["frame",2733333],[2733333,0.716666,1.0,false,true,null]],
+				[["frame",2750000],[2750000,0.733333,1.0,false,true,null]],
+				[["frame",2766667],[2766667,0.75,1.0,false,true,null]],
+				[["frame",2783333],[2783333,0.766666,1.0,false,true,null]],
+				[["frame",2800000],[2800000,0.783333,1.0,false,true,null]],
+				[["frame",2816667],[2816667,0.8,1.0,false,true,null]],
+				[["frame",2833333],[2833333,0.816666,1.0,false,true,null]],
+				[["frame",2850000],[2850000,0.833333,1.0,false,true,null]],
+				[["frame",2866667],[2866667,0.85,1.0,false,true,null]],
+				[["frame",2883333],[2883333,0.866666,1.0,false,true,null]],
+				[["frame",2900000],[2900000,0.883333,1.0,false,true,null]],
+				[["frame",2916667],[2916667,0.9,1.0,false,true,null]],
+				[["frame",2933333],[2933333,0.916666,1.0,false,true,null]],
+				[["frame",2950000],[2950000,0.933333,1.0,false,true,null]],
+				[["frame",2966667],[2966667,0.95,1.0,false,true,null]],
+				[["frame",2983333],[2983333,0.966666,1.0,false,true,null]],
+				[["frame",3000000],[3000000,0.983333,1.0,false,true,null]],
+				[["frame",3016667],[3016667,1.0,0.0,false,true,null]],
+				[["frame",3033333],[3033333,1.016666,0.0,false,true,null]],
+				[["frame",3050000],[3050000,1.033333,0.0,false,true,null]],
+				[["frame",3066667],[3066667,1.05,0.0,false,true,null]],
+				[["frame",3083333],[3083333,1.066666,0.0,false,true,null]],
+				[["frame",3100000],[3100000,1.083333,0.0,false,true,null]],
+				[["frame",3116667],[3116667,1.1,0.0,false,true,null]],
+				[["frame",3133333],[3133333,1.116666,0.0,false,true,null]],
+				[["frame",3150000],[3150000,1.133333,0.0,false,true,null]],
+				[["frame",3166667],[3166667,1.15,0.0,false,true,null]],
+				[["frame",3183333],[3183333,1.166666,0.0,false,true,null]],
+				[["frame",3200000],[3200000,1.183333,0.0,false,true,null]],
+				[["frame",3216667],[3216667,1.2,0.0,false,true,null]],
+				[["frame",3233333],[3233333,1.216666,0.0,false,true,null]],
+				[["frame",3250000],[3250000,1.233333,0.0,false,true,null]],
+				[["frame",3266667],[3266667,1.25,0.0,false,true,null]],
+				[["frame",3283333],[3283333,1.266666,0.0,false,true,null]],
+				[["frame",3300000],[3300000,1.283333,0.0,false,true,null]],
+				[["frame",3316667],[3316667,1.3,0.0,true,false,null]],
+				[["frame",3333333],[3333333,1.316666,0.0,true,false,null]]
+			]
+		},
+		"a slow frame past the end: 1 s more from frame 40": {
+			"built": [2000000,0.0,0.0,false,true,null],
+			"start_us": 2000000,
+			"steps": [
+				[["frame",2016667],[2016667,0.0,0.0,false,true,null]],
+				[["frame",2033333],[2033333,0.016666,0.05555333197116852,false,true,null]],
+				[["frame",2050000],[2050000,0.033333,0.11111000180244446,false,true,null]],
+				[["frame",2066667],[2066667,0.05,0.1666666716337204,false,true,null]],
+				[["frame",2083333],[2083333,0.066666,0.22222000360488892,false,true,null]],
+				[["frame",2100000],[2100000,0.083333,0.27777665853500366,false,true,null]],
+				[["frame",2116667],[2116667,0.1,0.3333333432674408,false,true,null]],
+				[["frame",2133333],[2133333,0.116666,0.3888866603374481,false,true,null]],
+				[["frame",2150000],[2150000,0.133333,0.44444334506988525,false,true,null]],
+				[["frame",2166667],[2166667,0.15,0.5,false,true,null]],
+				[["frame",2183333],[2183333,0.166666,0.5555533170700073,false,true,null]],
+				[["frame",2200000],[2200000,0.183333,0.6111099720001221,false,true,null]],
+				[["frame",2216667],[2216667,0.2,0.6666666865348816,false,true,null]],
+				[["frame",2233333],[2233333,0.216666,0.7222200036048889,false,true,null]],
+				[["frame",2250000],[2250000,0.233333,0.7777766585350037,false,true,null]],
+				[["frame",2266667],[2266667,0.25,0.8333333134651184,false,true,null]],
+				[["frame",2283333],[2283333,0.266666,0.8888866901397705,false,true,null]],
+				[["frame",2300000],[2300000,0.283333,0.9444433450698853,false,true,null]],
+				[["frame",2316667],[2316667,0.3,1.0,false,true,null]],
+				[["frame",2333333],[2333333,0.316666,1.0,false,true,null]],
+				[["frame",2350000],[2350000,0.333333,1.0,false,true,null]],
+				[["frame",2366667],[2366667,0.35,1.0,false,true,null]],
+				[["frame",2383333],[2383333,0.366666,1.0,false,true,null]],
+				[["frame",2400000],[2400000,0.383333,1.0,false,true,null]],
+				[["frame",2416667],[2416667,0.4,1.0,false,true,null]],
+				[["frame",2433333],[2433333,0.416666,1.0,false,true,null]],
+				[["frame",2450000],[2450000,0.433333,1.0,false,true,null]],
+				[["frame",2466667],[2466667,0.45,1.0,false,true,null]],
+				[["frame",2483333],[2483333,0.466666,1.0,false,true,null]],
+				[["frame",2500000],[2500000,0.483333,1.0,false,true,null]],
+				[["frame",2516667],[2516667,0.5,1.0,false,true,null]],
+				[["frame",2533333],[2533333,0.516666,1.0,false,true,null]],
+				[["frame",2550000],[2550000,0.533333,1.0,false,true,null]],
+				[["frame",2566667],[2566667,0.55,1.0,false,true,null]],
+				[["frame",2583333],[2583333,0.566666,1.0,false,true,null]],
+				[["frame",2600000],[2600000,0.583333,1.0,false,true,null]],
+				[["frame",2616667],[2616667,0.6,1.0,false,true,null]],
+				[["frame",2633333],[2633333,0.616666,1.0,false,true,null]],
+				[["frame",2650000],[2650000,0.633333,1.0,false,true,null]],
+				[["frame",3666667],[3666667,1.65,0.0,true,false,null]],
+				[["frame",3683333],[3683333,1.666666,0.0,true,false,null]]
+			]
+		},
+		"a tap 0.0 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["skip"],[1016667,0.0,0.0,false,true,false]],
+				[["frame",1033334],[1033334,0.016667,0.05555666610598564,false,true,null]]
+			]
+		},
+		"a tap 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["skip"],[1216667,0.2,0.0,false,true,false]],
+				[["frame",1233334],[1233334,0.216667,0.7222233414649963,false,true,null]]
+			]
+		},
+		"a tap 0.3999 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1416567],[1416567,0.3999,0.0,false,true,null]],
+				[["skip"],[1416567,0.3999,0.0,false,true,false]],
+				[["frame",1433234],[1433234,0.416567,1.0,false,true,null]]
+			]
+		},
+		"a tap 0.4 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1416667],[1416667,0.4,0.0,false,true,null]],
+				[["skip"],[1416667,0.4,0.0,true,false,true]],
+				[["frame",1433334],[1433334,0.416667,0.0,true,false,null]]
+			]
+		},
+		"a tap 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["skip"],[1616667,0.6,0.0,true,false,true]],
+				[["frame",1633334],[1633334,0.616667,0.0,true,false,null]]
+			]
+		},
+		"a tap 0.9999 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2016567],[2016567,0.9999,0.0,false,true,null]],
+				[["skip"],[2016567,0.9999,0.0,true,false,true]],
+				[["frame",2033234],[2033234,1.016567,0.0,true,false,null]]
+			]
+		},
+		"a tap 1.0 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2016667],[2016667,1.0,0.0,false,true,null]],
+				[["skip"],[2016667,1.0,0.0,false,true,false]],
+				[["frame",2033334],[2033334,1.016667,0.0,false,true,null]]
+			]
+		},
+		"a tap 1.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2216667],[2216667,1.2,0.0,false,true,null]],
+				[["skip"],[2216667,1.2,0.0,false,true,false]],
+				[["frame",2233334],[2233334,1.216667,0.0,false,true,null]]
+			]
+		},
+		"a tap 1.35 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2366667],[2366667,1.35,0.0,false,true,null]],
+				[["skip"],[2366667,1.35,0.0,false,true,false]],
+				[["frame",2383334],[2383334,1.366667,0.0,true,false,null]]
+			]
+		},
+		"a tap before the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [[["skip"],[1000000,0.0,0.0,false,true,false]]]
+		},
+		"a tap while held at 0.2 s": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["hold_at",0.2],[1016667,0.2,0.6666666865348816,false,true,null]],
+				[["skip"],[1016667,0.2,0.6666666865348816,false,true,false]],
+				[["clock",9000000],[9000000,0.2,0.6666666865348816,false,true,null]],
+				[["frame",9016667],[9016667,0.2,0.6666666865348816,false,true,null]]
+			]
+		},
+		"a tap while held at 0.6 s": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["hold_at",0.6],[1016667,0.6,1.0,false,true,null]],
+				[["skip"],[1016667,0.6,1.0,true,false,true]]
+			]
+		},
+		"a touch 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["touch",true],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"a touch 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["touch",true],[1616667,0.6,0.0,true,false,null]]
+			]
+		},
+		"a touch 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["touch",true],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"a touch's release 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["touch",false],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"a touch's release 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["touch",false],[1616667,0.6,0.0,false,true,null]]
+			]
+		},
+		"a touch's release 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["touch",false],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"a tour's hold_at": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["hold_at",-1.0],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1100000],[1100000,0.083333,0.0,false,true,null]],
+				[["hold_at",0.12],[1100000,0.12,0.4000000059604645,false,true,null]],
+				[["frame",1116667],[1116667,0.12,0.4000000059604645,false,true,null]],
+				[["hold_at",0.6],[1116667,0.6,1.0,false,true,null]],
+				[["frame",1500000],[1500000,0.6,1.0,false,true,null]],
+				[["hold_at",1.1],[1500000,1.1,0.0,false,true,null]],
+				[["frame",6000000],[6000000,1.1,0.0,false,true,null]],
+				[["clock",6000000],[6000000,1.1,0.0,false,true,null]],
+				[["hold_at",-1.0],[6000000,1.1,0.0,false,true,null]],
+				[["frame",6016667],[6016667,1.116667,0.0,false,true,null]],
+				[["frame",6033333],[6033333,1.133333,0.0,false,true,null]],
+				[["frame",6050000],[6050000,1.15,0.0,false,true,null]],
+				[["frame",6066667],[6066667,1.166667,0.0,false,true,null]],
+				[["frame",6083333],[6083333,1.183333,0.0,false,true,null]],
+				[["frame",6100000],[6100000,1.2,0.0,false,true,null]],
+				[["frame",6116667],[6116667,1.216667,0.0,false,true,null]],
+				[["frame",6133333],[6133333,1.233333,0.0,false,true,null]],
+				[["frame",6150000],[6150000,1.25,0.0,false,true,null]],
+				[["frame",6166667],[6166667,1.266667,0.0,false,true,null]],
+				[["frame",6183333],[6183333,1.283333,0.0,false,true,null]],
+				[["frame",6200000],[6200000,1.3,0.0,true,false,null]],
+				[["frame",6216667],[6216667,1.316667,0.0,true,false,null]]
+			]
+		},
+		"a wheel 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["mouse",4,true],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"a wheel 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["mouse",4,true],[1616667,0.6,0.0,true,false,null]]
+			]
+		},
+		"a wheel 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["mouse",4,true],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"back 0.2 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1216667],[1216667,0.2,0.0,false,true,null]],
+				[["back"],[1216667,0.2,0.0,false,true,null]]
+			]
+		},
+		"back 0.6 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["back"],[1616667,0.6,0.0,true,false,null]]
+			]
+		},
+		"back 1.1 s after the first frame": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",2116667],[2116667,1.1,0.0,false,true,null]],
+				[["back"],[2116667,1.1,0.0,false,true,null]]
+			]
+		},
+		"two taps": {
+			"built": [1000000,0.0,0.0,false,true,null],
+			"start_us": 1000000,
+			"steps": [
+				[["frame",1016667],[1016667,0.0,0.0,false,true,null]],
+				[["clock",1616667],[1616667,0.6,0.0,false,true,null]],
+				[["skip"],[1616667,0.6,0.0,true,false,true]],
+				[["skip"],[1616667,0.6,0.0,true,false,false]]
+			]
+		}
+	},
+	"sources": ["scripts/intro_sting.gd","scripts/ui.gd","autoload/game.gd"],
+	"tree": {
+		"host_children": 1,
+		"layer": {
+			"children": [
+				{
+					"children": [
+						{
+							"class": "ColorRect",
+							"name": "Black",
+							"props": {
+								"anchor_bottom": 1.0,
+								"anchor_right": 1.0,
+								"color": [0.0,0.0,0.0,1.0],
+								"mouse_filter": "Ignore"
+							}
+						},
+						{
+							"class": "TextureRect",
+							"name": "Mark",
+							"props": {
+								"anchor_bottom": 0.6399999856948853,
+								"anchor_right": 1.0,
+								"anchor_top": 0.2800000011920929,
+								"expand_mode": "Ignore Size",
+								"modulate": [1.0,1.0,1.0,0.0],
+								"mouse_filter": "Ignore",
+								"stretch_mode": "Keep Aspect Centered",
+								"texture": {
+									"class": "CompressedTexture2D",
+									"path": "assets/ui/emblem.png",
+									"texture_size": [256,256]
+								},
+								"texture_filter": "Linear Mipmap"
+							}
+						}
+					],
+					"class": "Control",
+					"props": {
+						"anchor_bottom": 1.0,
+						"anchor_right": 1.0,
+						"process_mode": "Always"
+					}
+				}
+			],
+			"class": "CanvasLayer",
+			"name": "IntroLayer",
+			"props": {
+				"layer": 90
+			}
+		},
+		"playing": true
+	},
+	"what": "scripts/intro_sting.gd: the studio mark at launch: its constants, mark_alpha, the layer and controls play_over and _ready build over a host (tree), and scenes of a mark built over a new host with the clock at start_us (the file's own code; only Time.get_ticks_usec is the scene's clock), each step [action, what it left: clock us, now(), the mark's modulate.a, done, IntroSting.playing(host), what skip() returned or null]: frame (the clock moves to us, then _process), clock (the clock alone), hold_at, skip, touch (pressed), mouse (Godot's button index, pressed), key (a key press), back (NOTIFICATION_WM_GO_BACK_REQUEST)"
+}

@@ -1,14 +1,20 @@
 // The ui lane's step of AppRoot.Start() (AppRoot.cs: each lane adds its own App/Register<Lane>.cs).
+using WolfArena.Core;
 using WolfArena.UI;
 
 namespace WolfArena.App
 {
     public static partial class AppRoot
     {
-        /// IUiFonts (UiServices); SceneFlow (ISceneFlow) and the keyboard lift join here as they are ported.
+        /// IUiFonts (UiServices), the scene flow (SceneFlow: game.gd's goto_*; with it the bootstrap hands over to the
+        /// Loading scene) and the autoload Keyboard (scripts/keyboard_lift.gd: the typing bar on the phone's keyboard,
+        /// over every scene for the app's life; its _process is a Pump step, run while it processes).
         static partial void RegisterUi()
         {
             UiServices.Register();
+            Services.Register<ISceneFlow>(new SceneFlow());
+            KeyboardLift.Ensure();
+            Pump.Add(KeyboardLift.Step);
         }
     }
 }
