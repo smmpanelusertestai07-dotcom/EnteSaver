@@ -146,11 +146,11 @@ func _pairing(host_key: CryptoKey, guest_key: CryptoKey) -> void:
 	var heard := {"ended": [], "states": 0, "events": []}
 	h.session_ended.connect(func(reason: String) -> void: heard.ended.append(reason))
 	h.state_received.connect(func(_s: PackedFloat32Array) -> void: heard.states += 1)
-	var tampered := g._room_packet({"k": "join"})
+	var tampered := g._room_packet({"k": "join", "wv": Weapons.NUMBERS_V})
 	tampered[20] ^= 0x01
 	h._on_room(tampered)
 	_check(not h.in_session, "a tampered room message is dropped")
-	var join := g._room_packet({"k": "join"})
+	var join := g._room_packet({"k": "join", "wv": Weapons.NUMBERS_V})
 	h._on_room(join)
 	_check(h.in_session and h.opponent.get("id") == g.my_id, "the room handshake starts the session")
 	h.event_received.connect(func(k: String, d: Array) -> void: heard.events.append([k, d]))
@@ -171,7 +171,7 @@ func _pairing(host_key: CryptoKey, guest_key: CryptoKey) -> void:
 	_check(not h.in_session and heard.ended == ["left"], "a silent other phone has left the local match (%s)" % str(heard.ended))
 	h._enter_room({"id": r.who.id, "name": r.who.name, "bundle": r.who.bundle, "room": "lan", "aes": r.keys[0], "mac": r.keys[1]})
 	h._ok = true
-	h._on_room(g._room_packet({"k": "join"}))
+	h._on_room(g._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
 	h._process(0.016)
 	# (well into the match: a frame gap in the first LOAD_STALL_MS after the arena listens is the load)
 	h._frame_ms = maxi(h._frame_ms, Cloud.LOAD_STALL_MS + 2000)      # (a clock early in a test run)

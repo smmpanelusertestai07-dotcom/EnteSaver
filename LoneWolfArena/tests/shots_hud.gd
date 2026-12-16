@@ -261,7 +261,8 @@ func run(at: Node) -> int:
 	while p.sidearm().reloading and rt < 12.0:      # (the capture box runs the game slower than the clock)
 		await at.wait(0.25)
 		rt += 0.25
-	_check(p.sidearm().ammo == 12 and p.sidearm().reserve == int(Weapons.DEFS[Weapons.SIDEARM].reserve) - 7,
+	var side_mag := int(Weapons.DEFS[Weapons.SIDEARM].mag)
+	_check(p.sidearm().ammo == side_mag and p.sidearm().reserve == int(Weapons.DEFS[Weapons.SIDEARM].reserve) - (side_mag - 5),
 		"the sidearm's reload takes from its spare rounds (%d / %d)" % [p.sidearm().ammo, p.sidearm().reserve], at)
 	await at.shot("hud_08d_sidearm_held")
 	await _tap(at, slots[2].get_center())

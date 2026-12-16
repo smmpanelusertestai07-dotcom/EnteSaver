@@ -142,8 +142,8 @@ static func paid_state(c: Dictionary, pg: Dictionary, listed: bool, now_ms: int,
 
 
 ## A free room's state from its live card (`live`, {} when its card left the list): "closed",
-## "playing" (its match runs), "full", "update" (its host's version cannot prove its answers: not
-## joined from here), else "open".
+## "playing" (its match runs), "full", "update" (an older version's host, NetRooms.SIGNS: it cannot
+## prove its answers, or its guns have the numbers before; not joined from here), else "open".
 static func free_state(live: Dictionary) -> String:
 	if live.is_empty():
 		return "closed"

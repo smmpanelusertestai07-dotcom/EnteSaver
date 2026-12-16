@@ -1,66 +1,76 @@
-"""weapon_smg.glb - compact submachine gun (~0.6 m with the folding stock). Origin = pistol grip
-hand point. Barrel along +Y, top +Z, right side +X. Markers: Muzzle, LeftHand (front grip)."""
+"""weapon_smg.glb - the MP40: a WWII-type submachine gun (~0.72 m with the stock out). A round receiver
+tube, the long straight 32-round magazine in its housing ahead of the grip, a dark moulded lower and
+grip, the under-folding steel stock (extended: two pressed arms to a curved butt plate), the barrel
+with its resting bar under the muzzle and a hooded front sight; the cocking handle on the left. No
+attachments (DEFS "attach" is empty): iron sights. One material (gunlib). Origin = pistol grip hand
+point. Barrel +Y, top +Z, right +X."""
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import *
+from gunlib import *
 
 reset()
-GM = mat('GunMetal', '#4f555d', metallic=0.7, rough=0.4)
-PO = mat('Polymer', '#1d1e21', metallic=0.0, rough=0.62)
-AC = mat('Accent', '#f2c200', metallic=0.1, rough=0.45)
-ZB = 0.088
+GM = sw('GunMetal')
+ST = sw('Steel')
+BK = sw('Bakelite')
+AC = sw('Yellow')
+ZB = 0.090
 
-# receiver (upper + lower)
-part(bm_prism([(-0.060, 0.070), (-0.060, 0.110), (-0.052, 0.118), (0.205, 0.118), (0.212, 0.110), (0.212, 0.070)],
-              'X', -0.017, 0.017), GM, bevel=0.002, name='upper')
-part(bm_prism([(-0.056, 0.071), (0.160, 0.071), (0.160, 0.050), (0.150, 0.040), (0.030, 0.040), (0.010, 0.046),
-               (-0.040, 0.052)], 'X', -0.0155, 0.0155), PO, bevel=0.002, name='lower')
-part(bm_box(0.0160, 0.0185, 0.020, 0.090, 0.080, 0.104), GM, bevel=0.0008, name='port')
-part(bm_box(-0.020, -0.016, -0.010, 0.010, 0.058, 0.066), AC, bevel=0.0008, name='selector')
-part(bm_cyl(0.006, 0.006, (-0.026, 0.150, 0.100), (-0.017, 0.150, 0.100), sides=8), GM, name='cocking')
-# grip / guard / trigger
-grip = [(0.040, 0.050), (0.033, 0.036), (0.0258, 0.013), (0.0214, -0.006), (0.0130, -0.022),
-        (0.0122, -0.036), (0.0019, -0.054), (-0.003, -0.062), (-0.041, -0.064), (-0.042, -0.056),
-        (-0.034, -0.030), (-0.0205, 0.004), (-0.014, 0.028), (-0.012, 0.050)]
-part(bm_prism(grip, 'X', -0.0145, 0.0145), PO, bevel=0.003, name='grip')
-part(bm_prism([(0.024, 0.024), (0.030, 0.013), (0.076, 0.013), (0.082, 0.019), (0.082, 0.040), (0.076, 0.040),
-               (0.076, 0.022), (0.072, 0.018), (0.033, 0.018), (0.028, 0.027)], 'X', -0.0055, 0.0055), GM,
-     bevel=0.0012, name='guard')
-part(bm_prism([(0.050, 0.044), (0.054, 0.033), (0.053, 0.024), (0.0495, 0.021), (0.0475, 0.024), (0.0495, 0.033),
-               (0.046, 0.044)], 'X', -0.003, 0.003), AC, name='trigger')
-# long stick magazine (slightly raked forward)
-mag = [(0.100, 0.050), (0.146, 0.050), (0.150, -0.020), (0.156, -0.100), (0.162, -0.170), (0.120, -0.176),
-       (0.112, -0.104), (0.106, -0.024)]
-part(bm_prism(mag, 'X', -0.012, 0.012), PO, bevel=0.002, name='mag')
-part(bm_prism([(0.116, -0.168), (0.166, -0.162), (0.168, -0.178), (0.118, -0.186)], 'X', -0.0138, 0.0138), AC,
-     bevel=0.0015, name='magbase')
-# barrel shroud with vent holes (dark strips), barrel and muzzle
-part(bm_cyl(0.0175, 0.0175, (0, 0.205, ZB), (0, 0.345, ZB), sides=10, rot=math.pi / 10), GM, bevel=0.0015,
-     name='shroud')
-for y0 in (0.225, 0.255, 0.285, 0.315):
-    part(bm_box(-0.0185, 0.0185, y0, y0 + 0.016, ZB - 0.004, ZB + 0.004), PO, name='vent')
-part(bm_cyl(0.0085, 0.0085, (0, 0.345, ZB), (0, 0.392, ZB), sides=10, caps=False), GM, name='barrel')
-part(bm_cyl(0.0125, 0.0115, (0, 0.388, ZB), (0, 0.412, ZB), sides=10), GM, bevel=0.0012, name='muzzle')
-# front vertical grip
-part(bm_prism([(0.252, 0.072), (0.282, 0.072), (0.286, 0.020), (0.282, 0.000), (0.258, 0.000), (0.252, 0.020)],
-              'X', -0.0125, 0.0125), PO, bevel=0.003, name='frontgrip')
-part(bm_prism([(0.246, 0.072), (0.292, 0.072), (0.292, 0.064), (0.246, 0.064)], 'X', -0.014, 0.014), AC,
-     bevel=0.001, name='grip_ring')
-# top rail + small reflex sight
-part(bm_box(-0.0095, 0.0095, -0.040, 0.200, 0.118, 0.125), GM, bevel=0.0007, name='rail')
-part(bm_box(-0.011, 0.011, 0.040, 0.080, 0.125, 0.137), GM, bevel=0.0012, name='sight_base')
-part(bm_prism([(0.044, 0.137), (0.078, 0.137), (0.078, 0.172), (0.070, 0.176), (0.050, 0.176), (0.044, 0.168)],
-              'X', -0.0145, 0.0145), PO, bevel=0.0015, name='sight_hood')
-# folding wire stock (two rods + butt plate)
-for z in (0.104, 0.070):
-    part(bm_cyl(0.0055, 0.0055, (0, -0.060, z), (0, -0.270, z - 0.006), sides=6), GM, name='stock_rod')
-part(bm_prism([(-0.262, 0.118), (-0.262, 0.040), (-0.284, 0.036), (-0.288, 0.046), (-0.288, 0.114), (-0.284, 0.122)],
-              'X', -0.017, 0.017), PO, bevel=0.0025, name='buttplate')
-part(bm_box(-0.0175, 0.0175, -0.272, -0.266, 0.064, 0.096), AC, bevel=0.001, name='butt_stripe')
+# ---------------------------------------------------------------- receiver tube, rear cap, sights
+part(bm_cyl(0.0175, 0.0175, (0, -0.075, ZB), (0, 0.205, ZB), sides=12), ST, bevel=0.0015, name='receiver')
+part(bm_cyl(0.0190, 0.0190, (0, -0.088, ZB), (0, -0.072, ZB), sides=12), ST, bevel=0.002, name='endcap')
+part(bm_cyl(0.0185, 0.0185, (0, 0.196, ZB), (0, 0.216, ZB), sides=12), GM, bevel=0.0015, name='barrel_nut')
+# rear sight (flip leaf) on top of the tube
+part(bm_box(-0.009, 0.009, 0.020, 0.044, ZB + 0.012, ZB + 0.024), GM, bevel=0.0015, name='rs_base')
+part(bm_prism([(0.026, ZB + 0.024), (0.040, ZB + 0.024), (0.038, ZB + 0.036), (0.030, ZB + 0.036)], 'X', -0.006,
+              0.006), ST, name='rs_leaf')
+# cocking handle on the LEFT, in its slot
+part(bm_box(-0.0185, -0.0165, 0.040, 0.160, ZB - 0.004, ZB + 0.004), BK, name='slot')
+part(bm_cyl(0.0050, 0.0050, (-0.017, 0.140, ZB), (-0.036, 0.140, ZB + 0.004), sides=8), GM, name='cocking')
+part(bm_cyl(0.0068, 0.0068, (-0.034, 0.140, ZB + 0.004), (-0.040, 0.140, ZB + 0.005), sides=8), GM, name='cock_knob')
 
-ob = finalize('Weapon_SMG')
-empty('Muzzle', (0, 0.412, ZB))
-empty('LeftHand', (0, 0.268, 0.045))
-report(ob, 'weapon_smg', 2000)
-export('weapon_smg')
+# ---------------------------------------------------------------- lower (moulded) + grip + guard + trigger
+lower = [(-0.060, ZB - 0.010), (0.130, ZB - 0.010), (0.130, 0.052), (0.100, 0.046), (0.030, 0.046),
+         (-0.040, 0.050), (-0.060, 0.060)]
+part(bm_prism(lower, 'X', -0.0155, 0.0155), BK, bevel=0.003, name='lower')
+grip = [(0.026, 0.050), (0.022, 0.030), (0.0150, 0.004), (0.0080, -0.020), (0.0040, -0.040), (-0.002, -0.060),
+        (-0.042, -0.062), (-0.040, -0.040), (-0.030, -0.010), (-0.022, 0.020), (-0.020, 0.050)]
+part(bm_prism(grip, 'X', -0.0150, 0.0150), BK, bevel=0.004, segs=2, name='grip')
+for zz in (-0.010, 0.006, 0.022):        # moulded grip ribs
+    part(bm_box(-0.0156, 0.0156, -0.030 + (0.010 - zz) * 0.25, 0.008 + (0.010 - zz) * 0.25, zz, zz + 0.004), ST,
+         name='grip_rib')
+part(bm_prism([(0.030, 0.046), (0.036, 0.022), (0.048, 0.014), (0.080, 0.014), (0.086, 0.022), (0.086, 0.046),
+               (0.079, 0.046), (0.079, 0.026), (0.075, 0.021), (0.051, 0.021), (0.043, 0.028), (0.038, 0.046)], 'X',
+              -0.0055, 0.0055), ST, bevel=0.0012, name='guard')
+part(bm_prism([(0.058, 0.046), (0.062, 0.036), (0.061, 0.028), (0.0575, 0.024), (0.0555, 0.027), (0.0575, 0.036),
+               (0.054, 0.046)], 'X', -0.003, 0.003), AC, name='trigger')
+
+# ---------------------------------------------------------------- magazine housing + long straight magazine
+part(bm_prism([(0.094, 0.074), (0.142, 0.074), (0.142, 0.008), (0.138, 0.000), (0.098, 0.000), (0.094, 0.008)],
+              'X', -0.0150, 0.0150), ST, bevel=0.002, name='mag_housing')
+part(bm_box(-0.0115, 0.0115, 0.100, 0.136, -0.205, 0.004), ST, bevel=0.0018, name='mag')
+for zz in (-0.060, -0.120):
+    part(bm_box(-0.0122, 0.0122, 0.100, 0.136, zz, zz + 0.006), GM, name='mag_rib')
+part(bm_box(-0.0135, 0.0135, 0.097, 0.139, -0.214, -0.203), AC, bevel=0.0015, name='mag_base')
+
+# ---------------------------------------------------------------- barrel, resting bar, hooded front sight
+part(bm_cyl(0.0095, 0.0095, (0, 0.212, ZB), (0, 0.418, ZB), sides=10, caps=False), ST, name='barrel')
+part(bm_cyl(0.0110, 0.0110, (0, 0.406, ZB), (0, 0.420, ZB), sides=10), GM, bevel=0.001, name='crown')
+part(bm_prism([(0.330, ZB - 0.008), (0.362, ZB - 0.008), (0.362, ZB - 0.030), (0.352, ZB - 0.034), (0.330, ZB - 0.034)],
+              'X', -0.0095, 0.0095), BK, bevel=0.002, name='rest_bar')
+part(bm_box(-0.010, 0.010, 0.330, 0.362, ZB - 0.014, ZB + 0.002), GM, bevel=0.0015, name='rest_clamp')
+part(bm_box(-0.0055, 0.0055, 0.388, 0.414, ZB + 0.008, ZB + 0.030), GM, bevel=0.001, name='fs_base')
+part(bm_cyl(0.0120, 0.0120, (0, 0.390, ZB + 0.030), (0, 0.412, ZB + 0.030), sides=10, caps=False), GM, name='fs_hood')
+part(bm_box(-0.0015, 0.0015, 0.398, 0.404, ZB + 0.020, ZB + 0.036), AC, name='fs_post')
+
+# ---------------------------------------------------------------- under-folding stock, extended
+for x in (-0.0120, 0.0120):
+    part(bm_prism([(-0.050, 0.058), (-0.050, 0.044), (-0.262, 0.064), (-0.262, 0.078)], 'X', x - 0.0022, x + 0.0022),
+         GM, bevel=0.0008, name='stock_arm')
+part(bm_cyl(0.0060, 0.0060, (-0.016, -0.045, 0.052), (0.016, -0.045, 0.052), sides=8), ST, name='stock_pivot')
+part(bm_cyl(0.0045, 0.0045, (-0.0115, -0.150, 0.066), (0.0115, -0.150, 0.066), sides=6), GM, name='stock_brace')
+butt = [(-0.262, 0.124), (-0.282, 0.126), (-0.290, 0.104), (-0.292, 0.034), (-0.284, 0.012), (-0.262, 0.014),
+        (-0.268, 0.040), (-0.268, 0.100)]
+part(bm_prism(butt, 'X', -0.0170, 0.0170), GM, bevel=0.002, name='buttplate')
+
+finish('weapon_smg', 'Weapon_SMG', 2000, (0, 0.420, ZB), (-0.022, 0.176, 0.046))

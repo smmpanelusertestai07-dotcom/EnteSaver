@@ -279,14 +279,18 @@ func _room_cloud() -> void:
 	_check(Lobby.in_room_now(host) and Lobby.room_tab_text(host) == "IN ROOM 1/4",
 		"the host in its DUO room: the lobby is IN ROOM (its top tab IN ROOM 1/4; START opens the room's page, H1)")
 	guest.join_room("424242", "4821")
+	# (the ask and the "rin" below carry the gun numbers, "wv", as every ask and answer of a build that
+	# plays these numbers does: a build without them is never let in, tests/weapons_unit.gd; the rules'
+	# own check, "rv", is tested here alone)
 	var ask := {"t": "ask", "from": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
-		"mac": guest._room_tag(guest._join.key, "ask", guest.my_id)}
+		"mac": guest._room_tag(guest._join.key, "ask", guest.my_id), "wv": Weapons.NUMBERS_V}
 	host._inbox_budget = 8.0
 	host._on_room_ask(ask)
 	_check((host._grp.invited as Dictionary).has(guest.my_id), "the right password: a place waits for the player")
 	# The host's "rin", as it went out (rebuilt here: no relay): the keys wrapped for the guest.
 	var sec := host._room_sec(guest._pk_pem)
-	var rin := {"t": "rin", "from": host.my_id, "code": "424242", "sec": sec, "rt": host._room_tag(host._room_key("424242", "4821"), "rin" + sec, host.my_id)}
+	var rin := {"t": "rin", "from": host.my_id, "code": "424242", "sec": sec, "rt": host._room_tag(host._room_key("424242", "4821"), "rin" + sec, host.my_id),
+		"wv": Weapons.NUMBERS_V}
 	var forged := rin.duplicate()
 	forged.rt = "00".repeat(32)
 	guest._inbox_budget = 8.0
@@ -323,7 +327,9 @@ func _room_cloud() -> void:
 	_check(not host.in_room() and host.group.is_empty(), "CLOSE ROOM ends the room's group")
 	_check(not Lobby.in_room_now(host) and Lobby.room_tab_text(host) == "", "a closed room: START is START again")
 	# An older build (an "ask" without "rv") plays a DUO room by today's rules: a room set to
-	# FIRST TO 7 keeps it out; with "rv" (this build) it gets in.
+	# FIRST TO 7 keeps it out; with "rv" (this build) it gets in. (The ask says this build's gun
+	# numbers, "wv": the rules' check alone; a real build without "rv" has no "wv" either and is kept
+	# out of every room by its numbers, tests/weapons_unit.gd.)
 	host.open_room("4821", RoomRules.classic(2), "424242", 2)
 	_check(RoomRules.is_classic(host.room_rules, true), "a CLASSIC DUO room")
 	host._inbox_budget = 8.0
@@ -693,7 +699,7 @@ func _quick_behind_popup() -> void:
 	# A group invite that came in meanwhile is declined when the session starts.
 	a._ginv = {"id": g.my_id, "name": "FRIEND", "gid": "00".repeat(16), "room": "00".repeat(16), "aes": PackedByteArray(),
 		"mac": Crypto.new().generate_random_bytes(32), "size": 2, "t": Time.get_ticks_msec()}
-	a._on_room(b._room_packet({"k": "join"}))
+	a._on_room(b._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
 	_check(a.in_session and a._ginv.is_empty() and a._incoming.is_empty(), "the session starts and a waiting group invite is declined at once")
 	a.clear_resume()
 	a.free()

@@ -23,7 +23,6 @@ if '--res' in args:
     RES = int(args[args.index('--res') + 1])
 names = [a for i, a in enumerate(args) if not a.startswith('--') and (i == 0 or args[i - 1] != '--res')]
 
-WEAPONS = {'weapon_ar', 'weapon_smg', 'weapon_sg', 'weapon_pistol', 'weapon_sniper'}
 # (azimuth deg: 0 = camera in front (+Y), 90 = right side (+X)), elevation deg
 VIEWS = {
     'weapon': [(90, 4), (50, 22), (235, 25)],
@@ -175,7 +174,7 @@ def main():
         for e in empties:
             p = e.matrix_world.translation
             print(f'   empty {e.name}: blender={tuple(round(x, 4) for x in p)} godot={(round(p.x, 4), round(p.z, 4), round(-p.y, 4))}')
-        kind = 'weapon' if name in WEAPONS else 'prop'
+        kind = 'weapon' if name.startswith('weapon_') else 'prop'
         if kind == 'weapon':
             r = (mx - mn).length * 0.012
             for e in empties:

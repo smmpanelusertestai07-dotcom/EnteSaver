@@ -1014,7 +1014,7 @@ func _decision_ok(kind: String, data: Array) -> bool:
 func max_hit_by(attacker: Fighter, zone: String) -> float:
 	var best := Weapons.hit_cap(attacker.net_arms(), zone)
 	if zone == "body":
-		best = maxf(best, Grenade.MAX_DAMAGE)
+		best = maxf(best, Grenade.blast_at(0.0))
 	return best * 1.02
 
 

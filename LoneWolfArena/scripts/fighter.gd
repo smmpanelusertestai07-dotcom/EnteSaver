@@ -34,8 +34,8 @@ const MASK_SIGHT := LAYER_WORLD | LAYER_SHIELD
 const MAX_HP := 200.0
 const GRAVITY := 22.0
 const JUMP_V := 7.6              # apex ~1.3 m: a 1.2 m crate can be jumped onto
-## Base speeds (m/s) with a rifle in hand, what the M4A1 always ran at; Weapons.CLASS_MOVE scales
-## them per weapon class (fists 1.15 x, an SMG a little faster, the heavy guns slower).
+## Base speeds (m/s) with a rifle in hand, what the M4A1 always ran at; Weapons.move_mult scales
+## them per weapon in hand (fists 1.15 x, each gun its own, none faster than 1.06 x).
 const RUN_SPEED := 4.6
 const SPRINT_SPEED := 5.5
 const WALK_SPEED := 1.85
@@ -58,8 +58,8 @@ const PRONE_HEIGHT := 0.7
 const STANCE_TIME := [0.0, 0.2, 0.45]
 const MELEE_RANGE := 2.0
 const THROW_RELEASE := 0.43      # s from the throw input to the grenade leaving the hand
-const START_MEDKITS := 2         # the items every round starts with
-const START_SHIELDS := 3
+const START_MEDKITS := 2         # the items every round starts with (the reference's Lone Wolf
+const START_SHIELDS := 2         # kit: 2 med kits, 2 walls, a grenade; design/WEAPONS.txt)
 const START_GRENADES := 1
 const KNOCK_HP := 100.0
 const BLEED_S := 30.0
@@ -216,7 +216,7 @@ func set_loadout(weapon_id: String) -> void:
 	current = Weapons.GUN
 	if model:
 		model.back_model = String(weapons[0].def.model)
-		model.equip_weapon(String(weapons[0].def.model), weapons[0].def.get("tint", Color.WHITE))
+		model.equip_weapon(String(weapons[0].def.model))
 	weapon_switched.emit()
 
 
@@ -855,7 +855,7 @@ func switch_weapon(index: int) -> void:
 	var w := weapon()
 	w.cooldown = maxf(w.cooldown, float(w.def.equip))
 	if model:
-		model.play_swap(String(w.def.model), w.def.get("tint", Color.WHITE), float(w.def.equip))
+		model.play_swap(String(w.def.model), float(w.def.equip))
 	Audio.play_at("weapon_draw", global_position, -6.0 if is_player else -10.0)
 	weapon_switched.emit()
 

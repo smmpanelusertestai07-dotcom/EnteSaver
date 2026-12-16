@@ -33,7 +33,9 @@ signal code_changed                    # the host shows a new pairing code
 
 const DISCOVERY_PORT := 47790
 const GAME_PORT := 47791
-const PROTOCOL := 2
+## 3: the gun numbers of Weapons.NUMBERS_V 2 (a protocol 2 phone, up to 1.13.0, has the numbers
+## before: the two never see each other, see Cloud.same_numbers).
+const PROTOCOL := 3
 const CODE_DIGITS := 4
 const MAX_TRIES := 5                   # wrong codes before the host shows a new one
 const HOST_TIMEOUT_MS := 4500          # a host not heard this long leaves the JOIN list

@@ -39,7 +39,8 @@ PROPS = os.path.join(ROOT, "assets", "props")
 # options: "rifle" (pose icons hold the AR, default True), "bold" (thickening, fraction of the
 #          canvas height; default 0.022 for poses, 0 for props), "margin" (default 0.06 / 0.04),
 #          "aim" (pose tweaks after the frame is set: [(bone, world direction of the bone)]),
-#          "mod" (prop edits before rendering: "lever" = lever_action()).
+#          "shared" (props: drawn at one scale with the others marked so, framed by the largest of
+#          them, instead of each filling its canvas).
 SPRINT_POSE = [
     ("spine_01", (0, -0.45, 1)),
     ("thigh_l", (0, -0.95, -0.30)), ("calf_l", (0, 0.25, -1)),
@@ -57,16 +58,18 @@ ICONS = {
     "stance_crouch": ("pose", "crouch_idle", 0, "side_l", (256, 256), {"bold": 0.034}),
     "stance_prone": ("pose", "prone_idle", 0, "side_l", (256, 256)),
     "stance_jump": ("pose", "idle", 0, "side_l", (256, 256), {"aim": LEAP_POSE, "bold": 0.034}),
-    "weapon_ar": ("prop", "weapon_ar", None, "side_l", (512, 192)),
-    "weapon_sg": ("prop", "weapon_sg", None, "side_l", (512, 192)),
-    # The lever shotgun uses the pump gun's 3D model in the game; its icon is that model turned
-    # into a lever action (see lever_action) so the two pick cards never look the same.
-    "weapon_sg_lever": ("prop", "weapon_sg", None, "side_l", (512, 192), {"mod": "lever"}),
-    "weapon_smg": ("prop", "weapon_smg", None, "side_l", (512, 192)),
-    "weapon_sniper": ("prop", "weapon_sniper", None, "side_l", (512, 192)),
-    "weapon_pistol": ("prop", "weapon_pistol", None, "side_l", (320, 192)),
     "item_grenade": ("prop", "grenade", None, "front3q", (256, 256)),
 }
+# Every gun's icon (pick card, HUD weapon slot, kill feed, results) is its own model's side view:
+# weapon_<id>.png from assets/props/weapon_<id>.glb (scripts/weapons.gd DEFS "icon" and "model").
+# Handguns get the narrower canvas, both at one scale (the BRUTE .50 fills it, the compact WREN 9
+# shows its own smaller size: two filled outlines of a pistol would read as one); the M1917 with its
+# stock is drawn like a long gun.
+GUNS = ["ar", "smg", "lever", "sg", "pistol", "sniper", "ak", "groza", "bizon", "m1917", "sks", "kar98k", "sidearm"]
+HANDGUNS = {"pistol", "sidearm"}
+for _g in GUNS:
+    ICONS["weapon_" + _g] = ("prop", "weapon_" + _g, None, "side_l", (320, 192) if _g in HANDGUNS else (512, 192),
+                             {"shared": True} if _g in HANDGUNS else {})
 
 
 def reset():
@@ -161,18 +164,19 @@ def ortho_camera(sc, view, lo, hi, canvas, margin=0.08):
     return cam
 
 
-def render(sc, name, canvas, margin, bold):
+def render(sc, name, canvas, margin, bold, fixed=False):
     os.makedirs(OUT, exist_ok=True)
     sc.render.filepath = os.path.join(OUT, name + ".png")
     sc.render.resolution_percentage = 300
     bpy.ops.render.render(write_still=True)
-    finish(sc.render.filepath, canvas, margin, bold)
+    finish(sc.render.filepath, canvas, margin, bold, fixed)
     print("ICON", name, sc.render.filepath)
 
 
-def finish(path, canvas, margin, bold):
+def finish(path, canvas, margin, bold, fixed=False):
     """Crops the 3x render to the silhouette, thickens it by `bold` (fraction of the canvas
-    height), centres it in the canvas with `margin` and writes it back as white RGBA."""
+    height), centres it in the canvas with `margin` and writes it back as white RGBA. `fixed`:
+    the camera already framed it at its shared scale, so the whole render is only scaled down."""
     import numpy as np
     img = bpy.data.images.load(path, check_existing=False)
     w, h = img.size
@@ -183,8 +187,13 @@ def finish(path, canvas, margin, bold):
     ys, xs = np.nonzero(a > 0.01)
     if xs.size == 0:
         return
-    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     cw, ch = canvas
+    if fixed:
+        rgba = np.ones((h, w, 4), dtype=np.float32)
+        rgba[:, :, 3] = a
+        _save_scaled(rgba, w, h, cw, ch, path)
+        return
+    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     k = min(cw * (1 - 2 * margin) / a.shape[1], ch * (1 - 2 * margin) / a.shape[0])
     r = int(round(bold * ch / k))
     if r > 0:
@@ -201,6 +210,10 @@ def finish(path, canvas, margin, bold):
     full[oy:oy + a.shape[0], ox:ox + a.shape[1]] = a
     rgba = np.ones((sh, sw, 4), dtype=np.float32)
     rgba[:, :, 3] = full
+    _save_scaled(rgba, sw, sh, cw, ch, path)
+
+
+def _save_scaled(rgba, sw, sh, cw, ch, path):
     out = bpy.data.images.new("icon_out", sw, sh, alpha=True)
     out.alpha_mode = "STRAIGHT"
     out.pixels.foreach_set(rgba.ravel())
@@ -209,6 +222,23 @@ def finish(path, canvas, margin, bold):
     out.file_format = "PNG"
     out.save()
     bpy.data.images.remove(out)
+
+
+def shared_span():
+    """The largest extent of the props marked "shared" (a bounding box size), so they are all drawn
+    at one scale."""
+    span = Vector((0.0, 0.0, 0.0))
+    for entry in ICONS.values():
+        if entry[0] != "prop" or not (entry[5] if len(entry) > 5 else {}).get("shared"):
+            continue
+        src = os.path.join(PROPS, entry[1] + ".glb")
+        if not os.path.exists(src):
+            continue
+        reset()
+        bpy.ops.import_scene.gltf(filepath=src)
+        lo, hi = world_bounds([o for o in bpy.data.objects if o.type == "MESH"])
+        span = Vector((max(span.x, hi.x - lo.x), max(span.y, hi.y - lo.y), max(span.z, hi.z - lo.z)))
+    return span
 
 
 def pose_icon(name, action, frame, view, canvas, opts=None):
@@ -281,69 +311,6 @@ def attach_rifle(arm):
         o.matrix_world = M @ o.matrix_world
 
 
-def _new_object(name, bm):
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    ob = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(ob)
-    return ob
-
-
-def _box(lo, hi):
-    import bmesh
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    for v in bm.verts:
-        v.co = Vector(((lo[0] + hi[0]) * 0.5 + v.co.x * (hi[0] - lo[0]), (lo[1] + hi[1]) * 0.5 + v.co.y * (hi[1] - lo[1]),
-                       (lo[2] + hi[2]) * 0.5 + v.co.z * (hi[2] - lo[2])))
-    return _new_object("LeverPart", bm)
-
-
-def _loop(center, ry, rz, thick, seg=48, ring=10):
-    """Elliptic ring in the Y-Z plane (seen from the side: an oval loop)."""
-    import bmesh
-    bm = bmesh.new()
-    rows = []
-    for i in range(seg):
-        a = 2.0 * math.pi * i / seg
-        c = Vector((0.0, center[1] + ry * math.cos(a), center[2] + rz * math.sin(a)))
-        n = Vector((0.0, math.cos(a) / ry, math.sin(a) / rz)).normalized()
-        rows.append([bm.verts.new(c + n * (thick * math.cos(b)) + Vector((thick * math.sin(b), 0.0, 0.0)))
-                     for b in [2.0 * math.pi * j / ring for j in range(ring)]])
-    for i in range(seg):
-        for j in range(ring):
-            r0, r1 = rows[i], rows[(i + 1) % seg]
-            bm.faces.new((r0[j], r1[j], r1[(j + 1) % ring], r0[(j + 1) % ring]))
-    return _new_object("LeverLoop", bm)
-
-
-def lever_action(meshes):
-    """Lever-action shotgun from the pump gun's mesh (world space, muzzle +Y, metres): the grooved
-    wooden pump is cut away, barrel and magazine tube end 9 cm sooner, a smooth wooden forend and
-    a barrel band go on, and a finger-lever loop hangs under the receiver in front of the grip."""
-    import bmesh
-    for ob in meshes:
-        me = ob.data
-        M = ob.matrix_world
-        Mi = M.inverted()
-        wood = {i for i, m in enumerate(me.materials) if m and "wood" in m.name.lower()}
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        pump = [f for f in bm.faces if f.material_index in wood and (M @ f.calc_center_median()).y > 0.15]
-        bmesh.ops.delete(bm, geom=pump, context="FACES")
-        for v in bm.verts:
-            w = M @ v.co
-            if w.y > 0.47:
-                w.y -= 0.09
-                v.co = Mi @ w
-        bm.to_mesh(me)
-        bm.free()
-    _box((-0.021, 0.252, 0.05), (0.021, 0.372, 0.106))      # forend
-    _box((-0.014, 0.40, 0.054), (0.014, 0.414, 0.112))      # barrel band
-    _loop((0.0, 0.098, -0.012), 0.058, 0.034, 0.0065)       # finger lever
-
-
 def prop_icon(name, prop, view, canvas, opts=None):
     opts = opts or {}
     src = os.path.join(PROPS, prop + ".glb")
@@ -352,15 +319,17 @@ def prop_icon(name, prop, view, canvas, opts=None):
         return
     sc = reset()
     bpy.ops.import_scene.gltf(filepath=src)
-    if opts.get("mod") == "lever":
-        lever_action([o for o in bpy.data.objects if o.type == "MESH"])
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     apply_white(meshes)
     lo, hi = world_bounds(meshes)
+    if opts.get("shared"):          # framed by the largest of its set, about its own centre
+        c = (lo + hi) * 0.5
+        lo, hi = c - SHARED * 0.5, c + SHARED * 0.5
     ortho_camera(sc, view, lo, hi, canvas, margin=0.05)
-    render(sc, name, canvas, opts.get("margin", 0.04), opts.get("bold", 0.0))
+    render(sc, name, canvas, opts.get("margin", 0.04), opts.get("bold", 0.0), bool(opts.get("shared")))
 
 
+SHARED = shared_span()
 for name, entry in ICONS.items():
     if ONLY and name not in ONLY:
         continue
