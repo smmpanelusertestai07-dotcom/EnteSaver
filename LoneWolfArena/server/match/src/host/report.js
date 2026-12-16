@@ -1,9 +1,9 @@
 // What a host sends wa-api (design/MATCH_SERVER.txt, RESULTS and HOSTS AND STORAGE), the same for
 // both hosts: a room's result and its tampering kicks as reports, POST /v1/match/report signed with
-// MATCH_SERVER_KEY (sign.js), each kept in the host's outbox, in its own storage, until wa-api has
-// answered it. Every report carries an id wa-api applies once (a room's result: "<room>:r"; a
-// slot's tampering kick, at most one a slot: "<room>:t:<slot>"), so a report sent again after a
-// restart or a lost answer changes nothing.
+// the host's own key (sign.js HOST_KEY), each kept in the host's outbox, in its own storage, until
+// wa-api has answered it. Every report carries an id wa-api applies once (a room's result:
+// "<room>:r"; a slot's tampering kick, at most one a slot: "<room>:t:<slot>"), so a report sent
+// again after a restart or a lost answer changes nothing.
 import { signedJson } from './sign.js';
 
 export const REPORT_PATH = '/v1/match/report';
