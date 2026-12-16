@@ -1,0 +1,101 @@
+// Wardrobe lane: lobby.gd on main (63d87e2), _input's drag and _in_drag_zone, as one routine for the lobby and WARDROBE
+// (the Lobby scene's LobbyEntry runs it each frame and turns the hero by what it gives: LobbyRules.TurnYaw). Fed with a
+// pointer's positions (Down, Move, Up) it is what tests drive; Poll feeds it Unity's input.
+using UnityEngine;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// lobby.gd _input: "a touch that starts in the drag zone (_in_drag_zone) with nothing open over the lobby
+    /// (_modal_open)" turns the hero as it moves across ("a full turn in about one screen width of drag"), until it
+    /// lifts; one at a time. The zone is the lobby's round the hero (Lobby.InDragZone), or WARDROBE's right of the items
+    /// while it is open (WardrobeRules.InDragZone); TODO(lineup): the line-up's round the hero while it stands. The
+    /// mouse does the same in the editor (pointer MOUSE). Positions are Unity's (Input: y up from the bottom); the zone
+    /// reads them as Godot's (y down from the top). Allocates nothing.
+    /// </summary>
+    public sealed class HeroDrag
+    {
+        /// <summary>No pointer turns the hero (_drag_index -1).</summary>
+        public const int NONE = -1;
+
+        /// <summary>The mouse's pointer (the editor; a touch is its fingerId).</summary>
+        public const int MOUSE = 1000;
+
+        int pointer = NONE;
+        Vector2 last;
+
+        /// <summary>_drag_index: the pointer that turns the hero now, NONE when none.</summary>
+        public int Pointer => pointer;
+
+        /// <summary>_in_drag_zone(p) on `lobby` now: WARDROBE's zone while it is open, else the lobby's. `p` in canvas
+        /// pixels of a `vs` canvas, y down from the top.</summary>
+        public static bool InZone(Lobby lobby, Vector2 p, Vector2 vs) =>
+            Wardrobe.IsOpenOn(lobby) ? WardrobeRules.InDragZone(p, vs) : Lobby.InDragZone(p, vs);
+
+        /// <summary>
+        /// A pointer went down at `screenPos` (Unity's, y up) on a `vs` screen: it turns the hero from now on when none
+        /// does, nothing is open over the lobby (Lobby.ModalOpen) and it is in the zone (InZone). Returns whether it took
+        /// the drag.
+        /// </summary>
+        public bool Down(Lobby lobby, int id, Vector2 screenPos, Vector2 vs)
+        {
+            if (pointer != NONE || lobby == null || lobby.ModalOpen())
+                return false;
+            // (Input's y goes up from the bottom; Godot's touch positions go down from the top)
+            if (!InZone(lobby, new Vector2(screenPos.x, vs.y - screenPos.y), vs))
+                return false;
+            pointer = id;
+            last = screenPos;
+            return true;
+        }
+
+        /// <summary>A pointer moved to `screenPos`: how far across it went since the last time (d.relative.x, pixels)
+        /// when it is the one turning the hero, else 0.</summary>
+        public float Move(int id, Vector2 screenPos)
+        {
+            if (pointer == NONE || id != pointer)
+                return 0f;
+            float dx = screenPos.x - last.x;
+            last = screenPos;
+            return dx;
+        }
+
+        /// <summary>A pointer lifted (or was cancelled): the drag ends when it was the one turning the hero.</summary>
+        public void Up(int id)
+        {
+            if (id == pointer)
+                pointer = NONE;
+        }
+
+        /// <summary>
+        /// One frame of Unity's input on `lobby`: the touches (began: Down, moved: Move, ended or cancelled: Up), else the
+        /// mouse's left button. Returns how far across the drag went this frame (0: no drag, or it did not move).
+        /// </summary>
+        public float Poll(Lobby lobby)
+        {
+            var vs = new Vector2(Screen.width, Screen.height);
+            float dx = 0f;
+            if (Input.touchCount > 0)
+            {
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    var t = Input.GetTouch(i);
+                    if (t.phase == TouchPhase.Began)
+                        Down(lobby, t.fingerId, t.position, vs);
+                    else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
+                        Up(t.fingerId);
+                    else if (t.phase == TouchPhase.Moved)
+                        dx += Move(t.fingerId, t.position);
+                }
+                return dx;
+            }
+            if (Input.GetMouseButtonDown(0))
+                Down(lobby, MOUSE, Input.mousePosition, vs);
+            else if (pointer == MOUSE && !Input.GetMouseButton(0))
+                Up(MOUSE);
+            else if (pointer == MOUSE)
+                dx = Move(MOUSE, Input.mousePosition);
+            return dx;
+        }
+    }
+}
