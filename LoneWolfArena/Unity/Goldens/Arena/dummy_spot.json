@@ -17,5 +17,51 @@
 		"spot": [-13.0, 0.0, 4.37113897078234e-07],
 		"side_deg": 0.0,
 		"dist": 10.0
-	}
+	},
+	"no_nav_note": "the greybox shell's boxes and each case's (centre and size in metres, not turned, on LAYER_WORLD), no navigation: closest_nav_point(p) is p",
+	"greybox_no_nav": [
+		{
+			"name": "open",
+			"boxes": [],
+			"spot": [-13.0, 0.0, 4.37113897078234e-07],
+			"side_deg": 0.0,
+			"dist": 10.0
+		},
+		{
+			"name": "wall_ahead",
+			"boxes": [
+				{
+					"center": [-17.0, 1.5, 0.0],
+					"size": [0.6000000238418579, 3.0, 3.0]
+				}
+			],
+			"spot": [-13.489434242248535, 0.0, 3.090170383453369],
+			"side_deg": -18.0,
+			"dist": 10.0
+		},
+		{
+			"name": "raised_ahead",
+			"boxes": [
+				{
+					"center": [-12.0, 0.25, 0.0],
+					"size": [8.0, 0.5, 0.6000000238418579]
+				}
+			],
+			"spot": [-13.054780960083008, 0.0, 1.0452851057052612],
+			"side_deg": -6.0,
+			"dist": 10.0
+		},
+		{
+			"name": "boxed_in",
+			"boxes": [
+				{
+					"center": [-21.5, 1.5, 0.0],
+					"size": [0.4000000059604645, 3.0, 8.0]
+				}
+			],
+			"spot": [0.0, 0.0, 0.0],
+			"side_deg": -1,
+			"dist": -1
+		}
+	]
 }

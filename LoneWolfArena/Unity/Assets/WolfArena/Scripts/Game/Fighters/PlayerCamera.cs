@@ -1,16 +1,29 @@
+using System;
 using UnityEngine;
 
 namespace WolfArena.Game
 {
     /// <summary>
-    /// The player's over-the-shoulder camera: scripts/player.gd's _build_camera and the camera lines of _process at the
-    /// pin 19eeff1. The rig stands at the body's drawn position, _cam_y up (the eye height + 0.02: CAM_HEIGHT standing),
-    /// turns by the aim's yaw, then by its pitch (clamped to PITCH_MIN..PITCH_MAX); the spring arm starts CAM_SHOULDER
-    /// right of the head and CAM_RAISE up in the view's own axes, "so the crosshair's ray passes clear of the own body
-    /// and the head sits below and left of the crosshair, never on it", and the camera hangs CAM_DIST behind that
-    /// (x 0.9 prone), with FOV_HIP (Godot's fov is vertical, as Unity's). Yaw and pitch are Godot radians; the places
-    /// are Unity space. Not yet (unity/arena STEP 1e): the pull-in on walls (CAM_RADIUS, CAM_MASK, the spring arm's
-    /// sweep), ADS, the scope, recoil, shake, free look and the spectator's view.
+    /// The player's over-the-shoulder camera: scripts/player.gd's _build_camera, the camera lines of _process and the
+    /// own model's hiding of _update_fade at the pin 19eeff1, for the living player's own view. The rig stands at the
+    /// body's drawn position, _cam_y up (the eye height + 0.02: CAM_HEIGHT standing), turns by the view's yaw, then by
+    /// its pitch (clamped to PITCH_MIN..PITCH_MAX); the spring arm starts at the pivot, CAM_SHOULDER right of the head
+    /// and CAM_RAISE up in the view's own axes, "so the crosshair's ray passes clear of the own body and the head sits
+    /// below and left of the crosshair, never on it", and the camera hangs the spring's length behind that: CAM_DIST
+    /// (x 0.9 prone), ADS_DIST aiming down a sight (the pivot then ADS_PIVOT), SCOPE_DIST through a sniper scope (first
+    /// person: no pivot). Godot's fov is vertical, as Unity's: FOV_HIP, eased to the gun's ads_fov while aiming.
+    /// The pull-in: "a sphere this big (CAM_RADIUS) is swept from the head to the pivot (a container at the right
+    /// side, a low roof) and the spring arm sweeps it behind (a wall at the back), against the map and the deployed
+    /// walls (CAM_MASK: Layers.CamMask), so the view never cuts into a wall". Both sweeps are Godot's cast_motion
+    /// (GodotPhysics3D): the safe fraction of an 8-step search for the first contact (SafeFraction), so the camera
+    /// stops where Godot's stops, a little short of the wall. As Godot's SpringArm3D, the spring arm sweeps at the
+    /// physics tick (ProcessSpring, from where the last frame left the rig and with its pivot and length, turned to the
+    /// aim of that moment first: SyncAim, player.gd _sync_aim_rig) and the camera keeps that length until the next
+    /// sweep, while the step to the pivot is swept every frame. Within HEAD_CLEAR of the head the own model is
+    /// hidden ("no view from inside it"), and in the scope. Yaw and pitch are Godot radians; places are Unity space.
+    /// Not here: the recoil's and the shake's turn (they come with the shots, STEP 2c), the eliminated player's and the
+    /// spectator's view (with the rounds, STEP 2b / 3), and the see-through own model (FADE_DIST, COVER_GAP: it fades the
+    /// character model's meshes and tests the hit zones against the crosshair's ray: with the fighter, STEP 2c).
     /// </summary>
     public sealed class PlayerCamera
     {
@@ -18,14 +31,50 @@ namespace WolfArena.Game
         public const float CAM_SHOULDER = 0.55f;
         public const float CAM_RAISE = 0.2f;
         public const float CAM_DIST = 3.25f;
+        public const float CAM_RADIUS = 0.18f;     // the sphere both sweeps move (spring.shape, _cam_query.shape)
+        public const float HEAD_CLEAR = 0.45f;     // nearer than this to the head the own model is hidden
+        public const float ADS_DIST = 1.5f;
         public const float FOV_HIP = 68f;
         public const float PITCH_MIN = -70f;       // degrees
         public const float PITCH_MAX = 62f;
         public const float NEAR = 0.06f;           // _build_camera: camera.near, camera.far
         public const float FAR = 600f;
+        public const float SCOPE_DIST = 0.05f;     // _process: "the scope view is first person"
 
-        float camY = CAM_HEIGHT;                   // _cam_y
-        float springLength = CAM_DIST;             // spring.spring_length
+        /// <summary>_process's pivot while aiming down a sight (Godot space, in the pitch node's axes).</summary>
+        public static readonly Vector3 ADS_PIVOT = new Vector3(0.42f, CAM_RAISE * 0.5f, 0f);
+
+        /// <summary>The pivot from the hip: CAM_SHOULDER right, CAM_RAISE up (Godot space).</summary>
+        public static readonly Vector3 HIP_PIVOT = new Vector3(CAM_SHOULDER, CAM_RAISE, 0f);
+
+        // cast_motion's search (godot_space_3d.cpp): this many steps toward the first contact ("steps should be
+        // customizable..", 8 in Godot 4.7.2)
+        const int CastSteps = 8;
+        const double DegToRad = Math.PI / 180.0;
+
+        double camY = CAM_HEIGHT;                  // _cam_y (a GDScript float: double, as _fov)
+        float springLength = CAM_DIST;             // spring.spring_length (a float property, as spring.position)
+        float hitLength = CAM_DIST;                // where the spring arm's last sweep hung the camera (get_hit_length())
+        Vector3 pivot = HIP_PIVOT;                 // spring.position (Godot space)
+        double fov = FOV_HIP;                      // _fov
+        bool hiddenClose;                          // _hidden_close
+        Vector3 rigPosition;                       // rig.global_position
+        Vector3 springOrigin;                      // the spring arm's place and its +Z (Godot's; Unity's back) as the
+        Vector3 springBack;                        // last frame or the tick's SyncAim left them: a sweep goes from there
+        double armYaw, armPitch;                   // the view the spring arm is turned to now (Follow's or SyncAim's)
+        double sweptYaw, sweptPitch;               // the view the spring arm's last sweep went along
+        bool swept;                                // the spring arm swept since the last Follow
+        bool placed;
+        readonly RaycastHit[] hits = new RaycastHit[16];
+
+        /// <summary>
+        /// is_scoped(): aiming through a sniper scope (the gun's scope type). The guns set it (STEP 2c); until then no
+        /// gun has a scope.
+        /// </summary>
+        public bool Scoped;
+
+        /// <summary>The gun in hand's ads_fov, which the view eases to while aiming. The guns set it (STEP 2c).</summary>
+        public float AdsFov = FOV_HIP;
 
         public PlayerCamera(Camera camera)
         {
@@ -38,41 +87,217 @@ namespace WolfArena.Game
         public Camera Camera { get; }
 
         /// <summary>The rig's height over the feet now (_cam_y).</summary>
-        public float CamY => camY;
+        public double CamY => camY;
 
         /// <summary>The spring arm's length now (spring.spring_length).</summary>
         public float SpringLength => springLength;
 
-        /// <summary>The spring arm's length the camera eases to: CAM_DIST, 0.9 of it prone.</summary>
-        public static float SpringFor(bool prone) => prone ? CAM_DIST * 0.9f : CAM_DIST;
+        /// <summary>How far behind the pivot the spring arm's last sweep hung the camera (spring.get_hit_length()).</summary>
+        public float HitLength => hitLength;
 
-        /// <summary>The view's turn: the aim yaw about +Y, then the pitch clamped to PITCH_MIN..PITCH_MAX.</summary>
-        public static Quaternion ViewRotation(float aimYaw, float aimPitch)
+        /// <summary>The spring arm's start in the pitch node's axes, Godot space (spring.position): the pivot.</summary>
+        public Vector3 Pivot => pivot;
+
+        /// <summary>The view's field of view now (_fov; the camera takes it as a float).</summary>
+        public double Fov => fov;
+
+        /// <summary>The rig's place (rig.global_position): the drawn feet, _cam_y up.</summary>
+        public Vector3 RigPosition => rigPosition;
+
+        /// <summary>Whether the camera is at the head and the own model hidden (_hidden_close).</summary>
+        public bool HiddenClose => hiddenClose;
+
+        /// <summary>The spring arm's length the camera eases to from the hip: CAM_DIST, 0.9 of it prone.</summary>
+        public static double SpringFor(bool prone) => SpringFor(prone, false, false);
+
+        /// <summary>
+        /// _process's spring length: ADS_DIST aiming down a sight, else CAM_DIST; SCOPE_DIST in the scope, else 0.9 of
+        /// that prone.
+        /// </summary>
+        public static double SpringFor(bool prone, bool ads, bool scoped)
         {
-            float pitch = Mathf.Clamp(aimPitch, PITCH_MIN * Mathf.Deg2Rad, PITCH_MAX * Mathf.Deg2Rad);
-            return Quaternion.Euler(GodotSpace.PitchToUnityDeg(pitch), GodotSpace.YawToUnityDeg(aimYaw), 0f);
+            double dist = ads ? ADS_DIST : CAM_DIST;
+            if (scoped)
+                dist = SCOPE_DIST;
+            else if (prone)
+                dist *= 0.9;
+            return dist;
+        }
+
+        /// <summary>_process's pivot: none in the scope, ADS_PIVOT aiming down a sight, else HIP_PIVOT (Godot space).</summary>
+        public static Vector3 PivotFor(bool ads, bool scoped) => scoped ? Vector3.zero : ads ? ADS_PIVOT : HIP_PIVOT;
+
+        /// <summary>
+        /// The view's turn: the yaw about +Y, then the pitch clamped to PITCH_MIN..PITCH_MAX (_sync_aim_rig: clampf in
+        /// GDScript's doubles; the nodes' rotation keeps floats).
+        /// </summary>
+        public static Quaternion ViewRotation(double yaw, double pitch)
+        {
+            double clamped = Math.Min(Math.Max(pitch, PITCH_MIN * DegToRad), PITCH_MAX * DegToRad);
+            return Quaternion.Euler(GodotSpace.PitchToUnityDeg((float)clamped), GodotSpace.YawToUnityDeg((float)yaw), 0f);
         }
 
         /// <summary>
-        /// Where the camera stands for the rig at `head` (Unity space) turned by `view`, with the spring arm this long:
-        /// the spring's start (CAM_SHOULDER, CAM_RAISE) and its length behind it (Godot's +Z is Unity's -Z).
+        /// Where the camera stands for the rig at `head` (Unity space) turned by `view`, with the hip's pivot and the
+        /// spring arm this long (Godot's +Z, behind, is Unity's -Z).
         /// </summary>
-        public static Vector3 CameraPosition(Vector3 head, Quaternion view, float spring)
+        public static Vector3 CameraPosition(Vector3 head, Quaternion view, float spring) =>
+            CameraPosition(head, view, HIP_PIVOT, spring);
+
+        /// <summary>The same with the pivot `pivotGodot` (Godot space, in the view's axes).</summary>
+        public static Vector3 CameraPosition(Vector3 head, Quaternion view, Vector3 pivotGodot, float spring) =>
+            head + view * (Unity(pivotGodot) + Vector3.back * spring);
+
+        /// <summary>
+        /// One frame of player.gd _process for the living player's own camera: _cam_y, the spring's length and the
+        /// field of view ease toward their targets (1 - exp(-rate delta): 10, 12 or 30 in the scope, 14), the rig takes
+        /// the drawn feet (`camYTarget` up: the eye height + 0.02), the view turns by `yaw` and `pitch` (the aim and the
+        /// free look's offset), the pivot is swept from the head (a wall pulls it in at once, it eases back out), and the
+        /// camera hangs where the spring arm's last sweep put it. `delta` 0 places it without easing.
+        /// </summary>
+        public void Follow(Vector3 drawnFeet, double camYTarget, double yaw, double pitch, bool prone, bool ads, float delta)
         {
-            return head + view * new Vector3(CAM_SHOULDER, CAM_RAISE, -spring);
+            // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
+            camY += (camYTarget - camY) * (1.0 - Math.Exp(-10.0 * delta));
+            rigPosition = drawnFeet + Vector3.up * (float)camY;
+            var view = ViewRotation(yaw, pitch);
+            bool scoped = Scoped;
+            double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
+            springLength = (float)(springLength + (SpringFor(prone, ads, scoped) - springLength) * rate);
+            fov += ((ads ? AdsFov : FOV_HIP) - fov) * (1.0 - Math.Exp(-14.0 * delta));
+            Camera.fieldOfView = (float)fov;
+            // Keep the step to the pivot out of walls (the right side against a container, a low roof): the spring
+            // arm only guards the line behind the pivot, not the step to it.
+            Vector3 want = PivotFor(ads, scoped);
+            bool walled = false;
+            if (want != Vector3.zero)
+            {
+                float safe = CastMotion(rigPosition, view * Unity(want));
+                if (safe < 1f)
+                {
+                    want *= safe;
+                    walled = true;
+                }
+            }
+            if (walled && want.magnitude < pivot.magnitude)
+                pivot = want;                      // pull in at once, ease back out
+            else
+                pivot = Vector3.LerpUnclamped(pivot, want, (float)rate);
+            springOrigin = rigPosition + view * Unity(pivot);
+            springBack = view * Vector3.back;
+            armYaw = yaw;
+            armPitch = pitch;
+            swept = false;
+            placed = true;
+            Camera.transform.SetPositionAndRotation(springOrigin + springBack * hitLength, view);
         }
 
         /// <summary>
-        /// One frame of player.gd's _process for the camera: _cam_y and the spring's length ease toward their targets
-        /// (1 - exp(-10 delta) and 1 - exp(-12 delta)), then the camera takes its place behind the rig at the drawn feet.
-        /// `camYTarget` is the fighter's eye height + 0.02; delta 0 places it without easing.
+        /// player.gd _sync_aim_rig for the spring arm: the rig turns to `yaw`, `pitch` (Godot radians: the aim and the
+        /// free look's offset of this very moment) where the last frame left it, with the pivot it left, as the physics
+        /// tick turns it before the SpringArm3D sweeps (fighter.gd _think: _update_aim_assist). Nothing before the
+        /// first Follow.
         /// </summary>
-        public void Follow(Vector3 drawnFeet, float camYTarget, float aimYaw, float aimPitch, bool prone, float delta)
+        public void SyncAim(double yaw, double pitch)
         {
-            camY = Mathf.LerpUnclamped(camY, camYTarget, 1f - Mathf.Exp(-10f * delta));
-            springLength = Mathf.LerpUnclamped(springLength, SpringFor(prone), 1f - Mathf.Exp(-12f * delta));
-            var view = ViewRotation(aimYaw, aimPitch);
-            Camera.transform.SetPositionAndRotation(CameraPosition(drawnFeet + Vector3.up * camY, view, springLength), view);
+            if (!placed)
+                return;
+            var view = ViewRotation(yaw, pitch);
+            springOrigin = rigPosition + view * Unity(pivot);
+            springBack = view * Vector3.back;
+            armYaw = yaw;
+            armPitch = pitch;
         }
+
+        /// <summary>
+        /// Whether the camera drawn along `yaw`, `pitch` now would hang where no sweep looked: the spring arm has not
+        /// swept since the last Follow (a frame without a physics tick) or its last sweep went along another view (a
+        /// turn handed over after the tick). Godot at up to 60 FPS sweeps in every frame, after the frame's input.
+        /// </summary>
+        public bool NeedsSweep(double yaw, double pitch) => placed && (!swept || yaw != sweptYaw || pitch != sweptPitch);
+
+        /// <summary>
+        /// SpringArm3D's own physics tick (process_spring): the sphere swept from the arm's start back along it, the
+        /// spring's length far, as the last frame left them and the tick turned the arm (SyncAim); the camera hangs at
+        /// the safe fraction of that until the next sweep (with a shape, Godot's spring arm takes cast_motion's safe
+        /// fraction as it is: its margin only counts for a ray).
+        /// </summary>
+        public void ProcessSpring()
+        {
+            if (!placed)
+                return;
+            hitLength = springLength * CastMotion(springOrigin, springBack * springLength);
+            swept = true;
+            sweptYaw = armYaw;
+            sweptPitch = armPitch;
+        }
+
+        /// <summary>
+        /// _update_fade's own model: hidden in the scope and with the camera within HEAD_CLEAR of `head` (0.05 m more to
+        /// come back out); true when it is hidden. `ownView`: alive (eliminated, the camera is on the fall).
+        /// </summary>
+        public bool UpdateFade(Vector3 head, bool ownView)
+        {
+            float d = Vector3.Distance(Camera.transform.position, head);
+            hiddenClose = ownView && d < HEAD_CLEAR + (hiddenClose ? 0.05f : 0f);
+            return Scoped || hiddenClose;
+        }
+
+        /// <summary>
+        /// GodotPhysicsDirectSpaceState3D::cast_motion for the camera's sphere (CAM_RADIUS) moved by `motion` from `from`
+        /// (Unity space) against Layers.CamMask: how far (0..1) it gets before it would touch something (1: all the
+        /// way). A collider the sphere is inside at the start is skipped, as Godot skips it. Unity's sweep gives each
+        /// collider's first contact; Godot's search lands at the safe fraction for it (SafeFraction), and the nearest
+        /// contact gives the smallest. No allocation (a frame's sweeps reuse one buffer).
+        /// </summary>
+        public float CastMotion(Vector3 from, Vector3 motion)
+        {
+            float length = motion.magnitude;
+            if (length < 1e-6f)
+                return 1f;
+            int n = Physics.SphereCastNonAlloc(from, CAM_RADIUS, motion / length, hits, length, Layers.CamMask);
+            float contact = float.PositiveInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                RaycastHit hit = hits[i];
+                // inside it at the start: Unity reports it at distance 0 with no point, and Godot ignores it
+                if (hit.distance <= 0f && hit.point == Vector3.zero)
+                    continue;
+                if (hit.distance < contact)
+                    contact = hit.distance;
+            }
+            return contact > length ? 1f : SafeFraction(contact / length);
+        }
+
+        /// <summary>
+        /// cast_motion's search for a convex shape whose first contact lies at `contact` of the motion: 8 steps, halving
+        /// while the answer alternates, a quarter toward the start while it keeps colliding from the start, three
+        /// quarters toward the end while it keeps clearing from the start; the last step that cleared is the safe
+        /// fraction (1 without a contact). A step collides when the sphere swept that far reaches the contact.
+        /// </summary>
+        public static float SafeFraction(double contact)
+        {
+            if (!(contact < 1.0))
+                return 1f;
+            float low = 0f, hi = 1f, coeff = 0.5f;
+            for (int j = 0; j < CastSteps; j++)
+            {
+                float fraction = low + (hi - low) * coeff;
+                if (fraction > contact)
+                {
+                    hi = fraction;
+                    coeff = j == 0 || low > 0f ? 0.5f : 0.25f;
+                }
+                else
+                {
+                    low = fraction;
+                    coeff = j == 0 || hi < 1f ? 0.5f : 0.75f;
+                }
+            }
+            return low;
+        }
+
+        // GodotSpace's mirror of Z, for a Godot-space offset kept as a Vector3
+        static Vector3 Unity(Vector3 godot) => new Vector3(godot.x, godot.y, -godot.z);
     }
 }

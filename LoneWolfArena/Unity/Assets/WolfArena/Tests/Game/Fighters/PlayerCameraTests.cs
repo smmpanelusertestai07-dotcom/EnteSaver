@@ -1,25 +1,30 @@
 using System;
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Tests
 {
     /// <summary>
-    /// The over-the-shoulder camera (PlayerCamera, unity/arena STEP 1b) against Goldens/Arena/camera.json, which Godot
-    /// 4.7.2 wrote by running player.gd at the pin: player.gd's constants and its camera's near and far, and the hip
-    /// poses (the camera's place, forward and up after 2.5 s still, so the rig's lerps have settled) of the standing,
-    /// crouching and prone bodies, the pitch clamped at both ends. The spring's pull-in (spring_on_floor's place) and
-    /// ADS come with STEP 1e.
+    /// The over-the-shoulder camera (PlayerCamera, unity/arena STEP 1b, in full with STEP 1e) against
+    /// Goldens/Arena/camera.json, which Godot 4.7.2 wrote by running player.gd at the pin: player.gd's constants and its
+    /// camera's near and far; the poses with nothing near the camera (its place, forward and up after 2.5 s still, so
+    /// the rig's lerps have settled), standing, crouching, prone, the pitch clamped at both ends and aiming down the
+    /// sight (ADS_DIST, ADS_PIVOT, the gun's ads_fov); the spring arm's stop on the floor at cast_motion's step
+    /// (SafeFraction); the own model hidden with the camera at the head (HEAD_CLEAR); the physics tick turning the
+    /// spring arm to the aim of that moment before it sweeps (player.gd _sync_aim_rig), and the player's frame sweeping
+    /// it once more when no sweep went along the view it draws (a frame without a tick, a turn after the tick). The
+    /// pull-in against walls and the floor in the engine's own frame loop: WolfArena.App.Tests ArenaCameraTests.
     /// </summary>
     public class PlayerCameraTests
     {
         const float Dt = 1f / 60f;
-        static readonly string[] HipPoses = { "stand_level", "stand_up", "crouch_down", "prone", "pitch_past_min" };
+        // camera.json's poses whose camera touches nothing (no collider stands near Godot's CAM_AT in this scene either)
+        static readonly string[] OpenPoses = { "stand_level", "stand_up", "crouch_down", "prone", "pitch_past_min", "ads" };
 
-        Dictionary<string, object> golden;
+        GDict golden;
         GameObject cameraObject;
 
         [OneTimeSetUp]
@@ -41,6 +46,8 @@ namespace WolfArena.Game.Tests
             return new PlayerCamera(cameraObject.GetComponent<Camera>());
         }
 
+        static GVec3 Godot(Vector3 v) => new GVec3(v.x, v.y, v.z);
+
         [Test]
         public void TheConstantsArePlayerGds()
         {
@@ -49,12 +56,22 @@ namespace WolfArena.Game.Tests
             Assert.That(PlayerCamera.CAM_SHOULDER, Is.EqualTo(Golden.F(c["CAM_SHOULDER"])));
             Assert.That(PlayerCamera.CAM_RAISE, Is.EqualTo(Golden.F(c["CAM_RAISE"])));
             Assert.That(PlayerCamera.CAM_DIST, Is.EqualTo(Golden.F(c["CAM_DIST"])));
+            Assert.That(PlayerCamera.CAM_RADIUS, Is.EqualTo(Golden.F(c["CAM_RADIUS"])));
+            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(Golden.F(c["HEAD_CLEAR"])));
+            Assert.That(PlayerCamera.ADS_DIST, Is.EqualTo(Golden.F(c["ADS_DIST"])));
             Assert.That(PlayerCamera.FOV_HIP, Is.EqualTo(Golden.F(c["FOV_HIP"])));
             Assert.That(PlayerCamera.PITCH_MIN, Is.EqualTo(Golden.F(c["PITCH_MIN"])));
             Assert.That(PlayerCamera.PITCH_MAX, Is.EqualTo(Golden.F(c["PITCH_MAX"])));
+            Assert.That(Player.AIR_LOOK_RETURN, Is.EqualTo(Golden.F(c["AIR_LOOK_RETURN"])));
+            Assert.That(Player.MOVE_FACE_MIN, Is.EqualTo(Golden.F(c["MOVE_FACE_MIN"])));
             var rig = Golden.Obj(golden["rig"]);
             Assert.That(PlayerCamera.NEAR, Is.EqualTo(Golden.F(rig["camera_near"])));
             Assert.That(PlayerCamera.FAR, Is.EqualTo(Golden.F(rig["camera_far"])));
+            Assert.That(Golden.F(rig["sphere_radius"]), Is.EqualTo(PlayerCamera.CAM_RADIUS), "the spring arm's sphere");
+            // CAM_MASK: Godot's LAYER_WORLD | LAYER_SHIELD for both sweeps, Unity's World | Shield (Layers.CamMask)
+            Assert.That((long)(double)c["CAM_MASK"], Is.EqualTo(MotionWorld.LayerWorld | MotionWorld.LayerShield));
+            Assert.That(rig["spring_collision_mask"], Is.EqualTo(c["CAM_MASK"]), "the spring arm sweeps against CAM_MASK");
+            Assert.That(Layers.CamMask, Is.EqualTo((1 << Layers.World) | (1 << Layers.Shield)));
         }
 
         [Test]
@@ -66,38 +83,47 @@ namespace WolfArena.Game.Tests
             Assert.That(camera.farClipPlane, Is.EqualTo(PlayerCamera.FAR));
         }
 
-        [TestCaseSource(nameof(HipPoses))]
+        [TestCaseSource(nameof(OpenPoses))]
         public void TheCameraStandsWherePlayerGdsDoes(string name)
         {
             var pose = Golden.Named(golden["poses"], name);
-            Assert.That(pose["ads"], Is.EqualTo(false), name + " is a hip pose");
+            bool ads = (bool)pose["ads"];
             bool prone = Golden.S(pose["stance"]) == "PRONE";
             var feet = Golden.U(pose["feet"]);
             var head = Golden.U(pose["head"]);
             float yaw = Golden.F(pose["yaw"]);
             float pitch = Golden.F(pose["pitch"]);
-            // the spring arm: it starts at the pivot and is this long
-            Golden.Near(new GVec3(PlayerCamera.CAM_SHOULDER, PlayerCamera.CAM_RAISE, 0f), Golden.G(pose["pivot"]), 1e-6f,
-                name + " pivot");
-            Assert.That(PlayerCamera.SpringFor(prone), Is.EqualTo(Golden.F(pose["spring_length"])).Within(1e-5f), name);
+            // the spring arm: it starts at the pivot and is this long (ADS_PIVOT and ADS_DIST aiming down the sight)
+            Golden.Near(Godot(PlayerCamera.PivotFor(ads, false)), Golden.G(pose["pivot"]), 1e-6f, name + " pivot");
+            Assert.That(PlayerCamera.SpringFor(prone, ads, false), Is.EqualTo(Golden.F(pose["spring_length"])).Within(1e-5f),
+                name);
 
-            // 2.5 s still at 60 frames a second from a standing start, as Godot made the pose
+            // 2.5 s still at 60 frames a second from a standing start at the hip, as Godot made the pose: each frame
+            // a physics tick (the spring arm's sweep), then the frame's camera
             var rig = NewRig();
+            if (ads)
+                rig.AdsFov = Golden.F(pose["ads_fov"]);
             for (int frame = 0; frame < 150; frame++)
-                rig.Follow(feet, head.y - feet.y, yaw, pitch, prone, Dt);
+            {
+                rig.ProcessSpring();
+                rig.Follow(feet, head.y - feet.y, yaw, pitch, prone, ads, Dt);
+            }
             Assert.That(rig.CamY, Is.EqualTo(head.y - feet.y).Within(1e-5f), name + ": the eye height + 0.02");
             Assert.That(rig.SpringLength, Is.EqualTo(Golden.F(pose["spring_length"])).Within(1e-5f), name);
+            Assert.That(rig.HitLength, Is.EqualTo(Golden.F(pose["hit_length"])).Within(1e-5f), name + ": nothing behind");
+            Golden.Near(Godot(rig.Pivot), Golden.G(pose["pivot"]), 1e-5f, name + ": the pivot eased to");
             var t = rig.Camera.transform;
             Golden.Near(t.position, Golden.U(pose["camera"]), 1e-4f, name + " camera");
             Golden.Near(t.forward, Golden.U(pose["forward"]), 1e-5f, name + " forward");
             Golden.Near(t.up, Golden.U(pose["up"]), 1e-5f, name + " up");
-            Assert.That(rig.Camera.fieldOfView, Is.EqualTo(Golden.F(pose["fov"])), name);
+            Assert.That(rig.Camera.fieldOfView, Is.EqualTo(Golden.F(pose["fov"])).Within(1e-4f), name + ": the field of view");
+            Assert.That(rig.Camera.fieldOfView, Is.EqualTo((float)rig.Fov), "the camera takes _fov");
         }
 
         [Test]
         public void ThePitchStopsAtPlayerGdsLimits()
         {
-            // spring_on_floor looks up past PITCH_MAX (its place waits for the spring's pull-in, STEP 1e; its turn does not)
+            // spring_on_floor looks up past PITCH_MAX
             var up = Golden.Named(golden["poses"], "spring_on_floor");
             var view = PlayerCamera.ViewRotation(Golden.F(up["yaw"]), Golden.F(up["pitch"]));
             Golden.Near(view * Vector3.forward, Golden.U(up["forward"]), 1e-5f, "spring_on_floor forward");
@@ -111,26 +137,194 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void TheSpringArmStopsAtCastMotionsLastClearStep()
+        {
+            // spring_on_floor: looking up past PITCH_MAX the spring arm sweeps the camera's sphere down behind into the
+            // floor, whose top is at the feet (y = 0). From the golden's own numbers: the arm starts hit_length ahead
+            // of the camera along the view, and its sphere touches the floor this share of the way back.
+            var pose = Golden.Named(golden["poses"], "spring_on_floor");
+            GVec3 camera = Golden.G(pose["camera"]);
+            GVec3 forward = Golden.G(pose["forward"]);
+            double hit = (double)pose["hit_length"];
+            double length = (double)pose["spring_length"];
+            Assert.That(hit, Is.LessThan(length * 0.6), "the floor pulls the camera in");
+            double startY = camera.y + hit * forward.y;
+            double contact = (startY - PlayerCamera.CAM_RADIUS) / (length * forward.y);
+            Assert.That(contact, Is.EqualTo(0.5345).Within(1e-3), "the sphere touches the floor a little past half way");
+            // Godot's camera stops at the last clear step of cast_motion's 8-step search, short of the contact: 17/32
+            Assert.That(PlayerCamera.SafeFraction(contact), Is.EqualTo(0.53125f));
+            Assert.That(PlayerCamera.SafeFraction(contact) * length, Is.EqualTo(hit).Within(1e-5));
+            // nothing within the arm: all the way
+            Assert.That(PlayerCamera.SafeFraction(1.0), Is.EqualTo(1f));
+            Assert.That(PlayerCamera.SafeFraction(double.PositiveInfinity), Is.EqualTo(1f));
+            // the search stops short of the contact and close to it, and never earlier for a later contact (so the
+            // nearest collider's contact gives the sweep's answer, as Godot's smallest safe fraction over them all)
+            float before = 0f;
+            for (double c = 0.001; c < 1.0; c += 0.0137)
+            {
+                float safe = PlayerCamera.SafeFraction(c);
+                Assert.That(safe, Is.LessThanOrEqualTo(c), "short of the contact at " + c);
+                Assert.That(c - safe, Is.LessThan(1.0 / 128.0), "close to the contact at " + c);
+                Assert.That(safe, Is.GreaterThanOrEqualTo(before), "no earlier than for a nearer contact, at " + c);
+                before = safe;
+            }
+        }
+
+        [Test]
+        public void TheOwnModelHidesWithTheCameraAtTheHead()
+        {
+            // _update_fade: within HEAD_CLEAR of the head the model is hidden, and shows again 0.05 m further out
+            var rig = NewRig();
+            var cam = rig.Camera.transform;
+            var head = new Vector3(2f, 1.6f, -3f);
+            cam.position = head + new Vector3(0f, 0f, 0.44f);
+            Assert.That(rig.UpdateFade(head, true), Is.True, "within HEAD_CLEAR: hidden");
+            Assert.That(rig.HiddenClose, Is.True);
+            cam.position = head + new Vector3(0f, 0.48f, 0f);
+            Assert.That(rig.UpdateFade(head, true), Is.True, "hidden until 0.05 m past HEAD_CLEAR");
+            cam.position = head + new Vector3(0.51f, 0f, 0f);
+            Assert.That(rig.UpdateFade(head, true), Is.False, "out again");
+            cam.position = head + new Vector3(0f, 0f, -0.48f);
+            Assert.That(rig.UpdateFade(head, true), Is.False, "shown until within HEAD_CLEAR again");
+            cam.position = head + new Vector3(0f, 0f, 0.1f);
+            Assert.That(rig.UpdateFade(head, false), Is.False, "not the own view (eliminated): the model shows");
+            rig.Scoped = true;
+            cam.position = head + new Vector3(0f, 0f, -2f);
+            Assert.That(rig.UpdateFade(head, true), Is.True, "in the scope (first person): hidden");
+        }
+
+        // A wall 2 m to the left of the origin (its face at x = -2, Unity space), on the world's layer: looking along +Z
+        // (Godot's yaw 0) it stands beside the camera; turned to +X (Godot's yaw -PI/2) the spring arm reaches into it.
+        static GameObject LeftWall()
+        {
+            var wall = new GameObject("PlayerCameraTests wall") { layer = Layers.World };
+            wall.transform.position = new Vector3(-2.5f, 3f, 0f);
+            wall.AddComponent<BoxCollider>().size = new Vector3(1f, 6f, 20f);
+            Physics.SyncTransforms();
+            return wall;
+        }
+
+        const double TowardTheWall = -Math.PI * 0.5;
+
+        [Test]
+        public void TheTickTurnsTheSpringArmToTheAimBeforeItSweeps()
+        {
+            var wall = LeftWall();
+            try
+            {
+                var rig = NewRig();
+                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, 0.0, 0.0, false, false, 0f);
+                Assert.That(rig.NeedsSweep(0.0, 0.0), Is.True, "placed, not yet swept");
+                rig.ProcessSpring();
+                Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST), "the wall beside: nothing behind");
+                Assert.That(rig.NeedsSweep(0.0, 0.0), Is.False, "swept along the view");
+                Assert.That(rig.NeedsSweep(TowardTheWall, 0.0), Is.True, "another yaw: not swept along it");
+                Assert.That(rig.NeedsSweep(0.0, 0.1), Is.True, "another pitch");
+                // a sweep along the last frame's view, then the camera drawn along the new one: inside the wall
+                rig.ProcessSpring();
+                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, false, false, 0f);
+                Assert.That(rig.Camera.transform.position.x, Is.LessThan(-2f), "the old view's sweep: past the wall's face");
+                Assert.That(rig.NeedsSweep(TowardTheWall, 0.0), Is.True, "drawn along a view no sweep went along");
+                // the tick's order: the arm turned to the aim of this moment (SyncAim), then the sweep
+                rig.SyncAim(TowardTheWall, 0.0);
+                rig.ProcessSpring();
+                Assert.That(rig.HitLength, Is.LessThan(2f - PlayerCamera.CAM_RADIUS), "the wall pulls the camera in");
+                Assert.That(rig.HitLength, Is.GreaterThan(2f - PlayerCamera.CAM_RADIUS - PlayerCamera.CAM_DIST / 64f),
+                    "at cast_motion's last clear step");
+                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, false, false, 0f);
+                Assert.That(rig.Camera.transform.position.x, Is.GreaterThan(-2f + PlayerCamera.CAM_RADIUS),
+                    "the camera's sphere short of the wall's face");
+            }
+            finally
+            {
+                Object.DestroyImmediate(wall);
+            }
+        }
+
+        [Test]
+        public void ThePlayerDrawsTheCameraAlongAViewItsSpringArmSwept()
+        {
+            var wall = LeftWall();
+            var parent = new GameObject("PlayerCameraTests player");
+            cameraObject = new GameObject("PlayerCameraTests", typeof(Camera));
+            try
+            {
+                var world = new MotionWorld();
+                world.AddBox(new GVec3(0f, -0.5f, 0f), new GVec3(40f, 0.5f, 40f), 0f);     // a floor, its top at y = 0
+                var player = Player.Create(parent.transform, cameraObject.GetComponent<Camera>(), world);
+                player.ResetForRound(Vector3.zero, 0.0);
+                for (int frame = 0; frame < 30; frame++)
+                {
+                    player.Tick();
+                    player.SpringTick();
+                    player.Draw(1f, Dt);
+                }
+                float face = -2f + PlayerCamera.CAM_RADIUS;
+                Assert.That(player.Camera.transform.position.x, Is.GreaterThan(0f), "behind the shoulder, the wall beside");
+                // the input phase's turn, then the frame's tick: the tick turns the arm to it before it sweeps
+                player.AimYaw = TowardTheWall;
+                player.Tick();
+                player.SpringTick();
+                player.Draw(1f, Dt);
+                Assert.That(player.Camera.transform.position.x, Is.GreaterThan(face), "turned at the tick: short of the wall");
+                // a turn after the tick (outside the input phase): the frame sweeps along it before drawing
+                player.AimYaw = 0.0;
+                player.Tick();
+                player.SpringTick();
+                player.AimYaw = TowardTheWall;
+                player.Draw(1f, Dt);
+                Assert.That(player.Camera.transform.position.x, Is.GreaterThan(face), "turned after the tick: short of it");
+                // a frame without a tick: the frame sweeps along this moment's view
+                player.AimYaw = 0.0;
+                player.Draw(1f, Dt);
+                player.AimYaw = TowardTheWall;
+                player.Draw(1f, Dt);
+                Assert.That(player.Camera.transform.position.x, Is.GreaterThan(face), "no tick: short of it");
+                Assert.That(player.Rig.NeedsSweep(player.AimYaw, player.AimPitch), Is.True, "drawn: the next frame sweeps again");
+            }
+            finally
+            {
+                foreach (var r in parent.GetComponentsInChildren<Renderer>())
+                    Object.DestroyImmediate(r.sharedMaterial);
+                Object.DestroyImmediate(parent);
+                Object.DestroyImmediate(wall);
+            }
+        }
+
+        [Test]
         public void TheRigEasesAtPlayerGdsRates()
         {
-            // player.gd _process: _cam_y = lerpf(_cam_y, target_y, 1.0 - exp(-10.0 * delta)) and
-            // spring_length = lerpf(spring_length, dist, 1.0 - exp(-12.0 * delta)), dist 0.9 * CAM_DIST prone
+            // player.gd _process: _cam_y = lerpf(_cam_y, target_y, 1.0 - exp(-10.0 * delta)),
+            // spring_length = lerpf(spring_length, dist, 1.0 - exp(-12.0 * delta)) (dist 0.9 * CAM_DIST prone) and
+            // _fov = lerpf(_fov, ads_fov, 1.0 - exp(-14.0 * delta)) aiming down the sight
             var rig = NewRig();
             Assert.That(rig.CamY, Is.EqualTo(PlayerCamera.CAM_HEIGHT), "the rig starts at the standing height");
             Assert.That(rig.SpringLength, Is.EqualTo(PlayerCamera.CAM_DIST));
-            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, true, Dt);
+            Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST));
+            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, true, false, Dt);
             Assert.That(rig.CamY, Is.EqualTo(1.62 + (0.42 - 1.62) * (1.0 - Math.Exp(-10.0 / 60.0))).Within(1e-5));
             Assert.That(rig.SpringLength, Is.EqualTo(3.25 + (2.925 - 3.25) * (1.0 - Math.Exp(-12.0 / 60.0))).Within(1e-5));
-            float camY = rig.CamY;
+            double camY = rig.CamY;
             float spring = rig.SpringLength;
-            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, true, 0f);
+            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, true, false, 0f);
             Assert.That(rig.CamY, Is.EqualTo(camY), "no time, no easing");
             Assert.That(rig.SpringLength, Is.EqualTo(spring));
-            // the camera follows the drawn feet at once (only the rig's height and the spring ease)
+            Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST), "the camera's length changes at the physics tick");
+            rig.ProcessSpring();
+            Assert.That(rig.HitLength, Is.EqualTo(spring), "the tick's sweep: nothing behind, the whole spring");
+            // the camera follows the drawn feet at once (the rig's height, the spring and the pivot ease)
             var feet = new Vector3(4f, 1f, -2f);
-            rig.Follow(feet, 0.42f, 0f, 0f, true, 0f);
-            var expected = PlayerCamera.CameraPosition(feet + Vector3.up * camY, PlayerCamera.ViewRotation(0f, 0f), spring);
+            rig.Follow(feet, 0.42f, 0f, 0f, true, false, 0f);
+            var expected = PlayerCamera.CameraPosition(feet + Vector3.up * (float)camY, PlayerCamera.ViewRotation(0f, 0f), spring);
             Golden.Near(rig.Camera.transform.position, expected, 1e-5f, "the camera over the drawn feet");
+            // aiming down the sight: the field of view and the pivot ease in
+            rig.AdsFov = 50f;
+            rig.Follow(feet, 0.42f, 0f, 0f, false, true, Dt);
+            float k = (float)(1.0 - Math.Exp(-12.0 / 60.0));
+            Assert.That(rig.Fov, Is.EqualTo(68.0 + (50.0 - 68.0) * (1.0 - Math.Exp(-14.0 / 60.0))).Within(1e-6));
+            Assert.That(rig.Camera.fieldOfView, Is.EqualTo((float)rig.Fov));
+            Golden.Near(rig.Pivot, Vector3.LerpUnclamped(PlayerCamera.HIP_PIVOT, PlayerCamera.ADS_PIVOT, k), 1e-6f,
+                "the pivot eases to ADS_PIVOT");
         }
     }
 }

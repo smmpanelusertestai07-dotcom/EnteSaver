@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -14,7 +13,7 @@ namespace WolfArena.Game.Tests
     public class GreyboxMapTests
     {
         const float Mm = 1e-4f;          // 0.1 mm
-        Dictionary<string, object> golden;
+        GDict golden;
         GameObject parent;
 
         [OneTimeSetUp]

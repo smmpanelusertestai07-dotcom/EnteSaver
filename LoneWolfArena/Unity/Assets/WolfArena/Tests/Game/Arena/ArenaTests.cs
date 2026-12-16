@@ -1,8 +1,8 @@
 using System;
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WolfArena.Core;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Tests
@@ -15,7 +15,7 @@ namespace WolfArena.Game.Tests
     /// </summary>
     public class ArenaTests
     {
-        Dictionary<string, object> cameraGolden;
+        GDict cameraGolden;
         GameObject parent;
         Camera camera;
 
@@ -45,7 +45,7 @@ namespace WolfArena.Game.Tests
         public void TheArenaBuildsTheMapAndPutsThePlayerAtSpawnA()
         {
             var map = new GreyboxMap();
-            var arena = Arena.Create(parent.transform, map, camera);
+            var arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
             Assert.That(arena.transform.parent, Is.SameAs(parent.transform));
             Assert.That(arena.Map, Is.SameAs(map));
             Assert.That(map.Root.transform.parent, Is.SameAs(arena.transform), "map.build(self)");
@@ -67,7 +67,7 @@ namespace WolfArena.Game.Tests
             var map = new GreyboxMap();
             Assert.That(Golden.F(pose["yaw"]), Is.EqualTo(map.SpawnAYaw).Within(1e-6f), "stand_level looks as spawn A does");
             Assert.That(Golden.F(pose["pitch"]), Is.Zero);
-            var arena = Arena.Create(parent.transform, map, camera);
+            var arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
             var offset = Golden.U(pose["camera"]) - Golden.U(pose["feet"]);
             var t = camera.transform;
             Golden.Near(t.position - arena.Player.transform.position, offset, 1e-4f, "the camera's offset from the feet");
@@ -85,7 +85,7 @@ namespace WolfArena.Game.Tests
         public void ThePlayerIsDrawnAsTheStandingCapsule()
         {
             var map = new GreyboxMap();
-            var arena = Arena.Create(parent.transform, map, camera);
+            var arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
             var body = arena.Player.Body;
             Assert.That(body.parent, Is.SameAs(arena.Player.transform));
             Assert.That(body.gameObject.layer, Is.EqualTo(Layers.Actors));
@@ -96,14 +96,15 @@ namespace WolfArena.Game.Tests
             // fighter.gd's standing capsule: radius 0.36 (0.72 m wide), STAND_HEIGHT 1.8 tall, standing on the floor
             Golden.Near(renderer.bounds.size, new Vector3(0.72f, 1.8f, 0.72f), 1e-4f, "the capsule's size");
             Golden.Near(renderer.bounds.center, map.SpawnA + new Vector3(0f, 0.9f, 0f), 1e-4f, "the capsule's centre");
-            Assert.That(body.GetComponentsInChildren<Collider>(), Is.Empty, "the body is drawn only (STEP 1c moves it)");
+            Assert.That(body.GetComponentsInChildren<Collider>(), Is.Empty, "the body is drawn only: FighterMotion moves it through the boxes as data");
         }
 
         [Test]
-        public void AnArenaNeedsAMapAndACamera()
+        public void AnArenaNeedsAMapItsBoxesAndACamera()
         {
-            Assert.Throws<ArgumentNullException>(() => Arena.Create(parent.transform, null, camera));
-            Assert.Throws<ArgumentNullException>(() => Arena.Create(parent.transform, new GreyboxMap(), null));
+            Assert.Throws<ArgumentNullException>(() => Arena.Create(parent.transform, null, GreyboxMap.NewMotionWorld(), camera));
+            Assert.Throws<ArgumentNullException>(() => Arena.Create(parent.transform, new GreyboxMap(), null, camera));
+            Assert.Throws<ArgumentNullException>(() => Arena.Create(parent.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), null));
             Assert.That(parent.transform.childCount, Is.Zero, "nothing is built");
         }
     }

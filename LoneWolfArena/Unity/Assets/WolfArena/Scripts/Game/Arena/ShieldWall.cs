@@ -1,0 +1,350 @@
+// BackOut is Back::out of the Godot Engine 4.7.2's scene/animation/easing_equations.h (Robert Penner's Easing
+// Functions): the ease of the wall's rise (its tween's TRANS_BACK, EASE_OUT), in single precision as the engine runs
+// it. Ported from the Godot Engine; altered from the original: C#.
+// Robert Penner's Easing Functions: Copyright (c) 2001 Robert Penner. Godot Engine: Copyright (c) 2014-present Godot
+// Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. MIT licence (Expat):
+// the copyright lines and the licence text go with the game (Assets/WolfArena/Licences.txt).
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
+
+namespace WolfArena.Game
+{
+    /// <summary>
+    /// The deployable frozen-foam wall: scripts/shield_wall.gd at the pin 19eeff1 (unity/arena STEP 2a). It blocks bullets,
+    /// movement and line of sight until it breaks or melts away: three box colliders along its curve on Layers.Shield
+    /// (Godot's StaticBody3D on LAYER_SHIELD, collision mask 0), which the shots, the sight checks (MASK_SIGHT) and the
+    /// camera's pull-in (Layers.CamMask) meet, and the same three boxes in the arena's MotionWorld (ShieldWallBoxes, on
+    /// LayerShield), which the fighters' bodies meet as Godot's CharacterBody3D meets the StaticBody3D. A curved slab of
+    /// pale-blue ice foam (ShieldWallMesh: lumpy faces, rounded ends, a frosty white bloom at grazing angles), concave
+    /// toward whoever put it down, drawn with the ice shader (Resources/ShieldIce.shader; no shadow of its own).
+    /// Place puts one down as fighter.gd deploy_shield and arena.gd's walls do (add_child, global_position, look_at; the
+    /// spot, the fighter's walls and the net's walls come with the fighter, STEP 2c, and the online lanes). It rises
+    /// over FORM_TIME (the mesh's height from 0.04, TRANS_BACK, EASE_OUT), white while it forms; TakeBullet and
+    /// TakeExplosion wear MAX_HP down (a white flash; the damage greys the ice) and at 0 it breaks; after LIFETIME s it
+    /// melts away, fading over its last 1.5 s. Gone (QueueFree: Object.Destroy at the end of the frame, as Godot's
+    /// queue_free), it leaves the physics and the movement's boxes (OnDestroy). The "shield_walls" group is InPlay.
+    /// Effects.shield_form and shield_break (effects.gd: the world lane's STEP 3) are not drawn yet; the sounds play
+    /// through Services' IAudio. Numbers are GDScript's doubles; places are the wall's parent's space (Unity's; the
+    /// arena's own: arena.gd's walls are its children).
+    /// </summary>
+    public sealed class ShieldWall : MonoBehaviour
+    {
+        public const double MAX_HP = 600.0;
+        public const double LIFETIME = 45.0;
+
+        /// <summary>SIZE: arc length, height, depth of the blocking volume (a Vector3: single precision).</summary>
+        public static readonly GVec3 SIZE = ShieldWallBoxes.SIZE;
+
+        /// <summary>m: the radius of the curve around the thrower (+Z side in Godot).</summary>
+        public const double BEND = ShieldWallBoxes.BEND;
+
+        /// <summary>m: the slab's thickness.</summary>
+        public const double THICK = ShieldWallBoxes.THICK;
+
+        /// <summary>m: the height of the foam lumps on the faces.</summary>
+        public const double LUMP = 0.045;
+
+        /// <summary>s: the foam rises and sets.</summary>
+        public const double FORM_TIME = 0.28;
+
+        /// <summary>Resources names of the wall's shaders (Scripts/Game/Arena/Resources/*.shader) and their own names.</summary>
+        public const string IceShaderResource = "ShieldIce";
+        public const string IceShaderName = "WolfArena/Shield Ice";
+        public const string GhostShaderResource = "ShieldGhost";
+        public const string GhostShaderName = "WolfArena/Shield Ghost";
+
+        /// <summary>The mesh's height when the wall is put down (_ready: _visual.scale = (1, 0.04, 1)).</summary>
+        public const float FORM_FROM = 0.04f;
+
+        static readonly int FlashId = Shader.PropertyToID("_Flash");
+        static readonly int FadeId = Shader.PropertyToID("_Fade");
+        static readonly int DamageId = Shader.PropertyToID("_Damage");
+        static readonly List<ShieldWall> Group = new List<ShieldWall>();
+
+        static Shader iceShader;
+        static Shader ghostShader;
+        static Material ghost;
+        static Material warmUpIce;
+
+        MotionWorld world;
+        int[] boxes;                 // the wall's boxes in `world` (null once taken out)
+        Material mat;                // _mat: this wall's own ice material
+        double formElapsed;          // the form tween's time so far
+
+        /// <summary>hp: what is left of MAX_HP.</summary>
+        public double Hp { get; private set; } = MAX_HP;
+
+        /// <summary>_life: the seconds left before it melts away.</summary>
+        public double Life { get; private set; } = LIFETIME;
+
+        /// <summary>_form: 0 .. 1 through FORM_TIME (the ice is white while it forms).</summary>
+        public double Form { get; private set; }
+
+        /// <summary>_flash: a hit's white flash, fading 4 a second.</summary>
+        public double Flash { get; private set; }
+
+        /// <summary>is_queued_for_deletion(): it broke or melted away and goes at the end of this frame.</summary>
+        public bool Queued { get; private set; }
+
+        /// <summary>_mat: the wall's ice material (its flash, fade and damage are this wall's).</summary>
+        public Material Material => mat;
+
+        /// <summary>_visual: the drawn slab (its height is the form tween's).</summary>
+        public Transform Visual { get; private set; }
+
+        /// <summary>The three box colliders on Layers.Shield, from the wall's -X end.</summary>
+        public BoxCollider[] Shapes { get; private set; }
+
+        /// <summary>The wall's boxes in the movement's MotionWorld (ShieldWallBoxes.Add's), or null once it left.</summary>
+        public IReadOnlyList<int> MotionBoxes => boxes;
+
+        /// <summary>
+        /// get_tree().get_nodes_in_group("shield_walls"): the walls standing now, in the order they were put down (a grenade
+        /// hurts those within its radius: grenade.gd, STEP 2c).
+        /// </summary>
+        public static IReadOnlyList<ShieldWall> InPlay
+        {
+            get
+            {
+                Group.RemoveAll(w => w == null);
+                return Group;
+            }
+        }
+
+        /// <summary>
+        /// A wall put down under `parent` at `position` facing `forward` (both Unity space, the parent's own; forward flat:
+        /// fighter.gd shield_spot flattens it), its boxes in `world` (the arena's MotionWorld, which is the same space in
+        /// Godot's coordinates): ShieldWall.new(), add_child (_ready: its layer, its group, its three box shapes, the mesh
+        /// at 0.04 of its height and the tween that raises it), global_position = position, look_at(position + forward,
+        /// Vector3.UP); then _announce (call_deferred: once placed) plays its sound where it stands.
+        /// </summary>
+        public static ShieldWall Place(Transform parent, MotionWorld world, Vector3 position, Vector3 forward)
+        {
+            if (parent == null)
+                throw new ArgumentNullException(nameof(parent));
+            if (world == null)
+                throw new ArgumentNullException(nameof(world));
+            GVec3 at = GodotSpace.ToGodot(position);
+            GVec3 fwd = GodotSpace.ToGodot(forward);
+            // (a facing look_at refuses throws here, before anything is made)
+            ShieldWallBoxes.LookAtBasis(at, fwd, out _, out _, out _, out float yaw);
+            var go = new GameObject("ShieldWall") { layer = Layers.Shield };
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = position;
+            go.transform.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg(yaw), 0f);
+            var wall = go.AddComponent<ShieldWall>();
+            wall.Ready(world, at, fwd);
+            wall.Announce();
+            return wall;
+        }
+
+        // _ready, with the wall's place known: the group, the three box shapes on LAYER_SHIELD (and the movement's boxes,
+        // where they stand), the mesh with its own ice material, cast no shadow, at 0.04 of its height to rise.
+        void Ready(MotionWorld motionWorld, GVec3 at, GVec3 fwd)
+        {
+            world = motionWorld;
+            Group.Add(this);
+            // Three boxes along the curve keep hits on the visible faces.
+            Shapes = new BoxCollider[ShieldWallBoxes.SHAPES];
+            for (int k = 0; k < ShieldWallBoxes.SHAPES; k++)
+            {
+                ShieldWallBoxes.ShapeOf(k, out GVec3 local, out float turn, out GVec3 size);
+                var shape = new GameObject("Shape" + k.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    { layer = Layers.Shield };
+                shape.transform.SetParent(transform, false);
+                shape.transform.localPosition = GodotSpace.ToUnity(local);
+                shape.transform.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg(turn), 0f);
+                var box = shape.AddComponent<BoxCollider>();
+                box.size = new Vector3(size.x, size.y, size.z);
+                Shapes[k] = box;
+            }
+            boxes = ShieldWallBoxes.Add(world, at, fwd);
+            // the slab: Godot's visual layer 1 (Layers' rule: World), lit by the sun, no shadow of its own
+            var visual = new GameObject("Visual") { layer = Layers.World };
+            visual.transform.SetParent(transform, false);
+            visual.AddComponent<MeshFilter>().sharedMesh = ShieldWallMesh.Shared;
+            var renderer = visual.AddComponent<MeshRenderer>();
+            mat = IceMaterial();
+            renderer.sharedMaterial = mat;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            Visual = visual.transform;
+            Visual.localScale = new Vector3(1f, FORM_FROM, 1f);
+        }
+
+        // _announce: the effects' forming foam (Effects.shield_form(self, global_transform): the world lane's effects.gd,
+        // STEP 3) and the deploy sound where the wall stands.
+        void Announce()
+        {
+            if (Services.TryGet<IAudio>(out var audio))
+                audio.PlayAt("shield_deploy", GodotSpace.ToGodot(transform.position), 0.0);
+        }
+
+        void Update()
+        {
+            Process(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// _process(delta) and the form tween's step (Godot's tween runs in the same frame with the same delta): the life
+        /// runs down, the form up, a hit's flash fades; the ice shows the flash (white while it forms), the fade (its
+        /// last 1.5 s) and the damage; at the end of its life it melts away (queue_free).
+        /// </summary>
+        public void Process(double delta)
+        {
+            Life -= delta;
+            Form = Math.Min(Form + delta / FORM_TIME, 1.0);
+            Flash = Math.Max(Flash - delta * 4.0, 0.0);
+            mat.SetFloat(FlashId, (float)Math.Max(Flash, 1.0 - Form));
+            mat.SetFloat(FadeId, (float)Clamp(Life / 1.5, 0.0, 1.0));
+            mat.SetFloat(DamageId, (float)(1.0 - Hp / MAX_HP));
+            formElapsed += delta;
+            Visual.localScale = new Vector3(1f, FormScaleY(formElapsed), 1f);
+            if (Life <= 0.0)
+                QueueFree();
+        }
+
+        /// <summary>take_bullet(damage, from): a shot's damage; a white flash; at 0 HP it breaks (`from` is not used).</summary>
+        public void TakeBullet(double damage, IFighterView from = null)
+        {
+            Hp -= damage;
+            Flash = Math.Max(Flash, 0.55);
+            if (Hp <= 0.0)
+                Break();
+        }
+
+        /// <summary>take_explosion(damage): a grenade's (grenade.gd: 250 within its radius) wears it as a shot does.</summary>
+        public void TakeExplosion(double damage) => TakeBullet(damage);
+
+        // _break: once (a wall already going stays quiet): the effects' shards (Effects.shield_break(self, global_position):
+        // the world lane's effects.gd, STEP 3), the break sound where it stood, and it goes.
+        void Break()
+        {
+            if (Queued)
+                return;
+            if (Services.TryGet<IAudio>(out var audio))
+                audio.PlayAt("shield_break", GodotSpace.ToGodot(transform.position), 0.0);
+            QueueFree();
+        }
+
+        /// <summary>
+        /// queue_free(): the wall goes at the end of this frame (Object.Destroy: until then it still stands, collides and
+        /// draws, as Godot's node does until the frame's end), and leaves the movement's boxes as it goes (OnDestroy). In
+        /// the Editor outside play mode only Queued is set: the caller destroys it (EditMode tests; Unity sends no
+        /// OnDestroy there).
+        /// </summary>
+        public void QueueFree()
+        {
+            if (Queued)
+                return;
+            Queued = true;
+            if (Application.isPlaying)
+                Destroy(gameObject);
+        }
+
+        void OnDestroy()
+        {
+            // the StaticBody3D leaves the physics space with the node: its boxes leave the movement's
+            if (boxes != null)
+            {
+                foreach (int box in boxes)
+                    world.RemoveBox(box);
+                boxes = null;
+            }
+            Group.Remove(this);
+            if (mat != null)
+                Destroy(mat);
+        }
+
+        /// <summary>
+        /// The mesh's height `elapsed` s after the wall was put down: the tween's value (PropertyTweener: interpolate_value
+        /// from FORM_FROM by 1 - FORM_FROM, TRANS_BACK, EASE_OUT over FORM_TIME, its weight in the engine's single
+        /// precision, the Vector3 lerp in single precision), 1 from FORM_TIME on (the tween's final value).
+        /// </summary>
+        public static float FormScaleY(double elapsed)
+        {
+            if (elapsed >= FORM_TIME)
+                return 1f;
+            float w = BackOut((float)Math.Max(elapsed, 0.0), 0f, 1f, (float)FORM_TIME);
+            return FORM_FROM + (1f - FORM_FROM) * w;
+        }
+
+        // Godot's easing_equations.h Back::out(t, b, c, d) in real_t (single precision).
+        static float BackOut(float t, float b, float c, float d)
+        {
+            const float s = 1.70158f;
+            t = t / d - 1f;
+            return c * (t * t * ((s + 1f) * t + s) + 1f) + b;
+        }
+
+        // ------------------------------------------------------------------ the materials (shield_wall.gd's statics)
+
+        /// <summary>The ice shader; it throws when the build lost it (the walls would draw nothing).</summary>
+        public static Shader IceShader => iceShader != null ? iceShader : iceShader = LoadShader(IceShaderResource);
+
+        /// <summary>The ghost shader (the see-through preview of a wall in hand).</summary>
+        public static Shader GhostShader => ghostShader != null ? ghostShader : ghostShader = LoadShader(GhostShaderResource);
+
+        /// <summary>
+        /// ice_material(): pale ice, blue where it is seen face on, frosty white toward the edges and in the foam's folds,
+        /// a faint cold glow; its flash whitens it (forming, hits), its fade lets it melt away, its damage greys it. A
+        /// new material each call (each wall's own), its flash at 1. On a map it is lit and shown as the map's surfaces
+        /// are (its ambient, sun and fill, its fog and tone map: ShieldIce.shader); the greybox's ambient lights it where
+        /// no map's look is on.
+        /// </summary>
+        public static Material IceMaterial()
+        {
+            var m = new Material(IceShader) { name = "ShieldWall ice" };
+            m.SetFloat(FlashId, 1f);
+            m.SetVector("_AmbientSky", Greybox.AmbientAbove);
+            m.SetVector("_AmbientGround", Greybox.AmbientBelow);
+            return m;
+        }
+
+        /// <summary>ghost_material(): the see-through preview of where a wall would stand (the player's wall in hand); one, shared.</summary>
+        public static Material GhostMaterial()
+        {
+            if (ghost == null)
+                ghost = new Material(GhostShader) { name = "ShieldWall ghost" };
+            return ghost;
+        }
+
+        /// <summary>
+        /// warm_up_node(): a wall mesh for the effects' shader warm-up (no collision, no sound): the mesh in the ice
+        /// material, and under it the mesh in the ghost material, under `parent`. The ice material is one kept for the
+        /// warm-up (its look is not this wall's): the caller destroys only the node.
+        /// </summary>
+        public static GameObject WarmUpNode(Transform parent)
+        {
+            if (warmUpIce == null)
+                warmUpIce = IceMaterial();
+            var mi = NewMeshNode("ShieldWallWarmUp", parent, warmUpIce);
+            NewMeshNode("Ghost", mi.transform, GhostMaterial());
+            return mi;
+        }
+
+        static GameObject NewMeshNode(string name, Transform parent, Material material)
+        {
+            var go = new GameObject(name);
+            if (parent != null)
+                go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = ShieldWallMesh.Shared;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
+        static Shader LoadShader(string resource)
+        {
+            var shader = Resources.Load<Shader>(resource);
+            if (shader == null)
+                throw new InvalidOperationException("WolfArena: the shield wall's shader Resources/" + resource
+                    + ".shader is not in this build");
+            return shader;
+        }
+
+        static double Clamp(double v, double min, double max) => v < min ? min : v > max ? max : v;
+    }
+}
