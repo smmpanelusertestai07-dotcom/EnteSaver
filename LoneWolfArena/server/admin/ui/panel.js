@@ -2585,7 +2585,7 @@
       old: SERVER_SIDE,
     },
     gift_restore_wait_h: {
-      title: 'WAIT AFTER RESTORE',
+      title: 'GIFT WAIT AFTER RESTORE',
       type: 'int',
       min: 0,
       max: 720,
@@ -2634,7 +2634,7 @@
     },
     chat_keep_h: { title: 'CHAT KEPT FOR', type: 'int', min: 1, max: 168, unit: 'hours', what: 'How long chat messages are kept: 1 to 168 hours. Applied within an hour.', old: SERVER_SIDE },
     withdraw_restore_wait_h: {
-      title: 'WAIT AFTER RESTORE',
+      title: 'WITHDRAWAL WAIT AFTER RESTORE',
       type: 'int',
       min: 0,
       max: 720,

@@ -37,6 +37,11 @@ test('SETTINGS lists every runtime setting of the server, once', () => {
   for (const k of keys) assert.match(js, new RegExp(`\\n    ${k}: \\{[\\s\\S]*?title: '`), `${k} has its title and words`);
 });
 
+test('no two settings share a title (the audit log, the CHANGE button and the saved line name a setting by it)', () => {
+  const titles = groupedKeys().map((k) => new RegExp(`\\n    ${k}: \\{[\\s\\S]*?title: '([^']+)'`).exec(js)[1]);
+  assert.deepEqual(titles.filter((t, i) => titles.indexOf(t) !== i), [], titles.join(', '));
+});
+
 test("BUY BEFORE WITHDRAW takes the server's range, rupees, 0 = none", () => {
   const m = js.match(/withdraw_min_bought: \{([\s\S]*?)\n    \},/);
   assert.ok(m, 'withdraw_min_bought has its entry');
