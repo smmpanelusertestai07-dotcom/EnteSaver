@@ -8,6 +8,7 @@ import { beat, cancel, create, getOne, invite, join, leave, openList, result, st
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket } from './match.js';
+import { REPORTS_BODY, REPORTS_PATH, REPORTS_SEND_PATH, myReports, sendReport, sweepReports } from './reports.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
 import { cfgOf } from './settings.js';
 import { sweep } from './settle.js';
@@ -44,6 +45,8 @@ const ROUTES = new Map([
   ['/v1/restore/forget', ['POST', restoreForget]],
   [TICKET_PATH, ['POST', ticket]],
   [REPORT_PATH, ['POST', report, '', REPORT_MAX]],
+  [REPORTS_SEND_PATH, ['POST', sendReport, '', REPORTS_BODY]],
+  [REPORTS_PATH, ['GET', myReports]],
 ]);
 
 const ACTIONS = {
@@ -122,8 +125,9 @@ export default {
   },
 
   // The cron (design/MONEY_AUTO.txt E1, E2, W2): the rooms first, then the withdrawals whose time
-  // ran out, then the coin orders, each part on its own, so neither a gateway that does not answer
-  // nor a failure in one part keeps the others from running (whatever is left is done by the next run).
+  // ran out, then the coin orders, then once an hour the reports' upkeep, each part on its own, so
+  // neither a gateway that does not answer nor a failure in one part keeps the others from running
+  // (whatever is left is done by the next run).
   async scheduled(controller, env) {
     try {
       const r = await sweep(env, Date.now());
@@ -142,6 +146,17 @@ export default {
       if (o.asked) console.log(`wa-api sweep: ${o.asked} orders asked, ${o.paid} paid, ${o.closed} closed, ${o.missed} not answered`);
     } catch (e) {
       console.error('wa-api sweep: the orders part failed:', e && e.message ? e.message : String(e));
+    }
+    // the reports' upkeep (src/reports.js sweepReports): the run in the first 5 minutes of an hour
+    if (new Date(controller.scheduledTime).getUTCMinutes() < 5) {
+      try {
+        const p = await sweepReports(env, Date.now());
+        if (p.deleted || p.closed || p.checks || p.days) {
+          console.log(`wa-api sweep: reports ${p.deleted} deleted, ${p.closed} closed; ${p.checks} checks and ${p.days} day counters deleted`);
+        }
+      } catch (e) {
+        console.error('wa-api sweep: the reports part failed:', e && e.message ? e.message : String(e));
+      }
     }
   },
 };

@@ -8,6 +8,7 @@
 // Pages (the part after # in the address):
 //   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
+//   #/reports?view=  #/report/<id>
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
 // bottom bar (HOME, WITHDRAWALS, PLAYERS, MORE). A page shows grey shapes where it will be until its
 // first answer comes (nothing jumps), and keeps what it shows while REFRESH reads it again.
@@ -846,6 +847,7 @@
     ['settings', 'SETTINGS', 'settings'],
     ['admin', 'ADMIN', 'admin'],
     ['log', 'AUDIT LOG', 'log'],
+    ['reports', 'REPORTS', 'alert'],
   ];
   const TABS = [
     ['home', 'HOME', 'home'],
@@ -858,6 +860,7 @@
     ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, notice'],
     ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
     ['log', 'AUDIT LOG', 'log', 'Every change and login'],
+    ['reports', 'REPORTS', 'alert', 'Player reports and bans'],
   ];
 
   function frame() {
@@ -2928,6 +2931,9 @@
     ['logout', 'Logged out'],
     ['logout_all', 'Logged out everywhere'],
     ['session_end', 'Ended a login'],
+    ['reports_clear', 'NO VIOLATION'],
+    ['reports_ban', 'BAN'],
+    ['bans_lift', 'Ban LIFTED'],
   ];
   const ACTION_TEXT = Object.fromEntries(ACTIONS);
   const ACTION_LOOK = {
@@ -2947,6 +2953,9 @@
     logout: ['logout', ''],
     logout_all: ['logout', 'bad'],
     session_end: ['logout', ''],
+    reports_clear: ['check', 'good'],
+    reports_ban: ['block', 'bad'],
+    bans_lift: ['unlock', 'good'],
   };
   const DETAIL_KEYS = {
     name: 'Player',
@@ -2973,6 +2982,14 @@
     withdrawals_rejected: 'Withdrawals rejected',
     written_off: 'Written off',
     in_room: 'In a room',
+    reports: 'Reports',
+    days: 'Length',
+    ends: 'Ends',
+    ban_reason: 'For',
+    kind: 'Kind',
+    ban: 'Ban id',
+    given: 'Given',
+    told: 'Reports cleared',
   };
 
   function plain(v) {
@@ -2998,7 +3015,12 @@
       let text;
       if (k === 'wallet') text = v === 'winning' ? 'DIAMONDS (WINNING)' : 'COINS (DEPOSIT)';
       else if (k === 'once') text = v ? 'yes' : 'no';
-      else if (k === 'created') text = when(v);
+      else if (k === 'created' || k === 'given') text = when(v);
+      // (a ban: its end in unix s, 0 for good; its length in days; its reason; whose it was)
+      else if (k === 'ends' && typeof v === 'number') text = v === 0 ? 'never: for good' : when(v * 1000);
+      else if (k === 'days' && typeof v === 'number') text = v === 0 ? 'for good' : plural(v, 'day', 'days');
+      else if (k === 'ban_reason' && typeof v === 'string') text = reasonText(v);
+      else if (k === 'kind' && l.action === 'bans_lift') text = v === 'auto' ? 'automatic' : 'given here';
       else if (v && typeof v === 'object' && !Array.isArray(v) && 'before' in v && 'after' in v) text = `${plain(v.before)} → ${plain(v.after)}`;
       else if ((k === 'back_to' || k === 'player') && typeof v === 'string' && ID_RE.test(v)) text = who(v);
       else text = plain(v);
@@ -3068,6 +3090,478 @@
     view.show(h('p.lede', { text: 'Every change and login in this panel, newest first. The panel never edits or deletes it.' }), form, list, more);
   }
 
+  // ---------------------------------------------------------------- REPORTS
+  // REPORT A PLAYER (README.txt REPORTS; the API: src/reports.js): the players other players
+  // reported, what the server's referee saw in their matches, their bans; NO VIOLATION, BAN and
+  // LIFT. A report's words and the chat lines its reporter copied are a player's text: put in as
+  // text, like every name here.
+  const REPORT_TABS = [
+    ['needs', 'NEEDS YOU'],
+    ['auto', 'AUTOMATIC'],
+    ['all', 'ALL'],
+  ];
+  const REPORTS_LEDE = {
+    needs: 'Reported players with reports that wait for you, the newest report first.',
+    auto: 'Reported players whose reports the server decided by itself.',
+    all: 'Every reported player, the newest report first. A report is kept 90 days.',
+  };
+  // the reasons, in the words of the game's REPORT sheet (the server's REPORT_REASONS)
+  const REASON_TEXT = {
+    cheat: 'CHEATING OR HACKS',
+    abuse_chat: 'ABUSIVE CHAT',
+    abuse_voice: 'ABUSIVE VOICE CHAT',
+    name: 'OFFENSIVE NAME',
+    leaving: 'QUITTING MATCHES ON PURPOSE',
+    other: 'SOMETHING ELSE',
+  };
+  const reasonText = (r) => REASON_TEXT[r] || r;
+  // a report: WAITING for you, or what its reporter reads in MY REPORTS
+  const REPORT_LOOK = { open: ['WAITING', 'warm'], owner: ['WAITING', 'warm'], action: ['ACTION TAKEN', 'good'], clear: ['NO VIOLATION FOUND', 'info'], closed: ['CLOSED', ''] };
+  const waits = (r) => r.state === 'open' || r.state === 'owner';
+  // where the reporter was
+  const CTX_TEXT = { match: 'after a match', room: 'in a room', history: 'from HISTORY', card: 'from a player card', chat: 'from the chat' };
+  // the automatic check (src/reportcheck.js); in shadow it only says what it would do
+  const VERDICT_LOOK = { ban: ['BAN', 'bad'], clear: ['CLEAR', 'good'], unsure: ['UNSURE', 'warm'], nodata: ['TOO FEW MATCHES', ''] };
+  const verdictWord = (v) => (VERDICT_LOOK[v] || [v])[0];
+  // why a report waits for you: the rule that sent it here (the server's why)
+  const WAITS = {
+    kind: 'The server never decides this kind of report: you do.',
+    off: 'The automatic check is off (the REPORT_RULES secret).',
+    weight: 'It does not count, so the server left it to you.',
+    shadow: 'The check runs in shadow: it shows what it would do and leaves it to you.',
+    breaker: 'The AIM breaker was on: no automatic ban then.',
+    reporters: 'The check said BAN, but too few players who count reported it.',
+    many: 'The check found nothing, but many players reported it.',
+    banned: 'A ban held already.',
+    paid: 'They were in a paid room: no automatic ban during it.',
+    held: 'The automatic ban was held back: a ban, a paid room or the breaker came first.',
+    nodata: 'Too few refereed matches to check.',
+    unsure: 'The check could not say: neither a ban nor a clear.',
+    leave: 'Not cleared: too few refereed matches, or they left too many of them.',
+    error: 'The automatic check failed: the logs of wa-api say why.',
+  };
+  // what a ban here does: the ticket of an online match of the new game reads it; the current
+  // game asks for no ticket, so only BLOCK keeps its players out
+  const BAN_SCOPE = ['A ban here stops online matches in the new game only.', 'For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.'];
+  // a ban's length (the server's BAN_DAYS; 0: for good)
+  const BAN_LENGTHS = [
+    ['1', '1 DAY'],
+    ['3', '3 DAYS'],
+    ['7', '7 DAYS'],
+    ['30', '30 DAYS'],
+    ['0', 'FOR GOOD'],
+  ];
+  // what the referee counts in a match (match/src/core/anticheat.js): of a kind's events, how many
+  // look like aim help; a FLAG: enough of them (in one match the referee's flag; in the check the
+  // pooled one)
+  const AIM_KINDS = [
+    ['r', 'R', 'FAST REACTIONS', 'REACT'],
+    ['s', 'S', 'SNAPS', 'SNAP'],
+    ['h', 'H', 'HEADSHOTS', 'HEAD'],
+    ['a', 'A', 'LONG-RANGE HITS', 'LONG'],
+  ];
+  const IST_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  const reportHref = (id) => `#/report/${encodeURIComponent(id)}`;
+  // the end of a ban (unix s; 0: for good)
+  const endText = (s) => (s === 0 ? 'for good' : `${s * 1000 > Date.now() ? 'until' : 'ended'} ${when(s * 1000)}`);
+  // the latest end of the bans that hold now (unix s; 0: for good; null: none holds)
+  function banEnd(ends) {
+    const e = ends.filter((v) => typeof v === 'number');
+    return !e.length ? null : e.includes(0) ? 0 : Math.max(...e);
+  }
+
+  function bannerBox(tone, ico, title, lines) {
+    return h('div.banner', { cls: `banner-${tone}` }, icon(ico), h('div.banner-body', null, h('b', { text: title }), lines.map((t) => h('p', { text: t }))));
+  }
+
+  // someone decided first (409 "state"): the page shows what is true now
+  function decidedMeanwhile(e, s) {
+    if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+    s.close(true);
+    toast(errText(e), 'bad');
+    route(true);
+    return true;
+  }
+
+  async function pageReports(view, params) {
+    const v = REPORT_TABS.some(([k]) => k === params.get('view')) ? params.get('view') : 'needs';
+    const first = await api('GET', 'reports', { view: v });
+    if (!view.live()) return;
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'reports', { view: v, after }),
+      row: reportedRow,
+      empty: emptyBox('alert', v === 'needs' ? 'NOTHING WAITS FOR YOU' : 'NOBODY HERE', ''),
+    });
+    view.show(
+      h(
+        'nav.seg',
+        { 'aria-label': 'Reported players' },
+        REPORT_TABS.map(([k, label]) =>
+          h(
+            'a.seg-a',
+            { href: hrefOf('reports', { view: k === 'needs' ? '' : k }), cls: k === v ? 'on' : '', 'aria-current': k === v ? 'page' : null },
+            label,
+            k === 'needs' && first.needs ? h('span.seg-n', { text: num(first.needs) }) : null,
+          ),
+        ),
+      ),
+      h('p.lede', { text: REPORTS_LEDE[v] }),
+      list,
+      more,
+      h('p.help.more', { text: BAN_SCOPE.join(' ') }),
+    );
+  }
+
+  // one reported player of the list (a link to his page)
+  function reportedRow(x) {
+    const gone = x.state === null;
+    const name = gone ? `deleted player ${short(x.target)}` : x.name || '(no name)';
+    const ban = banEnd([x.auto_ban, x.owner_ban]);
+    const counts = Object.entries(x.counts || {})
+      .sort((m, n) => n[1] - m[1])
+      .map(([r, n]) => `${num(n)} ${reasonText(r)}`);
+    return h(
+      'a.row.orow',
+      { href: reportHref(x.target) },
+      h(
+        'div.who',
+        null,
+        avatar(x.target, gone ? '' : x.name),
+        h('div', null, h('div.name.one', { text: name }), h('div.meta', null, h('span.mono', { text: short(x.target) }), h('span.dotsep', { text: `reported ${ago(x.last)}` }))),
+      ),
+      h('div.cell-r', null, x.waiting ? badge(`${num(x.waiting)} WAITING`, 'warm') : null, ban !== null ? [' ', badge('BANNED', 'bad')] : null),
+      h(
+        'div.o-meta.meta',
+        null,
+        counts.join(' · '),
+        h('span.dotsep', { text: `${plural(x.reporters, 'reporter', 'reporters')} (${num(x.weighted)} count)` }),
+        x.verdict ? h('span.dotsep', { text: `check said ${verdictWord(x.verdict)}` }) : null,
+        ban !== null ? h('span.dotsep', { text: `banned ${endText(ban)}` }) : null,
+      ),
+    );
+  }
+
+  let reportTab = { id: '', key: '' };
+
+  async function pageReport(view, params, id) {
+    if (!ID_RE.test(id)) throw new ApiError(400, { msg: 'That is not a player id (32 characters 0-9 a-f).' });
+    const d = await api('GET', 'report', { target: id });
+    if (!view.live()) return;
+    const a = d.account;
+    const name = a ? a.name || '(no name)' : `deleted player ${short(id)}`;
+    view.title('REPORT', name);
+    const reload = () => route(true);
+    const chipOf = () => playerChip({ id, name });
+    const bans = [...d.bans.auto.map((b) => ({ ...b, kind: 'auto' })), ...d.bans.owner.map((b) => ({ ...b, kind: 'owner' }))].sort((x, y) => y.at - x.at);
+    const ban = banEnd(bans.filter((b) => b.holds).map((b) => b.until));
+    const banners = [];
+    if (!a) banners.push(bannerBox('bad', 'trash', 'DELETED', ['This account is not there any more.', 'If its phone comes back, it has the same id: a ban given here holds.']));
+    if (d.breaker) banners.push(bannerBox('info', 'power', 'AIM BREAKER ON', [`Until ${when(d.breaker)}, AIM only kicks: too many players were banned for it at once.`]));
+    if (d.shadow) banners.push(bannerBox('info', 'eye', 'SHADOW', ['The automatic check only says what it would do (WOULD BAN, WOULD CLEAR): you decide.']));
+
+    const hero = h(
+      'section.card.hero',
+      null,
+      avatar(id, a ? a.name : '', true),
+      h(
+        'div.hero-text',
+        null,
+        h('h2.hero-name', { text: name }),
+        h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), ban !== null ? badge('BANNED', 'bad') : null, d.paid ? badge('IN A PAID ROOM NOW', 'warm') : null),
+        h(
+          'p.meta',
+          null,
+          plural(d.total, 'report', 'reports'),
+          d.waiting ? h('span.dotsep', { text: `${num(d.waiting)} waiting` }) : null,
+          ban !== null ? h('span.dotsep', { text: `banned ${endText(ban)}` }) : null,
+        ),
+        copyBox(id, 'the player id'),
+        h('div.btns', null, h('a.btn.btn-sm', { href: userHref(id) }, icon('user'), 'PLAYER PAGE')),
+      ),
+    );
+    const acts = [];
+    if (d.waiting) acts.push(button('NO VIOLATION', 'check', '', () => clearSheet(d, chipOf, reload)));
+    acts.push(button('BAN', 'block', 'btn-soft-bad', () => banSheet(d, chipOf, reload)));
+    const main = [hero, h('div.acts', null, acts)];
+    if (d.paid) main.push(paidLine(d.paid));
+    main.push(h('p.help', { text: BAN_SCOPE.join(' ') }), checkCard(d));
+
+    const items = [
+      {
+        key: 'reports',
+        text: 'REPORTS',
+        n: d.total,
+        build: () =>
+          h(
+            'div.stack',
+            null,
+            h('p.help', { text: 'A report COUNTS when the server saw both players in a match and the reporter is trusted.' }),
+            rowsOf(d.reports, reportRow, emptyBox('alert', 'NO REPORTS', 'Nobody reported this player in the last 90 days.')),
+            d.total > d.reports.length ? h('p.help', { text: `Showing the newest ${num(d.reports.length)}.` }) : null,
+          ),
+      },
+      { key: 'matches', text: 'MATCHES', n: d.matches.length, build: () => matchesTab(d) },
+      { key: 'bans', text: 'BANS', n: bans.length, build: () => rowsOf(bans, (b) => banRow(b, d, chipOf, reload), emptyBox('block', 'NO BANS', 'None automatic, none given here.')) },
+      {
+        key: 'log',
+        text: 'DECISIONS',
+        n: d.log.length,
+        build: () => [
+          rowsOf(d.log, (l) => logRow({ ...l, target: id, name: a ? a.name : null }, true), emptyBox('log', 'NO DECISION YET', 'NO VIOLATION, BAN and LIFT made here show here.')),
+          h('div.more', null, h('a.btn.btn-sm', { href: hrefOf('log', { target: id }) }, icon('log'), 'ALL OF THEM IN THE AUDIT LOG')),
+        ],
+      },
+    ];
+    const startKey = reportTab.id === id ? reportTab.key : 'reports';
+    const tabs = tabsBox('Reports of this player', items, startKey, (k) => {
+      reportTab = { id, key: k };
+    });
+    view.show(...banners, h('div.player', null, h('div.player-main', null, main), h('div.player-side', null, tabs)));
+  }
+
+  // a live paid entry: an automatic ban waits for its end; one given here keeps him out of it
+  const paidLine = (tid) =>
+    h('div.warn-line', null, icon('alert'), h('span', null, 'IN A PAID ROOM NOW: a ban keeps them out of the match they paid for. ', h('a.mono.ref', { href: hrefOf('tx', { ref: tid }), text: tid })));
+
+  // one report: who, why, where, the words and copied lines as typed, and what became of it
+  function reportRow(r) {
+    const [st, tone] = REPORT_LOOK[r.state] || [r.state, ''];
+    const place = r.ctx_id && !IST_DAY_RE.test(r.ctx_id) ? r.ctx_id : '';
+    return h(
+      'div.room',
+      null,
+      h('div.room-top', null, h('span.name', null, who(r.reporter, r.reporter_name || undefined)), badge(st, tone)),
+      h(
+        'div.meta',
+        null,
+        h('b', { text: reasonText(r.reason) }),
+        h('span.dotsep', { text: when(r.at) }),
+        h('span.dotsep', { text: CTX_TEXT[r.ctx] || r.ctx }),
+        place ? [h('span.dotsep'), r.ctx === 'room' ? h('a.mono.ref', { href: hrefOf('tx', { ref: place }), text: place }) : h('span.mono', { text: place })] : null,
+      ),
+      h('div', null, badge(r.seen ? 'SEEN TOGETHER' : 'NOT SEEN TOGETHER', r.seen ? 'info' : ''), ' ', badge(r.weight ? 'COUNTS' : 'DOES NOT COUNT', r.weight ? 'info' : '')),
+      r.words ? h('p.log-why', { text: `“${r.words}”` }) : null,
+      r.lines.length
+        ? [h('div.meta', { text: 'Copied by the reporter: the server cannot check chat.' }), h('div.entries', null, r.lines.map((t) => h('div.entry', null, h('span.log-why', { text: t }))))]
+        : null,
+      waits(r) ? (r.why ? h('p.help', { text: WAITS[r.why] || r.why }) : null) : h('div.meta', { text: outcomeOf(r) }),
+    );
+  }
+
+  function outcomeOf(r) {
+    if (r.state === 'closed') return `Closed ${when(r.decided)}: nobody decided it in time.`;
+    const by = r.decider === 'auto' ? 'the server' : r.decider || '-';
+    return `Decided by ${by}, ${when(r.decided)}${r.shown > Date.now() ? `; the reporter reads it from ${when(r.shown)}` : ''}.`;
+  }
+
+  // the sums of matches: of each kind, the events that look like aim help, of all of them
+  function sumsBox(s, flags) {
+    return h(
+      'div.room-nums',
+      null,
+      fig('MATCHES', num(s.matches)),
+      AIM_KINDS.map(([k, K, label]) => fig(label, [`${num(s[k][1])} of ${num(s[k][0])}`, flags && flags[K] ? [' ', badge('FLAG', 'bad')] : null])),
+      fig('LEFT', num(s.left)),
+    );
+  }
+
+  function checkCard(d) {
+    const c = d.check;
+    if (!c) return card('THE AUTOMATIC CHECK', 'spark', h('p.help', { text: 'No check yet: the server checks a CHEATING report that counts.' }));
+    const [word, tone] = VERDICT_LOOK[c.verdict] || [c.verdict, ''];
+    const would = d.shadow && (c.verdict === 'ban' || c.verdict === 'clear');
+    const x = c.detail || {};
+    return card(
+      'THE AUTOMATIC CHECK',
+      'spark',
+      h('div.room-top', null, badge(would ? `WOULD ${word}` : word, tone), h('span.meta', { text: `${when(c.at)} · ${plural(c.matches, 'match', 'matches')}` })),
+      x.r ? sumsBox(x, x.flags) : null,
+      x.since ? h('p.help', { text: `Only matches after ${when(x.since)}: their newest ban, or the AIM breaker.` }) : null,
+      would ? h('p.help', { text: 'In shadow: nothing happens by itself, the reports wait for you.' }) : null,
+    );
+  }
+
+  function matchesTab(d) {
+    if (!d.matches.length) return rowsOf([], null, emptyBox('rooms', 'NO REFEREED MATCHES', 'Only matches the server referees leave data: not relay, P2P or LAN ones.'));
+    return h(
+      'div.stack',
+      null,
+      h('section.card', null, h('div.card-head', null, h('h2.card-title', { text: 'THEIR NEWEST REFEREED MATCHES' })), h('div.card-body', null, sumsBox(d.sums, null))),
+      h('p.help', { text: AIM_KINDS.map(([, , label, abbr]) => `${abbr}: ${label}`).join(' · ') }),
+      rowsOf(d.matches, matchRow, null),
+    );
+  }
+
+  // one refereed match: each kind's events that look like aim help, of all of them; a red mark:
+  // the referee's flag
+  function matchRow(m) {
+    return h(
+      'div.row.orow',
+      null,
+      h('div', null, h('div.name.mono.one', { text: m.room }), h('div.meta', { text: AIM_KINDS.map(([k, , , abbr]) => `${abbr} ${num(m[k][1])}/${num(m[k][0])}`).join(' · ') })),
+      h('div.cell-r', null, AIM_KINDS.filter(([, K]) => m.flags[K]).map(([, , , abbr]) => [badge(abbr, 'bad'), ' ']), m.left ? badge('LEFT', 'warm') : null),
+      h('div.o-meta.meta', { text: when(m.at) }),
+    );
+  }
+
+  // one ban: the server's (the referee's kicks and AIM, match_actions) or one given here
+  function banRow(b, d, chipOf, reload) {
+    const auto = b.kind === 'auto';
+    return h(
+      'div.room',
+      null,
+      h('div.room-top', null, h('span.name', { text: auto ? `AUTOMATIC: ${b.reason}` : reasonText(b.reason) }), b.lifted ? badge('LIFTED', '') : b.holds ? badge('HOLDS NOW', 'bad') : badge('ENDED', '')),
+      h('div.meta', null, auto ? `Ban ${num(b.level)} by the server` : `By ${b.admin}`, h('span.dotsep', { text: when(b.at) }), h('span.dotsep', { text: endText(b.until) })),
+      auto && b.evidence ? h('div.log-why', { text: b.evidence }) : null,
+      !auto && b.note ? h('div.log-why', { text: `Note: ${b.note}` }) : null,
+      !auto && b.lifted ? h('div.meta', { text: `Lifted by ${b.lifted_by}, ${when(b.lifted_at)}` }) : null,
+      b.lifted ? null : h('div.btns', null, button('LIFT', 'unlock', 'btn-sm', () => liftSheet(d, b, chipOf, reload))),
+    );
+  }
+
+  function clearSheet(d, chipOf, reload) {
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'NO VIOLATION',
+      oneStep: true,
+      key: `clear:${d.target}`,
+      top: [
+        chipOf(),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: `${plural(d.waiting, 'waiting report', 'waiting reports')}: NO VIOLATION FOUND.` }),
+          h('li', { text: 'Their reporters read it in MY REPORTS at once. The reported player is never told.' }),
+          h('li', { text: 'A reporter whose reports you often clear stops counting.' }),
+          h('li', { text: 'No ban changes: LIFT is on BANS.' }),
+        ),
+      ],
+      fields: [fNote],
+      submit: 'YES, NO VIOLATION',
+      check: () => ({ payload: { target: d.target, note: note.value.trim() }, sig: note.value.trim() }),
+      run: (p, op) => api('POST', 'reports/clear', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict: decidedMeanwhile,
+      done(r) {
+        reload();
+        return r.again ? 'Done already: nothing more changed.' : `${plural(r.reports, 'report reads', 'reports read')} NO VIOLATION FOUND now.`;
+      },
+    });
+  }
+
+  // BAN: the length, the reason their game shows, the owner's note; then what will happen, then YES
+  function banSheet(d, chipOf, reload) {
+    const most = (list) => {
+      const n = {};
+      for (const r of list) n[r.reason] = (n[r.reason] || 0) + 1;
+      return Object.keys(n).sort((x, y) => n[y] - n[x])[0];
+    };
+    const len = choice('LENGTH', BAN_LENGTHS, '1');
+    const why = choice('REASON (THEIR GAME SHOWS IT)', Object.entries(REASON_TEXT), most(d.reports.filter(waits)) || most(d.reports) || 'other');
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { hint: 'Why you ban them. Kept in the audit log; the player never reads it.' });
+    changeSheet({
+      title: 'BAN FROM ONLINE MATCHES',
+      danger: true,
+      key: `ban:${d.target}`,
+      top: [chipOf(), d.paid ? paidLine(d.paid) : null],
+      fields: [len.el, why.el, fNote],
+      submit: 'REVIEW',
+      check() {
+        const n = note.value.trim();
+        if (!n) throw new Problem('Write a note: why you ban them.', fNote);
+        const days = Number(len.value);
+        const p = { target: d.target, days, reason: why.value, note: n };
+        return {
+          payload: p,
+          sig: JSON.stringify(p),
+          yes: 'YES, BAN',
+          danger: true,
+          review: [
+            chipOf(),
+            h(
+              'div.receipt',
+              null,
+              h('div.receipt-big', { cls: 'minus' }, icon('block'), days ? plural(days, 'DAY', 'DAYS') : 'FOR GOOD', h('small', { text: 'NO ONLINE MATCHES' })),
+              h(
+                'dl',
+                null,
+                h('dt', { text: 'ENDS' }),
+                h('dd', { text: days ? when(Date.now() + days * DAY_MS) : 'Never' }),
+                h('dt', { text: 'REASON' }),
+                h('dd', { text: reasonText(p.reason) }),
+                h('dt', { text: 'REPORTS' }),
+                h('dd', { text: d.waiting ? `${plural(d.waiting, 'waiting report', 'waiting reports')}: ACTION TAKEN` : 'None waits.' }),
+              ),
+            ),
+            d.paid ? paidLine(d.paid) : null,
+            h('p.help', { text: BAN_SCOPE.join(' ') }),
+          ],
+        };
+      },
+      run: (p, op) => api('POST', 'reports/ban', { ...p, op }),
+      fieldOf: { note: fNote },
+      done(r) {
+        reload();
+        if (r.again) return 'Banned already: nothing more changed.';
+        const told = r.reports ? ` ${plural(r.reports, 'report reads', 'reports read')} ACTION TAKEN now.` : '';
+        return `Banned ${r.until ? `until ${when(r.until * 1000)}` : 'for good'}.${told}`;
+      },
+    });
+  }
+
+  function liftSheet(d, b, chipOf, reload) {
+    const auto = b.kind === 'auto';
+    const tell = switchRow('TELL THE REPORTERS NO VIOLATION', 'Their reports that read ACTION TAKEN then read NO VIOLATION FOUND.', false);
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'LIFT THIS BAN',
+      oneStep: true,
+      key: `lift:${b.kind}:${b.id}`,
+      top: [
+        chipOf(),
+        h(
+          'div.receipt',
+          null,
+          h(
+            'dl',
+            null,
+            h('dt', { text: 'BAN' }),
+            h('dd', { text: auto ? `AUTOMATIC: ${b.reason}` : `GIVEN HERE: ${reasonText(b.reason)}` }),
+            h('dt', { text: 'GIVEN' }),
+            h('dd', { text: when(b.at) }),
+            h('dt', { text: 'ENDS' }),
+            h('dd', { text: b.until ? when(b.until * 1000) : 'Never' }),
+          ),
+        ),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'Their next online match is allowed at once, unless another ban holds.' }),
+          auto ? h('li', { text: 'A lifted automatic ban counts for nothing in the length of a later one.' }) : null,
+        ),
+      ],
+      fields: [tell.el, fNote],
+      submit: 'YES, LIFT',
+      check() {
+        const p = { target: d.target, kind: b.kind, id: b.id, tell: tell.input.checked, note: note.value.trim() };
+        return { payload: p, sig: JSON.stringify(p) };
+      },
+      run: (p, op) => api('POST', 'bans/lift', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict: decidedMeanwhile,
+      done(r) {
+        reload();
+        if (r.again) return 'Lifted already: nothing more changed.';
+        return r.told ? `Lifted. ${plural(r.told, 'report reads', 'reports read')} NO VIOLATION FOUND now.` : 'Lifted.';
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- start
   // tab: a page of the phone's bottom bar (no back arrow); parent: where the back arrow goes when
   // the panel was opened on this page
@@ -3081,6 +3575,8 @@
     settings: { title: 'SETTINGS', nav: 'settings', skel: 'cards', page: pageSettings },
     admin: { title: 'ADMIN', nav: 'admin', skel: 'cards', page: pageAdmin },
     log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'log', page: pageLog },
+    reports: { title: 'REPORTS', nav: 'reports', skel: 'queue', page: pageReports },
+    report: { title: 'REPORT', nav: 'reports', parent: '#/reports', skel: 'player', page: pageReport },
   };
 
   document.body.append(toastBox);

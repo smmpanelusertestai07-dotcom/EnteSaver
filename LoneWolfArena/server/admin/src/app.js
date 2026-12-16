@@ -20,6 +20,7 @@ import { ledger, orders, refundUpi } from './books.js';
 import { refundRoom, rooms } from './rooms.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
+import { banPlayer, clearReports, liftBan, report, reports } from './reports.js';
 
 const FILES = {
   '': ['text/html; charset=utf-8', PAGE_HTML],
@@ -62,6 +63,11 @@ const API = new Map([
   ['POST settings', [setSetting]],
   ['POST settings/reset', [resetSetting]],
   ['GET log', [log]],
+  ['GET reports', [reports]],
+  ['GET report', [report]],
+  ['POST reports/clear', [clearReports]],
+  ['POST reports/ban', [banPlayer]],
+  ['POST bans/lift', [liftBan]],
 ]);
 
 let warned = false;

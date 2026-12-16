@@ -10,6 +10,8 @@ import { SETTING_KEYS, INR_MAX, checkSetting } from '../../src/settings.js';
 import { SETTINGS_TTL } from '../../src/config.js';
 import { WHY } from '../../src/pay.js';
 import { PRUNE_EVERY } from '../../relay/src/hub.js';
+import { REPORT_REASONS } from '../../src/reports.js';
+import { BAN_DAYS } from '../src/reports.js';
 
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
 
@@ -201,4 +203,59 @@ test("ROOMS: every why a room can end without a winner has words, the ones its p
   assert.deepEqual([panel.nostart, panel.unconfirmed, panel.split, panel.draw], [
     'no player was seen playing', 'the result was not confirmed', 'players did not agree', 'draw or no result',
   ]);
+});
+
+// The entries of one of panel.js's small tables (`    key: 'Text',` lines), in their order.
+function table(name) {
+  const m = new RegExp(`\\n  const ${name} = \\{\\n([\\s\\S]*?)\\n  \\};\\n`).exec(js);
+  assert.ok(m, `${name} was found in panel.js`);
+  return Object.fromEntries([...m[1].matchAll(/^ {4}(\w+): '([^'\n]+)',$/gm)].map((x) => [x[1], x[2]]));
+}
+
+test("REPORTS: a reporter's words and copied chat lines go in as text only, the lines marked as unchecked", () => {
+  // (a report's words and lines are a player's text, sent unchecked: src/reports.js keeps them
+  // as typed; h() puts { text } in as textContent; access.test.mjs refuses every other way in)
+  const row = body('reportRow');
+  assert.equal([...js.matchAll(/\.words\b/g)].length, 2, 'the words: only in reportRow');
+  assert.match(row, /r\.words \? h\('p\.log-why', \{ text: `“\$\{r\.words\}”` \}\) : null,/);
+  assert.equal([...js.matchAll(/\.lines\b/g)].length, 2, 'the copied lines: only in reportRow');
+  assert.match(row, /r\.lines\.map\(\(t\) => h\('div\.entry', null, h\('span\.log-why', \{ text: t \}\)\)\)/);
+  assert.ok(quoted(row).includes('Copied by the reporter: the server cannot check chat.'));
+});
+
+test('REPORTS says what a ban here stops: online matches of the new game, not the current game', () => {
+  // (the ticket of an online match of the new game reads the ban, src/match.js standingOf; games
+  // 1.13 and 1.14 ask for no ticket: only BLOCK on PLAYERS keeps their players out)
+  const m = /\n {2}const BAN_SCOPE = \['([^']+)', '([^']+)'\];/.exec(js);
+  assert.ok(m, 'BAN_SCOPE was found');
+  assert.equal(`${m[1]} ${m[2]}`, 'A ban here stops online matches in the new game only. For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.');
+  for (const name of ['pageReports', 'pageReport', 'banSheet']) assert.match(body(name), /\{ text: BAN_SCOPE\.join\(' '\) \}/, name);
+});
+
+test("REPORTS speaks the server's words: every reason, length, state and why the server writes", () => {
+  const api = readFileSync(new URL('../../src/reports.js', import.meta.url), 'utf8');
+  const check = readFileSync(new URL('../../src/reportcheck.js', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../migrations/0099_reports.sql', import.meta.url), 'utf8');
+  // the reasons in the game's words (its REPORT sheet), in the server's order
+  assert.deepEqual(Object.keys(table('REASON_TEXT')), REPORT_REASONS);
+  assert.equal(table('REASON_TEXT').leaving, 'QUITTING MATCHES ON PURPOSE');
+  // BAN's lengths: the server's (0: for good)
+  const lengths = /\n {2}const BAN_LENGTHS = \[([\s\S]*?)\n {2}\];/.exec(js);
+  assert.ok(lengths, 'BAN_LENGTHS was found');
+  assert.deepEqual([...lengths[1].matchAll(/\['(\d+)', '([^']+)'\]/g)].map((x) => Number(x[1])), BAN_DAYS);
+  // every state a report can have; what a reporter reads, in MY REPORTS' words
+  const states = [.../state TEXT NOT NULL DEFAULT 'open' CHECK \(state IN \(([^)]*)\)\)/.exec(sql)[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]);
+  const look = /\n {2}const REPORT_LOOK = \{([^\n]*)\};/.exec(js);
+  assert.ok(look, 'REPORT_LOOK was found');
+  assert.deepEqual([...look[1].matchAll(/(\w+): \['/g)].map((x) => x[1]).sort(), [...states].sort());
+  for (const [state, words] of [['action', 'ACTION TAKEN'], ['clear', 'NO VIOLATION FOUND'], ['closed', 'CLOSED']]) {
+    assert.match(look[1], new RegExp(`${state}: \\['${words}'`), state);
+    assert.match(api, new RegExp(`\\n// {3}\\w+ +${words}\\b`), `${words}: the reporter's word`);
+  }
+  // every why: the rules of decide() (owner('...')), the held ban, the verdicts the owner gets
+  const whys = new Set([...api.matchAll(/\bowner\('([a-z]+)'/g), ...api.matchAll(/\bwhy: '([a-z]+)'/g)].map((x) => x[1]));
+  for (const v of [...check.matchAll(/\bverdict: '([a-z]+)'/g)].map((x) => x[1])) if (v !== 'ban' && v !== 'clear') whys.add(v);
+  assert.ok(whys.size >= 12, `the whys were read (${whys.size})`);
+  const waits = table('WAITS');
+  assert.deepEqual([...whys].filter((w) => !waits[w]), [], 'a why without words');
 });
