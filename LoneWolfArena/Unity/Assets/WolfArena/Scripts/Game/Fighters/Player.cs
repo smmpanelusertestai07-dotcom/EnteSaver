@@ -1251,5 +1251,19 @@ namespace WolfArena.Game
                 a[i] = points[i];
             return a;
         }
+
+        /// <summary>
+        /// global_position = `pos` and velocity = Vector3.ZERO, as the Godot tests place the player (tests/aim_lab.gd
+        /// _place) and Bot.Place the bot: the body moved outside a tick (Unity space, the arena's own), drawn where it is
+        /// until the next tick (drawn_position); the rest of the player as it was (its look, stance, hands and camera:
+        /// ResetForRound would set those too), and its floor state carries on, as a CharacterBody3D's does. The tours
+        /// lane's shared edit (append-only): the integration pass signs it off.
+        /// </summary>
+        public void Place(Vector3 pos)
+        {
+            motion.Position = GodotSpace.ToGodot(pos);
+            motion.Velocity = default;
+            transform.localPosition = GodotSpace.ToUnity(motion.Position);
+        }
     }
 }
