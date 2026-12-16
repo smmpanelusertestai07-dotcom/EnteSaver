@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+// The SQL that restores a run of wolf-arena-backup into a NEW database (README.txt RESTORE DRILL):
+//
+//   node tools/restore.mjs <run.json> <schema.json> <restore.sql> [run]
+//
+//   run.json     the output of the drill's `wrangler d1 execute wolf-arena-backup ... --json` (the
+//                good runs up to the run and their parts)
+//   schema.json  the output of `wrangler d1 execute <the new database> ... --json` for
+//                SELECT type, name, tbl_name, sql FROM sqlite_master
+//   restore.sql  written: the INSERTs, for `wrangler d1 execute <the new database> --file`; and next
+//                to it restore.check.sql: a query that returns no rows when every table has its rows
+//   run          the run to restore (default: the newest good run in run.json)
+//
+// Nothing is written when the new database's schema is not the run's, or the input does not hold
+// every row of the run. It prints rows per table, never a value of a row.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { checkSql, restoreSql, schemaDiff, wranglerRows } from '../src/restore.js';
+
+function main(argv) {
+  const [runFile, schemaFile, out, runArg] = argv;
+  if (!out || !out.endsWith('.sql')) {
+    console.error('usage: node tools/restore.mjs <run.json> <schema.json> <restore.sql> [run]');
+    return 2;
+  }
+  const rows = wranglerRows(JSON.parse(readFileSync(runFile, 'utf8')));
+  const runs = rows.filter((r) => r && 'manifest' in r);
+  const parts = rows.filter((r) => r && 'data' in r);
+  const good = runs.filter((r) => r.state === 'ok' || r.state === 'partial').map((r) => Number(r.run));
+  const n = runArg === undefined ? Math.max(...good) : Number(runArg);
+  if (!Number.isInteger(n) || n < 1) {
+    console.error('no good run in the input: check the run number in the SELECT');
+    return 1;
+  }
+  let got;
+  try {
+    got = restoreSql(runs, parts, n);
+  } catch (e) {
+    console.error(`run ${n} cannot be restored from this input: ${e.message}`);
+    return 1;
+  }
+  const diff = schemaDiff(got.manifest.schema, wranglerRows(JSON.parse(readFileSync(schemaFile, 'utf8'))));
+  if (diff.length) {
+    console.error(`the new database's schema is not run ${n}'s (apply the migrations of the run: README.txt RESTORE DRILL step 2):`);
+    for (const d of diff) console.error(`  ${d}`);
+    return 1;
+  }
+  const check = out.replace(/\.sql$/, '.check.sql');
+  writeFileSync(out, `${got.statements.join('\n')}\n`);
+  writeFileSync(check, `${checkSql(got.counts)}\n`);
+  console.log(`run ${n}: ${got.statements.length} statements in ${out}, the count check in ${check}`);
+  for (const [t, c] of Object.entries(got.counts)) {
+    const ch = got.chains[t];
+    console.log(`  ${t.padEnd(16)} ${String(c).padStart(9)} rows  ${ch.length > 1 ? `runs ${ch[0]}-${ch.at(-1)}` : `run ${ch[0]}`}`);
+  }
+  if (got.manifest.skipped_size?.length) console.log(`  left out of run ${n} for size: ${got.manifest.skipped_size.join(', ')}`);
+  return 0;
+}
+
+process.exitCode = main(process.argv.slice(2));

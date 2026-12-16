@@ -3361,3 +3361,49 @@ a.ref:focus-visible {
     transition: none !important;
   }
 }
+
+/* CRASHES: a group's row (what, the reports of 7 days, its state and when), a report's lines */
+.crow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.crow .c-what {
+  min-width: 0;
+}
+
+.crow .c-week {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.crow .c-meta {
+  grid-column: 1 / -1;
+}
+
+.lines {
+  margin: var(--s-1) 0 var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  list-style: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.lines li + li {
+  margin-top: var(--s-1);
+}
+
+/* HOME: BACKUP PARTIAL (amber, as what needs the owner) */
+.banner-warm {
+  border-color: var(--ember-line);
+  background: linear-gradient(var(--ember-soft), var(--ember-soft)), var(--card);
+}
+
+.banner-warm > .ico,
+.banner-warm .banner-body b {
+  color: var(--ember);
+}

@@ -1,0 +1,48 @@
+# Wolf Arena's weekly backup (see src/index.js and README.txt): a Worker with no route (fetch answers
+# 404, and it has no workers.dev address) and one daily cron. It copies the game's money database
+# (wolf-arena, binding DB), which it only ever reads, into a database of its own (wolf-arena-backup,
+# binding BACKUP), and deletes old crash reports from wa-diag's database (binding DIAG). No secret.
+name = "wa-backup"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+
+# 21:23 UTC = 02:53 IST, quiet hours and off the busy :00 (cron times are UTC). It runs every night and
+# copies on Sundays (IST), or when the last good copy is 7 or more days old (src/snapshot.js).
+[triggers]
+crons = ["23 21 * * *"]
+
+# (invocation logs keep a request's headers: off, as in the other Workers)
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
+# The money database, the same database_id as ../wrangler.toml. Read only: every statement this Worker
+# sends it is a SELECT (test/backup.test.mjs). Its migrations_dir is a folder that does not exist, on
+# purpose: wrangler's default would be ./migrations (this Worker's own), so a "d1 migrations apply" run
+# here by mistake stops at once instead of putting the backup's tables into the money database.
+[[d1_databases]]
+binding = "DB"
+database_name = "wolf-arena"
+database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
+migrations_dir = "no-migrations-here-the-money-db-is-migrated-from-server"
+
+# The copies. database_id: a placeholder until `npx wrangler d1 create wolf-arena-backup` gives the
+# real one (README.txt DEPLOY).
+[[d1_databases]]
+binding = "BACKUP"
+database_name = "wolf-arena-backup"
+database_id = "00000000-0000-0000-0000-00000000bac0"
+migrations_dir = "migrations"
+
+# wa-diag's crash reports: only DELETEs of what is past its time (src/prune.js). Migrated from
+# ../diag only (the same dead migrations_dir as DB). database_id: the same placeholder as
+# ../diag/wrangler.toml until wa-diag's database exists.
+[[d1_databases]]
+binding = "DIAG"
+database_name = "wa-diag"
+database_id = "00000000-0000-0000-0000-00000000d1a9"
+migrations_dir = "no-migrations-here-wa-diag-is-migrated-from-server-diag"
