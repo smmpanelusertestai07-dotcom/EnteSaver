@@ -179,6 +179,37 @@ jobs:
             LoneWolfArena/build/LoneWolfArena.apk
           retention-days: 14
 
+  # The game's server side (LoneWolfArena/server: wa-api, the relay, payments, the admin panel, the
+  # download site and the match server, with its goldens): its node tests, the same npm test as on
+  # a lane's machine. Some read the game's own files too (numbers in its scripts, the Unity goldens'
+  # motion vectors), so they run on every change of the game, beside the emulator's job.
+  server:
+    if: github.event_name != 'workflow_dispatch' || inputs.reference_app == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: LoneWolfArena/server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: LoneWolfArena/server/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Test
+        run: npm test
+
   # Manual runs only: a private look at a reference app on the emulator (screens and log, see
   # LoneWolfArena/tools/ci/reference_probe.sh). The app comes from a public APK mirror through
   # apkeep (EFF); it runs only inside this throwaway emulator, and its signer is recorded so a
