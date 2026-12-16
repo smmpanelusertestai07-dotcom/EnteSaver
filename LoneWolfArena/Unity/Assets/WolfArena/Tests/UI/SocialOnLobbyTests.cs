@@ -95,6 +95,25 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void PlayWithoutInternet_IsTheLanPage_OnceItsHookIsIn()
+        {
+            // lobby_friends.gd open("local") from the social screens (SocialEnv.OpenOther): the stand-in page until the
+            // lan lane's page is hooked in (LobbyHooks.OpenLocal: App's LanHooks.Install), then that page over this lobby.
+            SocialOnLobby.OpenOther(view, "local");
+            Assert.That(StubOpen(), Is.True, "no LAN page: the stand-in page");
+            Assert.That(OpenTitle(), Is.EqualTo("PLAY WITHOUT INTERNET"));
+            view.Dialogs.CloseModal();
+            var got = new List<Lobby>();
+            LobbyHooks.OpenLocal = l => got.Add(l);
+            SocialOnLobby.OpenOther(view, "local");
+            Assert.That(got, Is.EqualTo(new[] { view }), "the LAN page over this lobby");
+            Assert.That(view.Dialogs.Modal, Is.Null, "no stand-in page");
+            SocialOnLobby.OpenOther(view, "rooms");
+            Assert.That(got.Count, Is.EqualTo(1), "CUSTOM ROOM is not the LAN page");
+            Assert.That(OpenTitle(), Is.EqualTo("CUSTOM ROOM"), "its stand-in page while the rooms' hook is not in");
+        }
+
+        [Test]
         public void TheAdapter_IsTheLobbysPopupStack()
         {
             var d = new LobbySocialDialogs(view);

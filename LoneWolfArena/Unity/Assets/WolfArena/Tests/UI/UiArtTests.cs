@@ -83,7 +83,8 @@ namespace WolfArena.UI.Tests
                 art++;
                 Assert.That(copies, Does.Contain(rel), "the profile step's " + path);
             }
-            Assert.That(art, Is.EqualTo(8 + 12 + 6), "assets/ui/avatars, banners and the bundles' portraits at the pin");
+            // (the nine outfits' portraits are main's of 63d87e2, WARDROBE's: the wardrobe lane's entries in ui_art.json)
+            Assert.That(art, Is.EqualTo(8 + 12 + 9), "assets/ui/avatars, banners and the bundles' portraits at the pin");
             // settings_panel.gd DISPLAY: the arena at each graphics level (gfx_<level>.png), the two minimaps; the preview
             // pages' pictures (our HUD, with the free look eye, and INFO_PIC's gunshot marks and, 1.14's for Damage numbers
             // by the owner's decision of 4 Dec, its hit) and the arena behind the HUD page's tile
@@ -95,7 +96,7 @@ namespace WolfArena.UI.Tests
             var lobby = new[] { "mode_lonewolf.jpg", "lobby_skyline.png" };
             foreach (var pic in lobby)
                 Assert.That(copies, Does.Contain(pic), "the lobby's picture " + pic);
-            Assert.That(copies.Count, Is.EqualTo(3 + 54 + 26 + pics.Length + lobby.Length),
+            Assert.That(copies.Count, Is.EqualTo(3 + 54 + 29 + pics.Length + lobby.Length),
                 "only what the kit, LOADING, the studio mark, the login, the settings and the lobby draw (the other lanes copy theirs)");
         }
 

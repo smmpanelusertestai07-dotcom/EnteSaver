@@ -6,7 +6,8 @@
 // camera and hero, Camera3D.unproject_position as RuntimePanelUtils.CameraTransformWorldToPanel); the Pump runs its
 // Process every frame, and the lobby leaving its panel (its scene unloaded: lobby.gd's _exit_tree) runs
 // SocialOnLobby.Leave. FRIENDS and PROFILE open the social screens (LobbyHooks.OpenFriends / OpenProfile), and the room
-// screens' link is the Cloud's rooms (RoomsHooks.Link: SocialRooms.Link) unless one is set.
+// screens' link is the Cloud's rooms (RoomsHooks.Link: SocialRooms.Link) unless one is set. The wallets' payment notice
+// (lobby_coins.gd PillFx._on_added: LobbyNet.toast) is the social screens' toast over that lobby (PillFx.Toast: Toast).
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -35,7 +36,17 @@ namespace WolfArena.App
             LobbyHooks.BackInLobby += OnBackInLobby;
             LobbyHooks.OpenFriends = SocialOnLobby.OpenFriends;
             LobbyHooks.OpenProfile = SocialOnLobby.OpenProfile;
+            PillFx.Toast = Toast;
             Pump.Add(Step);
+        }
+
+        /// <summary>LobbyNet.toast(owner_lobby, text, caption, on_tap, icon_name, top) for the wardrobe lane's PillFx (a
+        /// payment's "+N COINS ADDED"): the social screens' toast (SocialLobby.Toast: its slot, over the lobby's popups)
+        /// when `l` is the lobby they are on; none while that lobby has no social screens.</summary>
+        static void Toast(Lobby l, string text, string caption, System.Action onTap, string iconName, float top)
+        {
+            if (social != null && ReferenceEquals(lobby, l))
+                social.Toast(text, caption, onTap, iconName, top);
         }
 
         /// <summary>The lobby's social screens (null: no lobby).</summary>
