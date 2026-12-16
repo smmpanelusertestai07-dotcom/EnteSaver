@@ -69,11 +69,19 @@ namespace WolfArena.Game.Tests
                 QualitySettings.SetQualityLevel(qualityLevel, true);
         }
 
-        // The greybox's and the capsules' materials, made at run time (MapBuilder.Dispose frees the map's own).
+        // The greybox's and the capsules' materials, made at run time (MapBuilder.Dispose frees the map's own). The
+        // fighters' models first take their bodies off as a model's OnDestroy does (the edit mode sends none): a body worn
+        // here (a bot's from HIGH up, BLAZE RUNNER's among them) would otherwise keep a wearer in the bodies' cache, and
+        // the next fixture's last wearer (the shader warm-up's fighters) could not let it go.
         static void FreeMaterials(GameObject under)
         {
+            foreach (CharacterModel m in under.GetComponentsInChildren<CharacterModel>(true))
+                m.ReleaseGraph();
             foreach (var r in under.GetComponentsInChildren<Renderer>(true))
-                Object.DestroyImmediate(r.sharedMaterial);
+            {
+                if (r.sharedMaterial != null)
+                    Object.DestroyImmediate(r.sharedMaterial);
+            }
         }
 
         // One physics tick in Godot's tree order: the arena's _physics_process, then its children's (the player, the bot).
