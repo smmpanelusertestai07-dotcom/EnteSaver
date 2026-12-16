@@ -4,8 +4,11 @@
 // the rule that also enables START, the join state, the seats of the SlotPanel); a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
 // PAID or TAP TO PAY) and the host's INVITE ALL ONLINE; START of the host (dimmed with the status line when it cannot go; a tap
 // on it says why) or the status in START's place for a player. Chat, voice and the friends' cards are the social lane's: not here.
+// New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): a tap on another player's seat opens their menu (PlayerMenu:
+// REPORT for everyone, KICK for the host) where the Godot page asked KICK at once.
 // Node names: RoomHead, RoomId, RoomCopyId, RoomArena, RoomMode, RoomClass, RoomRuleTable, RoomPlayers, RoomCount, RoomStatus, RoomNote,
-// SlotPanel (its own names), RoomPaid, RoomInviteAll, RoomFeeWhen, RoomStart (RoomStartWhy), RoomWait.
+// SlotPanel (its own names), RoomPaid, RoomInviteAll, RoomFeeWhen, RoomStart (RoomStartWhy), RoomWait; PlayerMenu (SeatReport,
+// SeatKick, ConfirmCancel).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -143,11 +146,7 @@ namespace WolfArena.UI
             rSeats = new SlotPanel { Seats = true };
             rSeats.TakeEmpty = true;
             rSeats.SlotTapped += AskPlace;
-            rSeats.PlayerTapped += id =>
-            {
-                if (host && id != link.MyId)
-                    AskKick(id);
-            };
+            rSeats.PlayerTapped += SeatTapped;
             players.AddChild(rSeats);
             root.Add(players);
             // the action row
@@ -371,6 +370,66 @@ namespace WolfArena.UI
                 if (!link.RoomTake(team, slot))
                     Note(RoomTexts.PLACE_TAKEN);
             }));
+        }
+
+        /// <summary>A tap on another player's seat: their menu (REPORT, and KICK for the host); a player who cannot be reported
+        /// (no account id): the host's KICK question at once, as before; your own seat: nothing.</summary>
+        public void SeatTapped(string id)
+        {
+            if (id == link.MyId)
+                return;
+            bool host = link.RoomCode != "";
+            if (!ReportHooks.CanReport(id))
+            {
+                if (host)
+                    AskKick(id);
+                return;
+            }
+            string who = SeatName(id);
+            UiBox v = OpenPopup(who != "" ? who : ReportRules.A_PLAYER, 600f, null);
+            popup.name = "PlayerMenu";
+            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
+            row.Separation = 12;
+            var cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(160f, UiKit.TOUCH_MIN));
+            cancel.name = "ConfirmCancel";
+            cancel.Pressed += Back;
+            row.AddChild(cancel);
+            if (host)
+            {
+                var kick = UiKit.Button("KICK", 22, "danger", new Vector2(160f, UiKit.TOUCH_MIN));
+                kick.name = "SeatKick";
+                kick.Pressed += () => AskKick(id);
+                row.AddChild(kick);
+            }
+            var report = UiKit.Button(ReportRules.REPORT, 22, "dark", new Vector2(180f, UiKit.TOUCH_MIN));
+            report.name = "SeatReport";
+            report.Pressed += () =>
+            {
+                ClosePopup();
+                ReportHooks.Open(new ReportTarget { Id = id, Name = who, Ctx = ReportRules.CTX_ROOM, CtxId = ReportRoomId() }, this);
+            };
+            row.AddChild(report);
+            v.AddChild(row);
+        }
+
+        /// <summary>A member's name ("" when the group does not name them).</summary>
+        string SeatName(string id)
+        {
+            foreach (GDict m in link.Members())
+                if (GV.Str(m.Get("id", "")) == id)
+                    return GV.Str(m.Get("name", ""));
+            return "";
+        }
+
+        /// <summary>The room's id for a report: its paid challenge's tid (the challenge this phone is in, else the card it can
+        /// pay), else "" (a free room: the server takes the day).</summary>
+        string ReportRoomId()
+        {
+            GDict p = server.RoomPaid();
+            string tid = p != null ? GV.Str(p.Get("tid", "")) : "";
+            if (tid == "" && PaidStateNow().Get("card") is GDict card)
+                tid = GV.Str(card.Get("tid", ""));
+            return ReportRules.CtxIdOf(tid);
         }
 
         void AskKick(string id)
