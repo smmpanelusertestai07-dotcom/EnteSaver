@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
+import { ORDERS_PER_DAY } from '../src/config.js';
 import worker from '../src/index.js';
+import { WEBHOOK_MAX } from '../src/pay.js';
 import { T0, audit, challenge, clock, get, makeEnv, makeKeys, players, post, q, q1 } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
-  await makeKeys(10);
+  await makeKeys(13);
 });
 
 // A stand-in for TranzUPI: create-order, check-order-status and the hosted payment page.
@@ -199,4 +201,208 @@ test('the cron credits a paid order whose webhook never came', async () => {
   assert.equal(paidCoins(env, a), 100);
   await worker.scheduled({}, env);
   assert.equal(paidCoins(env, a), 100, 'once');
+});
+
+// ---- the day's ORDERS_PER_DAY inside the order's INSERT
+
+// Two orders of a at once: both pass the first count, TranzUPI makes both, then both are stored.
+async function twoAtOnce(env, a) {
+  const made = globalThis.fetch;
+  const held = [];
+  globalThis.fetch = (url, init) => {
+    if (!String(url).endsWith('/api/create-order')) return made(url, init);
+    return new Promise((go) => {
+      held.push(go);
+      if (held.length === 2) for (const f of held.splice(0)) f();
+    }).then(() => made(url, init));
+  };
+  try {
+    return await Promise.all([1, 2].map(() => post(env, a, '/v1/buy', { pack: 'p10' })));
+  } finally {
+    globalThis.fetch = made;
+  }
+}
+
+const orders = (env, p) => q(env, 'SELECT oid, created, expires, next_check, closed_at FROM pay_orders WHERE pid = ? ORDER BY rowid', p.id);
+
+test('the day cap holds inside the order insert (no QR, 429)', async (t) => {
+  clock.set(T0);
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'CAP');
+  for (let i = 1; i < ORDERS_PER_DAY; i++) assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).status, 200);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const out = await twoAtOnce(env, a);
+  out.sort((x, y) => x.status - y.status);
+  assert.deepEqual(out.map((o) => [o.status, o.body.err ?? 'ok']), [[200, 'ok'], [429, 'slow']]);
+  assert.equal(out[0].body.qr_svg, 'PHN2Zz48L3N2Zz4=');
+  assert.ok(!('qr_svg' in out[1].body) && !('oid' in out[1].body), 'no QR and no order for the refused call');
+  // both orders TranzUPI made are kept; the refused one closed at once, never checked
+  const rows = orders(env, a);
+  assert.equal(rows.length, ORDERS_PER_DAY + 1);
+  const closed = rows.filter((o) => o.closed_at !== 0);
+  assert.equal(closed.length, 1);
+  assert.deepEqual(closed[0], { oid: closed[0].oid, created: T0, expires: T0, next_check: 0, closed_at: T0 });
+  assert.notEqual(closed[0].oid, out[0].body.oid);
+  assert.deepEqual(warn.mock.calls.map((c) => c.arguments.join(' ')), [`wa-api pay: ${closed[0].oid}: order closed at once: daily cap`]);
+  const listed = (await get(env, a, '/v1/tx')).body.orders.map((o) => o.oid);
+  assert.equal(listed.length, ORDERS_PER_DAY);
+  assert.ok(!listed.includes(closed[0].oid), 'never in the player\'s orders');
+  assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).body.err, 'slow', 'the day is full');
+});
+
+test('an order refused by the day cap is stored closed and a later SUCCESS webhook still credits it', async (t) => {
+  clock.set(T0);
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'CAPW');
+  for (let i = 1; i < ORDERS_PER_DAY; i++) assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).status, 200);
+  t.mock.method(console, 'warn', () => {});
+  assert.deepEqual((await twoAtOnce(env, a)).map((o) => o.status).sort(), [200, 429]);
+  const { oid, vkey } = q1(env, 'SELECT oid, vkey FROM pay_orders WHERE pid = ? AND closed_at = created', a.id);
+  clock.add(60 * 60 * 1000);
+  gw.status = 'SUCCESS';
+  assert.equal((await hook(env, { order_id: oid, amount: '10.00', verify_key: vkey })).status, 200);
+  assert.equal(paidCoins(env, a), 10);
+  assert.deepEqual(q(env, "SELECT d, ref FROM ledger WHERE pid = ? AND kind = 'buy'", a.id), [{ d: 10, ref: oid }]);
+  assert.equal(q1(env, 'SELECT state FROM pay_orders WHERE oid = ?', oid).state, 'paid');
+  assert.equal((await hook(env, { order_id: oid, amount: '10.00', verify_key: vkey })).status, 200);
+  assert.equal(paidCoins(env, a), 10, 'once');
+  audit(env);
+});
+
+test('a no-QR order is stored closed as before (502)', async (t) => {
+  clock.set(T0);
+  fakeGateway();
+  const made = globalThis.fetch;
+  globalThis.fetch = (url, init) => (String(url) === 'https://tranzupi.com/pay/TOKEN1' ? Promise.resolve(new Response('<p>no QR here</p>')) : made(url, init));
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'NOQR');
+  const warn = t.mock.method(console, 'warn', () => {});
+  const r = await post(env, a, '/v1/buy', { pack: 'p10' });
+  assert.deepEqual([r.status, r.body.err], [502, 'pay']);
+  const rows = orders(env, a);
+  assert.deepEqual(rows, [{ oid: rows[0].oid, created: T0, expires: T0, next_check: 0, closed_at: T0 }]);
+  assert.equal(warn.mock.calls.length, 0, 'not the day cap');
+  assert.deepEqual((await get(env, a, '/v1/tx')).body.orders, []);
+});
+
+// ---- the webhook's limits
+
+const HOOK_URL = 'https://wa-api.example/ntoaa/api/payment-webhook';
+const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
+
+// A form body of exactly n bytes with these fields (a padding field fills it up).
+function formOf(fields, n) {
+  const base = `${new URLSearchParams(fields)}&pad=`;
+  return base + 'x'.repeat(n - base.length);
+}
+
+test('webhook: a body over 8192 bytes is 413 and no order is read', async () => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'BIG');
+  const { oid } = (await post(env, a, '/v1/buy', { pack: 'p10' })).body;
+  const fields = { order_id: oid, verify_key: gw.order.verify_key };
+  gw.status = 'SUCCESS';
+  const calls = env.DB.calls;
+  const asked = gw.calls.length;
+  // too big by its Content-Length, or by what it sends (no length given)
+  for (const headers of [{ ...FORM, 'content-length': String(WEBHOOK_MAX + 1) }, FORM]) {
+    const r = await worker.fetch(new Request(HOOK_URL, { method: 'POST', body: formOf(fields, WEBHOOK_MAX + 1), headers }), env);
+    assert.equal(r.status, 413);
+    assert.equal((await r.json()).err, 'big');
+  }
+  assert.equal(env.DB.calls, calls, 'no D1 call');
+  assert.equal(gw.calls.length, asked, 'TranzUPI not asked');
+  assert.equal(paidCoins(env, a), 0);
+  // a body of exactly the limit is read as before
+  const r = await worker.fetch(new Request(HOOK_URL, { method: 'POST', body: formOf(fields, WEBHOOK_MAX), headers: FORM }), env);
+  assert.equal(r.status, 200);
+  assert.equal(paidCoins(env, a), 10);
+  audit(env);
+});
+
+// ---- the webhook token (TRANZUPI_HOOK_TOKEN, the same value on wa-pay)
+
+const HOOK_TOKEN = 'Tk_' + 'a1B2-c3D4'.repeat(5); // 48 of A-Z a-z 0-9 _ -
+const hookAt = (env, path, fields) =>
+  worker.fetch(new Request(`https://wa-api.example${path}`, { method: 'POST', body: new URLSearchParams(fields).toString(), headers: FORM }), env);
+
+test('with TRANZUPI_HOOK_TOKEN the plain webhook path is 404 and the token path is taken', async (t) => {
+  fakeGateway();
+  const err = t.mock.method(console, 'error', () => {});
+  const env = makeEnv({ TRANZUPI_KEY: 'k', TRANZUPI_HOOK_TOKEN: HOOK_TOKEN });
+  const [a] = await players(env, 1, 'TOK');
+  const { oid } = (await post(env, a, '/v1/buy', { pack: 'p10' })).body;
+  const fields = { order_id: oid, verify_key: gw.order.verify_key };
+  gw.status = 'SUCCESS';
+  const asked = gw.calls.length;
+  const off = HOOK_TOKEN.slice(0, -1) + (HOOK_TOKEN.at(-1) === 'a' ? 'b' : 'a');
+  for (const p of ['/ntoaa/api/payment-webhook', '/api/payment-webhook', `/ntoaa/api/payment-webhook/${off}`, `/api/payment-webhook/${HOOK_TOKEN}x`, `/${HOOK_TOKEN}`]) {
+    const r = await hookAt(env, p, fields);
+    assert.deepEqual([r.status, (await r.json()).err], [404, 'route'], p);
+  }
+  assert.equal(gw.calls.length, asked, 'TranzUPI not asked');
+  assert.equal(paidCoins(env, a), 0);
+  assert.equal((await hookAt(env, `/api/payment-webhook/${HOOK_TOKEN}`, fields)).status, 200);
+  assert.equal(paidCoins(env, a), 10);
+  assert.equal((await hookAt(env, `/ntoaa/api/payment-webhook/${HOOK_TOKEN}`, fields)).status, 200, 'either path');
+  assert.equal(paidCoins(env, a), 10, 'once');
+  assert.equal(err.mock.calls.length, 0);
+  audit(env);
+});
+
+test('without it the plain paths are taken as today', async () => {
+  for (const token of [undefined, '']) {
+    fakeGateway();
+    const env = makeEnv({ TRANZUPI_KEY: 'k', ...(token === undefined ? {} : { TRANZUPI_HOOK_TOKEN: token }) });
+    const [a] = await players(env, 1, `NOTOK${token ?? ''}`);
+    const { oid } = (await post(env, a, '/v1/buy', { pack: 'p10' })).body;
+    const fields = { order_id: oid, verify_key: gw.order.verify_key };
+    const r = await hookAt(env, `/ntoaa/api/payment-webhook/${HOOK_TOKEN}`, fields);
+    assert.deepEqual([r.status, (await r.json()).err], [404, 'route'], 'a token path is no address without the token');
+    assert.equal((await hookAt(env, '/api/payment-webhook', fields)).status, 503, 'taken: not confirmed yet');
+    gw.status = 'SUCCESS';
+    assert.equal((await hookAt(env, '/ntoaa/api/payment-webhook', fields)).status, 200);
+    assert.equal(paidCoins(env, a), 10);
+  }
+});
+
+test('a webhook token of the wrong form closes every webhook path (one log line, never the value)', async (t) => {
+  fakeGateway();
+  const err = t.mock.method(console, 'error', () => {});
+  const bad = 'short-token';
+  const env = makeEnv({ TRANZUPI_KEY: 'k', TRANZUPI_HOOK_TOKEN: bad });
+  const [a] = await players(env, 1, 'BADTOK');
+  const { oid } = (await post(env, a, '/v1/buy', { pack: 'p10' })).body;
+  const fields = { order_id: oid, verify_key: gw.order.verify_key };
+  gw.status = 'SUCCESS';
+  for (const p of ['/ntoaa/api/payment-webhook', '/api/payment-webhook', `/api/payment-webhook/${bad}`]) {
+    const r = await hookAt(env, p, fields);
+    assert.deepEqual([r.status, (await r.json()).err], [404, 'route'], p);
+  }
+  assert.equal(paidCoins(env, a), 0);
+  assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.state, 'paid', 'the rest of the API works (the order is credited by its own check)');
+  const lines = err.mock.calls.map((c) => c.arguments.join(' '));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /webhook token has the wrong form/);
+  assert.ok(!lines[0].includes(bad));
+});
+
+test('pay/done: CSP, nosniff and referrer headers, no frame headers', async () => {
+  const env = makeEnv();
+  const r = await worker.fetch(new Request('https://wa-api.example/v1/pay/done'), env);
+  assert.equal(r.status, 200);
+  const h = Object.fromEntries(r.headers);
+  assert.equal(h['content-type'], 'text/html; charset=utf-8');
+  assert.equal(h['cache-control'], 'no-store');
+  assert.equal(h['content-security-policy'], "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+  assert.equal(h['x-content-type-options'], 'nosniff');
+  assert.equal(h['referrer-policy'], 'no-referrer');
+  assert.equal(h['strict-transport-security'], 'max-age=63072000; includeSubDomains');
+  assert.ok(!('x-frame-options' in h) && !h['content-security-policy'].includes('frame-ancestors'), 'no frame headers');
+  const html = await r.text();
+  assert.match(html, /<h2>Payment sent<\/h2>/);
+  assert.ok(!/<script|<link|<img|<form|\ssrc=|\shref=/i.test(html), 'nothing on the page that the policy would block');
 });

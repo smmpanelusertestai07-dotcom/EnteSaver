@@ -38,6 +38,7 @@ export const INVITE_GAP = 5 * MINUTE;
 
 export const RATE = 60; // calls per id ...
 export const RATE_WINDOW = MINUTE; // ... in this window
+export const SEEN_STEP = MINUTE; // a signed GET writes its account row at most once in this (src/auth.js take)
 // The whole server takes at most this many open accounts (the private test): the default of the
 // runtime setting `max_accounts` (the wrangler var MAX_ACCOUNTS, when set, is the default instead).
 // A new id past it gets 403 "server_full"; existing ones are unaffected.
