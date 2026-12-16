@@ -396,7 +396,7 @@ namespace WolfArena.Server.Tests
         public void ABuildWithLiveWritesOffNeverAsksTheLiveServerAndGivesUpWithNet()
         {
             Assert.That(ServerConfig.LiveWrites, Is.False, "every dev and test build");
-            using var env = new ServerUrlEnv("");
+            using var env = new ServerUrlEnv(ServerApi.BASE_URL);   // (a player build's server, named on purpose: FakeHttp sends nothing)
             var http = new FakeHttp();
             ServerApi api = Api(http, new TestCloud());
             var search = new MatchSearch(api);

@@ -182,7 +182,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void NothingOfTheRestoreLeavesForTheLiveServer()
         {
-            using var env = new ServerUrlEnv("");        // (the game's own BASE_URL: the live server)
+            using var env = new ServerUrlEnv(ServerApi.BASE_URL);   // (a player build's server, the live one: named on purpose)
             var w = new World();
             DeviceRestore r = w.Run();
             Assert.That(w.Phone.Start(r, w.Game), Is.True, "the first run's key settles");
@@ -367,7 +367,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void AnUnreadableStateFileIsKeptAsItIs()
         {
-            using var env = new ServerUrlEnv("");
+            using var env = new ServerUrlEnv(ServerApi.BASE_URL);   // (the live server: nothing is sent, "net")
             var w = new World();
             w.Files.Put(STATE, "{\"id\": \"cut short");
             DeviceRestore r = w.Run();

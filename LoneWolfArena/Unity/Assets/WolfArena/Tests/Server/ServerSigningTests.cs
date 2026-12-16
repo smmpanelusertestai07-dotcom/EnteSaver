@@ -24,18 +24,27 @@ namespace WolfArena.Server.Tests
             }
         }
 
+        /// The golden's base URL for LW_SERVER_URL `env` ("" none). Godot made them at the pin, where base_url()
+        /// without the variable was BASE_URL wherever it ran; that is now a player build's (which never reads the
+        /// variable), and a run that reads it talks to ServerConfig.DeadUrl without one. So "" is a player build's
+        /// case here, any other value a run's that reads the variable.
+        static string GoldenBaseUrl(string env) => ServerConfig.BaseUrlFrom(env, env == "");
+
         [Test]
         public void BaseUrlIsGodotsForEveryServerUrl()
         {
-            // LW_SERVER_URL ("" none: BASE_URL) without ONE trailing "/" (trim_suffix), read by base_url() itself
+            // LW_SERVER_URL ("" none: BASE_URL in a player build) without ONE trailing "/" (trim_suffix), read by
+            // base_url() itself; this run is not a player build, so without the variable it talks to DeadUrl
             foreach (object c in Golden.List("signing.json", "base"))
             {
                 var e = Golden.Obj(c);
                 string env = Golden.Str(e["env"]);
-                Assert.That(ServerConfig.BaseUrlFrom(env), Is.EqualTo(Golden.Str(e["base_url"])), "base_url with " + env);
+                Assert.That(GoldenBaseUrl(env), Is.EqualTo(Golden.Str(e["base_url"])), "base_url with " + env);
+                Assert.That(ServerConfig.BaseUrlFrom(env, true), Is.EqualTo(ServerApi.BASE_URL), "a player build reads no " + env);
+                string here = env == "" ? ServerConfig.DeadUrl : Golden.Str(e["base_url"]);
                 using (new ServerUrlEnv(env))
                 {
-                    Assert.That(ServerApi.BaseUrl(), Is.EqualTo(Golden.Str(e["base_url"])), "BaseUrl() with LW_SERVER_URL " + env);
+                    Assert.That(ServerApi.BaseUrl(), Is.EqualTo(here), "BaseUrl() with LW_SERVER_URL " + env);
                     Assert.That(ServerApi.BasePath(), Is.EqualTo(Golden.Str(e["base_path"])), "BasePath() with LW_SERVER_URL " + env);
                 }
             }
@@ -65,7 +74,7 @@ namespace WolfArena.Server.Tests
                 Assert.That(req.Method == "GET" && req.Body == "", Is.True, "a GET: no body");
             }
             using (new ServerUrlEnv(""))
-                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL));
+                Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerConfig.DeadUrl), "no LW_SERVER_URL outside a player build: the dead port");
         }
 
         [Test]
@@ -77,7 +86,7 @@ namespace WolfArena.Server.Tests
             {
                 var e = Golden.Obj(c);
                 string body = Golden.Str(e["body"]);
-                string path = ServerConfig.BasePath(ServerConfig.BaseUrlFrom(Golden.Str(e["env"]))) + Golden.Str(e["path"]);
+                string path = ServerConfig.BasePath(GoldenBaseUrl(Golden.Str(e["env"]))) + Golden.Str(e["path"]);
                 Assert.That(path, Is.EqualTo(Golden.Str(e["signed_path"])));
                 Assert.That(Wa1.Sha256Hex(body), Is.EqualTo(Golden.Str(e["body_sha256"])), "the body's SHA-256: " + body);
                 Assert.That(ServerApi.SignedText(Golden.Str(e["method"]), path, Golden.Long(e["ts"]), body),

@@ -297,7 +297,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>login_check _script_hosts for the port: the hosts of the URL literals ("ws://", "wss://", "http://",
-        /// "https://") in the game's runtime scripts (Scripts/, without the Editor's tools).</summary>
+        /// "https://") in the game's runtime scripts (Scripts/, without the Editor's tools), but DeadHosts'.</summary>
         static List<string> ScriptHosts()
         {
             var re = new Regex("\"(?:wss?|https?)://([^/\"]+)");
@@ -314,12 +314,18 @@ namespace WolfArena.UI.Tests
                     int colon = host.IndexOf(':');
                     if (colon >= 0)
                         host = host.Substring(0, colon);
-                    if (!hosts.Contains(host))
+                    if (!hosts.Contains(host) && Array.IndexOf(DeadHosts, host) < 0)
                         hosts.Add(host);
                 }
             }
             return hosts;
         }
+
+        /// <summary>[The port's own.] The hosts of the dead addresses (ServerConfig.DeadUrl, RelayConfig.DeadUrl):
+        /// this machine's own, which a run that is not a player build talks to without LW_SERVER_URL / LW_MQTT_URL (the
+        /// owner's rule: local tests never touch the live servers). A phone's build never asks them, and nothing
+        /// leaves a machine for them: no address of the Privacy Notice.</summary>
+        static readonly string[] DeadHosts = { Login.Host(ServerConfig.DeadUrl), Login.Host(RelayConfig.DeadUrl) };
 
         // ------------------------------------------------------------------ the notice and the match server
 

@@ -119,7 +119,11 @@ namespace WolfArena.Net.Tests
         public void ACloudMadeByRegisterNetNeverOpensTheLiveRelayWhileLiveWritesAreOff()
         {
             Assert.That(ServerConfig.LiveWrites, Is.False, "a dev build: live writes off");
-            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "no test relay set: the Cloud asks for the live relay");
+            // The live relay, as a dev APK (a player build) asks for it: named on purpose, since without LW_MQTT_URL
+            // the Editor's relay is RelayConfig.DeadUrl. The sockets under the gate are the tests' own: nothing
+            // connects.
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", Cloud.RELAY_URL);
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "the Cloud asks for the live relay");
             var sockets = new RecordingNetFactory();
             Cloud cloud = LobbyThroughRegisterNet(sockets);
             Frames(15 * 60, 0.25);
@@ -139,6 +143,25 @@ namespace WolfArena.Net.Tests
             Assert.That(sockets.Urls, Is.Not.Empty, "the test relay is asked for");
             Assert.That(sockets.Urls, Is.All.EqualTo(TestRelay));
             Assert.That(log.With("live writes off in this build"), Is.Empty);
+        }
+
+        /// The owner's rule (local tests never touch the live servers): without LW_MQTT_URL the Editor's relay is
+        /// RelayConfig.DeadUrl, the discard port of this machine. The gate lets it through (this machine: a test
+        /// relay), so the Cloud made by RegisterNet asks its sockets for the dead port only, never RELAY_URL, and the
+        /// gate has nothing to refuse.
+        [Test]
+        public void WithoutLwMqttUrlTheEditorsCloudAsksForTheDeadPortOnly()
+        {
+            Assert.That(Environment.GetEnvironmentVariable("LW_MQTT_URL"), Is.Null, "cleared for the test");
+            Assert.That(RelayConfig.PlayerBuild, Is.False, "the Editor is no player build");
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(RelayConfig.DeadUrl), "the Editor's relay without LW_MQTT_URL");
+            var sockets = new RecordingNetFactory();
+            Cloud cloud = LobbyThroughRegisterNet(sockets);
+            Frames(60, 0.25);
+            Assert.That(sockets.Urls, Is.Not.Empty, "the dead port is asked for");
+            Assert.That(sockets.Urls, Is.All.EqualTo(RelayConfig.DeadUrl), "never the live relay: " + string.Join(" ", sockets.Urls));
+            Assert.That(cloud.Status, Is.Not.EqualTo("online"));
+            Assert.That(log.With("live writes off in this build"), Is.Empty, "nothing for the gate to refuse");
         }
 
         [Test]

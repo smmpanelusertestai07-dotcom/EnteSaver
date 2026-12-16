@@ -35,7 +35,13 @@
 #    jar, in a jar in an aar) and no other (Gradle's build cache stays off), no log is copied into the worktree
 #    and no value of the keys is printed; any other use of the keys, keys from a file (a redirected file or an
 #    older build_apk.sh's UW_RELEASE_KEYS), keys of another form, and a worktree whose project holds a keys file
-#    in any folder are refused before a build starts.
+#    in any folder are refused before a build starts;
+#  - THE DEAD SERVERS (the owner's rule: local runs never touch the live servers): every run that starts an Editor
+#    (compile, test, apk, shot, setup) gives it LW_SERVER_URL=http://127.0.0.1:9 and LW_MQTT_URL=ws://127.0.0.1:9
+#    when the caller has none (or an empty one), passes the caller's own on this machine (127.0.0.1, localhost,
+#    [::1]) as they are, and refuses any other (the live servers', a test name, a look-alike) with exit 2 before
+#    anything starts: no Editor, no slot; status needs neither. uwrun test says so when a person's LW_LIVE_STATUS=1
+#    (LiveStatusTests' one live call, GET /v1/status) is set.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -97,6 +103,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# (with FAKE_ENV_SEEN: the game's server and relay as this Editor sees them, "unset" for none)
+[ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
 {
   echo "stand-in editor for $proj"
   [ -f "$proj/Goldens/Core/probe.json" ] && echo "GOLDENS VISIBLE"
@@ -151,6 +159,8 @@ while [ $# -gt 0 ]; do
   case "$1" in --output) out="$2"; shift ;; --log-file) log="$2"; shift ;; --execute-method) method="$2"; shift ;; esac
   shift
 done
+# (with FAKE_ENV_SEEN: the game's server and relay as the build sees them, as the Editor stand-in records them)
+[ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
 echo "WOLFARENA apk Succeeded: $out" >> "$log"
 mkdir -p "$proj/Library/Bee"
 if [ "${FAKE_MODE:-ok}" = leak ]; then
@@ -245,6 +255,9 @@ with zipfile.ZipFile(out, "w") as apk:
 EOF
 chmod 755 "$T/fake/Unity" "$T/fake/unity-cli"
 export UW_ENV="$T/env.sh"
+# (the caller's own server and relay, and a person's LW_LIVE_STATUS, never reach these runs: section 13 gives each
+# run its own)
+unset LW_SERVER_URL LW_MQTT_URL LW_LIVE_STATUS
 # (checks 1 to 8 do not depend on this machine's free disk; check 9 sets its own limits)
 export UW_MIN_FREE_GB=0
 SLOT="$T/slots/1"
@@ -791,6 +804,112 @@ for where in "$KEYS" "$KEYS.meta" "Assets/WolfArena/Scripts/Game/BuildKeys.Relea
 done
 rmdir "$P/.build_apk.abc123"
 check "nothing of the release fence's runs is left" none_left
+check "the slot is free after them" lock_free
+
+# 13. THE DEAD SERVERS (the owner's rule: local runs never touch the live servers). Every run that starts an
+#     Editor gives it the dead server and relay (this machine's discard port) when the caller has none or an empty
+#     one; the caller's own on this machine reach the Editor as they are; any other (the live servers', a test
+#     name, a look-alike) stops the run with exit 2 and one line that shows no value, before anything starts: no
+#     Editor, no slot (the mirror would delete the probe), no keys read; status needs neither. The stand-ins record
+#     the server and relay their environment holds (FAKE_ENV_SEEN).
+ENV_SEEN="$T/env.seen"
+DEAD="server=http://127.0.0.1:9 relay=ws://127.0.0.1:9"
+LIVE_SERVER="https://wa-api.wolfarena.workers.dev"   # (ServerConfig.BaseUrl)
+LIVE_RELAY="wss://wa-relay.wolfarena.workers.dev/mqtt"   # (Cloud.RELAY_URL)
+SERVER_NO="LW_SERVER_URL is not a server on this machine"
+RELAY_NO="LW_MQTT_URL is not a relay on this machine"
+with_env() {  # <variable=value...> -- <uwrun arguments...>: uwrun with these and no other server or relay (out, rc)
+  local -a vars=()
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  shift
+  rm -f "${ENV_SEEN:?}"
+  out="$(env -u LW_SERVER_URL -u LW_MQTT_URL ${vars[@]+"${vars[@]}"} FAKE_ENV_SEEN="$ENV_SEEN" bash "$UWRUN" "$@" 2>&1)"
+  rc=$?
+}
+seen() { cat "$ENV_SEEN" 2> /dev/null; }
+for c in compile test setup apk; do
+  args=("$T/wt")
+  [ "$c" = apk ] && args+=("$T/out/dead.apk")
+  with_env -- "$c" "${args[@]}"
+  check "uwrun $c without LW_SERVER_URL and LW_MQTT_URL: its Editor gets the dead server and relay" test "$(seen)" = "$DEAD"
+done
+check "  and the APK is built all the same" test -s "$T/out/dead.apk"
+rm -f "$T/out/dead.apk"
+with_env "${SHOT_ENV[@]}" -- shot "$T/wt" Lobby "$T/shots/dead.png"
+check "uwrun shot without them: its Editor gets the dead server and relay" test "$(seen)" = "$DEAD"
+check "  and the shot is taken" test "$rc" = 0
+rm -f "$T/shots/dead.png"
+with_env LW_SERVER_URL= LW_MQTT_URL= -- compile "$T/wt"
+check "empty ones count as none" test "$(seen)" = "$DEAD"
+own() {  # <server> <relay>: the run goes, and both reach its Editor as they are
+  with_env LW_SERVER_URL="$1" LW_MQTT_URL="$2" -- compile "$T/wt"
+  [ "$rc" = 0 ] && [ "$(seen)" = "server=$1 relay=$2" ]
+}
+check "a lane's mocks on 127.0.0.1 reach the Editor as they are" own http://127.0.0.1:47841 ws://127.0.0.1:47821/mqtt
+check "  on localhost, with a path and a query" own http://localhost:8787/api/ "wss://localhost/mqtt?v=1"
+check "  on [::1], over https" own "https://[::1]:8787" "ws://[::1]:47821/mqtt"
+with_env LW_SERVER_URL=http://127.0.0.1:47841 -- compile "$T/wt"
+check "a server of its own and no relay: the relay is the dead one" \
+  test "$(seen)" = "server=http://127.0.0.1:47841 relay=ws://127.0.0.1:9"
+refused_url() {  # <what uwrun says> <variable=value...> -- <uwrun arguments...>: exit 2, says it, shows none of the
+  # addresses, no Editor, the slot untouched (the run's mirror of the worktree would delete the probe)
+  local why="$1" v
+  shift
+  local -a vars=()
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  touch "$SLOT/Assets/untouched.probe"
+  with_env "${vars[@]}" "$@"
+  [ "$rc" = 2 ] && grep -qF -- "$why" <<< "$out" && gone "$ENV_SEEN" && test -e "$SLOT/Assets/untouched.probe" || return 1
+  for v in "${vars[@]}"; do
+    case "$v" in LW_SERVER_URL=* | LW_MQTT_URL=*) ! grep -qF -- "${v#*=}" <<< "$out" || return 1 ;; esac
+  done
+}
+for c in compile test apk shot setup; do
+  args=("$T/wt")
+  pre=()
+  case "$c" in
+    apk) args+=("$T/out/live.apk") ;;
+    shot) args+=(Lobby "$T/shots/live.png"); pre=("${SHOT_ENV[@]}") ;;
+  esac
+  check "uwrun $c refuses the live server (exit 2, before anything starts)" \
+    refused_url "$SERVER_NO" ${pre[@]+"${pre[@]}"} LW_SERVER_URL="$LIVE_SERVER" -- "$c" "${args[@]}"
+  check "uwrun $c refuses the live relay" refused_url "$RELAY_NO" ${pre[@]+"${pre[@]}"} LW_MQTT_URL="$LIVE_RELAY" -- "$c" "${args[@]}"
+  check "  and both, with a mock of its own for the other" \
+    refused_url "$SERVER_NO" ${pre[@]+"${pre[@]}"} LW_SERVER_URL="$LIVE_SERVER" LW_MQTT_URL=ws://127.0.0.1:47821 -- "$c" "${args[@]}"
+done
+check "no APK and no PNG of the refused runs" gone "$T/out/live.apk" "$T/shots/live.png"
+for url in https://x.test/api/ http://127.0.0.1.example.com http://localhost.example.com:8787 \
+  http://127.0.0.1:9@wa-api.wolfarena.workers.dev "http://127.0.0.1?@wa-api.wolfarena.workers.dev" ws://127.0.0.1:9; do
+  check "LW_SERVER_URL=$url is refused" refused_url "$SERVER_NO" LW_SERVER_URL="$url" -- compile "$T/wt"
+done
+for url in wss://x.test/mqtt ws://localhost.example.com/mqtt "ws://[::1]@wa-relay.wolfarena.workers.dev/mqtt" \
+  http://127.0.0.1:9; do
+  check "LW_MQTT_URL=$url is refused" refused_url "$RELAY_NO" LW_MQTT_URL="$url" -- compile "$T/wt"
+done
+rm -f "${T:?}/keys.seen"
+touch "$SLOT/Assets/untouched.probe"
+out="$(LW_SERVER_URL="$LIVE_SERVER" FAKE_KEYS_SEEN="$T/keys.seen" release apk "$T/wt" "$T/out/live.apk" 2>&1)"
+rc=$?
+check "a release build with the live server is refused too (exit 2), its keys never read into the slot" \
+  bash -c '[ "$0" = 2 ] && grep -qF -- "$1" <<< "$2"' "$rc" "$SERVER_NO" "$out"
+check "  no build ran" gone "$T/keys.seen" "$SLOT/$KEYS" "$SLOT/uwrun-release.wipe" "$T/out/live.apk"
+check "  the slot is untouched" test -e "$SLOT/Assets/untouched.probe"
+with_env LW_SERVER_URL="$LIVE_SERVER" LW_MQTT_URL="$LIVE_RELAY" -- status
+check "status starts no Editor and needs neither: it works with any" test "$rc" = 0
+# LW_LIVE_STATUS=1, a person's opt-in for one run (Tests/Net/Http/LiveStatusTests name the live server in-process
+# and ask it for GET /v1/status): uwrun test says so, and the Editor still gets the dead two (the stand-ins' test
+# run ends 1: its probe fails on purpose, section 4)
+LIVE_STATUS_SAID="uwrun: LW_LIVE_STATUS=1: LiveStatusTests ask the live server for GET /v1/status (read only), on purpose"
+with_env LW_LIVE_STATUS=1 -- test "$T/wt"
+check "uwrun test with LW_LIVE_STATUS=1 says that LiveStatusTests will ask the live server" grep -qF -- "$LIVE_STATUS_SAID" <<< "$out"
+check "  and runs: its Editor gets the dead server and relay all the same" test "$(seen)" = "$DEAD"
+with_env -- test "$T/wt"
+check "  without it nothing is said" bash -c '[ -n "$1" ] && ! grep -qF LW_LIVE_STATUS <<< "$0"' "$out" "$(seen)"
+with_env LW_LIVE_STATUS=yes -- test "$T/wt"
+check "  nor for another value (LiveStatusTests open for 1 alone)" bash -c '! grep -qF LW_LIVE_STATUS <<< "$0"' "$out"
+with_env LW_LIVE_STATUS=1 -- compile "$T/wt"
+check "  nor by a run that runs no test" bash -c '[ "$0" = 0 ] && ! grep -qF LW_LIVE_STATUS <<< "$1"' "$rc" "$out"
+check "nothing of the dead servers' runs is left" none_left
 check "the slot is free after them" lock_free
 
 if [ "$FAILS" = 0 ]; then

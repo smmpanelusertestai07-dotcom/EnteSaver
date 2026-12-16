@@ -76,6 +76,19 @@
 # killed with SIGKILL leaves the slot marked (uwrun-release.wipe) and the next run of that slot wipes it first.
 # The next build there starts cold (IL2CPP again: about 8 minutes). No run starts while the worktree's Unity
 # project holds a file of that name (or its .meta), in any folder.
+# THE DEAD SERVERS (the owner's rule: local runs never touch the live servers). Every run that starts an Editor
+# (compile, test, apk, shot, setup) gives it LW_SERVER_URL=http://127.0.0.1:9 and LW_MQTT_URL=ws://127.0.0.1:9,
+# this machine's discard port, where nothing listens, when the caller has none (or an empty one): the game's
+# server and relay in the Editor (ServerApi and Cloud read the two in the Editor and under dotnet only, and
+# without them talk to those same dead addresses). A caller's own is passed on only when it is on this machine:
+# http(s):// (the server) or ws(s):// (the relay), then 127.0.0.1, localhost or [::1], a port or none, a path or
+# none (a lane's mock, a local wrangler dev). Any other address (the live servers' above all) stops the run (exit
+# 2) before it waits for a slot: no Editor starts. An APK never holds them: a player build compiles their read
+# out (the #if of ServerConfig.EnvUrl and Cloud.RelayUrl) and talks to the live servers as the released game
+# does (ServerConfig.PlayerBuild, RelayConfig.PlayerBuild), and the build reads no LW_ variable; the Editor that
+# builds it has the dead ones too. The one exception is a person's, for one run: `uwrun test` with
+# LW_LIVE_STATUS=1 lets Tests/Net/Http/LiveStatusTests name the live server in-process, past this check, and ask
+# it for GET /v1/status (read only); uwrun says so when it is set. No gate, script or agent sets it.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -83,7 +96,8 @@
 # once the run has one (the disk may have filled meanwhile), before anything is copied into it.
 #
 # EXIT CODES (a script can trust them): 0 ok | 1 failed (compile errors, failing tests, the build failed)
-#   2 usage | 3 setup problem (env.sh, the project or a tool missing; too little free disk) | 4 timed out
+#   2 usage (and a server or relay not on this machine: THE DEAD SERVERS) | 3 setup problem (env.sh, the
+#   project or a tool missing; too little free disk) | 4 timed out
 #   5 no slot in time (for a shot: no turn, while another shot runs)
 # Times: UW_TIMEOUT (seconds; default compile 1200, test 2400, apk 3600, shot 1200, setup 1800), UW_WAIT_S
 # (the wait for a slot, and a shot's for its turn; default 5400).
@@ -1001,6 +1015,37 @@ if [ -n "$RELEASE_FD" ] && [ "$CMD" != apk ]; then
   say "UW_RELEASE_KEYS_FD is only for the release APK build (Tools/build_apk.sh --release runs uwrun apk), not uwrun ${CMD:-}"
   exit 2
 fi
+
+# THE DEAD SERVERS: the game's server and relay of a run that starts an Editor, on this machine only.
+DEAD_SERVER_URL="http://127.0.0.1:9"
+DEAD_RELAY_URL="ws://127.0.0.1:9"
+# Whether <url> is on this machine: <scheme>://, then 127.0.0.1, localhost or [::1], then a port or none, then a
+# path or none (no blank, no control character). Nothing after the host but its port and a path: a user@ part, a
+# name that merely starts so (127.0.0.1.example.com) or a query or fragment right after the host is not taken.
+this_machine() {  # <scheme: a regular expression> <url>
+  local re="^($1)://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]{1,5})?(/[[:graph:]]*)?$"
+  [[ "$2" =~ $re ]]
+}
+case "$CMD" in
+  compile | test | apk | shot | setup)
+    [ -n "${LW_SERVER_URL:-}" ] || LW_SERVER_URL="$DEAD_SERVER_URL"
+    [ -n "${LW_MQTT_URL:-}" ] || LW_MQTT_URL="$DEAD_RELAY_URL"
+    export LW_SERVER_URL LW_MQTT_URL
+    # (the value is not printed: a URL can hold a password or a token)
+    if ! this_machine 'https?' "$LW_SERVER_URL"; then
+      say "LW_SERVER_URL is not a server on this machine: an Editor run talks only to http(s)://127.0.0.1, localhost or [::1] (a port and a path or none), never to a live server (the owner's rule: local runs never touch the live servers). Unset it (uwrun then gives the Editor $DEAD_SERVER_URL, where nothing listens) or name your local server; nothing started"
+      exit 2
+    fi
+    if ! this_machine 'wss?' "$LW_MQTT_URL"; then
+      say "LW_MQTT_URL is not a relay on this machine: an Editor run talks only to ws(s)://127.0.0.1, localhost or [::1] (a port and a path or none), never to a live relay (the owner's rule: local runs never touch the live servers). Unset it (uwrun then gives the Editor $DEAD_RELAY_URL, where nothing listens) or name your local relay; nothing started"
+      exit 2
+    fi
+    # (a person's opt-in for one run: LiveStatusTests name the live server in-process, past the check above)
+    if [ "$CMD" = test ] && [ "${LW_LIVE_STATUS:-}" = 1 ]; then
+      say "LW_LIVE_STATUS=1: LiveStatusTests ask the live server for GET /v1/status (read only), on purpose: the one call of this run that leaves the machine; unset it unless you mean that"
+    fi
+    ;;
+esac
 
 case "$CMD" in
   compile)
