@@ -207,8 +207,11 @@ namespace WolfArena.Game
         /// <summary>practice: the target dummy with endless HP, no zone, no clock, no record.</summary>
         public bool Practice { get; private set; }
 
-        /// <summary>online: never here yet (the online match is the unet lane's).</summary>
-        public bool Online => false;
+        /// <summary>
+        /// online: a 1 vs 1 against another phone over Game.session (Arena.Net.cs: Session, PLAY WITHOUT INTERNET's; the
+        /// online match on the match server is the unet and netarena lanes').
+        /// </summary>
+        public bool Online => Session != null;
 
         /// <summary>mode: "training" (a key of Game.MODE_NAMES; "lonewolf" online).</summary>
         public string Mode { get; private set; } = GameState.DEFAULT_MODE;
@@ -309,6 +312,8 @@ namespace WolfArena.Game
             if (game != null)
                 arena.RoundsToWin = game.RoundsToWin(arena.Online);
             arena.Rules = RoomRules.Active(arena.Online, game?.RoomRules);
+            if (arena.NetLoading())
+                return arena;               // the session ended during the load: back to the lobby (the map alone here)
             arena.ZoneWall = ZoneWall.Build(go.transform);              // _build_zone()
             arena.Combat = new FighterMatchCombat();                    // (what the round's end reads of the fighters)
             arena.SpawnFighters(camera);
@@ -332,6 +337,8 @@ namespace WolfArena.Game
             }
             if (Application.isPlaying)
                 arena.StartCoroutine(arena.RenderMinimap());       // _render_minimap.call_deferred()
+            if (arena.NetReady())
+                return arena;               // online: _net_setup (the first prep starts on both phones together)
             arena.StartPrep();
             return arena;
         }
@@ -378,6 +385,7 @@ namespace WolfArena.Game
             minimap = null;
             ZoneWall?.Dispose();                // (its mesh and material are the arena's own)
             ZoneWall = null;
+            NetExit();                          // _exit_tree's session part (leave_session)
         }
 
         // _spawn_fighters: the player, named by the profile, at spawn A facing spawn A's yaw (offline: never the guest's
@@ -397,7 +405,7 @@ namespace WolfArena.Game
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Player.SetLoadout(pick);
             Player.HoldFire = true;
-            Bot = Bot.Create(transform, World);
+            Bot = Online ? RemoteFighter.Create(transform, World, NetOpponentBundle()) : Bot.Create(transform, World);
             Bot.DisplayName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
             _ = BotBundles[Rng.Randi() % (uint)BotBundles.Length];      // bot_bundles[_rng.randi() % bot_bundles.size()]
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
@@ -413,6 +421,7 @@ namespace WolfArena.Game
             Fighters = Array.AsReadOnly(new IFighterView[] { Player, Bot });
             Player.Died += FighterDied;
             Bot.Died += FighterDied;
+            NetSpawned();                       // online: the guest's ends, the opponent; _rules_to_fighters
         }
 
         // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null
@@ -478,6 +487,7 @@ namespace WolfArena.Game
         {
             EliminatedBy = new GDict();
             downCause.Clear();
+            NetPrep();                          // the round's deaths and items used, the room's rules (_apply_room_rules)
             ResetZone();
             Phase = ArenaPhase.Prep;
             bool pickRound = (RoundIndex - 1) % 2 == 0;
@@ -501,7 +511,7 @@ namespace WolfArena.Game
                 PickedWeapon = "";
                 Player.AwaitPick();             // (fists only until the pick: never the last pair's gun)
                 Bot.AwaitPick();
-                IReadOnlyList<bool> strip = Practice ? NoStrip : RoundRules.PickerRows(LastRound(), true);
+                IReadOnlyList<bool> strip = Practice ? NoStrip : RoundRules.PickerRows(LastRound(), !NetGuest);
                 if (IPick())
                 {
                     Hud?.OpenWeaponPick(Weapons.PICKABLE, PreselectedPick(), (float)(PrepLeft - 1.0), OnWeaponPicked,
@@ -513,7 +523,8 @@ namespace WolfArena.Game
                     // under PREPARE says it too once the panel is closed.
                     PickNote = Bot.DisplayName + " IS PICKING THE WEAPON";
                     Hud?.WatchWeaponPick(Weapons.PICKABLE, (float)(PrepLeft - 1.0), Bot.DisplayName, PickCooldowns(), strip);
-                    botPickT = Rng.RandfRange(2.5, 5.0);      // (long enough to see the panel it watches)
+                    if (!Online)
+                        botPickT = Rng.RandfRange(2.5, 5.0);      // (long enough to see the panel it watches)
                 }
             }
             else
@@ -550,9 +561,12 @@ namespace WolfArena.Game
         {
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
                 MapWorld.SetBarriers(World, barriersWanted);
+            NetPhysics(delta);                  // the room's rules; online the player's state (or "back") goes out
             switch (Phase)
             {
                 case ArenaPhase.Prep:
+                    if (NetHoldsPrep())
+                        break;                  // online the first prep starts on both phones together, never alone
                     if (botPickT > 0.0)
                     {
                         botPickT -= delta;
@@ -581,7 +595,8 @@ namespace WolfArena.Game
                     {
                         TimeLeft -= delta;
                         UpdateZone(delta);
-                        // (the online host's settling of two deaths, _settle_t, is the online lanes')
+                        if (NetFightTick(delta))
+                            break;              // online: the host's settling of the deaths, the guest's wait at 0
                         if (TimeLeft <= 0.0)
                             Timeout();
                     }
@@ -723,7 +738,8 @@ namespace WolfArena.Game
         /// drawn with the arena's _rng (Rng), a new one every round (online every phone draws the same from the room's key
         /// and the round: the online lanes').
         /// </summary>
-        public GVec3 ZoneFinalFor(int r) => ZoneFinalFor(Rng.Randi(), Map.Obstacles, GodotSpace.ToGodot(Map.ZoneCenter));
+        public GVec3 ZoneFinalFor(int r) =>
+            Online ? NetZoneFinalFor(r) : ZoneFinalFor(Rng.Randi(), Map.Obstacles, GodotSpace.ToGodot(Map.ZoneCenter));
 
         /// <summary>
         /// zone_final_for's draw from the seed `seed` (what _rng.randi() gave): a RandomNumberGenerator seeded with it draws
@@ -790,6 +806,7 @@ namespace WolfArena.Game
                     game.CountMatch(Mode);
                 Counted = true;
             }
+            NetFightStarts();                   // the guest's wait at the time-out anew; the session file's note
             if (PickedWeapon == "" && (RoundIndex - 1) % 2 == 0 && IPick())
             {
                 ClosePick();
@@ -816,9 +833,9 @@ namespace WolfArena.Game
                 ZoneRadius = 999.0;
                 Hud?.ShowCenter(ModeName, 2f, PracticeGold, 80, PracticeLine);
             }
-            else if (RoundIndex == 1)
+            else if (RoundIndex == 1 && quietRound != RoundIndex)
             {
-                // (a rejoin's quiet round, _quiet_round, is the online lanes')
+                // (a rejoin into round 1's prep shows none: _quiet_round)
                 Hud?.ShowRoundBanner(RoundIndex, MapName, RoundSub(RoundIndex));
             }
             Play("countdown_go", 0.0);
@@ -1147,12 +1164,12 @@ namespace WolfArena.Game
                 : Weapons.DEFAULT_PICK;
 
         // forced_pick(): a custom room's gun for this pick round without the pick panel (RoomRules.ForcedGun: its fixed gun
-        // or one drawn), "" for the panel; offline the draw is the arena's _rng's (online the room's seed: the online
-        // lanes'). Never a draw for today's rules.
-        string ForcedPick() => Rules.Custom ? Rules.ForcedGun(Rng.Randi()) : "";
+        // or one drawn), "" for the panel; offline the draw is the arena's _rng's (online the match's seed: Arena.Net.cs).
+        // Never a draw for today's rules.
+        string ForcedPick() => Rules.Custom ? Rules.ForcedGun(Online ? NetGunDraw() : Rng.Randi()) : "";
 
-        // _i_pick() offline: this player picks the first pair's gun, then every other pair's.
-        bool IPick() => (RoundIndex - 1) / 2 % 2 == 0;
+        // _i_pick(): this player picks the first pair's gun, then every other pair's (online the guest the other pairs).
+        bool IPick() => ((RoundIndex - 1) / 2 % 2 == 0) != NetGuest;
 
         // _bot_choice(): the bot's pick: one of the guns free this round (RoundRules.cooldown_left 0), drawn with _rng;
         // none free: legal_pick(DEFAULT_PICK).
@@ -1216,6 +1233,7 @@ namespace WolfArena.Game
                 game.SaveSettings();
             }
             ApplyPick(id);
+            NetPicked(id);                      // online: the pick to the other phone ("pick")
         }
 
         // _apply_pick(id): the round's gun (it rests for the next rounds' picks in a counted match), every fighter's kit
