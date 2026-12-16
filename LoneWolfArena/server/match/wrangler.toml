@@ -1,0 +1,41 @@
+# Wolf Arena match server (see src/cf/index.js and design/MATCH_SERVER.txt): the referee of every
+# online match, one Durable Object per room (MatchRoomObject, SQLite storage), and one matchmaker
+# (MatchmakerObject), created near India ("apac", a best-effort hint given when an object is first
+# reached). The D1 binding is the game's database, as wa-relay has it (this Worker has no
+# migrations of its own: the results go to wa-api, design RESULTS).
+# Secrets, set with `wrangler secret put`, never in a file: MATCH_TICKET_KEY (tickets) and
+# MATCH_SERVER_KEY (the signed requests between wa-api and this Worker), the same as wa-api's.
+# Rooms of up to 8 players only: one object has a soft limit of 1,000 requests a second and a
+# 100-player room gets about 1,650 messages a second (design COST AND THE FREE PLAN); BR rooms go to
+# the Node host until a measured test on the deployed host says otherwise.
+# The rooms send their results and tampering kicks to wa-api through the service binding API (a
+# Worker cannot reach another of the same account through its workers.dev address).
+name = "wa-match"
+main = "src/cf/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wolf-arena"
+database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
+
+[[services]]
+binding = "API"
+service = "wa-api"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "MatchRoomObject"
+
+[[durable_objects.bindings]]
+name = "MM"
+class_name = "MatchmakerObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MatchRoomObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["MatchmakerObject"]

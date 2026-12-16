@@ -1,0 +1,630 @@
+// Combat on the room (src/core/combat.js): the weapon's state, the damage numbers, the hit shapes,
+// the shot from the camera's ray with the cover check from the muzzle, lag compensation, the drag
+// headshot the room judges, the fists, the frag, the shield wall's spot, the med kit, the recoil
+// and the knock. A small match stands in for rules.js: a flat floor, the fighters, the room's
+// random numbers and lists of what it was told.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { World } from '../src/core/world.js';
+import { Mover, stepMove, setStance, CROUCH, PRONE } from '../src/core/motion.js';
+import * as C from '../src/core/combat.js';
+import { WEAPON_IDS, WEAPONS, FIGHTER, GRENADE, PLAYER, SHIELD } from '../src/core/gen/weapons.js';
+import { q } from '../src/core/codec.js';
+import { meOf } from '../src/core/snapshot.js';
+
+const DT = 1 / 60;
+const id = (name) => WEAPON_IDS.indexOf(name);
+const box = (cx, cy, cz, hx, hy, hz) => ({ c: [cx, cy, cz], h: [hx, hy, hz], ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1] });
+
+function makeMatch(boxes = [], { aim = false, seed = 7, team = false } = {}) {
+  const world = new World({ boxes: [box(0, -0.5, 0, 80, 0.5, 80), ...boxes], barriers: [], map_rect: [-80, -80, 160, 160] }, 4);
+  return {
+    world, mover: new Mover(world), rules: { aim }, fighters: [], time: 10, rng: new C.Rng(seed),
+    shots: [], hits: [], hurts: [], downs: [], wallHits: [], blasts: [],
+    damageWall(wall, dmg, f) { this.wallHits.push({ wall, dmg, by: f.slot }); },
+    blastWalls(x, y, z, r, dmg) { this.blasts.push({ x, y, z, r, dmg }); },
+    onShot(f, weapon, x, y, z, what) { this.shots.push({ by: f.slot, weapon, x, y, z, what }); },
+    onHit(f, victim, zone, dmg, flags) { this.hits.push({ by: f.slot, victim, zone, dmg, flags }); },
+    onHurt(f, by, cause, zone, dmg) { this.hurts.push({ slot: f.slot, by: by ? by.slot : -1, cause, zone, dmg }); },
+    down(f, by, head, cause) {
+      this.downs.push({ slot: f.slot, by: by ? by.slot : -1, head, cause, knocked: f.knocked });
+      if (team && !f.knocked) C.knock(this.mover, f, by);
+      else C.die(f);
+    },
+  };
+}
+
+/** A fighter standing on the floor at (x, z) facing yaw, the gun in hand, free to fire. */
+function addFighter(match, team, x, z, yaw, gun = 'ar') {
+  const f = new C.Fighter(match.fighters.length, team);
+  f.gunId = id(gun);
+  C.resetForRound(f, x, 0, z, yaw, FIGHTER.MAX_HP);
+  f.holdFire = false;
+  f.frozen = false;
+  stepMove(match.mover, f.m, C.N);      // onto the floor
+  match.fighters.push(f);
+  return f;
+}
+
+const _rig = C.newRig();
+/** Turns f's aim until the camera's crosshair is on the point (what a player's thumb does). */
+function aimAt(match, f, p) {
+  for (let k = 0; k < 40; k++) {
+    C.aimRig(match.world, f, _rig);
+    const tx = p.x - _rig.cx, ty = p.y - _rig.cy, tz = p.z - _rig.cz;
+    const l = Math.hypot(tx, ty, tz);
+    let dy = Math.atan2(-tx, -tz) - Math.atan2(-_rig.dx, -_rig.dz);
+    dy -= 2 * Math.PI * Math.round(dy / (2 * Math.PI));
+    f.m.yaw += dy;
+    f.pitch += Math.asin(ty / l) - Math.asin(_rig.dy);
+  }
+}
+
+function point(f, key, up = 0) {
+  const b = f.m.body;
+  const out = { x: 0, y: 0, z: 0 };
+  C.posePoint(b.x, b.y, b.z, f.m.yaw, C.POSES[f.m.stance][key], out);
+  out.y += up;
+  return out;
+}
+
+function ticks(match, n, ...fs) {
+  for (let i = 0; i < n; i++) {
+    match.time += DT;
+    for (const f of fs) {
+      C.beginStep(f, DT);
+      f.weapon().tick(DT);
+      C.decayRecoil(f, DT);
+    }
+  }
+}
+
+const headDamage = (match, victim) => match.hits.filter((h) => h.victim === victim && h.zone === C.ZONE.HEAD).reduce((a, h) => a + h.dmg, 0);
+
+test('weapon state: the magazine, the fire interval, the reload and the reserve (weapon_state.gd)', () => {
+  const w = new C.WeaponState(id('ar'));
+  assert.equal(w.ammo, 30);
+  assert.equal(w.reserve, 120);
+  assert.ok(w.canFire());
+  w.onFire();
+  assert.equal(w.ammo, 29);
+  assert.ok(!w.canFire(), 'the interval holds the next shot');
+  // held FIRE for 10 s: never faster than the interval (Godot's own float steps make it every 7th tick)
+  let shots = 1;
+  for (let i = 0; i < 600; i++) {
+    w.tick(DT);
+    if (w.canFire()) { w.onFire(); shots++; }
+    if (w.ammo === 0) { w.ammo = 30; }
+  }
+  assert.ok(shots <= 101, `${shots} shots in 10 s`);
+  assert.ok(shots >= 85, `${shots} shots in 10 s`);
+  // an empty magazine: no shot, a reload of 2.5 s takes 30 from the reserve
+  const r = new C.WeaponState(id('ar'));
+  r.ammo = 0;
+  assert.ok(!r.canFire());
+  assert.ok(r.startReload());
+  assert.ok(!r.startReload(), 'one reload at a time');
+  let done = -1;
+  for (let i = 1; i <= 200 && done < 0; i++) if (r.tick(DT)) done = i;
+  assert.ok(done >= 150 && done <= 151, `reload took ${done} ticks`);
+  assert.equal(r.ammo, 30);
+  assert.equal(r.reserve, 90);
+  // the reserve runs out: no more reloads, no more shots
+  r.reserve = 0; r.ammo = 0;
+  assert.ok(!r.startReload());
+  assert.ok(!r.canFire());
+  // the fists never run out
+  const fists = new C.WeaponState(C.FISTS_ID);
+  assert.ok(fists.infinite());
+  for (let i = 0; i < 50; i++) { fists.onFire(); fists.cooldown = 0; }
+  assert.ok(fists.canFire());
+  assert.ok(!fists.startReload());
+});
+
+test('damage: falloff, zones, the pen through the armour, whole points', () => {
+  const W = (name) => new C.WeaponState(id(name)).def;
+  const shot = (name, zone, dist) => {
+    const d = W(name);
+    return C.hitPoints(C.damageAt(d, d.damage, dist) * C.zoneMult(d, zone, dist) * C.penMult(d, zone), zone);
+  };
+  // AR: 54 a bullet, pen 0.04: the vest lets 52 % through, the helmet 56.8 %
+  assert.equal(shot('ar', C.ZONE.BODY, 10), 28);
+  assert.equal(shot('ar', C.ZONE.HEAD, 10), 80);
+  assert.equal(shot('ar', C.ZONE.LIMB, 10), 21);
+  assert.equal(shot('ar', C.ZONE.BODY, 79), 22);     // half way down the falloff: 43.2
+  assert.equal(shot('ar', C.ZONE.BODY, 200), 17);    // past the range: min_damage 32.4
+  // the fists: 39 a punch, half through the vest (19.5 -> 20), x 1.5 on the head
+  assert.equal(shot('fists', C.ZONE.BODY, 1), 20);
+  assert.equal(shot('fists', C.ZONE.HEAD, 1), 32);
+  // a shotgun pellet: 21.3 near, 6.39 at its range, the head bonus fading to 0.8 of it
+  assert.equal(shot('sg', C.ZONE.BODY, 3), 11);
+  assert.equal(shot('sg', C.ZONE.BODY, 20), 3);
+  assert.equal(shot('sg', C.ZONE.HEAD, 14.3), 6);
+  // the zone's and the fall's damage are not armoured and stay fractional
+  assert.equal(C.hitPoints(5 / 60, C.ZONE.STORM), 5 / 60);
+  assert.equal(C.hitPoints(12.5, C.ZONE.FALL), 12.5);
+});
+
+test('hit shapes: head, body and legs where the pose has them, turned with the yaw', () => {
+  const out = { t: 0, zone: -1 };
+  // facing -Z at the origin; rays come from the front (z = -5) going +Z
+  assert.ok(C.rayFighter(0, 0, 0, 0, 0, 0.055, 1.607, -5, 0, 0, 1, 99, out));
+  assert.equal(out.zone, C.ZONE.HEAD);
+  assert.ok(Math.abs(out.t - (5 - 0.122 - 0.12)) < 0.005, `head at ${out.t}`);
+  assert.ok(C.rayFighter(0, 0, 0, 0, 0, 0, 1.12, -5, 0, 0, 1, 99, out));
+  assert.equal(out.zone, C.ZONE.BODY);
+  assert.ok(C.rayFighter(0, 0, 0, 0, 0, -0.12, 0.7, -5, 0, 0, 1, 99, out));
+  assert.equal(out.zone, C.ZONE.LIMB);
+  assert.ok(!C.rayFighter(0, 0, 0, 0, 0, 0.8, 1.2, -5, 0, 0, 1, 99, out), 'beside the body');
+  assert.ok(!C.rayFighter(0, 0, 0, 0, 0, 0.055, 1.607, -5, 0, 0, 1, 4.5, out), 'short of the head');
+  assert.ok(!C.rayFighter(0, 0, 0, 0, 0, 0, 1.12, 0.01, 0, 0, 1, 99, out), 'a ray from inside meets nothing');
+  // turned to face -X (yaw 90 degrees): the head is at (-0.122, 1.607, -0.055)
+  assert.ok(C.rayFighter(0, 0, 0, 0, Math.PI / 2, -5, 1.607, -0.055, 1, 0, 0, 99, out));
+  assert.equal(out.zone, C.ZONE.HEAD);
+  // crouched and prone the head is lower: a standing head's height misses
+  assert.ok(!C.rayFighter(1, 0, 0, 0, 0, 0.055, 1.607, -5, 0, 0, 1, 99, out));
+  assert.ok(C.rayFighter(1, 0, 0, 0, 0, 0.059, 1.185, -5, 0, 0, 1, 99, out));
+  assert.equal(out.zone, C.ZONE.HEAD);
+  assert.ok(C.rayFighter(2, 0, 0, 0, 0, 0.176, 0.385, -5, 0, 0, 1, 99, out));
+  assert.equal(out.zone, C.ZONE.HEAD);
+});
+
+test('a shot: the room traces the camera\'s ray and takes the damage itself', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  a.ads = true;
+  aimAt(match, a, point(b, 'chest'));
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.equal(match.hits.length, 1);
+  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 28, flags: 0 });
+  assert.equal(b.hp, 172);
+  assert.equal(match.shots[0].what, C.WHAT.FIGHTER);
+  assert.equal(a.weapon().ammo, 29);
+  assert.equal(a.stats.hits, 1);
+  assert.equal(a.stats.damage, 28);
+  assert.ok(!C.tryFire(match, a, -1, false), 'no second shot within the interval');
+  ticks(match, 7, a);
+  aimAt(match, a, point(b, 'chest'));
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.equal(b.hp, 144);
+  // eight body hits take the 200 HP; the last says OUT
+  for (let i = 0; i < 20 && b.alive; i++) {
+    ticks(match, 7, a);
+    aimAt(match, a, point(b, 'chest'));
+    C.tryFire(match, a, -1, false);
+  }
+  assert.ok(!b.alive);
+  assert.equal(match.hits.length, 8);
+  assert.equal(match.hits.at(-1).flags, C.HIT_FLAG.OUT);
+  assert.equal(match.downs.length, 1);
+  assert.equal(b.hp, 0);
+  assert.equal(match.hits.reduce((s, h) => s + h.dmg, 0), 200, 'never more than the HP left');
+});
+
+test('a headshot: 80 through the helmet (AR at 10 m), counted as a headshot of its own', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  a.ads = true;
+  aimAt(match, a, point(b, 'head'));
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.HEAD, dmg: 80, flags: 0 });
+  assert.equal(a.stats.headshots, 1);
+  assert.equal(a.stats.headFree, 1);
+});
+
+test('no hit through a wall: the shot stops at the box between', () => {
+  const match = makeMatch([box(0, 1.5, -5, 2, 1.5, 0.2)]);
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  a.ads = true;
+  aimAt(match, a, point(b, 'chest'));
+  assert.ok(C.tryFire(match, a, -1, false), 'it fires');
+  assert.equal(match.hits.length, 0);
+  assert.equal(b.hp, 200);
+  assert.equal(match.shots[0].what, C.WHAT.MAP);
+  assert.ok(Math.abs(match.shots[0].z - -4.8) < 0.01, `stopped at z ${match.shots[0].z}`);
+});
+
+test('a shield wall stops the shot and takes its damage (less from afar: the falloff)', () => {
+  const ar = WEAPONS[id('ar')];
+  for (const [wallZ, near] of [[-5, true], [-70, false]]) {
+    const match = makeMatch();
+    const a = addFighter(match, 0, 0, 0, 0);
+    const b = addFighter(match, 1, 0, wallZ - 5, Math.PI);
+    const slot = match.world.addWall(0, 0, wallZ, 0, SHIELD);
+    a.ads = true;
+    aimAt(match, a, point(b, 'chest'));
+    assert.ok(C.tryFire(match, a, -1, false));
+    assert.equal(match.hits.length, 0, 'the fighter behind is not hit');
+    assert.equal(match.shots[0].what, C.WHAT.WALL);
+    assert.equal(match.wallHits.length, 1);
+    assert.equal(match.wallHits[0].wall, slot);
+    if (near) assert.equal(match.wallHits[0].dmg, ar.damage);
+    else assert.ok(match.wallHits[0].dmg < ar.damage && match.wallHits[0].dmg > ar.min_damage, `${match.wallHits[0].dmg}`);
+  }
+});
+
+test('a shot reaches the gun\'s range x 1.6 (at its least damage), and no farther', () => {
+  const smg = WEAPONS[id('smg')];
+  const reach = smg.range * 1.6;
+  for (const [dist, hit] of [[reach - 2, true], [reach + 2, false]]) {
+    const match = makeMatch();
+    const a = addFighter(match, 0, 0, 0, 0, 'smg');
+    const b = addFighter(match, 1, 0, -dist, Math.PI);
+    a.ads = true;
+    aimAt(match, a, point(b, 'chest'));
+    assert.ok(C.tryFire(match, a, -1, false));
+    assert.equal(match.hits.length, hit ? 1 : 0, `${dist.toFixed(1)} m`);
+    if (hit) assert.equal(match.hits[0].dmg, C.hitPoints(smg.min_damage * C.penMult(smg, C.ZONE.BODY), C.ZONE.BODY));
+    else assert.equal(match.shots[0].what, C.WHAT.NOTHING);
+  }
+});
+
+test('the camera sees over a low wall, the gun does not: the cover check from the muzzle stops it', () => {
+  const match = makeMatch([box(0, 0.75, -1.4, 1, 0.75, 0.1)]);   // top at 1.5 m, just past the muzzle
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  a.ads = true;
+  aimAt(match, a, point(b, 'head'));
+  // the camera's own line is clear to the head
+  const tr = { what: 0, t: 0, box: -1, wall: -1, victim: -1, zone: -1 };
+  const rig = C.aimRig(match.world, a, C.newRig());
+  C.traceShot(match, a, rig.ox, rig.oy, rig.oz, rig.dx, rig.dy, rig.dz, 50, -1, tr);
+  assert.equal(tr.what, C.WHAT.FIGHTER);
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.equal(match.hits.length, 0);
+  assert.equal(b.hp, 200);
+  assert.equal(match.shots[0].what, C.WHAT.MAP);
+});
+
+test('lag compensation: the shot meets the target where the shooter saw it', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  // b runs +X at 6 m/s: 0.1 m a tick, kept for ticks 100 .. 112
+  for (let n = 100; n <= 112; n++) {
+    b.m.body.place((n - 100) * 0.1, 0, -10);
+    b.remember(n);
+    a.remember(n);
+  }
+  a.ads = true;
+  const then = point(b, 'chest');
+  then.x = 0.4;                          // where it was at tick 104
+  aimAt(match, a, then);
+  assert.ok(C.tryFire(match, a, 104, false));
+  assert.equal(match.hits.length, 1, 'hit where it was seen');
+  ticks(match, 7, a);
+  aimAt(match, a, then);
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.equal(match.hits.length, 1, 'now it is 0.8 m on: a miss');
+  ticks(match, 7, a);
+  then.x = 0.45;                         // between two kept ticks
+  aimAt(match, a, then);
+  assert.ok(C.tryFire(match, a, 104.5, false));
+  assert.equal(match.hits.length, 2);
+  // a view older than what is kept is now
+  const at = { x: 0, y: 0, z: 0, yaw: 0, stance: 0 };
+  C.poseAt(b, 90, at);
+  assert.equal(at.x, b.m.body.x);
+  C.poseAt(b, 103.25, at);
+  assert.ok(Math.abs(at.x - 0.325) < 1e-6);
+});
+
+test('friendly fire is off; a fighter\'s own frag still hurts it', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const mate = addFighter(match, 0, 2, 0, 0);
+  assert.equal(C.takeDamage(match, mate, 50, C.ZONE.BODY, a, C.CAUSE.GUN), 0);
+  assert.equal(mate.hp, 200);
+  assert.equal(C.takeDamage(match, a, 50, C.ZONE.BODY, a, C.CAUSE.FRAG), 25);
+  assert.equal(a.hp, 175);
+});
+
+test('the fists reach 2 m from the eye along the aim, and no farther', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -1.0, Math.PI);
+  assert.ok(C.switchWeapon(a, C.FISTS));
+  assert.ok(!C.tryFire(match, a, -1, false), 'the draw takes equip time');
+  ticks(match, 13, a);
+  assert.ok(C.tryFire(match, a, -1, false), 'looking level: the line from the eye meets the head');
+  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.HEAD, dmg: 32, flags: 0 });
+  ticks(match, 30, a);
+  a.pitch = Math.atan2(point(b, 'chest').y - (a.m.body.y + C.POSES[0].eye), 1.0);
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.equal(match.hits[1].zone, C.ZONE.BODY);
+  assert.equal(match.hits[1].dmg, 20);
+  b.m.body.place(0, 0, -3);
+  a.pitch = 0;
+  ticks(match, 30, a);
+  assert.ok(C.tryFire(match, a, -1, false), 'it swings');
+  assert.equal(match.hits.length, 2, 'out of reach');
+  assert.equal(a.weapon().ammo, a.weapon().def.mag, 'the fists use no ammo');
+});
+
+test('the frag: thrown along the aim, it flies, lands and goes off with grenade.gd\'s numbers', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  assert.equal(a.frags, FIGHTER.START_GRENADES);
+  assert.ok(C.startThrow(a));
+  assert.ok(!C.startThrow(a), 'one throw at a time, and only what it carries');
+  assert.equal(a.frags, 0);
+  const g = new C.Frag();
+  C.launchFrag(a, g);
+  assert.ok(Math.abs(g.vz - -17) < 1e-9 && Math.abs(g.vy - 4) < 1e-9);
+  let n = 0;
+  while (!C.flyFrag(match.world, g, DT)) n++;
+  assert.ok(n >= 179 && n <= 181, `${n} ticks`);
+  assert.ok(g.y > -0.01 && g.y < 0.3, `rests on the floor at ${g.y}`);
+  assert.ok(g.z < -8, `went ${-g.z} m`);
+  // 2 m from a chest: 195 .. 78 at 5 m: 148.2, half through the vest: 74
+  const b = addFighter(match, 1, 10, 0, 0);
+  const c = point(b, 'chest');
+  g.x = c.x + 2; g.y = c.y - 0.25; g.z = c.z;
+  C.explodeFrag(match, g);
+  assert.equal(b.hp, 200 - 74);
+  assert.deepEqual(match.hits.at(-1), { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 74, flags: 0 });
+  assert.deepEqual(match.blasts.at(-1), { x: g.x, y: g.y + 0.25, z: g.z, r: GRENADE.RADIUS, dmg: C.WALL_BLAST });
+  // 5.5 m: 78 x 0.5 = 39, half through the vest: 19.5 -> 20; past 6 m nothing
+  g.x = c.x + 5.5;
+  C.explodeFrag(match, g);
+  assert.equal(b.hp, 126 - 20);
+  g.x = c.x + 6.1;
+  C.explodeFrag(match, g);
+  assert.equal(b.hp, 106);
+});
+
+test('the frag does not hurt behind cover', () => {
+  const match = makeMatch([box(11, 1, 0, 0.2, 1, 2)]);
+  const thrower = addFighter(match, 0, 20, 20, 0);
+  const b = addFighter(match, 1, 10, 0, 0);
+  const g = new C.Frag();
+  g.thrower = thrower.slot;
+  const c = point(b, 'chest');
+  g.x = c.x + 2; g.y = c.y - 0.25; g.z = c.z;
+  C.explodeFrag(match, g);
+  assert.equal(b.hp, 200);
+});
+
+test('the shield wall\'s spot: along the aim, nearer looking down, short of a box', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const s = { x: 0, y: 0, z: 0, yaw: 0 };
+  C.wallSpot(match.world, a, s);
+  assert.ok(Math.abs(s.z - -2.2) < 1e-6 && Math.abs(s.x) < 1e-6 && s.y === a.m.body.y);
+  a.pitch = (-20 * Math.PI) / 180;
+  C.wallSpot(match.world, a, s);
+  assert.ok(Math.abs(s.z - -1.2) < 1e-6);
+  a.pitch = (40 * Math.PI) / 180;
+  C.wallSpot(match.world, a, s);
+  assert.ok(Math.abs(s.z - -3.4) < 1e-6);
+  const blocked = makeMatch([box(0, 1, -2, 2, 1, 0.1)]);
+  const b = addFighter(blocked, 0, 0, 0, 0);
+  C.wallSpot(blocked.world, b, s);
+  assert.ok(Math.abs(s.z - -(1.9 - 0.7)) < 1e-6, `${s.z}`);
+  assert.ok(C.canWall(b));
+  b.walls = 0;
+  assert.ok(!C.canWall(b));
+});
+
+test('the med kit: a second\'s wind-up, then 25 HP a second up to 75; a hit stops it', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  assert.ok(!C.useMedkit(a), 'not at full health');
+  a.hp = 100;
+  assert.ok(C.useMedkit(a));
+  for (let i = 0; i < 59; i++) C.updateHeal(a, DT);
+  assert.equal(a.hp, 100, 'nothing during the wind-up');
+  assert.equal(a.medkits, 2);
+  for (let i = 0; i < 260 && a.healing; i++) C.updateHeal(a, DT);
+  assert.ok(!a.healing);
+  assert.equal(a.medkits, 1);
+  // 25 a second on every tick from the wind-up's end to HEAL_TIME, as fighter.gd's own float steps
+  // count them: a hair over 75
+  assert.ok(a.hp >= 175 && a.hp < 176, `${a.hp}`);
+  // stopped by a hit (not by the zone)
+  assert.ok(C.useMedkit(a));
+  for (let i = 0; i < 70; i++) C.updateHeal(a, DT);
+  C.takeDamage(match, a, 1, C.ZONE.STORM, null, C.CAUSE.ZONE);
+  assert.ok(a.healing);
+  C.takeDamage(match, a, 10, C.ZONE.BODY, null, C.CAUSE.FALL);
+  assert.ok(!a.healing);
+  assert.equal(a.medkits, 0, 'the wind-up was over: that kit is used');
+  assert.ok(!C.useMedkit(a), 'none left');
+  // a second press stops it too
+  a.hp = 50;
+  a.medkits = 1;
+  assert.ok(C.useMedkit(a));
+  assert.ok(C.useMedkit(a));
+  assert.ok(!a.healing);
+});
+
+test('recoil: the room keeps 80 % of the kick, then lets it settle', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  aimAt(match, a, point(b, 'chest'));
+  assert.ok(C.tryFire(match, a, -1, false));
+  // AR 0.2 degrees x (1 + 0.03 x 1) at the hip, 1 - RECOIL_KEEP of it
+  assert.ok(Math.abs(a.recoilPitch - 0.2 * 1.03 * (1 - PLAYER.RECOIL_KEEP)) < 1e-12);
+  assert.ok(Math.abs(a.recoilYaw) <= 0.1);
+  ticks(match, 60, a);
+  assert.ok(a.recoilPitch < 0.002, `${a.recoilPitch}`);
+});
+
+test('the drag headshot: honoured just under the head band, never from the chest or with the aim rule off', () => {
+  const run = (aim, assist, where) => {
+    const match = makeMatch([], { aim, seed: 11 });
+    const a = addFighter(match, 0, 0, 0, 0, 'sg');
+    const b = addFighter(match, 1, 0, -5, Math.PI);
+    aimAt(match, a, where(b));
+    assert.ok(C.tryFire(match, a, -1, assist));
+    return { match, a };
+  };
+  const underHead = (b) => point(b, 'head', -(PLAYER.ASSIST.head_band + 0.03));
+  const withIt = run(true, true, underHead);
+  assert.equal(withIt.a.stats.assistAsked, 1);
+  assert.equal(withIt.a.stats.assistHonoured, 1);
+  assert.equal(withIt.a.stats.headFree, 0);
+  assert.ok(headDamage(withIt.match, 1) >= 3 * 9, `head ${headDamage(withIt.match, 1)}`);
+  const without = run(true, false, underHead);
+  assert.equal(without.a.stats.assistAsked, 0);
+  assert.ok(headDamage(without.match, 1) < headDamage(withIt.match, 1));
+  const chest = run(true, true, (b) => point(b, 'chest'));
+  assert.equal(chest.a.stats.assistHonoured, 0);
+  const ruleOff = run(false, true, underHead);
+  assert.equal(ruleOff.a.stats.assistAsked, 1);
+  assert.equal(ruleOff.a.stats.assistHonoured, 0);
+  // the head out of sight: not honoured
+  const match = makeMatch([box(0, 1.65, -4, 2, 0.1, 0.1)], { aim: true, seed: 11 });  // a bar at eye height
+  const a = addFighter(match, 0, 0, 0, 0, 'sg');
+  const b = addFighter(match, 1, 0, -5, Math.PI);
+  aimAt(match, a, underHead(b));
+  C.tryFire(match, a, -1, true);
+  assert.equal(a.stats.assistHonoured, 0);
+});
+
+test('one drag headshot per flick: spent until the look pauses 0.1 s and rises again; the kept kick is no rise', () => {
+  const match = makeMatch([], { aim: true, seed: 11 });
+  const a = addFighter(match, 0, 0, 0, 0, 'smg');
+  const b = addFighter(match, 1, 0, -5, Math.PI);
+  aimAt(match, a, point(b, 'head', -(PLAYER.ASSIST.head_band + 0.02)));
+  const U = Math.PI / 2 / 32767;                    // one pitch16 unit (radians)
+  let aim = a.pitch;                                // the phone's aim; it sends q.pitch16 of it
+  const s = a.stats;
+  // player.gd _apply_recoil: the part of a shot's kick the phone keeps in its aim (degrees)
+  const keptKick = () => {
+    const w = a.weapon(), d = w.def;
+    return d.recoil_v * (1 + d.recoil_ramp * Math.min(w.burst, 14)) * PLAYER.RECOIL_KEEP;
+  };
+  // one tick as the room steps it: the look (flickStep: null when the room held the last input),
+  // then FIRE with ASSIST; the phone adds the kept part of each kick to its aim (RECOIL)
+  const tick = (rise, { fire = true, sent = true } = {}) => {
+    aim += rise * U;
+    a.pitch = aim;
+    C.flickStep(a, sent ? q.pitch16(aim) : null);
+    assert.ok(a.flickIdle <= C.FLICK_PAUSE);
+    const shot = fire && C.tryFire(match, a, -1, true);
+    if (shot) aim += (keptKick() * Math.PI) / 180;
+    a.weapon().ammo = a.weapon().def.mag;           // (the magazine never runs dry here)
+    b.hp = b.hpMax;                                 // (nor does the target fall)
+    ticks(match, 1, a, b);
+    return shot;
+  };
+  // a held drag: the look rises every tick while the gun sprays: one drag headshot, not ten
+  for (let i = 0; i < 40; i++) tick(5);
+  assert.ok(s.assistAsked >= 8, `${s.assistAsked} shots asked`);
+  assert.equal(s.assistHonoured, 1);
+  assert.equal(s.assistSpent, s.assistAsked - 1);
+  assert.equal(meOf(match, a, false).extra & 2, 2, 'YOUR STATE says the flick is spent');
+  // a quick stroke down and up again (player.gd would take it as a new flick): not online
+  tick(-40, { fire: false }); tick(40, { fire: false });
+  while (!tick(0)) { /* the next shot */ }
+  assert.equal(s.assistHonoured, 1);
+  // a still thumb under fire for 0.2 s: the aim rises by the kept kick only, which is no rise
+  for (let i = 0; i < 12; i++) tick(0);
+  assert.ok(a.flickPaused, 'the look paused');
+  assert.equal(s.assistHonoured, 1, 'a pause alone is no new flick');
+  // a new flick: the next shot is a drag headshot again
+  tick(12, { fire: false });
+  while (!tick(3)) { /* the next shot */ }
+  assert.equal(s.assistHonoured, 2);
+  assert.equal(meOf(match, a, false).extra & 2, 2);
+  // inputs the room held count as no rise: their shots' kicks wait for the next input it gets
+  const asked = s.assistAsked;
+  for (let i = 0; i < 12; i++) tick(0, { sent: false });
+  assert.ok(s.assistAsked >= asked + 2, 'shots while the room held the inputs');
+  assert.ok(a.flickPaused);
+  tick(0, { fire: false });
+  assert.ok(a.flickSpent, 'the kicks of the held ticks are no rise either');
+  for (let i = 0; i < 12; i++) tick(0, { sent: false });
+  tick(12, { fire: false });
+  assert.ok(!a.flickSpent, 'a rise after the pause (the first input after held ones): a new flick');
+  assert.equal(meOf(match, a, false).extra & 2, 0);
+  // a drag headshot after a still look restarts the pause: a quick stroke right after is no flick
+  for (let i = 0; i < 8; i++) tick(0, { fire: false });
+  while (!tick(0)) { /* the next shot */ }
+  assert.equal(s.assistHonoured, 3);
+  tick(-40, { fire: false }); tick(40, { fire: false });
+  while (!tick(0)) { /* the next shot */ }
+  assert.equal(s.assistHonoured, 3);
+  // the edge of the pause: 5 still ticks and a rise are no new flick; 6 and a rise are
+  tick(12, { fire: false });
+  for (let i = 0; i < 5; i++) tick(0, { fire: false });
+  tick(12, { fire: false });
+  assert.ok(a.flickSpent, '5 still ticks are no pause');
+  for (let i = 0; i < 6; i++) tick(0, { fire: false });
+  assert.ok(a.flickSpent && a.flickPaused);
+  tick(12, { fire: false });
+  assert.ok(!a.flickSpent, '6 are');
+  // a new round: a fresh flick
+  while (!tick(0)) { /* the next shot */ }
+  assert.equal(s.assistHonoured, 4);
+  C.resetForRound(a, 0, 0, 0, 0, FIGHTER.MAX_HP);
+  assert.ok(!a.flickSpent && a.flickP16 === null && a.flickKick16 === 0);
+});
+
+test('team play: a fighter at 0 is knocked, and the next hits finish it', () => {
+  const match = makeMatch([], { team: true });
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  b.hp = 20;
+  a.ads = true;
+  aimAt(match, a, point(b, 'chest'));
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.ok(b.knocked && b.alive);
+  assert.equal(b.knockHp, FIGHTER.KNOCK_HP);
+  assert.equal(b.m.stance, PRONE);
+  assert.equal(match.hits[0].dmg, 20, 'only the HP left');
+  assert.equal(match.hits[0].flags, C.HIT_FLAG.KNOCKED);
+  assert.ok(!C.tryFire(match, b, -1, false), 'no gun while knocked');
+  let left = b.knockHp;
+  for (let i = 0; i < 20 && b.alive; i++) {
+    ticks(match, 7, a);
+    aimAt(match, a, point(b, 'chest'));
+    left = b.knockHp;
+    C.tryFire(match, a, -1, false);
+  }
+  assert.ok(!b.alive);
+  assert.equal(match.hits.at(-1).flags, C.HIT_FLAG.OUT | C.HIT_FLAG.FINISHED);
+  assert.ok(left > 0 && match.hits.at(-1).dmg === left, `the finishing hit takes only the knock HP left (${left})`);
+  assert.equal(match.downs.length, 2);
+  assert.ok(match.downs[1].knocked);
+});
+
+test('a stance change holds fire for its time; a knocked or healing fighter cannot fire', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  assert.ok(setStance(match.mover, a.m, C.N, CROUCH));
+  assert.ok(!C.tryFire(match, a, -1, false));
+  ticks(match, Math.ceil(FIGHTER.STANCE_TIME[CROUCH] * 60) + 1, a);
+  assert.ok(C.tryFire(match, a, -1, false));
+  ticks(match, 10, a);
+  a.hp = 100;
+  assert.ok(C.useMedkit(a));
+  assert.ok(!C.tryFire(match, a, -1, false));
+  C.cancelHeal(a);
+  a.holdFire = true;
+  assert.ok(!C.tryFire(match, a, -1, false), 'held (PREP)');
+});
+
+test('the room\'s random numbers: seeded, repeatable, the spread inside its cone', () => {
+  const r1 = new C.Rng(1234), r2 = new C.Rng(1234), r3 = new C.Rng(1235);
+  const a = [], b = [], c = [];
+  for (let i = 0; i < 8; i++) { a.push(r1.u32()); b.push(r2.u32()); c.push(r3.u32()); }
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(a, c);
+  const rng = new C.Rng(9), out = { x: 0, y: 0, z: 0 };
+  let widest = 0;
+  for (let i = 0; i < 2000; i++) {
+    C.spreadDir(0, 0, -1, 3, rng, out);
+    assert.ok(Math.abs(Math.hypot(out.x, out.y, out.z) - 1) < 1e-12);
+    widest = Math.max(widest, Math.acos(-out.z));
+  }
+  assert.ok(widest <= (3 * Math.PI) / 180 + 1e-9);
+  assert.ok(widest > (2.8 * Math.PI) / 180);
+  C.spreadDir(0, 1, 0, 2, rng, out);         // straight up: still a cone round it
+  assert.ok(Math.acos(out.y) <= (2 * Math.PI) / 180 + 1e-9);
+});

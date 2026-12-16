@@ -1,0 +1,95 @@
+// The Cloudflare host's matchmaker (design/MATCH_SERVER.txt, MATCHMAKING): one Durable Object
+// (MatchmakerObject, the one named "mm") around host/mm.js. wa-api's asks reach it through
+// the Worker's POST /v1/mm, signed with the secret MATCH_SERVER_KEY (host/sign.js); before it
+// answers the ask that filled a room, it makes that room on the room's own object (make(config),
+// env.ROOM), so a phone never gets a seat in a room that does not exist yet.
+//
+// Its queue lives in memory only: when the object restarts (a deploy, a move), the waiting phones
+// ask again and wait anew, custom codes not started yet are gone (the owner makes a new one), and the
+// rooms made go on (a phone in one keeps its ticket for reconnects). A paid room is made again on
+// its next ask, which its object ignores (it keeps its first make).
+import { checkSigned } from '../host/sign.js';
+import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
+
+export { MAX_ASK, MM_PATH };
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+/** At most max bytes of a request's body (null when there are more). */
+export async function readCapped(req, max) {
+  const len = Number(req.headers.get('content-length') ?? 0);
+  if (!Number.isFinite(len) || len > max) return null;
+  if (!req.body) return new Uint8Array(0);
+  const reader = req.body.getReader();
+  const parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+
+/** The Worker's POST /v1/mm: a signed ask, handed to the matchmaker's object. */
+export async function handleMm(req, env) {
+  if (req.method !== 'POST') return new Response('POST only', { status: 405, headers: { allow: 'POST' } });
+  const body = await readCapped(req, MAX_ASK);
+  if (!body) return json({ ok: false, err: 'big' }, 413);
+  if (!(await checkSigned(env.MATCH_SERVER_KEY, req.headers, 'POST', MM_PATH, body, Date.now()))) return json({ ok: false, err: 'sig' }, 401);
+  let v;
+  try {
+    v = JSON.parse(decoder.decode(body));
+  } catch {
+    return json({ ok: false, err: 'bad' }, 400);
+  }
+  const out = await env.MM.get(env.MM.idFromName('mm'), { locationHint: 'apac' }).ask(v);
+  return json(out, out.ok === false && out.err === 'bad' ? 400 : 200);
+}
+
+/** The matchmaker's Durable Object class over the runtime's base class (the tests give a stand-in). */
+export function makeMatchmakerObject(Base) {
+  return class MatchmakerObject extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+      this.mm = new HostMatchmaker((config) => this.makeRoom(config));
+    }
+
+    /** One ask (the RPC of this Worker's POST /v1/mm, its signature checked): the answer. */
+    ask(v) {
+      return this.mm.ask(v);
+    }
+
+    /** Makes a room on its object (tried twice); false when it could not. */
+    async makeRoom(config) {
+      for (let i = 0; i < 2; i++) {
+        try {
+          await this.env.ROOM.get(this.env.ROOM.idFromName(config.id), { locationHint: 'apac' }).make(config);
+          return true;
+        } catch (e) {
+          console.error('wa-match: a room could not be made:', e && e.stack ? e.stack : String(e));
+        }
+      }
+      return false;
+    }
+
+    /** How many wait (for the logs and the load test). */
+    stats() {
+      return this.mm.stats();
+    }
+  };
+}

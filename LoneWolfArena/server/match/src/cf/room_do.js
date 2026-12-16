@@ -1,0 +1,286 @@
+// The Cloudflare host of the match server (design/MATCH_SERVER.txt, HOSTS AND STORAGE): the
+// Worker's request handling and one Durable Object per room around core/room.js, which does all the
+// refereeing. The object gives the room its clock (Date.now, which moves between events), one
+// setTimeout timer (a running match never hibernates), its sockets (accepted with the hibernation
+// API, as wa-relay's), the ticket check, a random seed and its store (PERSISTENCE, RESULTS): the
+// room's save and the outbox of its reports in the object's own SQLite storage, the reports sent to
+// wa-api through the service binding API, an alarm that wakes a restarted object nobody comes back
+// to and tries the reports again, and the storage emptied once the match is over and reported.
+//
+// A room exists only once one of our own Workers has called make(config) on its object (an RPC
+// call; no public request reaches it); a socket for a room nobody made gets KICK ROOM_CLOSED.
+// Tickets are checked with the secret MATCH_TICKET_KEY (host/ticket.js): with no key set, every
+// ticket is refused (KICK BAD_TICKET, never a ban). Reports are signed with MATCH_SERVER_KEY.
+import { MatchRoom } from '../core/room.js';
+import { S, KICK, encodeServer } from '../core/codec.js';
+import { ticketAdmit } from '../host/ticket.js';
+import { Outbox, OUTBOX, resultReport, tamperReport } from '../host/report.js';
+import { MM_PATH, handleMm } from './mm_do.js';
+
+/** A room id: what the matchmaker hands out (TICKETS), 1 to 64 of A-Z a-z 0-9 _ -. */
+export const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const PATH = /^\/v1\/match\/([^/]*)$/;
+
+/**
+ * The Worker: GET /v1/match/<room id> with a WebSocket upgrade goes to that room's object; wa-api's
+ * signed POST /v1/mm to the matchmaker's (mm_do.js).
+ */
+export async function handle(req, env) {
+  const path = new URL(req.url).pathname;
+  if (path === MM_PATH) return handleMm(req, env);
+  const m = PATH.exec(path);
+  if (!m || !ROOM_ID.test(m[1])) return new Response('not found', { status: 404 });
+  if (req.method !== 'GET') return new Response('GET only', { status: 405, headers: { allow: 'GET' } });
+  if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
+  return env.ROOM.get(env.ROOM.idFromName(m[1]), { locationHint: 'apac' }).fetch(req);
+}
+
+function send(ws, bytes) {
+  try {
+    ws.send(bytes);
+  } catch {
+    // closed already
+  }
+}
+
+function close(ws, code) {
+  try {
+    ws.close(code, '');
+  } catch {
+    // closed already
+  }
+}
+
+/** While its room runs, the object's alarm is never further off than this (a restart nobody comes back to). */
+export const WATCH_MS = 120000;
+const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID';
+
+/**
+ * The object's own storage (ctx.storage: SQLite, its synchronous SQL): one table of JSON values,
+ * made at the first write (an object nobody made a room on writes nothing), "room" the room's save
+ * and "out:<report id>" its outbox. Any write in one event lands with all the others of it.
+ */
+class Shelf {
+  constructor(storage) {
+    this.storage = storage;
+    this.made = true;
+  }
+
+  /** Every [key, value] kept ([] for an object that never wrote; a value that does not read is dropped). */
+  all() {
+    let rows;
+    try {
+      rows = this.storage.sql.exec('SELECT k, v FROM kv').toArray();
+    } catch {
+      this.made = false;                            // no table yet
+      return [];
+    }
+    const out = [];
+    for (const { k, v } of rows) {
+      try {
+        out.push([k, JSON.parse(v)]);
+      } catch {
+        this.del(k);
+      }
+    }
+    return out;
+  }
+
+  put(k, value) {
+    if (!this.made) {
+      this.storage.sql.exec(SCHEMA);
+      this.made = true;
+    }
+    this.storage.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(value));
+  }
+
+  del(k) {
+    if (this.made) this.storage.sql.exec('DELETE FROM kv WHERE k = ?', k);
+  }
+
+  /** Everything gone: the table and the alarm (an object with no storage left costs nothing). */
+  wipe() {
+    this.made = false;
+    return Promise.all([this.storage.deleteAlarm(), this.storage.deleteAll()]);
+  }
+}
+
+/**
+ * The room's Durable Object class over the runtime's base class (cloudflare:workers'
+ * DurableObject; the tests give a stand-in). admit(ticket, room id): the ticket check (by default
+ * the MAC with env.MATCH_TICKET_KEY; the tests may give their own).
+ */
+export function makeRoomObject(Base, { admit = null } = {}) {
+  return class MatchRoomObject extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+      this.room = null;
+      this.timer = null;
+      this.alarmAt = -1;                            // the alarm set (ms; -1 none)
+      this.wiped = false;
+      this.shelf = new Shelf(ctx.storage);
+      const api = env?.API;
+      this.outbox = new Outbox({
+        post: api ? (path, headers, body) => api.fetch(new Request(`https://wa-api${path}`, {
+          method: 'POST', headers, body, signal: AbortSignal.timeout(OUTBOX.TIMEOUT_MS),
+        })) : null,
+        key: env?.MATCH_SERVER_KEY,
+        keep: (id, entry) => this.shelf.put(`out:${id}`, entry),
+        drop: (id) => this.shelf.del(`out:${id}`),
+        now: () => Date.now(),
+        log: (line) => console.error(line),
+      });
+      this.load();
+    }
+
+    /**
+     * What a restarted object had (its storage is read before any event reaches it): its room made
+     * again from the save (resumed or VOID: core/room.js), its outbox sent again. Sockets the old
+     * instance accepted are closed (1012: the phones come back with their tickets).
+     */
+    load() {
+      let saved = null;
+      for (const [k, v] of this.shelf.all()) {
+        if (k === 'room') saved = v;
+        else if (k.startsWith('out:')) this.outbox.load(k.slice(4), v);
+      }
+      for (const ws of this.ctx.getWebSockets?.() ?? []) close(ws, 1012);
+      if (saved) {
+        this.room = MatchRoom.restore(this.host(), saved);
+        if (this.room) this.watch();
+        else this.shelf.del('room');
+      }
+      if (this.outbox.size) this.send();
+    }
+
+    /**
+     * Makes this object's room and starts its clock (the matchmaker's call, mm_do.js). config: core/
+     * room.js's (id, mode, map, teams, maxPlayers, numbers, players, rules). False when it has one,
+     * or had one whose reports are still on their way.
+     */
+    make(config) {
+      if (this.room || this.outbox.size) return false;
+      this.wiped = false;
+      this.room = new MatchRoom(this.host(), config);
+      this.room.start();
+      this.watch();
+      return true;
+    }
+
+    /** The alarm: a restarted object restored its room on the way here; the reports go again. */
+    async alarm() {
+      this.alarmAt = -1;
+      if (this.room && !this.room.finished) this.watch();
+      await this.send();
+    }
+
+    /** While the room runs, an alarm at most WATCH_MS away (set again when it fires). */
+    watch() {
+      this.arm(Date.now() + WATCH_MS);
+    }
+
+    arm(at) {
+      if (this.alarmAt >= 0 && this.alarmAt <= at) return;
+      this.alarmAt = at;
+      this.ctx.storage.setAlarm(at).catch((e) => console.error('wa-match: no alarm:', String(e)));
+    }
+
+    /** Sends what the outbox has due; then the next try's alarm, or the storage emptied once all is done. */
+    async send() {
+      try {
+        await this.outbox.flush();
+      } catch (e) {
+        console.error('wa-match: the outbox failed:', e && e.stack ? e.stack : String(e));
+      }
+      this.settle();
+    }
+
+    settle() {
+      const next = this.outbox.next();
+      if (next >= 0) return this.arm(next);
+      if (this.room && !this.room.finished) return;
+      if (this.wiped) return;
+      this.wiped = true;
+      this.alarmAt = -1;
+      this.shelf.wipe().catch((e) => console.error('wa-match: storage not emptied:', String(e)));
+    }
+
+    async fetch(req) {
+      if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
+      const pair = new WebSocketPair();
+      this.take(pair[1]);
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+
+    /** A new socket: the room's, or KICK ROOM_CLOSED when this object has no room. */
+    take(ws) {
+      this.ctx.acceptWebSocket(ws);
+      if (this.room) {
+        this.room.open(ws);
+        return;
+      }
+      send(ws, encodeServer({ type: S.KICK, reason: KICK.ROOM_CLOSED }));
+      close(ws, 4000 + KICK.ROOM_CLOSED);
+    }
+
+    webSocketMessage(ws, msg) {
+      if (this.room) this.room.message(ws, msg, typeof msg === 'string');
+      else close(ws, 4000 + KICK.ROOM_CLOSED);
+    }
+
+    webSocketClose(ws) {
+      if (this.room) this.room.closed(ws);
+      close(ws, 1000);
+    }
+
+    webSocketError(ws) {
+      if (this.room) this.room.closed(ws);
+    }
+
+    /** What core/room.js gets from its host (HOSTS AND STORAGE). */
+    host() {
+      return {
+        seed: crypto.getRandomValues(new Uint32Array(1))[0],
+        now: () => Date.now(),
+        setTimer: (fn, ms) => {
+          clearTimeout(this.timer);
+          this.timer = setTimeout(fn, ms);
+        },
+        clearTimer: () => {
+          clearTimeout(this.timer);
+          this.timer = null;
+        },
+        send,
+        close,
+        admit: admit ?? ticketAdmit(this.env?.MATCH_TICKET_KEY),
+        store: this.store(),
+        error: (e) => console.error('wa-match: a room failed:', e && e.stack ? e.stack : String(e)),
+        done: () => this.settle(),
+      };
+    }
+
+    /** The room's store (core/room.js): its save, its result and its tampering kicks. */
+    store() {
+      return {
+        save: (state) => this.shelf.put('room', state),
+        result: (row) => {
+          try {
+            this.ctx.storage.transactionSync(() => {    // both land, or neither
+              this.outbox.add(resultReport('cf', row));
+              this.shelf.del('room');
+            });
+          } catch (e) {
+            console.error('wa-match: the result is not kept:', String(e));   // (still sent from memory)
+          }
+          this.send();
+        },
+        tamper: (account, reason, evidence, slot) => {
+          this.outbox.add(tamperReport('cf', this.room ? this.room.id : '', account, reason, evidence, slot));
+          this.send();
+        },
+      };
+    }
+  };
+}

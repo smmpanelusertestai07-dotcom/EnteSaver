@@ -1,0 +1,404 @@
+// The online match server's side of wa-api (LoneWolfArena/design/MATCH_SERVER.txt: TICKETS,
+// MATCHMAKING, RESULTS, ANTI-CHEAT). Two calls:
+//   POST /v1/match/ticket  a phone's ask for a seat (signed like every /v1 call): the ban and the
+//                          trust checked here, the seat from a host's matchmaker, the ticket signed.
+//   POST /v1/match/report  a host's report (signed with MATCH_SERVER_KEY): a match's end (the
+//                          result row, the aim scores, the bans, a paid room's verdict) or proven
+//                          tampering (a ban).
+// Hosts (wrangler vars and bindings; none set: 503 "match_off"):
+//   MATCH (a service binding to wa-match) + MATCH_CF_URL (its public https address): the
+//     Cloudflare host, rooms of up to 8 players;
+//   MATCH_NODE_URL (https address): the Node host, BR and anything when there is no Cloudflare host.
+// Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them.
+// The tables are migration 0011's. Nothing here moves a coin: a paid room's report writes the
+// players' votes and the challenge is then settled by the usual rule (settle.js).
+import { authenticate } from './auth.js';
+import { HttpError, bad, ok, parseJson } from './http.js';
+import { loadSnap, settleTid } from './settle.js';
+import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
+import { BAN, REASONS, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
+import { MODE } from '../match/src/core/codec.js';
+import { modeOfSides } from '../match/src/core/matchmaker.js';
+import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
+import { checkSigned, signedJson } from '../match/src/host/sign.js';
+import { outfitId, signTicket } from '../match/src/host/ticket.js';
+
+export const TICKET_PATH = '/v1/match/ticket';
+export const REPORT_PATH = '/v1/match/report';
+export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-player result row)
+const MM_PATH = '/v1/mm';
+const HOST_TIMEOUT_MS = 5000;
+const VOID = 2;                                   // RESULT reason
+const Q_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const CODE_RE = /^[0-9]{6}$/;
+const ROOM_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const PAID_ROOM_RE = /^t-([0-9a-f]{16})-[0-9a-f]{16}$/;   // t-<tid>-<16 random hex>: a paid challenge's room
+const REPORT_ID_RE = /^[A-Za-z0-9_.:-]{8,80}$/;
+const LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/;
+const HTTPS_RE = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?$/;
+
+// ------------------------------------------------------------ the hosts
+
+const baseOf = (v) => {
+  const s = typeof v === 'string' ? v.trim().replace(/\/+$/, '') : '';
+  return HTTPS_RE.test(s) || LOCAL_RE.test(s) ? s : null;
+};
+
+/** The configured hosts: {cf?, node?}, each {name, url, fetch}. */
+export function hostsOf(env) {
+  const out = {};
+  const cf = baseOf(env.MATCH_CF_URL);
+  if (cf && env.MATCH && typeof env.MATCH.fetch === 'function') out.cf = { name: 'cf', url: cf, fetch: (r) => env.MATCH.fetch(r) };
+  const node = baseOf(env.MATCH_NODE_URL);
+  if (node) out.node = { name: 'node', url: node, fetch: (r) => fetch(r) };
+  return out;
+}
+
+/** Where a room of this kind is made: BR on the Node host only; the rest on Cloudflare first. */
+export const hostFor = (hosts, mode) => (mode === MODE.BR ? hosts.node : hosts.cf ?? hosts.node) ?? null;
+
+const wsUrl = (base, room) => `${base.replace(/^http/, 'ws')}/v1/match/${room}`;
+
+/** One signed ask to a host's matchmaker: its answer ({ok, ...}); 503 "match_off" when it cannot. */
+async function askHost(env, host, body, now) {
+  const s = await signedJson(env.MATCH_SERVER_KEY, 'POST', MM_PATH, body, now);
+  if (!s) throw new HttpError(503, 'match_off');
+  let res;
+  try {
+    res = await host.fetch(new Request(`${host.url}${MM_PATH}`, { method: 'POST', headers: s.headers, body: s.body, signal: AbortSignal.timeout(HOST_TIMEOUT_MS) }));
+  } catch {
+    throw new HttpError(503, 'match_off');
+  }
+  let out = null;
+  try {
+    out = await res.json();
+  } catch {
+    out = null;
+  }
+  if (!out || typeof out !== 'object' || (res.status !== 200 && res.status !== 400)) {
+    console.error(`wa-api: the match host ${host.name} answered ${res.status}`);
+    throw new HttpError(503, 'match_off');
+  }
+  return out;
+}
+
+// the matchmaker's refusals as this API's errors
+const REFUSED = {
+  bad: [400, 'bad'], group: [400, 'group'], version: [409, 'version'], full: [503, 'full'], code: [404, 'code'],
+  owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'],
+};
+
+// ------------------------------------------------------------ POST /v1/match/ticket
+
+/** The phone's ask, checked (null: 400 "bad"). */
+function askOfBody(b) {
+  const a = {
+    q: '', mode: 0, proto: 0, numbers: 0, group: null, outfit: '', code: null, team: null, rules: null, start: b.start === true,
+    tid: null, leave: b.leave === true,
+  };
+  if (b.start !== undefined && typeof b.start !== 'boolean') return null;
+  if (b.leave !== undefined && typeof b.leave !== 'boolean') return null;
+  if (a.leave) return a;
+  if (typeof b.q !== 'string' || !Q_RE.test(b.q) || !isInt(b.proto, 0, 0xffff) || !isInt(b.numbers, 0, 0xffff)) return null;
+  Object.assign(a, { q: b.q, proto: b.proto, numbers: b.numbers });
+  if (b.outfit !== undefined) {
+    if (typeof b.outfit !== 'string' || b.outfit.length > 64) return null;
+    a.outfit = outfitId(b.outfit);
+  }
+  if (b.group !== undefined && b.group !== null) {
+    if (!Array.isArray(b.group) || b.group.length > 4 || !b.group.every((x) => typeof x === 'string' && ID_RE.test(x))) return null;
+    a.group = [...new Set(b.group)];
+  }
+  if (b.tid !== undefined) {
+    if (typeof b.tid !== 'string' || !TID_RE.test(b.tid)) return null;
+    a.tid = b.tid;
+    return a;
+  }
+  if (b.code !== undefined) {
+    if (b.code !== 'new' && !(typeof b.code === 'string' && CODE_RE.test(b.code))) return null;
+    a.code = b.code;
+    if (b.team !== undefined && b.team !== 0 && b.team !== 1) return null;
+    a.team = b.team ?? null;
+    if (b.rules !== undefined) {
+      if (typeof b.rules !== 'string' || b.rules.length > RULES_TEXT_MAX) return null;
+      a.rules = rulesOfText(b.rules);
+    }
+    return a;
+  }
+  if (!isInt(b.mode, 1, 4)) return null;
+  a.mode = b.mode;
+  return a;
+}
+
+// The account's ban that holds now (the latest; lifted ones count for nothing) and whether it or
+// any member of its group is in the low-trust pool: one read.
+const STANDING_SQL = `SELECT
+  (SELECT level FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS level,
+  (SELECT until FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS until,
+  (SELECT MAX(low) FROM match_trust WHERE account IN (SELECT value FROM json_each(?3))) AS low`;
+
+/**
+ * A paid challenge's room, bound to the referee at the first ask of one of its players. Its id is
+ * t-<tid>-<16 random hex>: the tid of an open challenge is public (GET /v1/t/open), the room's id
+ * only its players' tickets carry.
+ */
+async function paidRoom(cx, acct, tid, hosts) {
+  const db = cx.env.DB;
+  const snap = await loadSnap(cx.env, tid);
+  if (!snap) throw new HttpError(404, 'none');
+  const c = snap.c;
+  if (c.state !== 'started' || cx.now >= c.deadline) throw new HttpError(409, 'state');
+  const roster = snap.entries.filter((e) => e.st === 'in' && (e.team === 0 || e.team === 1)).map((e) => ({ account: e.pid, team: e.team }));
+  if (!roster.some((p) => p.account === acct.id)) throw new HttpError(403, 'player');
+  const mode = modeOfSides(roster.filter((p) => p.team === 0).length, roster.filter((p) => p.team === 1).length);
+  const boundSql = db.prepare('SELECT room, host FROM match_paid WHERE tid = ?1').bind(tid);
+  let bound = await boundSql.first();
+  if (!bound) {
+    const host = hostFor(hosts, mode);
+    if (!host) throw new HttpError(503, 'match_off');
+    // only a challenge no phone has reported on yet (else the phones' votes decide it, as before)
+    await db
+      .prepare(`INSERT INTO match_paid (tid, room, host, at) SELECT ?1, ?2, ?3, ?4
+        WHERE EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started' AND first_report = 0)
+        ON CONFLICT DO NOTHING`)
+      .bind(tid, `t-${tid}-${randomHex(8)}`, host.name, cx.now)
+      .run();
+    bound = await boundSql.first();
+    if (!bound) throw new HttpError(409, 'state');
+  }
+  const host = hosts[bound.host];
+  if (!host) throw new HttpError(503, 'match_off');
+  return { host, mode, paid: { room: bound.room, roster, rules: rulesOfText(c.rules) } };
+}
+
+// POST /v1/match/ticket {q, mode, proto, numbers, group?, outfit?} (quick match) | {..., code:
+// "new" | "NNNNNN", team?, rules?, start?} (a custom room) | {..., tid} (a paid challenge's room) |
+// {leave: true}. -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
+// 403 "banned" {until, level}; 503 "match_off" (no host, or it cannot be reached).
+export async function ticket(cx) {
+  const a = askOfBody(parseJson(cx.raw));
+  if (!a) throw bad();
+  const acct = await authenticate(cx);
+  const env = cx.env;
+  const now = cx.now;
+  const hosts = hostsOf(env);
+  if (a.leave) {
+    // out of whatever it waits for, on every host (each answers even when it had nothing)
+    await Promise.all(Object.values(hosts).map((h) => askHost(env, h, { account: acct.id, leave: true }, now).catch(() => null)));
+    return ok({ left: true }, now);
+  }
+  const st = await env.DB.prepare(STANDING_SQL).bind(acct.id, Math.floor(now / 1000), JSON.stringify([acct.id, ...(a.group ?? [])])).first();
+  if (st && st.level) throw new HttpError(403, 'banned', { until: st.until, level: st.level });
+  let host;
+  let mode = a.mode;
+  let paid = null;
+  if (a.tid) ({ host, mode, paid } = await paidRoom(cx, acct, a.tid, hosts));
+  else host = a.code ? hosts.cf ?? hosts.node : hostFor(hosts, a.mode);
+  if (!host) throw new HttpError(503, 'match_off');
+  const out = await askHost(env, host, {
+    account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1,
+    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid,
+  }, now);
+  if (out.ok !== true) {
+    const [status, err] = REFUSED[out.err] ?? [503, 'match_off'];
+    throw new HttpError(status, err);
+  }
+  if (out.wait) {
+    const { ok: _, ...rest } = out;
+    return ok(rest, now);
+  }
+  if (!ROOM_RE.test(out.room ?? '') || !isInt(out.slot, 0, 254) || !isInt(out.team, 0, 254) || !isInt(out.mode, 1, 4)) throw new HttpError(503, 'match_off');
+  const t = await signTicket(env.MATCH_TICKET_KEY, { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
+  if (!t) throw new HttpError(503, 'match_off');
+  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room), ticket: t }, now);
+}
+
+// ------------------------------------------------------------ the phones' votes on a referee's room
+
+/** Whether a paid challenge is the referee's to decide (bound: match_paid). */
+async function refereeDecides(env, tid) {
+  try {
+    return !!(await env.DB.prepare('SELECT 1 AS x FROM match_paid WHERE tid = ?1').bind(tid).first('x'));
+  } catch {
+    return false;                               // (0011 not applied yet: no challenge is bound)
+  }
+}
+
+/**
+ * A challenge action that a referee-bound challenge refuses (409 "referee"): the phones' votes
+ * (POST /v1/t/<tid>/result). Every other challenge goes on as before.
+ */
+export const unlessReferee = (fn) => async (cx, tid) => {
+  if (await refereeDecides(cx.env, tid)) throw new HttpError(409, 'referee');
+  return fn(cx, tid);
+};
+
+// ------------------------------------------------------------ POST /v1/match/report
+
+/** A result report, checked (null: 400 "bad"). */
+function resultOf(b) {
+  const row = b.row;
+  if (!row || typeof row !== 'object' || typeof row.room !== 'string' || !ROOM_RE.test(row.room)) return null;
+  if (!isInt(row.mode, 1, 4) || !isInt(row.winner, 0, 255) || !isInt(row.reason, 0, 2)) return null;
+  if (!Array.isArray(row.players) || row.players.length > 100) return null;
+  const players = [];
+  const seen = new Set();
+  for (const p of row.players) {
+    if (!p || typeof p !== 'object' || !isInt(p.slot, 0, 254) || !isInt(p.team, 0, 254)) return null;
+    if (typeof p.account !== 'string' || !ID_RE.test(p.account) || seen.has(p.account)) return null;
+    seen.add(p.account);
+    players.push({ account: p.account, left: p.left === true, joined: p.joined === true, measures: p.measures ?? null });
+  }
+  return { room: row.room, mode: row.mode, winner: row.winner, reason: row.reason, row, players };
+}
+
+function tamperOf(b) {
+  if (typeof b.room !== 'string' || !ROOM_RE.test(b.room) || typeof b.account !== 'string' || !ID_RE.test(b.account)) return null;
+  if (!REASONS.includes(b.reason) || b.reason === 'AIM') return null;
+  if (b.evidence !== undefined && typeof b.evidence !== 'string') return null;
+  return { room: b.room, account: b.account, reason: b.reason, evidence: String(b.evidence ?? '').slice(0, 200) };
+}
+
+// Kicks only (no ban) while the reason's breaker is on.
+async function breakerOn(env, reason, now) {
+  const until = await env.DB.prepare('SELECT until FROM match_breaker WHERE reason = ?1').bind(reason).first('until');
+  return until !== null && until > now;
+}
+
+// More than BAN.ACCOUNTS accounts banned for one reason within the hour: lift those bans, and
+// that reason only kicks for BAN.OFF_S (a broken build, not cheaters arriving together).
+async function checkBreaker(env, reason, now) {
+  const db = env.DB;
+  const since = now - BAN.WINDOW_S * 1000;
+  const n = await db
+    .prepare('SELECT COUNT(DISTINCT account) AS n FROM match_actions WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2')
+    .bind(reason, since)
+    .first('n');
+  if (!breakerTrips(n)) return false;
+  await db.batch([
+    db.prepare('UPDATE match_actions SET lifted = 1 WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2').bind(reason, since),
+    db
+      .prepare('INSERT INTO match_breaker (reason, until, at) VALUES (?1, ?2, ?3) ON CONFLICT (reason) DO UPDATE SET until = excluded.until, at = excluded.at')
+      .bind(reason, now + BAN.OFF_S * 1000, now),
+  ]);
+  console.log(`wa-api: the anti-cheat breaker tripped for ${reason} (${n} accounts within the hour)`);
+  return true;
+}
+
+// How many bans that still count an account has had (for the next level).
+const earlierBans = (env, account) =>
+  env.DB.prepare('SELECT COUNT(*) AS n FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0').bind(account).first('n');
+
+/** A host's tampering report: a ban at the account's next level (a kick only under the breaker). */
+async function applyTamper(env, id, t, now) {
+  const kickOnly = await breakerOn(env, t.reason, now);
+  const ban = kickOnly ? { level: 0, until: -1 } : nextBan(await earlierBans(env, t.account), now / 1000);
+  const r = await env.DB
+    .prepare(`INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+      ON CONFLICT (report) DO NOTHING`)
+    .bind(`${id}:${t.account}`, t.account, now, t.reason, ban.level, ban.until, t.evidence, t.room)
+    .run();
+  const applied = r.meta.changes === 1;
+  if (applied && ban.level > 0) await checkBreaker(env, t.reason, now);
+  return applied;
+}
+
+/**
+ * A host's report of a match's end: its row kept, every player's scores (anticheat.js), the bans
+ * they bring, and for a referee-bound paid room its verdict as every player's vote (the challenge
+ * is then settled by the usual rule). All of it once per report (its id), in one batch.
+ */
+async function applyResult(env, id, host, r, now) {
+  const db = env.DB;
+  const done = await db.prepare('SELECT 1 AS x FROM match_results WHERE report = ?1 OR room = ?2').bind(id, r.room).first('x');
+  if (done) return false;
+  const accounts = r.players.map((p) => p.account);
+  const prev = new Map();
+  const rows = await db
+    .prepare('SELECT account, t, k FROM match_trust WHERE account IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify(accounts))
+    .all();
+  for (const x of rows.results) prev.set(x.account, x);
+  const trust = [];
+  const bans = [];
+  for (const p of r.players) {
+    const flags = flagsOf(p.measures);
+    const s = scoreMatch(prev.get(p.account), flags, p.joined && !p.left && r.reason !== VOID);
+    if (!s.changed) continue;
+    trust.push({ a: p.account, t: s.t, k: s.k, low: s.low ? 1 : 0 });
+    if (s.ban) bans.push({ account: p.account, flags });
+  }
+  const actions = [];
+  if (bans.length) {
+    const kickOnly = await breakerOn(env, 'AIM', now);
+    for (const b of bans) {
+      const ban = kickOnly ? { level: 0, until: -1 } : nextBan(await earlierBans(env, b.account), now / 1000);
+      const f = b.flags;
+      actions.push({ r: `${id}:${b.account}`, a: b.account, l: ban.level, u: ban.until, e: `AIM R ${f.R} S ${f.S} H ${f.H} A ${f.A}, room ${r.room}`.slice(0, 200) });
+    }
+  }
+  const op = randomHex(16);
+  const gate = 'EXISTS (SELECT 1 FROM match_results WHERE report = ?1 AND op = ?2)';
+  const statements = [
+    db
+      .prepare(`INSERT INTO match_results (room, report, host, mode, reason, winner, players, row, op, at)
+        VALUES (?3, ?1, ?4, ?5, ?6, ?7, ?8, ?9, ?2, ?10) ON CONFLICT DO NOTHING`)
+      .bind(id, op, r.room, host, r.mode, r.reason, r.winner, r.players.length, JSON.stringify(r.row), now),
+    db
+      .prepare(`INSERT INTO match_trust (account, t, k, low, matches, updated)
+        SELECT json_extract(value, '$.a'), json_extract(value, '$.t'), json_extract(value, '$.k'), json_extract(value, '$.low'), 1, ?4
+        FROM json_each(?3) WHERE ${gate}
+        ON CONFLICT (account) DO UPDATE SET t = excluded.t, k = excluded.k, low = excluded.low, matches = match_trust.matches + 1,
+          updated = excluded.updated`)
+      .bind(id, op, JSON.stringify(trust), now),
+    db
+      .prepare(`INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room)
+        SELECT json_extract(value, '$.r'), json_extract(value, '$.a'), ?4, 'AIM', json_extract(value, '$.l'), json_extract(value, '$.u'),
+          json_extract(value, '$.e'), ?5
+        FROM json_each(?3) WHERE ${gate} ON CONFLICT (report) DO NOTHING`)
+      .bind(id, op, JSON.stringify(actions), now, r.room),
+  ];
+  // a paid room the referee decides: its verdict is every player's vote
+  const tid = PAID_ROOM_RE.exec(r.room)?.[1] ?? null;
+  const verdict = r.reason !== VOID && (r.winner === 0 || r.winner === 1) ? r.winner : -1;
+  if (tid) {
+    statements.push(
+      db.prepare(`UPDATE match_paid SET verdict = ?4, reported = ?5 WHERE tid = ?3 AND room = ?6 AND verdict IS NULL AND ${gate}`)
+        .bind(id, op, tid, verdict, now, r.room),
+      db
+        .prepare(`UPDATE entries SET vote = ?4, voted = ?5, cheat = 0 WHERE tid = ?3 AND st = 'in'
+          AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?6) AND ${gate}`)
+        .bind(id, op, tid, verdict, now, r.room),
+      db
+        .prepare(`UPDATE challenges SET first_report = ?4 WHERE tid = ?3 AND state = 'started' AND first_report = 0
+          AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?5) AND ${gate}`)
+        .bind(id, op, tid, now, r.room),
+    );
+  }
+  const res = await db.batch(statements);
+  if (res[0].meta.changes !== 1) return false;
+  if (actions.some((x) => x.l > 0)) await checkBreaker(env, 'AIM', now);
+  if (tid && res[res.length - 2].meta.changes > 0) await settleTid(env, tid, now);
+  return true;
+}
+
+// POST /v1/match/report (a host; X-WAM-Ts, X-WAM-Sig with MATCH_SERVER_KEY): {id, host: "cf" |
+// "node", kind: "result", row} | {id, host, kind: "tamper", room, account, reason, evidence}.
+// -> {applied}: false when this report was applied before (a host sends again until it hears 200).
+export async function report(cx) {
+  const env = cx.env;
+  if (!(await checkSigned(env.MATCH_SERVER_KEY, cx.req.headers, 'POST', REPORT_PATH, cx.raw, cx.now))) throw new HttpError(401, 'sig');
+  const b = parseJson(cx.raw);
+  if (typeof b.id !== 'string' || !REPORT_ID_RE.test(b.id) || (b.host !== 'cf' && b.host !== 'node')) throw bad();
+  if (b.kind === 'result') {
+    const r = resultOf(b);
+    if (!r) throw bad();
+    return ok({ applied: await applyResult(env, b.id, b.host, r, cx.now) }, cx.now);
+  }
+  if (b.kind === 'tamper') {
+    const t = tamperOf(b);
+    if (!t) throw bad();
+    return ok({ applied: await applyTamper(env, b.id, t, cx.now) }, cx.now);
+  }
+  throw bad();
+}

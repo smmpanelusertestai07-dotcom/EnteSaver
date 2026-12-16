@@ -1,0 +1,113 @@
+// What a host sends wa-api (design/MATCH_SERVER.txt, RESULTS and HOSTS AND STORAGE), the same for
+// both hosts: a room's result and its tampering kicks as reports, POST /v1/match/report signed with
+// MATCH_SERVER_KEY (sign.js), each kept in the host's outbox, in its own storage, until wa-api has
+// answered it. Every report carries an id wa-api applies once (a room's result: "<room>:r"; a
+// slot's tampering kick, at most one a slot: "<room>:t:<slot>"), so a report sent again after a
+// restart or a lost answer changes nothing.
+import { signedJson } from './sign.js';
+
+export const REPORT_PATH = '/v1/match/report';
+
+export const OUTBOX = {
+  FIRST_MS: 30000,          // a report that did not go is tried again after 30 s, doubling ...
+  MAX_MS: 6 * 3600000,      // ... up to every 6 hours
+  KEEP_MS: 3 * 86400000,    // and given up 3 days after it was made (logged)
+  TIMEOUT_MS: 10000,        // one try waits this long for wa-api's answer
+};
+
+/** The report of a room's result (core/room.js _resultRow). */
+export const resultReport = (host, row) => ({ id: `${row.room}:r`, host, kind: 'result', row });
+
+/** The report of a tampering kick (ANTI-CHEAT b): store.tamper's account, reason, evidence and slot. */
+export const tamperReport = (host, room, account, reason, evidence, slot) => ({
+  id: `${room}:t:${slot}`, host, kind: 'tamper', room, account, reason, evidence,
+});
+
+/**
+ * Sends one report through post(path, headers, body bytes) -> a Response (the host's way to
+ * wa-api; null: none). 'done' when wa-api has it (200: applied now or before); 'refused' when it
+ * never will (400 or 413: a report it cannot take); 'retry' otherwise (no key or no way to wa-api
+ * yet, a wrong signature, wa-api down, the network, a time-out).
+ */
+export async function sendReport(post, key, report, now) {
+  if (!post) return 'retry';
+  const signed = await signedJson(key, 'POST', REPORT_PATH, report, now);
+  if (!signed) return 'retry';
+  let res;
+  try {
+    res = await post(REPORT_PATH, signed.headers, signed.body);
+  } catch {
+    return 'retry';
+  }
+  if (res.status === 200) return 'done';
+  return res.status === 400 || res.status === 413 ? 'refused' : 'retry';
+}
+
+/**
+ * A host's outbox. Its entries ({report, at: ms made, tries, next: ms of the next try}) live in the
+ * host's storage through keep(id, entry) and drop(id); load(id, entry) puts back what a restarted
+ * host read. flush() sends every entry that is due, one at a time; next() is when one is due again.
+ */
+export class Outbox {
+  constructor({ post, key, keep, drop, now, log = () => {} }) {
+    this.post = post;
+    this.key = key;
+    this.keep = keep;
+    this.drop = drop;
+    this.now = now;
+    this.log = log;
+    this.entries = new Map();
+    this.sending = null;
+  }
+
+  get size() {
+    return this.entries.size;
+  }
+
+  load(id, entry) {
+    if (entry && entry.report && typeof entry.report.id === 'string') this.entries.set(id, entry);
+  }
+
+  add(report) {
+    const at = this.now();
+    const entry = { report, at, tries: 0, next: at };
+    this.entries.set(report.id, entry);
+    this.keep(report.id, entry);
+  }
+
+  /** The ms when the next entry is due (-1: none waits). */
+  next() {
+    let at = -1;
+    for (const e of this.entries.values()) if (at < 0 || e.next < at) at = e.next;
+    return at;
+  }
+
+  /** Sends what is due (one flush at a time: a call while one runs waits for it). */
+  flush() {
+    if (!this.sending) this.sending = this._flush().finally(() => { this.sending = null; });
+    return this.sending;
+  }
+
+  async _flush() {
+    for (let due = this._due(); due; due = this._due()) {
+      const [id, e] = due;
+      const at = this.now();
+      const r = await sendReport(this.post, this.key, e.report, at);
+      if (r === 'retry' && at - e.at < OUTBOX.KEEP_MS) {
+        e.tries++;
+        e.next = this.now() + Math.min(OUTBOX.FIRST_MS * 2 ** (e.tries - 1), OUTBOX.MAX_MS);
+        this.keep(id, e);
+        continue;
+      }
+      if (r !== 'done') this.log(`wa-match: report ${id} ${r === 'refused' ? 'refused by wa-api' : 'given up'} after ${e.tries + 1} tries`);
+      this.entries.delete(id);
+      this.drop(id);
+    }
+  }
+
+  _due() {
+    const now = this.now();
+    for (const kv of this.entries) if (kv[1].next <= now) return kv;
+    return null;
+  }
+}

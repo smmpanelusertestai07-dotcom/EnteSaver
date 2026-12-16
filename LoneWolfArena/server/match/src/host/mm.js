@@ -1,0 +1,61 @@
+// The matchmaker as both hosts run it (design/MATCH_SERVER.txt, MATCHMAKING): core/matchmaker.js
+// with the clock, random room ids and codes, and each ask answered only once the rooms it filled
+// are made (makeRoom(config) -> a promise of true when made, false when not: the Cloudflare host
+// calls the room's object, the Node host makes the room in its process). A room that could not be
+// made is given up (its players search again on their next ask), and a seat in a room still being
+// made for another ask is a "wait": a phone never gets a seat in a room that does not exist yet.
+import { MM, Matchmaker, askOf } from '../core/matchmaker.js';
+
+export const MM_PATH = '/v1/mm';
+export const MAX_ASK = 16384;              // bytes of one ask, at most
+
+export function randomHex(bytes) {
+  const b = crypto.getRandomValues(new Uint8Array(bytes));
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** A 6-digit room code that does not start with 0 (easy to read out). */
+export const randomCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+
+export class HostMatchmaker {
+  constructor(makeRoom, now = () => Date.now()) {
+    this.makeRoom = makeRoom;
+    this.made = null;                 // the rooms the ask on its way asked for
+    this.making = new Set();          // ids of rooms being made (an ask waits for its makeRoom)
+    this.mm = new Matchmaker({
+      now,
+      roomId: (prefix) => prefix + randomHex(12),
+      code: randomCode,
+      make: (config) => this.made.push(config),
+    });
+  }
+
+  /** One ask (wa-api's signed POST /v1/mm, its JSON): the answer. */
+  async ask(v) {
+    const a = askOf(v);
+    if (!a) return { ok: false, err: 'bad' };
+    const made = (this.made = []);
+    let out;
+    try {
+      out = this.mm.ask(a);
+    } finally {
+      this.made = null;
+    }
+    for (const config of made) this.making.add(config.id);
+    let lost = false;
+    for (const config of made) {
+      const ok = await this.makeRoom(config);     // (never throws: each host catches its own faults)
+      this.making.delete(config.id);
+      if (ok) continue;
+      this.mm.drop(config.id);                    // its players search again on their next ask
+      if (out.room === config.id) lost = true;
+    }
+    if (lost || (out.room !== undefined && this.making.has(out.room))) out = { ok: true, wait: true, retry_ms: MM.POLL_MS };
+    return out;
+  }
+
+  /** How many wait (the hosts' stats). */
+  stats() {
+    return this.mm.stats();
+  }
+}

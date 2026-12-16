@@ -1,0 +1,1167 @@
+// MatchRoom (design/MATCH_SERVER.txt): one match's referee around its connections. It takes each
+// socket's messages (HELLO and the admission, INPUT, PING / PONG, PICK, READY, LEAVE), keeps every
+// player's input queue by the seq <-> tick contract (TIMING), steps the match 60 times a second on
+// a loop that never drifts, and sends WELCOME, ROSTER, ROUND, SNAPSHOT (YOUR STATE, the others a
+// phone may see, the frags, the events it may know of), ERROR, KICK and RESULT. It applies the
+// LIMITS (sizes, the message bucket, timeouts, impossible values) and the kicks of ANTI-CHEAT b.
+//
+// Everything outside the room comes in through its host (HOSTS AND STORAGE): now() in ms, one
+// timer, send / close per socket, admit(ticket, room id) for the ticket check, an optional store, and the
+// random seed. The host calls open(conn), message(conn, data, text) and closed(conn) for each
+// socket and start() once; after a restart it makes the room with MatchRoom.restore(host, its
+// last save) instead (PERSISTENCE).
+
+import { Match, TICK_HZ, END_S, ruleFlags, pickMask, GUN_MODE } from './rules.js';
+import * as C from './combat.js';
+import { MASK_SIGHT } from './world.js';
+import {
+  PROTO, C as CT, S, BTN, BTN_PRESSES, BTN_KNOWN, KICK, ERR, PHASE, EV, NONE, NO_SEQ,
+  MAX_CLIENT_BYTES, MAX_HELLO_BYTES, ProtoError, encodeServer, decodeClient, q,
+} from './codec.js';
+import { NUMBERS_V, WEAPON_IDS } from './gen/weapons.js';
+import { SnapshotWriter, meOf, otherOf } from './snapshot.js';
+import { Measures } from './measures.js';
+
+export const LIMITS = {
+  HELLO_MS: 5000,           // HELLO within 5 s of opening the socket (NO_HELLO)
+  IDLE_MS: 10000,           // nothing from a socket for 10 s (IDLE)
+  HOLD_MS: 30000,           // a player away this long has left the match
+  FILL_MS: 20000,           // the lobby starts 20 s after the first join when every team is there
+  VOID_MS: 60000,           // ... or the match is VOID 60 s after the room started
+  BUCKET_RATE: 80,          // messages a second per socket
+  BUCKET_DEPTH: 400,
+  FLOOD: 160,               // dropped by the bucket within WINDOW_S: KICK FLOOD
+  WINDOW_S: 10,
+  BAD_TICKS: 240,           // early or duplicate input ticks within WINDOW_S: KICK IMPOSSIBLE
+  BAD_VALUES: 30,           // input ticks with impossible values in a match: KICK IMPOSSIBLE
+  QUEUE: 12,                // input ticks a player may have waiting (early beyond)
+  LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late
+  CATCH_UP: 6,              // ticks stepped at most per wake (a longer stall is skipped)
+  REWIND: 12,               // ticks a shot may be traced back at most (200 ms)
+  LINGER: 30,               // ticks an enemy stays sent after its last clear line (0.5 s)
+  SIGHT_M: 300,
+  AHEAD_S: 0.1,             // the sight test also looks this far ahead along a run
+  SIDE_M: 0.4,              // ... and this far either side of the chest
+  SHOT_HEAR_M: 80,
+  STEP_HEAR_M: 10,
+  PING_MS: 1000,
+  STICK_MAX: 1.01,          // a longer stick is impossible (the official client cuts it to 1)
+  PITCH_SLACK: 0.5 * Math.PI / 180,
+  EVENTS_KEPT: 2048,        // events waiting for one player's snapshots at most
+  PENDING: 32,              // sockets not let in yet (no HELLO, or a ticket being checked): max_players + this
+  NONCES_PER_SLOT: 16,      // a slot's ticket nonces kept at most (its 17th replaces its own oldest)
+};
+
+/** PERSISTENCE: the room's saves through its host's store, and what a restarted room does with them. */
+export const PERSIST = {
+  V: 1,                     // the save's format
+  SAVE_TICKS: 300,          // a save every 5 s, and as each round begins, a player first joins or leaves
+  RESUME_MS: 60000,         // a restarted room goes on when its last save is at most this old ...
+  RESTARTS: 3,              // ... and it has not restarted this many times already in the match
+};
+
+const RING = 64;                                // seqs remembered (duplicates)
+const HELD = BTN.FIRE | BTN.ADS | BTN.SPRINT | BTN.REVIVE;
+const Q_LATE = 1 << 5, Q_EARLY = 1 << 6;
+const BANNED_FOR = new Set([KICK.BAD_MESSAGE, KICK.TOO_BIG, KICK.FLOOD, KICK.IMPOSSIBLE]);
+const KICK_NAME = Object.fromEntries(Object.entries(KICK).map(([k, v]) => [v, k]));
+const U32 = 4294967296;
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const u8 = (v) => clamp(Math.round(v), 0, 255);
+const u16 = (v) => clamp(Math.round(v), 0, 65535);
+const round2 = (m) => q.pos16(Math.round(m / 2) * 2);
+
+/** Counts within the last n seconds (one bucket a second). */
+class Window {
+  constructor(n) {
+    this.b = new Float64Array(n);
+    this.sec = -1;
+    this.sum = 0;
+  }
+
+  add(nowMs, k = 1) {
+    const s = Math.floor(nowMs / 1000), n = this.b.length;
+    if (this.sec < 0 || s - this.sec >= n) {
+      this.b.fill(0);
+      this.sum = 0;
+    } else {
+      for (let t = this.sec + 1; t <= s; t++) {
+        this.sum -= this.b[t % n];
+        this.b[t % n] = 0;
+      }
+    }
+    if (s > this.sec) this.sec = s;
+    this.b[this.sec % n] += k;
+    this.sum += k;
+    return this.sum;
+  }
+}
+
+/** A socket as the room sees it. */
+class Conn {
+  constructor(conn, now) {
+    this.conn = conn;
+    this.openedAt = now;
+    this.lastRx = now;
+    this.hello = false;          // its first message was a HELLO (admission may still be going on)
+    this.player = null;          // admitted: the player it speaks for
+    this.closed = false;
+    this.tokens = LIMITS.BUCKET_DEPTH;
+    this.tokenAt = now;
+    this.drops = new Window(LIMITS.WINDOW_S);
+    this.dropped = 0;
+    this.pingAt = now;
+  }
+}
+
+/** A slot of the match and the player who has it. */
+class Player {
+  constructor(p) {
+    this.slot = p.slot;
+    this.team = p.team;
+    this.account = p.account ?? '';
+    this.name = '';
+    this.outfit = '';
+    this.conn = null;
+    this.ready = false;
+    this.left = false;
+    this.joined = false;         // took the slot at least once (its seqs run from then on)
+    this.awaySince = -1;         // ms; -1: here (or not held yet)
+    this.nextSeq = 0;
+    this.queue = new Map();      // seq -> a cleaned input tick
+    this.recv = new Float64Array(RING).fill(-1);
+    this.lateKept = -1;
+    this.presses = 0;            // presses of late ticks for the next step
+    this.nonces = [];            // the nonces of the tickets this slot came in with, oldest first
+    this.last = { mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0 };
+    this.lastView = -1;
+    // held: the room used the last input again (missing: no input of the phone's on this tick)
+    this.inp = { mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0, view: -1, held: false };
+    this.qflags = 0;
+    this.queueAvg = 0;
+    this.rtt = -1;               // ms, smoothed
+    this.bad = new Window(LIMITS.WINDOW_S);
+    this.counts = { missing: 0, late: 0, duplicate: 0, early: 0, impossible: 0, dropped: 0 };
+    this.events = [];
+  }
+}
+
+/**
+ * config: { id (the room id), mode, map, teams, maxPlayers, numbers (NUMBERS_V), players:
+ * [{slot, team, account}], rules (a custom room's, or null) }. host: see the top of the file.
+ */
+export class MatchRoom {
+  constructor(host, config) {
+    this.host = host;
+    this.store = host.store ?? {};
+    this.config = config;
+    this.id = String(config.id ?? '');
+    this.numbers = config.numbers ?? NUMBERS_V;
+    this.maxPlayers = config.maxPlayers;
+    this.teams = config.teams ?? 2;
+    this.match = new Match({
+      mode: config.mode, map: config.map ?? 1, teams: this.teams, maxPlayers: this.maxPlayers,
+      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null,
+      seed: host.seed >>> 0,
+    });
+    this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;
+    this.inputBatch = this.maxPlayers <= 8 ? 2 : 4;
+    this.checkEvery = this.maxPlayers <= 8 ? 1 : Math.ceil(TICK_HZ / this.snapEvery / 5);
+    this.players = [];
+    for (const p of config.players) this.players[p.slot] = new Player(p);
+    this.slots = this.players.filter(Boolean);
+    this.conns = new Map();
+    this.nonces = new Map();                        // a ticket's nonce -> the slot it let in (Player.nonces: each slot's)
+    this.tick = 0;
+    this.t0 = -1;
+    this.createdAt = host.now();
+    this.firstJoin = -1;
+    this.lateTicks = 0;
+    this.endAt = -1;
+    this.resultSent = false;
+    this.finished = false;          // over, its sockets closed (closed() is the host's call)
+    this.rosterChanged = false;
+    this.passes = 0;
+    const N = this.maxPlayers;
+    this.seenUntil = new Float64Array(N * N).fill(-1);
+    this.losNow = new Uint8Array(N * N);
+    this.rigs = [];
+    for (let i = 0; i < N; i++) this.rigs.push(C.newRig());
+    this.members = [];                              // team -> its fighters
+    for (const f of this.match.fighters) if (f) (this.members[f.team] ??= []).push(f);
+    this.snap = new SnapshotWriter(N);
+    // ANTI-CHEAT c: each player's aim measures, from what the room sees and its gun shots
+    this._in = new Array(N).fill(null);
+    this._input = (slot) => this._in[slot];
+    this.measures = new Measures(this.match, N, this.snapEvery * this.checkEvery, this.seenUntil, LIMITS.LINGER, this._input);
+    this.match.listener = this.measures;
+    // PERSISTENCE
+    this.saveTick = 0;                              // the next save is due at this tick
+    this.roundTick = -1;                            // the tick the round going on began (Match.roundSaveTick)
+    this.roundMeasures = null;                      // the aim measures as it began
+    this.restarts = 0;                              // restarts in this match so far
+    this.closedKick = KICK.ROOM_CLOSED;             // what a socket gets once the match is over
+  }
+
+  /**
+   * PERSISTENCE: a room made again from its last save (_state) after its host restarted (_restore).
+   * Null when the save holds no config a room can be made of: nothing to report then (a paid
+   * room's deadline refunds it, RESULTS).
+   */
+  static restore(host, saved) {
+    let room;
+    try {
+      room = new MatchRoom(host, saved.config);
+    } catch (e) {
+      if (host.error) host.error(e);
+      return null;
+    }
+    room._guard(() => room._restore(saved));
+    return room;
+  }
+
+  // ------------------------------------------------------------ the host's calls
+
+  /** The room's clock starts (tick 0 now). */
+  start() {
+    if (this.t0 >= 0) return;
+    this.t0 = this.host.now();
+    this._persist(this.t0);
+    this._schedule();
+  }
+
+  /**
+   * A new socket (LIMITS). A socket let in speaks for its slot (one a slot: a newer one replaces
+   * it). Besides those, at most max_players + PENDING sockets not let in yet: past that the oldest
+   * one that has not sent its HELLO is closed (an honest phone sends it at once, so the oldest
+   * silent socket is the least likely to be one), and only when every one of them has sent a
+   * ticket is the new socket refused. Sockets with no ticket never keep a ticket holder out.
+   */
+  open(conn) {
+    const now = this.host.now();
+    if (this.finished) return this._kick(new Conn(conn, now), this.closedKick, '');
+    let waiting = 0, silent = null;
+    for (const c of this.conns.values()) {        // (in the order they opened)
+      if (c.player) continue;
+      waiting++;
+      if (!silent && !c.hello) silent = c;
+    }
+    if (waiting >= this.maxPlayers + LIMITS.PENDING) {
+      if (!silent) return this._kick(new Conn(conn, now), KICK.ROOM_FULL, '');
+      this._kick(silent, KICK.ROOM_FULL, '');
+    }
+    this.conns.set(conn, new Conn(conn, now));
+  }
+
+  /** A frame from a socket: bytes (Uint8Array / ArrayBuffer), or text (a string, or text true). */
+  message(conn, data, text = false) {
+    const c = this.conns.get(conn);
+    if (!c || c.closed) return;
+    this._guard(() => this._message(c, data, text));
+  }
+
+  _message(c, data, text) {
+    const now = this.host.now();
+    c.lastRx = now;
+    if (text || typeof data === 'string') return this._kick(c, KICK.BAD_MESSAGE, 'a text frame');
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    if (bytes.length > (c.hello ? MAX_CLIENT_BYTES : MAX_HELLO_BYTES)) return this._kick(c, KICK.TOO_BIG, `${bytes.length} bytes`);
+    if (!this._token(c, now)) {
+      c.dropped++;
+      if (c.player) c.player.counts.dropped++;
+      const n = c.drops.add(now);
+      if (n >= LIMITS.FLOOD) this._kick(c, KICK.FLOOD, `${n} messages dropped in ${LIMITS.WINDOW_S} s`);
+      return;
+    }
+    let msg;
+    try {
+      msg = decodeClient(bytes);
+    } catch (e) {
+      if (!(e instanceof ProtoError)) throw e;
+      if (e.code === 'BAD_VERSION' && !c.hello) return this._kick(c, KICK.BAD_VERSION, e.message);
+      return this._kick(c, KICK.BAD_MESSAGE, e.message);
+    }
+    if (!c.hello) {
+      if (msg.type !== CT.HELLO) return this._kick(c, KICK.BAD_MESSAGE, 'no HELLO first');
+      c.hello = true;
+      return this._hello(c, msg);
+    }
+    if (msg.type === CT.HELLO) return this._kick(c, KICK.BAD_MESSAGE, 'a second HELLO');
+    if (!c.player) {                               // the ticket is being checked
+      if (msg.type === CT.PING) this._send(c, { type: S.PONG, time: msg.time, tick: this.tick });
+      return;
+    }
+    const p = c.player;
+    switch (msg.type) {
+      case CT.INPUT: return this._inputs(p, msg, now);
+      case CT.PING: return this._send(c, { type: S.PONG, time: msg.time, tick: this.tick });
+      case CT.PONG: return this._pong(p, msg, now);
+      case CT.PICK: {
+        const code = this.match.pick(p.slot, msg.gun);
+        if (code) this._send(c, { type: S.ERROR, code, about: CT.PICK });
+        this._flush(now);
+        return;
+      }
+      case CT.READY:
+        if (this.match.phase !== PHASE.LOBBY) return this._send(c, { type: S.ERROR, code: ERR.NOT_NOW, about: CT.READY });
+        if (p.ready !== (msg.ready !== 0)) {
+          p.ready = msg.ready !== 0;
+          this.rosterChanged = true;
+          this._lobby(now);
+          this._flush(now);
+        }
+        return;
+      case CT.LEAVE:
+        this._kick(c, KICK.LEFT, '');
+        this._leave(p, now);
+        return;
+      default:
+        return this._kick(c, KICK.BAD_MESSAGE, `type ${msg.type}`);
+    }
+  }
+
+  /** The socket is gone (closed by the phone, the network or the host). */
+  closed(conn) {
+    const c = this.conns.get(conn);
+    if (!c) return;
+    this.conns.delete(conn);
+    c.closed = true;
+    if (c.player && c.player.conn === c) this._away(c.player, this.host.now());
+  }
+
+  /** The timer's call: steps the ticks that are due (at most CATCH_UP), then the timeouts. */
+  wake() {
+    if (this.finished) return;
+    if (this._guard(() => this._wake(this.host.now()))) this._schedule();
+  }
+
+  _wake(now) {
+    const due = Math.floor(((now - this.t0) * TICK_HZ) / 1000 + 1e-6);    // (a timer exactly on time is due)
+    let n = 0;
+    while (this.tick < due && n < LIMITS.CATCH_UP) {
+      this._step(this.tick + 1, now);
+      n++;
+    }
+    if (this.tick < due) {                        // a stall: the rest is skipped and counted
+      const skipped = due - this.tick;
+      this.lateTicks += skipped;
+      this.t0 += (skipped * 1000) / TICK_HZ;
+    }
+    this._timeouts(now);
+    this._flush(now, true);
+    this._persist(now);
+  }
+
+  /** Runs fn; a fault in the room's own code ends the match VOID at once (it cannot go on fairly). */
+  _guard(fn) {
+    try {
+      fn();
+      return true;
+    } catch (e) {
+      if (this.host.error) this.host.error(e);
+      if (!this.finished) {
+        try {
+          if (!this.match.result) this.match.voidMatch(this.tick);
+          this._flush(this.host.now());
+        } catch {
+          // no RESULT either: the sockets just close
+        }
+        this._close();
+      }
+      return false;
+    }
+  }
+
+  // ------------------------------------------------------------ the loop
+
+  _schedule() {
+    if (this.finished) return;
+    const due = this.t0 + ((this.tick + 1) * 1000) / TICK_HZ;
+    this.host.setTimer(() => this.wake(), Math.max(0, due - this.host.now()));
+  }
+
+  _step(n, now) {
+    this.tick = n;
+    for (const p of this.slots) this._in[p.slot] = p.joined && !p.left ? this._take(p, n) : null;
+    const m = this.match;
+    m.step(n, this._input);
+    this._roundBegan();
+    this.measures.look(n);
+    this._route(n);
+    this._flush(now, true);
+    if (n % this.snapEvery === 0) this._snapshots(n);
+  }
+
+  /**
+   * ROUND and RESULT when they changed (also outside a tick); ROSTER only from a wake, so a burst
+   * of joins, READYs or LEAVEs costs one ROSTER a tick, not one per change (100 players joining a
+   * BR at once would be 100 x 100 of them).
+   */
+  _flush(now, wake = false) {
+    const m = this.match;
+    if (m.roundChanged) {
+      m.roundChanged = false;
+      this._broadcast(this._roundMsg());
+    }
+    if (this.rosterChanged && wake) {
+      this.rosterChanged = false;
+      this._broadcast(this._rosterMsg());
+    }
+    if (m.result && !this.resultSent) {
+      this.resultSent = true;
+      this.endAt = now + END_S * 1000;
+      this._broadcast(this._resultMsg());
+      // (the host keeps the row until wa-api has it, and drops the room's save in the same write)
+      if (this.store.result) this.store.result(this._resultRow());
+    }
+  }
+
+  _timeouts(now) {
+    for (const c of [...this.conns.values()]) {
+      if (!c.hello && now - c.openedAt >= LIMITS.HELLO_MS) this._kick(c, KICK.NO_HELLO, '');
+      else if (!c.player && now - c.openedAt >= 2 * LIMITS.HELLO_MS) this._kick(c, KICK.BAD_TICKET, '');   // no answer from the ticket check
+      else if (now - c.lastRx >= LIMITS.IDLE_MS) this._kick(c, KICK.IDLE, '');
+      else if (c.player && now - c.pingAt >= LIMITS.PING_MS) {
+        c.pingAt = now;
+        this._send(c, { type: S.PING, time: Math.floor(now) >>> 0 });
+      }
+    }
+    const phase = this.match.phase;
+    if (phase === PHASE.LOBBY) this._lobby(now);
+    else if (phase === PHASE.PREP || phase === PHASE.FIGHT || phase === PHASE.BREAK) {
+      // away past the hold: out. When that is everyone still in the match at once (a restart
+      // nobody came back to), it is VOID: no slot order may decide a winner.
+      let live = 0, gone = 0;
+      for (const p of this.slots) {
+        if (p.left) continue;
+        live++;
+        if (this._holdOver(p, now)) gone++;
+      }
+      if (gone > 0) {
+        if (gone === live) this.match.voidMatch(this.tick);
+        for (const p of this.slots) if (!p.left && this._holdOver(p, now)) this._leave(p, now, false);
+      }
+    }
+    if (this.endAt >= 0 && now >= this.endAt) this._close();
+  }
+
+  _holdOver(p, now) {
+    return !p.conn && p.awaySince >= 0 && now - p.awaySince >= LIMITS.HOLD_MS;
+  }
+
+  /**
+   * LOBBY: start when everyone still in it is here and ready, or 20 s after the first join with
+   * two sides there (both, with two teams; a slot banned in the lobby is not waited for).
+   */
+  _lobby(now) {
+    const m = this.match;
+    if (m.phase !== PHASE.LOBBY) return;
+    const live = this.slots.filter((p) => !p.left);
+    const teams = new Set(live.filter((p) => p.conn).map((p) => p.team));
+    const sides = teams.size >= Math.min(2, this.teams);
+    const allReady = sides && live.every((p) => p.conn && p.ready);
+    if (allReady || (this.firstJoin >= 0 && now - this.firstJoin >= LIMITS.FILL_MS && sides)) {
+      m.begin(this.tick);
+      for (const p of this.slots) if (!p.conn) p.awaySince = now;     // the hold starts for the absent
+    } else if (now - this.createdAt >= LIMITS.VOID_MS) {
+      m.voidMatch(this.tick);
+    }
+  }
+
+  _close() {
+    if (this.finished) return;
+    this.finished = true;
+    for (const c of [...this.conns.values()]) {
+      c.closed = true;
+      this.host.close(c.conn, 1000);
+    }
+    this.conns.clear();
+    if (this.host.clearTimer) this.host.clearTimer();
+    if (this.host.done) this.host.done();
+  }
+
+  // ------------------------------------------------------------ persistence (PERSISTENCE)
+
+  /** After each step: a round began (Match._saveRound)? A restart goes on from there; saved at this wake. */
+  _roundBegan() {
+    const m = this.match;
+    if (m.roundSaveTick === this.roundTick) return;
+    this.roundTick = m.roundSaveTick;
+    this.roundMeasures = this.measures.save();
+    this.saveTick = this.tick;
+  }
+
+  /**
+   * A save now, whatever is due (the host's own shutdown: a restart then counts its downtime from
+   * this moment). Nothing once the match has its result.
+   */
+  saveNow() {
+    this.saveTick = this.tick;
+    this._persist(this.host.now());
+  }
+
+  /** The save through the host's store when one is due; none once the match has its result. */
+  _persist(now) {
+    if (this.tick < this.saveTick || this.match.result || !this.store.save) return;
+    this.saveTick = this.tick + PERSIST.SAVE_TICKS;
+    try {
+      this.store.save(this._state(now));
+    } catch (e) {
+      if (this.host.error) this.host.error(e);      // the match goes on; the next save may work
+    }
+  }
+
+  /** What restore() takes back: plain data (the host keeps it as it is, as JSON or a clone). */
+  _state(now) {
+    const players = [];
+    for (const p of this.slots) {
+      players.push({
+        slot: p.slot, joined: p.joined, left: p.left, ready: p.ready, nextSeq: p.nextSeq,
+        account: p.account, name: p.name, outfit: p.outfit, counts: { ...p.counts },
+      });
+    }
+    return {
+      v: PERSIST.V, room: this.id, savedAt: now, restarts: this.restarts, tick: this.tick,
+      createdAt: this.createdAt, firstJoin: this.firstJoin, lateTicks: this.lateTicks, config: this.config,
+      round: this.match.roundSave, measures: this.roundMeasures, players, nonces: [...this.nonces],
+    };
+  }
+
+  /**
+   * This new room takes a restarted room's last save s. Within RESUME_MS of it, and fewer than
+   * RESTARTS restarts in the match, it goes on: the lobby as it was, or the round that was going
+   * from its start (Match.resume: the scores, picks and numbers it began with); its players, their
+   * seqs (D stays) and tickets as saved, every one of them away (30 s to come back: RECONNECT).
+   * Otherwise, or with a save it cannot read, the match is VOID at once (KICK RESTARTED).
+   */
+  _restore(s) {
+    const now = this.host.now();
+    let resumed = false;
+    try {
+      this._players(s);
+      if (s.v === PERSIST.V && s.room === this.id && (s.restarts | 0) < PERSIST.RESTARTS && now - s.savedAt <= PERSIST.RESUME_MS) {
+        this._resume(s, now);
+        resumed = true;
+      }
+    } catch (e) {
+      if (this.host.error) this.host.error(e);
+    }
+    this.restarts = (s.restarts | 0) + 1;
+    if (!resumed) {
+      this.closedKick = KICK.RESTARTED;
+      this.t0 = now - (this.tick * 1000) / TICK_HZ;
+      this.match.voidMatch(this.tick);
+    }
+    this._flush(now);
+    this._schedule();               // (a save is due at its first wake: saveTick is 0)
+  }
+
+  /** The saved players (joined, left, ready, seqs, names, counts) and the tickets let in. */
+  _players(s) {
+    for (const x of s.players) {
+      const p = x && Number.isInteger(x.slot) ? this.players[x.slot] : null;
+      if (!p) continue;
+      p.joined = x.joined === true;
+      p.left = x.left === true;
+      p.ready = x.ready === true && !p.left;
+      if (Number.isInteger(x.nextSeq) && x.nextSeq >= 0) p.nextSeq = x.nextSeq;
+      if (!p.account && typeof x.account === 'string') p.account = x.account;
+      if (typeof x.name === 'string') p.name = cutUtf8(x.name, 24);
+      if (typeof x.outfit === 'string') p.outfit = x.outfit.slice(0, 24);
+      for (const k of Object.keys(p.counts)) if (Number.isFinite(x.counts?.[k])) p.counts[k] = x.counts[k];
+    }
+    for (const [nonce, slot] of s.nonces) {
+      const p = Number.isInteger(slot) ? this.players[slot] : null;
+      if (p && !this.nonces.has(String(nonce))) this._keepNonce(p, String(nonce));
+    }
+  }
+
+  /**
+   * A ticket's nonce this slot came in with: kept (its ticket then needs no expiry to come back).
+   * A slot keeps NONCES_PER_SLOT at most: one more replaces its own oldest, never another slot's.
+   */
+  _keepNonce(p, nonce) {
+    if (p.nonces.length >= LIMITS.NONCES_PER_SLOT) this.nonces.delete(p.nonces.shift());
+    this.nonces.set(nonce, p.slot);
+    p.nonces.push(nonce);
+  }
+
+  _resume(s, now) {
+    const m = this.match;
+    if (!(Number.isInteger(s.tick) && s.tick >= 0 && Number.isFinite(s.createdAt) && Number.isFinite(s.savedAt))) {
+      throw new Error('a save without its clocks');
+    }
+    const down = Math.max(0, now - s.savedAt);       // the room's clocks stood still meanwhile
+    this.tick = s.tick;
+    this.t0 = now - (s.tick * 1000) / TICK_HZ;
+    this.createdAt = s.createdAt + down;
+    this.firstJoin = s.firstJoin >= 0 ? s.firstJoin + down : -1;
+    this.lateTicks = s.lateTicks | 0;
+    if (s.round) {
+      m.resume(s.round, s.tick);
+      this.roundTick = m.roundSaveTick;
+      this.measures.load(s.measures);
+      this.roundMeasures = this.measures.save();
+    }
+    for (const p of this.slots) {
+      if (p.left) m.leave(p.slot);                  // (one that left after the round began)
+      const f = m.fighters[p.slot];
+      Object.assign(p.last, { mx: 0, my: 0, yaw: f.m.yaw, pitch: 0, p16: 0, buttons: 0, hand: f.wantHand, stance: f.wantStance });
+      if (s.round && !p.left) p.awaySince = now;   // every socket is gone: the hold starts for all
+    }
+    this.rosterChanged = true;
+  }
+
+  // ------------------------------------------------------------ joining
+
+  _hello(c, msg) {
+    if (msg.numbers !== this.numbers) return this._kick(c, KICK.BAD_NUMBERS, `numbers ${msg.numbers}`);
+    if (this._over()) return this._kick(c, this.closedKick, '');
+    let who;
+    try {
+      who = this.host.admit(msg.ticket, this.id);
+    } catch {
+      who = { kick: KICK.BAD_TICKET };
+    }
+    if (who && typeof who.then === 'function') {
+      who.then(
+        (w) => this._guard(() => this._admitted(c, w)),
+        () => this._guard(() => this._admitted(c, { kick: KICK.BAD_TICKET })),
+      );
+    } else this._admitted(c, who);
+  }
+
+  _over() {
+    return this.finished || this.match.phase === PHASE.END || this.match.phase === PHASE.VOID;
+  }
+
+  /**
+   * who: the claims of a ticket whose MAC the host checked ({room, account, slot, team, mode,
+   * expires (unix s), nonce, name, outfit}: host/ticket.js), or {kick: reason}. The room checks
+   * them against itself (TICKETS): its own id and mode, the slot it expects for that account and
+   * team, a nonce no other player took, and the expiry, which a reconnect with a ticket this slot
+   * was let in with before (one of the last NONCES_PER_SLOT it came in with) does not need.
+   */
+  _admitted(c, who) {
+    if (c.closed) return;
+    const now = this.host.now();
+    if (!who || who.kick) return this._kick(c, who?.kick || KICK.BAD_TICKET, '');
+    if (who.room !== this.id || who.mode !== this.match.mode || typeof who.nonce !== 'string') return this._kick(c, KICK.BAD_TICKET, '');
+    const p = Number.isInteger(who.slot) ? this.players[who.slot] : null;
+    if (!p || p.team !== who.team || (p.account && p.account !== who.account)) return this._kick(c, KICK.BAD_TICKET, '');
+    const owner = this.nonces.get(who.nonce);
+    if (owner !== undefined && owner !== p.slot) return this._kick(c, KICK.TICKET_USED, '');
+    if (owner === undefined && !(who.expires * 1000 > now)) return this._kick(c, KICK.TICKET_EXPIRED, '');
+    if (this._over()) return this._kick(c, this.closedKick, '');
+    if (p.left) return this._kick(c, KICK.LEFT, '');
+    if (owner === undefined) this._keepNonce(p, who.nonce);
+    if (p.conn && p.conn !== c) this._kick(p.conn, KICK.REPLACED, '');
+    c.player = p;
+    p.conn = c;
+    p.account = String(who.account ?? p.account);
+    p.name = cutUtf8(String(who.name ?? ''), 24);
+    p.outfit = String(who.outfit ?? '').replace(/[^\x20-\x7e]/g, '').slice(0, 24);
+    p.awaySince = -1;
+    p.qflags = 0;
+    const f = this.match.fighters[p.slot];
+    if (!p.joined) {
+      p.joined = true;
+      p.nextSeq = 0;
+      this.saveTick = this.tick;                 // saved at the next wake (its seqs and ticket)
+      Object.assign(p.last, { mx: 0, my: 0, yaw: f.m.yaw, pitch: 0, p16: 0, buttons: 0, hand: f.wantHand, stance: f.wantStance });
+    }
+    if (this.firstJoin < 0) this.firstJoin = now;
+    c.pingAt = now - LIMITS.PING_MS;             // a PING with the first wake: a quick round trip
+    const m = this.match, r = m.rules;
+    this._send(c, {
+      type: S.WELCOME, proto: PROTO, numbers: this.numbers, you: p.slot, team: p.team, mode: m.mode,
+      map: m.mapId, tickHz: TICK_HZ, snapEvery: this.snapEvery, inputBatch: this.inputBatch,
+      maxPlayers: this.maxPlayers, tick: this.tick, nextSeq: p.nextSeq, rounds: m.goal,
+      ruleFlags: ruleFlags(r), hp: r.hp, speed: r.speed, jump: r.jump, gunMode: GUN_MODE[r.gun],
+      gun: WEAPON_IDS.indexOf(r.gun_id),
+    });
+    this._send(c, this._rosterMsg());            // its own at once; everyone's with the next wake
+    this.rosterChanged = true;
+    this._send(c, this._roundMsg());
+    p.events.length = 0;
+    this.snap.prepare(m);
+    this._sendBytes(c, this._snapshotBytes(p, this.tick, true));
+    this._lobby(now);
+    this._flush(now);
+  }
+
+  _away(p, now) {
+    p.conn = null;
+    p.awaySince = now;
+    for (const s of p.queue.keys()) p.recv[s % RING] = -1;   // never stepped: a new socket may send them
+    p.queue.clear();
+    p.events.length = 0;
+    if (!p.left) this.rosterChanged = true;
+  }
+
+  /** Out for the rest of the match (LEAVE, or away for HOLD_MS: the wake flushes after them all). */
+  _leave(p, now, flush = true) {
+    if (p.left) return;
+    p.left = true;
+    p.ready = false;
+    this.rosterChanged = true;
+    this.saveTick = this.tick;
+    this.match.leave(p.slot);
+    if (flush) this._flush(now);
+  }
+
+  _kick(c, reason, why) {
+    if (c.closed) return;
+    c.closed = true;
+    this._send(c, { type: S.KICK, reason }, true);
+    this.host.close(c.conn, 4000 + reason);
+    this.conns.delete(c.conn);
+    const p = c.player;
+    const banned = p && BANNED_FOR.has(reason);
+    if (banned && this.store.tamper) {
+      this.store.tamper(p.account, KICK_NAME[reason], `${KICK_NAME[reason]} ${why}, room ${this.id}`.trim(), p.slot);
+    }
+    if (p && p.conn === c) this._away(p, this.host.now());
+    // proven tampering: out of this match for good too (its ticket cannot bring it back)
+    if (banned) this._leave(p, this.host.now());
+  }
+
+  // ------------------------------------------------------------ inputs (TIMING)
+
+  _inputs(p, msg, now) {
+    const view0 = msg.viewTick + msg.viewFrac / 256;
+    for (let i = 0; i < msg.count; i++) {
+      if (!p.conn) return;                       // kicked on the way
+      const s = msg.seq + i, t = msg.ticks[i], k = s % RING;
+      if (p.recv[k] === s) {
+        p.counts.duplicate++;
+        this._badTick(p, now);
+        continue;
+      }
+      const rel = s - p.nextSeq;
+      if (rel < 0) {
+        p.recv[k] = s;
+        p.counts.late++;
+        p.qflags |= Q_LATE;
+        if (-rel <= LIMITS.LATE_KEEP && s > p.lateKept) {
+          p.presses |= t.buttons & BTN_PRESSES;
+          p.lateKept = s;
+        }
+        continue;
+      }
+      if (rel >= LIMITS.QUEUE || p.queue.size >= LIMITS.QUEUE) {
+        p.counts.early++;
+        p.qflags |= Q_EARLY;
+        this._badTick(p, now);
+        continue;
+      }
+      p.recv[k] = s;
+      p.queue.set(s, this._clean(p, t, view0 + i));
+    }
+  }
+
+  /** Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. */
+  _badTick(p, now) {
+    const n = p.bad.add(now);
+    if (n > LIMITS.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${LIMITS.WINDOW_S} s`);
+  }
+
+  /** An input tick as the step reads it: clamped, its impossible values counted (LIMITS). */
+  _clean(p, t, view) {
+    // the stick: -128 is not on the scale; longer than 1 no phone sends (the step limits it to 1)
+    const x = t.mx / 127, y = t.my / 127;
+    let bad = t.mx === -128 || t.my === -128 || Math.hypot(x, y) > LIMITS.STICK_MAX;
+    let pitch = q.pitchOf16(t.pitch);
+    if (pitch < C.PITCH_MIN - LIMITS.PITCH_SLACK || pitch > C.PITCH_MAX + LIMITS.PITCH_SLACK) bad = true;
+    pitch = clamp(pitch, C.PITCH_MIN, C.PITCH_MAX);
+    let { hand, stance, buttons } = t;
+    if (hand > 2) { bad = true; hand = 2; }
+    if (stance > 2) { bad = true; stance = 2; }
+    if (buttons & ~BTN_KNOWN) { bad = true; buttons &= BTN_KNOWN; }
+    if (bad) {
+      p.counts.impossible++;
+      if (p.counts.impossible > LIMITS.BAD_VALUES && p.conn) {
+        this._kick(p.conn, KICK.IMPOSSIBLE, `${p.counts.impossible} input ticks with impossible values`);
+      }
+    }
+    return { mx: x, my: y, yaw: q.yawOf16(t.yaw), pitch, p16: q.pitch16(pitch), buttons, hand, stance, view };
+  }
+
+  /** The input stepped on tick n for a player who has its slot: seq next_seq (TIMING). */
+  _take(p, n) {
+    const seq = p.nextSeq++;
+    const t = p.queue.get(seq);
+    const inp = p.inp, last = p.last;
+    if (t !== undefined) {
+      p.queue.delete(seq);
+      inp.mx = t.mx; inp.my = t.my; inp.yaw = t.yaw; inp.pitch = t.pitch; inp.p16 = t.p16;
+      inp.buttons = t.buttons; inp.hand = t.hand; inp.stance = t.stance; inp.view = t.view;
+      inp.held = false;
+      last.mx = t.mx; last.my = t.my; last.yaw = t.yaw; last.pitch = t.pitch; last.p16 = t.p16;
+      last.buttons = t.buttons; last.hand = t.hand; last.stance = t.stance;
+    } else {
+      // missing: the last input's held values, no presses; away: standing still, no buttons
+      const away = !p.conn;
+      if (!away) p.counts.missing++;
+      inp.mx = away ? 0 : last.mx; inp.my = away ? 0 : last.my;
+      inp.yaw = last.yaw; inp.pitch = last.pitch; inp.p16 = last.p16;
+      inp.held = true;
+      inp.buttons = away ? 0 : last.buttons & HELD;
+      inp.hand = last.hand; inp.stance = last.stance;
+      inp.view = p.lastView >= 0 ? p.lastView + 1 : -1;
+    }
+    if (p.presses) {
+      inp.buttons |= p.presses;
+      p.presses = 0;
+    }
+    p.lastView = inp.view;
+    p.queueAvg += (p.queue.size - p.queueAvg) / 30;
+    inp.view = this._clampView(p, inp.view, n);
+    return inp;
+  }
+
+  /**
+   * LAG COMPENSATION: a shot of tick n is traced where its shooter saw the others: never past
+   * the last tick kept (n - 1), never further back than the room's measure of that phone's delay
+   * (its round trip, the interpolation, its queue and 2 ticks), at most REWIND.
+   */
+  _clampView(p, v, n) {
+    if (!(v >= 0)) return -1;
+    const now = n - 1;
+    if (v > now) return now;
+    const lo = now - this.rewindOf(p);
+    return v < lo ? lo : v;
+  }
+
+  rewindOf(p) {
+    const rtt = p.rtt > 0 ? (p.rtt * TICK_HZ) / 1000 : 0;
+    return Math.min(LIMITS.REWIND, rtt + 2 * this.snapEvery + p.queueAvg + 2);
+  }
+
+  _pong(p, msg, now) {
+    let rtt = (Math.floor(now) >>> 0) - msg.time;
+    if (rtt < 0) rtt += U32;
+    if (rtt > 30000) return;                     // not one of ours
+    p.rtt = p.rtt < 0 ? rtt : p.rtt + (rtt - p.rtt) / 8;
+  }
+
+  _token(c, now) {
+    c.tokens = Math.min(LIMITS.BUCKET_DEPTH, c.tokens + ((now - c.tokenAt) * LIMITS.BUCKET_RATE) / 1000);
+    c.tokenAt = now;
+    if (c.tokens < 1) return false;
+    c.tokens -= 1;
+    return true;
+  }
+
+  // ------------------------------------------------------------ interest (INTEREST)
+
+  /** Who sees whom now: every pair (up to 8 players) or a share of them each snapshot. */
+  _interest(n) {
+    const fs = this.match.fighters, world = this.match.world, N = this.maxPlayers;
+    const pass = this.passes++;
+    for (const v of fs) {
+      if (!v) continue;
+      const rig = C.aimRig(world, v, this.rigs[v.slot]);
+      for (const t of fs) {
+        if (!t || t === v) continue;
+        const k = v.slot * N + t.slot;
+        if (this.checkEvery > 1 && (v.slot + t.slot + pass) % this.checkEvery !== 0) continue;
+        const clear = this._sight(v, rig, t);
+        this.losNow[k] = clear ? 1 : 0;
+        if (clear) {
+          this.measures.seen(v, t, n, rig);          // (before the pair is marked: an encounter?)
+          this.seenUntil[k] = n + LIMITS.LINGER;
+        }
+      }
+    }
+  }
+
+  /** A clear line from v's eye or camera to t's head, chest, feet or chest sides, now or ahead. */
+  _sight(v, rig, t) {
+    const b = t.m.body, vb = v.m.body;
+    const dx = b.x - vb.x, dz = b.z - vb.z;
+    if (dx * dx + dz * dz + (b.y - vb.y) ** 2 > LIMITS.SIGHT_M * LIMITS.SIGHT_M) return false;
+    const pose = C.POSES[t.m.stance], yaw = t.m.yaw;
+    const hl = Math.hypot(dx, dz) || 1;
+    const sx = (-dz / hl) * LIMITS.SIDE_M, sz = (dx / hl) * LIMITS.SIDE_M;
+    const moving = Math.hypot(b.vx, b.vz) > 0.5 || Math.abs(b.vy) > 0.5;
+    const pts = _pts;
+    let k = 0;
+    for (let ahead = 0; ahead < (moving ? 2 : 1); ahead++) {
+      const ox = b.x + (ahead ? b.vx * LIMITS.AHEAD_S : 0);
+      const oy = b.y + (ahead ? b.vy * LIMITS.AHEAD_S : 0);
+      const oz = b.z + (ahead ? b.vz * LIMITS.AHEAD_S : 0);
+      C.posePoint(ox, oy, oz, yaw, pose.chest, _p);
+      pts[k++] = _p.x; pts[k++] = _p.y; pts[k++] = _p.z;
+      pts[k++] = _p.x + sx; pts[k++] = _p.y; pts[k++] = _p.z + sz;
+      pts[k++] = _p.x - sx; pts[k++] = _p.y; pts[k++] = _p.z - sz;
+      C.posePoint(ox, oy, oz, yaw, pose.head, _p);
+      pts[k++] = _p.x; pts[k++] = _p.y; pts[k++] = _p.z;
+      C.posePoint(ox, oy, oz, yaw, pose.bottom, _p);
+      pts[k++] = _p.x; pts[k++] = _p.y; pts[k++] = _p.z;
+    }
+    const world = this.match.world;
+    for (let src = 0; src < 2; src++) {
+      const ax = src ? rig.cx : rig.ex, ay = src ? rig.cy : rig.ey, az = src ? rig.cz : rig.ez;
+      for (let i = 0; i < k; i += 3) if (world.clear(ax, ay, az, pts[i], pts[i + 1], pts[i + 2], MASK_SIGHT)) return true;
+    }
+    return false;
+  }
+
+  /** Whether viewer slot v is sent slot t now: teammates always; enemies while seen (the dead: what their living teammates see). */
+  sees(v, t, n = this.tick) {
+    if (v === t) return true;
+    const fs = this.match.fighters, fv = fs[v], ft = fs[t];
+    if (!fv || !ft) return false;
+    if (fv.team === ft.team) return true;
+    const N = this.maxPlayers;
+    if (fv.alive) return this.seenUntil[v * N + t] >= n;
+    let mates = false;
+    for (const a of this.members[fv.team]) {
+      if (a === fv || !a.alive) continue;
+      mates = true;
+      if (this.seenUntil[a.slot * N + t] >= n) return true;
+    }
+    return !mates && this.seenUntil[v * N + t] >= n;
+  }
+
+  // ------------------------------------------------------------ events (EVENTS, INTEREST)
+
+  _route(n) {
+    const m = this.match, fs = m.fighters;
+    const evs = m.events;
+    if (evs.length === 0) return;
+    m.events = [];
+    for (const e of evs) {
+      switch (e.kind) {
+        case EV.SHOT: {
+          const s = fs[e.shooter], sb = s.m.body;
+          const shot = { kind: EV.SHOT, shooter: e.shooter, weapon: e.weapon, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z), what: e.what };
+          const noise = { kind: EV.NOISE, what: 0, x: round2(sb.x), y: round2(sb.y), z: round2(sb.z) };
+          let blind = null;          // for those who cannot see the fighter it met: where the map stops it
+          for (const p of this.slots) {
+            if (!p.conn) continue;
+            if (this.sees(p.slot, e.shooter, n)) {
+              if (e.victim < 0 || this.sees(p.slot, e.victim, n)) this._push(p, shot);
+              else {
+                if (!blind) {
+                  const end = C.shotMapEnd(m, s, e.line, _end);
+                  blind = { ...shot, x: q.pos16(end.x), y: q.pos16(end.y), z: q.pos16(end.z), what: end.what };
+                }
+                this._push(p, blind);
+              }
+            } else if (dist(fs[p.slot].m.body, sb) <= LIMITS.SHOT_HEAR_M) this._push(p, noise);
+          }
+          break;
+        }
+        case EV.HIT: {
+          const p = this.players[e.by];
+          if (p && p.conn) this._push(p, { kind: EV.HIT, victim: e.victim, zone: e.zone, damage: q.hp10(e.damage), flags: e.flags });
+          break;
+        }
+        case EV.HURT: {
+          const p = this.players[e.victim];
+          if (!p || !p.conn) break;
+          const vb = fs[e.victim].m.body;
+          const known = Number.isFinite(e.sx);
+          const dir = known && (e.sx !== vb.x || e.sz !== vb.z) ? q.dir8(Math.atan2(-(e.sx - vb.x), -(e.sz - vb.z))) : 0;
+          const from = e.by >= 0 && this.sees(e.victim, e.by, n) ? e.by : NONE;
+          this._push(p, { kind: EV.HURT, cause: e.cause, dir, damage: q.hp10(e.damage), zone: e.zone, from });
+          break;
+        }
+        case EV.DOWN:
+          this._all({ kind: EV.DOWN, victim: e.victim, by: e.by, weapon: e.weapon, flags: e.flags });
+          break;
+        case EV.REVIVED:
+          this._all({ kind: EV.REVIVED, slot: e.slot, by: e.by });
+          break;
+        case EV.FRAG: {
+          const base = {
+            kind: EV.FRAG, id: e.id, thrower: NONE, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z),
+            vx: q.vel16(e.vx), vy: q.vel16(e.vy), vz: q.vel16(e.vz),
+          };
+          const known = { ...base, thrower: e.thrower };
+          for (const p of this.slots) if (p.conn) this._push(p, this.sees(p.slot, e.thrower, n) ? known : base);
+          break;
+        }
+        case EV.BOOM:
+          this._all({ kind: EV.BOOM, id: e.id, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z) });
+          break;
+        case EV.WALL:
+          this._all({ kind: EV.WALL, id: e.id, team: e.team, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z), yaw: q.yaw16(e.yaw), hp: u16(e.hp) });
+          break;
+        case EV.WALL_HP:
+          this._all({ kind: EV.WALL_HP, id: e.id, hp: u16(Math.max(e.hp, 0)) });
+          break;
+        case EV.WALL_GONE:
+          this._all({ kind: EV.WALL_GONE, id: e.id });
+          break;
+        case 'step': {
+          const rb = fs[e.slot].m.body;
+          const noise = { kind: EV.NOISE, what: 1, x: round2(e.x), y: round2(e.y), z: round2(e.z) };
+          for (const p of this.slots) {
+            if (!p.conn || p.slot === e.slot || this.sees(p.slot, e.slot, n)) continue;
+            if (dist(fs[p.slot].m.body, rb) <= LIMITS.STEP_HEAR_M) this._push(p, noise);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+
+  _push(p, e) {
+    if (p.events.length >= LIMITS.EVENTS_KEPT) p.events.shift();
+    p.events.push(e);
+  }
+
+  _all(e) {
+    for (const p of this.slots) if (p.conn) this._push(p, e);
+  }
+
+  // ------------------------------------------------------------ messages
+
+  _snapshots(n) {
+    this._interest(n);
+    this.snap.prepare(this.match);
+    for (const p of this.slots) if (p.conn) this._sendBytes(p.conn, this._snapshotBytes(p, n, false));
+    for (const f of this.match.fighters) {
+      if (!f) continue;
+      f.fired = false;
+      f.moved = false;
+    }
+  }
+
+  /** What a snapshot of p takes with it: its waiting events (255 at most) and the queue byte. */
+  _snapHead(p) {
+    const events = p.events.length > 255 ? p.events.splice(0, 255) : p.events.splice(0);
+    const queue = Math.min(p.queue.size, 31) | p.qflags;
+    p.qflags = 0;
+    return { events, queue, ackSeq: p.joined && p.nextSeq > 0 ? p.nextSeq - 1 : NO_SEQ };
+  }
+
+  /** p's SNAPSHOT as a message (the reference: _snapshotBytes gives its encodeServer bytes). */
+  _snapshotMsg(p, n, fresh, head = this._snapHead(p)) {
+    const m = this.match, fs = m.fighters, f = fs[p.slot], N = this.maxPlayers;
+    const others = [];
+    for (const o of fs) {
+      if (!o || o === f || !this.sees(p.slot, o.slot, n)) continue;
+      const seen = o.team !== f.team || this.losNow[p.slot * N + o.slot] === 1;
+      others.push(otherOf(o, seen));
+    }
+    const frags = [];
+    for (const g of m.frags) if (g.on) frags.push({ id: g.id, x: q.pos16(g.x), y: q.pos16(g.y), z: q.pos16(g.z) });
+    return {
+      type: S.SNAPSHOT, tick: n, ackSeq: head.ackSeq, queue: head.queue,
+      phase: m.phase, me: meOf(m, f, fresh), others: others.slice(0, 255), frags: frags.slice(0, 255), events: head.events,
+    };
+  }
+
+  /** p's SNAPSHOT bytes, written straight from the room (this.snap prepared for this tick). */
+  _snapshotBytes(p, n, fresh, head = this._snapHead(p)) {
+    const m = this.match, fs = m.fighters, f = fs[p.slot], N = this.maxPlayers, sw = this.snap;
+    sw.begin(n, head.ackSeq, head.queue, m.phase, meOf(m, f, fresh));
+    for (const o of fs) {
+      if (!o || o === f || !this.sees(p.slot, o.slot, n)) continue;
+      sw.other(o.slot, o.team !== f.team || this.losNow[p.slot * N + o.slot] === 1);
+    }
+    return sw.end(head.events);
+  }
+
+  _roundMsg() {
+    const m = this.match;
+    let mask = 0;
+    if (m.phase === PHASE.PREP && m.rules.gun === 'pick') {
+      if (!m.team && m.picker !== NONE && m.gun === C.NO_WEAPON) mask = pickMask(m.round, m.picks);
+      else if (m.team) mask = (1 << C.PICKABLE_COUNT) - 1;
+    }
+    return {
+      type: S.ROUND, phase: m.phase, round: u8(m.round), phaseStart: m.phaseStart, phaseEnd: m.phaseEnd,
+      scores: m.scores.map(u8), lastWinner: m.lastWinner, flags: (m.barriers ? 1 : 0) | (m.rules.zone ? 2 : 0),
+      gun: m.gun, picker: m.picker, pickMask: mask,
+      zoneFromX: q.pos16(m.zoneFrom.x), zoneFromZ: q.pos16(m.zoneFrom.z),
+      zoneToX: q.pos16(m.zoneTo.x), zoneToZ: q.pos16(m.zoneTo.z),
+      zoneStartR: q.zoneR16(m.zoneStartR), stage2: u16(m.stage2), fightStart: m.fightStart,
+    };
+  }
+
+  _rosterMsg() {
+    return {
+      type: S.ROSTER,
+      players: this.slots.map((p) => ({
+        slot: p.slot, team: p.team, flags: (p.conn ? 1 : 0) | (p.ready ? 2 : 0) | (p.left ? 4 : 0),
+        name: p.name, outfit: p.outfit,
+      })),
+    };
+  }
+
+  _resultMsg() {
+    const r = this.match.result;
+    return {
+      type: S.RESULT, winner: r.winner, reason: r.reason, tick: r.tick,
+      players: r.players.map((x) => ({
+        slot: x.slot, team: x.team, kills: u8(x.kills), deaths: u8(x.deaths), damage: u16(x.damage),
+        headshots: u8(x.headshots), flags: x.flags,
+      })),
+    };
+  }
+
+  /**
+   * The row the host reports at END (RESULTS): the match, and per player its numbers, its
+   * counts (TIMING, LIMITS), whether it was still in the match at the end, and its aim measures
+   * (ANTI-CHEAT c: anticheat.js makes the flags and the scores of them).
+   */
+  _resultRow() {
+    const r = this.match.result;
+    return {
+      room: this.id, mode: this.match.mode, winner: r.winner, reason: r.reason, endTick: r.tick,
+      lateTicks: this.lateTicks,
+      players: r.players.map((x) => {
+        const p = this.players[x.slot];
+        return { ...x, account: p.account, joined: p.joined, left: p.left, counts: { ...p.counts }, measures: this.measures.of(x.slot) };
+      }),
+    };
+  }
+
+  _send(c, msg, last = false) {
+    if (c.closed && !last) return;
+    this.host.send(c.conn, encodeServer(msg));
+  }
+
+  _sendBytes(c, bytes) {
+    if (!c.closed) this.host.send(c.conn, bytes);
+  }
+
+  _broadcast(msg, except = null) {
+    let bytes = null;
+    for (const p of this.slots) {
+      if (!p.conn || p.conn === except) continue;
+      bytes ??= encodeServer(msg);
+      this.host.send(p.conn.conn, bytes);
+    }
+  }
+}
+
+const _p = { x: 0, y: 0, z: 0 };
+const _end = { x: 0, y: 0, z: 0, what: 0 };
+const _pts = new Float64Array(30);
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+/** A name cut to at most `max` bytes of UTF-8, never inside a character. */
+function cutUtf8(s, max) {
+  const enc = new TextEncoder();
+  let out = '';
+  let bytes = 0;
+  for (const ch of s) {
+    const n = enc.encode(ch).length;
+    if (bytes + n > max) break;
+    out += ch;
+    bytes += n;
+  }
+  return out;
+}

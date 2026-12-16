@@ -1,0 +1,1094 @@
+{
+ "proto": 1,
+ "note": "design/MATCH_SERVER.txt protocol v1. messages: hex = the exact bytes of fields (the wire integers; f32 fields are exact floats). bad: bytes the receiver must refuse with that error. quant: [game value, wire integer] for each conversion of the design (codec.js q). constants: the numbers version, the weapon index list (a weapon byte is its place here) and the codes by name.",
+ "constants": {
+  "numbers": 2,
+  "weapons": [
+   "ar",
+   "smg",
+   "lever",
+   "sg",
+   "pistol",
+   "sniper",
+   "ak",
+   "groza",
+   "bizon",
+   "m1917",
+   "sks",
+   "kar98k",
+   "sidearm",
+   "fists"
+  ],
+  "kit": {
+   "gun": 0,
+   "fists": 1,
+   "side": 2
+  },
+  "client_types": {
+   "HELLO": 1,
+   "INPUT": 2,
+   "PING": 3,
+   "PONG": 4,
+   "PICK": 5,
+   "READY": 6,
+   "LEAVE": 7
+  },
+  "server_types": {
+   "WELCOME": 129,
+   "SNAPSHOT": 130,
+   "ROSTER": 131,
+   "PING": 132,
+   "PONG": 133,
+   "ROUND": 134,
+   "KICK": 135,
+   "ERROR": 136,
+   "RESULT": 137
+  },
+  "buttons": {
+   "FIRE": 1,
+   "ADS": 2,
+   "JUMP": 4,
+   "SPRINT": 8,
+   "RELOAD": 16,
+   "HEAL": 32,
+   "THROW": 64,
+   "WALL": 128,
+   "REVIVE": 256,
+   "ASSIST": 512
+  },
+  "kick": {
+   "BAD_VERSION": 1,
+   "BAD_NUMBERS": 2,
+   "BAD_TICKET": 3,
+   "TICKET_EXPIRED": 4,
+   "TICKET_USED": 5,
+   "ROOM_FULL": 6,
+   "ROOM_CLOSED": 7,
+   "NO_HELLO": 8,
+   "BAD_MESSAGE": 9,
+   "TOO_BIG": 10,
+   "FLOOD": 11,
+   "REPLACED": 12,
+   "IDLE": 13,
+   "RESTARTED": 14,
+   "LEFT": 15,
+   "IMPOSSIBLE": 16
+  },
+  "error": {
+   "MALFORMED": 1,
+   "UNKNOWN_TYPE": 2,
+   "NOT_NOW": 3,
+   "BAD_PICK": 4
+  },
+  "phase": {
+   "LOBBY": 0,
+   "PREP": 1,
+   "FIGHT": 2,
+   "BREAK": 3,
+   "END": 4,
+   "VOID": 5
+  },
+  "mode": {
+   "SOLO": 1,
+   "DUO": 2,
+   "SQUAD": 3,
+   "BR": 4
+  },
+  "events": {
+   "SHOT": 1,
+   "HIT": 2,
+   "HURT": 3,
+   "DOWN": 4,
+   "REVIVED": 5,
+   "FRAG": 6,
+   "BOOM": 7,
+   "WALL": 8,
+   "WALL_HP": 9,
+   "WALL_GONE": 10,
+   "NOISE": 11
+  }
+ },
+ "messages": [
+  {
+   "name": "hello",
+   "dir": "c2s",
+   "hex": "01010200140065794a79496a6f6959574a6a496e302e63326c6e",
+   "fields": {
+    "type": 1,
+    "proto": 1,
+    "numbers": 2,
+    "ticket": "eyJyIjoiYWJjIn0.c2ln"
+   }
+  },
+  {
+   "name": "input_2_ticks",
+   "dir": "c2s",
+   "hex": "0202b0040000c914000080007f7218daf709000000c064db18abf805000000",
+   "fields": {
+    "type": 2,
+    "count": 2,
+    "seq": 1200,
+    "viewTick": 5321,
+    "viewFrac": 128,
+    "ticks": [
+     {
+      "mx": 0,
+      "my": 127,
+      "yaw": 6258,
+      "pitch": -2086,
+      "buttons": 9,
+      "hand": 0,
+      "stance": 0
+     },
+     {
+      "mx": -64,
+      "my": 100,
+      "yaw": 6363,
+      "pitch": -1877,
+      "buttons": 5,
+      "hand": 0,
+      "stance": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "input_4_ticks",
+   "dir": "c2s",
+   "hex": "02040000000000000000007f810000ff7f020002010000ffff0180100002010000004000002001010201ff00800100c0020000",
+   "fields": {
+    "type": 2,
+    "count": 4,
+    "seq": 0,
+    "viewTick": 0,
+    "viewFrac": 0,
+    "ticks": [
+     {
+      "mx": 127,
+      "my": -127,
+      "yaw": 0,
+      "pitch": 32767,
+      "buttons": 2,
+      "hand": 2,
+      "stance": 1
+     },
+     {
+      "mx": 0,
+      "my": 0,
+      "yaw": 65535,
+      "pitch": -32767,
+      "buttons": 16,
+      "hand": 2,
+      "stance": 1
+     },
+     {
+      "mx": 0,
+      "my": 0,
+      "yaw": 16384,
+      "pitch": 0,
+      "buttons": 288,
+      "hand": 1,
+      "stance": 2
+     },
+     {
+      "mx": 1,
+      "my": -1,
+      "yaw": 32768,
+      "pitch": 1,
+      "buttons": 704,
+      "hand": 0,
+      "stance": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "ping",
+   "dir": "c2s",
+   "hex": "0315cd5b07",
+   "fields": {
+    "type": 3,
+    "time": 123456789
+   }
+  },
+  {
+   "name": "pong",
+   "dir": "c2s",
+   "hex": "0400286bee",
+   "fields": {
+    "type": 4,
+    "time": 4000000000
+   }
+  },
+  {
+   "name": "pick",
+   "dir": "c2s",
+   "hex": "0505",
+   "fields": {
+    "type": 5,
+    "gun": 5
+   }
+  },
+  {
+   "name": "ready",
+   "dir": "c2s",
+   "hex": "0601",
+   "fields": {
+    "type": 6,
+    "ready": 1
+   }
+  },
+  {
+   "name": "leave",
+   "dir": "c2s",
+   "hex": "07",
+   "fields": {
+    "type": 7
+   }
+  },
+  {
+   "name": "welcome",
+   "dir": "s2c",
+   "hex": "81010200010101013c02020258020000000000000538c80064640000",
+   "fields": {
+    "type": 129,
+    "proto": 1,
+    "numbers": 2,
+    "you": 1,
+    "team": 1,
+    "mode": 1,
+    "map": 1,
+    "tickHz": 60,
+    "snapEvery": 2,
+    "inputBatch": 2,
+    "maxPlayers": 2,
+    "tick": 600,
+    "nextSeq": 0,
+    "rounds": 5,
+    "ruleFlags": 56,
+    "hp": 200,
+    "speed": 100,
+    "jump": 100,
+    "gunMode": 0,
+    "gun": 0
+   }
+  },
+  {
+   "name": "snapshot",
+   "dir": "s2c",
+   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff0001002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080fe",
+   "fields": {
+    "type": 130,
+    "tick": 7202,
+    "ackSeq": 1199,
+    "queue": 2,
+    "phase": 2,
+    "me": {
+     "x": -23.25,
+     "y": 0.0008270000107586384,
+     "z": 1.5,
+     "vx": 4.599999904632568,
+     "vy": 0,
+     "vz": -0.125,
+     "fnx": 0,
+     "fny": 32767,
+     "fnz": 0,
+     "stance": 0,
+     "flags": 9,
+     "stanceLock": 0,
+     "sinceShot": 120,
+     "hp": 1835,
+     "knockHp": 0,
+     "hand": 0,
+     "gun": 0,
+     "gunMag": 27,
+     "gunReserve": 120,
+     "sideMag": 12,
+     "sideReserve": 24,
+     "cooldown": 33,
+     "reload": 0,
+     "bloom": 750,
+     "burst": 3,
+     "medkits": 2,
+     "walls": 2,
+     "frags": 1,
+     "heal": 0,
+     "throw": 0,
+     "revive": 0,
+     "recoilPitch": 31,
+     "recoilYaw": -4,
+     "zoneOut": 0,
+     "partner": 255,
+     "extra": 0
+    },
+    "others": [
+     {
+      "slot": 0,
+      "x": 1312,
+      "y": 0,
+      "z": -208,
+      "yaw": 16384,
+      "pitch": 16,
+      "flags": 4113,
+      "weapon": 0,
+      "hp": 140
+     }
+    ],
+    "frags": [
+     {
+      "id": 3,
+      "x": 64,
+      "y": 160,
+      "z": -64
+     }
+    ],
+    "events": [
+     {
+      "kind": 1,
+      "shooter": 1,
+      "weapon": 0,
+      "x": 1312,
+      "y": 90,
+      "z": -205,
+      "what": 3
+     },
+     {
+      "kind": 2,
+      "victim": 0,
+      "zone": 0,
+      "damage": 770,
+      "flags": 0
+     },
+     {
+      "kind": 3,
+      "cause": 0,
+      "dir": 128,
+      "damage": 270,
+      "zone": 1,
+      "from": 0
+     },
+     {
+      "kind": 4,
+      "victim": 0,
+      "by": 1,
+      "weapon": 0,
+      "flags": 5
+     },
+     {
+      "kind": 5,
+      "slot": 2,
+      "by": 3
+     },
+     {
+      "kind": 6,
+      "id": 3,
+      "thrower": 255,
+      "x": 64,
+      "y": 160,
+      "z": -64,
+      "vx": -544,
+      "vy": 256,
+      "vz": 944
+     },
+     {
+      "kind": 7,
+      "id": 2,
+      "x": -256,
+      "y": 16,
+      "z": 448
+     },
+     {
+      "kind": 8,
+      "id": 1,
+      "team": 0,
+      "x": -1280,
+      "y": 0,
+      "z": 128,
+      "yaw": 49152,
+      "hp": 600
+     },
+     {
+      "kind": 9,
+      "id": 1,
+      "hp": 350
+     },
+     {
+      "kind": 10,
+      "id": 1
+     },
+     {
+      "kind": 11,
+      "what": 0,
+      "x": 640,
+      "y": 128,
+      "z": -384
+     }
+    ]
+   }
+  },
+  {
+   "name": "snapshot_empty",
+   "dir": "s2c",
+   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff01000000",
+   "fields": {
+    "type": 130,
+    "tick": 0,
+    "ackSeq": 4294967295,
+    "queue": 0,
+    "phase": 0,
+    "me": {
+     "x": 23,
+     "y": 0,
+     "z": 0,
+     "vx": 0,
+     "vy": 0,
+     "vz": 0,
+     "fnx": 0,
+     "fny": 0,
+     "fnz": 0,
+     "stance": 0,
+     "flags": 200,
+     "stanceLock": 0,
+     "sinceShot": 65535,
+     "hp": 2000,
+     "knockHp": 0,
+     "hand": 1,
+     "gun": 255,
+     "gunMag": 0,
+     "gunReserve": 0,
+     "sideMag": 12,
+     "sideReserve": 24,
+     "cooldown": 0,
+     "reload": 0,
+     "bloom": 0,
+     "burst": 0,
+     "medkits": 2,
+     "walls": 2,
+     "frags": 1,
+     "heal": 0,
+     "throw": 0,
+     "revive": 0,
+     "recoilPitch": 0,
+     "recoilYaw": 0,
+     "zoneOut": 0,
+     "partner": 255,
+     "extra": 1
+    },
+    "others": [],
+    "frags": [],
+    "events": []
+   }
+  },
+  {
+   "name": "roster",
+   "dir": "s2c",
+   "hex": "83020000030a504c41594552204f4e450764656661756c7401010108c38653495220cea9086f75746669745f32",
+   "fields": {
+    "type": 131,
+    "players": [
+     {
+      "slot": 0,
+      "team": 0,
+      "flags": 3,
+      "name": "PLAYER ONE",
+      "outfit": "default"
+     },
+     {
+      "slot": 1,
+      "team": 1,
+      "flags": 1,
+      "name": "ÆSIR Ω",
+      "outfit": "outfit_2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "server_ping",
+   "dir": "s2c",
+   "hex": "8406120f00",
+   "fields": {
+    "type": 132,
+    "time": 987654
+   }
+  },
+  {
+   "name": "server_pong",
+   "dir": "s2c",
+   "hex": "8515cd5b07201c0000",
+   "fields": {
+    "type": 133,
+    "time": 123456789,
+    "tick": 7200
+   }
+  },
+  {
+   "name": "round",
+   "dir": "s2c",
+   "hex": "86010328230000ac2600000201010003ff01fe0f0000000060fe1001f0025a0000000000",
+   "fields": {
+    "type": 134,
+    "phase": 1,
+    "round": 3,
+    "phaseStart": 9000,
+    "phaseEnd": 9900,
+    "scores": [
+     1,
+     1
+    ],
+    "lastWinner": 0,
+    "flags": 3,
+    "gun": 255,
+    "picker": 1,
+    "pickMask": 4094,
+    "zoneFromX": 0,
+    "zoneFromZ": 0,
+    "zoneToX": -416,
+    "zoneToZ": 272,
+    "zoneStartR": 752,
+    "stage2": 90,
+    "fightStart": 0
+   }
+  },
+  {
+   "name": "kick",
+   "dir": "s2c",
+   "hex": "870b",
+   "fields": {
+    "type": 135,
+    "reason": 11
+   }
+  },
+  {
+   "name": "error",
+   "dir": "s2c",
+   "hex": "880405",
+   "fields": {
+    "type": 136,
+    "code": 4,
+    "about": 5
+   }
+  },
+  {
+   "name": "result",
+   "dir": "s2c",
+   "hex": "890100409c000002000003050706020001010503da070400",
+   "fields": {
+    "type": 137,
+    "winner": 1,
+    "reason": 0,
+    "tick": 40000,
+    "players": [
+     {
+      "slot": 0,
+      "team": 0,
+      "kills": 3,
+      "deaths": 5,
+      "damage": 1543,
+      "headshots": 2,
+      "flags": 0
+     },
+     {
+      "slot": 1,
+      "team": 1,
+      "kills": 5,
+      "deaths": 3,
+      "damage": 2010,
+      "headshots": 4,
+      "flags": 0
+     }
+    ]
+   }
+  }
+ ],
+ "bad": [
+  {
+   "name": "hello_short",
+   "dir": "c2s",
+   "hex": "01010200140065794a79496a6f6959574a6a496e302e63326c",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "hello_long",
+   "dir": "c2s",
+   "hex": "01010200140065794a79496a6f6959574a6a496e302e63326c6e00",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "input_2_ticks_short",
+   "dir": "c2s",
+   "hex": "0202b0040000c914000080007f7218daf709000000c064db18abf8050000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "input_2_ticks_long",
+   "dir": "c2s",
+   "hex": "0202b0040000c914000080007f7218daf709000000c064db18abf80500000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "input_4_ticks_short",
+   "dir": "c2s",
+   "hex": "02040000000000000000007f810000ff7f020002010000ffff0180100002010000004000002001010201ff00800100c00200",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "input_4_ticks_long",
+   "dir": "c2s",
+   "hex": "02040000000000000000007f810000ff7f020002010000ffff0180100002010000004000002001010201ff00800100c002000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "ping_short",
+   "dir": "c2s",
+   "hex": "0315cd5b",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "ping_long",
+   "dir": "c2s",
+   "hex": "0315cd5b0700",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "pong_short",
+   "dir": "c2s",
+   "hex": "0400286b",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "pong_long",
+   "dir": "c2s",
+   "hex": "0400286bee00",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "pick_short",
+   "dir": "c2s",
+   "hex": "05",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "pick_long",
+   "dir": "c2s",
+   "hex": "050500",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "ready_short",
+   "dir": "c2s",
+   "hex": "06",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "ready_long",
+   "dir": "c2s",
+   "hex": "060100",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "leave_short",
+   "dir": "c2s",
+   "hex": "",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "leave_long",
+   "dir": "c2s",
+   "hex": "0700",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "welcome_short",
+   "dir": "s2c",
+   "hex": "81010200010101013c02020258020000000000000538c800646400",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "welcome_long",
+   "dir": "s2c",
+   "hex": "81010200010101013c02020258020000000000000538c8006464000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "snapshot_short",
+   "dir": "s2c",
+   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff0001002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "snapshot_long",
+   "dir": "s2c",
+   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff0001002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080fe00",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "snapshot_empty_short",
+   "dir": "s2c",
+   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff010000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "snapshot_empty_long",
+   "dir": "s2c",
+   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff0100000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "roster_short",
+   "dir": "s2c",
+   "hex": "83020000030a504c41594552204f4e450764656661756c7401010108c38653495220cea9086f75746669745f",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "roster_long",
+   "dir": "s2c",
+   "hex": "83020000030a504c41594552204f4e450764656661756c7401010108c38653495220cea9086f75746669745f3200",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "server_ping_short",
+   "dir": "s2c",
+   "hex": "8406120f",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "server_ping_long",
+   "dir": "s2c",
+   "hex": "8406120f0000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "server_pong_short",
+   "dir": "s2c",
+   "hex": "8515cd5b07201c00",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "server_pong_long",
+   "dir": "s2c",
+   "hex": "8515cd5b07201c000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "round_short",
+   "dir": "s2c",
+   "hex": "86010328230000ac2600000201010003ff01fe0f0000000060fe1001f0025a00000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "round_long",
+   "dir": "s2c",
+   "hex": "86010328230000ac2600000201010003ff01fe0f0000000060fe1001f0025a000000000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "kick_short",
+   "dir": "s2c",
+   "hex": "87",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "kick_long",
+   "dir": "s2c",
+   "hex": "870b00",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "error_short",
+   "dir": "s2c",
+   "hex": "8804",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "error_long",
+   "dir": "s2c",
+   "hex": "88040500",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "result_short",
+   "dir": "s2c",
+   "hex": "890100409c000002000003050706020001010503da0704",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "result_long",
+   "dir": "s2c",
+   "hex": "890100409c000002000003050706020001010503da07040000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "empty",
+   "dir": "c2s",
+   "hex": "",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "unknown_type",
+   "dir": "c2s",
+   "hex": "7f",
+   "error": "UNKNOWN_TYPE"
+  },
+  {
+   "name": "server_type_from_client",
+   "dir": "c2s",
+   "hex": "8701",
+   "error": "UNKNOWN_TYPE"
+  },
+  {
+   "name": "unknown_type_s2c",
+   "dir": "s2c",
+   "hex": "9f00",
+   "error": "UNKNOWN_TYPE"
+  },
+  {
+   "name": "hello_proto_2",
+   "dir": "c2s",
+   "hex": "01020200010041",
+   "error": "BAD_VERSION"
+  },
+  {
+   "name": "hello_proto_0_short",
+   "dir": "c2s",
+   "hex": "0100",
+   "error": "BAD_VERSION"
+  },
+  {
+   "name": "welcome_proto_2",
+   "dir": "s2c",
+   "hex": "81020000000000000000000000000000000000000000000000000000",
+   "error": "BAD_VERSION"
+  },
+  {
+   "name": "hello_empty_ticket",
+   "dir": "c2s",
+   "hex": "010102000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "hello_ticket_not_ascii",
+   "dir": "c2s",
+   "hex": "01010200020041c3",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "hello_ticket_1025",
+   "dir": "c2s",
+   "hex": "0101020001044141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "input_count_0",
+   "dir": "c2s",
+   "hex": "0200000000000000000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "input_count_9",
+   "dir": "c2s",
+   "hex": "0209000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "roster_name_not_utf8",
+   "dir": "s2c",
+   "hex": "830100000001ff00",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "roster_name_25_bytes",
+   "dir": "s2c",
+   "hex": "8301000000194141414141414141414141414141414141414141414141414100",
+   "error": "MALFORMED"
+  }
+ ],
+ "quant": {
+  "yaw16": [
+   [
+    0,
+    0
+   ],
+   [
+    0.6,
+    6258
+   ],
+   [
+    3.141592653589793,
+    32768
+   ],
+   [
+    -1.5707963267948966,
+    49152
+   ],
+   [
+    6.283184307179586,
+    0
+   ],
+   [
+    7,
+    7477
+   ]
+  ],
+  "pitch16": [
+   [
+    0,
+    0
+   ],
+   [
+    0.35,
+    7301
+   ],
+   [
+    -0.5,
+    -10430
+   ],
+   [
+    1.5707963267948966,
+    32767
+   ],
+   [
+    -2,
+    -32767
+   ]
+  ],
+  "pitch8": [
+   [
+    0,
+    0
+   ],
+   [
+    0.2,
+    16
+   ],
+   [
+    -1.2,
+    -97
+   ]
+  ],
+  "pos16": [
+   [
+    0,
+    0
+   ],
+   [
+    0.3,
+    19
+   ],
+   [
+    -23,
+    -1472
+   ],
+   [
+    511.99,
+    32767
+   ],
+   [
+    -600,
+    -32768
+   ]
+  ],
+  "vel16": [
+   [
+    0,
+    0
+   ],
+   [
+    17.5,
+    1120
+   ],
+   [
+    -4.2,
+    -269
+   ]
+  ],
+  "stick8": [
+   [
+    0,
+    0
+   ],
+   [
+    0.4,
+    51
+   ],
+   [
+    -1,
+    -127
+   ],
+   [
+    1.5,
+    127
+   ]
+  ],
+  "n16": [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    32767
+   ],
+   [
+    -0.7071068,
+    -23170
+   ]
+  ],
+  "ms16": [
+   [
+    0,
+    0
+   ],
+   [
+    0.2,
+    200
+   ],
+   [
+    0.45,
+    450
+   ],
+   [
+    70,
+    65535
+   ]
+  ],
+  "hp10": [
+   [
+    0,
+    0
+   ],
+   [
+    199.95,
+    2000
+   ],
+   [
+    75.5,
+    755
+   ]
+  ],
+  "dir8": [
+   [
+    0,
+    0
+   ],
+   [
+    3.141592653589793,
+    128
+   ],
+   [
+    -0.7853981633974483,
+    224
+   ]
+  ],
+  "zoneR16": [
+   [
+    0.5,
+    8
+   ],
+   [
+    47,
+    752
+   ]
+  ]
+ }
+}
