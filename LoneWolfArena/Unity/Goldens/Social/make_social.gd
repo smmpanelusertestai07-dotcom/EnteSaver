@@ -592,6 +592,11 @@ func _net_group() -> void:
 	_case(f, "match_roster", [unsorted], NG.match_roster(unsorted))
 	_case(f, "pack_members", [unsorted], NG.pack_members(unsorted))
 	_case(f, "pack_roster", [NG.match_roster(unsorted)], NG.pack_roster(NG.match_roster(unsorted)))
+	# Two members on each slot (arrange never leaves that; a roster put together by hand may): the order
+	# sort_custom leaves them in. Then no members at all.
+	var ties := [_m(ID_C, 1, 2, "C"), _m(ID_A, 0, 0, "A"), _m(ID_D, 1, 2, "D"), _m(ID_B, 0, 0, "B")]
+	_case(f, "match_roster", [ties], NG.match_roster(ties))
+	_case(f, "match_roster", [[]], NG.match_roster([]))
 	_note(f, "members_from(v, leader, size, room) and roster_from(v, size): off the wire")
 	var good := [[ID_A, "swift wolf", "neon", 0, 0], [ID_B, "BÉA", "nope", 0, 1], [ID_C, "", "wolf", 1, 2]]
 	var mf: Array = [

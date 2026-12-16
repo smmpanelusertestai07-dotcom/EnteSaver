@@ -1,11 +1,15 @@
 // Social lane: Assets/WolfArena/Tests/Net.Protocol/Social/NetRoomsTests.cs (NUnit; dotnet and Unity).
-// NetRooms (scripts/net_rooms.gd at the pin 19eeff1) against Goldens/Social/net_rooms.txt, which the real Godot
-// 4.7.2 made from the game's own net_rooms.gd (Goldens/Social/make_social.gd), and the checks of
-// tests/menus_unit.gd's _rooms that need no room card.
+// NetRooms (scripts/net_rooms.gd at the pin 19eeff1) against Goldens/Social/net_rooms.txt and signed.txt, which the
+// real Godot 4.7.2 made from the game's own net_rooms.gd (Goldens/Social/make_social.gd): every static of
+// net_rooms.gd but my_fields (it waits for Cloud.Rooms.cs, STEP 3), the card texts Godot signed with a real key, and
+// NetRooms.check on 67 signed cards (names cleaned and the full rules parsed by the foundation lane's RoomRules).
+// tests/menus_unit.gd's list checks are in NetRoomsListTests.cs.
 using System;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using WolfArena.Core;
+using WolfArena.Core.Crypto;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
@@ -17,19 +21,22 @@ namespace WolfArena.Net.Protocol.Tests.Social
         /// list shrinks as NetRooms grows, and a function new in the golden fails here until it is placed.
         static readonly Dictionary<string, string> WAITING = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["card_text"] = "GDict and GV (foundation)",
-            ["ext_text"] = "GDict and GV (foundation)",
-            ["shown"] = "GDict and GV (foundation)",
-            ["is_full"] = "GDict and GV (foundation)",
-            ["joinable"] = "GDict and GV (foundation)",
-            ["card_json"] = "GodotJson and GStr (foundation), GCrypto's signatures (relay)",
-            ["gone_json"] = "GodotJson and GStr (foundation), GCrypto's signatures (relay)",
-            ["summary"] = "RoomRules (foundation)",
-            ["rank_of"] = "GameState.IsFriend (data), Cloud.peers (relay)",
-            ["my_fields"] = "RoomRules (foundation), Cloud's room fields (relay), GameState.Profile (data)",
+            ["my_fields"] = "Cloud.Rooms.cs (social, STEP 3): this phone's own room as Cloud keeps it (room_code, room_pin, room_public, "
+                + "room_rules, room_again, group, in_room(), in_match_now())",
         };
 
-        static readonly string[] PORTED = { "const", "_whole", "fresh", "_in_window", "gone_text" };
+        static readonly string[] PORTED = { "const", "_whole", "fresh", "_in_window", "gone_text", "card_text", "ext_text", "card_json",
+            "gone_json", "shown", "is_full", "joinable", "rank_of", "summary" };
+
+        const string SIGNED = "signed.txt";
+
+        TestSocialLink link;
+
+        [SetUp]
+        public void SetUp() => NetRooms.Link = link = new TestSocialLink();
+
+        [TearDown]
+        public void TearDown() => NetRooms.Link = null;
 
         [Test]
         public void TheGoldensAreGodotsAtThePin()
@@ -114,6 +121,159 @@ namespace WolfArena.Net.Protocol.Tests.Social
         {
             int n = SocialGolden.Check(FILE, "gone_text", c => NetRooms.GoneText((string)c.Args[0], (string)c.Args[1], (long)c.Args[2]));
             Assert.That(n, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void CardText()
+        {
+            int n = SocialGolden.Check(FILE, "card_text", c => NetRooms.CardText((GDict)SocialGolden.ToGodot(c.Args[0])));
+            Assert.That(n, Is.EqualTo(7));
+        }
+
+        [Test]
+        public void ExtText()
+        {
+            int n = SocialGolden.Check(FILE, "ext_text", c => NetRooms.ExtText((GDict)SocialGolden.ToGodot(c.Args[0])));
+            Assert.That(n, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void Shown()
+        {
+            int n = SocialGolden.Check(FILE, "shown", c => NetRooms.Shown((GDict)SocialGolden.ToGodot(c.Args[0])));
+            Assert.That(n, Is.EqualTo(8));
+        }
+
+        // summary's args: [the rules, team]. Godot's answer is the first two of RoomRules.summary over the rules
+        // sanitized, joined by " - " (both halves are the foundation lane's Core.Rules RoomRules). A fixed gun's name
+        // is weapons.gd's at the pin (SaveTables: CATCH-UP guns).
+        [Test]
+        public void Summary()
+        {
+            int n = SocialGolden.Check(FILE, "summary", c => NetRooms.Summary((GDict)SocialGolden.ToGodot(c.Args[0]), (bool)c.Args[1]));
+            Assert.That(n, Is.EqualTo(24));
+        }
+
+        [Test]
+        public void IsFullAndJoinable()
+        {
+            Assert.That(SocialGolden.Check(FILE, "is_full", c => NetRooms.IsFull((GDict)SocialGolden.ToGodot(c.Args[0]))), Is.EqualTo(8));
+            Assert.That(SocialGolden.Check(FILE, "joinable", c => NetRooms.Joinable((GDict)SocialGolden.ToGodot(c.Args[0]))), Is.EqualTo(8));
+        }
+
+        // rank_of's args: [id, the profile's friends, the ids in Game.cloud's peers (null: no Cloud yet)].
+        [Test]
+        public void RankOf()
+        {
+            int n = SocialGolden.Check(FILE, "rank_of", c =>
+            {
+                NetRooms.Link = link = new TestSocialLink();
+                foreach (object id in (List<object>)c.Args[1])
+                    link.Friends.Add((string)id);
+                if (c.Args[2] is List<object> peers)
+                {
+                    link.Peers = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (object id in peers)
+                        link.Peers.Add((string)id);
+                }
+                return NetRooms.RankOf((string)c.Args[0]);
+            });
+            Assert.That(n, Is.EqualTo(8));
+        }
+
+        // card_json / gone_json signed with a key of the test's own: each signature is checked against that key
+        // first and then written "<signs: TEXT>", as make_social.gd wrote Godot's (its _placeholders), so the
+        // whole JSON text compares, and so does the text each signature covers.
+        [Test]
+        public void CardJson()
+        {
+            CryptoKey key = TestKeys.Get(0);
+            int n = SocialGolden.Check(FILE, "card_json", c =>
+            {
+                string text = NetRooms.CardJson((GDict)SocialGolden.ToGodot(c.Args[0]), (string)c.Args[1], (string)c.Args[2], (long)c.Args[3], key);
+                var p = (GDict)GodotJson.ParseString(text);
+                var signs = new List<string[]> { new[] { "sig", NetRooms.CardText(p) } };
+                if (p.Has("xs"))
+                    signs.Add(new[] { "xs", NetRooms.ExtText(p) });
+                return Placeholders(text, signs, TestKeys.Pem(key));
+            });
+            Assert.That(n, Is.EqualTo(7));
+        }
+
+        [Test]
+        public void GoneJson()
+        {
+            CryptoKey key = TestKeys.Get(0);
+            int n = SocialGolden.Check(FILE, "gone_json", c =>
+            {
+                string text = NetRooms.GoneJson((string)c.Args[0], (string)c.Args[1], (string)c.Args[2], (long)c.Args[3], key);
+                return Placeholders(text, new List<string[]> { new[] { "sig", NetRooms.GoneText((string)c.Args[0], (string)c.Args[2], (long)c.Args[3]) } },
+                    TestKeys.Pem(key));
+            });
+            Assert.That(n, Is.EqualTo(3));
+        }
+
+        // signed.txt's rooms.card_json and rooms.gone_json carry Godot's real signatures (the run's key, its public
+        // half in the card): they verify over the texts the port builds, and the port's JSON with its own key is
+        // Godot's but for the signatures.
+        [Test]
+        public void TheCardTextsAreTheOnesGodotSigned()
+        {
+            CryptoKey key = TestKeys.Get(0);
+            GoldenCase card = SocialGolden.Of(SIGNED, "rooms.card_json")[0];
+            var godot = (GDict)GodotJson.ParseString((string)card.Out);
+            string pk = (string)card.Args[2];
+            Assert.That(TestSocialLink.KeyTextOk(pk), Is.True, "the run's key text is one the game takes");
+            Assert.That(link.VerifySigned(pk, NetRooms.CardText(godot), (string)godot["sig"]), Is.True, "Godot's sig signs the port's card_text");
+            Assert.That(link.VerifySigned(pk, NetRooms.ExtText(godot), (string)godot["xs"]), Is.True, "Godot's xs signs the port's ext_text");
+            string mine = NetRooms.CardJson((GDict)SocialGolden.ToGodot(card.Args[0]), (string)card.Args[1], pk, (long)card.Args[3], key);
+            var p = (GDict)GodotJson.ParseString(mine);
+            var signs = new List<string[]> { new[] { "sig", NetRooms.CardText(p) }, new[] { "xs", NetRooms.ExtText(p) } };
+            var theirs = new List<string[]> { new[] { "sig", NetRooms.CardText(godot) }, new[] { "xs", NetRooms.ExtText(godot) } };
+            Assert.That(Placeholders(mine, signs, TestKeys.Pem(key)), Is.EqualTo(Placeholders((string)card.Out, theirs, pk)));
+
+            GoldenCase gone = SocialGolden.Of(SIGNED, "rooms.gone_json")[0];
+            var g = (GDict)GodotJson.ParseString((string)gone.Out);
+            string goneText = NetRooms.GoneText((string)gone.Args[0], (string)gone.Args[2], (long)gone.Args[3]);
+            Assert.That(link.VerifySigned((string)gone.Args[1], goneText, (string)g["sig"]), Is.True, "Godot's closing card signs the port's gone_text");
+            string myGone = NetRooms.GoneJson((string)gone.Args[0], (string)gone.Args[1], (string)gone.Args[2], (long)gone.Args[3], key);
+            Assert.That(Placeholders(myGone, new List<string[]> { new[] { "sig", goneText } }, TestKeys.Pem(key)),
+                Is.EqualTo(Placeholders((string)gone.Out, new List<string[]> { new[] { "sig", goneText } }, (string)gone.Args[1])));
+        }
+
+        // NetRooms.check of signed.txt's 67 cards (args [name, payload, topic, now, me, any_age]): every rule of
+        // _entry at its limit, the extension kept or dropped, the names cleaned, the full rules parsed. The case
+        // "blocked host" has the card's host blocked (make_social.gd sets Game.profile.blocked for it alone).
+        [Test]
+        public void Check()
+        {
+            int n = SocialGolden.Check(SIGNED, "rooms.check", c =>
+            {
+                NetRooms.Link = link = new TestSocialLink();
+                if ((string)c.Args[0] == "blocked host")
+                    link.Blocked.Add((string)c.Args[2]);
+                GDict e = NetRooms.Check(GStr.Utf8((string)c.Args[1]), (string)c.Args[2], (long)c.Args[3], (string)c.Args[4], (bool)c.Args[5]);
+                return SocialGolden.FromGodot(e);
+            });
+            Assert.That(n, Is.EqualTo(67));
+        }
+
+        // make_social.gd _placeholders: each signature (field -> the text it signs) checked against `pk` first, so
+        // the text is the one it signs, then written "<signs: TEXT>" in the JSON text.
+        string Placeholders(string json, List<string[]> signs, string pk)
+        {
+            var d = (GDict)GodotJson.ParseString(json);
+            string text = json;
+            foreach (string[] s in signs)
+            {
+                string sig = (string)d[s[0]];
+                Assert.That(link.VerifySigned(pk, s[1], sig), Is.True, s[0] + " signs " + s[1]);
+                string quoted = GodotJson.Stringify(sig);
+                Assert.That(text.IndexOf(quoted, StringComparison.Ordinal), Is.EqualTo(text.LastIndexOf(quoted, StringComparison.Ordinal)),
+                    "the signature of " + s[0] + " is in the text once");
+                text = text.Replace(quoted, GodotJson.Stringify("<signs: " + s[1] + ">"));
+            }
+            return text;
         }
 
         // tests/menus_unit.gd _rooms: "MAX_AGE_S outlasts three cards of this version and two of the last one"
