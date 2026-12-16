@@ -180,6 +180,7 @@ func bind(p: Player, a: Node) -> void:
 	panels.arena = a
 	player.hit_landed.connect(_on_hit_landed)
 	player.damaged.connect(_on_damaged)
+	player.stance_refused.connect(func(_s: int) -> void: _no_room())   # (JUMP from prone or a crouch)
 	_hp_lag = player.hp
 	_hp_last = player.hp
 	# The ping chip, chat and voice in an online (or LOCAL) match; nothing offline (scripts/hud_net.gd).
@@ -778,10 +779,12 @@ func _press(id: String, index: int) -> void:
 			player.do_jump()
 		"crouch":
 			_cancel_auto_sprint()
-			player.toggle_crouch()
+			if not player.toggle_crouch():
+				_no_room()
 		"prone":
 			_cancel_auto_sprint()
-			player.toggle_prone()
+			if not player.toggle_prone():
+				_no_room()
 		"sprint":
 			_toggle_auto_sprint()
 		"medkit":
@@ -909,13 +912,23 @@ func _toggle_auto_sprint() -> void:
 		return
 	if not player.alive:
 		return
+	var up := true
 	if player.stance == Fighter.Stance.CROUCH:
-		player.toggle_crouch()
+		up = player.toggle_crouch()
 	elif player.stance == Fighter.Stance.PRONE:
-		player.toggle_prone()
+		up = player.toggle_prone()
+	if not up:
+		_no_room()                       # (no head room to get up: no sprint)
+		return
 	if player.ads:
 		player.toggle_ads()
 	_auto_sprint = true
+
+
+## A stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance: a
+## ceiling, a wall, a fighter in the way): a short word in the middle of the screen.
+func _no_room() -> void:
+	show_center("NO ROOM", 0.9, Color(1.0, 0.82, 0.22), 48)
 
 
 func _cancel_auto_sprint() -> void:

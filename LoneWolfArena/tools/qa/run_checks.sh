@@ -33,6 +33,13 @@
 #                          once, ACCOUNT, DELETE MY DATA with the server out of reach
 #   tests/anim_check.gd    every clip merged, toe fix, swap timing, flinch limit, grenade release
 #   tests/bot_check.gd     grenade arc accuracy, the bot survives the closing zone
+#   tests/collide_check.gd bodies never end up inside the map, a prop or each other (under 1 cm), never
+#                          through: lying down, crouching, standing up (stand, prone, stand), jumping
+#                          and sliding along next to a wall, a corner, a doorway, stairs, a crate and
+#                          a shelf; on and next to another fighter; knocked down at a wall and in a
+#                          tight corner (it falls out of it, never through); the player walking and
+#                          crawling into the dummy, a bot and the other phone's fighter, which comes
+#                          into it too (a light push); bots into each other; a TRAINING SQUAD on its own
 #   tests/flow_soak.gd     several matches in one process: no leaks, corpses stay on the floor
 #   tests/rounds_check.gd  a match over rounds: resets, alternating gun pick, the final result,
 #                          HISTORY and CAREER after it; a match left with QUIT MATCH is LEFT
@@ -138,6 +145,7 @@ if [ "${1:-}" != "quick" ]; then
   step restore godot --headless --path . -- --autotest=script:res://tests/shots_restore.gd
   step anim godot --headless --path . -- --autotest=script:res://tests/anim_check.gd
   step bot godot --headless --path . -- --autotest=script:res://tests/bot_check.gd
+  step collide godot --headless --path . -- --autotest=script:res://tests/collide_check.gd
   step soak env LW_ROUNDS=4 godot --headless --path . -- --autotest=script:res://tests/flow_soak.gd
   step rounds env LW_ROUNDS_TO_WIN=2 godot --headless --path . -- --autotest=script:res://tests/rounds_check.gd
   step guard godot --headless --path . -- --autotest=script:res://tests/guard_check.gd

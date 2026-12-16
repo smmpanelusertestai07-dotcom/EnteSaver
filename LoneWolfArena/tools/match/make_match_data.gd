@@ -10,7 +10,9 @@ extends SceneTree
 ##   <goldens dir>/map_motion.json  a Player driven by fixed inputs ON THE REAL MAP (its ramps, turned and
 ##                                leaning containers, crates, pallets, walls): its state after every
 ##                                physics tick, the inputs as data, for the room's motion.js to replay
-##                                (the arena lane's motion_vectors.json covers the flat stage).
+##                                (the arena lane's motion_vectors.json covers the flat stage). The
+##                                engine's capsule step alone (Fighter.bodies_on off): the lying body's
+##                                pads and a stance's room are the room's bodies.js, around that step.
 ## Run from LoneWolfArena/ (imported once), with a user folder of its own:
 ##   XDG_DATA_HOME=<scratch>/xdg godot --headless --fixed-fps 60 --path . -s tools/match/make_match_data.gd -- \
 ##     server/match/src/core/gen server/match/test/goldens
@@ -208,6 +210,7 @@ func _map_motion(head: Dictionary, map_data: Dictionary) -> Dictionary:
 	p.name = "Player"
 	root.add_child(p)
 	p.setup_fighter("default", weapons_gd.DEFAULT_PICK)
+	p.bodies_on = false          # the engine's step alone: motion.js's (bodies.js runs around it)
 	await physics_frame
 	await physics_frame
 	if float(weapons_gd.move_mult(p.weapon().def)) != 1.0:
