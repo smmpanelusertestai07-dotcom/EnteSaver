@@ -1107,7 +1107,7 @@ namespace WolfArena.Game.Online
                 from = U(x, g.y, z);
                 by ??= Unseen(x, g.y, z);
             }
-            Controls?.TellDamaged((float)e.Damage, from, e.Zone == HitZone.Head, by);
+            Controls?.TellDamaged((float)e.Damage, from, e.Zone == WolfArena.Net.Protocol.Match.HitZone.Head, by);   // (not Game's HitZone component)
         }
 
         /// DOWN: the kill feed, the banners, the fighter's mark and its elimination's burst (see the file's head).

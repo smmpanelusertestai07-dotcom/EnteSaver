@@ -465,11 +465,11 @@ namespace WolfArena.Game.Online
         // arena.gd apply_graphics: set_glow(g >= 1)
         static bool GlowWanted() => GV.Int(WolfArena.Game.Arena.Setting("graphics")) >= 1;
 
-        // play_swap and equip_weapon. TODO(chars): main's ICharacterModel drops the tint (PlaySwap(model, seconds),
-        // EquipWeapon(model)): these two lines change at the merge; set_loadout's back_model is main's SetLoadout.
-        static void Swap(ICharacterModel m, string model, float seconds) => m.PlaySwap(model, Color.white, seconds);
+        // play_swap and equip_weapon, as main's ICharacterModel has them (no tint: PlaySwap(model, seconds),
+        // EquipWeapon(model)); set_loadout's back_model is main's SetLoadout.
+        static void Swap(ICharacterModel m, string model, float seconds) => m.PlaySwap(model, seconds);
 
-        static void Equip(ICharacterModel m, string model) => m.EquipWeapon(model, Color.white);
+        static void Equip(ICharacterModel m, string model) => m.EquipWeapon(model);
 
         static void PlayAt(string sound, Vector3 at, double db, double pitch = 1.0, double reach = 90.0)
         {
