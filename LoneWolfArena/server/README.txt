@@ -254,7 +254,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
-  at a glance, BONUS TO ALL), WITHDRAWALS (PAID / REJECT), PLAYERS (every player; ADD / MINUS coins,
+  at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than
+  8 days old or the newest run failed), WITHDRAWALS (PAID / REJECT), PLAYERS (every player; ADD / MINUS coins,
   BLOCK, UNBLOCK, DELETE), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE
   REFUND), SETTINGS (the runtime settings, no game update: the server obeys within about 30 s, every
   phone with a game that reads them within about 5 minutes, as it asks again every CFG_REFRESH_S
@@ -262,8 +263,11 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   panel says so; phones on 1.13.0 or older read none of them and keep
   their own fees, packs and withdrawal amounts, and their packs are no longer sold, so they cannot
   buy coins until they update: SERVER.txt RUNTIME SETTINGS, OLD GAMES),
-  ADMIN (the password, the sessions, the audit log). One Worker on the game's D1 database; it serves
-  its own page (plain HTML, CSS and JavaScript: no framework, nothing loaded from anywhere else).
+  ADMIN (the password, the sessions, the audit log), CRASHES (the Unity game's crash reports from
+  wa-diag's own database, the binding DIAG: NEW, FIXED in a versionCode, IGNORED; every field shown
+  as text only; CRASH SERVER NOT SET UP while the binding is not there: diag/README.txt). One Worker
+  on the game's D1 database; it serves its own page (plain HTML, CSS and JavaScript: no framework,
+  nothing loaded from anywhere else).
 
   THE PRIVATE LINK
     https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/

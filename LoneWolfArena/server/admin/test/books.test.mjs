@@ -292,6 +292,8 @@ test('HOME: the numbers at a glance', async () => {
     orphans: { n: 1, inr: '100.00' }, rooms: { open: 1, running: 1 }, maintenance: '', notice: '', features: { buy: true, paid: true, withdraw: true, gift: true },
     // the download site's counter (admin/test/home.test.mjs): nothing downloaded here
     downloads: { today: { started: 0, done: 0 }, week: { started: 0, done: 0 }, all: { started: 0, done: 0 }, builds: [] },
+    // the backup and crash databases (admin/test/home_backup.test.mjs): not bound here
+    backup: null, crashes: null,
   });
   assert.ok(open && running);
 });
