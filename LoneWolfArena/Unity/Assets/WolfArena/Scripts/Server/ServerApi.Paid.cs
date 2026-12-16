@@ -10,8 +10,15 @@
 // non-list) is read as its default here, or its item is left out, and the log says so once; follow_paid writes paid's
 // team and players only when they change, and room_paid and next_invite give one empty dictionary for "none", so that
 // the code the frame runs allocates nothing (PLAN 2.9).
+// Not at the pin: G1, the paid guard (lane GPG's Godot fix: server_api.gd bind_match, paid_match_now; the lobby's
+// notice): a paid challenge's beats, result and prize banner belong only to the match of its own room. MatchStarting
+// binds that match (and only it, also for a challenge already started); _beat, ResultDue and ReportResult (PaidResult.cs:
+// one choke point) do nothing unless PaidMatchNow(); a TRAINING or bot match while the challenge is started but unbound
+// gets the lobby's notice first (TakePaidNotice). Godot keeps result_due() as the pin has it and asks paid_match_now() at
+// its callers; here ResultDue() asks it itself.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Save;
@@ -220,12 +227,18 @@ namespace WolfArena.Server
 
         /// A match starts on this phone (LobbyFriends._on_net_session, before the room closes for it): when the paid
         /// challenge still belongs to the room, it is this match's (started: no more /cancel or /leave; /beat until its
-        /// result).
+        /// result). G1 (not at the pin: bind_match): that match, and only it, is bound to the challenge (PaidMatchNow),
+        /// also when the challenge is started already (the host's /start marks it started before any match exists:
+        /// StartChallenge; a START tapped again after a room start that failed). A training, bot or LAN match, or a
+        /// relay match of another room, is never bound.
         public void MatchStarting(ICloudLink cloud)
         {
-            if (Paid.IsEmpty() || Flag(Paid, "started") || cloud == null)
+            if (Paid.IsEmpty() || cloud == null)
                 return;
-            if (PaidAlive(Paid, cloud.RoomTid, cloud.JoiningCode(), cloud.JoinState) || StartCame(cloud))
+            if (!(PaidAlive(Paid, cloud.RoomTid, cloud.JoiningCode(), cloud.JoinState) || StartCame(cloud)))
+                return;
+            paidBound = true;
+            if (!Flag(Paid, "started"))
                 MarkStarted();
         }
 
@@ -250,6 +263,78 @@ namespace WolfArena.Server
                 Paid = new GDict();
                 PaidChanged?.Invoke();
             }
+        }
+
+        // ------------------------------------------------------------------ G1: the paid match guard (not at the pin)
+
+        bool paidBound;                              // MatchStarting bound the match on now to Paid
+        string startRoster;                          // the roster the host's /start took (RosterKey); null before
+        string noticeTid;                            // the challenge whose notice the lobby showed (TakePaidNotice)
+
+        /// G1 (bind_match): the match on now is the paid challenge's own (MatchStarting bound it, for its room's match
+        /// only); false again once Paid is another one or none, its result is reported (ReportResult), its match is
+        /// over or never came (RoomsHooks.EndMatch) or a lobby shows again (Lobby.Ready): UnbindPaid. Set: tests only.
+        public bool PaidBound { get => paidBound; internal set => paidBound = value; }
+
+        /// Game.local_match(): whether the match on now is PLAY WITHOUT INTERNET's (a LAN session), which is never a
+        /// paid challenge's (PaidMatchNow). Null: this build has none. TODO(lan): LanHooks sets it (LanHooks.LocalMatch).
+        public Func<bool> LocalMatch { get; set; }
+
+        /// (paid_match_now) G1: whether the match on now is the paid challenge's own: bound to it (MatchStarting) and
+        /// not a LAN match. Not Cloud.InSession(): the referee's paid match runs over the match server's socket, with no
+        /// relay session (the ticket client binds it, then leaves the room). Allocates nothing (asked every frame).
+        public bool PaidMatchNow() => paidBound && !(LocalMatch != null && LocalMatch());
+
+        /// G1: the match bound to the paid challenge is over, or never came: a room ticket that ended without its match
+        /// (RoomsHooks.EndMatch), a lobby shown again (Lobby.Ready).
+        public void UnbindPaid() => paidBound = false;
+
+        /// G1: the paid challenge is started (its /start answered, or its room's START came) and its result not reported,
+        /// but no match is bound to it: a TRAINING or bot match now is not that match (the lobby says so first:
+        /// TakePaidNotice). With no roster player in its match the server voids it and gives every fee back.
+        public bool PaidStartedUnbound() => !Paid.IsEmpty() && Flag(Paid, "started") && !Flag(Paid, "reported") && !paidBound;
+
+        /// G1: the lobby's notice before a TRAINING or bot match while PaidStartedUnbound(), once a challenge: the
+        /// host's text while its room still seats the players its START sent (only the host can START, and the server
+        /// starts it again only for that roster: StartAgainNow), everyone else's otherwise (RoomTexts). "" when none is
+        /// due: no such challenge, or this one's was shown. Taking it marks it shown.
+        public string TakePaidNotice()
+        {
+            if (!PaidStartedUnbound())
+                return "";
+            string tid = PaidTid();
+            if (noticeTid == tid)
+                return "";
+            noticeTid = tid;
+            return StartAgainNow() ? RoomTexts.PAID_NOT_STARTED_HOST : RoomTexts.PAID_NOT_STARTED;
+        }
+
+        /// G1: whether this phone can START the paid challenge's match again now: the host, in the challenge's room,
+        /// whose seated players and sides (RosterFrom) are still the roster its /start took (the server's sameRoster).
+        public bool StartAgainNow()
+        {
+            ICloudLink cloud = Cloud;
+            if (cloud == null || startRoster == null || Paid.IsEmpty() || TextAt(Paid, "role") != "host"
+                || !PaidAlive(Paid, cloud.RoomTid, cloud.JoiningCode(), cloud.JoinState))
+                return false;
+            return RosterKey(RosterFrom(Members(cloud.Group), IntAt(Paid, "size", 1))) == startRoster;
+        }
+
+        /// A roster's players and their sides as one text, whatever their order ("id:team", sorted): two rosters with
+        /// the same key seat exactly the same players on the same sides. An item without an id or a side is left out.
+        internal static string RosterKey(List<object> roster)
+        {
+            var seats = new List<string>();
+            if (roster != null)
+            {
+                foreach (object p in roster)
+                {
+                    if (p is GDict d && TextAt(d, "id") is string id && id.Length != 0 && IntAt(d, "team", -1, out long team))
+                        seats.Add(id + ":" + team.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+            seats.Sort(string.CompareOrdinal);
+            return string.Join(",", seats);
         }
 
         /// The paid challenge of the room this phone is in now, before its START: Paid itself, or an empty dictionary (a
@@ -338,7 +423,9 @@ namespace WolfArena.Server
         }
 
         /// POST /v1/t/<tid>/start (the host's START in a paid room) with the roster: on ok the challenge is started (its
-        /// pot held) and done(reply) starts the match; "unpaid": reply.Data's ids. Nothing without a paid challenge.
+        /// pot held) and done(reply) starts the match; "unpaid": reply.Data's ids. Nothing without a paid challenge. G1:
+        /// started is not bound: its match is, once it starts (MatchStarting); the roster taken is kept for the lobby's
+        /// notice (TakePaidNotice: the host may START again while the same players are seated).
         public void StartChallenge(List<object> roster, Action<ServerReply> done = null)
         {
             if (Paid.IsEmpty())
@@ -353,6 +440,7 @@ namespace WolfArena.Server
                 {
                     Paid["players"] = (long)roster.Count;
                     MarkStarted();
+                    startRoster = RosterKey(roster);
                 }
                 done?.Invoke(r);
             });
@@ -361,10 +449,11 @@ namespace WolfArena.Server
         /// (_beat) Every frame (Process): POST /v1/t/<tid>/beat every BEAT_S while this phone's paid match runs (started,
         /// not reported, off the lobby, no more than MATCH_MAX_MS), until an answer ends the beats (BeatEnds). The server
         /// counts a player who has not voted as still in the match by them (server/src/settle.js): only the phones' votes
-        /// need them (REFEREE). Allocates nothing between two beats.
+        /// need them (REFEREE). G1: only while the match on now is the challenge's own (PaidMatchNow): a training, bot or
+        /// LAN match beats for nothing. Allocates nothing between two beats.
         internal void Beat(double delta)
         {
-            if (Paid.IsEmpty() || !Flag(Paid, "started") || Flag(Paid, "reported") || LobbyShown())     // REFEREE
+            if (Paid.IsEmpty() || !Flag(Paid, "started") || Flag(Paid, "reported") || LobbyShown() || !PaidMatchNow())   // REFEREE
                 return;                                                                                 // REFEREE
             if (Flag(Paid, "beat_over"))                                                                // REFEREE
                 return;                                                                                 // REFEREE

@@ -176,9 +176,11 @@ namespace WolfArena.Server
         /// The SERVER IS FULL notice's title (PillFx._on_full: said once a run over the bare lobby).
         public const string FULL_TITLE = "SERVER IS FULL";
 
-        /// full_note: the SERVER IS FULL notice's text, with the server's own limit.
+        /// full_note: the SERVER IS FULL notice's text, with the server's own limit. Not as Godot (OWNER CHANGE 15 Dec:
+        /// PLAY WITHOUT INTERNET is hidden): its last sentence, Godot's "PRACTICE and PLAY WITHOUT INTERNET still work.",
+        /// says TRAINING, the lobby's own word.
         public static string FullNote(ServerApi api) =>
-            GStr.Format("This is a private test with %d players max, and every spot is taken. The game asks again the next time it starts.\n\nPRACTICE and PLAY WITHOUT INTERNET still work.",
+            GStr.Format("This is a private test with %d players max, and every spot is taken. The game asks again the next time it starts.\n\nTRAINING still works.",
                 GV.Int(api.Cfg.Get("max_accounts", ServerApi.MAX_ACCOUNTS)));
 
         // ------------------------------------------------------------------ TRANSACTIONS (open_tx, TxFollow, tx_row)

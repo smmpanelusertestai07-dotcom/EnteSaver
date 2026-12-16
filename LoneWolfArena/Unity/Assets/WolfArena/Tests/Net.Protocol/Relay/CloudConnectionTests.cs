@@ -356,15 +356,29 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
+        /// Godot's lines, but for the OWNER CHANGE of 15 Dec: PLAY WITHOUT INTERNET is hidden in this game (UI's
+        /// LobbyRules.LAN_SHOWN), so where Godot's line points to it this one says TRAINING STILL WORKS.
         [Test]
         public void OfflineLineIsGodots()
         {
+            int changed = 0;
             foreach (GoldenLine c in RelayGolden.LoginCases("offline_line"))
             {
                 var cloud = new Cloud(null, new FakeClock(), null, null, null, null) { Status = c.Get("status"), RelayRefused = c.Get("relay_refused") };
-                Assert.That(cloud.OfflineLine(), Is.EqualTo(c.Get("line")), Say(c));
+                string want = OwnerChange15Dec(c.Get("line"));
+                if (want != c.Get("line"))
+                    changed++;
+                Assert.That(cloud.OfflineLine(), Is.EqualTo(want), Say(c));
+                Assert.That(cloud.OfflineLine(), Does.Not.Contain("WITHOUT INTERNET"), Say(c));
             }
+            Assert.That(changed, Is.GreaterThanOrEqualTo(4), "the four lines Godot points to PLAY WITHOUT INTERNET with");
         }
+
+        /// Godot's offline line as this game says it (OWNER CHANGE 15 Dec): "OR TAP PLAY WITHOUT INTERNET" and "PLAY
+        /// WITHOUT INTERNET STILL WORKS" become "TRAINING STILL WORKS", the lobby's own word.
+        internal static string OwnerChange15Dec(string godotLine) => godotLine
+            .Replace("OR TAP PLAY WITHOUT INTERNET", "TRAINING STILL WORKS")
+            .Replace("PLAY WITHOUT INTERNET STILL WORKS", "TRAINING STILL WORKS");
 
         [Test]
         public void FriendCodeIsGodots()
@@ -509,7 +523,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(r.Ws.Url, Is.Null);
             Assert.That(r.C.Status, Is.EqualTo("offline"));
             Assert.That(r.C.RelayRefused, Is.EqualTo(""));
-            Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"));
+            Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"), "(OWNER CHANGE 15 Dec: Godot's says OR TAP PLAY WITHOUT INTERNET)");
             Assert.That(r.C.RetryT, Is.EqualTo(Cloud.RETRY_MIN_S), "as a link that could not open: retry_delay");
             for (int k = 0; k < 1200; k++)
                 r.Frame(0.5);                         // 10 minutes of the lobby
