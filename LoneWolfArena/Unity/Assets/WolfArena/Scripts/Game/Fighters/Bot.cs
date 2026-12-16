@@ -97,7 +97,7 @@ namespace WolfArena.Game
         /// fighter.gd reset_for_round, as far as the movement goes: alive and standing at `pos` (Unity space, the arena's
         /// own) facing `yaw` (Godot radians), still (bot.gd's own part, its brain's state, comes with STEP 3).
         /// </summary>
-        public void ResetForRound(Vector3 pos, double yaw)
+        public virtual void ResetForRound(Vector3 pos, double yaw)
         {
             FighterMotion.ResetForRound(ref motion, GodotSpace.ToGodot(pos), yaw, world);
             ResetCombat();

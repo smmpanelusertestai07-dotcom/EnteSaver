@@ -13,7 +13,7 @@ using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game
 {
-    public sealed partial class Bot
+    public partial class Bot
     {
         GVec3 aimErr;                   // aim_err
         double errTimer;                // _err_timer
