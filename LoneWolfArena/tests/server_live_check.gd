@@ -19,8 +19,9 @@ var _at: Node
 
 func run(at: Node) -> int:
 	_at = at
-	if not ServerApi.base_url().begins_with("http://127.0.0.1"):
-		print("SERVER LIVE CHECK: skipped (LW_SERVER_URL is not a local server)")
+	# (no LW_SERVER_URL: the dead local server, ServerApi.DEAD_BASE_URL, which nothing answers)
+	if not ServerApi.base_url().begins_with("http://127.0.0.1") or ServerApi.base_url() == ServerApi.DEAD_BASE_URL:
+		print("SERVER LIVE CHECK: skipped (LW_SERVER_URL names no local server)")
 		return 0
 	cloud = Cloud.new()
 	cloud._use_key(Crypto.new().generate_rsa(2048))

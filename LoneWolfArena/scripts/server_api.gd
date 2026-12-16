@@ -80,7 +80,12 @@ signal config_changed          # the runtime settings changed (cfg: GET /v1/stat
 signal bonus_ready             # a welcome bonus not shown yet came in the ledger (bonus_due)
 signal restored_ready          # a RESTORE COINS went through: COINS RESTORED to say (restored)
 
+## The live server: an exported build talks to it, and only to it (base_url_for).
 const BASE_URL := "https://wa-api.wolfarena.workers.dev"
+## The server of any other run (the editor, a check, a screenshot tour) whose LW_SERVER_URL names none:
+## a closed local port (nothing listens on port 9), so every call fails at once and the coins read
+## "--". Local runs never contact the live server by accident (a run against it makes a live account).
+const DEAD_BASE_URL := "http://127.0.0.1:9"
 const HTTP_TIMEOUT_S := 8.0
 const POLL_S := 20.0
 const HELLO_RETRY_S := 20.0
@@ -407,11 +412,19 @@ func _cloud() -> Cloud:
 
 # ---------------------------------------------------------------- the queue
 
-## The server's base URL: BASE_URL, or the environment's LW_SERVER_URL (tests, a local server; not in
-## a release build), without a trailing "/".
+## The server's base URL for this run, without a trailing "/" (base_url_for; an exported build does
+## not even read LW_SERVER_URL).
 static func base_url() -> String:
-	var env := OS.get_environment("LW_SERVER_URL") if not OS.has_feature("template") else ""
-	return (env if env != "" else BASE_URL).trim_suffix("/")
+	var exported := OS.has_feature("template")
+	return base_url_for(exported, "" if exported else OS.get_environment("LW_SERVER_URL"))
+
+
+## The base URL for a run, without a trailing "/": an exported build (every APK: the OS feature
+## "template") BASE_URL, whatever `env` says; any other run `env` (LW_SERVER_URL: tests, a local
+## server) or, when that names none, DEAD_BASE_URL. So a local run never contacts the live server by
+## accident: one meant for it sets LW_SERVER_URL to it on purpose.
+static func base_url_for(exported: bool, env: String) -> String:
+	return (BASE_URL if exported else (env if env != "" else DEAD_BASE_URL)).trim_suffix("/")
 
 
 ## The path part of the base URL ("" for a bare host): it starts every signed path.

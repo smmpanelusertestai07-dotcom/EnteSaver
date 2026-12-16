@@ -786,7 +786,8 @@ listed here. If a part needs something new from the core, add it in its own file
   ("dh" hello, "dc" candidates, only when both have it on), sealed packets (direction byte, sequence,
   AES + HMAC with keys derived from the room's), the state over it while it works both ways
   (`Cloud.direct_up()`), back on the relay after `NetDirect.TIMEOUT_MS` of silence; events, chat and
-  voice stay on the relay; LW_DIRECT=local (tests) = loopback only, no STUN; a Cloud subclass whose
+  voice stay on the relay; a run that is not an exported build stays off unless LW_DIRECT says
+  otherwise (`NetDirect.mode_for`: "local" = loopback only, no STUN, for tests; "on" = the setting); a Cloud subclass whose
   room already runs over the local network overrides `Cloud.direct_allowed()` to false. Match state: 20 a second
   (`Cloud.state_interval`), `Cloud.compact_state`, unchanged states skipped (`STATE_IDLE_MS`), the
   sender's clock "t" (`Cloud.last_state_sent_ms`) for `RemoteFighter.apply_state(s, sent_ms)`, drawn
@@ -861,7 +862,7 @@ listed here. If a part needs something new from the core, add it in its own file
   `Login.avatar_texture(id)` (the emblem or an outfit portrait's head) and
   `Login.banner_texture(id)` (`Game.BANNERS[i]` = assets/ui/banners/banner_<i+1>.png). The
   Privacy Notice (`Login.privacy_sections()`) states what cloud.gd shares (the player card's
-  fields, the hosts of Cloud.RELAY_URL and ServerApi.BASE_URL: every URL a script names, the card and
+  fields, the hosts of Cloud.RELAY_URL and ServerApi.BASE_URL: every URL a script names but loopback, the card and
   request ages): change it with them
   (tests/login_check.gd checks it). The player ID comes from `Cloud.prepare_identity()` (the key
   loaded, or made while this phone's restore copy of its progress is looked up: DeviceRestore
@@ -1707,8 +1708,10 @@ Challenges' keys (S-19): a duel challenge ("inv") is decrypted only after invite
   (`request(method, path, body, done(ok, data, err), front)`, one call at a time, `HTTP_TIMEOUT_S` 8 s,
   JSON), every call but GET /v1/status signed with Cloud's key (`headers_for`: X-WA-Id, X-WA-Ts =
   `next_ts(now, last)`, X-WA-Sig = `Cloud.sign_text(signed_text(method, base_path() + path, ts, body))`);
-  401 "hello" -> hello, then the call once more; 409 "ts" -> a newer time, once more. `BASE_URL`,
-  LW_SERVER_URL overrides it outside release builds (tools/qa sets a dead local one). `transport`
+  401 "hello" -> hello, then the call once more; 409 "ts" -> a newer time, once more. `BASE_URL` in an
+  exported build; any other run LW_SERVER_URL, or with none `DEAD_BASE_URL`, a closed local port
+  (`base_url_for`: no local run contacts the live server by accident; the same for the relay:
+  `Cloud.relay_url_for`, LW_MQTT_URL, `Cloud.DEAD_RELAY_URL`). `transport`
   (Callable(req, done(code, text))) and `identity` (a Cloud) replace HTTP and Game.cloud in tests.
 - When it talks: `hello()` once a run when the lobby is on screen and Cloud has its key, then
   `poll_lobby()` every `POLL_S` 20 s while `should_poll(lobby shown, focused, has key)`; `fetch_open()`

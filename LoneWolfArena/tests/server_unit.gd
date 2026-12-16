@@ -224,7 +224,7 @@ func _base_path() -> void:
 		OS.set_environment("LW_SERVER_URL", was)
 	else:
 		OS.unset_environment("LW_SERVER_URL")
-	_check(ServerApi.base_url() == (was.trim_suffix("/") if was != "" else ServerApi.BASE_URL), "server: the base URL back")
+	_check(ServerApi.base_url() == (was.trim_suffix("/") if was != "" else ServerApi.DEAD_BASE_URL), "server: the base URL back")
 	api.free()
 
 

@@ -43,8 +43,9 @@ extends RefCounted
 ##     gave one (checked before the packet's number moves or its address counts). A member of a
 ##     build up to 1.11.0 gives none and ignores "pt": its packets count as before.
 ## What comes in goes through the same checks as the relay's (Cloud, Arena's token buckets and item
-## caps, RemoteFighter's finite numbers). Automated runs stay off unless LW_DIRECT=local: then the
-## only candidate is 127.0.0.1 and no STUN server is asked (two copies on one machine).
+## caps, RemoteFighter's finite numbers). A run that is not an exported build (the editor, the checks)
+## stays off unless LW_DIRECT says otherwise (mode_for): "local" makes 127.0.0.1 the only candidate and
+## asks no STUN server (two copies on one machine), "on" follows the setting (STUN servers asked).
 
 const MAGIC := 0xD7              # first byte of a sealed packet (a STUN message starts with 0b00)
 const STUN_SERVERS := [["stun.l.google.com", 19302], ["stun1.l.google.com", 19302], ["stun.cloudflare.com", 3478]]
@@ -103,16 +104,20 @@ var tag_out := PackedByteArray()  # a pair: the key of this phone's tags to the 
 var tag_in := PackedByteArray()   # a pair: the key of the other's tags to this phone (empty: none required)
 
 
-## Off, on or "local" for this run: off in automated runs unless LW_DIRECT=local, else the
-## player's DIRECT CONNECTION setting.
+## Off, on or "local" for this run (mode_for; an exported build does not even read LW_DIRECT).
 static func mode() -> String:
-	if not OS.has_feature("template"):
-		var env := OS.get_environment("LW_DIRECT")
-		if env == "local":
-			return "local"
-		if env == "off" or Game.autotest != "":
-			return "off"
-	return "on" if bool(Game.settings.get("direct_connect", true)) else "off"
+	var exported := OS.has_feature("template")
+	return mode_for(exported, "" if exported else OS.get_environment("LW_DIRECT"), bool(Game.settings.get("direct_connect", true)))
+
+
+## The direct path for a run: an exported build (every APK: the OS feature "template") follows the
+## player's DIRECT CONNECTION setting (`setting_on`), whatever `env` says. Any other run follows its
+## LW_DIRECT (`env`): "local" (loopback only, no STUN), "on" (the setting: a run meant for real phones,
+## on purpose), anything else or none off. So a local run never asks a STUN server by accident.
+static func mode_for(exported: bool, env: String, setting_on: bool) -> String:
+	if not exported and env != "on":
+		return "local" if env == "local" else "off"
+	return "on" if setting_on else "off"
 
 
 ## dir_low: this phone sends direction 0 (the 1 vs 1's host; in a pair the lower id). pair_label

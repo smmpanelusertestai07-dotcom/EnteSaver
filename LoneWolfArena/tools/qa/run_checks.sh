@@ -83,13 +83,16 @@ LOGS="$(mktemp -d)"
 export XDG_DATA_HOME="$LOGS/userdata"
 # Matches are first to 5 rounds; the checks play one-round matches unless they test the rounds.
 export LW_ROUNDS_TO_WIN=1
-# No check talks to the game's live relay. The lobby goes online by itself, so without this every
-# step would join the real topics and count whatever anyone publishes there at that moment. The
-# online steps start tests/mqtt_mock.gd (the relay's rules) and point LW_MQTT_URL at it; every
-# other step gets this closed local port: its connection fails at once and it plays offline.
+# No check talks to the game's live relay. The lobby goes online by itself (on the live relay it
+# would join the real topics and count whatever anyone publishes there at that moment); a run that
+# is not an exported build and names no relay gets a closed local port by itself
+# (Cloud.DEAD_RELAY_URL), and the steps name it all the same. The online steps start
+# tests/mqtt_mock.gd (the relay's rules) and point LW_MQTT_URL at it; every other step gets this
+# closed local port: its connection fails at once and it plays offline.
 export LW_MQTT_URL=ws://127.0.0.1:9
-# The same for the game's own server (scripts/server_api.gd): a closed local port, so the lobby's
-# hello and polls fail at once and the coins read "--" (tests/server_unit.gd fakes its answers).
+# The same for the game's own server (scripts/server_api.gd, ServerApi.DEAD_BASE_URL): a closed
+# local port, so the lobby's hello and polls fail at once and the coins read "--"
+# (tests/server_unit.gd fakes its answers).
 export LW_SERVER_URL=http://127.0.0.1:9
 fail=0
 step() { # step <name> <command...>
