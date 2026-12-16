@@ -5,8 +5,11 @@
 // applies the font's "kern" pairs where the dynamic asset has loaded them: a fraction of a pixel a pair, not counted
 // here); the top-left alignment puts the baseline the face's ascent line below the position DrawText is given (the
 // generator's TopLeft anchor is the rect's top minus the line's ascender, y flipped for UI Toolkit). Godot's own
-// sizes (Font.get_string_size, get_ascent) differ from these by FreeType's hinting and rounding: Canvas2D centres
-// text on what is drawn.
+// sizes (Font.get_string_size, get_ascent, get_descent) are whole pixels: FreeType's grid-fitted size metrics and a
+// shaped line's size rounded up. ITextMetrics (what HudDraw lays text out with, and what centres and right-aligns
+// it) gives the sizes rounded up the same way: Godot's ascents and descents to the pixel, its widths within 1 px
+// (the title face's up to 3 px: Godot's HarfBuzz applies its kerning pairs, which these sums leave out). The
+// FontAsset overloads give the unrounded sizes DrawText draws with (the baseline's place, trimming).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.TextCore.Text;
@@ -32,10 +35,34 @@ namespace WolfArena.UI
         /// The kind's font asset (null without fonts).
         public FontAsset Font(string kind) => Fonts?.FontAsset(kind);
 
-        /// ITextMetrics: the width of `text` in the kind's font at `fontSize`, as DrawText draws it.
+        /// ITextMetrics, Godot's Font.get_string_size(text).x: the width of `text` in the kind's font at `fontSize` as
+        /// DrawText draws it, up to a whole pixel.
         public float StringWidth(string fontKind, string text, int fontSize)
         {
-            return Width(Font(fontKind), text, fontSize);
+            return Whole(Width(Font(fontKind), text, fontSize));
+        }
+
+        /// ITextMetrics, Godot's Font.get_ascent(size): the kind's ascent at `fontSize` up to a whole pixel (0 without
+        /// its font).
+        public float Ascent(string fontKind, int fontSize)
+        {
+            var font = Font(fontKind);
+            return font != null ? Whole(Ascent(font, fontSize)) : 0f;
+        }
+
+        /// ITextMetrics, Godot's Font.get_descent(size): the kind's descent at `fontSize` up to a whole pixel (0
+        /// without its font).
+        public float Descent(string fontKind, int fontSize)
+        {
+            var font = Font(fontKind);
+            return font != null ? Whole(Descent(font, fontSize)) : 0f;
+        }
+
+        /// A text size up to the next whole pixel, as Godot's are (a float's rounding error over a whole number does
+        /// not count).
+        public static float Whole(float size)
+        {
+            return size > 1e-3f ? Mathf.Ceil(size - 1e-3f) : 0f;
         }
 
         /// The size DrawText is given for `size` canvas units: whole device pixels.

@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.UI.Hud.Tests",
     "rootNamespace": "WolfArena.UI.Hud.Tests",
-    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Game", "WolfArena.UI", "WolfArena.UI.Hud", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Game", "WolfArena.UI", "WolfArena.UI.Hud", "Unity.InputSystem", "Unity.InputSystem.TestFramework", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

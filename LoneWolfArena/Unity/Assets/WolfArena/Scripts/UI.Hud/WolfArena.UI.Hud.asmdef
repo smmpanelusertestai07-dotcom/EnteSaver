@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.UI.Hud",
     "rootNamespace": "WolfArena.UI.Hud",
-    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Game", "WolfArena.UI"],
+    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Game", "WolfArena.UI", "Unity.InputSystem"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -132,6 +132,12 @@ namespace WolfArena.UI.Tests
                         throw new NotSupportedException("ICanvas2D draws no tiled or transposed texture");
                     canvas.DrawTextureRect(textures((string)((Dictionary<string, object>)d["texture"])["texture"]), R(d["rect"]), C(d["modulate"]));
                     break;
+                case "draw_texture_rect_region":
+                    if (B(d["transpose"]) || !B(d["clip_uv"]))
+                        throw new NotSupportedException("ICanvas2D draws no transposed texture region, and clips its UVs");
+                    canvas.DrawTextureRectRegion(textures((string)((Dictionary<string, object>)d["texture"])["texture"]), R(d["rect"]), R(d["src_rect"]),
+                        C(d["modulate"]));
+                    break;
                 case "draw_set_transform":
                     canvas.DrawSetTransform(V(d["position"]), F(d["rotation"]), V(d["scale"]));
                     break;

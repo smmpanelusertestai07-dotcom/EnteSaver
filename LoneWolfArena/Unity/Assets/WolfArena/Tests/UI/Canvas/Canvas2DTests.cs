@@ -3,7 +3,8 @@
 // recording sink, as MeshGenerationContext would get it): the meshes in Godot's order as UI Toolkit vertices, thin
 // lines one device pixel wide, text on Godot's baseline at the panel's scale, aligned by the width it is drawn with,
 // trimmed, moved by the canvas transform, outlined, shown as written; text sizes next to Godot's (Goldens/Hud
-// hud_draw_helpers.json); and a frame that allocates nothing. Fonts: TestFonts (UiFonts' way) from Resources/Fonts.
+// hud_draw_helpers.json); and a frame that allocates nothing. Fonts: the ui lane's UiFonts (Resources/Fonts), which the
+// canvas draws with HudDraw's faces (HudFonts: ui.gd's kinds and hud_draw.gd's "light").
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,12 +21,12 @@ namespace WolfArena.UI.Tests
 {
     public class Canvas2DTests
     {
-        TestFonts fonts;
+        UiFonts fonts;
 
         [OneTimeSetUp]
         public void MakeFonts()
         {
-            fonts = new TestFonts();
+            fonts = new UiFonts();
         }
 
         [OneTimeTearDown]
@@ -211,7 +212,7 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void AlignedTextIsPlacedByTheWidthItIsDrawnWith()
+        public void AlignedTextIsPlacedByItsWidthInWholePixels()
         {
             var c = Make(ci =>
             {
@@ -348,52 +349,89 @@ namespace WolfArena.UI.Tests
             public FontStyle Style(string kind = "bold") => FontStyle.Normal;
         }
 
+        /// The canvas draws HudDraw's faces: ui.gd's kinds from the fonts it was given, and hud_draw.gd's "light" (the
+        /// number face's light cut, HudFonts) measured, centred and drawn from its own file.
+        [Test]
+        public void LightTextIsMeasuredAndDrawnInTheLightFace()
+        {
+            var light = new HudFonts(fonts).FontAsset(HudFonts.LIGHT);
+            Assert.That(light.name, Is.EqualTo(HudFonts.LIGHT_FILE));
+            var c = Make(ci => ci.DrawString(HudFonts.LIGHT, new Vector2(0f, 40f), "12:34", HAlign.Left, -1f, 30, Color.white), 2f);
+            var sink = Paint(c);
+            Assert.That(sink.Texts.Count, Is.EqualTo(1));
+            Assert.That(sink.Texts[0].font, Is.SameAs(light));
+            // measured as Godot measures: the drawn sizes up to whole pixels
+            Assert.That(c.StringWidth(HudFonts.LIGHT, "12:34", 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Width(light, "12:34", 30))));
+            Assert.That(c.FontAscent(HudFonts.LIGHT, 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Ascent(light, 30))));
+            Assert.That(c.FontDescent(HudFonts.LIGHT, 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Descent(light, 30))));
+            Assert.That(c.FontAscent(HudFonts.LIGHT, 30), Is.GreaterThan(0f));
+            Assert.That(c.FontDescent(HudFonts.LIGHT, 30), Is.GreaterThan(0f));
+            var number = fonts.FontAsset("number");
+            Assert.That(c.FontAscent("number", 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Ascent(number, 30))));
+            Assert.That(c.FontDescent("number", 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Descent(number, 30))));
+            Assert.That(c.Metrics.Font(HudFonts.LIGHT), Is.SameAs(light));
+            Assert.That(c.Metrics.Width(light, "12:34", 30), Is.Not.EqualTo(c.Metrics.Width(number, "12:34", 30)), "a face of its own");
+            Assert.That(FontMetrics.Whole(12.0004f), Is.EqualTo(12f), "a float's error over a whole number");
+            Assert.That(FontMetrics.Whole(12.01f), Is.EqualTo(13f));
+            Assert.That(FontMetrics.Whole(0f), Is.EqualTo(0f));
+            Assert.That(c.Fonts, Is.SameAs(fonts), "the fonts as given");
+            Assert.That(new FontMetrics().Ascent("bold", 16), Is.EqualTo(0f), "no fonts: 0");
+            Assert.That(new FontMetrics().Descent("bold", 16), Is.EqualTo(0f), "no fonts: 0");
+        }
+
         // ----------------------------------------------------------------------------------- next to Godot
 
-        /// The sizes text is measured and drawn with (the fonts' own advances and ascent line, as TextCore lays text
-        /// out) next to Godot's (FreeType hinted and rounded to whole pixels): within 1.5 px or 2 % of a width and
-        /// 1.25 px of an ascent, for ui.gd's four font files at Godot's 16 sizes.
+        /// The sizes HudDraw lays text out with (ITextMetrics: the fonts' own advances and ascent and descent lines,
+        /// as TextCore lays text out, up to whole pixels) next to Godot's (FreeType's grid-fitted metrics, a shaped
+        /// line's size rounded up), for ui.gd's four font files and hud_draw.gd's light face (HudFonts) at Godot's 16
+        /// sizes: ascents and descents Godot's to the pixel; widths whole pixels within 1 px of Godot's, but for the
+        /// title face's kerned pairs (Godot's HarfBuzz applies its "kern" pairs, the sums leave them out): its
+        /// "Eliminated" comes out up to 3 px wider, at 6 of the sizes.
         [Test]
-        public void TextSizesAreCloseToGodots()
+        public void TextSizesAreGodotsToThePixel()
         {
             var golden = (Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_helpers.json");
             var byKind = (Dictionary<string, object>)golden["font_metrics"];
-            var metrics = new FontMetrics(fonts);
-            int widths = 0, ascents = 0;
-            float worstWidth = 0f, worstAscent = 0f;
+            var metrics = new FontMetrics(new HudFonts(fonts));
+            int widths = 0, sizes = 0, overOne = 0;
+            float worstWidth = 0f;
             string worstAt = "";
-            foreach (var kind in new[] { "bold", "semi", "title", "number" })
+            foreach (var kind in new[] { "bold", "semi", "title", "number", "light" })
             {
-                var font = fonts.FontAsset(kind);
                 foreach (var sizeEntry in (Dictionary<string, object>)byKind[kind])
                 {
                     int size = int.Parse(sizeEntry.Key, NumberStyles.Integer, CultureInfo.InvariantCulture);
                     var m = (Dictionary<string, object>)sizeEntry.Value;
-                    float godotAscent = CanvasGolden.F(m["ascent"]);
-                    float ascent = metrics.Ascent(font, size);
-                    Assert.That(ascent, Is.EqualTo(godotAscent).Within(1.25f), kind + " " + sizeEntry.Key + " ascent");
-                    worstAscent = Mathf.Max(worstAscent, Mathf.Abs(ascent - godotAscent));
-                    ascents++;
+                    string at = kind + " " + sizeEntry.Key;
+                    Assert.That(metrics.Ascent(kind, size), Is.EqualTo(CanvasGolden.F(m["ascent"])), at + " ascent");
+                    Assert.That(metrics.Descent(kind, size), Is.EqualTo(CanvasGolden.F(m["descent"])), at + " descent");
+                    sizes++;
                     foreach (var w in (Dictionary<string, object>)m["widths"])
                     {
                         float godot = CanvasGolden.F(w.Value);
-                        float ours = metrics.Width(font, w.Key, size);
+                        float ours = metrics.StringWidth(kind, w.Key, size);
+                        string what = at + " \"" + w.Key + "\": " + N(ours) + " (Godot " + N(godot) + ")";
+                        Assert.That(ours, Is.EqualTo(Mathf.Round(ours)), what + ": a whole pixel");
                         float off = Mathf.Abs(ours - godot);
-                        Assert.That(off, Is.LessThanOrEqualTo(Mathf.Max(1.5f, 0.02f * godot)),
-                            kind + " " + sizeEntry.Key + " \"" + w.Key + "\": " + N(ours) + " (Godot " + N(godot) + ")");
+                        bool kerned = kind == "title" && w.Key == "Eliminated";
+                        Assert.That(off, Is.LessThanOrEqualTo(kerned ? 3f : 1f), what);
+                        if (off > 1f)
+                            overOne++;
                         if (off > worstWidth)
                         {
                             worstWidth = off;
-                            worstAt = kind + " " + sizeEntry.Key + " \"" + w.Key + "\"";
+                            worstAt = what;
                         }
                         widths++;
                     }
                 }
             }
-            Assert.That(widths, Is.EqualTo(4 * 16 * 17));
-            Assert.That(ascents, Is.EqualTo(4 * 16));
-            TestContext.Out.WriteLine("text sizes next to Godot's: " + widths.ToString(CultureInfo.InvariantCulture) + " widths, worst "
-                + N(worstWidth) + " px (" + worstAt + "); " + ascents.ToString(CultureInfo.InvariantCulture) + " ascents, worst " + N(worstAscent) + " px");
+            Assert.That(widths, Is.EqualTo(5 * 16 * 17));
+            Assert.That(sizes, Is.EqualTo(5 * 16));
+            Assert.That(overOne, Is.LessThanOrEqualTo(6), "widths more than 1 px off Godot's");
+            TestContext.Out.WriteLine("text sizes next to Godot's: " + widths.ToString(CultureInfo.InvariantCulture) + " widths, "
+                + overOne.ToString(CultureInfo.InvariantCulture) + " more than 1 px off, worst " + N(worstWidth) + " px (" + worstAt + "); "
+                + sizes.ToString(CultureInfo.InvariantCulture) + " ascents and descents, Godot's");
         }
 
         // ------------------------------------------------------------------------------------------ speed

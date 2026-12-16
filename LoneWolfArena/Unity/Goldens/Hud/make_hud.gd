@@ -1,10 +1,13 @@
 extends SceneTree
 ## The HUD's goldens for the Unity port (hud lane): Godot 4.7.2 runs the game's own scripts (this
 ## worktree's copy, at the pin) and writes what they make; the Unity tests compare with these files.
-## Run it in a worktree whose Godot project was imported once, with the lane's own user folder:
+## Run it in a worktree whose Godot project was imported once, with the lane's own user folder (the run
+## writes and deletes user://make_hud_tmp there and the game's autoloads read their files, so it refuses
+## to start without XDG_DATA_HOME: _not_own_user_folder):
 ##   XDG_DATA_HOME=<scratch>/hud/xdg godot --headless --path <worktree>/LoneWolfArena \
 ##       -s <worktree>/LoneWolfArena/Unity/Goldens/Hud/make_hud.gd -- <worktree>/LoneWolfArena/Unity/Goldens/Hud <pin>
-## (the output folder and the pin are arguments, so no machine path is ever written into a golden).
+## (the output folder and the pin are arguments, so no machine path is ever written into a golden; check
+## it first with --check-only: a script that does not compile makes Godot run the game.)
 ## It checks what it can against Godot itself and exits 1 (writing nothing) when a check fails.
 ## Writes into the output folder:
 ##   hud_layout_v5.json          scripts/hud_layout.gd: its tables, kind() and size_range() of every widget,
@@ -23,10 +26,15 @@ extends SceneTree
 ##   hud_draw_helpers.json       scripts/hud_draw.gd's helpers that draw nothing (time_text,
 ##                               weapon_icon_name, tex / weapon_tex and their fallbacks, two_tone_alphas,
 ##                               face, text_width, parts_width) on edge inputs, its constants, the fonts'
-##                               metrics and the icons' sizes
+##                               metrics, the icons' sizes and the SHA-256 of each icon file (the Unity
+##                               copies in Resources/Art/Hud must be these files)
 ##   hud_draw_calls.json         the CanvasItem calls each drawing helper of hud_draw.gd makes, and what it
 ##                               returns: hud_draw.gd's own code, run with a recording canvas in place of
-##                               the CanvasItem (its `ci: CanvasItem` hints taken out, nothing else changed)
+##                               the CanvasItem (its `ci: CanvasItem` hints taken out, nothing else changed);
+##                               text_metrics: the font metrics those calls were laid out with (each font
+##                               and size the cases drew text in: get_ascent, get_descent and the width of
+##                               every text the cases measure), so a port run on Godot's metrics must make
+##                               the very same calls
 ##   draw_arc_points.json        the points CanvasItem.draw_arc draws for given point counts (Godot's angle
 ##                               steps: theta_i = start + i / (n - 1) * clamp(end - start, -TAU, TAU), in
 ##                               float32), each case's bounds checked against Godot's own canvas
@@ -59,6 +67,8 @@ var GameCode: GDScript              # autoload/game.gd's static read_json / writ
 var game: Node                      # the Game autoload (HudLayout.current() reads its hud_layout)
 var HD: GDScript                    # hud_draw.gd's code without its CanvasItem hints (_draw_copy)
 var font_kind := {}                 # Font -> the face() kind it is
+var measured := {}                  # kind -> {font size: true}: where the text helpers measured text (text_metrics)
+var measured_texts := {}            # the texts they measured
 
 
 ## A canvas that records every CanvasItem call hud_draw.gd makes, with Godot's parameter names and
@@ -111,6 +121,16 @@ class ArcNode extends Node2D:
 
 
 func _initialize() -> void:
+	var why := _not_own_user_folder()
+	if why != "":
+		# The game's autoloads are made but not yet in the tree: taken out, they never start, so
+		# nothing of the game reads or writes that folder either.
+		for n: Node in root.get_children():
+			root.remove_child(n)
+			n.free()
+		printerr("make_hud: %s; run it with XDG_DATA_HOME=<scratch>/hud/xdg (it writes and deletes user://make_hud_tmp)" % why)
+		quit(2)
+		return
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 2 or not DirAccess.dir_exists_absolute(args[0]) or args[1].length() < 7:
 		printerr("make_hud: usage: godot --headless --path <worktree>/LoneWolfArena -s <this file> -- <output folder> <pin>")
@@ -148,6 +168,22 @@ func _initialize() -> void:
 		f.close()
 	print("make_hud: %d checks passed; wrote %s (pin %s)" % [checks, ", ".join(files.keys()), pin])
 	quit(0)
+
+
+## Why this run's user folder is not one of its own ("" when it is). The run writes and deletes
+## user://make_hud_tmp (_layout_migrations, _two_saves) and the game's autoloads read and write their
+## files, so it never runs in the machine's shared default folder
+## (~/.local/share/godot/app_userdata/Wolf Arena), whose saves belong to every Godot run on the
+## machine (Tools/AGENTS.txt, THE MACHINE).
+func _not_own_user_folder() -> String:
+	var xdg := OS.get_environment("XDG_DATA_HOME").simplify_path().trim_suffix("/")
+	if xdg == "" or not xdg.is_absolute_path():
+		return "XDG_DATA_HOME is not set, or not an absolute path (Godot would then use the machine's shared user folder)"
+	if xdg == OS.get_environment("HOME").path_join(".local/share").simplify_path():
+		return "XDG_DATA_HOME is the machine's shared default"
+	if not OS.get_user_data_dir().simplify_path().begins_with(xdg + "/"):
+		return "the user folder is not inside XDG_DATA_HOME"
+	return ""
 
 
 func _check(ok: bool, what: String) -> void:
@@ -218,6 +254,17 @@ func _text(body: Dictionary) -> String:
 		else:
 			lines.append(" " + head + JSON.stringify(v, "", true, true) + tail)
 	return "{\n" + "\n".join(lines) + "\n}\n"
+
+
+## Notes that the text helpers measured `texts` in the face of `kind` at `size` (a kind "" only adds the texts).
+func _measure(kind: String, size: int, texts: Array) -> void:
+	for t: String in texts:
+		measured_texts[t] = true
+	if kind == "":
+		return
+	if not measured.has(kind):
+		measured[kind] = {}
+	measured[kind][size] = true
 
 
 func _put(name: String, about: String, body: Dictionary) -> void:
@@ -595,21 +642,34 @@ func _draw_helpers() -> void:
 	for c: Array in [[[["Wolf", HD.BLUE], [" eliminated ", Color.WHITE], ["Bot 2", HD.ORANGE]], 18, "bold"],
 			[[], 18, "bold"], [[["", Color.WHITE], ["A", Color.WHITE]], 3, "heavy"]]:
 		pw.append([c[0], c[1], c[2], HD.parts_width(c[0], c[1], c[2])])
+	# what text_width / parts_width measured: the texts in the face of their kind at maxi(size, 6), the size
+	# hud_draw.gd measures at (the draw cases show it: text() of size 4 draws at 6)
+	for c: Array in tw:
+		_measure(String(c[2]), maxi(int(c[1]), 6), [String(c[0])])
+	for c: Array in pw:
+		var parts := []
+		for p: Array in c[0]:
+			parts.append(String(p[0]))
+		_measure(String(c[2]), maxi(int(c[1]), 6), parts)
 	var icons := {}
+	var icon_sha := {}
 	var names := Array(DirAccess.get_files_at("res://assets/ui/icons/")).filter(func(n: String) -> bool: return n.ends_with(".png"))
 	names.sort()
 	for n: String in names:
 		var t: Texture2D = load("res://assets/ui/icons/" + n)
 		icons[n.get_basename()] = t.get_size()
+		icon_sha[n.get_basename()] = FileAccess.get_sha256("res://assets/ui/icons/" + n)
 	_check(icons.size() >= 50 and icons.has("v_fire"), "the HUD icons load (%d)" % icons.size())
+	_check(icon_sha.values().all(func(h: String) -> bool: return h.length() == 64), "every icon file hashes")
 	var consts := {}
 	var cm: Dictionary = HD.get_script_constant_map()
 	for k: String in cm:
 		if not (cm[k] is Object):
 			consts[k] = cm[k]
-	_put("hud_draw_helpers.json", "scripts/hud_draw.gd's helpers that draw nothing, each [inputs..., result] in the order called (tex() remembers a name that failed); face(kind) as a font file or a variation of one; the fonts' metrics (get_ascent, get_descent, get_height, get_string_size(...).x of samples) per kind and size; the icons' sizes in px", {
+	_put("hud_draw_helpers.json", "scripts/hud_draw.gd's helpers that draw nothing, each [inputs..., result] in the order called (tex() remembers a name that failed); face(kind) as a font file or a variation of one; the fonts' metrics (get_ascent, get_descent, get_height, get_string_size(...).x of samples) per kind and size; the icons' sizes in px; the SHA-256 of each icon file (assets/ui/icons/<name>.png)", {
 		"constants": consts, "time_text": times, "weapon_icon_name": icon_names, "weapon_tex": weapon_tex, "tex": tex,
-		"two_tone_alphas": alphas, "face": faces, "text_width": tw, "parts_width": pw, "font_metrics": metrics, "icons": icons})
+		"two_tone_alphas": alphas, "face": faces, "text_width": tw, "parts_width": pw, "font_metrics": metrics, "icons": icons,
+		"icon_sha256": icon_sha})
 
 
 ## The drawing helpers' cases: [function, arguments after the canvas]. Each runs on a fresh Recorder.
@@ -718,8 +778,47 @@ func _draw_calls() -> void:
 	_check(ring.calls.size() == 1 and ring.calls[0].point_count == 72, "ring() draws one 72-point arc")
 	_check(out.filter(func(e: Dictionary) -> bool: return e.fn == "text" and String(e.args[0]) == "").front().calls.is_empty(),
 		"text() draws nothing for an empty string")
-	_put("hud_draw_calls.json", "The CanvasItem calls scripts/hud_draw.gd's drawing helpers make: each case is a helper (fn), its arguments after the canvas (args) and every call it made, in order, with Godot's parameter names (calls), and what it returned (ret)", {
-		"cases": out})
+	# The metrics the text helpers laid those calls out with (and text_width / parts_width measured with, above):
+	# for each face kind and size they drew or measured text in, get_ascent, get_descent and the width
+	# (get_string_size(...).x) of every text they measured (the texts of text() and of text_parts()'s parts, drawn
+	# or not, and every text drawn).
+	for e: Dictionary in out:
+		var texts := []
+		if e.fn == "text":
+			texts.append(String(e.args[0]))
+		elif e.fn == "text_parts":
+			for p: Array in e.args[0]:
+				texts.append(String(p[0]))
+		for call: Dictionary in e.calls:
+			if call.op == "draw_string":
+				texts.append(String(call.text))
+				_measure(String(font_kind[call.font]), int(call.font_size), texts)
+		if e.calls.is_empty() and not texts.is_empty():
+			_measure("", 0, texts)
+	var sorted_texts := measured_texts.keys()
+	sorted_texts.sort()
+	var text_metrics := {}
+	for kind: String in measured:
+		var f: Font = HD.face(kind)
+		var by_size := {}
+		var sizes: Array = (measured[kind] as Dictionary).keys()
+		sizes.sort()
+		for size: int in sizes:
+			var widths := {}
+			for t: String in sorted_texts:
+				widths[t] = f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			by_size[str(size)] = {"ascent": f.get_ascent(size), "descent": f.get_descent(size), "widths": widths}
+		text_metrics[kind] = by_size
+	# what text() returned is the width these metrics give its text
+	for e: Dictionary in out:
+		if e.fn == "text" and not e.calls.is_empty():
+			var drawn: Dictionary = e.calls.back()
+			var m: Dictionary = text_metrics[String(font_kind[drawn.font])][str(int(drawn.font_size))]
+			_check(float(e.ret) == float(m.widths[String(e.args[0])]), "text_metrics give text()'s width of %s" % e.args[0])
+	_check(text_metrics.has("light") and text_metrics.has("number") and text_metrics.has("heavy"), "text_metrics of every face drawn")
+	_check(text_metrics["heavy"].has("6") and text_metrics["number"].has("12"), "text_metrics of what text_width / parts_width measured")
+	_put("hud_draw_calls.json", "The CanvasItem calls scripts/hud_draw.gd's drawing helpers make: each case is a helper (fn), its arguments after the canvas (args) and every call it made, in order, with Godot's parameter names (calls), and what it returned (ret); text_metrics: per face kind and font size the cases (and hud_draw_helpers.json's text_width / parts_width) drew or measured text in, the font's get_ascent, get_descent and get_string_size(text).x of every text they measure", {
+		"cases": out, "text_metrics": text_metrics})
 
 
 # ------------------------------------------------------------------------------------- draw_arc
