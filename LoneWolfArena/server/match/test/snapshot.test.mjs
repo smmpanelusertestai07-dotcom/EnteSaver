@@ -70,7 +70,9 @@ function brawler(room, rng) {
     }
     if (mate) {
       const yaw = toward(mate.m.body.x, mate.m.body.z);
-      return md > 1.4 ? { my: 1, yaw } : { yaw, buttons: BTN.REVIVE };
+      // near enough from any side of the lying body (solid: its legs keep a reviver up to 1.57 m
+      // off its feet), well within REVIVE_RANGE (2 m), as bot.gd's REVIVE_RANGE - 0.4
+      return md > 1.6 ? { my: 1, yaw } : { yaw, buttons: BTN.REVIVE };
     }
     const view = room.tick - 2 * ph.welcome.snapEvery;
     let best = null, bd = Infinity;

@@ -10,6 +10,7 @@
 
 import { World } from './world.js';
 import { Mover, stepMove, setStance, setSprint, doJump, STAND, CROUCH, PRONE } from './motion.js';
+import { initBody, fitStance, moveBody } from './bodies.js';
 import * as C from './combat.js';
 import {
   FIGHTER, ROUND, ARENA, TEAM, ROOM, KIT, WEAPON_IDS, SHIELD, PLAYER,
@@ -151,8 +152,10 @@ export class Match {
     this.mapId = config.map ?? 1;
     this.world = new World(this.map, Math.min(Math.max(32, this.maxPlayers * 2), 256));
     this.mover = new Mover(this.world);
+    this.mover.fit = (m, s, force) => this._fit(m, s, force);
     this.rng = new C.Rng(config.seed ?? 1);
     this.fighters = [];                           // by slot (null: nobody has it)
+    this.solids = [];                             // every fighter's move state (the living ones are solid: bodies.js)
     this.teamSize = new Array(this.teams).fill(0);
     for (const p of config.players) {
       const f = new C.Fighter(p.slot, p.team);
@@ -168,7 +171,9 @@ export class Match {
       f.wasFiring = false;
       f.assist = false;
       f.view = -1;
+      initBody(f.m, p.slot);                      // (bodies.js: the numbers its body's rules keep)
       this.fighters[p.slot] = f;
+      this.solids.push(f.m);
       this.teamSize[p.team]++;
     }
     this.stage2 = this.team && Math.max(...this.teamSize) >= 4 ? ROUND.SQUAD_STAGE2_S : ROUND.STAGE2_S;
@@ -393,6 +398,7 @@ export class Match {
   _place(f) {
     const s = this.spawnOf(f, _spawn);
     C.resetForRound(f, s.x, s.y, s.z, s.yaw, this.rules.hp);
+    f.m.bodyYaw = s.yaw;
     f.m.ruleSpeed = this.rules.speed / 100;
     f.m.ruleJump = Math.sqrt(this.rules.jump / 100);
     f.wantHand = f.current; f.wantStance = STAND;
@@ -751,6 +757,7 @@ export class Match {
 
   _fighterStep(f, inp) {
     const m = f.m;
+    m.nudge = 0;
     if (!f.alive) {
       f.firing = false;
       stepMove(this.mover, m, N);                 // (the body falls)
@@ -785,12 +792,12 @@ export class Match {
       }
     }
     C.decayRecoil(f, DT);
-    // 3. the movement
+    // 3. the movement, then never inside another fighter or the map (bodies.js)
     C.syncMove(f);
     // is_firing_recently: the shot's tick and the 11 after it (0.2 s); half a tick of slack so that
     // the clock's rounding never decides the 12th (the phone predicts it from YOUR STATE's ms)
     m.firedRecently = this.time - f.lastShot < C.FIRE_MOVE_S - DT / 2;
-    const fall = stepMove(this.mover, m, N);
+    const fall = moveBody(this.mover, this.solids, m, N, DT);
     if (fall > 0 && f.alive) C.takeDamage(this, f, fall, C.ZONE.FALL, null, C.CAUSE.FALL);
     // footsteps (heard by those near who cannot see the runner)
     const b = m.body;
@@ -808,6 +815,11 @@ export class Match {
         f.zoneHurt = 0; f.zoneHurtT = 0;
       }
     }
+  }
+
+  /** set_stance's room (motion.js mover.fit): stance s's body must fit (bodies.js fitStance). */
+  _fit(m, s, force) {
+    return fitStance(this.world, this.solids, m, s, N.radii[s], N.heights[s], force);
   }
 
   /** The look: every tick, also when the fighter may not move (the camera turns). */
@@ -884,7 +896,8 @@ export class Match {
   _quickWall(f) {
     if (!C.canWall(f) || f.wallsUsed >= ARENA.ROOM_SPAWN_CAP) return false;
     C.cancelHeal(f);
-    const s = C.wallSpot(this.world, f, _spot);
+    const s = C.wallSpot(this.world, f, _spot, this.solids);
+    if (!s) return false;
     const slot = this.world.addWall(s.x, s.y, s.z, s.yaw, SHIELD);
     if (slot < 0) return false;
     const w = this.walls[slot];
