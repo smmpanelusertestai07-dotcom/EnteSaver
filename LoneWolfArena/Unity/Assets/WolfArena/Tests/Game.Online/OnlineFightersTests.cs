@@ -36,6 +36,10 @@ using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
 {
+    // The match protocol's zone (HIT's and HURT's): inside WolfArena.Game the name alone is Game's HitZone, the hit box
+    // component main has now.
+    using HitZone = WolfArena.Net.Protocol.Match.HitZone;
+
     public class OnlineFightersTests
     {
         const double TickMs = 1000.0 / MatchProtocol.TickHz;
