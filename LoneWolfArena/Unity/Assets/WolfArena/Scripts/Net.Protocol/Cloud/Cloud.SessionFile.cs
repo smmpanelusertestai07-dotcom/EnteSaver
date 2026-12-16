@@ -58,7 +58,8 @@ namespace WolfArena.Net.Protocol
         }
 
         /// Whether this service's sessions can be entered again after a restart (Lan: no).
-        public bool ResumeAllowed() => true;
+        /// [C#: a Lan overrides it in Godot; here a Lan's own Cloud asks its room transport, the Lan (IRoomTransport).]
+        public bool ResumeAllowed() => RoomTransport?.ResumeAllowed() ?? true;
 
         /// (_resume_keys) The file's two keys [aes, mac]: HMAC-SHA256 of this install's private key with a label and the
         /// id.
