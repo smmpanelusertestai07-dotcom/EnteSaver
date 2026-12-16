@@ -691,7 +691,7 @@ namespace WolfArena.Game.Online.Tests
 
             public void PlayHeal(bool on) => Say(on ? "PlayHeal 1" : "PlayHeal 0");
 
-            public void PlaySwap(string modelName, Color tint, float seconds)
+            public void PlaySwap(string modelName, float seconds)
             {
                 LastSwapSeconds = seconds;
                 Say("PlaySwap " + modelName);
@@ -705,7 +705,7 @@ namespace WolfArena.Game.Online.Tests
             public void PlayLobby(bool cheer = false) => Say("PlayLobby");
             public Vector3 HeadUp() => Vector3.up;
             public void EmptyHands() => Say("EmptyHands");
-            public void EquipWeapon(string modelName, Color tint) => Say("EquipWeapon " + modelName);
+            public void EquipWeapon(string modelName) => Say("EquipWeapon " + modelName);
             public Vector3 MuzzlePosition() => Muzzle;
             public bool ArmsUp() => false;
             public void PlaceGun() { }
