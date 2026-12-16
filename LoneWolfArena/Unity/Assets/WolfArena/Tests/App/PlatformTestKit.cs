@@ -31,7 +31,13 @@ namespace WolfArena.App.Tests
 
         /// LoneWolfArena/Unity/Goldens/<area>/<file>, parsed by the game's own GodotJson: the first folder up from
         /// the working folder (the project folder in Unity) or the test assembly's that has Goldens/.
-        public static object Golden(string area, string file)
+        public static object Golden(string area, string file) =>
+            GodotJson.ParseString(File.ReadAllText(GoldenPath(area, file), new UTF8Encoding(false, true)));
+
+        /// The bytes of a golden file (a Godot-made save, put into a test's folder as the Godot game left it).
+        public static byte[] GoldenBytes(string area, string file) => File.ReadAllBytes(GoldenPath(area, file));
+
+        static string GoldenPath(string area, string file)
         {
             foreach (string start in new[] { Directory.GetCurrentDirectory(), TestContext.CurrentContext.TestDirectory })
             {
@@ -41,7 +47,7 @@ namespace WolfArena.App.Tests
                 {
                     string path = Path.Combine(d.FullName, "Goldens", area, file);
                     if (File.Exists(path))
-                        return GodotJson.ParseString(File.ReadAllText(path, new UTF8Encoding(false, true)));
+                        return path;
                 }
             }
             throw new FileNotFoundException("no Goldens/" + area + "/" + file + " above the working folder or the test assembly");

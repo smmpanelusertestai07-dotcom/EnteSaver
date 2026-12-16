@@ -1,0 +1,101 @@
+{
+	"about": "The files the Godot game keeps in user:// (make_user_files.gd says how it was made): files[] = each file's path on a phone as the game's own code gives it (from: the script and the constant or static function that holds it; text: the text in that script, \"%s\" being a local test role's suffix, \"\" on a phone), in PLAN 2.5's order; texts = every \"user://\" text in the code of scripts/ and autoload/ (comment lines left out) and the scripts it is in: each is a file of files[] or user:// itself (the root CLEAR CACHE and DELETE MY DATA walk). Besides the files, the game's safe saves leave <save>.tmp and <save>.bak (game.gd write_json; read_json reads the .bak), which Goldens/Save/settings and profile hold as Godot wrote them.",
+	"files": [
+		{
+			"from": "autoload/game.gd SETTINGS_PATH",
+			"path": "user://settings.json",
+			"text": "user://settings.json"
+		},
+		{
+			"from": "autoload/game.gd PROFILE_PATH",
+			"path": "user://profile.json",
+			"text": "user://profile.json"
+		},
+		{
+			"from": "autoload/game.gd HUD_PATH",
+			"path": "user://hud_layout.json",
+			"text": "user://hud_layout.json"
+		},
+		{
+			"from": "scripts/net_chat.gd CHAT_PATH",
+			"path": "user://chat.json",
+			"text": "user://chat.json"
+		},
+		{
+			"from": "scripts/cloud.gd _key_path()",
+			"path": "user://net_identity.key",
+			"text": "user://net_identity%s.key"
+		},
+		{
+			"from": "scripts/cloud.gd resume_path()",
+			"path": "user://match_resume.bin",
+			"text": "user://match_resume%s.bin"
+		},
+		{
+			"from": "scripts/server_api.gd RECOVERY_PATH",
+			"path": "user://server_recovery.json",
+			"text": "user://server_recovery.json"
+		},
+		{
+			"from": "scripts/server_api.gd BONUS_PATH",
+			"path": "user://server_bonus.json",
+			"text": "user://server_bonus.json"
+		},
+		{
+			"from": "scripts/server_api.gd ORDER_PATH",
+			"path": "user://server_last_order.json",
+			"text": "user://server_last_order.json"
+		},
+		{
+			"from": "scripts/device_restore.gd STATE_PATH",
+			"path": "user://restore_state.json",
+			"text": "user://restore_state.json"
+		},
+		{
+			"from": "scripts/device_restore.gd OWED_PATH",
+			"path": "user://restore_forget.owed",
+			"text": "user://restore_forget.owed"
+		}
+	],
+	"godot": "4.7.2-stable",
+	"pin": "19eeff1",
+	"texts": {
+		"user://": [
+			"scripts/cache_cleaner.gd",
+			"scripts/settings_account.gd"
+		],
+		"user://chat.json": [
+			"scripts/net_chat.gd"
+		],
+		"user://hud_layout.json": [
+			"autoload/game.gd"
+		],
+		"user://match_resume%s.bin": [
+			"scripts/cloud.gd"
+		],
+		"user://net_identity%s.key": [
+			"scripts/cloud.gd"
+		],
+		"user://profile.json": [
+			"autoload/game.gd"
+		],
+		"user://restore_forget.owed": [
+			"scripts/device_restore.gd"
+		],
+		"user://restore_state.json": [
+			"scripts/device_restore.gd"
+		],
+		"user://server_bonus.json": [
+			"scripts/server_api.gd"
+		],
+		"user://server_last_order.json": [
+			"scripts/server_api.gd"
+		],
+		"user://server_recovery.json": [
+			"scripts/server_api.gd"
+		],
+		"user://settings.json": [
+			"autoload/game.gd"
+		]
+	}
+}

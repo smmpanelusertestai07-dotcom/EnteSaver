@@ -15,7 +15,15 @@ autoload/guard.gd 19eeff1 6882252   Save/Guard.cs: all of it (SPEED_* and CERT_I
     (AndroidRuntime's context, its package manager, hasSigningCertificate with CERT_INPUT_SHA256, the words for each
     answer) are IPlatform.SigningCheck in App/Platform/Platform.cs, its OS.get_unique_id and
     OS.has_feature("template_release") Platform's UniqueId and HasFeature (Tests/App/PlatformTests); KEYS_SCRIPT and
-    build_keys() are WolfArena.App.BuildKeys (STEP 2c)
+    build_keys() are App/BuildKeys.cs (SAVE_SECRET "dev" and no SIGNERS, unless the BuildKeys.Release.cs that
+    Tools/build_apk.sh --release writes into its build slot sets them; its exact text is in BuildKeys.cs:
+    Tests/App/BuildKeysTests), and PLAN 2.5d at run time (not in guard.gd: Godot's build_apk.sh alone refuses a build
+    without the secret) is Guard.HasSaveSecret with GameState.ReleaseBuild: a release build without its save secret
+    writes no profile and says "[LoneWolf] no save secret" (Tests/Save/SaveSecretTests). The autoload in the app
+    (STEP 2e): made, keyed and registered by AppRoot's RegisterData (App/RegisterData.cs, App/Platform/DataServices.cs,
+    Save/DataStart.cs Start: Tests/Save/DataStartTests, Tests/App/AppRootDataStepsTests), _process every frame in App's
+    Pump (PROCESS_MODE_ALWAYS), _notification's APPLICATION_PAUSED and _RESUMED (OnApplicationPause) and _ready's
+    _check_signature.call_deferred() (the end of the first frame) in App/Platform/DataAppEvents.cs
 autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too). The settings half (STEP 1d): settings
     with the mode, team_size, practice and duel accessors; _ready's settings load (LoadAll, LoadSettings),
     _merge_into, _apply_saved_settings, _migrate_settings, reset_settings, _sanitize_settings, save_settings,
@@ -26,10 +34,20 @@ autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too).
     _count, _flag, _player_map, _id_list, _blocked_list, save_profile, team_type, set_team_type, mode_name,
     rounds_to_win, is_player_id, avatar_ids, is_friend, add_friend, remove_friend, is_blocked, blocked_ids, block,
     block_lifts, unblock, random_name, clean_name, clean_text, _fold_letter, count_match, record_match, _mode_counts,
-    team_mate_name, level, level_progress, mark. apply_settings and start_auto_graphics are the engine half's (the
-    hooks ApplySettingsHook, StartAutoGraphicsHook); hud_layout and save_hud_layout the hud lane's; the autotest mode
-    (_load_json and _save_json skip the files) is not ported. What the carry-over rules add (below): ProfileVerified,
-    ProfileToShare, LevelOf, AfterDeleteMyData, CarryOver.EraseCopies
+    team_mate_name, level, level_progress, mark. The buses (STEP 2d): _setup_audio_buses, apply_settings' _set_bus
+    calls and _set_bus are Game/Audio/Audio.cs ApplySettings, SetBus, BusGainFor and BusGain (BusGain "Voice" for the
+    relay lane's voice). The app's half (STEP 2e): _ready as AppRoot's RegisterData runs it (Save/DataStart.cs Start
+    and Load: the GameState registered before LoadAll, a release build the platform's "template_release", a load
+    stopped by another lane's contract stub a warning and by anything else an error, what it did not read left
+    read-only), the rest of apply_settings (Engine.max_fps as Application.targetFrameRate) and its buses on the app's
+    Audio once there (App/Platform/DataServices.cs ApplySettings, the ApplySettingsHook), and _setup_audio_buses' place:
+    the Audio takes the loaded settings when RegisterAudio makes it (Audio.Register). Not here: start_auto_graphics (the
+    world lane's, StartAutoGraphicsHook), hud_layout and save_hud_layout (the hud lane's), Licences.publish (licences.gd
+    is the ui lane's), vibrate (vibration_on and HasFeature("mobile"), then IPlatform.Vibrate: the engine half's
+    vibration calls, PLAN's App / UI, with its callers player.gd, hud.gd, the lobby screens and settings_panel.gd), and
+    the autotest mode (_load_json and _save_json skip the files). What the carry-over rules add (below):
+    ProfileVerified, ProfileToShare, LevelOf, AfterDeleteMyData, CarryOver.EraseCopies, CarryOver.EraseSnapshot
+    (with ISnapshotKeeper)
 scripts/device_restore.gd 19eeff1 93d2704   App/Platform/Platform.cs: per_app_ids (PerAppIds: the package manager has
     canRequestPackageInstalls, Android 8 and newer) and the system calls of phone_id and looks_emulated
     (OS.get_unique_id, OS.get_model_name, Engine.get_architecture_name: UniqueId, Model, ArchitectureName); the rest
@@ -37,6 +55,24 @@ scripts/device_restore.gd 19eeff1 93d2704   App/Platform/Platform.cs: per_app_id
 scripts/net_voice.gd 19eeff1 faf0b6b   App/Platform/Platform.cs: MIC_PERMISSION, and OS.get_granted_permissions,
     OS.request_permission and the tree's on_request_permissions_result for it (MicGranted, RequestMic, and Process,
     which hands the answer over on the main thread); the rest of the file is the relay lane's voice port
+autoload/audio.gd 19eeff1 faf0b6b   Game/Audio/Audio.cs (IAudio): all of it. DIR (Resources/Audio, the sounds by their
+    Godot names), LOOPING and _make_looping (AudioSource.loop), _ready (the 14 players, the music and the ambience, as
+    AudioSources on buses emulated here), _exit_tree (Shutdown), stream (Stream), play (Play, PickPlayer), play_at
+    (PlayAt: it returns the Sound3D handle that fighter.gd keeps for the heal loop, Valid and QueueFree), play_music,
+    stop_music, duck_music, _music_to, play_ambience, stop_ambience (the tweens linear in dB, in real time: Tick).
+    Godot's engine as the sounds meet it, measured (Goldens/Save/audio.json, made by make_audio.gd: make it again when
+    the engine's version changes): an AudioStreamPlayer's mono stream at full level in each channel, an
+    AudioStreamPlayer3D's inverse-distance gain with max_db and the max_distance fade (Gain3D), its constant-power
+    stereo pan (Pan3D, Azimuth), heard from the current camera (Camera.main, or Listener); Unity's mixer laws that
+    Audio counts on (Tests/App/AudioLevelTests, PlayMode: a mono clip's constant-power pan, a stereo clip's balance).
+    A 3D sound whose gain is above 1.0 when it starts (the player's own gunshot, reload, heal_done and grenade throw,
+    a gunshot within about 8 m, an explosion within about 10 m) plays its stereo copy at Godot's level in each channel
+    (StereoOut). Tests/Game/Audio/AudioTests. The autoload in the app (STEP 2e): AppRoot's RegisterAudio
+    (App/RegisterAudio.cs, Audio.Register: the one Audio as IAudio and as itself, its buses from the settings
+    RegisterData loaded; Tests/Game/Audio/AudioRegisterTests). Not ported: Godot pausing a scene's 3D players with the
+    paused tree, a channel above Unity's 1.0 (it stops there: the near side of a loud sound close by, up to 1.26 in
+    Godot, and a sound that started at 1.0 or less and gets louder while it plays) and the 3D distance filter
+    (attenuation_filter_db, a high shelf on far sounds)
 # Godot tests ported (cases):
 tests/guard_check.gd 19eeff1 3154cff   Guard's half (a flag from before the match is there when it starts, reported once):
     Tests/Save/GuardTests.GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts; the voided match, its results
@@ -68,7 +104,8 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # order mark skipped, a NUL ends the text, Godot's U+FFFD rules), store_string, file_exists, get_files_at,
 # rename_absolute, remove_absolute, open(WRITE) in a missing folder; Tests/App/FileStoreTests on filestore.json) with
 # PLAN 2.5a's snapshot (each copy checked byte for byte; a file it cannot read named in the marker, never written
-# until a later start copies it into <snapshot>.late-<ms>/: Tests/App/SnapshotTests); App/Platform/Clock.cs
+# until a later start copies it into <snapshot>.late-<ms>/; erased, its marker kept, by DELETE MY DATA and the first
+# start after the migration window alone: carry-over rule 3; Tests/App/SnapshotTests); App/Platform/Clock.cs
 # (get_ticks_usec, get_ticks_msec, get_unix_time_from_system; cloud.gd's unix_ms as IClock.UnixMs); App/Platform/Log.cs
 # (print, push_warning, push_error; Tests/App/ClockAndLogTests).
 # App/Platform/Platform.cs and OsCalls.cs (IPlatform; Tests/App/PlatformTests): the OS, Engine, DisplayServer and Input
@@ -81,6 +118,62 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # told by its package (BuildInfo); in the Editor as Godot's editor binary on a Linux desktop (make
 # Goldens/Save/platform.json again with make_platform.gd when the engine's version changes: its tags, names and
 # off-Android answers).
+# AppRoot's RegisterPlatform (STEP 2e; App/RegisterPlatform.cs, App/Platform/PlatformServices.cs: Tests/App/
+# AppRootDataStepsTests): Log, Clock, the files folder's FileStore with its snapshot made before anything else touches
+# a file, or erased once the build's migration window has ended (CarryOver.MIGRATION_WINDOW handed to OpenForGame;
+# on a phone Context.getFilesDir() and never another folder; off a phone "files" below
+# Application.persistentDataPath, as Godot's editor keeps user:// apart), then Platform with its Process in App's Pump.
+# App/Platform/LaunchCheck.cs is not Godot's: a test build launched with the intent extra wa_check buzzes (400 ms) and
+# plays countdown_go once at the end of the first frame, for the phone check of STEP 2e (never in a release build).
+# The Godot Engine's own routines (MIT) in this lane's files, named in Licences.txt's "Godot Engine" list ("The files
+# that hold a port"; each file carries the engine's attribution; Tests/App/DataLicenceTests finds every engine citation
+# in the lane's code and fails while the list does not name it):
+#   Scripts/Game/Audio/Audio.cs: AudioStreamPlayer3D::_get_attenuation_db (ATTENUATION_INVERSE_DISTANCE, with
+#     CMP_EPSILON) and the max_distance fade of AudioStreamPlayer3D::_update_panning
+#     (scene/3d/audio_stream_player_3d.cpp); the constants of Math::db_to_linear and Math::linear_to_db
+#     (core/math/math_funcs.h)
+#   Scripts/App/Platform/FileStore.cs: String::utf8 as FileAccess::get_file_as_string decodes (core/string/ustring.cpp,
+#     core/io/file_access.cpp)
+#   Scripts/App/Platform/Platform.cs: OS::has_feature (core/os/os.cpp) and OS_Android::_check_internal_feature_support
+#     (platform/android/os_android.cpp)
+#   Scripts/App/Platform/OsCalls.cs: OS_LinuxBSD::get_unique_id (platform/linuxbsd/os_linuxbsd.cpp)
+# THE CARRY-OVER PROOF (STEP 3a, PLAN 2.5): Tests/App/CarryOverProofTests holds the ledger of the twelve kinds of files
+# the Godot game keeps in user://: the eleven of Goldens/Save/user_files.json (make_user_files.gd, Godot 4.7.2: each
+# file's path as the game's own constants and functions give it on a phone, and every "user://" text of scripts/ and
+# autoload/ checked against them, so a file the game starts to keep fails the maker; it reads every script, so make it
+# again at each pin move) and the safe saves' companions (<save>.bak / <save>.tmp, game.gd write_json and read_json).
+# For each: the lane that ports its reader, the C# reader, the tests that hold it to Godot-made goldens (each golden
+# with the make_*.gd that made it) and to PLAN 2.5b's quarantine. A file whose lane has not merged its reader into the
+# build WAITS (an Ignore naming the lane, the step and the reader); anything else not proven fails (the data lane's own
+# rows, a reader merged without its tests, tests merged without their reader, a test that does not run, a golden or
+# maker missing); LW_CARRY_OVER_PROOF=1 makes the waits fail too: the proof itself, for the parity check (PLAN 10.2).
+# Proven at the pin: settings.json, profile.json and the companions (data) and net_identity.key (relay STEP 2b).
+# Named from their lanes' branches and waiting for their merge: chat.json (social STEP 1d), match_resume.bin (relay
+# STEP 3a), server_recovery.json and server_bonus.json (server STEP 2a), server_last_order.json (server STEP 2b).
+# Waiting with no tests named yet (their lane names them in its row when it merges, or the merge fails the gate):
+# hud_layout.json (hud STEP 2a: GameState.HudLayout is still the contract stub) and restore_state.json and
+# restore_forget.owed (server STEP 3b: DeviceRestore.StateFor, ReadOwed).
+# The quarantine every one of those readers calls (CarryOver.Quarantine) is held for all twelve on the phone's own
+# store, after its snapshot, by EachOfTheTwelveIsQuarantinedOnThePhonesStoreByteForByteOnceAndTheSnapshotStaysAsItWas.
+# THE REVERSE GOLDEN (STEP 3b, PLAN 2.5g, 3.5): the Godot fallback build (PLAN 10.5) takes over a phone this build
+# used. Goldens/Save/from_unity/<phone>/ holds six phones as this build leaves them (Tests/Save/FromUnityTests.cs,
+# FromUnity.Phones: a new install's first saves; a phone played on, every setting changed, the profile in use, the HUD
+# edited; a later Godot version's files carried over and saved; JSON's corners in a later version's keys; an early
+# version's files migrated; saves cut short between write_json's renames): settings.json, profile.json (signed by
+# Guard keyed for make_save.gd's test device, "test-device-0001" and "dev") and hud_layout.json (GameState.WriteJson
+# of layouts in the HUD editor's form, and of one as read_json reads it), with their .bak and .tmp.
+# Goldens/Save/read_from_unity.gd (Godot 4.7.2; game.gd, guard.gd and hud_layout.gd at the pin 19eeff1) runs game.gd
+# _ready's loads on each phone (_apply_saved_settings(_load_json(SETTINGS_PATH)), _load_profile, _load_json(HUD_PATH)
+# and HudLayout.current()), then Godot's own saves of what it holds, into from_unity/read_by_godot.json.
+# Tests/Save/FromUnityTests (a golden suite): the folder is what this build writes, byte for byte, in both cultures;
+# Godot read every phone at the pin and its loads changed no file; it holds every setting and the whole profile the
+# Unity game held, verifies the profile with nothing flagged (both games sign the same canonical text) and takes the
+# HUD layout with every widget where the game put it; its own saves write the very files it read (but for a later
+# version's keys, which this build keeps and Godot drops, and a layout as read, "_v": 5.0, which the editor writes as
+# 5); and this build reads the same files as Godot read them. HudLayout itself (the layout's meaning) is the hud
+# lane's, with its own reverse golden in Goldens/Hud. To make it again (a change to what this build writes, or the
+# pin moved): WA_MAKE_GOLDENS=save Tools/dotnet_test.sh "FullyQualifiedName~FromUnityGoldenMaker" (the phones), then
+# read_from_unity.gd as its header says (read_by_godot.json; --check compares without writing); commit both.
 # THE CARRY-OVER RULES THAT BIND THE PORTS OF OTHER LANES (the data lane's review fixes; for PLAN 2.5b, which is the
 # integrator's to amend, and for the lanes named):
 #  1. A profile that did not verify never leaves the phone. game.gd keeps only its name; the port keeps it whole and
@@ -100,7 +193,40 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 #     SettingsTests DeleteMyData* (on settings_account.gd 19eeff1's erase rule, CarryOverTests.GodotEraseFiles). A lane
 #     that keeps a file of its own read-only (hud_layout.json: hud; net_identity.key: relay; chat.json: social) lifts
 #     that the same way once DELETE MY DATA has removed the file and its .bak.
-#  3. Open, for the integrator and the owner: the snapshot godot_snapshot_<versionCode>/ (with unity_snapshot_done)
-#     holds the Godot game's profile, settings, identity key and chats too, and PLAN 2.5a says no Unity code ever
-#     deletes it (FileStore refuses). If DELETE MY DATA is to remove it, PLAN 2.5a needs that exception and FileStore
-#     an entry point for it (the data lane's); until then DELETE MY DATA leaves it.
+#  3. DECIDED (the integrator's note of 10 Dec 2026: options (a) and (b), as the data lane advised; DELETE MY DATA
+#     removes every copy of the player's data on the phone). The Unity app's first start copies every file of files/
+#     into godot_snapshot_<versionCode>/ (marker unity_snapshot_done): the Godot game's profile, settings, identity
+#     key (the player ID), friends, blocks and chats, which DELETE_TEXT promises to delete ("everything Wolf Arena
+#     keeps on this phone"). The game's own writes refuse every change to a godot_snapshot_* folder (the .late- and
+#     .partial- ones too) and to the marker, and CarryOver.EraseCopies leaves them; PLAN 2.5a's one exception erases
+#     the snapshot in two cases, and never its marker. (a) DELETE MY DATA: the ui lane's port of settings_account.gd
+#     run_delete calls CarryOver.EraseSnapshot(files) last, with the IFileStore it erased the saves with, after
+#     forget_everything, erase_files, CarryOver.EraseCopies and GameState.AfterDeleteMyData. Through ISnapshotKeeper
+#     (Save/GameState.cs; FileStore implements it explicitly, the one way into its erase) every godot_snapshot_* entry
+#     at the top of files/ goes (the snapshot, its .late- copies, a .partial- copy left half made, in any letter case;
+#     a link as itself, never what it points to), and the marker stays, its text then
+#     "<snapshot>\nerased: <unix ms> DELETE MY DATA\n", so no later start snapshots the new guest's files. It returns
+#     how many files went: 0 for a store that keeps no snapshot (a test's in-memory store) and in a run whose snapshot
+#     could not be made (nothing is written in that run, and DELETE MY DATA removes no save there either); it never
+#     throws. (b) The migration window's end: the first start of a build whose CarryOver.MIGRATION_WINDOW is false
+#     (RegisterPlatform hands it to FileStore.OpenForGame) makes no snapshot and erases the one an earlier build made,
+#     keeping the marker or writing one ("erased: <unix ms> the migration window ended"). Both write the marker before
+#     they erase: a start that finds it so makes no snapshot and no late copy, and erases what an erase cut short left
+#     (the app stopped, a file that would not go). Once the snapshot is erased, no file that the first start's
+#     snapshot left out is held back from the game's writes any more; erase_files runs before the erase, so DELETE MY
+#     DATA leaves such a file once and the next DELETE MY DATA removes it. A marker that cannot be rewritten is warned
+#     about and the erase goes ahead. The Godot fallback build knows no snapshot: its DELETE MY DATA leaves it, for a
+#     Unity build's DELETE MY DATA or (b) to erase. Tests: Tests/App/SnapshotTests
+#     (DeleteMyDataErasesTheSnapshotAndKeepsItsMarker,
+#     DeleteMyDataErasesTheLateAndHalfMadeCopiesAndTheGuardOfWhatTheSnapshotLeftOut,
+#     TheEndOfTheMigrationWindowErasesTheSnapshotAndKeepsItsMarker, ABuildAfterTheWindowMakesNoSnapshot,
+#     AnEraseCutShortIsFinishedByTheNextStart, ARunThatWritesNothingErasesNoSnapshotEither,
+#     TheEraseRemovesALinkAndNeverWhatItPointsTo, and NothingButDeleteMyDataAndTheWindowsEndReachesTheErase: a scan of
+#     the game's code finds FileStore's erase reached from its own two places only, the keeper's method called by
+#     CarryOver.EraseSnapshot alone, and that called by one Scripts/UI file at most, the one that also calls
+#     EraseCopies and AfterDeleteMyData), Tests/Save/CarryOverTests EraseSnapshot*,
+#     Tests/App/AppRootDataStepsTests.TheFilesFolderIsOpenedWithThisBuildsMigrationWindow.
+#  4. The profile is written only by GameState.SaveProfile (every save_profile() of the Godot game: cloud.gd, login.gd,
+#     the lobby screens, device_restore.gd's restore), never by a lane's own WriteJson or Guard.SignDict of it: that is
+#     where the carry-over guards and PLAN 2.5d hold (a release build without its save secret writes no profile).
+#     Tests/Save/SaveSecretTests.

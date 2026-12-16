@@ -5,9 +5,7 @@
 // (arena), Effects, PerfGovernor and the AUTO graphics flow (world), crosshair_color() and fps_choices() (the engine
 // half: a Color, the screen's refresh rate); the tables game.gd's sanitizers read from Weapons and HUD are
 // SaveTables'. Where the port differs from game.gd on purpose (PLAN 2.5b: a file cut short is quarantined, a copy)
-// the test says so and checks the port's rule. Game is a GameState as the test run has the autoload (Autoload). The
-// settings' sanitizer needs the foundation lane's GMath: Runtime.Need() stands where the first call that needs it
-// does, so what comes before runs on every branch and the rest waits (skipped) until GMath is merged.
+// the test says so and checks the port's rule. Game is a GameState as the test run has the autoload (Autoload).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -29,7 +27,6 @@ namespace WolfArena.Save.Tests
         public void TestSettingsSanitize()
         {
             // run_tests.gd _test_settings_sanitize, check for check.
-            Runtime.Need();
             GameState game = new Autoload(settings: true).Game;
             GDict s = game.Settings;
             s["sens_reddot"] = 5000L;
@@ -52,11 +49,9 @@ namespace WolfArena.Save.Tests
         {
             // run_tests.gd _test_minimap: its checks on the setting minimap_turns (HudMinimap's view and marks, its
             // turns() and DISPLAY's MINIMAP row are the hud and ui lanes').
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             var d = GameState.DEFAULT_SETTINGS;
             Assert.That(Bool(d["minimap_turns"], true) && GameState.BOOL_SETTINGS.Contains("minimap_turns"), "a new install's minimap turns with the view");
-            Runtime.Need();
             SetDefaults(game);
             game.ApplySavedSettings(ThroughJson(Dict("settings_version", 6L, "vol_sfx", 40L)));
             Assert.That(Bool(game.Settings["minimap_turns"], true) && Int(game.Settings["vol_sfx"], 40), "a version 6 file gets the turning minimap");
@@ -77,7 +72,6 @@ namespace WolfArena.Save.Tests
         {
             // run_tests.gd _test_settings_v6, check for check, but for crosshair_color() (the engine half's: a Color,
             // white) beside crosshair_scale().
-            Runtime.NeedProfile();
             GameState game = new Autoload().Game;
             var d = GameState.DEFAULT_SETTINGS;
             Assert.That(GameState.SETTINGS_VERSION == 11 && Int(d["settings_version"], 11), "settings version 11 (version 8: LEFT FIRE while aiming, "
@@ -116,7 +110,6 @@ namespace WolfArena.Save.Tests
             game.Settings.Merge(Dict("vibrate_damage", true, "vibrate_footsteps", false), true);
             Assert.That(game.VibrationOn("damage") && !game.VibrationOn("footsteps"), "each row turns its own buzz on and off");
             // Ranges and on/off values.
-            Runtime.Need();
             SetDefaults(game);
             game.Settings.Merge(Dict("sens_freelook", -3L, "sens_2x", 900L, "vibrate_damage", "yes", "vibration", 0L, "graphics_auto", new List<object>(),
                 "dynamic_joystick", false, "mode", "battle", "vol_sfx", 140L), true);
@@ -207,7 +200,6 @@ namespace WolfArena.Save.Tests
         {
             // run_tests.gd _test_fps_options, check for check, but for fps_choices() (the engine half's: this
             // screen's refresh rate through the platform).
-            Runtime.NeedProfile();
             Assert.That(Eq(GameState.FPS_OPTIONS, List(30L, 60L, 90L, 120L)), "the frame-rate setting holds 30, 60, 90 or 120");
             Assert.That(Eq(GameState.FpsOptionsFor(60.0), List(30L, 60L)) && Eq(GameState.FpsOptionsFor(59.94), List(30L, 60L))
                 && Eq(GameState.FpsOptionsFor(50.0), List(30L, 60L)), "a 60 Hz (or slower) screen offers 30 and 60");
@@ -217,7 +209,6 @@ namespace WolfArena.Save.Tests
                 && Eq(GameState.FpsOptionsFor(144.0), List(30L, 60L, 90L, 120L)), "a 120 Hz (or faster) screen offers all four");
             Assert.That(Eq(GameState.FpsOptionsFor(double.NaN), List(30L, 60L)) && Eq(GameState.FpsOptionsFor(-1.0), List(30L, 60L))
                 && Eq(GameState.FpsOptionsFor(0.0), List(30L, 60L)), "an unknown refresh rate offers 30 and 60");
-            Runtime.Need();
             GameState game = new Autoload(settings: true).Game;
             game.Settings["fps"] = 120L;
             game.SanitizeSettings();
@@ -233,11 +224,9 @@ namespace WolfArena.Save.Tests
             // run_tests.gd _test_controls_settings: its checks on the settings, check for check. Player.assist_allowed
             // (arena), HUD._button_visible (hud), SettingsPanel's names and notes (ui) and Effects.configure (world) are
             // other lanes'; of a check that mixes them, the settings' half is here.
-            Runtime.NeedProfile();
             var d = GameState.DEFAULT_SETTINGS;
             Assert.That(Int(d["aim_precision"], 0) && Int(d["left_fire"], 1) && Bool(d["visual_effects"], true),
                 "aim assist and the effects start as before, the left fire button while aiming (v8)");
-            Runtime.Need();
             GameState game = new Autoload(settings: true).Game;
             game.Settings.Merge(Dict("aim_precision", 7L, "left_fire", -2L, "visual_effects", "no"), true);
             game.SanitizeSettings();
@@ -267,7 +256,6 @@ namespace WolfArena.Save.Tests
             // run_tests.gd _test_auto_graphics: its check on the settings file. PerfGovernor's guesses and
             // measurements and the AUTO flow (start, finish and stop_auto_graphics, auto_graphics_pending) are the
             // world lane's; GameState starts the flow through StartAutoGraphicsHook.
-            Runtime.Need();
             GameState game = new Autoload(settings: true).Game;
             GDict file = ThroughJson(Dict("settings_version", 5L, "graphics", 2L, "graphics_auto", true, "graphics_auto_done", true));
             SetDefaults(game);
@@ -279,7 +267,6 @@ namespace WolfArena.Save.Tests
         public void TestPracticeKept()
         {
             // run_tests.gd _test_practice_kept, check for check.
-            Runtime.Need();
             GameState game = new Autoload(settings: true).Game;
             game.Practice = true;
             Assert.That(Bool(game.Settings.Get("practice"), true) && game.Practice, "the DUMMY choice is a setting (kept over a restart, as the bot's level is)");
@@ -297,7 +284,6 @@ namespace WolfArena.Save.Tests
             // read_json: GameState.WriteJson and CarryOver.ReadJson). A file cut short also gets the port's
             // quarantine copy (PLAN 2.5b), checked after Godot's check. Godot's folder that does not exist is a
             // store that cannot write there.
-            Runtime.NeedJson();
             var files = new MemoryFiles();
             FakeClock clock = ProfileTests.Clock();
             var log = new RecordingLog();

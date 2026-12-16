@@ -172,7 +172,11 @@ namespace WolfArena.App
         /// otherwise); a player build is an export ("template"). A RELEASE build ("template_release", "release") is
         /// the real game's package, com.lonewolf.arena (BuildInfo.IsReleasePackage: Tools/build_apk.sh --release
         /// builds nothing else); every test build (com.lonewolf.arena.unity) is "template_debug" and "debug", as
-        /// the Editor is "debug". (guard.gd: a release build without its signer list was altered.)
+        /// the Editor is "debug". (guard.gd: a release build without its signer list was altered.) OS::has_feature
+        /// (core/os/os.cpp) and OS_Android::_check_internal_feature_support (platform/android/os_android.cpp).
+        /// Ported from the Godot Engine, MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);
+        /// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game
+        /// (Assets/WolfArena/Licences.txt, "Godot Engine").
         public static bool HasFeatureOf(string tag, PlatformFacts f)
         {
             if (tag == null)

@@ -2,9 +2,7 @@
 // Goldens/Save/settings/ (make_save.gd, Godot 4.7.2: 28 phones, what game.gd _ready read from each, what it holds,
 // the text persist_settings then writes) and names.json; and THE GUARDS of PLAN 2.5 b, c that replace Godot's
 // start-fresh-over-it: a file that does not read is quarantined, read-only and never written; a newer
-// settings_version is read-only; unknown keys are kept and written back. These need the foundation lane's GDict, GV,
-// GodotJson and GMath: until all four are merged they are skipped (Runtime.Need), then they run as they are; WriteJson
-// needs only GDict and GodotJson (Runtime.NeedJson).
+// settings_version is read-only; unknown keys are kept and written back.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -36,7 +34,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EveryGoldenSettingsFileLoadsAsGodotReadsIt()
         {
-            Runtime.Need();
             var cases = (GoldenObject)Expected["cases"];
             Assert.That(cases.Keys.Count, Is.EqualTo(28));
             GuardTests.InEachCulture(() =>
@@ -56,7 +53,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EveryReadableGoldenFileIsWrittenBackAsGodotWritesItWithItsUnknownKeys()
         {
-            Runtime.Need();
             var cases = (GoldenObject)Expected["cases"];
             GuardTests.InEachCulture(() =>
             {
@@ -115,7 +111,6 @@ namespace WolfArena.Save.Tests
             // game.gd's merge drops crosshair_color, crosshair_size and vol_master from a version 5 file; keeping them
             // as unknown keys would write them back for good. A version 5 file is written as Godot writes it, and a
             // key no version of the game knows is still kept.
-            Runtime.Need();
             var cases = (GoldenObject)Expected["cases"];
             foreach (string name in new[] { "v5", "v5_master_default" })
             {
@@ -141,7 +136,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AWrittenFileReadsBackTheSameAndIsWrittenTheSameAgain()
         {
-            Runtime.Need();
             var cases = (GoldenObject)Expected["cases"];
             foreach (string name in cases.Keys)
             {
@@ -166,7 +160,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ASettingsFileThatDoesNotReadIsQuarantinedReadOnlyAndNeverWritten()
         {
-            Runtime.Need();
             var cases = (GoldenObject)Expected["cases"];
             foreach (string name in new[] { "broken", "broken_with_bak", "not_object", "empty", "zeros" })
             {
@@ -205,7 +198,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ANewerSettingsVersionIsReadOnlyAndKeptAsItIs()
         {
-            Runtime.Need();
             var c = (GoldenObject)((GoldenObject)Expected["cases"])["v12"];
             MemoryFiles files = Phone(c);
             SortedDictionary<string, byte[]> before = files.Snapshot();
@@ -227,7 +219,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheVersionGateReadsTheWholePartAndANumberPastALongsRangeAsNewer()
         {
-            Runtime.Need();
             // [settings_version as written, the line Unreadable shows (null: read and written as usual)]
             foreach (string[] t in new[] {
                 new[] { "1e20", "settings.json: settings_version 1E+20 is newer than this game's 11" },
@@ -263,7 +254,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheUnknownKeysAreKeptExactlyAndWrittenBackButNeverInSettings()
         {
-            Runtime.Need();
             var c = (GoldenObject)((GoldenObject)Expected["cases"])["unknown_key"];
             MemoryFiles files = Phone(c);
             GameState gs = Loaded(files, null);
@@ -286,7 +276,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AMissingFileIsAFirstRunAndABakAloneIsReadAndKept()
         {
-            Runtime.Need();
             var files = new MemoryFiles();
             GameState gs = Loaded(files, null);
             Assert.That(gs.SettingsReadOnly, Is.False);
@@ -311,7 +300,6 @@ namespace WolfArena.Save.Tests
             // IFileStore's contract says null or false; a store that throws all the same (a full or read-only phone)
             // must still leave the settings read-only and the file as it was: never the defaults written over an
             // unreadable or newer file (the settings panel saves when the app goes to the background).
-            Runtime.Need();
             var cases = (GoldenObject)Expected["cases"];
             // [the golden phone, the store call that throws: op, the path it starts with]
             foreach (string[] t in new[] {
@@ -352,7 +340,6 @@ namespace WolfArena.Save.Tests
         {
             // Fail closed: whatever ends a load early (here a log that throws on the quarantine line), the settings
             // stay read-only, so the defaults they hold are never written over the file.
-            Runtime.Need();
             var c = (GoldenObject)((GoldenObject)Expected["cases"])["broken"];
             MemoryFiles files = Phone(c);
             SortedDictionary<string, byte[]> before = files.Snapshot();
@@ -384,7 +371,6 @@ namespace WolfArena.Save.Tests
         {
             // The guards run at every start: a file that stays unreadable or newer is quarantined once, however often
             // the app starts, and every start still says so (the log line, the UI's error).
-            Runtime.Need();
             foreach (string name in new[] { "broken", "v12", "broken_with_bak", "both broken" })
             {
                 MemoryFiles files;
@@ -431,7 +417,6 @@ namespace WolfArena.Save.Tests
         {
             // GameState(files, clock, guard) logs to Services' ILog as it is when a line is logged: one made before
             // the platform registered its log still says "[LoneWolf] unreadable ...".
-            Runtime.Need();
             Services.Reset();
             try
             {
@@ -455,7 +440,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TwoSavesLeaveTheSecondAsTheFileAndTheFirstAsItsBak()
         {
-            Runtime.Need();
             var files = new MemoryFiles();
             GameState gs = Loaded(files, null);
             gs.Settings["fps"] = 30L;
@@ -473,7 +457,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void WriteJsonLeavesTheOldFileWhenAnyStepFails()
         {
-            Runtime.NeedJson();
             var data = new GDict();
             data["b"] = 2L;
             data["a"] = "x";
@@ -512,7 +495,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void SaveWritesAppliesThenSaysSoAndPersistOnlyWrites()
         {
-            Runtime.Need();
             var files = new MemoryFiles();
             var calls = new List<string>();
             var gs = new GameState(files, Clock(), null, null);
@@ -546,7 +528,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ResetIsANewInstallsSettingsWritesNothingAndDropsTheUnknownKeys()
         {
-            Runtime.Need();
             var c = (GoldenObject)((GoldenObject)Expected["cases"])["unknown_key"];
             MemoryFiles files = Phone(c);
             GameState gs = Loaded(files, null);
@@ -574,7 +555,6 @@ namespace WolfArena.Save.Tests
             // follows with CarryOver.EraseCopies and GameState.AfterDeleteMyData. A read-only settings file gone with
             // its .bak and its copy leaves nothing to protect: the new install's settings are written from then on.
             // One the store did not remove stays read-only, and its line stays.
-            Runtime.Need();
             var cases = (GoldenObject)Expected["cases"];
             foreach (string name in ReadOnlyCases)
             {
@@ -615,7 +595,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheModeTeamSizeAndVibrationAccessorsAreGameGds()
         {
-            Runtime.Need();
             GameState gs = Loaded(new MemoryFiles(), null);
             gs.Mode = "battle";
             Assert.That(gs.Settings["mode"], Is.EqualTo(Names["mode = \"battle\" stores"]));

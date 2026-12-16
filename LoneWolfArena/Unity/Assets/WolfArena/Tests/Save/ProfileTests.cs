@@ -3,9 +3,7 @@
 // (make_save.gd, Godot 4.7.2: 21 phones, what game.gd's _load_profile read from each, what it holds, the text
 // save_profile then writes), and THE GUARDS of PLAN 2.5 b, c that replace Godot's keep-only-the-name-and-save: a
 // profile that does not read, does not verify or is newer than this build is quarantined (a copy), read-only and never
-// written, the in-memory profile showing what could be read; unknown keys are kept and written back, signed. These need
-// the foundation lane's GDict, GV, GodotJson and GStr (Runtime.NeedProfile), not its GMath: the profile clamps without
-// it. LoadAll, which loads the settings first, waits for GMath (Runtime.Need).
+// written, the in-memory profile showing what could be read; unknown keys are kept and written back, signed.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -54,7 +52,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EveryGoldenProfileLoadsAsTheCarryOverRulesSay()
         {
-            Runtime.NeedProfile();
             Assert.That(Cases.Keys.Count, Is.EqualTo(21));
             GuardTests.InEachCulture(() =>
             {
@@ -109,7 +106,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EveryVerifiedGoldenProfileIsWrittenBackAsGodotWritesItWithItsUnknownKeys()
         {
-            Runtime.NeedProfile();
             GuardTests.InEachCulture(() =>
             {
                 int written = 0;
@@ -155,7 +151,6 @@ namespace WolfArena.Save.Tests
         {
             // Every change the game saves at once (a friend, a block, a counted match, DELETE MY DATA's new profile)
             // stays in memory: profile.json is left exactly as Godot wrote it, and the log says so once.
-            Runtime.NeedProfile();
             foreach (string name in ReadOnlyCases.Keys)
             {
                 CarryOver.ResetForTests();
@@ -195,7 +190,6 @@ namespace WolfArena.Save.Tests
         {
             // Fail closed: a GameState that has not loaded the profile, or whose load stopped half way (here a log
             // that throws on the quarantine line, then a Guard whose log throws on the "save" flag), never writes it.
-            Runtime.NeedProfile();
             var played = (GoldenObject)Cases["played"];
             MemoryFiles files = SettingsTests.Phone(played);
             SortedDictionary<string, byte[]> before = files.Snapshot();
@@ -236,7 +230,6 @@ namespace WolfArena.Save.Tests
         {
             // IFileStore's contract says null or false; a store that throws all the same must still leave the profile
             // read-only and profile.json as it was.
-            Runtime.NeedProfile();
             // [the golden phone, the store call that throws: op, the path it starts with]
             foreach (string[] t in new[] {
                 new[] { "tampered", "write", Path0 + ".unreadable-" },  // the quarantine copy cannot be written
@@ -272,7 +265,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheVersionGateReadsTheWholePartAndANumberPastALongsRangeAsNewer()
         {
-            Runtime.NeedProfile();
             // [profile_version as signed, the line Unreadable shows (null: read and written as usual)]
             foreach (object[] t in new[] {
                 new object[] { 3L, null },
@@ -314,7 +306,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheUnknownKeysAreKeptSignedAndWrittenBackButNeverInTheProfile()
         {
-            Runtime.NeedProfile();
             var c = (GoldenObject)Cases["unknown_key"];
             var unknown = (GoldenObject)((GoldenObject)c["unknown_keys"])["value"];
             Assert.That(unknown.Keys, Is.EqualTo(new[] { "future_key", "zz_flag" }));
@@ -347,7 +338,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ANewerProfileThatDoesNotVerifyIsCopiedOnceAndNamesBothReasons()
         {
-            Runtime.NeedProfile();
             var files = new MemoryFiles();
             GDict signed = TestGuard(null).SignDict(Dict("name", "future", "xp", 900L, "profile_version", 4L));
             signed["xp"] = 901L;                                     // edited after signing
@@ -375,7 +365,6 @@ namespace WolfArena.Save.Tests
             // verifies is migrated, merged and sanitized; one that does not is flagged and taken in as it reads (PLAN
             // 2.5b: nothing is reset; Godot keeps only its name), and from then on the profile is read-only, so this
             // build never signs what did not verify.
-            Runtime.NeedProfile();
             var files = new MemoryFiles();
             Guard guard = TestGuard(null);
             GameState gs = Loaded(files, guard, null);                // a first run: writable
@@ -409,7 +398,6 @@ namespace WolfArena.Save.Tests
             // other players are shown and the game's server is sent (ProfileToShare: Cloud.my_card, my_look) is what
             // game.gd holds: for those six, a new install's profile with only the name kept. Godot then saves it over
             // the file, which stamps created; Unity writes nothing, so created stays 0.
-            Runtime.NeedProfile();
             GuardTests.InEachCulture(() =>
             {
                 foreach (string name in Cases.Keys)
@@ -448,7 +436,6 @@ namespace WolfArena.Save.Tests
             // whatever the player does next, even what is played since (it cannot be told apart from what did not
             // verify); the name, a free choice, goes out as it is. A new install's profile (DELETE MY DATA) holds
             // nothing of the file: it goes out again.
-            Runtime.NeedProfile();
             var files = new MemoryFiles();
             Guard guard = TestGuard(null);
             GameState gs = Loaded(files, guard, null);                // a first run: writable and verified
@@ -502,7 +489,6 @@ namespace WolfArena.Save.Tests
             // port follows with CarryOver.EraseCopies and GameState.AfterDeleteMyData. For each read-only golden
             // phone: no copy is left, no line is shown, and the guest login's save writes the new profile as on a
             // first run.
-            Runtime.NeedProfile();
             foreach (string name in ReadOnlyCases.Keys)
             {
                 CarryOver.ResetForTests();
@@ -530,7 +516,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AfterDeleteMyDataKeepsTheProfileReadOnlyWhileAnythingOfItIsLeft()
         {
-            Runtime.NeedProfile();
             // [the golden phone, what goes wrong, whether forget_everything ran]
             foreach (string[] t in new[] {
                 new[] { "broken", "profile.json is not removed", "reset" },
@@ -573,7 +558,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AMissingFileIsAFirstRunWhoseFirstSaveStampsCreated()
         {
-            Runtime.NeedProfile();
             var files = new MemoryFiles();
             var log = new RecordingLog();
             var clock = Clock();
@@ -611,7 +595,6 @@ namespace WolfArena.Save.Tests
         {
             // Without a Guard nothing can be verified or signed: the default profile, read-only, no file read or
             // written, nothing logged (the settings tests and tools make such a GameState).
-            Runtime.NeedProfile();
             MemoryFiles files = SettingsTests.Phone((GoldenObject)Cases["played"]);
             SortedDictionary<string, byte[]> before = files.Snapshot();
             var log = new RecordingLog();
@@ -631,7 +614,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AProfileLoadsBackExactlyAsItWasSaved()
         {
-            Runtime.NeedProfile();
             GuardTests.InEachCulture(() =>
             {
                 CarryOver.ResetForTests();
@@ -659,12 +641,12 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheGamesGameStateLogsTheProfileLinesToTheLogRegisteredAfterIt()
         {
-            Runtime.NeedProfile();
             Services.Reset();
             try
             {
                 MemoryFiles files = SettingsTests.Phone((GoldenObject)Cases["tampered"]);
-                var gs = new GameState(files, Clock(), TestGuard(null));
+                // (a test build's, as RegisterData makes it there; a release build's: SaveSecretTests)
+                var gs = new GameState(files, Clock(), TestGuard(null)) { ReleaseBuild = false };
                 var log = new RecordingLog();
                 Services.Register<ILog>(log);
                 gs.LoadProfile();
@@ -682,7 +664,6 @@ namespace WolfArena.Save.Tests
         public void LoadAllLoadsTheProfileAfterTheSettings()
         {
             // game.gd _ready: the settings (and AUTO graphics' first run), then the profile, then apply_settings().
-            Runtime.Need();
             var files = SettingsTests.Phone((GoldenObject)((GoldenObject)SettingsTests.Expected["cases"])["broken"]);
             MemoryFiles profile = SettingsTests.Phone((GoldenObject)Cases["tampered"]);
             foreach (KeyValuePair<string, byte[]> e in profile.Files)

@@ -4,9 +4,13 @@
 // Text is read and written exactly as Godot 4.7.2's FileAccess does (Goldens/Save/filestore.json), and files are
 // found, listed and renamed as its FileAccess and DirAccess do.
 // THE SNAPSHOT (PLAN 2.5a): OpenForGame copies every file of the folder into godot_snapshot_<versionCode>/ on the
-// Unity app's first start, before anything writes, and nothing ever writes into, renames or deletes a snapshot
-// folder or its marker afterwards (every write of the store refuses them). A file it cannot read is named in the
-// marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/).
+// Unity app's first start, before anything writes, and the game's writes never write into, rename or delete a
+// snapshot folder or its marker afterwards (every write of the store refuses them). A file it cannot read is named in
+// the marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/).
+// The one exception (the decision of 10 Dec 2026; Tools/ported_from/data.txt, carry-over rule 3): the snapshot
+// is erased (a) by DELETE MY DATA, through ISnapshotKeeper (CarryOver.EraseSnapshot alone calls it), and (b) by the
+// first start of a build whose migration window has ended (OpenForGame's migrationWindow, CarryOver.MIGRATION_WINDOW);
+// its marker stays, so no later start snapshots the files again (EraseSnapshotFolders).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -14,6 +18,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using WolfArena.Core;
+using WolfArena.Save;
 #if UNITY_ANDROID && !UNITY_EDITOR
 using UnityEngine;
 using UnityEngine.Android;
@@ -21,11 +26,12 @@ using UnityEngine.Android;
 
 namespace WolfArena.App
 {
-    public sealed class FileStore : IFileStore
+    public sealed class FileStore : IFileStore, ISnapshotKeeper
     {
         public const string USER = "user://";
         /// The file whose presence says the snapshot was made (files/unity_snapshot_done; its first line names the
-        /// snapshot folder).
+        /// snapshot folder, "" when none was), and, once it is erased, that it was (its ERASED line): either way no
+        /// start snapshots the files again.
         public const string SNAPSHOT_MARKER = "unity_snapshot_done";
         /// godot_snapshot_<versionCode>/: the files as the Unity app found them on its first start. A copy still
         /// being made is godot_snapshot_<versionCode>.partial-<unix ms>/ until it is whole.
@@ -47,6 +53,14 @@ namespace WolfArena.App
         /// <snapshot folder>.late-<unix ms>/: a later start's copy of files the snapshot left out, made whole as the
         /// snapshot is (a .partial-<ms> folder first) and, like it, never changed.
         public const string LATE = ".late-";
+        /// The marker's line once the snapshot is erased: "erased: <unix ms> <why>", why BY_DELETE_MY_DATA or
+        /// BY_WINDOW_END. From then on no start makes a snapshot or a late copy, and each start erases what an erase cut
+        /// short left (EraseSnapshotFolders).
+        public const string ERASED = "erased: ";
+        /// Why the snapshot was erased: the player asked DELETE MY DATA (CarryOver.EraseSnapshot) ...
+        public const string BY_DELETE_MY_DATA = "DELETE MY DATA";
+        /// ... or this build's migration window has ended (PLAN 2.5b: CarryOver.MIGRATION_WINDOW false).
+        public const string BY_WINDOW_END = "the migration window ended";
 
         /// Tests only: runs before each file is copied into the snapshot, with its user:// path; an exception thrown
         /// here is a copy that failed (a full phone).
@@ -57,11 +71,15 @@ namespace WolfArena.App
         /// Tests only: runs after each file is copied into the snapshot and before the copy is checked against the
         /// file, with its user:// path and the copy's full path (a test changes the copy: a copy that is not the file).
         public static Action<string, string> SnapshotCopiedHookForTests;
+        /// Tests only: runs before each file of a snapshot is erased, with its path below the files folder; an exception
+        /// thrown here is that file not erased (one that would not go, or the app stopped there).
+        public static Action<string> SnapshotEraseHookForTests;
 
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
         readonly string root;
         readonly ILog log;
+        IClock clock;               // OpenForGame's (the erase's time in the marker); null: the system's
         string closedWhy;           // null: writes go ahead; else why nothing is written in this run
         bool closedLogged;
         // The files the snapshot left out and no later start has copied yet (paths below the folder): never written,
@@ -92,11 +110,14 @@ namespace WolfArena.App
         /// is written. When that copy cannot be made the store writes nothing in this run (ClosedWhy says why; the
         /// next start tries again) and the copy it began is removed: the files themselves are only ever read. A file
         /// that cannot be opened (SNAPSHOT_OPEN_TRIES tries) is left out and named in the marker, and the store never
-        /// writes it until a later start has copied it (LeftOut).
-        public static FileStore OpenForGame(string root, long versionCode, IClock clock, ILog log)
+        /// writes it until a later start has copied it (LeftOut). migrationWindow is the build's
+        /// CarryOver.MIGRATION_WINDOW (RegisterPlatform hands it over; PLAN 2.5b): a build whose window has ended makes
+        /// no snapshot, and its first start erases the one an earlier build made (the decision (b) of 10 Dec
+        /// 2026), keeping the marker or writing one. Any start finishes an erase that was cut short.
+        public static FileStore OpenForGame(string root, long versionCode, IClock clock, ILog log, bool migrationWindow = true)
         {
-            var store = new FileStore(root, log) { closedWhy = "the snapshot of the Godot files is not made yet" };
-            store.TakeSnapshot(versionCode, clock);
+            var store = new FileStore(root, log) { closedWhy = "the snapshot of the Godot files is not made yet", clock = clock };
+            store.TakeSnapshot(versionCode, clock, migrationWindow);
             return store;
         }
 
@@ -108,6 +129,10 @@ namespace WolfArena.App
 
         /// True when this start made the snapshot (the app's first start); false when it was made before.
         public bool SnapshotMade { get; private set; }
+
+        /// True once the snapshot is erased (DELETE MY DATA, or a build after the migration window; its marker says so),
+        /// in this run or an earlier one: no start makes a snapshot or a late copy any more.
+        public bool SnapshotErased { get; private set; }
 
         /// Why nothing is written in this run (the snapshot could not be made), or null when writes go ahead.
         public string ClosedWhy => closedWhy;
@@ -294,7 +319,10 @@ namespace WolfArena.App
         /// a lead whose second byte is outside its range (E0: A0-BF, ED: 80-9F, F0: 90-BF, F4: 80-8F, the others:
         /// 80-BF), whose whole sequence is an overlong form, a surrogate or above U+10FFFF, or which the end cuts short
         /// (each time the bytes after the lead are read again); and one for a sequence that a byte that is no
-        /// continuation cuts short (that byte is read again).
+        /// continuation cuts short (that byte is read again). String::utf8 as FileAccess::get_file_as_string decodes
+        /// (core/string/ustring.cpp, core/io/file_access.cpp). Ported from the Godot Engine, MIT: Copyright (c)
+        /// 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel
+        /// Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
         public static string GodotText(byte[] bytes)
         {
             if (bytes == null)
@@ -403,11 +431,35 @@ namespace WolfArena.App
                 || top.StartsWith(SNAPSHOT_PREFIX, StringComparison.OrdinalIgnoreCase);
         }
 
-        void TakeSnapshot(long versionCode, IClock clock)
+        void TakeSnapshot(long versionCode, IClock clock, bool migrationWindow)
         {
             string name = SNAPSHOT_PREFIX + versionCode.ToString(CultureInfo.InvariantCulture);
             string marker = Full(SNAPSHOT_MARKER);
-            if (File.Exists(marker))
+            bool marked = File.Exists(marker);
+            string erasedBy = marked ? MarkerErased(marker) : null;
+            if (erasedBy != null || !migrationWindow)
+            {
+                // The snapshot is erased (the marker says so: what an erase cut short left goes now), or goes now: this
+                // build's migration window has ended (the decision (b)). Either way no snapshot is made, and no
+                // late copy: the window's guards and its snapshot end together.
+                string found = null;
+                if (!marked)
+                {
+                    try
+                    {
+                        found = EarlierSnapshot();
+                    }
+                    catch (Exception)
+                    {
+                        // (no name for the lines: every godot_snapshot_* folder is erased all the same)
+                    }
+                }
+                SnapshotFolder = marked ? MarkerFolder(marker) : found ?? "";
+                Open();
+                EraseSnapshotFolders(erasedBy ?? BY_WINDOW_END, true);
+                return;
+            }
+            if (marked)
             {
                 SnapshotFolder = MarkerFolder(marker);
                 Open();
@@ -451,7 +503,7 @@ namespace WolfArena.App
                 // Unity game wrote, so they are never copied as the Godot game's.
                 SnapshotFolder = earlier;
                 Open();
-                WriteMarker(marker, earlier + "\nmade before; its marker written later\n");
+                WriteMarker(marker, earlier + "\nmade before; its marker written later\n", "; the next start finds " + earlier + " and writes it");
                 log?.Print("[LoneWolf] snapshot " + earlier + " (made before)");
                 return;
             }
@@ -465,7 +517,7 @@ namespace WolfArena.App
                 if (rel.IndexOf('\n') < 0 && rel.IndexOf('\r') < 0)      // (a name a line cannot hold is kept in this run only)
                     text.Append(LEFT_OUT).Append(rel).Append('\n');
             }
-            WriteMarker(marker, text.ToString());
+            WriteMarker(marker, text.ToString(), "; the next start finds " + name + " and writes it");
             log?.Print("[LoneWolf] snapshot " + name + ": " + Count(files, bytes));
             foreach (string rel in unreadable)
                 log?.Warn("[LoneWolf] snapshot: " + rel + " could not be read; it is left as it is, and nothing writes it until a later start copies it");
@@ -794,17 +846,19 @@ namespace WolfArena.App
             }
         }
 
-        void WriteMarker(string marker, string text)
+        /// Writes the marker whole (WriteWhole); when it cannot, says so with `otherwise` (what follows from that).
+        bool WriteMarker(string marker, string text, string otherwise)
         {
             try
             {
                 if (!WriteWhole(marker, Utf8.GetBytes(text)))
                     throw new IOException("not written");
+                return true;
             }
             catch (Exception e)
             {
-                log?.Warn("[FileStore] " + SNAPSHOT_MARKER + " could not be written (" + e.Message + "); the next start finds "
-                          + SnapshotFolder + " and writes it");
+                log?.Warn("[FileStore] " + SNAPSHOT_MARKER + " could not be written (" + e.Message + ")" + otherwise);
+                return false;
             }
         }
 
@@ -827,6 +881,190 @@ namespace WolfArena.App
         static string Count(long files, long bytes) =>
             files.ToString(CultureInfo.InvariantCulture) + (files == 1 ? " file, " : " files, ")
             + bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
+
+        static string FileCount(int files) => files.ToString(CultureInfo.InvariantCulture) + (files == 1 ? " file" : " files");
+
+        // ---------------------------------------------------------------- the erase (the decision of 10 Dec 2026)
+
+        /// DELETE MY DATA's erase of the snapshot (ISnapshotKeeper, implemented here alone and explicitly: only
+        /// CarryOver.EraseSnapshot calls it, the last step of the ui lane's port of settings_account.gd run_delete). The
+        /// one exception to PLAN 2.5a the player asks for: DELETE_TEXT promises to delete everything Wolf Arena keeps on
+        /// the phone, and the snapshot holds the Godot game's profile, settings, identity key, friends and chats.
+        /// EraseSnapshotFolders erases every godot_snapshot_* folder and keeps the marker, so the next start takes nothing
+        /// of the new guest's for the Godot game's. Returns how many files went. A run whose snapshot could not be made
+        /// writes nothing (DELETE MY DATA removes no save there either): then this erases nothing, and its refusal is
+        /// logged with the run's first.
+        int ISnapshotKeeper.EraseSnapshotForDeleteMyData()
+        {
+            if (closedWhy != null)
+            {
+                if (!closedLogged)
+                {
+                    closedLogged = true;
+                    log?.Error("[FileStore] nothing is written in this run: " + closedWhy + " (first refused: erase the snapshot)");
+                }
+                return 0;
+            }
+            if (SnapshotFolder == null)
+            {
+                string marker = Full(SNAPSHOT_MARKER);
+                SnapshotFolder = File.Exists(marker) ? MarkerFolder(marker) : "";
+            }
+            return EraseSnapshotFolders(BY_DELETE_MY_DATA, false);
+        }
+
+        /// Erases the snapshot, the one exception to PLAN 2.5a: called by DELETE MY DATA's erase and by OpenForGame (a
+        /// build whose migration window has ended, or a start after an erase), nothing else
+        /// (SnapshotTests.NothingButDeleteMyDataAndTheWindowsEndReachesTheErase). First the marker says so (ERASED, when
+        /// and why; a marker that already does is kept as it is), so a start after an erase cut short (the app stopped,
+        /// a file that would not go) finishes it, and no start makes a snapshot or a late copy again; then every file
+        /// and folder at the top whose name starts with godot_snapshot_ (the snapshot, its late copies, a copy left half
+        /// made; any letter case, as InSnapshot) is removed, a link as itself and never what it points to; then no file
+        /// is held back from the game's writes for a snapshot any more (LeftOut). The game's own writes still refuse
+        /// every snapshot path and the marker. atStart: OpenForGame's (its line says "erased before" when the marker
+        /// already did). Returns how many files went.
+        int EraseSnapshotFolders(string why, bool atStart)
+        {
+            string marker = Full(SNAPSHOT_MARKER);
+            string before = File.Exists(marker) ? MarkerErased(marker) : null;
+            if (before == null)
+            {
+                long ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                WriteMarker(marker, (SnapshotFolder ?? "") + "\n" + ERASED + ms.ToString(CultureInfo.InvariantCulture) + " " + why + "\n",
+                    "; the snapshot is erased all the same, and a later start may copy the files into a snapshot again");
+            }
+            int files = 0, filesLeft = 0;
+            string firstLeft = null;
+            var top = new List<string>();
+            try
+            {
+                foreach (string entry in Directory.GetFileSystemEntries(root))
+                {
+                    if (Path.GetFileName(entry).StartsWith(SNAPSHOT_PREFIX, StringComparison.OrdinalIgnoreCase))
+                        top.Add(entry);
+                }
+            }
+            catch (Exception e)
+            {
+                firstLeft = "the files folder (" + e.GetType().Name + ": " + e.Message + ")";
+            }
+            top.Sort(CompareCodePoints);
+            foreach (string entry in top)
+                files += RemoveTree(entry, ref filesLeft, ref firstLeft);
+            leftOut.Clear();
+            leftOutSaid.Clear();
+            SnapshotErased = true;
+            string named = string.IsNullOrEmpty(SnapshotFolder) ? "" : " " + SnapshotFolder;
+            if (atStart && before != null)
+                log?.Print("[LoneWolf] snapshot" + named + " erased before (" + before + ")"
+                           + (files == 0 ? "" : "; " + FileCount(files) + " it left " + (files == 1 ? "is" : "are") + " erased now"));
+            else if (named.Length == 0 && files == 0 && firstLeft == null)
+                log?.Print("[LoneWolf] snapshot: none (" + why + ")");
+            else
+                log?.Print("[LoneWolf] snapshot" + named + " erased (" + why + "): " + FileCount(files));
+            if (firstLeft != null)
+                log?.Error("[LoneWolf] snapshot: " + (filesLeft > 0 ? FileCount(filesLeft) : "a folder") + " could not be erased (first: "
+                           + firstLeft + "); the next start erases " + (filesLeft > 1 ? "them" : "it"));
+            return files;
+        }
+
+        /// Removes the file or folder `full` (a path below the files folder) with all it holds, the deepest first, and
+        /// a link as itself (never what it points to). Returns how many files went; a file that would not go counts in
+        /// filesLeft, and the first thing that would not go is firstLeft (its path below the files folder).
+        int RemoveTree(string full, ref int filesLeft, ref string firstLeft)
+        {
+            string rel = full.Substring(root.Length + 1).Replace('\\', '/');
+            if (IsLink(full))
+            {
+                if (!RemoveLink(full))
+                    firstLeft = firstLeft ?? rel;
+                return 0;
+            }
+            if (Directory.Exists(full))
+            {
+                var inside = new List<string>();
+                try
+                {
+                    inside.AddRange(Directory.GetFileSystemEntries(full));
+                }
+                catch (Exception)
+                {
+                    firstLeft = firstLeft ?? rel;
+                    return 0;
+                }
+                inside.Sort(CompareCodePoints);
+                int files = 0;
+                foreach (string entry in inside)
+                    files += RemoveTree(entry, ref filesLeft, ref firstLeft);
+                try
+                {
+                    Directory.Delete(full, false);
+                }
+                catch (Exception)
+                {
+                    firstLeft = firstLeft ?? rel;
+                }
+                return files;
+            }
+            if (!File.Exists(full))
+                return 0;                                   // (gone meanwhile)
+            try
+            {
+                SnapshotEraseHookForTests?.Invoke(rel);
+                File.Delete(full);
+                return 1;
+            }
+            catch (Exception)
+            {
+                filesLeft++;
+                firstLeft = firstLeft ?? rel;
+                return 0;
+            }
+        }
+
+        /// Removes a link itself, never what it points to: unlink, or for a link to a folder the runtime's own way
+        /// (Mono's Directory.Delete unlinks a link); true once no link is there.
+        static bool RemoveLink(string full)
+        {
+            try
+            {
+                File.Delete(full);
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    Directory.Delete(full, false);
+                }
+                catch (Exception)
+                {
+                    // (still there: said by the caller)
+                }
+            }
+            return !IsLink(full);
+        }
+
+        /// The erase the marker records: its ERASED line's why (after the time; "" when it names none), or null when it
+        /// records none or cannot be read (then no erase is known, and the snapshot stays as it is).
+        static string MarkerErased(string marker)
+        {
+            try
+            {
+                foreach (string line in GodotText(File.ReadAllBytes(marker)).Split('\n'))
+                {
+                    if (!line.StartsWith(ERASED, StringComparison.Ordinal))
+                        continue;
+                    string rest = line.Substring(ERASED.Length);
+                    int space = rest.IndexOf(' ');
+                    return space < 0 ? "" : rest.Substring(space + 1).TrimEnd('\r');
+                }
+            }
+            catch (Exception)
+            {
+                // (none known)
+            }
+            return null;
+        }
 
         // ---------------------------------------------------------------- paths and writes
 

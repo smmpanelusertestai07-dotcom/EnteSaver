@@ -5,9 +5,8 @@
 // and must give what the game held when it was written and be written back byte for byte, in both cultures: a
 // player who opens the Unity game after the Godot game saved finds every setting and the whole profile as saved,
 // and the next save changes nothing (but for a name game.gd cut after a space, which Godot's next load strips too:
-// NameCutAfterASpace). The settings' sanitizer needs the foundation lane's GMath (Runtime.Need), the
-// profile half only GDict, GV, GodotJson and GStr (Runtime.NeedProfile). The first test keeps "every": a golden file
-// that no round trip (or no other test) reads fails it.
+// NameCutAfterASpace). The first test keeps "every": a golden file that no round trip (or no other test) reads fails
+// it.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -80,7 +79,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EverySettingsTextGodotWroteReadsAsItsPhoneAndIsWrittenBackByteForByte()
         {
-            Runtime.Need();
             var cases = (GoldenObject)SettingsTests.Expected["cases"];
             GuardTests.InEachCulture(() =>
             {
@@ -115,7 +113,6 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EveryProfileTextGodotWroteReadsAsWhatTheGameHeldAndIsWrittenBackByteForByte()
         {
-            Runtime.NeedProfile();
             var cases = (GoldenObject)GuardTests.Profiles["cases"];
             GuardTests.InEachCulture(() =>
             {

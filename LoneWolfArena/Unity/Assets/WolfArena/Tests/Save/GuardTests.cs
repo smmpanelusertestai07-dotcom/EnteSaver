@@ -69,6 +69,25 @@ namespace WolfArena.Save.Tests
                     "secret \"" + secret + "\"");
         }
 
+        [Test]
+        public void HasSaveSecretOnlyWhenTheBuildsOwnSecretKeysTheSigner()
+        {
+            // PLAN 2.5d: a Guard that signs with "dev" (no SAVE_SECRET, or one shorter than 32 code points, which
+            // guard.gd _ready passes over) has no save secret, so a release build with it writes no profile
+            // (SaveSecretTests). Both constructors, and the same rule as the key's.
+            const string wolf = "\U0001F43A";
+            foreach (string secret in new[] { null, "", "dev", "short", new string('s', 31), new string('s', 30) + wolf })
+            {
+                Assert.That(new Guard(TestId, secret, null).HasSaveSecret, Is.False, "secret \"" + secret + "\"");
+                Assert.That(new Guard(TestId, secret, null, null, null).HasSaveSecret, Is.False, "secret \"" + secret + "\"");
+            }
+            foreach (string secret in new[] { new string('s', 32), new string('s', 31) + wolf, "TEST-ONLY-NOT-A-SECRET-0123456789" })
+            {
+                Assert.That(new Guard(TestId, secret, null).HasSaveSecret, Is.True, "secret \"" + secret + "\"");
+                Assert.That(new Guard(null, secret, null, null, null).HasSaveSecret, Is.True, "secret \"" + secret + "\"");
+            }
+        }
+
         // ------------------------------------------------------------ the signer
 
         [Test]

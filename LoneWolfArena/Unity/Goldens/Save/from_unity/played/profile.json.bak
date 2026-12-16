@@ -1,0 +1,164 @@
+{
+	"_sig": "e507cbb21c63f854972db72a9c76f57a67c7e9834eada0fbbbe8c8cb2e6d0ee8",
+	"avatar": "frostbite",
+	"banner": "aurora",
+	"blocked": [
+		{
+			"id": "7590b38385655146bc3edcd4f71e02f0",
+			"name": "RUDE GUY",
+			"t": 1780000120
+		},
+		{
+			"id": "81a46ce32fab4fa98a597c5c6aa8ee41",
+			"name": "",
+			"t": 1780000120
+		}
+	],
+	"bundle": "royal",
+	"created": 1780000000,
+	"damage": 2550,
+	"deaths": 13,
+	"friend_in": {
+		"7ef7ddccfb96c2912f5ff0fb6637ef2f": {
+			"name": "ASKER",
+			"t": 1780000100
+		}
+	},
+	"friend_out": {
+		"3b829328e7ff697d6871251084ada545": {
+			"name": "ASKED",
+			"t": 1780000200
+		}
+	},
+	"friends": {
+		"b1236e259ec64ead72a28995212d2d96": {
+			"name": "ZOE"
+		},
+		"e57d216c31ab8764e459462926591425": {
+			"name": "ALPHA ONE"
+		}
+	},
+	"guest_ok": true,
+	"headshots": 4,
+	"history": [
+		{
+			"bots": 6,
+			"damage": 120,
+			"enemy": "PLAYER",
+			"enemy_score": 0,
+			"headshots": 0,
+			"id": "",
+			"kills": 1,
+			"mode": "squad",
+			"result": "ended",
+			"score": 0,
+			"size": 4,
+			"t": 1780001770,
+			"with": ""
+		},
+		{
+			"bots": 1,
+			"damage": 300,
+			"enemy": "PLAYER",
+			"enemy_score": 3,
+			"headshots": 1,
+			"id": "",
+			"kills": 2,
+			"mode": "duo",
+			"result": "left",
+			"score": 1,
+			"size": 2,
+			"t": 1780001440,
+			"with": "ZOE"
+		},
+		{
+			"damage": 700,
+			"enemy": "ALPHA ONE",
+			"enemy_score": 4,
+			"headshots": 0,
+			"id": "e57d216c31ab8764e459462926591425",
+			"kills": 4,
+			"local": true,
+			"mode": "lonewolf",
+			"result": "draw",
+			"score": 4,
+			"t": 1780001110
+		},
+		{
+			"damage": 610,
+			"enemy": "RIVAL",
+			"enemy_score": 5,
+			"headshots": 1,
+			"id": "6674c52122ba6522b8629d0e9186c7e4",
+			"kills": 3,
+			"mode": "lonewolf",
+			"result": "lost",
+			"score": 3,
+			"t": 1780000780
+		},
+		{
+			"damage": 820,
+			"enemy": "BOT REX",
+			"enemy_score": 2,
+			"headshots": 2,
+			"id": "",
+			"kills": 5,
+			"mode": "training",
+			"result": "won",
+			"score": 5,
+			"t": 1780000450
+		}
+	],
+	"hits": 91,
+	"kills": 15,
+	"lobby_pose": "lobby_shift",
+	"matches": 6,
+	"modes": {
+		"duo": {
+			"kills": 2,
+			"matches": 1,
+			"wins": 0
+		},
+		"lonewolf": {
+			"kills": 7,
+			"matches": 3,
+			"wins": 0
+		},
+		"squad": {
+			"kills": 1,
+			"matches": 1,
+			"wins": 0
+		},
+		"training": {
+			"kills": 5,
+			"matches": 1,
+			"wins": 1
+		}
+	},
+	"name": "WOLFE ORN-NAX",
+	"name_set": true,
+	"profile_version": 3,
+	"recent": [
+		{
+			"id": "e57d216c31ab8764e459462926591425",
+			"name": "ALPHA ONE",
+			"t": 1780001110
+		},
+		{
+			"id": "6674c52122ba6522b8629d0e9186c7e4",
+			"name": "RIVAL",
+			"t": 1780000780
+		}
+	],
+	"rounds_lost": 14,
+	"rounds_won": 13,
+	"shots": 236,
+	"signature": "FUR DEN SIEG 100",
+	"time_played": 1522,
+	"victory_pose": "victory",
+	"wins": 1,
+	"withdrawn": [
+		"6509766e330da23adb4c03a18ac06c21"
+	],
+	"xp": 320
+}
