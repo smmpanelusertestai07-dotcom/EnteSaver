@@ -170,7 +170,11 @@ describe('fees and refunds', () => {
     assert.deepEqual([a, b, c, d].map((p) => coins(env, p)), [190, 190, 200, 200]);
     const page = (await get(env, c, `/v1/t/${tid}`)).body;
     assert.deepEqual([page.t.state, page.t.pot, page.t.paid, page.t.started, page.t.deadline, page.me.st], ['started', 20, 2, T0, T0 + MATCH_MAX, 'refunded']);
-    assert.equal((await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]))).body.err, 'state');
+    // started: the same START again gets its answer and changes nothing (MONEY_AUTO R7); another roster is 409 "state"
+    const again = await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]));
+    assert.deepEqual([again.status, again.body.pot, again.body.coins], [200, 20, 190]);
+    assert.equal((await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [c, 1]))).body.err, 'state');
+    assert.deepEqual([a, b, c, d].map((p) => coins(env, p)), [190, 190, 200, 200]);
     // c and d are free again
     assert.equal((await post(env, c, '/v1/t/create', { code: '777777', name: 'NEXT', size: 1, fee: 5 })).status, 200);
     audit(env);
@@ -188,8 +192,10 @@ describe('fees and refunds', () => {
     const s = await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]));
     assert.deepEqual([s.status, s.body.pot, s.body.coins, coins(env, a)], [200, 100, 70, 70]);
     assert.deepEqual(q(env, "SELECT d, kind, bal FROM ledger WHERE pid = ? AND kind = 'fee'", a.id), [{ d: -50, kind: 'fee', bal: 70 }]);
-    assert.equal((await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]))).body.err, 'state');
+    const again = await post(env, a, `/v1/t/${tid}/start`, roster([a, 0], [b, 1]));
+    assert.deepEqual([again.status, again.body.pot, again.body.coins], [200, 100, 70], 'START again: its answer (MONEY_AUTO R7)');
     assert.equal(coins(env, a), 70, 'charged once');
+    assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE pid = ? AND kind = 'fee'", a.id)[0].n, 1);
     audit(env);
   });
 
@@ -247,27 +253,31 @@ describe('races', () => {
     const [a1, a2, b1, b2] = await players(env, 4);
     const tid = await challenge(env, a1, [a2, b1, b2], { fee: 10, size: 2 });
     await startWith(env, a1, tid, [[a1, 0], [a2, 0], [b1, 1], [b2, 1]]);
-    // three votes stored directly (no settle yet): team 0 has 3 of 4
-    env.DB.db.prepare('UPDATE entries SET vote = 0, voted = ? WHERE tid = ? AND pid IN (?, ?, ?)').run(T0, tid, a1.id, a2.id, b1.id);
-    env.DB.db.prepare('UPDATE challenges SET first_report = ? WHERE tid = ?').run(T0, tid);
+    // three votes stored directly (no settle yet): team 0 has 3 of 4; b2 is in the match (a beat
+    // since START: a roster player who never entered it holds every vote back, MONEY_AUTO R9)
+    const at = T0 + 30 * SEC;
+    env.DB.db.prepare('UPDATE entries SET vote = 0, voted = ?, beat = ? WHERE tid = ? AND pid IN (?, ?, ?)').run(at, at, tid, a1.id, a2.id, b1.id);
+    env.DB.db.prepare('UPDATE entries SET beat = ? WHERE tid = ? AND pid = ?').run(at, tid, b2.id);
+    env.DB.db.prepare('UPDATE challenges SET first_report = ? WHERE tid = ?').run(at, tid);
     const s1 = await loadSnap(env, tid);
     const s2 = await loadSnap(env, tid);
-    assert.equal((await settleSnap(env, s1, T0)).done, true);
-    assert.deepEqual(await settleSnap(env, s2, T0), { done: false, raced: true });
-    assert.deepEqual(await settleSnap(env, s1, T0), { done: false, raced: true });
+    assert.equal((await settleSnap(env, s1, at)).done, true);
+    assert.deepEqual(await settleSnap(env, s2, at), { done: false, raced: true });
+    assert.deepEqual(await settleSnap(env, s1, at), { done: false, raced: true });
     assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind IN ('prize', 'refund')").n, 2);
     audit(env);
 
     // a vote that arrives between the read and the write voids that write (decided again later)
     const tid2 = await challenge(env, b2, [a1, a2, b1], { fee: 10, size: 2, code: '424242' });
     await startWith(env, b2, tid2, [[a1, 0], [a2, 0], [b1, 1], [b2, 1]]);
-    env.DB.db.prepare('UPDATE entries SET vote = 1, voted = ? WHERE tid = ? AND pid IN (?, ?, ?)').run(T0, tid2, a1.id, b1.id, b2.id);
-    env.DB.db.prepare('UPDATE challenges SET first_report = ? WHERE tid = ?').run(T0, tid2);
+    env.DB.db.prepare('UPDATE entries SET vote = 1, voted = ?, beat = ? WHERE tid = ? AND pid IN (?, ?, ?)').run(at, at, tid2, a1.id, b1.id, b2.id);
+    env.DB.db.prepare('UPDATE entries SET beat = ? WHERE tid = ? AND pid = ?').run(at, tid2, a2.id);
+    env.DB.db.prepare('UPDATE challenges SET first_report = ? WHERE tid = ?').run(at, tid2);
     const old = await loadSnap(env, tid2);
-    env.DB.db.prepare('UPDATE entries SET vote = 0, voted = ? WHERE tid = ? AND pid = ?').run(T0, tid2, a2.id);
-    assert.deepEqual(await settleSnap(env, old, T0), { done: false, raced: true });
+    env.DB.db.prepare('UPDATE entries SET vote = 0, voted = ? WHERE tid = ? AND pid = ?').run(at, tid2, a2.id);
+    assert.deepEqual(await settleSnap(env, old, at), { done: false, raced: true });
     assert.equal(st(env, tid2), 'started');
-    assert.equal((await settleTid(env, tid2, T0)).done, true); // 3 of 4 for team 1 all the same
+    assert.equal((await settleTid(env, tid2, at)).done, true); // 3 of 4 for team 1 all the same
     assert.equal(st(env, tid2), 'done');
     audit(env);
   });
@@ -353,13 +363,38 @@ describe('conservation', () => {
     const r = rng(7);
     const env = makeEnv();
     const ps = await players(env, 7);
-    const codes = new Map();
-    for (const p of ps) codes.set(p.id, null);
     const tids = [];
     let n = 0;
+    // Every pick goes by the order things were made (rowid), never by an id: the ids are random
+    // (the players' keys, the rooms' tids), so the same seed plays the same game every run.
+    // Most calls go to a room that is still alive; a few to any room ever made (refused calls).
+    const live = () => q(env, "SELECT tid FROM challenges WHERE state IN ('open', 'started') ORDER BY rowid").map((x) => x.tid);
+    const pickTid = () => {
+      const l = live();
+      return l.length && r() < 0.8 ? r.pick(l) : tids.length ? r.pick(tids) : '0123456789abcdef';
+    };
+    // The phones of the matches in progress (started before now) beat and report, but for the one
+    // player of a match whose app never got it (the first match and a quarter of the others: from
+    // NOSTART after START it counts against the other team, MONEY_AUTO R9, unless a stray call of
+    // that player brings it in). The phones of a match mostly agree on who won, as real ones do;
+    // any player's stray beat or report on any room is noise.
+    const away = new Map();
+    const truth = new Map();
+    const inMatch = () => q(env, "SELECT tid FROM challenges WHERE state = 'started' AND started < ? ORDER BY rowid", Date.now()).map((x) => x.tid);
+    const phones = (t) => {
+      const roster = q(env, "SELECT pid FROM entries WHERE tid = ? AND st = 'in' ORDER BY rowid", t).map((x) => ps.find((y) => y.id === x.pid));
+      if (!away.has(t)) away.set(t, away.size === 0 || r() < 0.25 ? r.pick(roster).id : '');
+      return roster.filter((x) => x.id !== away.get(t));
+    };
+    const stray = () => (r() < 0.15 ? { win_team: r.pick([0, 1]), cheat: true } : { win_team: r.pick([0, 0, 1, 1, -1]) });
+    const played = (t) => {
+      if (!truth.has(t)) truth.set(t, r.pick([0, 1]));
+      const x = r();
+      return x < 0.1 ? { win_team: r.pick([0, 1]), cheat: true } : x < 0.8 ? { win_team: truth.get(t) } : { win_team: r.pick([0, 1, -1]) };
+    };
     const one = () => {
       const p = r.pick(ps);
-      const tid = tids.length ? r.pick(tids) : '0123456789abcdef';
+      const tid = pickTid();
       const k = r.int(15);
       if (k === 0) return post(env, p, '/v1/t/create', { code: String(100000 + r.int(900000)), name: `R${n++}`, size: r.pick([1, 2, 4]), fee: r.pick(FEES), public: r() < 0.8 }).then((x) => {
         if (x.body.tid) tids.push(x.body.tid);
@@ -369,13 +404,21 @@ describe('conservation', () => {
       if (k === 3) return post(env, p, `/v1/t/${tid}/leave`);
       if (k === 4) return post(env, p, `/v1/t/${tid}/cancel`);
       if (k === 5) {
-        const ent = q(env, "SELECT pid FROM entries WHERE tid = ? AND st = 'paid'", tid).map((x) => x.pid);
+        const ent = q(env, "SELECT pid FROM entries WHERE tid = ? AND st = 'paid' ORDER BY rowid", tid).map((x) => x.pid);
         const host = ps.find((x) => x.id === q1(env, 'SELECT host FROM challenges WHERE tid = ?', tid)?.host) || p;
         const pick = r.shuffle(ent).slice(0, 2 + r.int(Math.max(1, ent.length - 1)));
         return post(env, host, `/v1/t/${tid}/start`, { roster: pick.map((id, i) => ({ id, team: i % 2 })) });
       }
-      if (k <= 7) return post(env, p, `/v1/t/${tid}/beat`);
-      if (k <= 9) return post(env, p, `/v1/t/${tid}/result`, r() < 0.15 ? { win_team: r.pick([0, 1]), cheat: true } : { win_team: r.pick([0, 0, 1, 1, -1]) });
+      if (k === 6) return Promise.all(inMatch().flatMap((t) => phones(t).map((x) => post(env, x, `/v1/t/${t}/beat`))));
+      if (k === 7) return post(env, p, `/v1/t/${tid}/beat`);
+      if (k === 8) return post(env, p, `/v1/t/${tid}/result`, stray());
+      if (k === 9) {
+        // a match ends on a phone that played it
+        const on = inMatch();
+        if (!on.length) return post(env, p, `/v1/t/${tid}/result`, stray());
+        const t = r.pick(on);
+        return post(env, r.pick(phones(t)), `/v1/t/${t}/result`, played(t));
+      }
       if (k === 10) return get(env, p, `/v1/t/${tid}`);
       if (k === 11) return get(env, p, r() < 0.5 ? '/v1/me' : '/v1/lobby?since=0');
       if (k === 12) return post(env, p, `/v1/t/${tid}/invite`);
@@ -390,7 +433,29 @@ describe('conservation', () => {
     }
     const ends = Object.fromEntries(q(env, 'SELECT state, COUNT(*) AS n FROM challenges GROUP BY state').map((x) => [x.state, x.n]));
     assert.ok(ends.done > 0 && ends.refunded > 0, JSON.stringify(ends));
-    void codes;
+    // Each ended match against who was in it (a roster player's beat and vote stay as they were at
+    // the end): 'nostart' exactly when nobody came (R8); 'noshow' only with one or more who never
+    // came and one or more who did (R9); a team paid with players who never came only when the
+    // reports for it (cheats dropped) outnumber those of them on the other team, as their reports
+    // against it would not have changed it, and never a team none of whose players came.
+    const ended = q(
+      env,
+      `SELECT c.tid, json_extract(c.outcome, '$.why') AS why, json_extract(c.outcome, '$.win_team') AS win,
+         COUNT(*) AS roster, SUM(e.vote IS NULL AND e.beat <= c.started) AS away,
+         SUM(e.vote IS NULL AND e.beat <= c.started AND e.team != json_extract(c.outcome, '$.win_team')) AS awayOther,
+         SUM(e.vote IS NOT NULL AND e.cheat = 0 AND e.vote = json_extract(c.outcome, '$.win_team')) AS forWin,
+         SUM(e.team = json_extract(c.outcome, '$.win_team') AND (e.vote IS NOT NULL OR e.beat > c.started)) AS winCame
+       FROM challenges c JOIN entries e ON e.tid = c.tid AND e.team >= 0
+       WHERE c.started > 0 AND c.state IN ('done', 'refunded') GROUP BY c.tid`,
+    );
+    for (const x of ended) {
+      assert.equal(x.why === 'nostart', x.away === x.roster, JSON.stringify(x));
+      if (x.why === 'noshow') assert.ok(x.away > 0 && x.away < x.roster, JSON.stringify(x));
+      if (x.why === 'votes' && x.away > 0) assert.ok(x.forWin > x.awayOther && x.winCame > 0, JSON.stringify(x));
+    }
+    const whys = new Set(ended.map((x) => x.why));
+    const partly = ended.filter((x) => x.away > 0 && x.away < x.roster).map((x) => x.why);
+    assert.ok(whys.has('votes') && partly.length > 0, `a match paid out by the votes and one a roster player never entered: ${[...whys]}; ${partly}`);
   });
 });
 

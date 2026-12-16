@@ -17,17 +17,9 @@ import { authenticate, closedError } from './auth.js';
 import { DAY, IST_OFFSET } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
-import { ID_RE, istDay, randomHex } from './util.js';
+import { ID_RE, istDay, randomHex, statement } from './util.js';
 
 const OP_RE = /^[A-Za-z0-9_-]{16,64}$/;
-
-// Binds a statement to the first N of the call's parameters, N being the highest ?N it uses (D1
-// wants exactly that many).
-function statement(db, sql, params) {
-  let n = 0;
-  for (const m of sql.matchAll(/\?(\d+)/g)) n = Math.max(n, Number(m[1]));
-  return db.prepare(sql).bind(...params.slice(0, n));
-}
 
 const answer = (g, now) => ok({ coins: g.g_coins, win_coins: g.g_win, gift: { to: g.rid, name: g.name, amount: g.amount } }, now);
 

@@ -3,8 +3,8 @@
 // the wallet it came from, once, never for a room that ended meanwhile.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { OPEN_MAX } from '../../src/config.js';
-import { MIN, Player, T0, audit, challenge, clock, get, give, hello, makeKeys, post, q, q1, startWith, wallet } from '../../test/helpers.mjs';
+import { NOSTART, OPEN_MAX } from '../../src/config.js';
+import { MIN, Player, SEC, T0, audit, challenge, clock, get, give, hello, makeKeys, post, q, q1, startWith, sweep, wallet } from '../../test/helpers.mjs';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
 
 before(async () => {
@@ -59,6 +59,33 @@ describe('the list', () => {
     clock.set(T0 + OPEN_MAX + MIN);
     assert.deepEqual((await b.get('rooms', { state: 'open' })).body.list.map((x) => x.stuck), [true], 'past its deadline and not settled yet');
     assert.equal((await b.get('rooms', { state: 'started' })).status, 400);
+  });
+
+  test("a match nobody entered and one a roster player never entered: refunded by the cron, listed with their why ('nostart', 'noshow') and the players' reasons", async () => {
+    const env = freshEnv();
+    const [h1, j1, h2, j2] = [await player(env, 'H1', 20), await player(env, 'J1', 20), await player(env, 'H2', 20), await player(env, 'J2', 20)];
+    const before = [h1, j1, h2, j2].map((p) => wallet(env, p));
+    const nobody = await challenge(env, h1, [j1], { name: 'NOBODY CAME' });
+    await startWith(env, h1, nobody, [[h1, 0], [j1, 1]]);
+    clock.add(MIN);
+    const one = await challenge(env, h2, [j2], { name: 'ONE CAME' });
+    await startWith(env, h2, one, [[h2, 0], [j2, 1]]);
+    clock.add(30 * SEC);
+    assert.equal((await post(env, h2, `/v1/t/${one}/beat`)).body.state, 'started', 'H2 entered the match, J2 never did');
+    clock.set(T0 + MIN + NOSTART);
+    await sweep(env);
+    const b = await loggedIn(env);
+    const r = (await b.get('rooms', { state: 'refunded' })).body;
+    assert.equal(r.counts.refunded, 2);
+    assert.deepEqual(r.list.map((x) => [x.name, x.state, x.outcome, x.escrow, x.entries.map((e) => e.st)]), [
+      ['ONE CAME', 'refunded', { win_team: -1, prize_each: 0, winners: [], why: 'noshow' }, 0, ['refunded', 'refunded']],
+      ['NOBODY CAME', 'refunded', { win_team: -1, prize_each: 0, winners: [], why: 'nostart' }, 0, ['refunded', 'refunded']],
+    ]);
+    assert.deepEqual([h1, j1, h2, j2].map((p) => wallet(env, p)), before, 'every fee back');
+    const reasons = async (tid) => (await b.get('ledger', { ref: tid, kind: 'refund' })).body.list.map((x) => x.reason);
+    assert.deepEqual(await reasons(nobody), ['Refund: NOBODY CAME (match did not start)', 'Refund: NOBODY CAME (match did not start)']);
+    assert.deepEqual(await reasons(one), ['Refund: ONE CAME (a player did not join the match)', 'Refund: ONE CAME (a player did not join the match)']);
+    audit(env);
   });
 
   test('a room lists its host first, then the others as they joined, the ones who left last, whatever their ids', async () => {

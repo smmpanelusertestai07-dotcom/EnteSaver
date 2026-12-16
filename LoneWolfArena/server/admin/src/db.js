@@ -104,4 +104,9 @@ export function cursorOf(v, withKey) {
 export const ID_RE = /^[0-9a-f]{32}$/;
 export const TID_RE = /^[0-9a-f]{16}$/;
 export const WID_RE = /^WD[0-9A-F]{16}$/;
+// A withdrawal's UPI ID as the panel shows it (w: the SQL name of a withdrawals row): NULL while a
+// request made with the automatic return on (auto_return 1) waits unclaimed. Its player can still
+// cancel it and the cron can still return it, so it must not be paid: the panel shows where to pay
+// only once an admin CLAIMed it (withdrawals.js claim, whose answer carries it).
+export const UPI_SHOWN = (w) => `CASE WHEN ${w}.state = 'requested' AND ${w}.auto_return = 1 AND ${w}.claimed_at = 0 THEN NULL ELSE ${w}.upi END`;
 export const OID_RE = /^WA[0-9A-F]{24}$/;

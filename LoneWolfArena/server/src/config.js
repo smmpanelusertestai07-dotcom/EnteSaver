@@ -18,6 +18,20 @@ export const MATCH_MAX = 30 * MINUTE;
 export const BEAT_EVERY = 30 * SECOND; // the client's beat interval (the server only needs BEAT_GAP)
 export const BEAT_GAP = 75 * SECOND;
 export const REPORT_WAIT = 120 * SECOND;
+// Every roster player of a started challenge should enter its match (beat since START, or report)
+// within this long after START: until then a report waits; past it, a match nobody entered is void
+// and everybody refunded, why 'nostart' (design/MONEY_AUTO.txt R8), and in one that some did not
+// enter, each missing player counts as a vote against the other team: the votes of those who
+// played decide when the missing ones could not have changed the result, else it is void, why
+// 'noshow' (R9, src/settle.js decide). Every game since 1.12.0 beats BEAT_EVERY after its match is
+// on screen, so 5 minutes leaves a slow phone time to load.
+export const NOSTART = 5 * MINUTE;
+// From NOSTART after START, a match with a roster player still missing is due (the cron reads it,
+// an account read settles it) for this long: the moment NOSTART decides (R8, R9). When it decides
+// nothing (R9: the players who entered play on), the next moment time alone can decide is the
+// first report's REPORT_WAIT or the deadline, as in any match: the room takes no place in the
+// cron's batch meanwhile. Two runs of the cron (every 5 minutes): one late run is covered.
+export const NOSTART_DUE = 10 * MINUTE;
 export const INVITE_TTL = 10 * MINUTE;
 export const INVITE_GAP = 5 * MINUTE;
 
@@ -52,6 +66,28 @@ export function testMode(env) {
   return String(env?.TEST_MODE ?? '').trim().toLowerCase() === 'true';
 }
 
+// The Worker variable WITHDRAW_AUTO_RETURN (wrangler.toml [vars]): "true" turns on the automatic
+// return of withdrawals (MONEY_AUTO W2, W3; src/withdraw.js): a request made while it is on comes
+// back by itself when nobody paid it in time, and its player may cancel it until it is claimed. Off
+// when missing or anything else: a request then waits for the owner's answer, as before. It goes on
+// only together with an admin panel that has CLAIM, where the owner claims a request before paying
+// it; with a panel without CLAIM he could pay a request whose diamonds went back.
+export function autoReturn(env) {
+  return String(env?.WITHDRAW_AUTO_RETURN ?? '').trim().toLowerCase() === 'true';
+}
+
+// The Worker variable CREDIT_ON_RETURN (wrangler.toml [vars]): "true" turns on THE CREDIT ON RETURN
+// (MONEY_AUTO D13; src/pay.js creditOnReturn): an order paid after its account was deleted while it
+// is on (an 'orphan' with return_credit 1) is credited when the same phone makes that account again
+// while it is on. Off when missing or anything else: no orphan is credited, each waits for the
+// owner's refund by UPI, as before (turning it off stops the credits at once). It goes on only
+// together with an admin panel that has REFUNDED BY UPI, which the owner presses before he sends the
+// money back (an order marked so is never credited); with a panel without it he could refund an
+// orphan by UPI that the player's return then credits too.
+export function returnCredit(env) {
+  return String(env?.CREDIT_ON_RETURN ?? '').trim().toLowerCase() === 'true';
+}
+
 if (HOUSE_CUT !== 0) {
   throw new Error('config: a house cut is not implemented');
 }
@@ -76,6 +112,40 @@ export const ORDER_TTL_S = 180; // the QR's life when the payment page does not 
 export const PAY_BASE = 'https://tranzupi.com';
 export const SELF_URL = 'https://wa-api.wolfarena.workers.dev';
 
+// THE ORDER CHECKS (src/pay.js sweepOrders; design/MONEY_AUTO.txt D4-D6): every order that is not
+// finished is asked about by the cron on its own schedule, the one due first first, until a check
+// TranzUPI answered ends it. ORDER_CHECKS: after the order was made (its QR lives about 3 minutes;
+// the check a day after closes an order nobody paid). FAILED_CHECKS: after TranzUPI said FAILURE
+// (a bank debit that completes later is still credited; the last check ends the watch).
+export const ORDER_CHECKS = Object.freeze([1, 3, 10, 30, 60, 180, 360, 720, 1440].map((m) => m * MINUTE));
+export const FAILED_CHECKS = Object.freeze([10, 60, 360, 1440, 4320].map((m) => m * MINUTE));
+// A check TranzUPI did not answer does not count: the order is asked again after MISS_WAIT, twice
+// that after a second miss in a row, and so on up to MISS_WAIT_MAX (an outage delays the checks,
+// it never skips one). A reply that is no usable word about the order (TranzUPI is up, but says
+// nothing about it: an error, an order it does not know any more, a SUCCESS without a usable
+// amount) does not count either, but its wait doubles on up to ODD_WAIT_MAX: such an order is
+// not asked every half hour for good. Neither is waited for without end: ORDER_GIVE_UP after its
+// last check (the last of ORDER_CHECKS, or of FAILED_CHECKS for a failed one), a check that still
+// gets no usable answer closes the order, with words that say so (src/pay.js sweepOrders); its
+// webhook still credits a payment TranzUPI confirms after that, as for every closed order.
+export const MISS_WAIT = 5 * MINUTE;
+export const MISS_WAIT_MAX = 30 * MINUTE;
+export const ODD_WAIT_MAX = 6 * 60 * MINUTE;
+export const ORDER_GIVE_UP = 7 * DAY;
+// One cron run asks about at most ORDER_SWEEP_N orders, for at most ORDER_SWEEP_MS, and stops
+// asking after SWEEP_MISSES calls in a row that got no reply at all (TranzUPI is down: the next run
+// tries again). Free plan: few D1 queries and subrequests a run (the rooms' part uses some too).
+export const ORDER_SWEEP_N = 5;
+export const ORDER_SWEEP_MS = 20 * SECOND;
+export const SWEEP_MISSES = 2;
+// A call to TranzUPI that has not answered by then has failed: the cron and the webhook (PAY_WAIT);
+// GET /v1/buy/<oid> (POLL_WAIT: the PAY page asks every 3 s, the game waits 8 s for any answer);
+// POST /v1/buy's two calls, create-order and then its payment page, together (BUY_WAIT: under the
+// game's 8 s with the rest of the call).
+export const PAY_WAIT = 5 * SECOND;
+export const POLL_WAIT = 3 * SECOND;
+export const BUY_WAIT = 6 * SECOND;
+
 // WITHDRAW (src/withdraw.js): the amounts a request may ask (the default of the runtime setting
 // `withdraw_amounts`: the owner's minimum 100 and maximum 100 for now) and how many requests an
 // account may make in 24 hours.
@@ -86,6 +156,15 @@ export const WITHDRAWS_PER_DAY = 3;
 // Rs 10", so a fake account that never paid can take nothing out). The default of the runtime
 // setting `withdraw_min_bought`; 0 = off.
 export const WITHDRAW_MIN_BOUGHT = 10;
+// NO REQUEST WAITS FOR GOOD (src/withdraw.js; design/MONEY_AUTO.txt W2, W3): the cron returns a
+// request nobody answered WITHDRAW_WAIT after it was made (state 'rejected', its diamonds back to
+// WINNING). One the admin panel's CLAIM marked (the owner is paying it now) cannot be cancelled by
+// the player, and the cron returns it no sooner than CLAIM_WAIT after the claim (a claim near the
+// end of WITHDRAW_WAIT leaves the owner that long to pay and answer). One cron run returns at most
+// WITHDRAW_SWEEP_N (free plan: one small batch each).
+export const WITHDRAW_WAIT = 72 * 60 * MINUTE;
+export const CLAIM_WAIT = 24 * 60 * MINUTE;
+export const WITHDRAW_SWEEP_N = 5;
 
 // WELCOME BONUS (src/accounts.js): DEPOSIT coins a NEW account gets once, in the batch that makes
 // it (the default of the runtime setting `signup_bonus`; 0 = off).

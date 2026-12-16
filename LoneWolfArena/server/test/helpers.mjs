@@ -254,7 +254,7 @@ export const get = (env, p, path, o) => call(env, p, 'GET', path, undefined, o);
 export const post = (env, p, path, body = {}, o) => call(env, p, 'POST', path, body, o);
 
 export async function hello(env, p, o = {}) {
-  return post(env, p, '/v1/hello', { pk: p.pk, name: o.name ?? p.name, ver: '1.11.1' }, o);
+  return post(env, p, '/v1/hello', { pk: p.pk, name: o.name ?? p.name, ver: o.ver ?? '1.11.1' }, o);
 }
 
 // Players that said hello (each from its own IP unless given).
@@ -290,6 +290,10 @@ export function give(env, p, deposit = 0, win = 0) {
 }
 
 // ---- coin orders -------------------------------------------------------------------------------
+// TranzUPI's hosted payment page as far as the server reads it: the QR (POST /v1/buy answers 502
+// "pay" for a page without one: MONEY_AUTO D9).
+export const QR_PAGE = '<img id="qr-image" src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="">';
+
 // A stand-in for TranzUPI in place of fetch until restore(): create-order, the payment page and
 // check-order-status, which says gw.status[oid] ('PENDING' until a test sets 'SUCCESS' or
 // 'FAILURE') for the amount the order was made with.
@@ -303,7 +307,7 @@ export function fakePay() {
       gw.vkey[f.get('order_id')] = f.get('verify_key');
       return Response.json({ status: true, result: { orderId: f.get('order_id'), payment_url: 'https://tranzupi.com/pay/TOKEN7' } });
     }
-    if (u === 'https://tranzupi.com/pay/TOKEN7') return new Response('<img id="qr-image" src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="">');
+    if (u === 'https://tranzupi.com/pay/TOKEN7') return new Response(QR_PAGE);
     if (u.endsWith('/api/check-order-status')) {
       const oid = f.get('order_id');
       return Response.json({ status: 'COMPLETED', result: { orderId: oid, status: gw.status[oid] ?? 'PENDING', amount: gw.amounts[oid], utr: `UTR${oid.slice(-6)}` } });
@@ -368,6 +372,7 @@ export async function startWith(env, host, tid, roster) {
 // last row's bal = coins, 0 <= win_coins <= coins. Per entry: its fee comes back (refund) or out
 // (prize) at most once, each part to its wallet. Per challenge: its escrow matches its state and a
 // settled one created or lost nothing. Gifts: two rows each (sender -, receiver +), DEPOSIT only.
+// Withdrawals: the diamonds taken once, given back at most once, and only for a rejected request.
 // BOUGHT (migration 0009 on): each account's bought_paise, which the server keeps in step batch by
 // batch, = what tools/fill_bought.sql works out from nothing (the paid orders, the recover_in rows,
 // the admin log's deletes).
@@ -455,6 +460,20 @@ export function audit(env) {
        (SELECT COUNT(*) FROM ledger WHERE kind = 'gift' AND (w != 0 OR d = 0)) AS odd`,
   );
   assert.deepEqual([gifts.rows, gifts.net, gifts.sent, gifts.odd], [2 * gifts.g, 0, gifts.amt, 0], 'gifts: two DEPOSIT rows each, nothing made or lost');
+
+  // Withdrawals: each request took its diamonds once (one withdraw row of -amount, from WINNING); a
+  // waiting or paid one has no coins-back row, a rejected one (REJECT, returned, cancelled, bounced)
+  // at most one (none: its account was gone), of exactly its amount, to WINNING.
+  const wd = q(
+    env,
+    `SELECT w.wid, w.state, w.amount,
+       (SELECT COUNT(*) FROM ledger l WHERE l.ref = w.wid AND l.kind = 'withdraw') AS outs,
+       (SELECT COUNT(*) FROM ledger l WHERE l.ref = w.wid AND l.kind = 'withdraw' AND (l.d != -w.amount OR l.w != -w.amount)) AS oddout,
+       (SELECT COUNT(*) FROM ledger l WHERE l.ref = w.wid AND l.kind = 'withdraw_back') AS backs,
+       (SELECT COUNT(*) FROM ledger l WHERE l.ref = w.wid AND l.kind = 'withdraw_back' AND (l.d != w.amount OR l.w != w.amount)) AS oddback
+     FROM withdrawals w`,
+  ).filter((r) => r.outs !== 1 || r.oddout > 0 || r.oddback > 0 || r.backs > (r.state === 'rejected' ? 1 : 0));
+  assert.deepEqual(wd, [], 'withdrawals: the diamonds taken once, given back at most once and only for a rejected request');
 
   const twice = q(env, "SELECT pid, COUNT(*) AS n FROM entries WHERE st IN ('paid', 'in') GROUP BY pid HAVING n > 1");
   assert.deepEqual(twice, [], 'one active challenge per player');

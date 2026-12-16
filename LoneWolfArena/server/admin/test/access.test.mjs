@@ -45,7 +45,7 @@ describe('the private link', () => {
       assert.deepEqual(await shot(await get(env, `/${SECRET}/panel.js`, { method })), want, `${method} panel.js`);
     }
     // an API name with the wrong method is not there either (a GET never reaches a change)
-    for (const [method, name] of [['GET', 'logout'], ['GET', 'bonus'], ['GET', 'user/coins'], ['GET', 'withdrawals/answer'], ['POST', 'home'], ['POST', 'users'], ['PUT', 'login']]) {
+    for (const [method, name] of [['GET', 'logout'], ['GET', 'bonus'], ['GET', 'user/coins'], ['GET', 'withdrawals/answer'], ['GET', 'withdrawals/claim'], ['GET', 'orders/upi_refunded'], ['POST', 'home'], ['POST', 'users'], ['PUT', 'login']]) {
       assert.deepEqual(await shot(await get(env, `/${SECRET}/api/${name}`, { method, headers: { 'x-wa-admin': '1' } })), want, `${method} ${name}`);
     }
     assert.ok(!want.body.includes(SECRET) && !want.headers.some(([, v]) => v.includes(SECRET)));

@@ -75,7 +75,7 @@ test('buy: order made with the key on the server; QR, ttl and pay_url come back'
   assert.equal((await post(env, a, '/v1/buy', { pack: 'c7' })).status, 400);
 });
 
-test('status: pending, then expired after the QR ends, then SUCCESS adds paid coins once', async () => {
+test('status: pending, then expired after the QR ends, then SUCCESS adds paid coins once; another amount counts for what was paid', async () => {
   fakeGateway();
   const env = makeEnv({ TRANZUPI_KEY: 'k' });
   const [a] = await players(env, 1, 'C');
@@ -87,10 +87,6 @@ test('status: pending, then expired after the QR ends, then SUCCESS adds paid co
   clock.add(200 * 1000);
   assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.state, 'expired');
   gw.status = 'SUCCESS';
-  gw.amount = '1.00'; // a wrong amount never counts (Rs 1: what 10 coins cost before 1 coin = Rs 1)
-  assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.state, 'expired');
-  assert.equal(paidCoins(env, a), 0);
-  gw.amount = '10.00';
   const r = await get(env, a, `/v1/buy/${oid}`);
   assert.equal(r.body.state, 'paid');
   assert.equal(paidCoins(env, a), 10);
@@ -100,6 +96,18 @@ test('status: pending, then expired after the QR ends, then SUCCESS adds paid co
   assert.equal(q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id).coins, free + 10, 'bought coins land in coins');
   const rows = q(env, "SELECT d, pd, kind, ref FROM ledger WHERE pid = ? AND kind = 'buy'", a.id);
   assert.deepEqual(rows, [{ d: 10, pd: 0, kind: 'buy', ref: oid }]);
+  // another order, for which TranzUPI says Rs 1 was paid instead of its Rs 10 (MONEY_AUTO D7): what
+  // was paid counts, at the order's own price per coin, never the price asked (Rs 1: 1 coin, not 10)
+  gw.status = 'PENDING';
+  const other = (await post(env, a, '/v1/buy', { pack: 'p10' })).body.oid;
+  gw.status = 'SUCCESS';
+  gw.amount = '1.00';
+  const o = await get(env, a, `/v1/buy/${other}`);
+  assert.deepEqual([o.body.state, o.body.coins, o.body.balance], ['paid', 1, bal + 1]);
+  assert.equal(o.body.reason, 'You paid ₹1.00 instead of ₹10.00: 1 coin added for what you paid.');
+  gw.amount = '10.00'; // TranzUPI saying another amount later changes nothing: credited once
+  assert.equal((await get(env, a, `/v1/buy/${other}`)).body.balance, bal + 1);
+  assert.deepEqual(q(env, "SELECT d FROM ledger WHERE pid = ? AND kind = 'buy' ORDER BY n", a.id), [{ d: 10 }, { d: 1 }]);
   audit(env);
 });
 

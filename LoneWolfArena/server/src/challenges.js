@@ -291,17 +291,43 @@ function parseRoster(v) {
   return out.some((p) => p.team === 0) && out.some((p) => p.team === 1) ? out : null;
 }
 
+// True when the started room's roster is exactly these players on these teams.
+function sameRoster(entries, roster) {
+  const team = new Map(entries.filter((e) => e.st === 'in').map((e) => [e.pid, e.team]));
+  return team.size === roster.length && roster.every((p) => team.get(p.id) === p.team);
+}
+
+// The room and the caller's wallets, read in one batch (so the wallets are those of that moment:
+// a START that started the room took the host's fee in the same batch).
+async function roomAndWallets(env, tid, id) {
+  const [c, e, a] = await env.DB.batch([...snapStatements(env.DB, tid), coinsOf(env.DB, id)]);
+  return { snap: toSnap(c, e), mine: a.results[0] };
+}
+
+// START sent again for a room it started (MONEY_AUTO R7: its answer was lost, and the host's game
+// starts the match only on an ok answer): the same roster and teams get START's answer again (the
+// pot, the host's wallets now: `mine`, read with `snap`) and nothing is taken again. A room that is
+// due by now (src/settle.js decide: a roster player did not enter the match within NOSTART, or the
+// deadline) is settled first; then, as for another roster, 409 "state".
+async function startedAgain(cx, snap, roster, mine) {
+  const s = await settleSnap(cx.env, snap, cx.now);
+  if (s.done || s.raced || !sameRoster(snap.entries, roster)) throw new HttpError(409, 'state');
+  return ok({ pot: snap.c.pot, coins: mine.coins, win_coins: mine.win_coins }, cx.now);
+}
+
 // POST /v1/t/<tid>/start {roster: [{id, team}]} -> {pot, coins, win_coins}: host only, open only. Every
 // roster player must have paid (409 "unpaid" + ids); paid players left out get their fee back.
-// The host, when in the roster, pays the fee now (402 "coins" when short).
+// The host, when in the roster, pays the fee now (402 "coins" when short). Sent again for a room it
+// started, with the same roster: the same answer, nothing taken again (startedAgain).
 export async function start(cx, tid) {
   const roster = parseRoster(parseJson(cx.raw).roster);
   if (!roster) throw bad();
   const acct = await authenticate(cx);
-  const snap = await loadSnap(cx.env, tid);
+  const { snap, mine: wallets } = await roomAndWallets(cx.env, tid, acct.id);
   if (!snap) throw new HttpError(404, 'none');
   const c = snap.c;
   if (c.host !== acct.id) throw new HttpError(403, 'host');
+  if (c.state === 'started') return startedAgain(cx, snap, roster, wallets);
   if (c.state === 'open' && cx.now >= c.deadline) await settleSnap(cx.env, snap, cx.now); // timed out: refund it
   if (c.state !== 'open' || cx.now >= c.deadline) throw new HttpError(409, 'state');
   if (roster.length > c.total || [0, 1].some((t) => roster.filter((p) => p.team === t).length > c.size)) throw bad();
@@ -357,7 +383,9 @@ export async function start(cx, tid) {
   const coins = mine?.coins ?? 0;
   if (r[0].meta.changes === 1) return ok({ pot, coins, win_coins: mine?.win_coins ?? 0 }, now);
   // something changed since the read (a player left, a cancel, a timeout): say what
-  const again = await loadSnap(cx.env, tid);
+  const { snap: again, mine: latest } = await roomAndWallets(cx.env, tid, acct.id);
+  // the same START sent twice at once: the other one started the room
+  if (again && again.c.state === 'started') return startedAgain(cx, again, roster, latest);
   if (again && again.c.state === 'open' && now < again.c.deadline) {
     const still = new Set(again.entries.filter((e) => e.st === 'paid').map((e) => e.pid));
     const ids2 = roster.filter((p) => !still.has(p.id)).map((p) => p.id);
@@ -398,7 +426,10 @@ const outcomeOf = (snap) => (snap.c.outcome ? JSON.parse(snap.c.outcome) : null)
 
 // POST /v1/t/<tid>/result {win_team, cheat?} -> {settled, outcome?, coins, win_coins}: a roster player's
 // view of the end (0 | 1: the side that won; -1: a draw / no result). A player's first report
-// counts; cheat = true (this phone's own Guard ended its match) drops its vote.
+// counts; cheat = true (this phone's own Guard ended its match) drops its vote. While a roster
+// player has not entered the match, reports wait (settled false) up to NOSTART after START: then
+// the missing player counts against the other team, and the match is void when he could have
+// changed the result (src/settle.js decide, MONEY_AUTO R9).
 export async function result(cx, tid) {
   const b = parseJson(cx.raw);
   if (b.win_team !== 0 && b.win_team !== 1 && b.win_team !== -1) throw bad();

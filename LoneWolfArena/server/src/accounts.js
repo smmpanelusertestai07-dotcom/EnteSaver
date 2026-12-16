@@ -1,9 +1,10 @@
 // Accounts: status, hello (creates the account: the welcome bonus; daily coins), me, the lobby poll,
 // recovery.
-import { API_VERSION, DAILY_COINS, IP_SALT, LEDGER_SHOWN, NEW_ACCOUNTS_PER_IP, PK_MAX, START_COINS, testMode } from './config.js';
-import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, readAccount, signedText, take, verifySig } from './auth.js';
+import { API_VERSION, DAILY_COINS, IP_SALT, LEDGER_SHOWN, NEW_ACCOUNTS_PER_IP, PK_MAX, START_COINS, returnCredit, testMode } from './config.js';
+import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, missingSql, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
+import { creditOnReturn } from './pay.js';
 import { cfgOf } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
 import { cleanText, isInt, istDate, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
@@ -19,7 +20,8 @@ export async function status(cx) {
 // signed with the key in the body (the id must be the start of its hash); creates the account on
 // first sight. bonus: the welcome bonus this call gave (only the call that made the account).
 // bought: the BOUGHT total in whole rupees (src/withdraw.js; also in me, lobby, recover, withdraw
-// and an order's state).
+// and an order's state). coins and bought of the call that makes an account again after an admin
+// DELETE include the orders of that id paid while it was deleted (createAccount).
 export async function hello(cx) {
   const b = parseJson(cx.raw);
   const name = cleanText(b.name, 1, 16);
@@ -73,7 +75,10 @@ const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 // account row exists exactly when its start and bonus rows do, so a hello gives a bonus once per
 // account (a hello repeated after a crash finds the account and gives nothing; two at once: one
 // batch makes the account, the other fails on its id and writes nothing). recover keeps it to one
-// per player.
+// per player. A phone whose account the admin panel deleted makes the same id again: while the
+// Worker variable CREDIT_ON_RETURN is on, the same batch credits it the orders of that id paid
+// while it was deleted and the variable was on (src/pay.js creditOnReturn, MONEY_AUTO D13), so
+// coins and bought tell the balance and the BOUGHT total with them.
 async function createAccount(cx, h, pk, name, ver) {
   const db = cx.env.DB;
   const now = cx.now;
@@ -103,6 +108,8 @@ async function createAccount(cx, h, pk, name, ver) {
         .bind(h.id, pk, name, ver, start + bonus, h.ts, now, istDay(now), recHash, op, ipHash, cap),
       db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'start', '', created, ?3 ${made} AND ?3 > 0`).bind(h.id, op, start),
       db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'bonus', '', created, coins ${made} AND ?3 > 0`).bind(h.id, op, bonus),
+      ...creditOnReturn(db, h.id, op, now, returnCredit(cx.env)),
+      db.prepare(`SELECT coins, bought_paise ${made}`).bind(h.id, op),
     ]);
   } catch (e) {
     // the same new id said hello twice at once: the other call made the account (nothing of this
@@ -115,7 +122,8 @@ async function createAccount(cx, h, pk, name, ver) {
     const n = await db.prepare(ALL_ACCOUNTS).first();
     throw n.n >= cap ? new HttpError(403, 'server_full') : new HttpError(429, 'accounts');
   }
-  return ok({ id: h.id, coins: start + bonus, win_coins: 0, bought: 0, fresh: true, recovery, daily: 0, bonus }, now);
+  const a = r.at(-1).results[0];
+  return ok({ id: h.id, coins: a.coins, win_coins: 0, bought: rupeesOf(a.bought_paise), fresh: true, recovery, daily: 0, bonus }, now);
 }
 
 const LEDGER_SQL = 'SELECT d, w, kind, ref, at, bal FROM ledger WHERE pid = ?1 ORDER BY n DESC LIMIT ?2';
@@ -176,13 +184,14 @@ export async function recover(cx) {
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
   const hash = await sha256Hex(letters);
-  const OLD_SQL = `SELECT a.id, e.tid AS active, c.state, c.deadline, c.first_report FROM accounts a
+  const OLD_SQL = `SELECT a.id, e.tid AS active, c.state, c.deadline, c.first_report, c.started,
+      ${missingSql('c')} AS missing FROM accounts a
     LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in') LEFT JOIN challenges c ON c.tid = e.tid
     WHERE a.rec_hash = ?1 AND a.closed = 0`;
   let old = await db.prepare(OLD_SQL).bind(hash).first();
   if (!old) throw new HttpError(404, 'code');
   if (old.id === acct.id) throw new HttpError(409, 'self');
-  if (old.active && isDue(old.state, old.deadline, old.first_report, cx.now)) {
+  if (old.active && isDue(old.state, old.deadline, old.first_report, cx.now, old.started, old.missing)) {
     await settleTid(cx.env, old.active, cx.now);
     old = (await db.prepare(OLD_SQL).bind(hash).first()) || old;
   }

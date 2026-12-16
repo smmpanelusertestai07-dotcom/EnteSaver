@@ -3,14 +3,20 @@
 //
 // URL: https://wa-pay.wolfarena.workers.dev/ntoaa/api/payment-webhook (also /api/payment-webhook)
 //
-// LEGAL GUARD: payments are not connected. Nothing here adds coins: every call is only recorded in
-// the D1 table pay_events (ids, amount, state), never the payer's email, phone, card or UPI id.
-// Coins for a payment come later, and only after legal advice (design/SERVER.txt: LEGAL GUARD).
+// TRANZUPI (the gateway in use): every POST on those paths goes on, as it came (body, type,
+// headers), to the game API (the service binding API = wa-api), which owns the orders and the coins:
+// its word alone adds nothing there (the order must be ours, its verify_key must match, and
+// TranzUPI's check-order-status decides; src/pay.js webhook). TranzUPI does not document its
+// webhook's form, so a form, JSON or multipart body all go on (design/MONEY_AUTO.txt D15); wa-api
+// logs a call it refuses, and its cron credits a payment whose webhook never came.
 //
-// Signature check: set the Worker secret PAY_WEBHOOK_SECRET (Cloudflare dashboard > Workers & Pages >
-// wa-pay > Settings > Variables and Secrets, type Secret) to the webhook secret entered in the
-// gateway. From then on only signed calls are taken: Razorpay (X-Razorpay-Signature = hex
-// HMAC-SHA256 of the body) and Cashfree (x-webhook-signature = base64 HMAC-SHA256 of
+// OTHER GATEWAYS (Razorpay, Cashfree: not connected): their calls, known by their signature
+// headers, are only recorded in the D1 table pay_events (ids, amount, state), never the payer's
+// email, phone, card or UPI id; nothing here adds coins. So is every call while wa-pay has no API
+// binding. Signature check: set the Worker secret PAY_WEBHOOK_SECRET (Cloudflare dashboard >
+// Workers & Pages > wa-pay > Settings > Variables and Secrets, type Secret) to the webhook secret
+// entered in the gateway. From then on only signed calls are taken: Razorpay (X-Razorpay-Signature
+// = hex HMAC-SHA256 of the body) and Cashfree (x-webhook-signature = base64 HMAC-SHA256 of
 // x-webhook-timestamp + body). Without the secret, calls are kept marked unverified (200 a day).
 
 const PATHS = new Set(["/ntoaa/api/payment-webhook", "/api/payment-webhook"]);
@@ -18,13 +24,14 @@ const MAX_BODY = 64 * 1024;
 const UNVERIFIED_PER_DAY = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// A call of another gateway (recorded here) rather than TranzUPI's (sent on to wa-api).
+const otherGateway = (request) => request.headers.has("x-razorpay-signature") || request.headers.has("x-webhook-signature");
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     if (PATHS.has(path)) {
-      // TranzUPI posts form fields: the game API (service binding API = wa-api) checks and credits them.
-      const form = (request.headers.get("content-type") || "").includes("x-www-form-urlencoded");
-      if (request.method === "POST" && form && env.API) {
+      if (request.method === "POST" && env.API && !otherGateway(request)) {
         return env.API.fetch(new Request("https://wa-api/ntoaa/api/payment-webhook", request));
       }
       if (request.method === "POST") return webhook(request, env);
