@@ -1,7 +1,7 @@
 // The Node host's one command (design/MATCH_SERVER.txt, HOSTS AND STORAGE), on any Linux VM or
 // container with Node.js 22.13 or later, from server/match/:
 //
-//   MATCH_TICKET_KEY=... MATCH_SERVER_KEY=... MATCH_API_URL=https://<wa-api> node src/node/main.js
+//   MATCH_TICKET_KEY=... MATCH_SERVER_KEY_NODE=... MATCH_API_URL=https://<wa-api> node src/node/main.js
 //
 // (and PORT, MATCH_HOST, MATCH_DB: server.js configOf). SIGTERM or SIGINT stops it cleanly: every
 // room saved, every phone told to come back (1012); the next start makes the rooms again.

@@ -78,8 +78,13 @@ export class FakeCtx {
   constructor() {
     this.sockets = [];
     this.alarm = null;
+    this.kv = new Map(); // storage.get / put
     this.storage = {
       sql: new FakeSql(),
+      get: async (k) => structuredClone(this.kv.get(k)),
+      put: async (k, v) => {
+        this.kv.set(k, structuredClone(v));
+      },
       getAlarm: async () => this.alarm,
       setAlarm: async (t) => {
         this.alarm = t;

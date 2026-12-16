@@ -6,15 +6,16 @@ import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
 import { creditOnReturn } from './pay.js';
-import { cfgOf } from './settings.js';
+import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
 import { cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex } from './util.js';
 
-// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting as it is
-// now (settings.js: at most one database read every SETTINGS_TTL per isolate); fees = cfg.fees.
+// GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting but
+// settings.js HIDDEN as it is now (settings.js: at most one database read every SETTINGS_TTL per
+// isolate); fees = cfg.fees.
 export async function status(cx) {
   const cfg = await cfgOf(cx);
-  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg }, cx.now);
+  return ok({ v: API_VERSION, test_mode: testMode(cx.env), fees: cfg.fees, cfg: publicCfg(cfg) }, cx.now);
 }
 
 // POST /v1/hello {pk, name, ver} -> {id, coins, win_coins, bought, fresh, recovery, daily, bonus}:
@@ -168,7 +169,9 @@ const MINE = Object.freeze({ mine: true });
 // caller's account and closes that one for good: its restore blob goes too; a code works once.
 // The old account's BOUGHT total (src/withdraw.js) is added to the caller's in the same batch (the
 // old account keeps its own: an order of it paid later adds to both, src/pay.js credit), so a
-// player who bought on an old phone may still withdraw after restoring. 404 "code"
+// player who bought on an old phone may still withdraw after restoring. The old account's gift
+// switches (accounts.gift_block, set in the admin panel; src/gift.js) carry over the same way: the
+// caller's account keeps its own and gets the old one's too. 404 "code"
 // (no such code), 409 "self" (the caller's own code), 409 "busy" (that account is in a live
 // challenge), 409 "busy" {mine: true} (the caller's own account is: its fee is held there).
 // ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026): when the old account ever had a
@@ -216,7 +219,8 @@ export async function recover(cx) {
       .prepare(`UPDATE accounts SET coins = coins + (SELECT o.coins FROM accounts o WHERE o.id = ?1),
           paid_coins = paid_coins + (SELECT o.paid_coins FROM accounts o WHERE o.id = ?1),
           win_coins = win_coins + (SELECT o.win_coins FROM accounts o WHERE o.id = ?1),
-          bought_paise = bought_paise + (SELECT o.bought_paise FROM accounts o WHERE o.id = ?1)
+          bought_paise = bought_paise + (SELECT o.bought_paise FROM accounts o WHERE o.id = ?1),
+          gift_block = gift_block | (SELECT o.gift_block FROM accounts o WHERE o.id = ?1)
         WHERE id = ?3 AND ${moved}`)
       .bind(old.id, op, acct.id),
     db

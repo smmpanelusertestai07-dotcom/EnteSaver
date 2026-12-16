@@ -16,6 +16,16 @@ rules = [
   { type = "Data", globs = ["**/site/*.webp", "**/site/*.woff2", "**/site/*.png"], fallthrough = false },
 ]
 
+# Workers Logs without invocation logs (those keep every request's URL, so the secret first path
+# segment, its headers and IP). The code's own lines never hold the token, an address or a user
+# agent; after the first deploy, check that their log events carry no request field either (else
+# turn [observability] off for this Worker).
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
 [[kv_namespaces]]
 binding = "KV"
 id = "212c4494c2c247db816b401ffb957b92"

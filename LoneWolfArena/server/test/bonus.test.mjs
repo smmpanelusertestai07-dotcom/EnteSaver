@@ -120,6 +120,19 @@ const rows = (env, p) => q(env, 'SELECT d, w, kind, ref, bal, note FROM ledger W
 const tx = async (env, p) => (await get(env, p, '/v1/tx')).body.rows.map((r) => [r.kind, r.d, r.w, r.ref, r.reason]);
 const takeBacks = (env) => q(env, "SELECT pid, d, ref FROM ledger WHERE kind = 'bonus' AND d < 0 ORDER BY n");
 const BACK = 'Welcome bonus taken back (one per player)';
+// A paid room of host's that p joins and loses (both say the host's team won): p's fee is spent.
+async function lose(env, host, p, fee) {
+  const tid = await challenge(env, host, [p], { fee });
+  await startWith(env, host, tid, [[host, 0], [p, 1]]);
+  await post(env, host, `/v1/t/${tid}/result`, { win_team: 0 });
+  assert.equal((await post(env, p, `/v1/t/${tid}/result`, { win_team: 0 })).body.settled, true);
+  return tid;
+}
+// a gift of welcome bonus coins: refused (only coins an account bought can be sent)
+async function unsent(env, from, to, amount, op) {
+  const r = await post(env, from, '/v1/gift', { to: to.id, amount, op });
+  assert.deepEqual([r.status, r.body.err, r.body.sendable], [402, 'bought', 0]);
+}
 const MOVED_IN = 'Coins moved from your old phone';
 const bonusRow = { d: 10, w: 0, kind: 'bonus', ref: '', bal: 10, note: '' };
 
@@ -176,16 +189,17 @@ describe('ONE WELCOME BONUS PER PLAYER: RESTORE COINS gives the caller\'s own we
     clock.set(T0);
     const env = realEnv();
     const [old, old2, p, friend] = [await join(env, 'SPENT'), await join(env, 'SECOND'), await join(env, 'CALLER'), await join(env, 'FRIEND')];
-    const gift = (from, amount, n) => post(env, from, '/v1/gift', { to: friend.id, amount, op: `bonus_gift_op_${n}_0123456789` });
-    assert.equal((await gift(old, 10, 1)).status, 200); // the old account gave its bonus away ...
+    await unsent(env, old, friend, 10, 'bonus_gift_op_1_0123456789'); // (a gift of it is refused)
+    await lose(env, friend, old, 10); // the old account spent its bonus ...
     give(env, old, 0, 30); // ... and holds only WINNING coins
-    assert.equal((await gift(p, 5, 2)).status, 200); // the caller spent 5 of its 10
+    await unsent(env, p, friend, 5, 'bonus_gift_op_2_0123456789');
+    const tid = await lose(env, friend, p, 5); // the caller spent 5 of its 10
     const r = await recover(env, p, old);
     assert.deepEqual([r.status, r.body.coins, r.body.win_coins, r.body.bonus_back], [200, 30, 30, 5], 'DEPOSIT 5 after the move: 5 go back, the 30 WINNING stay');
     assert.deepEqual(wallet(env, p), { coins: 30, win_coins: 30, deposit: 0 });
     assert.deepEqual(rows(env, p), [
       bonusRow,
-      { d: -5, w: 0, kind: 'gift', ref: friend.id, bal: 5, note: 'FRIEND' },
+      { d: -5, w: 0, kind: 'fee', ref: tid, bal: 5, note: '' },
       { d: 30, w: 30, kind: 'recover_in', ref: old.id, bal: 35, note: '' },
       { d: -5, w: 0, kind: 'bonus', ref: old.id, bal: 30, note: 'one per player' },
     ]);
@@ -312,40 +326,38 @@ describe('ONE WELCOME BONUS PER PLAYER: RESTORE COINS gives the caller\'s own we
     clock.set(T0);
     const env = realEnv();
     const [old, p, host] = [await join(env, 'OLDPHONE'), await join(env, 'NEWPHONE'), await join(env, 'HOST')];
-    give(env, host, 10); // (a fee-20 room needs 20 coins to make)
-    // the old phone's 10 go to the new one (a gift), whose 20 DEPOSIT then pay a fee of 20
-    assert.equal((await post(env, old, '/v1/gift', { to: p.id, amount: 10, op: 'park_gift_op_0123456789' })).status, 200);
-    const tid = await challenge(env, host, [p], { fee: 20 });
-    assert.deepEqual([wallet(env, p), wallet(env, old)], [{ coins: 0, win_coins: 0, deposit: 0 }, { coins: 0, win_coins: 0, deposit: 0 }]);
+    // the old phone's 10 cannot go to the new one as a gift; the new one's own 10 DEPOSIT pay a fee of 10
+    await unsent(env, old, p, 10, 'park_gift_op_0123456789');
+    const tid = await challenge(env, host, [p], { fee: 10 });
+    assert.deepEqual([wallet(env, p), wallet(env, old)], [{ coins: 0, win_coins: 0, deposit: 0 }, { coins: 10, win_coins: 0, deposit: 10 }]);
     const busy = await recover(env, p, old);
     assert.deepEqual([busy.status, busy.body.err, busy.body.mine], [409, 'busy', true]);
     // nothing moved or taken; the old account and its code are as they were
     assert.deepEqual(q1(env, 'SELECT closed, moved_to FROM accounts WHERE id = ?', old.id), { closed: 0, moved_to: '' });
-    assert.deepEqual([rows(env, p).map((x) => x.kind), takeBacks(env)], [['bonus', 'gift', 'fee'], []]);
+    assert.deepEqual([rows(env, p).map((x) => x.kind), takeBacks(env)], [['bonus', 'fee'], []]);
     audit(env);
     // out of the room (its fee back), the same code: the caller's own bonus goes back
-    assert.equal((await post(env, p, `/v1/t/${tid}/leave`)).body.coins, 20);
+    assert.equal((await post(env, p, `/v1/t/${tid}/leave`)).body.coins, 10);
     clock.add(MIN);
     const r = await recover(env, p, old);
     assert.deepEqual([r.status, r.body.coins, r.body.win_coins, r.body.bonus_back], [200, 10, 0, 10]);
     assert.deepEqual(rows(env, p), [
       bonusRow,
-      { d: 10, w: 0, kind: 'gift', ref: old.id, bal: 20, note: 'OLDPHONE' },
-      { d: -20, w: 0, kind: 'fee', ref: tid, bal: 0, note: '' },
-      { d: 20, w: 0, kind: 'refund', ref: tid, bal: 20, note: '' },
-      { d: 0, w: 0, kind: 'recover_in', ref: old.id, bal: 20, note: '' },
+      { d: -10, w: 0, kind: 'fee', ref: tid, bal: 0, note: '' },
+      { d: 10, w: 0, kind: 'refund', ref: tid, bal: 10, note: '' },
+      { d: 10, w: 0, kind: 'recover_in', ref: old.id, bal: 20, note: '' },
       { d: -10, w: 0, kind: 'bonus', ref: old.id, bal: 10, note: 'one per player' },
     ]);
     assert.deepEqual((await tx(env, p))[0], ['bonus', -10, 0, old.id, BACK]);
-    assert.deepEqual(audit(env), { made: 30, balances: 30, escrow: 0 }, 'two welcome bonuses left: the host\'s and one of this player\'s');
+    assert.deepEqual(audit(env), { made: 20, balances: 20, escrow: 0 }, 'two welcome bonuses left: the host\'s and one of this player\'s');
   });
 
   test('j) the same restore, the same result whatever the timing: a room of the caller\'s that timed out is settled first (its fee back), then the bonus goes back', async () => {
     clock.set(T0);
     const env = realEnv();
     const [old, p, host, friend] = [await join(env, 'LOST'), await join(env, 'NEWPHONE'), await join(env, 'HOST'), await join(env, 'FRIEND')];
-    // a lost phone that gave its bonus away and holds 40 WINNING
-    assert.equal((await post(env, old, '/v1/gift', { to: friend.id, amount: 10, op: 'lost_gift_op_0123456789' })).status, 200);
+    // a lost phone that holds its bonus (a gift of it is refused) and 40 WINNING
+    await unsent(env, old, friend, 10, 'lost_gift_op_0123456789');
     give(env, old, 0, 40);
     const tid = await challenge(env, host, [p], { fee: 10 });
     const busy = await recover(env, p, old);
@@ -353,14 +365,14 @@ describe('ONE WELCOME BONUS PER PLAYER: RESTORE COINS gives the caller\'s own we
     // nobody leaves; the room times out and no sweep has run yet: the restore settles it first
     clock.add(OPEN_MAX);
     const r = await recover(env, p, old);
-    assert.deepEqual([r.status, r.body.coins, r.body.win_coins, r.body.bonus_back], [200, 40, 40, 10], 'as when restored outside a room');
+    assert.deepEqual([r.status, r.body.coins, r.body.win_coins, r.body.bonus_back], [200, 50, 40, 10], 'as when restored outside a room');
     assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', tid).state, 'refunded');
-    assert.deepEqual(wallet(env, p), { coins: 40, win_coins: 40, deposit: 0 });
+    assert.deepEqual(wallet(env, p), { coins: 50, win_coins: 40, deposit: 10 });
     assert.deepEqual(rows(env, p).slice(1), [
       { d: -10, w: 0, kind: 'fee', ref: tid, bal: 0, note: '' },
       { d: 10, w: 0, kind: 'refund', ref: tid, bal: 10, note: '' },
-      { d: 40, w: 40, kind: 'recover_in', ref: old.id, bal: 50, note: '' },
-      { d: -10, w: 0, kind: 'bonus', ref: old.id, bal: 40, note: 'one per player' },
+      { d: 50, w: 40, kind: 'recover_in', ref: old.id, bal: 60, note: '' },
+      { d: -10, w: 0, kind: 'bonus', ref: old.id, bal: 50, note: 'one per player' },
     ]);
     audit(env);
   });
@@ -387,9 +399,8 @@ describe('ONE WELCOME BONUS PER PLAYER: RESTORE COINS gives the caller\'s own we
     clock.set(T0);
     const env = realEnv();
     const [old, p, host] = [await join(env, 'OLDPHONE'), await join(env, 'NEWPHONE'), await join(env, 'HOST')];
-    assert.equal((await post(env, old, '/v1/gift', { to: p.id, amount: 10, op: 'race_gift_op_0123456789' })).status, 200);
-    give(env, host, 10);
-    const tid = await challenge(env, host, [], { fee: 20 });
+    await unsent(env, old, p, 10, 'race_gift_op_0123456789');
+    const tid = await challenge(env, host, [], { fee: 10 });
     // the caller's own join runs just before the restore's batch (two calls of one phone at once)
     const realBatch = env.DB.batch;
     let armed = true;
@@ -410,10 +421,10 @@ describe('ONE WELCOME BONUS PER PLAYER: RESTORE COINS gives the caller\'s own we
     assert.deepEqual([joined.status, joined.body.coins], [200, 0], 'the join went first');
     assert.deepEqual([raced.status, raced.body.err, raced.body.mine], [409, 'busy', true]);
     assert.deepEqual(q1(env, 'SELECT closed, moved_to FROM accounts WHERE id = ?', old.id), { closed: 0, moved_to: '' });
-    assert.deepEqual([rows(env, p).map((x) => x.kind), takeBacks(env)], [['bonus', 'gift', 'fee'], []]);
+    assert.deepEqual([rows(env, p).map((x) => x.kind), takeBacks(env)], [['bonus', 'fee'], []]);
     audit(env);
     // once out of the room the restore goes through, and the bonus goes back once
-    assert.equal((await post(env, p, `/v1/t/${tid}/leave`)).body.coins, 20);
+    assert.equal((await post(env, p, `/v1/t/${tid}/leave`)).body.coins, 10);
     const r = await recover(env, p, old);
     assert.deepEqual([r.status, r.body.coins, r.body.bonus_back], [200, 10, 10]);
     assert.deepEqual(takeBacks(env), [{ pid: p.id, d: -10, ref: old.id }]);

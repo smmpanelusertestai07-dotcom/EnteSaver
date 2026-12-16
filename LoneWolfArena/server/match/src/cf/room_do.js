@@ -9,12 +9,17 @@
 //
 // A room exists only once one of our own Workers has called make(config) on its object (an RPC
 // call; no public request reaches it); a socket for a room nobody made gets KICK ROOM_CLOSED.
-// Tickets are checked with the secret MATCH_TICKET_KEY (host/ticket.js): with no key set, every
-// ticket is refused (KICK BAD_TICKET, never a ban). Reports are signed with MATCH_SERVER_KEY.
+// A socket reaches a room's object only with the room's pass in its url (host/sign.js, the room
+// pass: /v1/match/<room id>_<pass>, made by wa-api with this host's key), checked before the object
+// is named: any other name gets 404 and no object. Tickets are checked with the secret
+// MATCH_TICKET_KEY (host/ticket.js): with no key set, every ticket is refused (KICK BAD_TICKET,
+// never a ban). Reports are signed with this host's key MATCH_SERVER_KEY_CF (sign.js hostKey); with
+// no key, no room is reached and no report goes.
 import { MatchRoom } from '../core/room.js';
 import { S, KICK, encodeServer } from '../core/codec.js';
 import { ticketAdmit } from '../host/ticket.js';
 import { Outbox, OUTBOX, resultReport, tamperReport } from '../host/report.js';
+import { hostKey, roomOfPassed } from '../host/sign.js';
 import { MM_PATH, handleMm } from './mm_do.js';
 
 /** A room id: what the matchmaker hands out (TICKETS), 1 to 64 of A-Z a-z 0-9 _ -. */
@@ -22,17 +27,19 @@ export const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const PATH = /^\/v1\/match\/([^/]*)$/;
 
 /**
- * The Worker: GET /v1/match/<room id> with a WebSocket upgrade goes to that room's object; wa-api's
- * signed POST /v1/mm to the matchmaker's (mm_do.js).
+ * The Worker: GET /v1/match/<room id>_<pass> with a WebSocket upgrade goes to that room's object
+ * (the pass checked first: nothing else names an object); wa-api's signed POST /v1/mm to the
+ * matchmaker's (mm_do.js).
  */
 export async function handle(req, env) {
   const path = new URL(req.url).pathname;
   if (path === MM_PATH) return handleMm(req, env);
   const m = PATH.exec(path);
-  if (!m || !ROOM_ID.test(m[1])) return new Response('not found', { status: 404 });
+  const room = m && ROOM_ID.test(m[1]) ? await roomOfPassed(hostKey(env, 'cf'), m[1]) : null;
+  if (room === null) return new Response('not found', { status: 404 });
   if (req.method !== 'GET') return new Response('GET only', { status: 405, headers: { allow: 'GET' } });
   if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
-  return env.ROOM.get(env.ROOM.idFromName(m[1]), { locationHint: 'apac' }).fetch(req);
+  return env.ROOM.get(env.ROOM.idFromName(room), { locationHint: 'apac' }).fetch(req);
 }
 
 function send(ws, bytes) {
@@ -126,7 +133,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
         post: api ? (path, headers, body) => api.fetch(new Request(`https://wa-api${path}`, {
           method: 'POST', headers, body, signal: AbortSignal.timeout(OUTBOX.TIMEOUT_MS),
         })) : null,
-        key: env?.MATCH_SERVER_KEY,
+        key: hostKey(env, 'cf'),
         keep: (id, entry) => this.shelf.put(`out:${id}`, entry),
         drop: (id) => this.shelf.del(`out:${id}`),
         now: () => Date.now(),

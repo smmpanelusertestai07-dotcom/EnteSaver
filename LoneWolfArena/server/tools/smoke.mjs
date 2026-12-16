@@ -6,8 +6,8 @@
 //
 // Makes two brand-new test accounts (fresh RSA-2048 keys, kept only in memory: they touch no real
 // player) and walks the API the way two phones would: status (the runtime settings), hello x2 (the
-// welcome bonus), a gift and the same gift again (moved once), a challenge joined, left, joined
-// again and cancelled (every fee back), a PAID CUSTOM 1 v 1 that A wins (the fee from DEPOSIT, the
+// welcome bonus), a gift of coins nobody bought (402 "bought": nothing moves; to oneself or to no
+// account: 404 "to"), a challenge joined, left, joined again and cancelled (every fee back), a PAID CUSTOM 1 v 1 that A wins (the fee from DEPOSIT, the
 // prize to WINNING), the withdrawal checks (a player who bought nothing: 402 "buy" while the
 // setting withdraw_min_bought is on), restore save / find / forget, both players' coin
 // history, a buy of a pack that does not exist. With --relay, the same two accounts then sign in to
@@ -179,27 +179,21 @@ async function main() {
   const again = await A.hello();
   step('hello again: not fresh, no code, no second bonus', again.ok && again.fresh === false && again.recovery === '' && again.bonus === 0 && again.coins === a0, show(again));
 
-  // ---- a gift and the same gift again: moved once, DEPOSIT to DEPOSIT -----------------------------
+  // ---- gifts: only coins an account bought can be sent, and the test accounts bought nothing ------
   const g = cfg.gift_amounts[0];
   if (!open('gift')) skip('gifts', closedWhy('gift'));
-  else if (a0 < g || b0 < g) skip('gifts', `the test accounts have ${a0} coins, the smallest gift is ${g}`);
   else {
-    const op = opToken();
-    const g1 = await A.call('POST', '/v1/gift', { to: B.id, amount: g, op });
-    const g2 = await A.call('POST', '/v1/gift', { to: B.id, amount: g, op });
-    step(`A gives B ${g}, then the same gift again (the same op): moved once`, g1.ok && g2.ok && g1.coins === a0 - g && g2.coins === a0 - g && g1.gift?.name === B.name, show(g1.ok ? g2 : g1));
-    const mb = await B.me();
-    step('B has it as DEPOSIT', mb.coins === b0 + g && mb.win_coins === 0, wallet(mb));
+    const g1 = await A.call('POST', '/v1/gift', { to: B.id, amount: g, op: opToken() });
+    step(`A gives B ${g} coins nobody bought: 402 bought, sendable 0`, g1.status === 402 && g1.err === 'bought' && g1.sendable === 0, show(g1));
+    const [ma, mb] = [await A.me(), await B.me()];
+    step('nothing moved', ma.coins === a0 && mb.coins === b0, `A ${wallet(ma)}; B ${wallet(mb)}`);
     const self = await A.call('POST', '/v1/gift', { to: A.id, amount: g, op: opToken() });
     step('a gift to oneself: 404 to', self.status === 404 && self.err === 'to', show(self));
+    const none = await A.call('POST', '/v1/gift', { to: randomBytes(16).toString('hex'), amount: g, op: opToken() });
+    step('a gift to no account: 404 to', none.status === 404 && none.err === 'to', show(none));
     const odd = Math.max(...cfg.gift_amounts) + 1;
     const g3 = await A.call('POST', '/v1/gift', { to: B.id, amount: odd, op: opToken() });
     step(`a gift of ${odd} (not one of the amounts): 400 amount`, g3.status === 400 && g3.err === 'amount', show(g3));
-    const back = await B.call('POST', '/v1/gift', { to: A.id, amount: g, op: opToken() });
-    step(`B gives the ${g} back`, back.ok && back.coins === b0, show(back));
-    const tb = await B.call('GET', '/v1/tx');
-    const reasons = (tb.rows || []).map((r) => r.reason);
-    step('B\'s coin history names both gifts', reasons.includes(`Gift from ${A.name}`) && reasons.includes(`Gift to ${A.name}`), reasons.join(' | '));
   }
 
   // ---- a challenge joined, left, joined again and cancelled: every fee back -----------------------

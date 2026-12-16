@@ -1,9 +1,10 @@
 // The landing page, /<TOKEN>/: the game's name and emblem, the hero picture, what the game is, real
-// screenshots, what is new, the current build (version, size, date, SHA-256) with one big DOWNLOAD,
-// how to install it on Android, and TERMS AND PRIVACY. One HTML document with the style sheet, fonts
-// and pictures of site/ (src/assets.js; the look: site/site.css, design/SERVER.txt WEB LOOK); no
-// script, nothing from anywhere else, no social-share tags. Every link is relative to /<TOKEN>/, so
-// the token is never written into the page.
+// screenshots, what is new, the current build (version, size, date, SHA-256, and the SHA-256 of the
+// certificate it is signed with) with one big DOWNLOAD, how to install it on Android, and TERMS AND
+// PRIVACY. One HTML document with the style sheet, fonts and pictures of site/ (src/assets.js; the
+// look: site/site.css, design/SERVER.txt WEB LOOK); no script, nothing from anywhere else, no
+// social-share tags. Every link is relative to /<TOKEN>/, so the token is never written into the
+// page.
 //
 // NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
 // This page presents the game as a game (the arena, the modes, the outfits, friends) and never
@@ -31,6 +32,13 @@ export function sizeText(bytes) {
 // the SHA-256 in groups of 8 that a line may end between (<wbr>: nothing between them when it is
 // copied), so a phone shows it as even lines to compare, never with a stray 2 characters at the end
 export const shaText = (hex) => hex.match(/.{1,8}/g).map(esc).join('<wbr>');
+
+// The SHA-256 of the release signing certificate, the same for every build the site offers (what
+// "apksigner verify --print-certs" prints for a release APK: "Signer #1 certificate SHA-256
+// digest"). It is public: anyone can read it from the APK. It is written here, in the Worker's own
+// code, not taken from the manifest: what the page shows does not come from the store the file
+// comes from. Android itself installs an update only over a build signed with the same key.
+export const SIGNING_CERT_SHA256 = '5083e7479cc27806a62abb04fe370c4780a3b57c7dce70d37449b52e7743e2b6';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -233,13 +241,15 @@ function install(d) {
 }
 
 // THIS BUILD: the short facts (4; a build of the first pack.sh has no date, a bare one no version
-// either: then the grid is told it has 3 or 2), then the file, its SHA-256 and DOWNLOAD again
+// either: then the grid is told it has 3 or 2), then the file, its SHA-256, the SHA-256 of the
+// certificate it is signed with, and DOWNLOAD again
 function buildCard(d) {
   if (!d) return '';
   const { b, ver } = d;
   const short = [ver && ['VERSION', esc(ver)], b.date && ['RELEASED', dateText(b.date)], ['SIZE', d.size], ['NEEDS', 'Android 7.0 or newer']].filter(Boolean);
   const facts = short.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-  const file = `<div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div><div class="wide"><dt>SHA-256</dt><dd><code class="sha">${shaText(b.sha256)}</code></dd></div>`;
+  const sha = (k, hex) => `<div class="wide"><dt>${k}</dt><dd><code class="sha">${shaText(hex)}</code></dd></div>`;
+  const file = `<div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div>${sha('SHA-256', b.sha256)}${sha('SIGNING CERTIFICATE SHA-256', SIGNING_CERT_SHA256)}`;
   return `<section class="sec sec-build" id="build" aria-labelledby="build-h">
 <div class="wrap narrow"><div class="build-card"><div class="build-head"><img src="${src('emblem.webp')}" alt="" width="64" height="64" loading="lazy" decoding="async"><div><p class="eyebrow">THIS BUILD</p><h2 id="build-h">WOLF ARENA${ver ? ` ${esc(ver)}` : ''}</h2></div></div><dl class="facts${short.length < 4 ? ` facts-${short.length}` : ''}">${facts}${file}</dl>${download(d, true)}</div></div>
 </section>`;

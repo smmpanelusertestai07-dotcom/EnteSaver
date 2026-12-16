@@ -7,9 +7,9 @@ import { describe, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { MONEY_RE, buildOf } from '../src/build.js';
 import { assetsModule } from '../tools/site_assets.mjs';
-import { ASSETS, BASE, TOKEN, dlEnv, get, makeBuild, page, publish } from './helpers.mjs';
+import { ASSETS, BASE, ORIGIN, TOKEN, dlEnv, get, makeBuild, page, publish } from './helpers.mjs';
 
-const { renderPage, sizeText, dateText, SHOTS } = page;
+const { renderPage, sizeText, dateText, SHOTS, SIGNING_CERT_SHA256 } = page;
 const SITE = new URL('../site/', import.meta.url);
 const GAME = new URL('../../../', import.meta.url); // LoneWolfArena/: what the page says of the game
 const gameFile = (path) => readFileSync(new URL(path, GAME), 'utf8');
@@ -278,11 +278,11 @@ describe('the page of a build', () => {
     const dts = (html) => [...dl(html)[2].matchAll(/<div( class="wide")?><dt>([^<]+)<\/dt>/g)].map((x) => (x[1] ? `${x[2]}*` : x[2]));
     const full = renderPage(m({ version: '1.14.0' }));
     assert.equal(dl(full)[1], 'facts');
-    assert.deepEqual(dts(full), ['VERSION', 'RELEASED', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*']);
+    assert.deepEqual(dts(full), ['VERSION', 'RELEASED', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*', 'SIGNING CERTIFICATE SHA-256*']);
     const first = { cur: buildOf({ ...makeBuild().entry, name: 'WolfArena-1.13.0-trial.apk', version: undefined, date: undefined, notes: undefined }), prev: null };
     const html3 = renderPage(first);
     assert.equal(dl(html3)[1], 'facts facts-3');
-    assert.deepEqual(dts(html3), ['VERSION', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*']);
+    assert.deepEqual(dts(html3), ['VERSION', 'SIZE', 'NEEDS', 'FILE*', 'SHA-256*', 'SIGNING CERTIFICATE SHA-256*']);
     assert.match(html3, /<dd>1\.13\.0<\/dd>/);
     const bare = m({ name: 'WolfArena.apk' });
     bare.cur.version = '';
@@ -299,6 +299,38 @@ describe('the page of a build', () => {
       assert.doesNotMatch(html, /undefined|null|NaN/);
       assert.match(html, /<h1 id="top-h">WOLF ARENA<\/h1>/);
       assert.match(html, /INSTALL IN FOUR STEPS/, 'the steps stay');
+    }
+  });
+
+  test("the release signing certificate's SHA-256, next to the file's: whole, in groups of 8, from the Worker's own code, never from the manifest", async () => {
+    assert.match(SIGNING_CERT_SHA256, /^[0-9a-f]{64}$/, 'a SHA-256 in lowercase hex, as apksigner prints it');
+    const groups = (hex) => hex.match(/.{8}/g).join('<wbr>');
+    const big = m({ version: '1.14.0' });
+    const html = renderPage(big);
+    const fileRow = `<div class="wide"><dt>SHA-256</dt><dd><code class="sha">${groups(big.cur.sha256)}</code></dd></div>`;
+    const certRow = `<div class="wide"><dt>SIGNING CERTIFICATE SHA-256</dt><dd><code class="sha">${groups(SIGNING_CERT_SHA256)}</code></dd></div>`;
+    assert.ok(html.includes(fileRow + certRow + '</dl>'), "the certificate's row right after the file's, the last of the card's facts");
+    assert.equal(html.split(groups(SIGNING_CERT_SHA256)).length, 2, 'shown once, in the build card');
+    assert.ok(html.indexOf('id="build"') < html.indexOf(certRow), 'in THIS BUILD');
+    // another build, or a manifest that names a certificate of its own: the same one shown
+    const other = buildOf({ ...makeBuild({ version: '1.14.1' }).entry, cert: 'f'.repeat(64), signer: '0'.repeat(64) });
+    const html2 = renderPage({ cur: other, prev: null });
+    assert.ok(html2.includes(certRow), 'the same certificate for every build');
+    assert.doesNotMatch(html2, /f{64}|f{8}<wbr>f{8}|0{8}<wbr>0{8}/, "nothing of the manifest's own");
+    // nothing to download: no certificate either (nothing to check it against)
+    for (const none of [renderPage(null), renderPage(null, { down: true })]) {
+      assert.doesNotMatch(none, /SIGNING CERTIFICATE/);
+      assert.ok(!none.includes(groups(SIGNING_CERT_SHA256)) && !none.includes(SIGNING_CERT_SHA256));
+    }
+    // through the Worker: the page under the token has it; the bare 404 of every other path does not
+    const env = dlEnv();
+    await publish(env, makeBuild());
+    const pageAnswer = await get(env, BASE);
+    assert.equal(pageAnswer.status, 200);
+    assert.ok(pageAnswer.text.includes(certRow));
+    for (const path of ['/', `/${SIGNING_CERT_SHA256}/`, '/s/site.css', '/WolfArena-1.14.0.apk']) {
+      const bare = await get(env, ORIGIN + path);
+      assert.deepEqual([bare.status, bare.text], [404, 'Not found\n'], `${path}: still the bare 404`);
     }
   });
 
