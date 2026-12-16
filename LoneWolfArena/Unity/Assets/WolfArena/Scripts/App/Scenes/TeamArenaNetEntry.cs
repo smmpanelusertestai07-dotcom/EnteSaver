@@ -79,6 +79,7 @@ namespace WolfArena.App
             Match.Begin(api, net, OnlineMatch.ModeFor(game?.TeamMatch));
             Controls = go.AddComponent<OnlineControls>();
             Controls.Session = Match.Session;
+            NetarenaHooks.Attach(this, Match, Controls, view, map);     // netarena: the HUD's controls, the match's view, the pause
         }
 
         void OnDone(OnlineMatch match)
