@@ -1,5 +1,7 @@
-# What the Unity game has that the Godot game never had (the owner's changes): no Godot source to port from, so
-# no pin. Each block: the feature, the owner's change it comes from, where it lives, what calls it, its tests.
+# What the Unity game has and the Godot game never had (each an owner's change), and where it is: no Godot
+# source to port from, so no pin. No line names a Godot file, so Tools/port_meter.py counts none of it. Each block:
+# the feature, the owner's change it comes from, where it lives, what calls it, its tests. A lane that adds such a
+# part adds its own block here.
 NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS and the ban notice
   Scripts/Server/ReportRules.cs (engine-free: the six reasons, the places, the limits, the cleaning, the request's
   body, the answers' and MY REPORTS' words, the day in India's clock), BanWords.cs (engine-free: the ban's WHY line
@@ -14,10 +16,22 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   Places on main: ResultsScreen.Online.cs (REPORT by ADD FRIEND, an online match's other real player; the match's
   room id from the result's "match_room" when the online match puts it there), RoomsScreen.Room.cs (a seat's
   player menu: REPORT for every other player, KICK for the host as before), SettingsOnline.cs (REPORTS > My
-  reports > OPEN, after Godot's rows: marked MyReports.NEW_IN_UNITY, which SettingsPanelTests' Godot page cases
-  leave out). Later lanes call ReportHooks.Open from a player card ("card"), a chat line ("chat", with that
+  reports > OPEN, after Godot's rows and CRASH REPORTS: marked MyReports.NEW_IN_UNITY, which SettingsPanelTests'
+  Godot page cases leave out). Later lanes call ReportHooks.Open from a player card ("card"), a chat line ("chat", with that
   player's last lines) and a HISTORY row ("history"); the searches that show MatchSearch's ban call
   BanNotice.Show once they are merged.
   No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now).
   Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
   ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs.
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
+  unity/ua: an exception Unity logs, or a previous run Android ended badly (its exit reasons from Android 11 on, else
+  the running marker of a run that died in the foreground), becomes a scrubbed report queued on the phone and sent
+  to the game's own crash endpoint (wa-diag), unsigned, with no account, name or chat, within the day's and the
+  hour's caps and behind ServerConfig.LiveWrites' gate: Scripts/Server/Diag/DiagReport.cs, DiagQueue.cs,
+  DiagPrefs.cs, DiagLog.cs; Scripts/Server/ServerApi.Diag.cs; Scripts/App/Platform/CrashLog.cs (started by
+  Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
+  Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
+  so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
+  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). Tests: Tests/Server/DiagReportTests.cs,
+  DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
+  ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.

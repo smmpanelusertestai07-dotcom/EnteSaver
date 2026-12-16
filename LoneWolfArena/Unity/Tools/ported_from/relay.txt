@@ -277,6 +277,10 @@ scripts/cloud.gd 19eeff1 ab0fb96
   the member's golden key, a voice packet made again byte for byte from Godot's IV and opened by another phone; the
   recv and on_gvk cases that reach _bucket wait for social's and run by themselves once merged; two hold the C#
   differences: where Godot stops with an error the function returns there, and in a match no GROUP key goes out)
+  unity/ua (Not as Godot, OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind UI's LobbyRules.LAN_SHOWN, so
+  offline_line's four lines that point to it (SERVER IS FULL, MOVED TO ANOTHER PHONE, BLOCKED, NO INTERNET) end in
+  TRAINING STILL WORKS (Cloud.Connection.cs OfflineLine); CloudConnectionGoldenTests.OfflineLineIsGodots takes
+  Godot's lines through that one change (OwnerChange15Dec)
 scripts/net_ping.gd 19eeff1 9c801cd
   Its engine-free half (STEP 2d): GOOD_MS, FAIR_MS, MAX_MS, the colours (GColor), color, bars, label, smooth and
   match_ms: Scripts/Net.Protocol/Ping/NetPing.cs (Cloud's _rtt_sample smooths with it). Not here: the engine half

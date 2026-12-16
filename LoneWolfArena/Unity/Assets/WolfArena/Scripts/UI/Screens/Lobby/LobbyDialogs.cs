@@ -14,7 +14,8 @@ namespace WolfArena.UI
     /// the light header with its X over the dark body, the lobby blurred behind), the full page (open_page: the page's
     /// dark ramp, the X box in the corner, side tabs, foot and body), close_modal and back (a popup's own way back:
     /// OnBack), confirm and notice; SELECT MODE (select_mode: the MODES tab, the mode cards with their art, the "?"
-    /// help and LONE WOLF's DUEL tick, the row CUSTOM ROOM | PLAY WITHOUT INTERNET | TRAINING | HOW TO PLAY), the
+    /// help and LONE WOLF's DUEL tick, the row CUSTOM ROOM | PLAY WITHOUT INTERNET | TRAINING | HOW TO PLAY, which is
+    /// CUSTOM ROOM | TRAINING | HOW TO PLAY while LobbyRules.LAN_SHOWN is off: OWNER CHANGE 15 Dec), the
     /// mode card's TEAM box (open_size_box: the group's rows, the type tiles, TRAINING GROUND's bot levels), the name
     /// editor (edit_name) and the quit question (confirm_quit, quit_popup, which the guest login asks too). The
     /// group's code row and the help's content come from other lanes (LobbyHooks). It is the coins lane's IPopupFrame

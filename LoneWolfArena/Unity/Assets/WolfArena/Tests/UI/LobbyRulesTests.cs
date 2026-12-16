@@ -106,10 +106,21 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.Capitalize("NORMAL"), Is.EqualTo("Normal"));
             Assert.That(LobbyRules.Difficulty(null), Is.EqualTo(1));
             Assert.That(LobbyRules.MODE_ORDER, Is.EqualTo(new[] { "lonewolf", "training" }), "LONE WOLF first");
-            var ways = new List<string>();
-            foreach (var w in LobbyRules.MODE_WAYS)
-                ways.Add(w.kind + " " + w.text);
-            Assert.That(ways, Is.EqualTo(new[] { "rooms CUSTOM ROOM", "local PLAY WITHOUT INTERNET", "training TRAINING", "help HOW TO PLAY" }));
+            // not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind LAN_SHOWN
+            Assert.That(LobbyRules.LAN_SHOWN, Is.False, "hidden until the LAN lane's U3 turns it on");
+            Assert.That(Ways(LobbyRules.MODE_WAYS), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "training TRAINING", "help HOW TO PLAY" }));
+            Assert.That(Ways(LobbyRules.ModeWays(false)), Is.EqualTo(Ways(LobbyRules.MODE_WAYS)));
+            Assert.That(Ways(LobbyRules.ModeWays(true)), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "local PLAY WITHOUT INTERNET", "training TRAINING", "help HOW TO PLAY" }),
+                "turned on: Godot's row, in its order");
+            Assert.That(LobbyRules.ModeWays(true)[1].icon, Is.EqualTo("v_online"));
+        }
+
+        static List<string> Ways(IEnumerable<(string kind, string text, string icon)> ways)
+        {
+            var list = new List<string>();
+            foreach (var w in ways)
+                list.Add(w.kind + " " + w.text);
+            return list;
         }
 
         [Test]

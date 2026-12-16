@@ -182,6 +182,22 @@ scripts/server_api.gd 19eeff1 ab0fb96
   create_challenge's room name: RoomRules.CleanName, cut at RoomRules.NAME_MAX (the foundation lane's, round 4);
   next_invite's Game.is_blocked: the data lane's GameState.IsBlocked and Profile (the tests' probes Golden.NeedBlocked
   and NeedRoomNames check them against Godot's answers).
+  unity/ua (Not as Godot, OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind UI's LobbyRules.LAN_SHOWN, so
+  UPDATE_OFFLINE is "TRAINING STILL WORKS." (Godot's "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.":
+  ServerConstsTests NOT_AS_GODOT holds both) and full_note's last sentence "TRAINING still works." (CoinsTexts.FullNote)
+  unity/ua G1, the paid guard (Not as Godot at the pin: lane GPG's Godot fix of the same bug, its commit id once merged):
+  a paid challenge's result, beats and banner belong to the match of its own room only. MatchStarting binds that
+  match (PaidBound; also when the challenge is started already: the host's /start marks it started before any match,
+  StartChallenge); PaidMatchNow() is PaidBound and not a LAN match (LocalMatch, TODO(lan): LanHooks.LocalMatch), never
+  Cloud.InSession() (the referee's match has no relay session); ServerApi.ResultDue() = PaidMatchNow() and the
+  IPaidResult's ResultDue is the one choke point (ReportResult, the results screen's plate, the prize banner), Beat
+  returns while !PaidMatchNow(); UnbindPaid when the result is reported, the room match ends or never came
+  (RoomsHooks.EndMatch) and a lobby shows (Lobby.Ready); a new Paid unbinds. The lobby's notice before TRAINING or a
+  bot match while PaidStartedUnbound (TakePaidNotice, once a challenge; RoomTexts.PAID_NOT_STARTED_TITLE "PAID MATCH"
+  is this port's, G1 names no title): the host's text while its /start's roster is seated (StartAgainNow, RosterKey:
+  the server's sameRoster), everyone else's otherwise. The pin's checks that report or beat bind first
+  (ServerUnitTests.ItsRoomsMatch, RefereeMatchStarts; ServerPaidGoldenTests binds a started "paid" step and checks
+  the pin's result_due on PaidResult.ResultDue(Paid)); the G1_* tests in ServerUnitTests.Paid.cs.
 scripts/device_restore.gd 19eeff1 93d2704
   STEP 3a, Scripts/Server/DeviceRestore.cs: every const (27: Goldens/Server/restore.json "consts"; game.gd's
   COUNTER_MAX, which clean_fields and _count read, as DeviceRestore.COUNTER_MAX), pbkdf2_sha256 (Pbkdf2Sha256: each

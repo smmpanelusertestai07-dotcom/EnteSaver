@@ -143,12 +143,22 @@ namespace WolfArena.Server
         }
 
         /// Whether this phone's match is a paid challenge's whose result is still to be sent (the results screen then
-        /// reports it and shows the outcome line; the prize banner shows meanwhile): PaidResult's. Allocates nothing (the
-        /// prize banner asks every frame).
-        public bool ResultDue() => paidResult.ResultDue(Paid);                                          // REFEREE
+        /// reports it and shows the outcome line; the prize banner shows meanwhile): PaidResult's. G1 (not at the pin:
+        /// Godot asks paid_match_now() at each caller): only for the match of the challenge's own room (PaidMatchNow),
+        /// the one choke point of the results screen, the prize banner and ReportResult. Allocates nothing (the prize
+        /// banner asks every frame).
+        public bool ResultDue() => PaidMatchNow() && paidResult.ResultDue(Paid);                       // REFEREE
 
-        /// The results screen's report of the paid challenge's match (PaidResult's: IPaidResult.ReportResult).
-        public void ReportResult(long win, bool cheat, Action<string> onLine) => paidResult.ReportResult(this, win, cheat, onLine);   // REFEREE
+        /// The results screen's report of the paid challenge's match (PaidResult's: IPaidResult.ReportResult). G1:
+        /// nothing unless ResultDue(); once reported, the challenge has no match bound to it any more.
+        public void ReportResult(long win, bool cheat, Action<string> onLine)                           // REFEREE
+        {
+            if (!ResultDue())                                                                           // REFEREE
+                return;                                                                                 // REFEREE
+            paidResult.ReportResult(this, win, cheat, onLine);                                          // REFEREE
+            if (Flag(Paid, "reported"))                                                                 // REFEREE
+                UnbindPaid();                                                                           // REFEREE
+        }
 
         /// The side a results screen reports as the winner (win_team): this player's side (`myTeam`, 0 BLUE, 1 ORANGE)
         /// when it won, the other when it lost; -1 for a draw, no result, or a match this phone's Guard voided (its vote

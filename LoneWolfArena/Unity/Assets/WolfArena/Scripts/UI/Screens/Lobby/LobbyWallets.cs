@@ -328,7 +328,8 @@ namespace WolfArena.UI
         /// update_panel: "UPDATE NEEDED (UpdateNeeded) over an online part (COINS, the CUSTOM ROOM page, online START)
         /// when the server asks for a newer version (Server.update_needed): what to do, that the coins and diamonds are
         /// safe, that PRACTICE and PLAY WITHOUT INTERNET still work; UPDATE (UpdateGo) opens the server's link when it
-        /// sent one (an https address [...]), LATER closes."
+        /// sent one (an https address [...]), LATER closes." Not as Godot (OWNER CHANGE 15 Dec): the line that still works
+        /// says TRAINING (ServerApi.UPDATE_OFFLINE), as PLAY WITHOUT INTERNET is hidden.
         /// </summary>
         public static void UpdatePanel(Lobby lobby)
         {
