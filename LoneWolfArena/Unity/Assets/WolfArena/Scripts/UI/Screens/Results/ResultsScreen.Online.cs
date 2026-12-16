@@ -5,6 +5,7 @@ using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -16,14 +17,20 @@ namespace WolfArena.UI
     /// once. With the session gone a tap sends the fresh challenge itself (the old guest first waits GUEST_GRACE_MS for the
     /// host's). DUO / SQUAD between two phones works alike with the other phone's player (PLAY AGAIN TOGETHER after a co-op
     /// match, REMATCH after one against them; the fresh invite is a team invite of the same size and coop). After a forfeit
-    /// REMATCH is off.
+    /// REMATCH is off. New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): REPORT, a small dark button left
+    /// of ADD FRIEND's place, for the other real player (friends and blocked players too), opens the REPORT sheet.
     /// </summary>
     public sealed partial class ResultsScreen
     {
         /// <summary>LobbyFriends.session_team_match(cloud): the team match of the session that started (the lobby lane's); null until it lands.</summary>
         public static Func<Cloud, GDict> SessionTeamMatch;
 
-        UiButton rematch, friend;
+        /// <summary>The result's referee room id of a match the game's server refereed (the online lanes' result gives it;
+        /// none: the report names no match, the server takes the day).</summary>
+        public const string MATCH_ROOM_KEY = "match_room";
+
+        UiButton rematch, friend, reportButton;
+        long reportT;
         Label status;
         bool want, theyWant, theyTake = true, starting, loading;
         long inviteMs, awaitMs, greyAtMs;
@@ -42,6 +49,8 @@ namespace WolfArena.UI
 
         public bool Loading => loading;
         public bool Starting => starting;
+        /// <summary>REPORT (node "Report"; null when there is nobody to report).</summary>
+        public UiButton ReportButton => reportButton;
 
         void MakeStatus()
         {
@@ -69,6 +78,7 @@ namespace WolfArena.UI
                 greyAtMs = UiTime.TicksMs + ResultsRules.REMATCH_GREY_MS;
                 Say(PeerName + " LEFT: NO REMATCH", UiKit.TEXT_DIM);
             }
+            AddReportButton(peerId, teamAgain ? peerName : GV.Str(result.Get("enemy", "")));
             var cl = Cl();
             if (!CoopAgain && game != null && !game.IsFriend(peerId) && !game.IsBlocked(peerId))
             {
@@ -121,6 +131,7 @@ namespace WolfArena.UI
                 BuildOnline();
                 return;
             }
+            AddReportButton(enemyId, GV.Str(result.Get("enemy", "")));
             if (game == null || !game.IsPlayerId(enemyId) || game.IsFriend(enemyId) || game.IsBlocked(enemyId)) return;
             MakeStatus();
             bool asked = Cl() != null && Cl().FriendAsked(enemyId);
@@ -129,6 +140,33 @@ namespace WolfArena.UI
             friend.Disabled = asked;
             friend.Pressed += OnAddFriend;
             AddFriendButton();
+        }
+
+        /// <summary>REPORT for `id` (another real player: ReportHooks.CanReport), left of ADD FRIEND on the head of the
+        /// opponent's table, else left of its place in the button band: the REPORT sheet over this screen for the match
+        /// ("match": the referee's room id when the result has one, the time the screen came up as the match's end).</summary>
+        void AddReportButton(string id, string who)
+        {
+            if (game == null || !game.IsPlayerId(id) || !ReportHooks.CanReport(id)) return;
+            reportT = Services.TryGet<IClock>(out var clock) ? clock.UnixMs : 0L;
+            reportButton = UiKit.Button(ReportRules.REPORT, 20, "dark", new Vector2(0f, 46f));
+            reportButton.name = "Report";
+            reportButton.Pressed += () => ReportHooks.Open(new ReportTarget
+            {
+                Id = id, Name = who, Ctx = ReportRules.CTX_MATCH, CtxId = ReportRules.CtxIdOf(GV.Str(result.Get(MATCH_ROOM_KEY, ""))),
+                CtxT = reportT,
+            }, this);
+            if (friendSlot != null)
+            {
+                UiLayout.SetCustomMinimumSize(reportButton, new Vector2(130f, 44f));
+                UiLayout.SetSizeFlagsVertical(reportButton, UiLayout.SIZE_SHRINK_CENTER);
+                friendSlot.Add(reportButton);
+            }
+            else
+            {
+                Place(reportButton, 0.36f, 0.455f);
+                page2.Add(reportButton);
+            }
         }
 
         bool TakesChallenges()
