@@ -2,8 +2,8 @@ class_name ShaderWarmup
 extends SubViewport
 ## Builds the arena (MapBuilder: its floor, walls, props, lights and environment, and a fighter) once in a tiny
 ## off-screen viewport of its own world while the boot screen is up (Loading), draws it for a few
-## frames from a player's spawn and from above, then frees it (an outlined enemy too, and the
-## legendary outfit's skins). The renderer (Compatibility) compiles
+## frames from a player's spawn and from above, then frees it (an outlined enemy too, the
+## legendary outfit and a double-sided body). The renderer (Compatibility) compiles
 ## a material's shaders the first time it is drawn: on a phone's first match that froze the arena's
 ## first frames for seconds. The materials stay referenced (`kept`), so their compiled shaders are
 ## still there when the real arena builds the same ones. Automated runs skip it (Loading); the unit
@@ -14,9 +14,12 @@ extends SubViewport
 ## emission operator and the gloves' alpha cut are part of the material's shader), which a
 ## NIGHT ALPHA enemy would otherwise compile in the match. Their textures are not part of the
 ## shader: finish() lets them go on every level, so none of the outfit's twelve (about 16 MB) stays
-## loaded for the session.
+## loaded for the session. The bodies (scripts/bundle_body.gd: NIGHT ALPHA's since 1.14, and the
+## double-sided ones bots wear too) are shaders of their own as well; their maps go the same way.
 
 const FRAMES := 4                 # frames drawn from each camera
+## The outfit whose body warms the double-sided bodies' shader (scripts/bundle_body.gd).
+const WARM_OPEN_BODY := "blaze"
 static var kept: Array = []       # the warmed materials (their shaders stay compiled)
 
 var _cam: Camera3D
@@ -55,16 +58,23 @@ func _ready() -> void:
 	foe.set_outline(true)
 	foe.global_position = model.global_position + _cam.global_basis.x * 0.8
 	_models.append(foe)
-	# The legendary outfit's skins (shaders of their own, glowing or not) on a teammate and an
-	# enemy, unless the player wears it already.
-	if String(CharacterModel.bundle_info(String(Game.profile.get("bundle", ""))).id) != CharacterModel.LEGENDARY_ID:
+	# Looks with shaders of their own on a teammate and an enemy each, unless the player wears them
+	# already: the legendary outfit (its body, BundleBody; its skins, glowing or not, when bodies
+	# are off) and a body with open sheets (double-sided: BLAZE RUNNER's, the same shader as VOID
+	# PHANTOM's and GOLD STRIKE's), which bots wear too.
+	var own := String(CharacterModel.bundle_info(String(Game.profile.get("bundle", ""))).id)
+	var k := 0
+	for id: String in [CharacterModel.LEGENDARY_ID, WARM_OPEN_BODY]:
+		if id == own:
+			continue
 		for i in 2:
 			var w := CharacterModel.new()
 			root.add_child(w)
-			w.setup(CharacterModel.LEGENDARY_ID)
+			w.setup(id)
 			w.set_outline(i == 1)
-			w.global_position = model.global_position - _cam.global_basis.x * (0.8 + 0.8 * i)
+			w.global_position = model.global_position - _cam.global_basis.x * (0.8 + 0.8 * k)
 			_models.append(w)
+			k += 1
 
 
 func _process(_delta: float) -> void:
@@ -85,6 +95,10 @@ func _process(_delta: float) -> void:
 func finish() -> void:
 	_keep_materials(self)
 	for w in _models:
+		if w.bundle_body:
+			w.bundle_body.drop_maps()   # (a body's maps go like the skins' textures)
+			if w.bundle_body.data:
+				kept.erase(w.bundle_body.data.material)   # (the body's material in its GLB is never drawn: its copies are)
 		for n: String in (CharacterModel.bundle_def(w.bundle).get("skins", {}) as Dictionary):
 			var mi := w.meshes.get(n) as MeshInstance3D
 			for i in (mi.mesh.get_surface_count() if mi and mi.mesh else 0):
