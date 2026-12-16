@@ -82,7 +82,6 @@ namespace WolfArena.Tour.Tests
             }
         }
 
-        [Category(Needs.Combat)]
         [UnityTest, Timeout(400000)]
         public IEnumerator TheSimPlaysAFullMatchToItsEnd()
         {
@@ -96,7 +95,7 @@ namespace WolfArena.Tour.Tests
             Assert.That(Time.timeScale, Is.EqualTo(1f), "the run's time scale is put back");
         }
 
-        [Category(Needs.Combat)]
+        [Category(Needs.Integration)]
         [UnityTest, Timeout(300000)]
         public IEnumerator TheAimChecksAllPass()
         {
@@ -119,7 +118,6 @@ namespace WolfArena.Tour.Tests
             Assert.That(at.LogLines.Last(), Is.EqualTo("AIM RESULT fails=0"), log);
         }
 
-        [Category(Needs.Combat)]
         [UnityTest, Timeout(120000)]
         public IEnumerator TheDeathRunLogsTheEndsSequence()
         {
@@ -133,7 +131,6 @@ namespace WolfArena.Tour.Tests
             Assert.That(lines[RunRules.DEATH_LINES - 1], Does.Match("^t=5\\.0 phase=[23] "), "the round is over (END or BREAK): " + at.OutputText);
         }
 
-        [Category(Needs.Combat), Category(Needs.Hud2)]
         [UnityTest, Timeout(400000)]
         public IEnumerator TheWalkthroughReachesTheResults()
         {
@@ -152,7 +149,6 @@ namespace WolfArena.Tour.Tests
             AssertShots("pose_side", "pose_front", "pose_back", "pose_crouch", "pose_aim_up", "pose_bot");
         }
 
-        [Category(Needs.Combat), Category(Needs.Hud2)]
         [UnityTest, Timeout(400000)]
         public IEnumerator TheVictoryRunPlaysAFightToItsEnd()
         {
