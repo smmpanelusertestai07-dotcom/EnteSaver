@@ -8,6 +8,8 @@
 // STEP 3d: the game's NetVoice (net_voice.gd's hub(): made on first use, for the app's whole life; cloud.gd's _ready
 // asks for it, so the Cloud's making makes it too): VoiceService, with Unity's microphone and players (Voice/
 // UnityVoiceIo), its Process in App's Pump after the Cloud's, the app's pause, focus and end from its object.
+// The usec lane: Register also registers the phone's key store for the account key (AndroidKeys.Register: on an Android
+// phone only; IdentityKeys' switch decides whether a new account uses it).
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -64,6 +66,7 @@ namespace WolfArena.Net
         {
             Services.Register<INetFactory>(new NetFactory());
             NetHost.pumpAdd = pumpAdd;
+            AndroidKeys.Register();                       // (the usec lane: an Android phone's key store, IIdentityKeystore)
         }
 
         /// <summary>

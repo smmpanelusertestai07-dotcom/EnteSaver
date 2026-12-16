@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -234,6 +235,28 @@ namespace WolfArena.App.Tests
             Assert.That(logs.Count("Log: [LoneWolf] signature "), Is.EqualTo(1), logs.All);
             Assert.That(logs.IndexOf("Log: [LoneWolf] signature unknown (no signer list)"), Is.GreaterThanOrEqualTo(0));
             Assert.That(guard.Flags, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator AnApkCheckThatFailsSaysSoOnlyInTheBuildsThatLogItsResults()
+        {
+            // A check that throws (here a listener of its flag) is logged as the check's results are (Guard.LogsMarks): in
+            // a release build's log nothing of it; in a test build its error.
+            RegisterPhone(PhoneOs(BuildInfo.ReleasePackage));
+            IPlatform platform = Services.Get<IPlatform>();
+            foreach (bool logged in new[] { false, true })
+            {
+                var guard = new Guard(TestId, "dev", null) { LogsMarks = logged };
+                guard.Tampered += reason => throw new InvalidOperationException("a listener that fails");
+                if (logged)
+                    LogAssert.Expect(LogType.Error, new Regex("^\\[Guard\\] the APK signature check failed: "));
+                DataAppEvents.Attach(guard, platform);
+                yield return FirstFrame(guard);
+                Assert.That(guard.SignatureState, Is.EqualTo("mismatch (no signer list)"), "a release build without its signer list");
+                Assert.That(guard.Flags, Is.EqualTo(new[] { "signature" }), "flagged all the same");
+                Assert.That(logs.Count("Error: [Guard] the APK signature check failed: "), Is.EqualTo(logged ? 1 : 0), logs.All);
+                Assert.That(logs.Count("Log: [LoneWolf] signature "), Is.EqualTo(logged ? 1 : 0), logs.All);
+            }
         }
 
         [Test]

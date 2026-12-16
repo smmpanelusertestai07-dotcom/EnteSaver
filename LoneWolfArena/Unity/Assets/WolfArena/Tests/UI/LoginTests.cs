@@ -812,6 +812,37 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AReleaseBuildLeavesNoMarker()
+        {
+            // game.gd mark / mark_ui log only where Guard.logs_marks (a debug or QA build): a player's release build's
+            // Guard is quiet, and then nothing is logged or remembered.
+            var guard = new Guard("0123456789abcdef", "", new List<string>(), clock, log) { LogsMarks = false };
+            Services.Register(guard);
+            var host = new GameObject("LoginQuietMarks");
+            try
+            {
+                var root = UiRoot.Create(host.transform, fonts).rootVisualElement;
+                var e = new VisualElement();
+                root.Add(e);
+                GameMarks.Mark("login ready");
+                GameMarks.MarkUi("probe", e, new Vector2(240f, 42f));
+                Assert.That(log.Lines, Is.Empty);
+                Assert.That(GameMarks.Marked("login ready"), Is.False);
+                Assert.That(GameMarks.Marked("ui probe"), Is.False);
+                guard.LogsMarks = true;                       // a test build's
+                GameMarks.Mark("login ready");
+                GameMarks.MarkUi("probe", e, new Vector2(240f, 42f));
+                Assert.That(log.Lines.Count, Is.EqualTo(2));
+                Assert.That(log.Lines[0], Is.EqualTo("[LoneWolf] login ready"));
+                Assert.That(log.Lines[1], Does.Match(@"^\[LoneWolf\] ui probe -?\d+ -?\d+$"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
         public void TheGuestGlyphAndTheCaptionAreCentredAsOne()
         {
             // _guest_button: x0 = roundf((480 - 84 * 0.25 - (46 + 14 + text_w)) * 0.5)

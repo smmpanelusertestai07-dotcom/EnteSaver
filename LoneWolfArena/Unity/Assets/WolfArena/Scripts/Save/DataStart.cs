@@ -40,18 +40,20 @@ namespace WolfArena.Save
         /// registered: Missing()). The Guard's key is SHA-256("lw-arena|" + IPlatform.UniqueId + "|" + saveSecret)
         /// (UniqueId: the RAW ANDROID_ID on a phone; saveSecret: BuildKeys.SAVE_SECRET, "dev" below 32 characters) and
         /// `signers` is its APK check's list (BuildKeys.SIGNERS); it reads the clock and log from Services each time,
-        /// as the game's Guard does. The GameState is a release build exactly when the platform says so
-        /// (HasFeature("template_release"): the real game's package; PLAN 2.5d), applies its settings through
-        /// `applySettings` (game.gd apply_settings' engine half; null: none) and is registered BEFORE it loads, so a
-        /// load that stops half way still leaves the one GameState of the app, failing closed (whatever it did not
-        /// read stays read-only: nothing is written over it). Returns the GameState; `guard` is the Guard.
+        /// as the game's Guard does, and it logs its results and the progress markers exactly when the platform is a
+        /// debug or QA build (Guard.LogsMarksOf: guard.gd logs_marks; never a player's release build). The GameState
+        /// is a release build exactly when the platform says so (HasFeature("template_release"): the real game's
+        /// package; PLAN 2.5d), applies its settings through `applySettings` (game.gd apply_settings' engine half;
+        /// null: none) and is registered BEFORE it loads, so a load that stops half way still leaves the one GameState
+        /// of the app, failing closed (whatever it did not read stays read-only: nothing is written over it). Returns
+        /// the GameState; `guard` is the Guard.
         public static GameState Start(string saveSecret, IList<string> signers, Action<GameState> applySettings, out Guard guard)
         {
             ILog log = Services.Get<ILog>();
             IClock clock = Services.Get<IClock>();
             IFileStore files = Services.Get<IFileStore>();
             IPlatform platform = Services.Get<IPlatform>();
-            guard = new Guard(platform.UniqueId, saveSecret, signers);
+            guard = new Guard(platform.UniqueId, saveSecret, signers) { LogsMarks = Guard.LogsMarksOf(platform) };
             Services.Register(guard);
             Services.Register<IGuardLink>(guard);      // the masked numbers' Guard (SecureNum: HP, ammo, the items)
             var game = new GameState(files, clock, guard) { ReleaseBuild = platform.HasFeature("template_release") };
