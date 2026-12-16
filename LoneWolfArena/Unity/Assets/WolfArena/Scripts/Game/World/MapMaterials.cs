@@ -98,12 +98,13 @@ namespace WolfArena.Game.World
             return m;
         }
 
-        /// Destroys every material made so far (MapBuilder.Dispose); the textures are assets and stay.
-        public void DestroyAll()
+        /// Destroys every material made so far but those in `keep` (MapBuilder.Dispose; ShaderWarmup keeps the ones it
+        /// warmed); the textures are assets and stay.
+        public void DestroyAll(ICollection<Material> keep = null)
         {
             foreach (Material m in made.Values)
             {
-                if (m == null)
+                if (m == null || (keep != null && keep.Contains(m)))
                     continue;
                 if (Application.isPlaying)
                     UnityEngine.Object.Destroy(m);
@@ -130,13 +131,20 @@ namespace WolfArena.Game.World
                 throw new NotSupportedException("WolfArena: no world shader for the ShaderMaterial " + d.Key + " ("
                     + d.Shader + ")");
             }
+            return Standard(d, Tex(d.AlbedoTexture), Tex(d.NormalTexture), sunLit);
+        }
+
+        /// A StandardMaterial3D's Unity material (the WorldMap shader) from its Godot values and its textures, null for
+        /// none. MapMaterials makes the map's keys with it, Effects the bullet holes' material (effects.gd
+        /// _hole_material, whose texture is drawn in code).
+        public static Material Standard(MapMaterialDef d, Texture2D albedo, Texture2D normal, bool sunLit = true)
+        {
             if (mapShader == null)
                 mapShader = LoadShader(MapShader);
             var m = new Material(mapShader) { name = d.Key };
             // albedo_color as written (sRGB): the shader multiplies it with the texture and the vertex colour, then
             // makes the product linear with Godot's srgb_to_linear, as Godot's Compatibility renderer does
             m.SetVector("_BaseColor", new Vector4(d.Albedo.r, d.Albedo.g, d.Albedo.b, d.Albedo.a));
-            Texture2D albedo = Tex(d.AlbedoTexture);
             if (albedo != null)
                 m.SetTexture("_BaseMap", albedo);
             // uv1_scale / uv1_offset: Godot's UV = uv * scale + offset with V down the image; the meshes hold
@@ -144,7 +152,6 @@ namespace WolfArena.Game.World
             var scale = new Vector2(d.Uv1Scale.x, d.Uv1Scale.y);
             m.SetTextureScale("_BaseMap", scale);
             m.SetTextureOffset("_BaseMap", new Vector2(d.Uv1Offset.x, 1f - d.Uv1Offset.y - d.Uv1Scale.y));
-            Texture2D normal = Tex(d.NormalTexture);
             if (normal != null)
             {
                 m.SetTexture("_BumpMap", normal);

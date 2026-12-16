@@ -1,0 +1,518 @@
+// World lane (lanes/world.txt STEP 3, "effects.gd"; the review of b9d5d0c): WHEN the port's effects show, frame by
+// frame, against Godot's: Goldens/World/fx_frames_60.json and fx_frames_30.json, made by Goldens/World/make_fx_frames.gd
+// with the game's own effects.gd at the pin 19eeff1 at 60 and at 30 frames a second (the physics at 60 ticks), each
+// effect made where the game makes it: in a physics step (FixedUpdate: Effects.InPhysics) or in a frame's process
+// (Update). The replay: frame 0 is the frame an effect is made in; a frame is its physics step's calls, then its
+// process's calls, then the runner's tick of one frame (1/60 or 1/30 s, the double Godot's delta is; a tick before
+// frame 0 gives the runner the last frame's delta), then the reading (Godot reads each frame as it was drawn).
+// Checked: the bursts' ages frame by frame and the frame they end in ("probes"), the place their particles come from
+// and are drawn at ("place": the scene's origin, a bug of effects.gd ported as it is), the frames each thing of each
+// function is drawn in ("calls"; eliminated()'s tag is not ported: Effects.cs says why), the explosion's ball and light
+// frame by frame, the hit splash's pool when splashes come faster than SPLASH_POOL ("splash": the tweens oldest first,
+// their start values at their first step, the newer call's colour, the older tween's hide), and that the runner
+// ticks after every game script of the frame (its execution order and LateUpdate).
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Game.World;
+using static WolfArena.Game.Tests.World.GodotChecks;
+using static WolfArena.Game.Tests.World.WorldJson;
+
+namespace WolfArena.Game.Tests.World
+{
+    public class EffectFramesTests
+    {
+        /// The SHA-256 of scripts/effects.gd at the pin 19eeff1 (its last commit f49cdd9), as EffectsTests has it.
+        const string EFFECTS_GD_SHA256 = "624aed70603fae9023f600165962f284cf55038c25737318f2d99431498e83f0";
+
+        /// make_fx_frames.gd's PROBE_SPEED, PROBE_BOX and PLACE (Godot space) and its calls' places.
+        const float PROBE_SPEED = 1f;
+        static readonly Vector3 ProbeBox = new Vector3(0.001f, 0.001f, 0.003f);
+        static readonly Vector3 Place = new Vector3(5f, 1f, -6f);
+        static readonly string[] Calls =
+            { "tracer", "muzzle_flash", "impact", "hit_spark", "shield_hit", "shield_break", "shield_form", "explosion", "eliminated" };
+
+        static readonly int[] Rates = { 60, 30 };
+        static readonly Dictionary<int, Dictionary<string, object>> goldens = new Dictionary<int, Dictionary<string, object>>();
+
+        static Dictionary<string, object> Golden(int fps)
+        {
+            if (!goldens.TryGetValue(fps, out Dictionary<string, object> g))
+                goldens[fps] = g = LoadObject("World", "fx_frames_" + fps.ToString(CultureInfo.InvariantCulture) + ".json");
+            return g;
+        }
+
+        GameObject ctx;
+        bool inPhysics;
+        Func<float> keepRandf;
+        Func<bool> keepInPhysics;
+        double keepLastDelta, keepShare;
+        bool keepLights;
+        Texture2D keepSplash, standIn;
+        System.Random random;
+
+        [SetUp]
+        public void SetUp()
+        {
+            keepRandf = Effects.Randf;
+            keepInPhysics = Effects.InPhysics;
+            keepLastDelta = Effects.LastFrameDelta;
+            keepLights = Effects.LightsEnabled;
+            keepShare = Effects.ParticleShare;
+            keepSplash = Effects.SplashTex;
+            random = new System.Random(19);
+            Effects.Randf = () => (float)random.NextDouble();
+            Effects.InPhysics = () => inPhysics;
+            Effects.Configure(3, true);          // make_fx_frames.gd: configure(3, true), the lights on
+            ctx = new GameObject("Ctx");
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            DropRunners();
+            UnityEngine.Object.DestroyImmediate(ctx);
+            Effects.Randf = keepRandf;
+            Effects.InPhysics = keepInPhysics;
+            Effects.LastFrameDelta = keepLastDelta;
+            Effects.LightsEnabled = keepLights;
+            Effects.ParticleShare = keepShare;
+            Effects.SplashTex = keepSplash;
+            if (standIn != null)
+                UnityEngine.Object.DestroyImmediate(standIn);
+        }
+
+        // ---------------------------------------------------------------- the frames
+
+        static string S(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+
+        static string S(int v) => v.ToString(CultureInfo.InvariantCulture);
+
+        static Vector3 V3(object o)
+        {
+            double[] a = Nums(o);
+            return new Vector3((float)a[0], (float)a[1], (float)a[2]);
+        }
+
+        static Vector3 U(float x, float y, float z) => GodotVec.ToUnity(new Vector3(x, y, z));
+
+        static void DropRunners()
+        {
+            foreach (EffectsRunner r in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None))
+            {
+                r.Release();
+                UnityEngine.Object.DestroyImmediate(r.gameObject);
+            }
+        }
+
+        /// A new runner for ctx's scene whose last frame was 1/fps s (the frame before frame 0).
+        EffectsRunner Fresh(int fps)
+        {
+            DropRunners();
+            EffectsRunner r = Effects.Scene(ctx.transform);
+            r.Tick(1.0 / fps);
+            return r;
+        }
+
+        /// One frame: what its physics step makes, then what its process makes, then the runner's tick.
+        void Frame(EffectsRunner r, int fps, Action physics, Action process)
+        {
+            inPhysics = true;
+            physics?.Invoke();
+            inPhysics = false;
+            process?.Invoke();
+            r.Tick(1.0 / fps);
+        }
+
+        /// A job for frame 0 made where `made` says ("physics" or "process").
+        void FrameWith(EffectsRunner r, int fps, int frame, string made, Action job) =>
+            Frame(r, fps, frame == 0 && made == "physics" ? job : null, frame == 0 && made == "process" ? job : null);
+
+        /// The splash texture (the hud lane's copy of v_splat.png), or a stand-in of its size until the project has it.
+        void SplashStandIn()
+        {
+            Effects.LoadTextures();
+            if (Effects.SplashTex != null)
+                return;
+            standIn = new Texture2D(192, 192, TextureFormat.RGBA32, false) { name = "v_splat (stand-in)" };
+            Effects.SplashTex = standIn;
+        }
+
+        // ---------------------------------------------------------------- the goldens
+
+        [Test]
+        public void Goldens_AreTheGamesEffectsAtThePin()
+        {
+            All(() =>
+            {
+                foreach (int fps in Rates)
+                {
+                    Dictionary<string, object> meta = Obj(Golden(fps)["meta"]);
+                    string what = "fx_frames_" + S(fps) + ".json";
+                    Check(Str(meta["pin"]) == "19eeff1", what + ": made at the pin 19eeff1, not " + Str(meta["pin"]));
+                    Check(Str(meta["godot"]).StartsWith("4.7.2", StringComparison.Ordinal), what + ": made by Godot 4.7.2");
+                    Check((int)Num(meta["fps"]) == fps && Math.Abs(Num(meta["frame_s"]) - 1.0 / fps) < 1e-6
+                        && (int)Num(meta["physics_ticks"]) == 60, what + ": " + S(fps) + " frames a second, 60 physics ticks");
+                    Dictionary<string, object> src = Obj(meta["sources_sha256"]);
+                    Check(src.Count == 1 && src.TryGetValue("scripts/effects.gd", out object sha) && Str(sha) == EFFECTS_GD_SHA256,
+                        what + ": made from effects.gd as it is at the pin (make it again when the pin moves)");
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------- bursts
+
+        /// The probes: _burst()'s particles (one speed, no gravity), so that each particle's way from where it came from
+        /// over its speed is its age: every frame, the port's burst shows when Godot's does, as old, and ends on Godot's
+        /// frame. Godot's: a burst made in a physics step first drawn 2 steps old (add_child's update, then the
+        /// frame's process), one made in the process 1 step old; the end when the age, a sum of doubles, passes the
+        /// lifetime.
+        [Test]
+        public void Bursts_AgeAsGodots()
+        {
+            All(() =>
+            {
+                foreach (int fps in Rates)
+                {
+                    foreach (object e in Arr(Golden(fps)["probes"]))
+                    {
+                        Dictionary<string, object> p = Obj(e);
+                        string made = Str(p["made"]);
+                        double life = Num(p["life"]);
+                        string what = S(fps) + " fps, " + S(life) + " s made in the " + made;
+                        EffectsRunner r = Fresh(fps);
+                        EffectBurst b = null;
+                        void Make()
+                        {
+                            b = new EffectBurst(r.transform, Vector3.zero, new Vector3(1f, 0f, 0f), Effects.Mat(Color.white), 2,
+                                PROBE_SPEED, PROBE_SPEED, ProbeBox, life, 0f, GodotVec.ToGodot(r.transform.position));
+                            Effects.AddBurst(r, b);
+                        }
+                        foreach (object row in Arr(p["frames"]))
+                        {
+                            List<object> a = Arr(row);
+                            int f = (int)Num(a[0]);
+                            bool drawn = Bool(a[2]);
+                            FrameWith(r, fps, f, made, Make);
+                            string at = what + ", frame " + S(f);
+                            Check(b.Showing == drawn, at + ": " + (b.Showing ? "drawn" : "not drawn") + ", Godot's " + (drawn ? "drawn" : "not"));
+                            if (!drawn || !b.Showing)
+                                continue;
+                            double age = Num(a[1]);
+                            Near(b.Time, age, at + ": its age", 1e-6);
+                            for (int i = 0; i < b.Amount; i++)
+                                Near((b.GodotPosition(i) - b.GodotEmittedAt).magnitude / PROBE_SPEED, age, at + ": particle " + S(i)
+                                    + "'s way over its speed", 1e-5);
+                        }
+                        b.Dispose();
+                    }
+                }
+            });
+        }
+
+        /// "place": Godot's _burst() adds its CPUParticles3D, which emits from its constructor on, before it sets its
+        /// global_position: add_child's first update emits the particles at the parent's origin, so Godot draws them
+        /// there and not at `pos` (Godot's own particles in frames 0 and 1). Effects.Burst, the port's path, at PLACE.
+        [Test]
+        public void Bursts_ComeFromTheScenesOrigin()
+        {
+            All(() =>
+            {
+                foreach (int fps in Rates)
+                {
+                    Dictionary<string, object> place = Obj(Golden(fps)["place"]);
+                    string what = S(fps) + " fps";
+                    Check(V3(place["at"]) == Place && Str(place["made"]) == "physics", what + ": the golden's probe is at PLACE");
+                    Vector3 emitted = V3(place["emitted_at"]);
+                    EffectsRunner r = Fresh(fps);
+                    EffectBurst b = null;
+                    foreach (object row in Arr(place["frames"]))
+                    {
+                        List<object> a = Arr(row);
+                        int f = (int)Num(a[0]);
+                        FrameWith(r, fps, f, "physics", () => b = Effects.Burst(r, GodotVec.ToUnity(Place),
+                            U(1f, 0f, 0f), Color.white, 2, 1f, 0.001f, Num(place["life"]), 0f));
+                        string at = what + ", frame " + S(f);
+                        Check((b.GodotOrigin - Place).magnitude < 1e-5f, at + ": the node is at PLACE");
+                        Check((b.GodotEmittedAt - emitted).magnitude < 1e-5f, at + ": its particles came from " + b.GodotEmittedAt
+                            + ", Godot's from " + emitted);
+                        // Godot's particle (along +X at PROBE_SPEED) is drawn its age's way from where it came from
+                        Vector3 drawn = new Vector3((float)Num(a[1]), (float)Num(a[2]), (float)Num(a[3]));
+                        Near((drawn - emitted).magnitude / PROBE_SPEED, b.Time, at + ": Godot's particle's way is the port's age", 1e-5);
+                        for (int i = 0; i < b.Amount; i++)
+                            Check((b.GodotPosition(i) - b.GodotVelocity(i) * (float)b.Time - emitted).magnitude < 1e-5f,
+                                at + ": particle " + S(i) + " drawn at " + b.GodotPosition(i) + ", from Godot's " + emitted);
+                    }
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------- what each function makes, frame by frame
+
+        /// make_fx_frames.gd _call_record: the port's function at the place the golden's call has (Unity space).
+        void Call(string name)
+        {
+            Transform c = ctx.transform;
+            Vector3 at = new Vector3(Array.IndexOf(Calls, name) * 3f, 1f, -6f);
+            Vector3 u = GodotVec.ToUnity(at);
+            switch (name)
+            {
+                case "tracer": Effects.Tracer(c, u, GodotVec.ToUnity(at + new Vector3(0f, 0f, -5f))); break;
+                case "muzzle_flash": Effects.MuzzleFlash(c, u, U(0f, 0f, -1f), false); break;
+                case "impact": Effects.Impact(c, u, U(0f, 0f, 1f)); break;
+                case "hit_spark": Effects.HitSpark(c, u, Vector3.up, false); break;
+                case "shield_hit": Effects.ShieldHit(c, u, U(0f, 0f, 1f)); break;
+                case "shield_break": Effects.ShieldBreak(c, u); break;
+                case "shield_form": Effects.ShieldForm(c, u, Quaternion.identity); break;
+                case "explosion": Effects.Explosion(c, u); break;
+                case "eliminated": Effects.Eliminated(c, u); break;
+                default: throw new ArgumentException("an unknown call " + name);
+            }
+        }
+
+        /// One thing a call made: a burst, or a node (Godot's MeshInstance3D: a node with a mesh, here or in a child;
+        /// its OmniLight3D: a node with a light).
+        sealed class Thing
+        {
+            public string Class;
+            public EffectBurst Burst;
+            public GameObject Node;
+            public int First = -1, Last = -1;
+            public bool Gap;
+
+            public bool Shown => Burst != null ? Burst.Node != null && Burst.Showing : Node != null && Node.activeInHierarchy;
+        }
+
+        [Test]
+        public void Calls_ShowOnGodotsFrames()
+        {
+            var skipped = new List<string>();
+            All(() =>
+            {
+                foreach (int fps in Rates)
+                {
+                    foreach (object e in Arr(Golden(fps)["calls"]))
+                    {
+                        Dictionary<string, object> call = Obj(e);
+                        string name = Str(call["call"]), made = Str(call["made"]);
+                        string what = S(fps) + " fps, " + name + " made in the " + made;
+                        EffectsRunner r = Fresh(fps);
+                        var things = new List<Thing>();
+                        void Make()
+                        {
+                            int firstChild = r.transform.childCount, firstBurst = r.Bursts.Count;
+                            Call(name);
+                            var bursts = r.Bursts.Skip(firstBurst).ToList();
+                            var nodes = new List<GameObject>();
+                            for (int i = firstChild; i < r.transform.childCount; i++)
+                            {
+                                GameObject go = r.transform.GetChild(i).gameObject;
+                                if (go != r.Holes && !bursts.Any(b => b.Node == go))
+                                    nodes.Add(go);
+                            }
+                            foreach (object t in Arr(call["things"]))
+                            {
+                                string cls = Str(Obj(t)["class"]);
+                                var thing = new Thing { Class = cls };
+                                if (cls == "CPUParticles3D")
+                                {
+                                    thing.Burst = bursts.FirstOrDefault();
+                                    bursts.Remove(thing.Burst);
+                                }
+                                else if (cls == "MeshInstance3D" || cls == "OmniLight3D")
+                                {
+                                    thing.Node = nodes.FirstOrDefault(g => cls == "OmniLight3D" ? g.GetComponent<Light>() != null
+                                        : g.GetComponentInChildren<MeshRenderer>(true) != null);
+                                    nodes.Remove(thing.Node);
+                                }
+                                else
+                                {
+                                    if (!skipped.Contains(cls))
+                                        skipped.Add(cls);
+                                    continue;     // eliminated()'s Label3D: not ported
+                                }
+                                Check(thing.Burst != null || thing.Node != null, what + ": the port made no " + cls + " for Godot's");
+                                things.Add(thing);
+                            }
+                            Check(bursts.Count == 0 && nodes.Count == 0, what + ": the port made " + S(bursts.Count + nodes.Count)
+                                + " things more than Godot");
+                        }
+                        int last = Arr(call["things"]).Max(t => (int)Num(Arr(Obj(t)["shown"])[1]));
+                        for (int f = 0; f <= last + 2; f++)
+                        {
+                            FrameWith(r, fps, f, made, Make);
+                            foreach (Thing t in things)
+                            {
+                                if (!t.Shown)
+                                    continue;
+                                if (t.First < 0)
+                                    t.First = f;
+                                else if (t.Last != f - 1)
+                                    t.Gap = true;
+                                t.Last = f;
+                            }
+                        }
+                        int k = 0;
+                        foreach (object o in Arr(call["things"]))
+                        {
+                            Dictionary<string, object> g = Obj(o);
+                            if (Str(g["class"]) == "Label3D")
+                                continue;
+                            if (k >= things.Count)
+                                break;
+                            Thing t = things[k++];
+                            double[] shown = Nums(g["shown"]);
+                            Check(t.First == (int)shown[0] && t.Last == (int)shown[1] && !t.Gap, what + ": its " + t.Class + " "
+                                + S(k - 1) + " drawn in frames [" + S(t.First) + ", " + S(t.Last) + "]" + (t.Gap ? " with a gap" : "")
+                                + ", Godot's [" + S((int)shown[0]) + ", " + S((int)shown[1]) + "]");
+                        }
+                    }
+                }
+            });
+            TestContext.WriteLine("not ported, not checked: " + string.Join(", ", skipped));
+        }
+
+        /// explosion() made in a physics step: the ball's scale and the light's energy frame by frame (null once freed).
+        [Test]
+        public void Explosion_FrameByFrame()
+        {
+            All(() =>
+            {
+                foreach (int fps in Rates)
+                {
+                    Dictionary<string, object> x = Obj(Golden(fps)["explosion"]);
+                    string what = S(fps) + " fps";
+                    EffectsRunner r = Fresh(fps);
+                    GameObject ball = null, light = null;
+                    foreach (object row in Arr(x["frames"]))
+                    {
+                        List<object> a = Arr(row);
+                        int f = (int)Num(a[0]);
+                        FrameWith(r, fps, f, Str(x["made"]), () =>
+                        {
+                            int first = r.transform.childCount;
+                            Effects.Explosion(ctx.transform, U(0f, 0.2f, -8f));
+                            for (int i = first; i < r.transform.childCount; i++)
+                            {
+                                GameObject go = r.transform.GetChild(i).gameObject;
+                                if (go.name == "Fireball")
+                                    ball = go;
+                                else if (go.name == "ExplosionLight")
+                                    light = go;
+                            }
+                        });
+                        string at = what + ", frame " + S(f);
+                        Check((ball != null) == (a[1] != null), at + ": the ball " + (ball != null ? "there" : "gone"));
+                        if (ball != null && a[1] != null)
+                            Near(ball.transform.localScale.x, Num(a[1]), at + ": the ball's scale", 1e-5);
+                        Check((light != null) == (a[2] != null), at + ": the light " + (light != null ? "there" : "gone"));
+                        if (light != null && a[2] != null)
+                            Near(light.GetComponent<Light>().intensity, Num(a[2]), at + ": the light's energy", 1e-5);
+                    }
+                }
+            });
+        }
+
+        /// hit_splash() faster than its pool: six splashes in one physics step (the fifth and the sixth reuse sprites 0
+        /// and 1: a head hit over a body hit and a body hit over a head hit), and four with a fifth three frames later
+        /// (sprite 0 again, its first tween still running). Every sprite every frame: its place, scale, colour, alpha
+        /// and whether it shows.
+        [Test]
+        public void HitSplash_PoolAsGodots()
+        {
+            SplashStandIn();
+            All(() =>
+            {
+                foreach (int fps in Rates)
+                {
+                    Dictionary<string, object> splash = Obj(Golden(fps)["splash"]);
+                    foreach (string scenario in new[] { "same_frame", "later" })
+                    {
+                        Dictionary<string, object> s = Obj(splash[scenario]);
+                        string what = S(fps) + " fps, " + scenario;
+                        EffectsRunner r = Fresh(fps);
+                        List<List<object>> calls = Arr(s["calls"]).Select(Arr).ToList();
+                        foreach (object row in Arr(s["frames"]))
+                        {
+                            List<object> a = Arr(row);
+                            int f = (int)Num(a[0]);
+                            Frame(r, fps, () =>
+                            {
+                                foreach (List<object> c in calls)
+                                    if ((int)Num(c[0]) == f)
+                                        Effects.HitSplash(ctx.transform, U((float)Num(c[1]), 1.2f, -4f), Bool(c[2]));
+                            }, null);
+                            List<object> sprites = Arr(a[1]);
+                            string at = what + ", frame " + S(f);
+                            Check(r.SplashSprites.Count == sprites.Count, at + ": " + S(r.SplashSprites.Count) + " sprites, Godot's " + S(sprites.Count));
+                            for (int i = 0; i < Math.Min(sprites.Count, r.SplashSprites.Count); i++)
+                            {
+                                double[] g = Nums(Arr(sprites[i]).Take(6).ToList());
+                                bool visible = Bool(Arr(sprites[i])[6]);
+                                GameObject sp = r.SplashSprites[i];
+                                string one = at + ", sprite " + S(i);
+                                Near(GodotVec.ToGodot(sp.transform.position).x, g[0], one + ": its place", 1e-5);
+                                Near(sp.transform.localScale.x, g[1], one + ": its scale", 1e-5);
+                                Color m = Effects.Modulate(sp);
+                                Check(Math.Abs(m.r - g[2]) < 1e-5 && Math.Abs(m.g - g[3]) < 1e-5 && Math.Abs(m.b - g[4]) < 1e-5,
+                                    one + ": its colour " + m + ", Godot's (" + S(g[2]) + ", " + S(g[3]) + ", " + S(g[4]) + ")");
+                                Near(m.a, g[5], one + ": its alpha", 1e-5);
+                                Check(sp.activeSelf == visible, one + ": " + (sp.activeSelf ? "shown" : "hidden") + ", Godot's "
+                                    + (visible ? "shown" : "hidden"));
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------- the runner's place in the frame
+
+        /// Godot steps the scene tree's timers and tweens after every node's process: the runner ticks in LateUpdate,
+        /// at an execution order after every other of the game's scripts (and not in Update or FixedUpdate).
+        [Test]
+        public void Runner_TicksAfterEveryGameScript()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            Type runner = typeof(EffectsRunner);
+            var order = runner.GetCustomAttribute<DefaultExecutionOrder>();
+            Assert.IsNotNull(order, "EffectsRunner has a DefaultExecutionOrder");
+            Assert.AreEqual(EffectsRunner.ORDER, order.order, "its order is EffectsRunner.ORDER");
+            Assert.IsNotNull(runner.GetMethod("LateUpdate", flags), "it ticks in LateUpdate");
+            Assert.IsNull(runner.GetMethod("Update", flags), "not in Update");
+            Assert.IsNull(runner.GetMethod("FixedUpdate", flags), "not in FixedUpdate");
+            var later = new List<string>();
+            int scripts = 0;
+            foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (!asm.GetName().Name.StartsWith("WolfArena", StringComparison.Ordinal))
+                    continue;
+                Type[] types;
+                try
+                {
+                    types = asm.GetTypes();
+                }
+                catch (ReflectionTypeLoadException x)
+                {
+                    types = x.Types.Where(t => t != null).ToArray();
+                }
+                foreach (Type t in types)
+                {
+                    if (t == runner || !typeof(MonoBehaviour).IsAssignableFrom(t))
+                        continue;
+                    scripts++;
+                    var o = t.GetCustomAttribute<DefaultExecutionOrder>();
+                    if (o != null && o.order >= EffectsRunner.ORDER)
+                        later.Add(t.FullName + " (" + S(o.order) + ")");
+                }
+            }
+            Assert.That(scripts, Is.GreaterThan(5), "the game's scripts were found");
+            Assert.IsEmpty(later, "scripts at or after the effects runner's order " + S(EffectsRunner.ORDER));
+        }
+    }
+}

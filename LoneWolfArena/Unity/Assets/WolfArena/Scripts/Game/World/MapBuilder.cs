@@ -194,7 +194,11 @@ namespace WolfArena.Game.World
         /// Destroys what Build made: the tree under Root, and the batch and prop meshes and the materials, which are
         /// made at run time and so are not freed with the GameObjects (Godot frees them with their last reference).
         /// The GLB models stay: they are assets.
-        public void Dispose()
+        public void Dispose() => Dispose(null);
+
+        /// Dispose, but the materials in `keep` stay (ShaderWarmup.Kept, the shader warm-up's: Godot's kept materials
+        /// outlive the map that made them).
+        public void Dispose(ICollection<Material> keep)
         {
             foreach (MeshRenderer mr in batchRenderers.Values)
                 KillMesh(mr);
@@ -203,7 +207,7 @@ namespace WolfArena.Game.World
                 foreach (MeshRenderer mr in part)
                     KillMesh(mr);
             setRenderers.Clear();
-            kit.Materials.DestroyAll();
+            kit.Materials.DestroyAll(keep);
             if (lookOn)
                 MapLook.Clear();
             lookOn = false;

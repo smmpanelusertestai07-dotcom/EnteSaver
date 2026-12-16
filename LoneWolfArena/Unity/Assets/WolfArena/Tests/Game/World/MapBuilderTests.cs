@@ -776,7 +776,7 @@ namespace WolfArena.Game.Tests.World
             var problems = new List<string>();
             int compiled = 0;
             foreach (string name in new[] { MapMaterials.MapShader, MapMaterials.ContainerShader, MapMaterials.BarrierShader,
-                MapMaterials.SkyShader, ZoneWall.ShaderName })
+                MapMaterials.SkyShader, ZoneWall.ShaderName, Effects.EffectShader })
             {
                 Shader shader = MapMaterials.LoadShader(name);
                 if (ShaderUtil.ShaderHasError(shader))
@@ -809,8 +809,8 @@ namespace WolfArena.Game.Tests.World
                 }
             }
             None(problems);
-            Assert.AreEqual((3 + 3 + 1 + 1 + 1) * 2 * 3, compiled, "variants compiled (World Map and World Container: 3 passes, "
-                + "World Barrier, World Sky and World Zone: 1)");
+            Assert.AreEqual((3 + 3 + 1 + 1 + 1 + 1) * 2 * 3, compiled, "variants compiled (World Map and World Container: 3 "
+                + "passes, World Barrier, World Sky, World Zone and World Effect: 1)");
         }
 
         /// Whether a vertex-stage program holds the fragment stage as well (WorldShaders_CompileForThePhone says why):

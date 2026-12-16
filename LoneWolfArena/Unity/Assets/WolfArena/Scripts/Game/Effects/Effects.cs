@@ -1,0 +1,994 @@
+// World lane: scripts/effects.gd at the pin 19eeff1 (lanes/world.txt STEP 3): the game's light-weight visual effects,
+// "everything created on demand and freeing itself, but the bullet holes: one MultiMesh per scene holds them all (one
+// draw call), the oldest overwritten, each cleared after HOLE_LIFE_S". Mirror names (effects.gd func x -> X); Godot's
+// numbers stay in the code, in Godot space (right-handed, +Y up, -Z forward), converted where a Unity Transform or
+// mesh is written (GodotSpace: (x, y, z) -> (x, y, -z)). The callers (the arena lane's fighter.gd, remote_fighter.gd,
+// shield_wall.gd and grenade.gd ports) give Unity-space positions and directions.
+// What effects.gd makes, and the Unity of it:
+//   _scene(ctx)             the current scene: here the scene ctx is in; its EffectsRunner (made on first use, a root
+//                           GameObject "Effects") parents every effect and runs the timers, tweens and particles
+//   _free_after             EffectsRunner.FreeAfter (game time: it waits while the game is paused)
+//   _mat(...)               Mat: one material per Godot key (the same key text), the WorldEffect shader
+//   _box, _quad             Box, Quad: one Godot BoxMesh / QuadMesh per size
+//   CPUParticles3D (_burst) EffectBurst: Godot's simulation on the CPU, one mesh per burst; AddBurst: add_child's
+//                           first update at once, from the parent's origin (Godot's: the header of make_fx_frames.gd)
+//   the holes' MultiMesh    one mesh of MAX_HOLES quads (one draw call), its vertices rewritten when a hole comes or goes
+//   _hole_material          the WorldMap shader (MapMaterials.Standard) with the texture drawn here, byte for byte
+//   OmniLight3D             a URP point light with Godot's colour, energy (intensity) and range, no shadows. URP's
+//                           falloff is not Godot's (Godot: (1 - (d / range)^4)^2 / d with omni_attenuation 1; URP's
+//                           inverse square with its smooth window): over the flash's 4 m the two agree near 1 m and
+//                           URP's is about half Godot's at 2 m and twice it at 0.5 m (open: the world shaders' light
+//                           loop is URP's; a flash lasts 50 ms)
+//   Sprite3D (hit_splash)   a 0.3 m quad (192 px x pixel_size 0.3 / 192) of the WorldEffect shader with the splash
+//                           texture, billboard, no depth test, after the other transparent surfaces (render_priority 2)
+// NOT PORTED HERE: eliminated()'s "ELIMINATED" Label3D (its white burst is): a billboard text of fixed screen size with
+// an outline in the ui lane's "italic" font, which the Game assembly cannot draw yet (the ui lane's fonts are in
+// WolfArena.UI, above Game; TextMeshPro needs Unity.TextMeshPro in WolfArena.Game.asmdef, core's): the integrator
+// decides (lanes/world.txt STEP 3 report). warm_up()'s shield wall (ShieldWall.warm_up_node: shield_wall.gd, the arena
+// lane's) is added by WarmUpExtra once ported.
+// Goldens/World/fx_dump.json (make_fx_dump.gd: the game's own effects.gd run by Godot, and a frame of its renderer) holds
+// what each function makes; Tests/Game/World/EffectsTests.cs checks this port against it.
+// Goldens/World/fx_frames_60.json and fx_frames_30.json (make_fx_frames.gd) hold when each shows, frame by frame, made
+// where the game makes it (in a physics step: FixedUpdate; or in a frame's process: Update):
+// Tests/Game/World/EffectFramesTests.cs replays them.
+// GODOT BUGS PORTED AS THEY ARE (BRIEF rule 7; the lane's report lists them): every burst is drawn from the current
+// scene's origin, not from `pos` (AddBurst says why); a hit splash reusing a sprite whose tween still runs is hidden
+// when the older tween ends (HitSplash).
+// Engine routines the port computes as Godot does: Color::to_html (core/math/color.cpp: ToHtml), Image::set_pixel's
+// 8-bit conversion and the RGBA8 mipmaps of Image::generate_mipmaps (core/io/image.cpp: HoleTextureBytes), a
+// CPUParticles3D's first update when it is added (scene/3d/cpu_particles_3d.cpp: AddBurst); the tracer's and the
+// holes' Basis.looking_at is GodotXform.cs's (World.GodotBasis.LookingAt). Ported from the Godot Engine, MIT:
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel
+// Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using WolfArena.Core;
+using WolfArena.Game.World;
+
+namespace WolfArena.Game
+{
+    public static class Effects
+    {
+        public const int MAX_HOLES = 40;
+        public const double HOLE_LIFE_S = 12.0;
+        /// HIDDEN_HOLE: an empty slot, no size, far below (Transform3D(ZERO, ZERO, ZERO, (0, -1000, 0))).
+        public static readonly Vector3 HIDDEN_HOLE_ORIGIN = new Vector3(0f, -1000f, 0f);
+        /// The player's hit splash (round 8): a few red splat sprites reused in turn, never made per hit.
+        public const int SPLASH_POOL = 4;
+        public const double SPLASH_LIFE = 0.25;
+        public const int IMPACT_GAP_MS = 70;
+        public const double ELIMINATED_S = 1.6;
+
+        /// Resources names: the muzzle and glow sprites (world: Art/Textures) and the splat (the hud lane's copy of
+        /// assets/ui/icons/v_splat.png, which hud.gd draws too: Art/Hud). The shader of _mat's materials.
+        public const string MuzzleTexture = "Art/Textures/muzzle_flash";
+        public const string GlowTexture = "Art/Textures/glow";
+        public const string SplashTexture = "Art/Hud/v_splat";
+        public const string EffectShader = "WorldEffect";
+
+        public static Texture2D MuzzleTex, GlowTex, SplashTex;
+        public static bool LightsEnabled = true;
+        /// Share of each burst's particles that are made (they are CPU-simulated), see Configure().
+        public static double ParticleShare = 1.0;
+
+        /// randf() (Godot's global random numbers, [0, 1)); tests put their own.
+        public static Func<float> Randf = DefaultRandf;
+        /// Time.get_ticks_msec() (real time, not the game's: the holes' ages); tests put their own.
+        public static Func<long> TicksMsec = DefaultTicks;
+        /// warm_up()'s shield wall (ShieldWall.warm_up_node), set by the shield wall's port: a node to show once.
+        public static Func<GameObject> WarmUpExtra;
+        /// Whether the caller runs in a physics step (FixedUpdate: Godot's _physics_process) rather than in a frame's
+        /// process (Update); tests put their own.
+        public static Func<bool> InPhysics = () => Time.inFixedTimeStep;
+        /// The delta the last runner's tick had (EffectsRunner.ProcessDelta before a new runner's first tick).
+        public static double LastFrameDelta = 1.0 / 60.0;
+
+        static readonly System.Random random = new System.Random();
+        static float DefaultRandf() => (float)random.NextDouble();
+        static long DefaultTicks() => (long)(Time.realtimeSinceStartupAsDouble * 1000.0);
+
+        static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>(StringComparer.Ordinal);
+        static readonly Dictionary<Vector3, Mesh> boxes = new Dictionary<Vector3, Mesh>();
+        static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
+        static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
+        static Shader shader;
+        static Material holeMat, splashMat;
+        static Texture2D holeTex;
+        static Mesh ballMesh, splashQuad;
+        static long impactMs;
+        static MaterialPropertyBlock block;
+
+        /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions from HIGH up
+        /// and only with the effects on; particle bursts at half on LOW and at half again with the effects off (a burst
+        /// keeps 2 particles at least, so hits still spark).
+        public static void Configure(int level, bool full)
+        {
+            LightsEnabled = level >= 2 && full;
+            ParticleShare = (level <= 0 ? 0.5 : 1.0) * (full ? 1.0 : 0.5);
+        }
+
+        // ------------------------------------------------------------------ materials and meshes
+
+        /// _mat(): an unshaded, transparent, two-sided material, added or mixed, with a texture and a billboard;
+        /// one per key (Godot's key text: "<colour.to_html()>|<additive>|<texture's res:// path>|<billboard>").
+        public static Material Mat(Color color, bool additive = true, Texture2D tex = null, bool billboard = false)
+        {
+            string key = MatKey(color, additive, tex, billboard);
+            if (mats.TryGetValue(key, out Material m) && m != null)
+                return m;
+            m = new Material(Shader()) { name = key };
+            m.SetVector("_BaseColor", new Vector4(color.r, color.g, color.b, color.a));    // sRGB, as written
+            m.SetTexture("_BaseMap", tex != null ? tex : Texture2D.whiteTexture);
+            m.SetFloat("_Billboard", billboard ? 1f : 0f);
+            SetBlend(m, additive);
+            m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+            m.renderQueue = (int)RenderQueue.Transparent;
+            mats[key] = m;
+            return m;
+        }
+
+        /// The key _mat() files a material under.
+        public static string MatKey(Color color, bool additive, Texture2D tex, bool billboard) =>
+            ToHtml(color) + "|" + (additive ? "true" : "false") + "|" + (tex != null ? ResPath(tex) : "") + "|"
+            + (billboard ? "true" : "false");
+
+        /// Godot's Color.to_html() (with alpha): each channel round(c * 255) clamped, two lower-case hex digits.
+        public static string ToHtml(Color c) => Hex2(c.r) + Hex2(c.g) + Hex2(c.b) + Hex2(c.a);
+
+        static string Hex2(float v)
+        {
+            // _to_hex multiplies in float: 0.9 * 255 is 229.5 there (round: 230, "e6") but 229.49999 in double
+            float p = (float)(v * 255f);
+            int i = (int)Math.Round(p, MidpointRounding.AwayFromZero);
+            i = Math.Max(0, Math.Min(255, i));
+            return i.ToString("x2", CultureInfo.InvariantCulture);
+        }
+
+        /// The Godot path of a texture Effects loads (the material key names it).
+        public static string ResPath(Texture2D tex)
+        {
+            if (tex == null)
+                return "";
+            if (tex == MuzzleTex)
+                return "res://assets/textures/muzzle_flash.png";
+            if (tex == GlowTex)
+                return "res://assets/textures/glow.png";
+            if (tex == SplashTex)
+                return "res://assets/ui/icons/v_splat.png";
+            return tex.name;
+        }
+
+        static void SetBlend(Material m, bool additive)
+        {
+            // BLEND_MODE_ADD: (src alpha, one) and for the alpha (src alpha, one); MIX: (src alpha, one minus src alpha)
+            // and for the alpha (one, one minus src alpha): the Compatibility renderer's glBlendFuncSeparate
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            m.SetFloat("_SrcBlendA", (float)(additive ? BlendMode.SrcAlpha : BlendMode.One));
+            m.SetFloat("_DstBlendA", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+        }
+
+        static Shader Shader()
+        {
+            if (shader == null)
+                shader = MapMaterials.LoadShader(EffectShader);
+            return shader;
+        }
+
+        /// _box(size): Godot's BoxMesh of that size, centred (one per size). The effects' materials draw both faces and
+        /// no texture, so its eight corners make the same picture as Godot's 24 vertices.
+        public static Mesh Box(Vector3 size)
+        {
+            if (boxes.TryGetValue(size, out Mesh m) && m != null)
+                return m;
+            m = new Mesh { name = "box" };
+            var v = new Vector3[8];
+            for (int c = 0; c < 8; c++)
+                v[c] = new Vector3(((c & 1) != 0 ? 0.5f : -0.5f) * size.x, ((c & 2) != 0 ? 0.5f : -0.5f) * size.y,
+                    ((c & 4) != 0 ? 0.5f : -0.5f) * size.z);
+            m.vertices = v;
+            m.triangles = new[]
+            {
+                0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5,
+            };
+            m.RecalculateBounds();
+            boxes[size] = m;
+            return m;
+        }
+
+        /// _quad(size): Godot's QuadMesh (FACE_Z: facing Godot's +Z, which is Unity's -Z; Godot's UV (0, 0) at its top
+        /// left, held as Unity's (0, 1)), one per size.
+        public static Mesh Quad(Vector2 size)
+        {
+            if (quads.TryGetValue(size, out Mesh m) && m != null)
+                return m;
+            m = QuadMesh(size);
+            quads[size] = m;
+            return m;
+        }
+
+        static Mesh QuadMesh(Vector2 size)
+        {
+            float x = size.x * 0.5f, y = size.y * 0.5f;
+            var m = new Mesh { name = "quad" };
+            m.vertices = new[] { new Vector3(-x, y, 0f), new Vector3(x, y, 0f), new Vector3(x, -y, 0f), new Vector3(-x, -y, 0f) };
+            m.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+            m.uv = new[] { new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f), new Vector2(0f, 0f) };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };   // front face toward Unity -Z (Godot's +Z)
+            m.RecalculateBounds();
+            return m;
+        }
+
+        /// The mesh and material caches (tests: what _mats and _meshes hold).
+        public static IReadOnlyDictionary<string, Material> Materials => mats;
+        public static IReadOnlyDictionary<Vector3, Mesh> Boxes => boxes;
+        public static IReadOnlyDictionary<Vector2, Mesh> Quads => quads;
+
+        // ------------------------------------------------------------------ the scene and its clock
+
+        /// _scene(ctx): the runner of the scene ctx is in (made on first use), null when ctx is not in a loaded scene.
+        public static EffectsRunner Scene(Component ctx)
+        {
+            if (ctx == null)
+                return null;
+            UnityEngine.SceneManagement.Scene scene = ctx.gameObject.scene;
+            if (!scene.IsValid() || !scene.isLoaded)
+                return null;
+            for (int i = runners.Count - 1; i >= 0; i--)
+            {
+                EffectsRunner r = runners[i];
+                if (r == null)
+                {
+                    runners.RemoveAt(i);
+                    continue;
+                }
+                if (r.gameObject.scene == scene)
+                    return r;
+            }
+            var go = new GameObject("Effects") { layer = Layers.World };
+            SceneManager.MoveGameObjectToScene(go, scene);
+            EffectsRunner made = go.AddComponent<EffectsRunner>();
+            runners.Add(made);
+            return made;
+        }
+
+        internal static void Forget(EffectsRunner r) => runners.Remove(r);
+
+        /// Destroys an object made here (in the Editor's edit mode at once: tests).
+        public static void Free(UnityEngine.Object o)
+        {
+            if (o == null)
+                return;
+            if (Application.isPlaying)
+                UnityEngine.Object.Destroy(o);
+            else
+                UnityEngine.Object.DestroyImmediate(o);
+        }
+
+        /// load_textures().
+        public static void LoadTextures()
+        {
+            if (MuzzleTex == null)
+                MuzzleTex = Resources.Load<Texture2D>(MuzzleTexture);
+            if (GlowTex == null)
+                GlowTex = Resources.Load<Texture2D>(GlowTexture);
+            if (SplashTex == null)
+                SplashTex = Resources.Load<Texture2D>(SplashTexture);
+        }
+
+        /// A child of the runner with a mesh and a material (a MeshInstance3D: Godot's default visual layer 1, no shadow).
+        static GameObject MeshNode(EffectsRunner parent, string name, Mesh mesh, Material mat, out MeshRenderer mr)
+        {
+            var go = new GameObject(name) { layer = Layers.World };
+            go.transform.SetParent(parent.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = LightProbeUsage.Off;
+            mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            return go;
+        }
+
+        // ------------------------------------------------------------------ the effects
+
+        /// tracer(): a thin yellow box from the muzzle toward the hit, 45 ms. Godot's maths kept: the box looks along
+        /// the shot (Basis.looking_at) and Basis.scaled(1, 1, dist * 0.85) stretches it along the WORLD's Z (scaled()
+        /// scales the rows: a global scale), so a shot along Z gets a box 85 % of its length and a shot along X a box
+        /// 1 m long and 0.022 x 0.85 x dist wide (Godot's behaviour, ported as it is; the report lists it). The Unity
+        /// node is that world scale (the "Tracer" node) over the look's rotation (its child "Box").
+        public static void Tracer(Component ctx, Vector3 from, Vector3 to)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            Vector3 gf = GodotVec.ToGodot(from), gt = GodotVec.ToGodot(to);
+            float dist = Vector3.Distance(gf, gt);
+            if (dist < 0.6f)
+                return;
+            Vector3 dir = (gt - gf) / dist;
+            Vector3 up = Mathf.Abs(dir.y) < 0.98f ? Vector3.up : Vector3.right;
+            GodotBasis look = GodotBasis.LookingAt(dir, up);
+            Vector3 origin = Vector3.LerpUnclamped(gf, gt, 0.55f);
+            var node = new GameObject("Tracer") { layer = Layers.World };
+            node.transform.SetParent(parent.transform, false);
+            node.transform.localPosition = GodotVec.ToUnity(origin);
+            node.transform.localScale = new Vector3(1f, 1f, dist * 0.85f);      // diag(1, 1, k): the same in both spaces
+            GameObject box = MeshNode(parent, "Box", Box(new Vector3(0.022f, 0.022f, 1.0f)),
+                Mat(new Color(1.0f, 0.82f, 0.42f, 0.85f)), out _);
+            box.transform.SetParent(node.transform, false);
+            box.transform.localRotation = look.ToUnity();
+            parent.FreeAfter(node, 0.045);
+        }
+
+        /// muzzle_flash(): the flash sprite (a billboard quad, 0.36 m, 0.55 m for a shotgun), 50 ms, 8 cm out along
+        /// the shot, and from HIGH up a short orange light. Its random roll about its own front is kept on the node,
+        /// as Godot's rotate_object_local; the billboard draws none (WorldEffect.shader).
+        public static void MuzzleFlash(Component ctx, Vector3 pos, Vector3 dir, bool big = false)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            LoadTextures();
+            float s = big ? 0.55f : 0.36f;
+            Material mat = MuzzleTex != null ? Mat(new Color(1f, 0.9f, 0.7f, 1f), true, MuzzleTex, true)
+                : Mat(new Color(1.0f, 0.75f, 0.3f, 0.9f), true, null, true);
+            GameObject mi = MeshNode(parent, "MuzzleFlash", Quad(new Vector2(s, s)), mat, out _);
+            mi.transform.localPosition = pos + dir * 0.08f;
+            // rotate_object_local(Vector3.FORWARD, randf() * TAU): a turn about Godot's -Z, Unity's +Z
+            mi.transform.localRotation = GodotBasis.FromAxisAngle(new Vector3(0f, 0f, -1f), Randf() * Mathf.PI * 2f).ToUnity();
+            parent.FreeAfter(mi, 0.05);
+            if (LightsEnabled)
+            {
+                GameObject l = PointLight(parent, "MuzzleLight", new Color(1.0f, 0.75f, 0.4f), big ? 2.2f : 1.4f, 4.0f);
+                l.transform.localPosition = pos;
+                parent.FreeAfter(l, 0.05);
+            }
+        }
+
+        /// An OmniLight3D: no shadows (shadow_enabled false), Godot's colour, energy and range.
+        static GameObject PointLight(EffectsRunner parent, string name, Color color, float energy, float range)
+        {
+            var go = new GameObject(name) { layer = Layers.World };
+            go.transform.SetParent(parent.transform, false);
+            Light l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = color;
+            l.intensity = energy;
+            l.range = range;
+            l.shadows = LightShadows.None;
+            l.renderMode = LightRenderMode.ForcePixel;
+            return go;
+        }
+
+        /// _burst(): amount particles (at least 2 after ParticleShare), speed between half and all of speed, boxes of
+        /// size x size x 3 size, life seconds (a double, as GDScript's float: the burst's end compares its age with
+        /// it), freed 0.2 s after. pos and normal in Unity space.
+        public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
+            float speed, float size, double life, float gravity = -9.0f)
+        {
+            int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
+            var b = new EffectBurst(parent.transform, GodotVec.ToGodot(pos), GodotVec.ToGodot(normal), Mat(color), n,
+                speed * 0.5f, speed, new Vector3(size, size, size * 3.0f), life, gravity,
+                GodotVec.ToGodot(parent.transform.position));
+            AddBurst(parent, b);
+            return b;
+        }
+
+        /// _burst()'s parent.add_child(p), global_position, emitting = true and _free_after(p, life + 0.2). A
+        /// CPUParticles3D emits from its constructor on, so add_child gives it its first update at once
+        /// (CPUParticles3D::_notification's NOTIFICATION_ENTER_TREE: CPUParticles3D::_update_internal with
+        /// get_process_delta_time(): during a physics step the last frame's delta, ProcessDelta; during the process the
+        /// frame's own), and that first update emits the particles where the node is then: at its parent's origin,
+        /// before global_position moves it (b.GodotEmittedAt; Godot draws every burst from the current scene's origin:
+        /// a bug of effects.gd, ported as it is). "emitting = true" then changes nothing. The frame's process steps a
+        /// burst made in a physics step once more (it is drawn 2 steps old, as Godot's) and passes one made in it by (1
+        /// step old): SkipTick. Godot: Goldens/World/fx_frames_*.json "probes" and "place".
+        public static void AddBurst(EffectsRunner parent, EffectBurst b)
+        {
+            parent.Add(b);
+            bool physics = InPhysics();
+            b.Step(physics || !Application.isPlaying ? parent.ProcessDelta : Time.deltaTime, Randf);
+            b.SkipTick = !physics;
+            parent.FreeAfter(b.Node, b.Lifetime + 0.2);
+        }
+
+        /// impact(): sparks and dust off the surface, and a bullet hole in the scene's ring of MAX_HOLES.
+        public static void Impact(Component ctx, Vector3 pos, Vector3 normal)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            Burst(parent, pos + normal * 0.02f, normal, new Color(1.0f, 0.75f, 0.35f, 1f), 7, 5.0f, 0.025f, 0.22);
+            Burst(parent, pos + normal * 0.05f, normal, new Color(0.55f, 0.52f, 0.48f, 0.55f), 4, 1.2f, 0.09f, 0.45, 0.5f);
+            Vector3 gn = GodotVec.ToGodot(normal), gp = GodotVec.ToGodot(pos);
+            Vector3 up = Mathf.Abs(gn.y) < 0.95f ? Vector3.up : Vector3.right;
+            HoleLayer(parent);
+            SetHole(parent, parent.HoleNext, GodotBasis.LookingAt(-gn, up), gp + gn * 0.012f);
+            parent.HoleBorn[parent.HoleNext] = TicksMsec();
+            parent.HoleNext = (parent.HoleNext + 1) % MAX_HOLES;
+        }
+
+        /// impact_kind(): the bullet's impact sound by what it hit (round 8): metal (containers, barrels, the
+        /// forklift), wood (crates, pallets) or concrete (walls, floor, anything else): a group "metal" / "wood" on the
+        /// collider or its parent first (ImpactGroup), else its name. col: a Component or GameObject (null: concrete).
+        public static string ImpactKind(UnityEngine.Object col)
+        {
+            GameObject n = col is Component c ? (c != null ? c.gameObject : null) : col as GameObject;
+            if (n == null)
+                return "concrete";
+            Transform parent = n.transform.parent;
+            for (int k = 0; k < 2; k++)
+            {
+                GameObject node = k == 0 ? n : parent != null ? parent.gameObject : null;
+                if (node == null)
+                    continue;
+                if (ImpactGroup.Has(node, "metal"))
+                    return "metal";
+                if (ImpactGroup.Has(node, "wood"))
+                    return "wood";
+                string nm = GStr.ToLower(node.name);
+                foreach (string w in MetalWords)
+                    if (nm.IndexOf(w, StringComparison.Ordinal) >= 0)
+                        return "metal";
+                foreach (string w in WoodWords)
+                    if (nm.IndexOf(w, StringComparison.Ordinal) >= 0)
+                        return "wood";
+            }
+            return "concrete";
+        }
+
+        static readonly string[] MetalWords = { "container", "barrel", "tank", "fork", "metal", "cabinet", "rail", "truss", "shelf" };
+        static readonly string[] WoodWords = { "crate", "pallet", "wood", "box", "plank" };
+
+        /// impact_sound(): "impact_<kind>" at the hit, -8 dB, pitch 0.92 .. 1.08, heard to 40 m; at most one every
+        /// IMPACT_GAP_MS (real time).
+        public static void ImpactSound(Component ctx, Vector3 pos, UnityEngine.Object col)
+        {
+            if (ctx == null || !ctx.gameObject.scene.IsValid() || !ctx.gameObject.scene.isLoaded)
+                return;
+            long now = TicksMsec();
+            if (now - impactMs < IMPACT_GAP_MS)
+                return;
+            impactMs = now;
+            if (Services.TryGet(out IAudio audio))
+            {
+                Vector3 g = GodotVec.ToGodot(pos);
+                audio.PlayAt("impact_" + ImpactKind(col), new GVec3(g.x, g.y, g.z), -8.0, 0.92 + 0.16 * Randf(), 40.0);
+            }
+        }
+
+        // ------------------------------------------------------------------ the bullet holes
+
+        /// _hole_layer(): the scene's one mesh of MAX_HOLES quads ("BulletHoles"), every slot empty (HIDDEN_HOLE).
+        static void HoleLayer(EffectsRunner parent)
+        {
+            if (parent.HoleNode != null)
+                return;
+            var mesh = new Mesh { name = "BulletHoles" };
+            mesh.MarkDynamic();
+            parent.HoleVerts = new Vector3[MAX_HOLES * 4];
+            parent.HoleNormals = new Vector3[MAX_HOLES * 4];
+            var uv = new Vector2[MAX_HOLES * 4];
+            var tris = new int[MAX_HOLES * 6];
+            for (int i = 0; i < MAX_HOLES; i++)
+            {
+                uv[i * 4] = new Vector2(0f, 1f);
+                uv[i * 4 + 1] = new Vector2(1f, 1f);
+                uv[i * 4 + 2] = new Vector2(1f, 0f);
+                uv[i * 4 + 3] = new Vector2(0f, 0f);
+                int[] q = { 0, 1, 2, 0, 2, 3 };
+                for (int k = 0; k < 6; k++)
+                    tris[i * 6 + k] = i * 4 + q[k];
+            }
+            mesh.vertices = parent.HoleVerts;
+            mesh.normals = parent.HoleNormals;
+            mesh.uv = uv;
+            mesh.triangles = tris;
+            GameObject go = MeshNode(parent, "BulletHoles", mesh, HoleMaterial(), out _);
+            parent.HoleNode = go;
+            parent.HoleMesh = mesh;
+            parent.HoleNext = 0;
+            parent.HoleLeft = 1.0;            // the Timer's autostart
+            for (int i = 0; i < MAX_HOLES; i++)
+            {
+                parent.HoleBorn[i] = -1;
+                Hide(parent, i);
+            }
+            Upload(parent);
+        }
+
+        static readonly Vector3[] QuadCorners =
+        {
+            new Vector3(-0.035f, 0.035f, 0f), new Vector3(0.035f, 0.035f, 0f), new Vector3(0.035f, -0.035f, 0f),
+            new Vector3(-0.035f, -0.035f, 0f),
+        };
+
+        /// A slot's transform (Godot space: the quad of 0.07 m under basis b at origin o), written into the mesh.
+        static void SetHole(EffectsRunner parent, int i, GodotBasis b, Vector3 o)
+        {
+            parent.HoleSlots[i] = ToUnityMatrix(b, o);
+            Vector3 n = GodotVec.ToUnity(b.Z);
+            for (int c = 0; c < 4; c++)
+            {
+                Vector3 g = QuadCorners[c];       // Godot's QuadMesh corners (z 0: the same in both spaces)
+                parent.HoleVerts[i * 4 + c] = GodotVec.ToUnity(b * g + o);
+                parent.HoleNormals[i * 4 + c] = n;
+            }
+            Upload(parent);
+        }
+
+        static void Hide(EffectsRunner parent, int i)
+        {
+            parent.HoleSlots[i] = Matrix4x4.zero;
+            parent.HoleSlots[i].m13 = HIDDEN_HOLE_ORIGIN.y;
+            parent.HoleSlots[i].m33 = 1f;
+            for (int c = 0; c < 4; c++)
+            {
+                parent.HoleVerts[i * 4 + c] = HIDDEN_HOLE_ORIGIN;
+                parent.HoleNormals[i * 4 + c] = Vector3.zero;
+            }
+        }
+
+        static void Upload(EffectsRunner parent)
+        {
+            parent.HoleMesh.vertices = parent.HoleVerts;
+            parent.HoleMesh.normals = parent.HoleNormals;
+            parent.HoleMesh.RecalculateBounds();
+        }
+
+        /// A Godot transform as the Unity matrix of the same placement (S * M * S, S the mirror of Z).
+        public static Matrix4x4 ToUnityMatrix(GodotBasis b, Vector3 o)
+        {
+            Vector3 x = GodotVec.ToUnity(b.X), y = GodotVec.ToUnity(b.Y), z = -GodotVec.ToUnity(b.Z);
+            var m = new Matrix4x4();
+            m.SetColumn(0, new Vector4(x.x, x.y, x.z, 0f));
+            m.SetColumn(1, new Vector4(y.x, y.y, y.z, 0f));
+            m.SetColumn(2, new Vector4(z.x, z.y, z.z, 0f));
+            Vector3 p = GodotVec.ToUnity(o);
+            m.SetColumn(3, new Vector4(p.x, p.y, p.z, 1f));
+            return m;
+        }
+
+        /// _clear_old_holes(): every hole more than HOLE_LIFE_S old (real time) goes.
+        public static void ClearOldHoles(EffectsRunner parent)
+        {
+            if (parent == null || parent.HoleNode == null)
+                return;
+            long now = TicksMsec();
+            bool changed = false;
+            for (int i = 0; i < MAX_HOLES; i++)
+            {
+                if (parent.HoleBorn[i] >= 0 && now - parent.HoleBorn[i] > (long)(HOLE_LIFE_S * 1000.0))
+                {
+                    parent.HoleBorn[i] = -1;
+                    Hide(parent, i);
+                    changed = true;
+                }
+            }
+            if (changed)
+                Upload(parent);
+        }
+
+        /// hole_count(): the bullet holes showing now in ctx's scene.
+        public static int HoleCount(Component ctx)
+        {
+            EffectsRunner r = ctx != null ? Find(ctx.gameObject.scene) : null;
+            if (r == null || r.HoleNode == null)
+                return 0;
+            int n = 0;
+            for (int i = 0; i < MAX_HOLES; i++)
+                n += r.HoleBorn[i] >= 0 ? 1 : 0;
+            return n;
+        }
+
+        static EffectsRunner Find(UnityEngine.SceneManagement.Scene scene)
+        {
+            foreach (EffectsRunner r in runners)
+                if (r != null && r.gameObject.scene == scene)
+                    return r;
+            return null;
+        }
+
+        /// _hole_material(): a dark round core with a soft edge and a faint chipped rim, lit like the surface it sits on
+        /// (a StandardMaterial3D: alpha, roughness 1; the texture drawn once).
+        public static Material HoleMaterial()
+        {
+            if (holeMat != null)
+                return holeMat;
+            holeTex = HoleTexture();
+            var def = new MapMaterialDef { Key = "bullet_hole", Albedo = Color.white, Roughness = 1f, Transparency = 1,
+                Specular = 0.5f, TextureFilter = 3 };
+            holeMat = MapMaterials.Standard(def, holeTex, null);
+            return holeMat;
+        }
+
+        /// The hole texture's bytes as Godot's Image holds them (RGBA8, 64 x 64, then its mipmaps), byte for byte:
+        /// the pixel maths in Godot's precision (Vector2.length() in floats, the rest in doubles, Color in floats) and
+        /// Image.set_pixel's conversion (truncated), each mipmap the rounded mean of four texels
+        /// (Image.generate_mipmaps for RGBA8: (a + b + c + d + 2) >> 2).
+        public static byte[] HoleTextureBytes()
+        {
+            const int n = 64;
+            var bytes = new List<byte>(21844);
+            var level = new byte[n * n * 4];
+            float c0r = 0.03f, c0g = 0.028f, c0b = 0.025f, c1r = 0.34f, c1g = 0.31f, c1b = 0.27f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float fx = (float)(x + 0.5 - n * 0.5), fy = (float)(y + 0.5 - n * 0.5);
+                    double r = (double)(float)Math.Sqrt((double)(fx * fx + fy * fy)) / (n * 0.5);
+                    float w = (float)Math.Min(Math.Max((r - 0.3) / 0.25, 0.0), 1.0);
+                    float cr = c0r + (c1r - c0r) * w, cg = c0g + (c1g - c0g) * w, cb = c0b + (c1b - c0b) * w;
+                    float a = (float)Math.Max((1.0 - Smoothstep(0.26, 0.4, r)) * 0.95, (1.0 - Smoothstep(0.4, 0.95, r)) * 0.35);
+                    int o = (y * n + x) * 4;
+                    level[o] = ToByte(cr);
+                    level[o + 1] = ToByte(cg);
+                    level[o + 2] = ToByte(cb);
+                    level[o + 3] = ToByte(a);
+                }
+            }
+            bytes.AddRange(level);
+            int size = n;
+            while (size > 1)
+            {
+                int half = size / 2;
+                var next = new byte[half * half * 4];
+                for (int y = 0; y < half; y++)
+                    for (int x = 0; x < half; x++)
+                        for (int ch = 0; ch < 4; ch++)
+                        {
+                            int a = level[((2 * y) * size + 2 * x) * 4 + ch], b = level[((2 * y) * size + 2 * x + 1) * 4 + ch];
+                            int c = level[((2 * y + 1) * size + 2 * x) * 4 + ch];
+                            int d = level[((2 * y + 1) * size + 2 * x + 1) * 4 + ch];
+                            next[(y * half + x) * 4 + ch] = (byte)((a + b + c + d + 2) >> 2);
+                        }
+                bytes.AddRange(next);
+                level = next;
+                size = half;
+            }
+            return bytes.ToArray();
+        }
+
+        static byte ToByte(float c) => (byte)Math.Min(Math.Max((double)c * 255.0, 0.0), 255.0);
+
+        static double Smoothstep(double from, double to, double s)
+        {
+            double t = Math.Min(Math.Max((s - from) / (to - from), 0.0), 1.0);
+            return t * t * (3.0 - 2.0 * t);
+        }
+
+        /// The hole texture: Godot's rows top-down are Unity's bottom-up, so each mip level's rows are flipped (the
+        /// quads hold Unity's V); sRGB, trilinear (TEXTURE_FILTER_LINEAR_WITH_MIPMAPS), repeating.
+        static Texture2D HoleTexture()
+        {
+            byte[] all = HoleTextureBytes();
+            var t = new Texture2D(64, 64, TextureFormat.RGBA32, 7, false) { name = "bullet_hole", filterMode = FilterMode.Trilinear,
+                wrapMode = TextureWrapMode.Repeat, anisoLevel = 1 };
+            int off = 0, size = 64;
+            for (int mip = 0; mip < 7; mip++)
+            {
+                var flipped = new byte[size * size * 4];
+                for (int y = 0; y < size; y++)
+                    Buffer.BlockCopy(all, off + (size - 1 - y) * size * 4, flipped, y * size * 4, size * 4);
+                t.SetPixelData(flipped, mip);
+                off += size * size * 4;
+                size = Math.Max(1, size / 2);
+            }
+            t.Apply(false, true);
+            return t;
+        }
+
+        // ------------------------------------------------------------------ hits, shields, explosions
+
+        /// hit_spark(): red sparks off a body, yellow off a head; when the player shot (ctx is the Player) also its hit
+        /// splash.
+        public static void HitSpark(Component ctx, Vector3 pos, Vector3 normal, bool headshot)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            Color c = !headshot ? new Color(1.0f, 0.25f, 0.2f, 1f) : new Color(1.0f, 0.9f, 0.3f, 1f);
+            Burst(parent, pos, normal, c, headshot ? 10 : 6, 3.5f, 0.03f, 0.25);
+            if (ctx is Player)
+                HitSplash(ctx, pos, headshot);
+        }
+
+        /// hit_splash(): the player's hit, a small red splash where the bullet landed (one of SPLASH_POOL sprites in
+        /// turn: grows and fades in SPLASH_LIFE s, drawn over the body so it reads at range). Godot's tween on a sprite
+        /// takes its start scale and alpha at its first step and sets only the scale and the modulate's alpha
+        /// ("modulate:a"). A splash on a sprite whose tween still runs (more than SPLASH_POOL splashes within
+        /// SPLASH_LIFE: the pellets of a blast) adds a second tween without stopping the first: the two run oldest
+        /// first, so the newer one starts from what the older one wrote in that frame and writes last; the colour is
+        /// the newer call's; and the older one's hide() hides the sprite when it ends, while the newer one still runs
+        /// (Godot's behaviour, ported as it is: Goldens/World/fx_frames_*.json "splash").
+        public static void HitSplash(Component ctx, Vector3 pos, bool headshot = false)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            LoadTextures();
+            if (SplashTex == null)
+                return;
+            parent.Splash.RemoveAll(s => s == null);
+            GameObject sp;
+            if (parent.Splash.Count < SPLASH_POOL)
+            {
+                sp = MeshNode(parent, "HitSplash", SplashQuad(), SplashMaterial(), out _);
+                parent.Splash.Add(sp);
+            }
+            else
+            {
+                sp = parent.Splash[parent.SplashNext % parent.Splash.Count];
+                parent.SplashNext++;
+            }
+            sp.transform.localPosition = pos;
+            // rotation.z = randf() * TAU (the billboard draws no roll)
+            sp.transform.localRotation = Quaternion.AngleAxis(-Randf() * 360f, Vector3.forward);
+            sp.SetActive(true);
+            float k = headshot ? 1.25f : 1f;
+            sp.transform.localScale = Vector3.one * (0.5f * k);
+            SetModulate(sp, headshot ? new Color(1.0f, 0.12f, 0.08f, 0.95f) : new Color(0.92f, 0.1f, 0.08f, 0.9f));
+            float s0 = 0f, a0 = 0f, s1 = 1.15f * k;
+            parent.Add(new EffectsRunner.Tween
+            {
+                Node = sp, Length = SPLASH_LIFE,
+                Start = () =>
+                {
+                    s0 = sp.transform.localScale.x;
+                    a0 = Modulate(sp).a;
+                },
+                Apply = t =>
+                {
+                    // scale: TRANS_QUAD, EASE_OUT; alpha: linear (EASE_IN of TRANS_LINEAR), the colour as it is
+                    sp.transform.localScale = Vector3.one * (s0 + (s1 - s0) * (t * (2f - t)));
+                    Color c = Modulate(sp);
+                    c.a = a0 + (0f - a0) * t;
+                    SetModulate(sp, c);
+                },
+                Done = () => sp.SetActive(false),
+            });
+        }
+
+        static Mesh SplashQuad()
+        {
+            if (splashQuad == null)
+                splashQuad = QuadMesh(new Vector2(0.3f, 0.3f));       // 192 px x pixel_size 0.3 / 192
+            return splashQuad;
+        }
+
+        /// The splash's material: a Sprite3D's (unshaded, alpha, both faces, billboard keeping its scale, no depth
+        /// test, render_priority 2), its modulate per sprite.
+        static Material SplashMaterial()
+        {
+            if (splashMat == null)
+            {
+                splashMat = new Material(Shader()) { name = "hit_splash" };
+                splashMat.SetVector("_BaseColor", Vector4.one);
+                splashMat.SetFloat("_Billboard", 1f);
+                SetBlend(splashMat, false);
+                splashMat.SetFloat("_ZTest", (float)CompareFunction.Always);
+                splashMat.renderQueue = (int)RenderQueue.Transparent + 2;
+            }
+            if (splashMat.GetTexture("_BaseMap") != SplashTex)
+                splashMat.SetTexture("_BaseMap", SplashTex);
+            return splashMat;
+        }
+
+        /// A node's instance colour (Sprite3D modulate; GeometryInstance3D transparency as 1 - alpha).
+        static void SetModulate(GameObject go, Color c)
+        {
+            var mr = go.GetComponent<MeshRenderer>();
+            if (mr == null)
+                return;
+            if (block == null)
+                block = new MaterialPropertyBlock();
+            mr.GetPropertyBlock(block);
+            block.SetVector("_Modulate", new Vector4(c.r, c.g, c.b, c.a));
+            mr.SetPropertyBlock(block);
+        }
+
+        /// The modulate a node shows (tests).
+        public static Color Modulate(GameObject go)
+        {
+            var mr = go.GetComponent<MeshRenderer>();
+            if (mr == null || !mr.HasPropertyBlock())
+                return Color.white;
+            if (block == null)
+                block = new MaterialPropertyBlock();
+            mr.GetPropertyBlock(block);
+            Vector4 v = block.GetVector("_Modulate");
+            return new Color(v.x, v.y, v.z, v.w);
+        }
+
+        /// WorldEffect.shader's colour, its C# twin (EffectsTests compares it with Godot's frame): the material's albedo
+        /// (sRGB, as written) x the texel (sRGB) x the instance's modulate, made linear with Godot's srgb_to_linear
+        /// (before the map's fog and tone, WorldLook.hlsl WorldOutput), and the alpha.
+        public static Vector4 Fragment(Material m, Color texel, Color modulate)
+        {
+            Vector4 b = m.GetVector("_BaseColor");
+            Vector3 linear = MapLook.SrgbToLinear(new Vector3(b.x * texel.r * modulate.r, b.y * texel.g * modulate.g,
+                b.z * texel.b * modulate.b));
+            return new Vector4(linear.x, linear.y, linear.z, b.w * texel.a * modulate.a);
+        }
+
+        /// Whether a WorldEffect material adds (Godot's BLEND_MODE_ADD) rather than mixes (BLEND_MODE_MIX).
+        public static bool Adds(Material m) => (int)m.GetFloat("_DstBlend") == (int)BlendMode.One;
+
+        /// shield_hit(): cold blue sparks off a shield wall.
+        public static void ShieldHit(Component ctx, Vector3 pos, Vector3 normal)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            Burst(parent, pos, normal, new Color(0.4f, 0.95f, 1.0f, 1f), 8, 3.0f, 0.03f, 0.3, -2.0f);
+        }
+
+        /// shield_break(): a shield wall shattering.
+        public static void ShieldBreak(Component ctx, Vector3 pos)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            Burst(parent, pos + Vector3.up, Vector3.up, new Color(0.78f, 0.93f, 1.0f, 1f), 46, 6.5f, 0.07f, 0.9);
+            Burst(parent, pos + Vector3.up * 0.8f, Vector3.up, new Color(0.85f, 0.95f, 1.0f, 0.3f), 14, 1.6f, 0.4f, 1.0, 0.4f);
+        }
+
+        /// eliminated(): a fighter eliminated (on every phone, whoever it is): one short white burst over the body
+        /// (the "ELIMINATED" tag over it is not drawn yet: this file's header says why).
+        public static void Eliminated(Component ctx, Vector3 pos)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            Burst(parent, pos + Vector3.up * 1.0f, Vector3.up, new Color(1f, 1f, 1f, 0.85f), 12, 2.6f, 0.05f, 0.5, -4.0f);
+        }
+
+        /// shield_form(): a wall forming: frozen foam bursts up along its base, with a puff of cold mist. wall: the
+        /// shield wall's node (Godot's xf, its global transform; the wall is not scaled).
+        public static void ShieldForm(Component ctx, Transform wall)
+        {
+            if (wall != null)
+                ShieldForm(ctx, wall.position, wall.rotation);
+        }
+
+        /// shield_form() for a wall at position, turned by rotation (Unity space).
+        public static void ShieldForm(Component ctx, Vector3 position, Quaternion rotation)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            for (int k = 0; k < 3; k++)
+                Burst(parent, position + rotation * GodotVec.ToUnity(new Vector3((k - 1) * 1.1f, 0.15f, 0.15f)), Vector3.up,
+                    new Color(0.85f, 0.95f, 1.0f, 0.9f), 10, 4.0f, 0.07f, 0.45);
+            // xf.basis.z: the wall's Godot +Z, Unity's back (-forward)
+            Burst(parent, position + rotation * GodotVec.ToUnity(new Vector3(0f, 0.8f, 0.3f)), rotation * Vector3.back,
+                new Color(0.8f, 0.92f, 1.0f, 0.3f), 12, 1.5f, 0.35f, 0.9, 0.5f);
+        }
+
+        /// explosion(): a fireball (three bursts and a ball growing to 7 times in 0.25 s) and from HIGH up a light fading
+        /// in 0.4 s. The ball's tween also runs its transparency from 0 to 1, which the game's renderer does not draw
+        /// (the Compatibility renderer leaves GeometryInstance3D.transparency out: Goldens/World/fx_dump.json's frame
+        /// shows the ball at transparency 0.5 as at 0), so on the phones the ball keeps its material's alpha (0.7)
+        /// while it grows and then goes: so does the port.
+        public static void Explosion(Component ctx, Vector3 pos)
+        {
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f);
+            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f);
+            Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, new Color(0.25f, 0.23f, 0.22f, 0.6f), 18, 2.5f, 0.6f, 1.6, 1.0f);
+            GameObject ball = MeshNode(parent, "Fireball", Ball(), Mat(new Color(1.0f, 0.7f, 0.3f, 0.7f)), out _);
+            ball.transform.localPosition = pos;
+            parent.Add(new EffectsRunner.Tween
+            {
+                Node = ball, Length = 0.25,
+                Apply = t => ball.transform.localScale = Vector3.one * (1f + 6f * t),
+                Done = () => Free(ball),
+            });
+            if (LightsEnabled)
+            {
+                GameObject l = PointLight(parent, "ExplosionLight", new Color(1.0f, 0.65f, 0.3f), 6.0f, 12.0f);
+                l.transform.localPosition = pos + Vector3.up;
+                Light light = l.GetComponent<Light>();
+                parent.Add(new EffectsRunner.Tween
+                {
+                    Node = l, Length = 0.4,
+                    Apply = t => light.intensity = 6.0f * (1f - t),
+                    Done = () => Free(l),
+                });
+            }
+        }
+
+        /// The fireball: Godot's SphereMesh (radius 0.5, height 1, 64 segments, 32 rings).
+        static Mesh Ball()
+        {
+            if (ballMesh != null)
+                return ballMesh;
+            new GodotSphere { Radius = 0.5f, Height = 1f, RadialSegments = 64, Rings = 32 }.Arrays(out List<Vector3> points,
+                out List<Vector3> normals, out List<Vector2> uvs, out List<int> indices);
+            for (int i = 0; i < points.Count; i++)
+            {
+                points[i] = GodotVec.ToUnity(points[i]);
+                normals[i] = GodotVec.ToUnity(normals[i]);
+                uvs[i] = new Vector2(uvs[i].x, 1f - uvs[i].y);
+            }
+            ballMesh = new Mesh { name = "Fireball" };
+            ballMesh.SetVertices(points);
+            ballMesh.SetNormals(normals);
+            ballMesh.SetUVs(0, uvs);
+            ballMesh.SetTriangles(indices, 0);
+            ballMesh.RecalculateBounds();
+            return ballMesh;
+        }
+
+        // ------------------------------------------------------------------ warm_up
+
+        /// warm_up(): every effect once far below the floor (0, -50, 0), shown to a 64 x 64 camera of its own for
+        /// 0.6 s, so their shaders compile during the prep phase instead of stuttering on the first shot or explosion.
+        /// They sit on the actors' layer (Layers.Actors), which the minimap's top-down render skips.
+        public static void WarmUp(Component ctx)
+        {
+            LoadTextures();
+            EffectsRunner parent = Scene(ctx);
+            if (parent == null)
+                return;
+            int first = parent.transform.childCount;
+            Vector3 p = GodotVec.ToUnity(new Vector3(0f, -50f, 0f));
+            Tracer(ctx, p, p + GodotVec.ToUnity(new Vector3(0f, 0f, -5f)));
+            Vector3 forward = GodotVec.ToUnity(new Vector3(0f, 0f, -1f));
+            MuzzleFlash(ctx, p, forward, false);
+            MuzzleFlash(ctx, p, forward, true);
+            Impact(ctx, p, Vector3.up);
+            HitSpark(ctx, p, Vector3.up, false);
+            HitSpark(ctx, p, Vector3.up, true);
+            HitSplash(ctx, p);
+            ShieldHit(ctx, p, Vector3.up);
+            ShieldBreak(ctx, p);
+            ShieldForm(ctx, p, Quaternion.identity);
+            Explosion(ctx, p);
+            if (WarmUpExtra != null)
+            {
+                GameObject wall = WarmUpExtra();
+                if (wall != null)
+                {
+                    wall.transform.SetParent(parent.transform, false);
+                    wall.transform.position = p;
+                    parent.FreeAfter(wall, 0.6);
+                }
+            }
+            for (int i = first; i < parent.transform.childCount; i++)
+                SetLayers(parent.transform.GetChild(i), Layers.Actors);
+            var camGo = new GameObject("WarmUpCamera") { layer = Layers.Actors };
+            camGo.transform.SetParent(parent.transform, false);
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.cullingMask = 1 << Layers.Actors;
+            var rt = new RenderTexture(64, 64, 24) { name = "WarmUp" };
+            cam.targetTexture = rt;
+            // look_at_from_position(p + (0, 1, 6), p): Godot's -Z toward p, Unity's +Z
+            Vector3 eye = p + GodotVec.ToUnity(new Vector3(0f, 1f, 6f));
+            camGo.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(p - eye, Vector3.up));
+            // _free_after(vp, 0.6): the viewport (here the camera and its target) goes with the timer
+            parent.FreeAfter(camGo, 0.6, () =>
+            {
+                cam.targetTexture = null;
+                Free(rt);
+            });
+        }
+
+        /// _set_layers(): a node and everything under it on one layer.
+        static void SetLayers(Transform t, int layer)
+        {
+            t.gameObject.layer = layer;
+            for (int i = 0; i < t.childCount; i++)
+                SetLayers(t.GetChild(i), layer);
+        }
+    }
+}

@@ -58,7 +58,7 @@ namespace WolfArena.Game.World
         /// Basis(Vector3.UP, angle): a turn of `angle` radians about +Y.
         public static GodotBasis Yaw(double angle) => FromAxisAngle(new Vector3(0f, 1f, 0f), angle);
 
-        /// Basis.from_euler(radians, EULER_ORDER_YXZ), the order of a Node3D's rotation: Y * X * Z.
+        /// Basis.from_euler(radians, EULER_ORDER_YXZ) (Basis::from_euler), the order of a Node3D's rotation: Y * X * Z.
         public static GodotBasis FromEulerYxz(Vector3 euler)
         {
             float c = Mathf.Cos(euler.x), s = Mathf.Sin(euler.x);
@@ -75,6 +75,17 @@ namespace WolfArena.Game.World
         /// Basis.from_scale(scale): the diagonal basis.
         public static GodotBasis FromScale(Vector3 scale) => new GodotBasis(new Vector3(scale.x, 0f, 0f),
             new Vector3(0f, scale.y, 0f), new Vector3(0f, 0f, scale.z));
+
+        /// Basis.looking_at(target, up) (Basis::looking_at, use_model_front false): its -Z along `target`, X = up x Z,
+        /// Y = Z x X. Node3D.look_at(target, up) gives a node this basis of (target - its position). Used by the
+        /// effects (tracers, bullet holes) and the shader warm-up's camera.
+        public static GodotBasis LookingAt(Vector3 target, Vector3 up)
+        {
+            Vector3 z = -target.normalized;
+            Vector3 x = Vector3.Cross(up, z).normalized;
+            Vector3 y = Vector3.Cross(z, x);
+            return FromColumns(x, y, z);
+        }
 
         public Vector3 X => new Vector3(Row0.x, Row1.x, Row2.x);
         public Vector3 Y => new Vector3(Row0.y, Row1.y, Row2.y);

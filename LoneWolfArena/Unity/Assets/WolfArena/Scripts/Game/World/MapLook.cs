@@ -34,6 +34,7 @@
 // Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt,
 // "Godot Engine").
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace WolfArena.Game.World
 {
@@ -101,7 +102,11 @@ namespace WolfArena.Game.World
         public static int Level { get; private set; } = 2;
 
         static int users;
+        static Shader skyShader;
         static Material skyMaterial;
+        // the scene whose RenderSettings the look has (BindScene), and what that scene had before
+        static bool sceneBound;
+        static Scene lookScene;
         static Material previousSkybox;
         static bool previousFog;
 
@@ -110,6 +115,20 @@ namespace WolfArena.Game.World
 
         /// The sky material while the look is on (RenderSettings.skybox), else null.
         public static Material SkyMaterial => skyMaterial;
+
+        /// The sky's shader, loaded once and then held for the session, as Godot holds ProceduralSkyMaterial's shaders
+        /// (shared by every sky, freed only at exit): with no map built it would otherwise be unloaded with the next
+        /// scene, and the next sky would compile it again (ShaderWarmup warms it during the boot). The map's own shaders
+        /// are held the same way (MapMaterials).
+        public static Shader SkyShader
+        {
+            get
+            {
+                if (skyShader == null)
+                    skyShader = MapMaterials.LoadShader(MapMaterials.SkyShader);
+                return skyShader;
+            }
+        }
 
         // ---------------------------------------------------------------- the maths (WorldLook.hlsl's twin)
 
@@ -230,11 +249,17 @@ namespace WolfArena.Game.World
 
         /// Turns the map's look on for every world shader (MapBuilder.Build): the global shader values, the sky as the
         /// skybox, URP's own fog off (the world shaders draw Godot's). Each Apply is undone by one Clear; the look stays
-        /// on while any built map is not disposed.
+        /// on while any built map is not disposed. Each Apply gives the active scene the sky and the fog off (BindScene),
+        /// also when the look is on already.
         public static void Apply()
         {
-            if (users++ > 0)
-                return;
+            if (users++ == 0)
+                TurnOn();
+            BindScene();
+        }
+
+        static void TurnOn()
+        {
             Vector3 fog = FogColor;
             Shader.SetGlobalVector(FogColorId, new Vector4(fog.x, fog.y, fog.z, 0f));
             Shader.SetGlobalVector(FogParamsId, new Vector4(FOG_DEPTH_BEGIN, 1f / (FOG_DEPTH_END - FOG_DEPTH_BEGIN),
@@ -249,12 +274,25 @@ namespace WolfArena.Game.World
             Shader.SetGlobalFloat(LookOnId, 1f);
             SetPasses();
 
-            skyMaterial = new Material(MapMaterials.LoadShader(MapMaterials.SkyShader)) { name = "WorldSky" };
+            skyMaterial = new Material(SkyShader) { name = "WorldSky" };
             skyMaterial.SetVector("_SkyTop", SKY_TOP_COLOR);
             skyMaterial.SetVector("_SkyHorizon", SKY_HORIZON_COLOR);
             skyMaterial.SetVector("_GroundHorizon", GROUND_HORIZON_COLOR);
             skyMaterial.SetVector("_GroundBottom", GROUND_BOTTOM_COLOR);
             skyMaterial.SetVector("_Curves", new Vector4(0.6f / SKY_CURVE, 0.6f / GROUND_CURVE, SKY_ENERGY, 0f));
+        }
+
+        /// The active scene's RenderSettings (Unity keeps them per scene) take the look's sky and URP's fog off, once per
+        /// scene, and what the scene had is kept for Clear. So a map built while the look is on for a map of an earlier
+        /// scene (the shader warm-up's, which can outlive the boot screen: ShaderWarmup) still shows its sky in its own
+        /// scene. The earlier scene is not given its own back: the game loads one scene at a time, so it is gone.
+        static void BindScene()
+        {
+            Scene scene = SceneManager.GetActiveScene();
+            if (sceneBound && scene == lookScene)
+                return;
+            sceneBound = true;
+            lookScene = scene;
             previousSkybox = RenderSettings.skybox;
             previousFog = RenderSettings.fog;
             RenderSettings.skybox = skyMaterial;
@@ -272,16 +310,24 @@ namespace WolfArena.Game.World
         static void SetPasses() => Shader.SetGlobalVector(PassesId,
             new Vector4(SunHasItsOwnPass(Level) ? 1f : 0f, BufferClips(Level) ? 1f : 0f, 0f, 0f));
 
-        /// Undoes one Apply (MapBuilder.Dispose); the last one turns the look off and puts the scene's skybox and fog back.
+        /// Undoes one Apply (MapBuilder.Dispose); the last one turns the look off and gives the scene BindScene last changed
+        /// its own skybox and fog back, while it is still the active one (RenderSettings are the active scene's): a map
+        /// can be disposed after the next scene is in (the shader warm-up's outlives the boot screen; a map dies with its
+        /// scene as the next one loads), and that next scene's own skybox and fog stay as they are.
         public static void Clear()
         {
             if (users == 0 || --users > 0)
                 return;
             Shader.SetGlobalFloat(LookOnId, 0f);
             Shader.SetGlobalVector(FogParamsId, Vector4.zero);
-            if (RenderSettings.skybox == skyMaterial)
-                RenderSettings.skybox = previousSkybox;
-            RenderSettings.fog = previousFog;
+            if (sceneBound && SceneManager.GetActiveScene() == lookScene)
+            {
+                if (RenderSettings.skybox == skyMaterial)
+                    RenderSettings.skybox = previousSkybox;
+                RenderSettings.fog = previousFog;
+            }
+            sceneBound = false;
+            lookScene = default;
             previousSkybox = null;
             if (skyMaterial != null)
             {

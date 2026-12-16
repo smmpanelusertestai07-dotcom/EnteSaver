@@ -1,0 +1,92 @@
+{
+  "meta": {
+    "about": "Golden of the boot's shader warm-up (scripts/shader_warmup.gd) for the Unity port's world lane, made by Goldens/World/make_warmup_dump.gd (its header says how to run it and what each part holds). Regenerate when the pin moves and a source changed (PLAN 0.1).",
+    "pin": "19eeff1",
+    "godot": "4.7.2-stable (official)",
+    "sources_sha256": {
+      "scripts/shader_warmup.gd": "55bcc360b26841b3c4497714f113e8e8f575cd9f35fcadb24a7b60243794b469",
+      "scripts/map_builder.gd": "5551d044cbdd21a6afa02ee082b50e40e6b5a7e7d978bc2f710a7642b013d268",
+      "scripts/map_kit.gd": "51e4174b4a33531d31bf09bb04b831376036b16cd2fe2b13432ab18b3317db16"
+    },
+    "profile_bundle": "default",
+    "settings_graphics": 2
+  },
+  "constants": {
+    "FRAMES": 4
+  },
+  "viewport": {
+    "name": "ShaderWarmup",
+    "size": [160,90],
+    "own_world_3d": true,
+    "render_target_update_mode": 4
+  },
+  "camera": {
+    "projection": 0,
+    "keep_aspect": 1,
+    "fov": 75.0,
+    "near": 0.05,
+    "far": 4000.0,
+    "cull_mask": 1048575,
+    "current": true
+  },
+  "map": {
+    "spawn_a": [-23.0,0.0,0.0],
+    "spawn_b": [23.0,0.0,0.0],
+    "zone_center": [0.0,0.0,0.0]
+  },
+  "frames": [
+    {"frame":0,"origin":[-23.0,1.6,0.0],"x":[0.0,0.0,1.0],"y":[0.026078,0.99966,0.0],"z":[-0.99966,0.026078,0.0]},
+    {"frame":1,"origin":[-23.0,1.6,0.0],"x":[0.0,0.0,1.0],"y":[0.026078,0.99966,0.0],"z":[-0.99966,0.026078,0.0]},
+    {"frame":2,"origin":[-23.0,1.6,0.0],"x":[0.0,0.0,1.0],"y":[0.026078,0.99966,0.0],"z":[-0.99966,0.026078,0.0]},
+    {"frame":3,"origin":[-23.0,1.6,0.0],"x":[0.0,0.0,1.0],"y":[0.026078,0.99966,0.0],"z":[-0.99966,0.026078,0.0]},
+    {"frame":4,"origin":[23.0,1.6,0.0],"x":[0.0,0.0,-1.0],"y":[-0.026078,0.99966,0.0],"z":[0.99966,0.026078,0.0]},
+    {"frame":5,"origin":[23.0,1.6,0.0],"x":[0.0,0.0,-1.0],"y":[-0.026078,0.99966,0.0],"z":[0.99966,0.026078,0.0]},
+    {"frame":6,"origin":[23.0,1.6,0.0],"x":[0.0,0.0,-1.0],"y":[-0.026078,0.99966,0.0],"z":[0.99966,0.026078,0.0]},
+    {"frame":7,"origin":[23.0,1.6,0.0],"x":[0.0,0.0,-1.0],"y":[-0.026078,0.99966,0.0],"z":[0.99966,0.026078,0.0]},
+    {"frame":8,"origin":[0.0,30.0,0.0],"x":[1.0,0.0,0.0],"y":[0.0,0.0,-1.0],"z":[0.0,1.0,0.0]},
+    {"frame":9,"origin":[0.0,30.0,0.0],"x":[1.0,0.0,0.0],"y":[0.0,0.0,-1.0],"z":[0.0,1.0,0.0]},
+    {"frame":10,"origin":[0.0,30.0,0.0],"x":[1.0,0.0,0.0],"y":[0.0,0.0,-1.0],"z":[0.0,1.0,0.0]},
+    {"frame":11,"origin":[0.0,30.0,0.0],"x":[1.0,0.0,0.0],"y":[0.0,0.0,-1.0],"z":[0.0,1.0,0.0]}
+  ],
+  "finish": 12,
+  "fighters": [
+    {"bundle":"default","outline":false},
+    {"bundle":"default","outline":true},
+    {"bundle":"wolf","outline":false},
+    {"bundle":"wolf","outline":true}
+  ],
+  "kept": {
+    "count": 187,
+    "map_keys": ["barrier","barrier_floor","barrier_fog","conduit","decals","diamond","elec_box","floor","frame","hatch","hazard","header","lamp","lamp_housing","lamp_warm","line_paint","pipe_red","purlin","ramp_side","roof","signs","steel","void","white_cap"],
+    "others": [
+      ["StandardMaterial3D","M_Eyebrows",5],
+      ["StandardMaterial3D","M_Eyelashes",5],
+      ["StandardMaterial3D","M_Eyes",5],
+      ["StandardMaterial3D","M_Hair",5],
+      ["StandardMaterial3D","M_Skin_Body",33],
+      ["StandardMaterial3D","M_Skin_Head",5],
+      ["StandardMaterial3D","M_default_Shoes",5],
+      ["StandardMaterial3D","M_default_Shorts",5],
+      ["StandardMaterial3D","M_default_Top",5],
+      ["StandardMaterial3D","M_desert_Boots",5],
+      ["StandardMaterial3D","M_desert_Cap",5],
+      ["StandardMaterial3D","M_desert_Pants",5],
+      ["StandardMaterial3D","M_desert_Shirt",5],
+      ["StandardMaterial3D","M_neon_Jacket",5],
+      ["StandardMaterial3D","M_neon_Mask",5],
+      ["StandardMaterial3D","M_neon_Shoes",5],
+      ["StandardMaterial3D","M_royal_Shoes",5],
+      ["StandardMaterial3D","M_royal_Suit",5],
+      ["StandardMaterial3D","M_shadow_Boots",5],
+      ["StandardMaterial3D","M_shadow_Gloves",5],
+      ["StandardMaterial3D","M_shadow_Helmet",5],
+      ["StandardMaterial3D","M_shadow_Pants",5],
+      ["StandardMaterial3D","M_shadow_Top",5],
+      ["StandardMaterial3D","M_wolf_Hood",5],
+      ["StandardMaterial3D","M_wolf_Jacket",5],
+      ["StandardMaterial3D","M_wolf_Joggers",5],
+      ["StandardMaterial3D","M_wolf_Shoes",5]
+    ],
+    "map_not_kept": ["barrel_paint","black","crate","crate_dark","fork_body","glass_small","metal","metal_dark","paint","paint_fine","pallet","pallet_dark","red_paint","rubber","shutter","tank","truss","wall_lower","wall_upper","window","wood_open","yellow"]
+  }
+}

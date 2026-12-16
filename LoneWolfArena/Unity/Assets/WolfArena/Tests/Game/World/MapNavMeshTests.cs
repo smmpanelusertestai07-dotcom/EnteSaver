@@ -40,7 +40,8 @@ namespace WolfArena.Game.Tests.World
         GameObject parent;
         MapBuilder map;
 
-        static Dictionary<string, object> Dump => dump ?? (dump = LoadObject("World", "nav_dump.json"));
+        /// (Dump, GodotMesh, Cells and OffGodotsMesh are ShotsMapTests' too: its tour paths against Godot's mesh.)
+        internal static Dictionary<string, object> Dump => dump ?? (dump = LoadObject("World", "nav_dump.json"));
 
         [SetUp]
         public void SetUp()
@@ -88,7 +89,7 @@ namespace WolfArena.Game.Tests.World
         }
 
         /// Godot's baked mesh from the golden, Godot space: its vertices and polygons.
-        static (List<Vector3> verts, List<int[]> polys) GodotMesh()
+        internal static (List<Vector3> verts, List<int[]> polys) GodotMesh()
         {
             var verts = Arr(Dump["vertices"]).Select(v => { double[] a = Nums(v); return new Vector3((float)a[0], (float)a[1], (float)a[2]); }).ToList();
             var polys = Arr(Dump["polygons"]).Select(p => Nums(p).Select(i => (int)i).ToArray()).ToList();
@@ -117,7 +118,7 @@ namespace WolfArena.Game.Tests.World
 
         /// The walking levels of a mesh at the centres of Godot's cells (the grid of the baking box, from its min corner,
         /// Godot X / Z): cell -> the mesh's heights there (one per level).
-        static Dictionary<(int, int), List<double>> Cells(List<Vector3> verts, List<int[]> polys, double x0, double z0)
+        internal static Dictionary<(int, int), List<double>> Cells(List<Vector3> verts, List<int[]> polys, double x0, double z0)
         {
             var cells = new Dictionary<(int, int), List<double>>();
             foreach (int[] p in polys)
@@ -523,7 +524,7 @@ namespace WolfArena.Game.Tests.World
 
         /// The first point along `corners` (Unity space, every 0.1 m) that is off Godot's mesh, in Godot space: in no
         /// cell Godot walks at that level and next to none (its edges and Unity's may differ by a cell); null if none.
-        static Vector3? OffGodotsMesh(Dictionary<(int, int), List<double>> godot, double x0, double z0, Vector3[] corners)
+        internal static Vector3? OffGodotsMesh(Dictionary<(int, int), List<double>> godot, double x0, double z0, Vector3[] corners)
         {
             for (int k = 1; k < corners.Length; k++)
             {

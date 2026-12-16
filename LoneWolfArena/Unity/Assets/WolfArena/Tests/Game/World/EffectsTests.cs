@@ -1,0 +1,1158 @@
+// World lane (lanes/world.txt STEP 3, "effects.gd"): the port of scripts/effects.gd (Scripts/Game/Effects: Effects.cs,
+// EffectBurst.cs, EffectsRunner.cs, ImpactGroup.cs; Shaders/Resources/WorldEffect.shader) against Godot:
+// Goldens/World/fx_dump.json, made by Goldens/World/make_fx_dump.gd with the game's own effects.gd at the pin, every
+// frame 1 ms of game time, and a frame of its renderer (its header says what each part holds). Each function's nodes
+// (meshes, materials, placements within 1e-4, Godot's layers and shadows), their lifetimes to the millisecond (the
+// runner ticked 1 ms at a time; Freed says where Godot's timer runs a frame over), the bursts' settings and the bounds
+// Godot's own particles fill (the port's emission and motion, 4000 particles a probe), the bullet holes (the ring,
+// every slot, the clearing rule, the texture byte for byte), the hit splash's pool and tween, the explosion's ball and
+// light, impact_kind()'s table, warm_up(), and the effect shader's C# twin (Effects.Fragment) against every sample of
+// Godot's frame (and the texels of the PNGs it reads against Godot's import's). Not checked: eliminated()'s
+// ELIMINATED tag (not drawn yet: Effects.cs says why) and the random parts (a muzzle flash's roll, each particle's draw).
+// When each effect shows at the game's frame rates, made where the game makes it: EffectFramesTests.cs.
+// Ported Godot tests: tests/run_tests.gd's effects block (configure), tests/anim_check.gd _check_bullet_holes and
+// tests/hud_feedback_unit.gd _test_impact_kind.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.Rendering;
+using WolfArena.Game.World;
+using static WolfArena.Game.Tests.World.GodotChecks;
+using static WolfArena.Game.Tests.World.WorldJson;
+
+namespace WolfArena.Game.Tests.World
+{
+    public class EffectsTests
+    {
+        /// The SHA-256 of scripts/effects.gd at the pin 19eeff1 (its last commit f49cdd9): a golden made from changed code
+        /// fails here until the port follows it.
+        const string EFFECTS_GD_SHA256 = "624aed70603fae9023f600165962f284cf55038c25737318f2d99431498e83f0";
+
+        /// The golden's frame of game time (a double, as Godot's delta: the port counts its timers, tweens and bursts
+        /// down in the same doubles).
+        const double DT = 0.001;
+
+        static Dictionary<string, object> golden;
+
+        static Dictionary<string, object> Golden => golden ?? (golden = LoadObject("World", "fx_dump.json"));
+
+        GameObject ctx;
+        Func<float> keepRandf;
+        Func<long> keepTicks;
+        Func<GameObject> keepExtra;
+        Func<bool> keepInPhysics;
+        double keepLastDelta;
+        bool keepLights;
+        double keepShare;
+        Texture2D keepSplash, standIn;
+        System.Random random;
+        long now;
+
+        [SetUp]
+        public void SetUp()
+        {
+            keepRandf = Effects.Randf;
+            keepTicks = Effects.TicksMsec;
+            keepExtra = Effects.WarmUpExtra;
+            keepInPhysics = Effects.InPhysics;
+            keepLastDelta = Effects.LastFrameDelta;
+            keepLights = Effects.LightsEnabled;
+            keepShare = Effects.ParticleShare;
+            keepSplash = Effects.SplashTex;
+            random = new System.Random(19);
+            Effects.Randf = () => (float)random.NextDouble();
+            now = 1000000;
+            Effects.TicksMsec = () => now;
+            Effects.WarmUpExtra = null;
+            // the effects are made as in a frame's process (make_fx_dump.gd's frames are 1 ms)
+            Effects.InPhysics = () => false;
+            Effects.LastFrameDelta = DT;
+            Effects.Configure(3, true);
+            ctx = new GameObject("Ctx");
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (EffectsRunner r in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None))
+            {
+                r.Release();
+                UnityEngine.Object.DestroyImmediate(r.gameObject);
+            }
+            UnityEngine.Object.DestroyImmediate(ctx);
+            Effects.Randf = keepRandf;
+            Effects.TicksMsec = keepTicks;
+            Effects.WarmUpExtra = keepExtra;
+            Effects.InPhysics = keepInPhysics;
+            Effects.LastFrameDelta = keepLastDelta;
+            Effects.LightsEnabled = keepLights;
+            Effects.ParticleShare = keepShare;
+            Effects.SplashTex = keepSplash;
+            if (standIn != null)
+                UnityEngine.Object.DestroyImmediate(standIn);
+        }
+
+        // ---------------------------------------------------------------- helpers
+
+        EffectsRunner Runner => Effects.Scene(ctx.transform);
+
+        static string S(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+
+        static string S(int v) => v.ToString(CultureInfo.InvariantCulture);
+
+        static string S(Vector3 v) => "(" + S(v.x) + ", " + S(v.y) + ", " + S(v.z) + ")";
+
+        static Vector3 V3(object o)
+        {
+            double[] a = Nums(o);
+            return new Vector3((float)a[0], (float)a[1], (float)a[2]);
+        }
+
+        /// A Godot point or direction of the golden, in Unity space.
+        static Vector3 U(object o) => GodotVec.ToUnity(V3(o));
+
+        static Vector3 U(float x, float y, float z) => GodotVec.ToUnity(new Vector3(x, y, z));
+
+        static Color Col(object o)
+        {
+            double[] a = Nums(o);
+            return new Color((float)a[0], (float)a[1], (float)a[2], a.Length > 3 ? (float)a[3] : 1f);
+        }
+
+        /// A golden Transform3D (basis columns and origin) as the Unity matrix of the same placement.
+        static Matrix4x4 Xform(object o)
+        {
+            Dictionary<string, object> x = Obj(o);
+            return Effects.ToUnityMatrix(GodotBasis.FromColumns(V3(x["x"]), V3(x["y"]), V3(x["z"])), V3(x["origin"]));
+        }
+
+        static void NearV(Vector3 a, Vector3 b, string what, double eps = 1e-4) =>
+            Check((a - b).magnitude <= eps, what + ": " + S(a) + ", Godot's " + S(b));
+
+        static void NearM(Matrix4x4 a, Matrix4x4 b, string what, double eps = 1e-4)
+        {
+            float worst = 0f;
+            for (int i = 0; i < 16; i++)
+                worst = Math.Max(worst, Math.Abs(a[i] - b[i]));
+            Check(worst <= eps, what + ": " + S(worst) + " off Godot's matrix\n" + a + "Godot's:\n" + b);
+        }
+
+        /// Godot's visual layers as the port's layer: 1 the default (Layers.World, which the minimap sees), 4 the actors.
+        static int LayerOf(object godotLayers) => (int)Num(godotLayers) == 4 ? Layers.Actors : Layers.World;
+
+        /// The runner's children from `first` on: what a call added.
+        static List<GameObject> Added(EffectsRunner r, int first)
+        {
+            var list = new List<GameObject>();
+            for (int i = first; i < r.transform.childCount; i++)
+                list.Add(r.transform.GetChild(i).gameObject);
+            return list;
+        }
+
+        /// Ticks of 1 ms until each node is freed, in seconds (as make_fx_dump.gd _lifetimes counts Godot's frames).
+        static double[] Lives(EffectsRunner r, IList<GameObject> nodes, int cap = 3000)
+        {
+            var lives = Enumerable.Repeat(-1.0, nodes.Count).ToArray();
+            int left = nodes.Count;
+            for (int f = 1; f <= cap && left > 0; f++)
+            {
+                r.Tick(DT);
+                for (int i = 0; i < nodes.Count; i++)
+                    if (lives[i] < 0.0 && nodes[i] == null)
+                    {
+                        lives[i] = Math.Round(f * 0.001, 6);
+                        left--;
+                    }
+            }
+            return lives;
+        }
+
+        /// When a node goes against Godot's, to the 1 ms frame. Godot's SceneTreeTimer counts time_left down by each
+        /// frame's delta in doubles and fires at time_left <= 0: at 1 ms frames 1.1, 1.2, 1.7 and 1.8 s keep a residue
+        /// of about 1e-16 s for one frame more (fx_dump.json's 1.101 s; 0.42 and 0.65 s fire on time); a tween's
+        /// callback waits a frame when its tweeners end with no time left over. The port counts the same doubles the
+        /// same way (EffectsRunner), so its node goes on Godot's very frame.
+        static void Freed(double got, double want, string what) =>
+            Check(Math.Abs(want - got) < 1e-6, what + ": freed after " + S(got) + " s, Godot's " + S(want) + " s");
+
+        /// A golden mesh key's size (the golden's "meshes": "box(x, y, z)" or "quad(x, y)").
+        static Vector3 MeshSize(string key)
+        {
+            foreach (object e in Arr(Golden["meshes"]))
+            {
+                Dictionary<string, object> m = Obj(e);
+                if (Str(m["key"]) != key)
+                    continue;
+                double[] a = Nums(m["size"]);
+                return new Vector3((float)a[0], (float)a[1], a.Length > 2 ? (float)a[2] : 0f);
+            }
+            throw new InvalidDataException("no mesh " + key + " in the golden");
+        }
+
+        static Dictionary<string, object> GoldenMaterial(string key)
+        {
+            foreach (object e in Arr(Golden["materials"]))
+                if (Str(Obj(e)["key"]) == key)
+                    return Obj(e);
+            throw new InvalidDataException("no material " + key + " in the golden");
+        }
+
+        /// The port's _mat() material for a golden key (made from the golden's values; its name is the key it computes).
+        static Material PortMaterial(string key)
+        {
+            Dictionary<string, object> g = GoldenMaterial(key);
+            Effects.LoadTextures();
+            string path = g["texture"] as string;
+            Texture2D tex = path == null ? null : path == "res://assets/textures/muzzle_flash.png" ? Effects.MuzzleTex
+                : path == "res://assets/textures/glow.png" ? Effects.GlowTex : null;
+            return Effects.Mat(Col(g["albedo"]), (int)Num(g["blend_mode"]) == 1, tex, (int)Num(g["billboard_mode"]) == 1);
+        }
+
+        /// The splash texture (the hud lane's copy of assets/ui/icons/v_splat.png): a stand-in of its size when the copy
+        /// is not in the project yet (hit_splash() makes nothing without it, as Godot).
+        void SplashStandIn()
+        {
+            Effects.LoadTextures();
+            if (Effects.SplashTex != null)
+                return;
+            standIn = new Texture2D(192, 192, TextureFormat.RGBA32, false) { name = "v_splat (stand-in)" };
+            Effects.SplashTex = standIn;
+        }
+
+        /// A PNG's texels (RGBA, Godot's rows: the top row first).
+        static Color32[] PngTexels(string path, out int width, out int height)
+        {
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.IsTrue(t.LoadImage(File.ReadAllBytes(path)), "decode " + Path.GetFileName(path));
+                width = t.width;
+                height = t.height;
+                Color32[] up = t.GetPixels32();
+                var down = new Color32[up.Length];
+                for (int y = 0; y < height; y++)
+                    Array.Copy(up, (height - 1 - y) * width, down, y * width, width);
+                return down;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(t);
+            }
+        }
+
+        // ---------------------------------------------------------------- the golden, the constants, configure()
+
+        [Test]
+        public void Golden_IsTheGamesEffectsAtThePin()
+        {
+            Dictionary<string, object> meta = Obj(Golden["meta"]);
+            Assert.AreEqual("19eeff1", Str(meta["pin"]), "the pin the golden was made at");
+            Assert.That(Str(meta["godot"]), Does.StartWith("4.7.2"), "Godot's version");
+            Assert.AreEqual(0.001, Num(meta["frame_s"]), 1e-12, "1 ms a frame");
+            Assert.AreEqual(EFFECTS_GD_SHA256, Str(Obj(meta["sources_sha256"])["scripts/effects.gd"]),
+                "the golden was made from another effects.gd: port what changed, then update EFFECTS_GD_SHA256");
+        }
+
+        [Test]
+        public void Constants_AreGodots()
+        {
+            Dictionary<string, object> c = Obj(Golden["constants"]);
+            All(() =>
+            {
+                Check(Effects.MAX_HOLES == (int)Num(c["MAX_HOLES"]), "MAX_HOLES");
+                Near(Effects.HOLE_LIFE_S, Num(c["HOLE_LIFE_S"]), "HOLE_LIFE_S", 1e-9);
+                Dictionary<string, object> hidden = Obj(c["HIDDEN_HOLE"]);
+                Check(V3(hidden["x"]) == Vector3.zero && V3(hidden["y"]) == Vector3.zero && V3(hidden["z"]) == Vector3.zero,
+                    "HIDDEN_HOLE: no size");
+                NearV(Effects.HIDDEN_HOLE_ORIGIN, V3(hidden["origin"]), "HIDDEN_HOLE's origin (the same in both spaces)", 0.0);
+                Check(Effects.SPLASH_POOL == (int)Num(c["SPLASH_POOL"]), "SPLASH_POOL");
+                Near(Effects.SPLASH_LIFE, Num(c["SPLASH_LIFE"]), "SPLASH_LIFE", 1e-9);
+                Check(Effects.IMPACT_GAP_MS == (int)Num(c["IMPACT_GAP_MS"]), "IMPACT_GAP_MS");
+                Near(Effects.ELIMINATED_S, Num(c["ELIMINATED_S"]), "ELIMINATED_S", 1e-9);
+            });
+        }
+
+        [Test]
+        public void Configure_IsGodotsTable()
+        {
+            All(() =>
+            {
+                foreach (object e in Arr(Golden["configure"]))
+                {
+                    Dictionary<string, object> r = Obj(e);
+                    int level = (int)Num(r["level"]);
+                    bool full = Bool(r["full"]);
+                    Effects.Configure(level, full);
+                    string what = "configure(" + S(level) + ", " + (full ? "true" : "false") + ")";
+                    Check(Effects.LightsEnabled == Bool(r["lights_enabled"]), what + ": lights");
+                    Near(Effects.ParticleShare, Num(r["particle_share"]), what + ": particle share", 1e-9);
+                }
+            });
+        }
+
+        /// tests/run_tests.gd's effects checks (in its settings test), all five.
+        [Test]
+        public void Configure_RunTestsChecks()
+        {
+            All(() =>
+            {
+                Effects.Configure(2, true);
+                Check(Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 1.0) < 1e-6, "HIGH with effects: lights and every particle");
+                Effects.Configure(1, true);
+                Check(!Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 1.0) < 1e-6, "MEDIUM: no lights");
+                Effects.Configure(0, true);
+                Check(!Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 0.5) < 1e-6, "LOW: half the particles");
+                Effects.Configure(3, false);
+                Check(!Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 0.5) < 1e-6, "effects off: no lights, half the particles");
+                Effects.Configure(0, false);
+                Check(Math.Abs(Effects.ParticleShare - 0.25) < 1e-6, "LOW with the effects off: a quarter");
+            });
+        }
+
+        // ---------------------------------------------------------------- materials and meshes
+
+        [Test]
+        public void Materials_AreGodots()
+        {
+            All(() =>
+            {
+                foreach (object e in Arr(Golden["materials"]))
+                {
+                    Dictionary<string, object> g = Obj(e);
+                    string key = Str(g["key"]);
+                    // the values the effect shader stands for, the same in every _mat() material
+                    Check((int)Num(g["shading_mode"]) == 0 && (int)Num(g["transparency"]) == 1 && (int)Num(g["cull_mode"]) == 2
+                        && (int)Num(g["depth_draw_mode"]) == 0 && !Bool(g["no_depth_test"]) && (int)Num(g["render_priority"]) == 0
+                        && Bool(g["vertex_color_use_as_albedo"]) && V3(g["uv1_scale"]) == Vector3.one,
+                        key + ": unshaded, alpha, both faces, no depth writes, the vertex colour as albedo, the UV as it is");
+                    Check((int)Num(g["billboard_mode"]) == 0 || Bool(g["billboard_keep_scale"]), key + ": a billboard keeps its scale");
+                    Material m = PortMaterial(key);
+                    Check(m.name == key, "the port's key " + m.name + ", Godot's " + key);
+                    Check(m.shader.name == "WolfArena/World Effect", key + ": the shader " + m.shader.name);
+                    Vector4 b = m.GetVector("_BaseColor");
+                    Color want = Col(g["albedo"]);
+                    Check(b == new Vector4(want.r, want.g, want.b, want.a), key + ": albedo_color as written");
+                    Check(Effects.Adds(m) == ((int)Num(g["blend_mode"]) == 1), key + ": the blend");
+                    Check((m.GetFloat("_Billboard") > 0.5f) == ((int)Num(g["billboard_mode"]) == 1), key + ": the billboard");
+                    Check((int)m.GetFloat("_ZTest") == (int)CompareFunction.LessEqual, key + ": depth tested");
+                    Check(m.renderQueue == (int)RenderQueue.Transparent, key + ": a transparent surface");
+                    Texture t = m.GetTexture("_BaseMap");
+                    Check(g["texture"] == null ? t == Texture2D.whiteTexture : t != null && t == Effects.MuzzleTex,
+                        key + ": the texture");
+                }
+            });
+        }
+
+        [Test]
+        public void Meshes_AreGodots()
+        {
+            All(() =>
+            {
+                foreach (object e in Arr(Golden["meshes"]))
+                {
+                    Dictionary<string, object> g = Obj(e);
+                    string key = Str(g["key"]);
+                    double[] size = Nums(g["size"]);
+                    if (Str(g["class"]) == "BoxMesh")
+                    {
+                        var want = new Vector3((float)size[0], (float)size[1], (float)size[2]);
+                        Mesh box = Effects.Box(want);
+                        NearV(box.bounds.size, want, key + ": its size", 1e-6);
+                        NearV(box.bounds.center, Vector3.zero, key + ": centred", 1e-7);
+                        Check(box.vertexCount == 8 && box.triangles.Length == 36, key + ": a box");
+                    }
+                    else
+                    {
+                        Check((int)Num(g["orientation"]) == 2 && V3(g["center_offset"]) == Vector3.zero, key + ": FACE_Z, centred");
+                        Mesh quad = Effects.Quad(new Vector2((float)size[0], (float)size[1]));
+                        NearV(quad.bounds.size, new Vector3((float)size[0], (float)size[1], 0f), key + ": its size", 1e-6);
+                        // FACE_Z: facing Godot's +Z, Unity's -Z (Vector3.back)
+                        Check(quad.normals.All(n => n == Vector3.back), key + ": facing Godot's +Z");
+                        Vector3[] v = quad.vertices;
+                        int[] t = quad.triangles;
+                        Vector3 face = Vector3.Cross(v[t[1]] - v[t[0]], v[t[2]] - v[t[0]]);
+                        Check(face.z < 0f, key + ": its front (clockwise in Unity) seen from Godot's +Z (Unity's -Z)");
+                    }
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------- tracer, muzzle flash
+
+        [Test]
+        public void Tracer_IsGodots()
+        {
+            EffectsRunner r = Runner;
+            All(() =>
+            {
+                int n = 0;
+                foreach (object e in Arr(Golden["tracer"]))
+                {
+                    Dictionary<string, object> s = Obj(e);
+                    string what = "tracer " + S(n++);
+                    int first = r.transform.childCount;
+                    Effects.Tracer(ctx.transform, U(s["from"]), U(s["to"]));
+                    List<GameObject> made = Added(r, first);
+                    if (s["made"] == null)
+                    {
+                        Check(made.Count == 0, what + ": a shot under 0.6 m makes none");
+                        continue;
+                    }
+                    Dictionary<string, object> m = Obj(s["made"]);
+                    Check(made.Count == 1 && made[0].name == "Tracer" && made[0].transform.childCount == 1, what + ": one node");
+                    if (made.Count != 1 || made[0].transform.childCount != 1)
+                        continue;
+                    Transform box = made[0].transform.GetChild(0);
+                    MeshRenderer mr = box.GetComponent<MeshRenderer>();
+                    Check(box.GetComponent<MeshFilter>().sharedMesh == Effects.Box(MeshSize(Str(m["mesh"]))), what + ": the box " + Str(m["mesh"]));
+                    Check(mr.sharedMaterial.name == Str(m["material"]), what + ": the material " + mr.sharedMaterial.name);
+                    Check(mr.shadowCastingMode == ShadowCastingMode.Off && (int)Num(m["cast_shadow"]) == 0, what + ": no shadow");
+                    Check(made[0].layer == LayerOf(m["layers"]) && box.gameObject.layer == LayerOf(m["layers"]), what + ": the layer");
+                    // the box's placement: Godot's global transform (the look scaled along the WORLD's Z)
+                    NearM(box.localToWorldMatrix, Xform(m["xform"]), what + ": the placement");
+                    double[] life = Lives(r, made);
+                    Freed(life[0], Num(m["life_s"]), what);
+                }
+            });
+        }
+
+        [Test]
+        public void MuzzleFlash_IsGodots()
+        {
+            EffectsRunner r = Runner;
+            Effects.LoadTextures();
+            Assert.IsNotNull(Effects.MuzzleTex, "Resources/Art/Textures/muzzle_flash");
+            All(() =>
+            {
+                int n = 0;
+                foreach (object e in Arr(Golden["muzzle"]))
+                {
+                    Dictionary<string, object> c = Obj(e);
+                    string what = "muzzle flash " + S(n++);
+                    Effects.LightsEnabled = Bool(c["lights"]);
+                    int first = r.transform.childCount;
+                    Effects.MuzzleFlash(ctx.transform, U(c["pos"]), U(c["dir"]), Bool(c["big"]));
+                    List<GameObject> made = Added(r, first);
+                    List<object> nodes = Arr(c["nodes"]);
+                    Check(made.Count == nodes.Count, what + ": " + S(made.Count) + " nodes, Godot's " + S(nodes.Count));
+                    if (made.Count != nodes.Count)
+                        continue;
+                    for (int i = 0; i < nodes.Count; i++)
+                    {
+                        Dictionary<string, object> g = Obj(nodes[i]);
+                        GameObject go = made[i];
+                        NearV(go.transform.position, U(g["position"]), what + " " + Str(g["class"]) + ": its place", 1e-5);
+                        Check(go.layer == LayerOf(g["layers"]), what + ": the layer");
+                        if (Str(g["class"]) == "MeshInstance3D")
+                        {
+                            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+                            Check(mr != null && go.GetComponent<MeshFilter>().sharedMesh == Effects.Quad((Vector2)MeshSize(Str(g["mesh"]))),
+                                what + ": the quad " + Str(g["mesh"]));
+                            Check(mr != null && mr.sharedMaterial.name == Str(g["material"]), what + ": the material");
+                            Check(mr != null && mr.shadowCastingMode == ShadowCastingMode.Off, what + ": no shadow");
+                            NearV(go.transform.lossyScale, V3(g["basis_lengths"]), what + ": no scale");
+                            // its roll is about its own front: Godot's basis Z stays as it was (Unity: minus its forward)
+                            NearV(-go.transform.forward, U(g["roll_axis"]), what + ": rolled about its front");
+                        }
+                        else
+                        {
+                            Light l = go.GetComponent<Light>();
+                            Check(l != null && l.type == LightType.Point, what + ": a point light");
+                            if (l == null)
+                                continue;
+                            Color want = Col(g["color"]);
+                            Check(Math.Abs(l.color.r - want.r) < 1e-6 && Math.Abs(l.color.g - want.g) < 1e-6 && Math.Abs(l.color.b - want.b) < 1e-6,
+                                what + ": the light's colour");
+                            Near(l.intensity, Num(g["energy"]), what + ": the light's energy", 1e-6);
+                            Near(l.range, Num(g["range"]), what + ": the light's range", 1e-6);
+                            Check(l.shadows == LightShadows.None && !Bool(g["shadow"]), what + ": no shadow");
+                        }
+                    }
+                    double[] life = Lives(r, made);
+                    for (int i = 0; i < nodes.Count; i++)
+                        Freed(life[i], Num(Obj(nodes[i])["life_s"]), what + " node " + S(i));
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------- bursts
+
+        /// make_fx_dump.gd _bursts()'s calls, made with the port (Unity space).
+        void Call(string name)
+        {
+            Transform c = ctx.transform;
+            switch (name)
+            {
+                case "impact": Effects.Impact(c, U(1f, 1.2f, -3f), U(0f, 0f, 1f)); break;
+                case "impact_floor": Effects.Impact(c, U(2f, 0f, -1f), U(0f, 1f, 0f)); break;
+                case "hit_spark": Effects.HitSpark(c, U(0f, 1.3f, -5f), U(0.6f, 0f, 0.8f), false); break;
+                case "hit_spark_head": Effects.HitSpark(c, U(0f, 1.7f, -5f), U(0f, 0f, 1f), true); break;
+                case "shield_hit": Effects.ShieldHit(c, U(3f, 1f, -2f), U(-1f, 0f, 0f)); break;
+                case "shield_break": Effects.ShieldBreak(c, U(3f, 0f, -2f)); break;
+                case "shield_form":
+                    // Transform3D(Basis(Vector3.UP, 0.7), Vector3(4, 0, -6))
+                    Effects.ShieldForm(c, U(4f, 0f, -6f), GodotBasis.FromAxisAngle(Vector3.up, 0.7).ToUnity());
+                    break;
+                case "explosion": Effects.Explosion(c, U(-3f, 0.2f, -8f)); break;
+                case "eliminated": Effects.Eliminated(c, U(5f, 0f, -9f)); break;
+                default: throw new InvalidDataException("an unknown call " + name);
+            }
+        }
+
+        [Test]
+        public void Bursts_AreGodots()
+        {
+            EffectsRunner r = Runner;
+            All(() =>
+            {
+                Dictionary<string, object> bursts = Obj(Golden["bursts"]);
+                foreach (object e in Arr(bursts["calls"]))
+                {
+                    Dictionary<string, object> call = Obj(e);
+                    string name = Str(call["call"]);
+                    int first = r.Bursts.Count;
+                    Call(name);
+                    List<EffectBurst> made = r.Bursts.Skip(first).ToList();
+                    List<object> want = Arr(call["bursts"]);
+                    Check(made.Count == want.Count, name + ": " + S(made.Count) + " bursts, Godot's " + S(want.Count));
+                    if (made.Count != want.Count)
+                        continue;
+                    for (int i = 0; i < want.Count; i++)
+                    {
+                        Dictionary<string, object> g = Obj(want[i]);
+                        EffectBurst b = made[i];
+                        string what = name + " burst " + S(i);
+                        // the settings EffectBurst simulates, fixed by _burst()
+                        Check(Bool(g["one_shot"]) && Num(g["explosiveness"]) == 1.0 && Num(g["randomness"]) == 0.0
+                            && Num(g["lifetime_randomness"]) == 0.0 && !Bool(g["local_coords"]) && (int)Num(g["fixed_fps"]) == 0
+                            && Num(g["flatness"]) == 0.0 && Bool(g["align_y"]) && !Bool(g["rotate_y"]) && !Bool(g["disable_z"])
+                            && Nums(g["damping"]).All(d => d == 0.0) && Nums(g["angle"]).All(d => d == 0.0)
+                            && (int)Num(g["emission_shape"]) == 0 && Col(g["color"]) == Color.white && Bool(g["emitting"]),
+                            what + ": the settings EffectBurst simulates");
+                        Check(b.Amount == (int)Num(g["amount"]), what + ": amount " + S(b.Amount) + ", Godot's " + S((int)Num(g["amount"])));
+                        Near(b.Lifetime, Num(g["lifetime"]), what + ": lifetime", 1e-6);
+                        NearV(b.Size, MeshSize(Str(g["mesh"])), what + ": the particle " + Str(g["mesh"]), 1e-6);
+                        Check(b.Material.name == Str(g["material"]), what + ": the material " + b.Material.name + ", Godot's " + Str(g["material"]));
+                        NearV(b.GodotDirection, V3(g["direction"]), what + ": direction", 1e-5);
+                        Near(EffectBurst.SPREAD, Num(g["spread"]), what + ": spread", 1e-9);
+                        double[] v = Nums(g["velocity"]), sc = Nums(g["scale"]);
+                        Near(b.VelocityMin, v[0], what + ": initial_velocity_min", 1e-5);
+                        Near(b.VelocityMax, v[1], what + ": initial_velocity_max", 1e-5);
+                        Near(EffectBurst.SCALE_MIN, sc[0], what + ": scale_amount_min", 1e-6);
+                        Near(EffectBurst.SCALE_MAX, sc[1], what + ": scale_amount_max", 1e-6);
+                        NearV(b.GodotGravity, V3(g["gravity"]), what + ": gravity", 1e-6);
+                        NearV(b.GodotOrigin, V3(g["position"]), what + ": its place", 1e-5);
+                        Check(b.Node.layer == LayerOf(g["layers"]), what + ": the layer");
+                        Check(b.Node.GetComponent<MeshRenderer>().shadowCastingMode == ShadowCastingMode.Off, what + ": no shadow");
+                    }
+                    double[] life = Lives(r, made.Select(b => b.Node).ToList());
+                    for (int i = 0; i < want.Count; i++)
+                        Freed(life[i], Num(Obj(want[i])["life_s"]), name + " burst " + S(i));
+                    r.Tick(DT);
+                    Check(r.Bursts.Count == first, name + ": the runner let its bursts go");
+                }
+                // each burst's size at particle_share 1, 0.5 and 0.25 (roundi: halves away from zero; 2 at least)
+                double[] shares = { 1.0, 0.5, 0.25 };
+                foreach (object e in Arr(bursts["amounts"]))
+                {
+                    double[] row = Nums(e);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Effects.ParticleShare = shares[k];
+                        EffectBurst b = Effects.Burst(r, Vector3.zero, Vector3.up, Color.white, (int)row[0], 1f, 0.05f, 0.1f);
+                        Check(b.Amount == (int)row[k + 1], S((int)row[0]) + " particles at " + S(shares[k]) + ": " + S(b.Amount)
+                            + ", Godot's " + S((int)row[k + 1]));
+                        Effects.Free(b.Node);
+                    }
+                }
+                Effects.ParticleShare = 1.0;
+                r.Tick(DT);
+            });
+        }
+
+        /// The port's particles against the bounds Godot's own CPUParticles3D fills with _burst()'s settings: per probe
+        /// 4000 particles stepped 1 ms at a time, and the box around every particle's box (Godot's capture_aabb holds
+        /// them) at frames 100 and 250; the difference over the 0.15 s between cancels where the box sits and the
+        /// particles' own size, and leaves the bounds of the velocities (with gravity, its pull too). The extremes of
+        /// 4000 random particles change from draw to draw (Godot's draws are seeded, the port's too): in 200 pairs of
+        /// draws of the emission's formula the two were up to 0.02 m/s apart at 1 m/s, and up to 0.35 m/s on the probe at
+        /// 2.5 .. 5 m/s (its low upward and its sideways bounds need three random numbers to line up), so within 0.03
+        /// and 0.35 there; a wrong speed range (velocity_min or _max alone) moves a bound by 0.7 m/s or more.
+        [Test]
+        public void Emission_FillsGodotsBounds()
+        {
+            EffectsRunner r = Runner;
+            Material mat = Effects.Mat(Color.white);
+            All(() =>
+            {
+                foreach (object e in Arr(Golden["emission"]))
+                {
+                    Dictionary<string, object> p = Obj(e);
+                    string probe = Str(p["probe"]);
+                    double[] v = Nums(p["velocity"]);
+                    // emitted at its parent's origin, as Godot's (make_fx_dump.gd sets global_position after add_child)
+                    var b = new EffectBurst(r.transform, V3(p["origin"]), V3(p["direction"]), mat, (int)Num(p["amount"]),
+                        (float)v[0], (float)v[1], new Vector3(0.01f, 0.01f, 0.03f), 10.0, (float)Num(p["gravity"]),
+                        Vector3.zero);
+                    var rng = new System.Random(4000);
+                    Func<float> randf = () => (float)rng.NextDouble();
+                    var lo = new Dictionary<int, Vector3>();
+                    var hi = new Dictionary<int, Vector3>();
+                    for (int f = 1; f <= 250; f++)
+                    {
+                        b.Step(DT, randf);
+                        if (f != 100 && f != 250)
+                            continue;
+                        Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+                        foreach (Vector3 u in b.Mesh.vertices)
+                        {
+                            Vector3 g = GodotVec.ToGodot(u);
+                            min = Vector3.Min(min, g);
+                            max = Vector3.Max(max, g);
+                        }
+                        lo[f] = min;
+                        hi[f] = max;
+                    }
+                    var rows = new Dictionary<int, (Vector3 lo, Vector3 hi)>();
+                    foreach (object row in Arr(p["aabb"]))
+                    {
+                        List<object> a = Arr(row);
+                        rows[(int)Num(a[0])] = (V3(a[1]), V3(a[2]));
+                    }
+                    Vector3 wantLo = (rows[250].lo - rows[100].lo) / 0.15f, wantHi = (rows[250].hi - rows[100].hi) / 0.15f;
+                    Vector3 gotLo = (lo[250] - lo[100]) / 0.15f, gotHi = (hi[250] - hi[100]) / 0.15f;
+                    double tol = probe == "speeds" ? 0.35 : 0.03;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Near(gotLo[k], wantLo[k], probe + ": the low bound on axis " + S(k), tol);
+                        Near(gotHi[k], wantHi[k], probe + ": the high bound on axis " + S(k), tol);
+                    }
+                    b.Dispose();
+                    UnityEngine.Object.DestroyImmediate(b.Node);
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------- bullet holes
+
+        [Test]
+        public void BulletHoles_AreGodots()
+        {
+            Dictionary<string, object> h = Obj(Golden["holes"]);
+            EffectsRunner r = Runner;
+            foreach (object e in Arr(h["impacts"]))
+            {
+                List<object> a = Arr(e);
+                Effects.Impact(ctx.transform, U(a[0]), U(a[1]));
+            }
+            All(() =>
+            {
+                GameObject layer = r.Holes;
+                Check(layer != null && layer.name == Str(h["name"]) && layer.transform.parent == r.transform,
+                    "one layer \"BulletHoles\" under the scene's runner");
+                if (layer == null)
+                    return;
+                Check(layer.layer == LayerOf(h["layers"]), "the holes' layer");
+                MeshRenderer mr = layer.GetComponent<MeshRenderer>();
+                Check(mr.shadowCastingMode == ShadowCastingMode.Off && (int)Num(h["cast_shadow"]) == 0, "no shadow");
+                Check((int)Num(h["instance_count"]) == Effects.MAX_HOLES, "MAX_HOLES slots");
+                Check(Effects.HoleCount(ctx.transform) == (int)Num(h["hole_count"]), "hole_count() " + S(Effects.HoleCount(ctx.transform)));
+                Check(r.NextHole == (int)Num(h["next"]), "the next slot " + S(r.NextHole) + ", Godot's " + S((int)Num(h["next"])));
+                // every slot, and the quad drawn there (Godot's QuadMesh of 0.07 m under the slot's transform)
+                Vector3 quad = MeshSize(Str(h["mesh"]));
+                Vector3[] verts = layer.GetComponent<MeshFilter>().sharedMesh.vertices;
+                List<object> slots = Arr(h["slots"]);
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    NearM(r.HoleSlot(i), Xform(slots[i]), "slot " + S(i), 1e-5);
+                    Dictionary<string, object> x = Obj(slots[i]);
+                    Vector3 o = V3(x["origin"]), bx = V3(x["x"]), by = V3(x["y"]);
+                    var corners = new[] { new Vector2(-1f, 1f), new Vector2(1f, 1f), new Vector2(1f, -1f), new Vector2(-1f, -1f) };
+                    for (int c = 0; c < 4; c++)
+                        NearV(verts[i * 4 + c], GodotVec.ToUnity(o + bx * (corners[c].x * quad.x * 0.5f) + by * (corners[c].y * quad.y * 0.5f)),
+                            "slot " + S(i) + " corner " + S(c), 1e-5);
+                }
+                // the material: a StandardMaterial3D lit like the surface, alpha, roughness 1 (the map's shader)
+                Dictionary<string, object> gm = Obj(h["material"]);
+                Material m = mr.sharedMaterial;
+                Check(m.shader.name == MapMaterials.LoadShader(MapMaterials.MapShader).name, "the map's shader");
+                Check((int)Num(gm["shading_mode"]) == 1 && m.GetFloat("_Unshaded") == 0f, "lit");
+                Check((int)Num(gm["transparency"]) == 1 && m.renderQueue == (int)RenderQueue.Transparent
+                    && (int)m.GetFloat("_DstBlend") == (int)BlendMode.OneMinusSrcAlpha && m.GetFloat("_ZWrite") == 0f, "alpha, no depth writes");
+                Check((int)Num(gm["cull_mode"]) == 0 && (int)m.GetFloat("_Cull") == (int)CullMode.Back, "its back culled");
+                Near(m.GetFloat("_Roughness"), Num(gm["roughness"]), "roughness", 1e-6);
+                Near(m.GetFloat("_Metallic"), Num(gm["metallic"]), "metallic", 1e-6);
+                Near(m.GetFloat("_Specular"), Num(gm["specular"]), "specular", 1e-6);
+                Color albedo = Col(gm["albedo"]);
+                Check((Color)m.GetVector("_BaseColor") == albedo, "albedo white");
+                // the texture, drawn in code: every byte, its mipmaps too
+                Dictionary<string, object> gt = Obj(h["texture"]);
+                var tex = m.GetTexture("_BaseMap") as Texture2D;
+                Check(tex != null && tex.width == (int)Num(gt["width"]) && tex.height == (int)Num(gt["height"]), "the texture's size");
+                Check(tex != null && tex.mipmapCount == (int)Num(gt["mipmaps"]) + 1, "its mipmaps");
+                Check(tex != null && tex.format == TextureFormat.RGBA32 && (int)Num(gt["format"]) == 5, "RGBA, 8 bits a channel");
+                Check(tex != null && tex.filterMode == FilterMode.Trilinear && (int)Num(gm["texture_filter"]) == 3, "linear, between mipmaps too");
+                Check(tex != null && tex.isDataSRGB, "sRGB, as an albedo texture");
+                string hex = string.Concat(Effects.HoleTextureBytes().Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+                Check(hex == Str(gt["hex"]), "the texture's bytes (" + S(hex.Length / 2) + " bytes, Godot's " + S(Str(gt["hex"]).Length / 2) + ")");
+                Check(Math.Abs(Num(Obj(h["timer"])["wait_time"]) - 1.0) < 1e-9 && !Bool(Obj(h["timer"])["one_shot"]), "a repeating 1 s timer");
+            });
+        }
+
+        /// _clear_old_holes(): hole 3 aged as the golden ages it (the others new): cleared or kept as Godot; the rule's
+        /// edge as effects.gd writes it (older than HOLE_LIFE_S: 12000 ms kept, 12001 cleared); the runner's 1 s timer.
+        [Test]
+        public void BulletHoles_ClearAsGodot()
+        {
+            Dictionary<string, object> h = Obj(Golden["holes"]);
+            EffectsRunner r = Runner;
+            void AgeHole3(long age)
+            {
+                for (int k = 0; k < Effects.MAX_HOLES; k++)
+                {
+                    long born = r.Holes != null && r.NextHole == 3 ? now - age : now;
+                    Effects.TicksMsec = () => born;
+                    Effects.Impact(ctx.transform, U(0.1f * k, 1f, -3f), U(0f, 0f, 1f));
+                }
+                Effects.TicksMsec = () => now;
+            }
+            List<int> Cleared()
+            {
+                var gone = new List<int>();
+                for (int i = 0; i < Effects.MAX_HOLES; i++)
+                    if (r.HoleSlot(i).m13 == Effects.HIDDEN_HOLE_ORIGIN.y && r.HoleSlot(i).GetColumn(0) == Vector4.zero)
+                        gone.Add(i);
+                return gone;
+            }
+            All(() =>
+            {
+                foreach (object e in Arr(h["clear"]))
+                {
+                    Dictionary<string, object> c = Obj(e);
+                    long age = (long)Num(c["age_ms"]);
+                    AgeHole3(age);
+                    Effects.ClearOldHoles(r);
+                    List<int> want = Arr(c["cleared"]).Select(x => (int)Num(x)).ToList();
+                    Check(Cleared().SequenceEqual(want), "hole 3 " + S(age) + " ms old: cleared [" + string.Join(", ", Cleared())
+                        + "], Godot's [" + string.Join(", ", want) + "]");
+                    Check(Effects.HoleCount(ctx.transform) == (int)Num(c["hole_count"]), "hole_count() with hole 3 " + S(age) + " ms old");
+                    if (want.Contains(3))
+                        NearM(r.HoleSlot(3), Xform(c["slot3"]), "slot 3 emptied (HIDDEN_HOLE) at " + S(age) + " ms", 1e-5);
+                }
+                AgeHole3(12000);
+                Effects.ClearOldHoles(r);
+                Check(Cleared().Count == 0, "12000 ms old: kept (more than HOLE_LIFE_S goes)");
+                AgeHole3(12001);
+                Effects.ClearOldHoles(r);
+                Check(Cleared().SequenceEqual(new[] { 3 }), "12001 ms old: cleared");
+                // the Timer: every second of game time (not before)
+                AgeHole3(13000);
+                r.Tick(0.999f);
+                int before = Effects.HoleCount(ctx.transform);
+                r.Tick(0.002f);
+                Check(before == Effects.MAX_HOLES && Effects.HoleCount(ctx.transform) == Effects.MAX_HOLES - 1,
+                    "the runner clears the old holes once a second (" + S(before) + " before the second, "
+                    + S(Effects.HoleCount(ctx.transform)) + " after)");
+            });
+        }
+
+        /// tests/anim_check.gd _check_bullet_holes: the bullet holes are one layer (one draw call), the newest MAX_HOLES
+        /// kept, no hole a node of its own.
+        [Test]
+        public void BulletHoles_ShareOneLayer()
+        {
+            for (int i = 0; i < Effects.MAX_HOLES + 15; i++)
+                Effects.Impact(ctx.transform, ctx.transform.position + new Vector3(0.1f * i, 1.0f, 3.0f), U(0f, 0f, 1f));
+            EffectsRunner r = Runner;
+            int layers = 0, single = 0;
+            Material hole = Effects.HoleMaterial();
+            foreach (Transform c in r.transform)
+            {
+                layers += c.name.StartsWith("BulletHoles", StringComparison.Ordinal) ? 1 : 0;
+                var mr = c.GetComponent<MeshRenderer>();
+                single += mr != null && mr.sharedMaterial == hole && c.gameObject != r.Holes ? 1 : 0;
+            }
+            Assert.IsTrue(layers == 1 && single == 0 && Effects.HoleCount(ctx.transform) == Effects.MAX_HOLES,
+                "bullet holes share one mesh, the newest " + S(Effects.MAX_HOLES) + " kept (" + S(layers) + " layers, " + S(single)
+                + " alone, " + S(Effects.HoleCount(ctx.transform)) + " holes)");
+            Assert.AreEqual(Effects.MAX_HOLES * 4, r.Holes.GetComponent<MeshFilter>().sharedMesh.vertexCount, "one quad a slot");
+        }
+
+        // ---------------------------------------------------------------- the hit splash
+
+        [Test]
+        public void HitSplash_IsGodots()
+        {
+            Dictionary<string, object> s = Obj(Golden["splash"]);
+            Dictionary<string, object> sprite = Obj(s["sprite"]);
+            if (Resources.Load<Texture2D>(Effects.SplashTexture) == null)
+            {
+                Effects.SplashTex = null;
+                Effects.HitSplash(ctx.transform, Vector3.zero);
+                Assert.AreEqual(0, Runner.transform.childCount, "no splash texture: no splash (Godot returns too)");
+            }
+            SplashStandIn();
+            EffectsRunner r = Runner;
+            All(() =>
+            {
+                // the pool: six splashes, the sprite each uses (by its place)
+                var used = new List<GameObject>();
+                var order = new List<int>();
+                for (int i = 0; i < 6; i++)
+                {
+                    Vector3 at = U(0.1f * i, 1.2f, -4f);
+                    Effects.HitSplash(ctx.transform, at, i % 2 == 1);
+                    GameObject sp = null;
+                    foreach (Transform c in r.transform)
+                        if (c.name == "HitSplash" && (c.position - at).magnitude < 1e-5f)
+                            sp = c.gameObject;
+                    Check(sp != null, "splash " + S(i) + " used a sprite");
+                    if (sp == null)
+                        continue;
+                    if (!used.Contains(sp))
+                        used.Add(sp);
+                    order.Add(used.IndexOf(sp));
+                }
+                List<int> want = Arr(s["pool_order"]).Select(x => (int)Num(x)).ToList();
+                Check(order.SequenceEqual(want), "the sprites in turn: [" + string.Join(", ", order) + "], Godot's ["
+                    + string.Join(", ", want) + "]");
+                Check(used.Count == (int)Num(s["sprites"]), "SPLASH_POOL sprites");
+                // the sprite: 192 px x pixel_size (0.3 m), a billboard, unshaded, no depth test, after the other
+                // transparent surfaces (render_priority 2), mixed, no shadow
+                GameObject s0 = used[0];
+                MeshRenderer mr = s0.GetComponent<MeshRenderer>();
+                Material m = mr.sharedMaterial;
+                double side = Num(sprite["pixel_size"]) * Num(Arr(sprite["texture_size"])[0]);
+                Near(s0.GetComponent<MeshFilter>().sharedMesh.bounds.size.x, side, "the sprite's size", 2e-3);
+                Check(Num(sprite["billboard"]) == 1 && m.GetFloat("_Billboard") > 0.5f, "a billboard");
+                Check(!Bool(sprite["shaded"]) && m.shader.name == "WolfArena/World Effect", "unshaded");
+                Check(Bool(sprite["no_depth_test"]) && (int)m.GetFloat("_ZTest") == (int)CompareFunction.Always, "no depth test");
+                Check(m.renderQueue == (int)RenderQueue.Transparent + (int)Num(sprite["render_priority"]), "render_priority 2");
+                Check(Bool(sprite["transparent"]) && !Effects.Adds(m), "mixed (alpha)");
+                Check(Bool(sprite["double_sided"]) && Bool(sprite["centered"]) && Nums(sprite["offset"]).All(d => d == 0.0)
+                    && (int)Num(sprite["alpha_cut"]) == 0, "both faces, centred, no alpha cut");
+                Check(mr.shadowCastingMode == ShadowCastingMode.Off && s0.layer == LayerOf(sprite["layers"]), "no shadow, the layer");
+            });
+            // the tween of one fresh splash, body and head
+            All(() =>
+            {
+                foreach (string kind in new[] { "body", "head" })
+                {
+                    foreach (EffectsRunner old in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include,
+                        FindObjectsSortMode.None))
+                    {
+                        old.Release();
+                        UnityEngine.Object.DestroyImmediate(old.gameObject);
+                    }
+                    Effects.HitSplash(ctx.transform, U(0f, 1.2f, -4f), kind == "head");
+                    EffectsRunner fresh = Runner;
+                    GameObject sp = fresh.transform.Cast<Transform>().First(c => c.name == "HitSplash").gameObject;
+                    int frame = 0;
+                    foreach (object e in Arr(Obj(s["tween"])[kind]))
+                    {
+                        List<object> a = Arr(e);
+                        double t = Num(a[0]);
+                        while (frame * 0.001 < t - 1e-9)
+                        {
+                            fresh.Tick(DT);
+                            frame++;
+                        }
+                        string what = kind + " at " + S(t) + " s";
+                        Near(sp.transform.lossyScale.x, V3(a[1]).x, what + ": the scale", 1e-4);
+                        Color want = Col(a[2]), got = Effects.Modulate(sp);
+                        Check(Math.Abs(got.r - want.r) < 1e-5 && Math.Abs(got.g - want.g) < 1e-5 && Math.Abs(got.b - want.b) < 1e-5,
+                            what + ": the colour");
+                        Near(got.a, want.a, what + ": the alpha", 1e-4);
+                        Check(sp.activeSelf == Bool(a[3]), what + ": shown " + (sp.activeSelf ? "yes" : "no"));
+                    }
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------- explosion, impact_kind, warm_up
+
+        [Test]
+        public void Explosion_IsGodots()
+        {
+            Dictionary<string, object> x = Obj(Golden["explosion"]);
+            EffectsRunner r = Runner;
+            int first = r.transform.childCount;
+            Effects.Explosion(ctx.transform, U(-3f, 0.2f, -8f));
+            List<GameObject> made = Added(r, first);
+            GameObject ball = made.FirstOrDefault(g => g.name == "Fireball"), light = made.FirstOrDefault(g => g.name == "ExplosionLight");
+            Assert.IsNotNull(ball, "the ball");
+            Assert.IsNotNull(light, "the light (lights on)");
+            All(() =>
+            {
+                Dictionary<string, object> gb = Obj(x["ball"]), mesh = Obj(gb["mesh"]), gl = Obj(x["light"]);
+                // Godot's SphereMesh of radius 0.5, height 1, 64 segments, 32 rings
+                new GodotSphere { Radius = (float)Num(mesh["radius"]), Height = (float)Num(mesh["height"]),
+                    RadialSegments = (int)Num(mesh["radial_segments"]), Rings = (int)Num(mesh["rings"]) }
+                    .Arrays(out List<Vector3> points, out _, out _, out List<int> indices);
+                Mesh bm = ball.GetComponent<MeshFilter>().sharedMesh;
+                Check(!Bool(mesh["is_hemisphere"]) && bm.vertexCount == points.Count && bm.triangles.Length == indices.Count,
+                    "the ball: Godot's SphereMesh (" + S(bm.vertexCount) + " vertices, Godot's " + S(points.Count) + ")");
+                // Godot's AABB of its vertices: 32 rings make 33 bands, none on the equator, so 0.998867 m wide, 1 m tall
+                List<object> box = Arr(mesh["aabb"]);
+                NearV(bm.bounds.size, V3(box[1]), "the ball's size", 1e-5);
+                NearV(bm.bounds.center, GodotVec.ToUnity(V3(box[0]) + V3(box[1]) * 0.5f), "the ball's centre", 1e-5);
+                Check(ball.GetComponent<MeshRenderer>().sharedMaterial.name == Str(gb["material"]), "the ball's material");
+                Check(ball.GetComponent<MeshRenderer>().shadowCastingMode == ShadowCastingMode.Off, "the ball: no shadow");
+                NearV(ball.transform.position, U(gb["position"]), "the ball's place", 1e-5);
+                Check(ball.layer == LayerOf(gb["layers"]), "the ball's layer");
+                Light l = light.GetComponent<Light>();
+                Color lc = Col(gl["color"]);
+                Check(l.type == LightType.Point && Math.Abs(l.color.r - lc.r) < 1e-6 && Math.Abs(l.color.g - lc.g) < 1e-6
+                    && Math.Abs(l.color.b - lc.b) < 1e-6, "the light's colour");
+                Near(l.range, Num(gl["range"]), "the light's range", 1e-6);
+                Check(l.shadows == LightShadows.None && !Bool(gl["shadow"]), "the light: no shadow");
+                NearV(light.transform.position, U(gl["position"]), "the light's place", 1e-5);
+                int frame = 0;
+                double ballLife = -1.0, lightLife = -1.0;
+                foreach (object e in Arr(x["samples"]))
+                {
+                    List<object> a = Arr(e);
+                    double t = Num(a[0]);
+                    while (frame * 0.001 < t - 1e-9)
+                    {
+                        r.Tick(DT);
+                        frame++;
+                        if (ballLife < 0.0 && ball == null)
+                            ballLife = Math.Round(frame * 0.001, 6);
+                        if (lightLife < 0.0 && light == null)
+                            lightLife = Math.Round(frame * 0.001, 6);
+                    }
+                    string what = "at " + S(t) + " s";
+                    Check((ball != null) == (a[1] != null), what + ": the ball " + (ball != null ? "there" : "gone"));
+                    if (ball != null && a[1] != null)
+                    {
+                        Near(ball.transform.localScale.x, V3(a[1]).x, what + ": the ball's scale", 1e-4);
+                        // the transparency Godot's tween sets: not drawn by the Compatibility renderer (the frame shows)
+                        Check(Effects.Modulate(ball).a == 1f, what + ": the ball's alpha stays its material's");
+                    }
+                    Check((light != null) == (a[3] != null), what + ": the light " + (light != null ? "there" : "gone"));
+                    if (light != null && a[3] != null)
+                        Near(light.GetComponent<Light>().intensity, Num(a[3]), what + ": the light's energy", 1e-4);
+                }
+                Freed(ballLife, Num(gb["life_s"]), "the ball");
+                Freed(lightLife, Num(gl["life_s"]), "the light");
+            });
+        }
+
+        [Test]
+        public void ImpactKind_IsGodots()
+        {
+            All(() =>
+            {
+                foreach (object e in Arr(Golden["impact_kind"]))
+                {
+                    List<object> c = Arr(e);
+                    string want = Str(c[3]);
+                    if (c[0] == null)
+                    {
+                        Check(Effects.ImpactKind(null) == want, "null: " + want);
+                        continue;
+                    }
+                    string name = Str(c[0]), parentName = Str(c[1]), group = Str(c[2]);
+                    var n = new GameObject(name);
+                    GameObject parent = null;
+                    if (parentName != "")
+                    {
+                        parent = new GameObject(parentName);
+                        n.transform.SetParent(parent.transform, false);
+                    }
+                    if (group != "")
+                        ImpactGroup.Add(name == "Node" && parentName == "Parent" ? parent : n, group);
+                    string what = name + (parentName != "" ? " under " + parentName : "") + (group != "" ? " in " + group : "");
+                    Check(Effects.ImpactKind(n) == want, what + ": " + Effects.ImpactKind(n) + ", Godot's " + want);
+                    Check(Effects.ImpactKind(n.transform) == want, what + " (its collider): " + want);
+                    UnityEngine.Object.DestroyImmediate(parent != null ? parent : n);
+                }
+            });
+        }
+
+        /// tests/hud_feedback_unit.gd _test_impact_kind.
+        [Test]
+        public void ImpactKind_HudFeedbackChecks()
+        {
+            var a = new GameObject("Container_3");
+            var b = new GameObject("Crate_1");
+            var c = new GameObject("WallNorth");
+            var g = new GameObject("Node3D");
+            ImpactGroup.Add(g, "wood");
+            try
+            {
+                Assert.IsTrue(Effects.ImpactKind(a) == "metal" && Effects.ImpactKind(b) == "wood" && Effects.ImpactKind(c) == "concrete"
+                    && Effects.ImpactKind(g) == "wood" && Effects.ImpactKind(null) == "concrete", "impact sounds: metal, wood, concrete");
+            }
+            finally
+            {
+                foreach (GameObject o in new[] { a, b, c, g })
+                    UnityEngine.Object.DestroyImmediate(o);
+            }
+        }
+
+        [Test]
+        public void WarmUp_IsGodots()
+        {
+            Dictionary<string, object> w = Obj(Golden["warm_up"]);
+            SplashStandIn();
+            EffectsRunner r = Runner;
+            int first = r.transform.childCount;
+            Effects.WarmUp(ctx.transform);
+            List<GameObject> made = Added(r, first);
+            All(() =>
+            {
+                // what Godot's warm_up() adds, by kind (the shield wall's node aside: WarmUpExtra, the arena lane's)
+                List<Dictionary<string, object>> nodes = Arr(w["nodes"]).Select(Obj).ToList();
+                int Godot(string cls) => nodes.Count(n => Str(n["class"]) == cls);
+                int wallNodes = nodes.Count(n => Arr(n["visual_children"]).Count > 0);
+                GameObject cam = made.FirstOrDefault(g => g.GetComponent<Camera>() != null);
+                List<GameObject> effects = made.Where(g => g != cam).ToList();
+                int bursts = effects.Count(g => g.name == "Burst"), lights = effects.Count(g => g.GetComponent<Light>() != null);
+                int meshes = effects.Count(g => g.name == "Tracer" || g.name == "MuzzleFlash" || g.name == "Fireball");
+                Check(bursts == Godot("CPUParticles3D"), "bursts " + S(bursts) + ", Godot's " + S(Godot("CPUParticles3D")));
+                Check(lights == Godot("OmniLight3D"), "lights " + S(lights) + ", Godot's " + S(Godot("OmniLight3D")));
+                Check(meshes == Godot("MeshInstance3D") - wallNodes, "meshes " + S(meshes) + ", Godot's " + S(Godot("MeshInstance3D") - wallNodes)
+                    + " (and the shield wall)");
+                Check(effects.Count(g => g.name == "BulletHoles") == Godot("MultiMeshInstance3D"), "the holes' layer");
+                Check(effects.Count(g => g.name == "HitSplash") == Godot("Sprite3D"), "the splash");
+                Check(effects.Count == bursts + lights + meshes + Godot("MultiMeshInstance3D") + Godot("Sprite3D"), "nothing else");
+                // every one on the actors' layer, which the minimap skips
+                foreach (GameObject g in effects)
+                    foreach (Transform t in g.GetComponentsInChildren<Transform>(true))
+                        Check(t.gameObject.layer == LayerOf(nodes[0]["layers"]), g.name + "/" + t.name + ": the actors' layer");
+                // the camera: 64 x 64, the actors' layer only, 6 m behind and 1 m over, looking at the effects
+                Check(cam != null, "the warm-up camera");
+                if (cam == null)
+                    return;
+                Camera c = cam.GetComponent<Camera>();
+                Dictionary<string, object> gc = Obj(w["camera"]), vp = Obj(w["viewport"]);
+                Check(c.cullingMask == 1 << LayerOf(gc["cull_mask"]), "it sees the actors' layer only");
+                double[] size = Nums(vp["size"]);
+                Check(c.targetTexture != null && c.targetTexture.width == (int)size[0] && c.targetTexture.height == (int)size[1],
+                    "its 64 x 64 target");
+                Dictionary<string, object> x = Obj(gc["xform"]);
+                NearV(cam.transform.position, U(x["origin"]), "the camera's place", 1e-4);
+                NearV(cam.transform.forward, GodotVec.ToUnity(-V3(x["z"])), "the camera's look", 1e-4);
+                NearV(cam.transform.up, GodotVec.ToUnity(V3(x["y"])), "the camera's up", 1e-4);
+                double[] life = Lives(r, new List<GameObject> { cam });
+                Freed(life[0], Num(vp["life_s"]), "the camera");
+            });
+        }
+
+        // ---------------------------------------------------------------- the effect shader against Godot's frame
+
+        /// The byte Godot's frame shows for the shader's colour (Effects.Fragment: linear, before the fog and the tone:
+        /// the frame has neither): written out with the renderer's linear_to_srgb, blended by the GPU in the 8-bit
+        /// screen over the background (ADD: alpha x colour + background; MIX: alpha x colour + (1 - alpha) x background).
+        static int[] FramePixel(Vector4 frag, bool adds, double[] bg)
+        {
+            var px = new int[3];
+            for (int k = 0; k < 3; k++)
+            {
+                double s = Math.Min(Math.Max(MapLook.LinearToSrgb(frag[k]), 0.0), 1.0);
+                double b = bg[k] / 255.0;
+                double c = adds ? frag.w * s + b : frag.w * s + (1.0 - frag.w) * b;
+                px[k] = (int)Math.Floor(Math.Min(Math.Max(c, 0.0), 1.0) * 255.0 + 0.5);
+            }
+            return px;
+        }
+
+        /// Every sample of Godot's frame from the port's materials and the effect shader's C# twin: the tracer added
+        /// over black and grey, the impact dust, the explosion ball (half way through its tween: the port's ball keeps
+        /// its alpha, and Godot's frame draws its transparency 0.5 as nothing), the muzzle flash's texture and the hit
+        /// splash (mixed, its modulate) at one texel a pixel, each texel read from the PNG the port imports (the splash:
+        /// the hud lane's copy; until the project has it, the texel Godot's import made, which the golden holds). Within
+        /// 1 byte; the muzzle flash within 3: Godot's import bleeds the colour of visible texels into texels of alpha
+        /// under 20 (process/fix_alpha_border), Unity's only into fully transparent ones (alphaIsTransparency), at most
+        /// 2.14 bytes in its additive blend. The PNG's texels against Godot's import's: the same alpha, and the same
+        /// colour wherever alpha is 20 or more.
+        [Test]
+        public void EffectShader_IsGodotsFrame()
+        {
+            Dictionary<string, object> frame = Obj(Golden["frame"]);
+            Color32[] muzzle = PngTexels(Path.Combine(Application.dataPath, "WolfArena/Resources/Art/Textures/muzzle_flash.png"),
+                out int mw, out int mh);
+            string splashPng = Path.Combine(Application.dataPath, "WolfArena/Resources/" + Effects.SplashTexture + ".png");
+            int sw = 0, sh = 0;
+            Color32[] splash = File.Exists(splashPng) ? PngTexels(splashPng, out sw, out sh) : null;
+            // the port's ball half way through its tween, and its splash sprite at its start
+            EffectsRunner r = Runner;
+            Effects.Explosion(ctx.transform, Vector3.zero);
+            GameObject ball = r.transform.Cast<Transform>().First(c => c.name == "Fireball").gameObject;
+            for (int i = 0; i < 125; i++)
+                r.Tick(DT);
+            Color ballModulate = Effects.Modulate(ball);
+            SplashStandIn();
+            Effects.HitSplash(ctx.transform, Vector3.zero, false);
+            GameObject sp = r.transform.Cast<Transform>().First(c => c.name == "HitSplash").gameObject;
+            Material splashMat = sp.GetComponent<MeshRenderer>().sharedMaterial;
+            Color splashModulate = Effects.Modulate(sp);
+            var problems = new List<string>();
+            int compared = 0, exact = 0, worst = 0, pngTexels = 0, godotTexels = 0;
+            foreach (string name in Keys(frame))
+            {
+                Dictionary<string, object> p = Obj(frame[name]);
+                string key = Str(p["material"]);
+                bool sprite = key == "Sprite3D";
+                Material m = sprite ? splashMat : PortMaterial(key);
+                Color modulate = sprite ? splashModulate : name.StartsWith("fireball", StringComparison.Ordinal) ? ballModulate : Color.white;
+                Color godotModulate = Col(p["modulate"]);
+                if (Math.Abs(modulate.r - godotModulate.r) > 1e-5 || Math.Abs(modulate.g - godotModulate.g) > 1e-5
+                    || Math.Abs(modulate.b - godotModulate.b) > 1e-5 || Math.Abs(modulate.a - godotModulate.a) > 1e-5)
+                    problems.Add(name + ": the port's instance colour " + modulate + ", what Godot draws " + godotModulate);
+                if (Effects.Adds(m) != (Str(p["blend"]) == "add"))
+                    problems.Add(name + ": the blend");
+                string texture = p["texture"] as string;
+                Color32[] texels = texture == null ? null : sprite ? splash : muzzle;
+                int tw = sprite ? sw : mw, th = sprite ? sh : mh;
+                double[] bg = Nums(p["background"]);
+                int tolerance = name == "muzzle_black" ? 3 : 1;
+                foreach (object e in Arr(p["samples"]))
+                {
+                    double[] s = Nums(e);
+                    Color texel = Color.white;
+                    if (texture != null)
+                    {
+                        // [u, v, r, g, b] and the texel of Godot's import [r, g, b, a]
+                        var godotTexel = new Color32((byte)s[5], (byte)s[6], (byte)s[7], (byte)s[8]);
+                        texel = godotTexel;
+                        if (texels != null)
+                        {
+                            int tx = (int)Math.Floor(s[0] * tw), ty = (int)Math.Floor(s[1] * th);
+                            Color32 t = texels[ty * tw + tx];
+                            texel = t;
+                            pngTexels++;
+                            if (t.a != godotTexel.a || (t.a >= 20 && (t.r != godotTexel.r || t.g != godotTexel.g || t.b != godotTexel.b)))
+                                problems.Add(name + " uv (" + S(s[0]) + ", " + S(s[1]) + "): the PNG's texel " + t
+                                    + ", Godot's import's " + godotTexel);
+                        }
+                        else
+                            godotTexels++;
+                    }
+                    int[] want = FramePixel(Effects.Fragment(m, texel, modulate), Effects.Adds(m), bg);
+                    int miss = 0;
+                    for (int k = 0; k < 3; k++)
+                        miss = Math.Max(miss, Math.Abs(want[k] - (int)s[2 + k]));
+                    compared++;
+                    exact += miss == 0 ? 1 : 0;
+                    worst = Math.Max(worst, miss);
+                    if (miss > tolerance)
+                        problems.Add(name + " uv (" + S(s[0]) + ", " + S(s[1]) + "): the twin gives [" + S(want[0]) + ", " + S(want[1])
+                            + ", " + S(want[2]) + "], Godot's frame [" + S((int)s[2]) + ", " + S((int)s[3]) + ", " + S((int)s[4]) + "]");
+                }
+            }
+            Assert.That(compared, Is.GreaterThan(1000), "samples");
+            TestContext.WriteLine(S(compared) + " samples, " + S(exact) + " exact, worst " + S(worst) + " byte(s); texels: "
+                + S(pngTexels) + " from the port's PNGs, " + S(godotTexels) + " from Godot's import"
+                + (godotTexels > 0 ? " (no " + Effects.SplashTexture + " in the project yet)" : ""));
+            Assert.IsEmpty(problems, string.Join("\n", problems.Take(40)));
+        }
+    }
+}

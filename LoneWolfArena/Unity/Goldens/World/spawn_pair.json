@@ -1,0 +1,59 @@
+{
+ "meta": {
+  "godot": "4.7.2-stable (official)",
+  "made_by": "Goldens/World/make_spawn_pair.py make",
+  "pin": "19eeff1",
+  "renderer": "gl_compatibility on llvmpipe (LLVM 20.1.2, 256 bits)",
+  "source": "tests/shots_map.gd, Godot's frames map_prep_a and map_fight_a (1560 x 720, graphics MEDIUM)",
+  "sources_sha256": {
+   "assets/textures/container_paint.png": "c2998523cc8b7677d49b9693daee92eb73f909f39eda09771e8f6206161cfe05",
+   "assets/textures/container_paint_fine.png": "6c7891878020b6e2584d82e3d665f6dee20090b24b7871f76cf461d5db7d7289",
+   "assets/textures/corrugated_n.png": "0f66414e7db7c233a4e6301c7ee310abc5c5be101facf859b1c06ca8c6a310d9",
+   "assets/textures/crate_wood.png": "7957e448c54d0c890ce39d2a2f35341328787f4fccdbef0f1de83b882ab2c115",
+   "assets/textures/diamond_plate.png": "62a272a6407f99df71123df19679a814f783cc9e7de6d469fc74897153974797",
+   "assets/textures/diamond_plate_n.png": "194271d94536add048ec257f2d0c1ea7f053c4b2dbbd133e843d26b2631554fc",
+   "assets/textures/floor_concrete.png": "9e3df31659f8c4fca7e88af24398eb18ff3af80859deb4e7434f38c0cd8f5c95",
+   "assets/textures/floor_concrete_n.png": "12bcbc18839705ef918e99b8542db83651a70f455f2dae076a395d7dbbbd0a97",
+   "assets/textures/floor_decals.png": "c6d684a8075f1a3b0476a750265fdb81f6d0ea3cee1380a8451e1bb96b5d0ec5",
+   "assets/textures/floor_hatch.png": "eb5fbca9ee91ef26d0d4f6f22a9b07ba7fffa537edfc982e0c7ef9422053f9b7",
+   "assets/textures/hazard_stripes.png": "d5c652ef411692ee7ba012cad6a75a56c99c60546c77efc4cb46ed0174a95e22",
+   "assets/textures/metal_painted.png": "c151a8f72a35f1657ac41c128cb342d5f583c101818824747423d88f94fe4b5e",
+   "assets/textures/signs.png": "36299f2297d5e79c5047f5bf85e59ad483fb679698a8692d009a75cbbf24e471",
+   "assets/textures/wall_grime.png": "fd7362af4db55a8f48e6fddc6641d087c26e2dd63a976a15f1d54f2de01de8a9",
+   "assets/textures/wood_planks.png": "bd2117cd0e71dc5456fc64df3ec94c4d3042c801b810617a8924a6fc43f0cde6",
+   "scripts/arena.gd": "9f3b245ef4a5bd8841a8fc6f93270b8786b4bd672ca41f52b1337719978c3dd2",
+   "scripts/map_builder.gd": "5551d044cbdd21a6afa02ee082b50e40e6b5a7e7d978bc2f710a7642b013d268",
+   "scripts/map_kit.gd": "51e4174b4a33531d31bf09bb04b831376036b16cd2fe2b13432ab18b3317db16",
+   "scripts/player.gd": "f34881fe7cf47f1e3b1792ffa973158a90931b3a45fb3838d4cddc4639f5cfab",
+   "tests/shots_map.gd": "711e03d21f8ac64557e41de7e4f6c789a372488dc57b6b90fdf53f44bfd1b4dd"
+  },
+  "values": "each region's mean colour in bytes (R, G, B); its box x0, y0, x1, y1 (x1 and y1 excluded)"
+ },
+ "tolerance": {"barrier": 24.0, "far": 10.0, "fog": 16.0, "lit": 6.0},
+ "views": {
+  "prep": {"godot_frame": "map_prep_a.png", "regions": [
+   {"box": [60, 300, 380, 560], "godot": [173.57, 62.08, 1.03], "kind": "fog", "name": "left wall"},
+   {"box": [1060, 320, 1440, 560], "godot": [171.6, 63.72, 0.34], "kind": "fog", "name": "right wall"},
+   {"box": [60, 20, 360, 150], "godot": [161.2, 107.58, 105.03], "kind": "fog", "name": "left upper wall"},
+   {"box": [1100, 20, 1500, 100], "godot": [161.29, 107.77, 105.23], "kind": "fog", "name": "right upper wall"},
+   {"box": [500, 0, 1000, 50], "godot": [161.94, 110.72, 112.56], "kind": "fog", "name": "ceiling"},
+   {"box": [420, 72, 1030, 100], "godot": [92.66, 66.44, 0.12], "kind": "fog", "name": "hazard header"},
+   {"box": [120, 600, 540, 715], "godot": [178.74, 131.43, 126.06], "kind": "fog", "name": "alcove floor left"},
+   {"box": [900, 560, 1180, 715], "godot": [180.58, 134.1, 129.38], "kind": "fog", "name": "alcove floor right"},
+   {"box": [440, 120, 1020, 270], "godot": [175.08, 82.85, 74.86], "kind": "barrier", "name": "hall trusses"},
+   {"box": [440, 430, 540, 520], "godot": [254.2, 190.69, 176.66], "kind": "barrier", "name": "hall floor"}
+  ]},
+  "fight": {"godot_frame": "map_fight_a.png", "regions": [
+   {"box": [40, 480, 170, 620], "godot": [139.05, 78.33, 0.0], "kind": "lit", "name": "left wall"},
+   {"box": [1300, 480, 1440, 620], "godot": [147.62, 84.67, 0.0], "kind": "lit", "name": "right wall"},
+   {"box": [60, 30, 300, 140], "godot": [131.61, 131.61, 132.07], "kind": "lit", "name": "left upper wall"},
+   {"box": [1150, 20, 1450, 90], "godot": [130.89, 131.03, 131.46], "kind": "lit", "name": "right upper wall"},
+   {"box": [500, 0, 1000, 40], "godot": [131.97, 134.26, 139.53], "kind": "lit", "name": "ceiling"},
+   {"box": [120, 600, 520, 715], "godot": [155.55, 150.14, 144.77], "kind": "lit", "name": "alcove floor left"},
+   {"box": [900, 600, 1150, 715], "godot": [172.71, 174.04, 176.48], "kind": "lit", "name": "alcove floor right"},
+   {"box": [450, 440, 540, 520], "godot": [193.37, 194.43, 193.77], "kind": "far", "name": "hall floor"},
+   {"box": [620, 270, 760, 320], "godot": [162.2, 161.84, 162.48], "kind": "far", "name": "hall back wall"},
+   {"box": [450, 130, 1000, 260], "godot": [116.55, 100.01, 93.5], "kind": "far", "name": "hall trusses"}
+  ]}
+ }
+}
