@@ -499,7 +499,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // --- the vectors ---------------------------------------------------------------------------------------
 
-        [Test]
+        [Test, Category("Golden")]
         public void EveryRoomMessageDecodesToExactlyItsFields()
         {
             var m = new MatchRoomMessage();   // one object for every decode, as the session keeps it
@@ -530,7 +530,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.Catch<ArgumentNullException>(() => MatchCodec.DecodeRoom(Message("kick").Bytes, null));
         }
 
-        [Test]
+        [Test, Category("Golden")]
         public void EveryRoomMessageEncodesToTheRoomsBytes()
         {
             int n = 0;
@@ -557,7 +557,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(n, Is.EqualTo(10));
         }
 
-        [Test]
+        [Test, Category("Golden")]
         public void EveryRefusedRoomMessageIsRefusedForItsReason()
         {
             var m = new MatchRoomMessage();
@@ -581,7 +581,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(reasons.Count, Is.EqualTo(3));
         }
 
-        [Test]
+        [Test, Category("Golden")]
         public void EveryVectorCutAtEveryLengthOrWithAnyExtraByteIsMalformed()
         {
             // codec.test.mjs "a message one byte short or one byte long is malformed", at every length.
@@ -1588,7 +1588,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return at == length ? Hex(kept.ToArray()) : "not a roster";
         }
 
-        [Test]
+        [Test, Category("Golden")]
         public void TheFuzzGetsARefusalOrItsMessageNeverAnExceptionOrAHang()
         {
             // Every cut of every vector (only MALFORMED), the vectors with 1 to 3 bytes changed, and random bytes of

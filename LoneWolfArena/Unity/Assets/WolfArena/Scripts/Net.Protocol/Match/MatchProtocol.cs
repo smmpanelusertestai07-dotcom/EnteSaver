@@ -151,8 +151,10 @@ namespace WolfArena.Net.Protocol.Match
         public const byte Frozen = 1 << 5;          // may not move
         public const byte HoldFire = 1 << 6;        // may move, not shoot or use items: the prep
         public const byte AwaitingPick = 1 << 7;
-        /// YOUR STATE +71, bit 0: moved by the room (a new round's spawn): do not smooth. Bits 1-7 are 0.
+        /// YOUR STATE +71, bit 0: moved by the room (a new round's spawn): do not smooth, and turn the look to your
+        /// side's spawn yaw with pitch 0. Bit 1 (the design at 5678864, AIM ASSIST): your flick is spent. Bits 2-7 are 0.
         public const byte ExtraMovedByRoom = 1 << 0;
+        public const byte ExtraFlickSpent = 1 << 1;
     }
 
     /// The flags of another fighter in a SNAPSHOT (its +10, u16). Bits 14-15 are 0.

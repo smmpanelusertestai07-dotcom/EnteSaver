@@ -3,7 +3,7 @@
 // c59ec9c (Tools/ported_from/unet.txt): protocol_v1.json (server/match/test/vectors.mjs: the room's own codec's
 // bytes for one example of every message both ways, the bytes a receiver must refuse and why, the wire
 // conversions and the codes by name) and motion_vectors.json (the movement runs both FighterMotion and the room's
-// motion.js replay).
+// motion.js replay; its body.stances, fighter.gd's capsules, for the engine side's drawing: MatchGoldens).
 //
 // A strict JSON reader of the tests' own (never code under test). Numbers are read exactly on every runtime: an
 // integer literal is a long; any other number is the double nearest to its decimal text, a tie to the even one,
@@ -45,21 +45,30 @@ namespace WolfArena.Net.Protocol.Tests.Match
         static List<MatchVector> messages, bad;
 
         /// LoneWolfArena/Unity/Goldens/Match: the first one up from the working folder (the project folder in
-        /// Unity) or from the test assembly's folder (its bin folder under dotnet).
+        /// Unity, the goldens APK's runner's folder on a phone), else from the test assembly's folder (its bin folder
+        /// under dotnet).
         public static string Folder => folder ?? (folder = FindFolder());
 
         static string FindFolder()
         {
-            foreach (string start in new[] { Directory.GetCurrentDirectory(), TestContext.CurrentContext.TestDirectory, AppContext.BaseDirectory })
+            // The working folder first, alone (Tools/AGENTS.txt GOLDEN SUITES): the goldens runner unpacks Goldens/
+            // there, and under IL2CPP NUnit's TestDirectory and AppContext.BaseDirectory may answer differently, or
+            // throw; they are asked only when it has no Goldens/Match above it.
+            string found = Above(Directory.GetCurrentDirectory());
+            if (found == null) found = Above(TestContext.CurrentContext.TestDirectory);
+            if (found == null) found = Above(AppContext.BaseDirectory);
+            return found ?? throw new FileNotFoundException("Goldens/Match/protocol_v1.json is not above " + Directory.GetCurrentDirectory());
+        }
+
+        static string Above(string start)
+        {
+            if (string.IsNullOrEmpty(start)) return null;
+            for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
             {
-                if (string.IsNullOrEmpty(start)) continue;
-                for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
-                {
-                    string candidate = Path.Combine(dir.FullName, "Goldens", "Match");
-                    if (File.Exists(Path.Combine(candidate, "protocol_v1.json"))) return candidate;
-                }
+                string candidate = Path.Combine(dir.FullName, "Goldens", "Match");
+                if (File.Exists(Path.Combine(candidate, "protocol_v1.json"))) return candidate;
             }
-            throw new FileNotFoundException("Goldens/Match/protocol_v1.json is not above " + Directory.GetCurrentDirectory());
+            return null;
         }
 
         public static object Load(string file) =>
@@ -219,6 +228,42 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
     /// RFC 8259 JSON, strictly: objects (ordinal keys, no key twice), arrays, strings, true, false, null and
     /// numbers (a long for an integer literal that fits, else the exact double).
+    /// A fighter's body in one stance as the Godot game makes it (fighter.gd at the pin 19eeff1: setup_fighter and
+    /// set_stance), as motion_vectors.json's body.stances holds it: its CapsuleShape3D's radius and height (float32
+    /// numbers, written as the doubles they are), the collider's centre above the feet (collider_y) and the eye's.
+    public struct MatchGoldenStance
+    {
+        public string Name;
+        public MatchStance Stance;
+        public double Radius, Height, ColliderY, EyeHeight;
+
+        public override string ToString() => Name;
+    }
+
+    /// What the engine side's tests (Tests/Game.Online, the session's drawing) read of Goldens/Match.
+    public static class MatchGoldens
+    {
+        /// motion_vectors.json's body.stances, in the file's order (STAND, CROUCH, PRONE): read from the file, never typed.
+        public static MatchGoldenStance[] BodyStances()
+        {
+            var stances = MatchVectors.Obj(MatchVectors.Obj(MatchVectors.Obj(MatchVectors.Load("motion_vectors.json"))["body"])["stances"]);
+            var list = new List<MatchGoldenStance>();
+            foreach (var kv in stances)
+            {
+                var o = MatchVectors.Obj(kv.Value);
+                list.Add(new MatchGoldenStance {
+                    Name = kv.Key,
+                    Stance = (MatchStance)MatchVectors.L(o["value"]),
+                    Radius = MatchVectors.D(o["capsule_radius"]),
+                    Height = MatchVectors.D(o["capsule_height"]),
+                    ColliderY = MatchVectors.D(o["collider_y"]),
+                    EyeHeight = MatchVectors.D(o["eye_height"]),
+                });
+            }
+            return list.ToArray();
+        }
+    }
+
     internal static class MatchJson
     {
         public static object Parse(string text)
