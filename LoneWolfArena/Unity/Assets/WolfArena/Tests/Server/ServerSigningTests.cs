@@ -86,9 +86,23 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
+        public void TheTestKeysIdAndPublicTextAreGodots()
+        {
+            // cloud.gd _use_key with the goldens' TEST key read by the relay lane's Core.Crypto: the public key's text as
+            // save_to_string(true) writes it (hello sends it; the server takes one spelling of a key) and the id, the first
+            // 32 hex of that text's SHA-256, as Godot made them (signing.json "key")
+            var key = Golden.Obj(Golden.Load("signing.json")["key"]);
+            var cloud = new GoldenCloud();
+            Assert.That(cloud.PublicKeyPem(), Is.EqualTo(Golden.Str(key["public_pem"])));
+            Assert.That(cloud.MyId, Is.EqualTo(Golden.Str(key["id"])));
+        }
+
+        [Test]
         public void SignedHeadersAreGodotsForEveryRequest()
         {
-            // X-WA-Id, X-WA-Ts, X-WA-Sig (Cloud.sign_text of the signed text), and a POST's Content-Type, in this order
+            // X-WA-Id, X-WA-Ts, X-WA-Sig (Cloud.sign_text of the signed text), and a POST's Content-Type, in this order.
+            // The signatures are made here (GoldenCloud: Core.Crypto's RSA, PKCS#1 v1.5, deterministic): byte for byte
+            // the ones Godot made with the same key.
             var cloud = new GoldenCloud();
             foreach (object c in Golden.List("signing.json", "signed"))
             {
@@ -111,7 +125,6 @@ namespace WolfArena.Server.Tests
         {
             // headers_for: next_ts(Cloud.unix_ms(), _last_ts), kept as last_ts(); "server: the next request's time
             // is newer, even in the same millisecond"
-            Golden.NeedRuntime();
             var clock = new TestClock { UnixMs = 1764950400000 };
             var api = new ServerApi(null, clock, null, null, null);
             var cloud = new GoldenCloud();
@@ -133,7 +146,6 @@ namespace WolfArena.Server.Tests
             // "PLAYER", ver: the version NAME (application/config/version "1.14.0", not VERSION_CODE)}; the body as
             // request() sends it (JSON.stringify: sorted keys). The name's cleaning is Game.clean_name's (the data
             // lane's GameState.CleanName): here its result as Godot sent it.
-            Golden.NeedRuntime();
             var cloud = new GoldenCloud();
             Assert.That(Golden.Str(Golden.Load("signing.json")["version_name"]), Is.EqualTo(BuildInfo.Version));
             foreach (object c in Golden.List("signing.json", "hello_body"))

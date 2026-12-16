@@ -6,9 +6,14 @@
 // in the game, a fake in tests).
 // Ported from scripts/server_api.gd at the pin 19eeff1 (Tools/ported_from/server.txt). This file: the consts, the
 // state, the base (the URL, WA1 signing, the error texts, should_poll, hello_body); ServerApi.Queue.cs: the frame
-// (_process, _notification) and the request machine; ServerApi.Account.cs: hello, the lobby's poll and the coins;
-// ServerApi.Config.cs: the runtime settings (cfg, GET /v1/status) and their *_why texts; ServerApi.Texts.cs: the
-// coin, rupee and time texts.
+// (_process, _notification) and the request machine; ServerApi.Account.cs: hello, the lobby's poll, GET /v1/me,
+// RESTORE COINS and the coins; ServerApi.Saves.cs: the welcome bonus, the recovery code and DELETE MY DATA (the
+// files kept on this phone: SaveFiles.cs, PLAN 2.5's carry-over rules); ServerApi.Config.cs: the runtime settings
+// (cfg, GET /v1/status) and their *_why texts; ServerApi.Texts.cs: the coin, rupee and time texts;
+// ServerApi.Shop.cs: BUY COINS, the orders kept here, the fees, WITHDRAW, TRANSACTIONS; ServerApi.Rooms.cs: PAID
+// CUSTOM's open challenges, a challenge's page (VIEW DETAILS) and the CARDs; ServerApi.Paid.cs: the paid challenge this
+// phone is in (CREATE, JOIN, its room followed, START, the beats) and the invites; PaidResult.cs: its result (who
+// decides it: IPaidResult; Godot's way, the phones' votes: PhoneVotes).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -252,9 +257,10 @@ namespace WolfArena.Server
 
         readonly IHttp http;
         readonly IClock clock;
-        readonly IFileStore files;
         readonly GameState game;
         readonly ILog log;
+        /// The files kept on this phone (GameCode.read_json / write_json), under the carry-over rules.
+        readonly SaveFiles saves;
 
         /// The account's coins, the whole balance: -1 while not known (no answer yet, or the server cannot be reached).
         public long Coins { get; internal set; } = -1;
@@ -276,11 +282,36 @@ namespace WolfArena.Server
         public long CfgMs { get; internal set; } = -1;
         /// The challenge the server says this account is in ("" none: /v1/lobby, /v1/me; SetActive).
         public string ActiveTid { get; private set; } = "";
-        /// Invite CARDs not shown yet, newest first (the lobby shows one at a time: next_invite, STEP 2d).
+        /// Invite CARDs not shown yet, newest INVITE ALL first (TakeInvites; the lobby shows one at a time: NextInvite).
         public List<object> Invites { get; private set; } = new List<object>();
         /// The paid challenge this phone is in (empty: none): {tid, fee, code, host, role, size, name, public, team,
-        /// started, started_ms, lobby, invited, reported} (STEP 2d makes and follows it).
-        public GDict Paid { get; private set; } = new GDict();
+        /// players, started, started_ms, lobby, invited, reported, beat_over} (CreateChallenge or JoinChallenge make it,
+        /// FollowPaid follows it, MatchStarting or StartChallenge start it; set: tests only).
+        public GDict Paid { get; internal set; } = new GDict();
+        /// The DEPOSIT wallet: the coins that were not won (bought coins: they pay entry fees first). Never negative;
+        /// 0 while the coins are not known.
+        public long DepositCoins => Math.Max(TotalCoins() - WinCoins, 0);
+        /// A welcome bonus to show once (empty: none): {d: its coins, at: its time (unix ms)} (BonusReady). The lobby
+        /// shows it, then BonusShown.
+        public GDict BonusDue { get; internal set; } = new GDict();
+        /// Where the shown welcome bonus is kept (tests: a file of their own).
+        public string BonusPath { get; set; } = BONUS_PATH;
+        /// COINS RESTORED not said yet (empty: none): {coins: the coins and diamonds in all now, bonus_back: this
+        /// phone's welcome bonus that went back with it (0: none)}; TakeRestored hands it over once.
+        public GDict Restored { get; private set; } = new GDict();
+        /// The newest coin changes (/v1/me), newest first: [{d, kind, ref, at, bal}]; LedgerMs when they came (ticks,
+        /// -1 never).
+        public List<object> Ledger { get; private set; } = new List<object>();
+        public long LedgerMs { get; private set; } = -1;
+        /// TRANSACTIONS (GET /v1/tx: FetchTx, TxItems): the rows to show, newest first; TxMs when they came (ticks,
+        /// -1 never), TxErr the last answer's error ("" ok; "route" while the server has no /v1/tx yet).
+        public List<object> Tx { get; internal set; } = new List<object>();
+        public long TxMs { get; internal set; } = -1;
+        public string TxErr { get; internal set; } = "";
+        /// The open public challenges (/v1/t/open: FetchOpen, FetchCode; CleanCard's cards, a new list at each answer)
+        /// and when they came (ticks, -1 never; FetchOpen sets it when it asks too).
+        public List<object> OpenList { get; internal set; } = new List<object>();
+        public long OpenMs { get; internal set; } = -1;
         public bool HelloOk { get; internal set; }
         public bool Closed { get; private set; }             // 403 "closed": this account's coins went to another phone (no more calls)
         public bool AccountBlocked { get; private set; }     // 403 "blocked": the admin panel blocked it (closed too; asked again now and then)
@@ -292,6 +323,8 @@ namespace WolfArena.Server
         public ICloudLink Cloud { get; set; }
         /// Where hello keeps the recovery code (tests: a file of their own).
         public string RecoveryPath { get; set; } = RECOVERY_PATH;
+        /// The BUY COINS orders kept on this phone (KeepOrder; tests: a file of their own).
+        public string OrderPath { get; set; } = ORDER_PATH;
 
         GDict cfg;
         long lastSentTs;                                     // (_last_ts) the time of the newest call signed here
@@ -306,9 +339,9 @@ namespace WolfArena.Server
         {
             this.http = http;
             this.clock = clock;
-            this.files = files;
             this.game = game;
             this.log = log;
+            saves = new SaveFiles(files, clock, log);
         }
 
         // ------------------------------------------------------------------ the queue's base
@@ -381,83 +414,6 @@ namespace WolfArena.Server
             body["name"] = who != "" ? who : "PLAYER";
             body["ver"] = GStr.Left(BuildInfo.Version, (int)VER_MAX);
             return body;
-        }
-
-        // ------------------------------------------------------------------ ported in later steps (STEP 2a, 2b, 2d)
-        // What STEP 1c's code calls of them. A function whose guard lines are here does only that while its state
-        // is empty, as it is until its step: no paid challenge before STEP 2d makes one (Paid), no invite card
-        // before STEP 2d cleans them (TakeInvites).
-
-        /// GET /v1/me: the coins, the ledger, what a restore with no answer did, the welcome bonus (STEP 2a).
-        public void FetchMe(Action<ServerReply> done = null) => throw new NotImplementedException("STEP 2a: fetch_me");
-
-        /// Every coin the player owns: the coins and the bought ones; -1 while not known (STEP 2a).
-        public long TotalCoins() => throw new NotImplementedException("STEP 2a: total_coins");
-
-        /// DELETE MY DATA: everything kept here about the account goes (STEP 2a).
-        public void Forget() => throw new NotImplementedException("STEP 2a: forget");
-
-        /// The one-time recovery code kept on this phone for this account only (STEP 2a: user://server_recovery.json).
-        public static bool KeepRecovery(string code, string id, string path = RECOVERY_PATH) => throw new NotImplementedException("STEP 2a: keep_recovery");
-
-        /// Asks the server about every kept BUY COINS order not finished; done(paid_n) after the last (STEP 2b).
-        public void CheckOrders(Action<long> done = null) => throw new NotImplementedException("STEP 2b: check_orders");
-
-        /// Every frame: before its match starts, the paid challenge follows its room (STEP 2d).
-        void FollowPaid()
-        {
-            if (Paid.IsEmpty() || GV.Truthy(Paid.Get("started", false)))
-            {
-                ForgetPlayed();
-                return;
-            }
-            throw new NotImplementedException("STEP 2d: follow_paid");
-        }
-
-        /// (_forget_played) A played challenge is forgotten when a lobby opens again after its match (STEP 2d).
-        void ForgetPlayed()
-        {
-            if (Paid.IsEmpty() || !GV.Truthy(Paid.Get("started", false)) || !LobbyShown())
-                return;
-            throw new NotImplementedException("STEP 2d: _forget_played");
-        }
-
-        /// Calls the paid challenge off before its START: /cancel from its host, /leave from a player (STEP 2d).
-        public void DropPaid(Action done = null)
-        {
-            if (Paid.IsEmpty() || GV.Truthy(Paid.Get("started", false)))
-            {
-                done?.Invoke();
-                return;
-            }
-            throw new NotImplementedException("STEP 2d: drop_paid");
-        }
-
-        /// (_beat) /beat every BEAT_S while this phone's paid match runs (STEP 2d).
-        void Beat(double delta)
-        {
-            if (Paid.IsEmpty() || !GV.Truthy(Paid.Get("started", false)) || GV.Truthy(Paid.Get("reported", false)) || LobbyShown())
-                return;
-            throw new NotImplementedException("STEP 2d: _beat");
-        }
-
-        /// Takes /v1/lobby's invites: new ones (never one shown before) go first in Invites (STEP 2d).
-        public void TakeInvites(object list)
-        {
-            if (!(list is List<object> cards) || cards.Count == 0)
-                return;
-            throw new NotImplementedException("STEP 2d: take_invites");
-        }
-
-        /// The signals only the later steps raise (open_changed: STEP 2c; coins_added: 2b; bonus_ready and
-        /// restored_ready: 2a) and the file store of their files (2a, 2b): named here until then.
-        void LaterSteps()
-        {
-            OpenChanged?.Invoke();
-            CoinsAdded?.Invoke(0);
-            BonusReady?.Invoke();
-            RestoredReady?.Invoke();
-            _ = files;
         }
     }
 }

@@ -88,7 +88,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void SignedBeforehandGoesFirstAndRestoreCallsAreDropped()
         {
-            Golden.NeedRuntime();
             using (new ServerUrlEnv("http://127.0.0.1:47841"))
             {
                 var http = new FakeHttp { Hold = true };
@@ -119,12 +118,12 @@ namespace WolfArena.Server.Tests
 
         /// The transport's failures (Godot's HTTPRequest results: no network, the name not found, no connection,
         /// TLS, no response, the time out) are no answer: "net". An answer that is not JSON, or whose "ok" is not
-        /// true, is not ok (a non-bool "ok" stops Godot's _on_reply with a script error: no answer at all); the
+        /// true, is not ok (a non-bool "ok" too, and the calls after it go on, as in the players' release-built
+        /// Godot; a debug build stops _on_reply there with a script error: ServerApi.OnReply says more); the
         /// server's own error word is said; every answer's "now" sets ServerOffset.
         [Test]
         public void NoAnswerIsNet()
         {
-            Golden.NeedRuntime();
             using (new ServerUrlEnv("http://127.0.0.1:47841"))
             {
                 var http = new FakeHttp();
@@ -150,12 +149,12 @@ namespace WolfArena.Server.Tests
             }
         }
 
-        /// ui3_unit.gd _server_full, its ServerApi part (its LobbyCoins note: STEP 4; forget, a new key: STEP 2a): a
-        /// first hello refused with 403 "server_full" sends nothing signed after it and no hello again this run.
+        /// ui3_unit.gd _server_full, its ServerApi part (its LobbyCoins note: STEP 4): a first hello refused with 403
+        /// "server_full" sends nothing signed after it and no hello again this run; DELETE MY DATA (a new key) asks
+        /// again.
         [Test]
         public void ServerFull()
         {
-            Golden.NeedRuntime();
             using (new ServerUrlEnv("http://127.0.0.1:47841"))
             {
                 var http = new FakeHttp();
@@ -172,6 +171,11 @@ namespace WolfArena.Server.Tests
                     "server full: nothing signed sent after it, no hello again");
                 api.Request("GET", ServerApi.STATUS_PATH, null);
                 Assert.That(http.Sent.Count, Is.EqualTo(2), "the settings still come (unsigned)");
+                api.Forget();
+                Assert.That(api.Full, Is.False, "server full: a new key asks again");
+                http.Answer(200, Dict("ok", true, "coins", 100L, "fresh", false, "recovery", "", "daily", 0L));
+                api.Hello();
+                Assert.That(http.Sent.Count == 3 && api.HelloOk && !api.Full, Is.True, "server full: ... and its hello is sent");
             }
         }
 
@@ -180,7 +184,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void HelloIsSentAsGodotSendsIt()
         {
-            Golden.NeedRuntime();
             Dictionary<string, object> want = null;
             foreach (object c in Golden.List("signing.json", "signed"))
             {

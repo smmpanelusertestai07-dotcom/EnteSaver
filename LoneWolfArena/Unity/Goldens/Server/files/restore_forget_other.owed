@@ -1,0 +1,14 @@
+{
+	"copies": [
+		[
+			"X-WA-Id: 2d33ecef4c6207ffbef52a4bcd514cac",
+			"X-WA-Ts: 1796865251972",
+			"X-WA-Sig: wCj32BUGCGBqLpfdFx7deGf1srBcUjvxgWt0pPGWyXGzjzc0R2e27nfA1GZ3/5uBqxyAnQoJTbCLh4ADFHzZQ9HejXttu8yFdydVitFO62easNJHg9q05hCorxgX3bzYa0QYCyzyvny9g3M13pLtC1cf4P1GDucQIKdpwr7LPxgsuU3lLoafz7qzWitpS5AxNjWgrVFvlB1a/3KXPuJ+eHpTd1LNCESKN44Xj3nMpOwB9zH7amcl5BMnoimJrJUmtMikUKI/48zrZsdDWn2uSBbZyDkSXAeXrxxFystjz11ThI9epNdh5+zD2iX+JZxRvj+ZkYxDwEe0BDkccft8sQ==",
+			"Content-Type: application/json"
+		]
+	],
+	"gone": [
+		"2d33ecef4c6207ffbef52a4bcd514cac"
+	],
+	"path": "/v1/forget"
+}

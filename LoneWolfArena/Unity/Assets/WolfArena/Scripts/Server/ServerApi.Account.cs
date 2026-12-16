@@ -1,9 +1,12 @@
-// scripts/server_api.gd at the pin 19eeff1: the account as STEP 1c needs it: _hello_job, hello, _on_hello,
-// poll_lobby, _set_active, _set_coins, _take_coins, _set_win_known, _take_paid, reachable. (hello_body is in
-// ServerApi.cs; fetch_me, the ledger, the welcome bonus and the restore: STEP 2a.)
+// scripts/server_api.gd at the pin 19eeff1: the account: _hello_job, hello, _on_hello, poll_lobby, fetch_me,
+// _set_active, in_paid_room, recover, restore_pending, take_restored, _set_restored, restore_row, _settle_restore,
+// bonus_back_of, clean_code, _set_coins, _take_coins, _set_win_known, _take_paid, total_coins, clean_ledger,
+// ledger_word, reachable. (hello_body is in ServerApi.cs; the welcome bonus, the recovery code's file and forget in
+// ServerApi.Saves.cs; wallets_known, wallet_text and coins_text in ServerApi.Texts.cs.)
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using WolfArena.Core;
 
 namespace WolfArena.Server
@@ -14,6 +17,8 @@ namespace WolfArena.Server
         /// set it: Godot's tests free the client before its deferred check runs).
         internal bool OrdersChecked;
         long since;                                  // (_since) /v1/lobby's invites since the server's last time
+        readonly GDict seen = new GDict();           // (_seen) invite tid -> true: an invite shows once (TakeInvites)
+        bool ledgerOddSaid;                          // the log said once that /v1/me's ledger had rows it left out
 
         Job HelloJob()
         {
@@ -67,7 +72,7 @@ namespace WolfArena.Server
                 KeepRecovery(code, id, RecoveryPath);
                 AccountChanged?.Invoke();
             }
-            pollT = Math.Min(pollT, 1.0);            // (the invites: soon)
+            PollT = Math.Min(PollT, 1.0);            // (the invites: soon)
             if (Fresh)
                 FetchMe();                           // (a new account: its ledger, with the welcome bonus)
         }
@@ -90,9 +95,36 @@ namespace WolfArena.Server
             });
         }
 
+        /// GET /v1/me: the coins and the newest coin changes (the COINS page); what a restore with no answer did
+        /// (SettleRestore), then the welcome bonus (CheckBonus).
+        public void FetchMe(Action<ServerReply> done = null)
+        {
+            long asked = clock.TicksMs;
+            Request("GET", "/v1/me", null, r =>
+            {
+                if (r.Ok)
+                {
+                    TakeCoins(r.Data, "coins", true);
+                    SetActive(r.Data.Get("active"));
+                    Ledger = CleanLedger(r.Data.Get("ledger", new List<object>()), out int odd);
+                    if (odd > 0 && !ledgerOddSaid)
+                    {
+                        ledgerOddSaid = true;
+                        log?.Print("[LoneWolf] server: /v1/me's ledger had " + odd.ToString(CultureInfo.InvariantCulture)
+                            + " row(s) with a value of a type the game does not read: left out (CleanLedger)");
+                    }
+                    LedgerMs = clock.TicksMs;
+                    SettleRestore(asked);
+                    CheckBonus();
+                    AccountChanged?.Invoke();
+                }
+                done?.Invoke(r);
+            });
+        }
+
         /// (_set_active) The challenge the server says this account is in (an answer's "active": "" none):
         /// paid_changed when it changed (the COINS page greys RESTORE COINS meanwhile: in_paid_room).
-        void SetActive(object v)
+        internal void SetActive(object v)
         {
             string tid = v is string s ? s : "";
             if (tid != ActiveTid)
@@ -102,10 +134,142 @@ namespace WolfArena.Server
             }
         }
 
+        /// Whether this account is in a paid room: one this phone made or joined (Paid: until its match is over), or
+        /// the one the server last said it is in (ActiveTid: also a room joined before the app was started again).
+        /// RESTORE COINS waits for its end: the server refuses it meanwhile (409 "busy" {mine: true}), as the fee held
+        /// there is out of reach of the welcome bonus' take-back.
+        public bool InPaidRoom() => ActiveTid != "" || !Paid.IsEmpty();
+
+        /// POST /v1/recover: the coins of the account `code` belongs to move onto this one (RESTORE COINS), both
+        /// wallets: its answer says the balance, /v1/me then both. When the server gave this account's own welcome
+        /// bonus back (bonus_back: one welcome bonus per player), a WELCOME BONUS still waiting is never shown
+        /// (BonusGone). The answer is kept for COINS RESTORED (Restored, RestoredReady), whoever asked: the popup that
+        /// sent it may be gone by then. While it is out no WELCOME BONUS shows (RestorePending); no answer at all (err
+        /// "net": the server may have done it all the same) keeps that until the ledger says what happened (Unsure,
+        /// SettleRestore: /v1/me at once, then with every poll). Any other refusal is the server's word that nothing
+        /// moved.
+        public void Recover(string code, Action<ServerReply> done = null)
+        {
+            restoring += 1;
+            long from = clock.UnixMs + ServerOffset;     // (the server's clock: a "recover_in" row of this call is at or after it)
+            long asked = clock.TicksMs;
+            Request("POST", "/v1/recover", new GDict { ["code"] = code }, r =>
+            {
+                restoring = Math.Max(restoring - 1, 0);
+                if (r.Ok)
+                {
+                    Unsure = new GDict();                // (this answer says what this phone has now)
+                    TakeCoins(r.Data);
+                    long back = BonusBackOf(r.Data);
+                    if (back > 0)
+                        BonusGone();
+                    LedgerMs = -1;                       // (the ledger is read again)
+                    AccountChanged?.Invoke();
+                    FetchMe();
+                    SetRestored(back);
+                }
+                else
+                {
+                    if (r.Err == "net")                  // (since the first such restore; the server has until RESTORE_SETTLE_MS after the latest)
+                        Unsure = new GDict { ["from"] = GV.Int(Unsure.Get("from", from)), ["ms"] = asked };
+                    settleAsk = true;                    // (the ledger soon, when a restore's outcome is not known: Process)
+                }
+                done?.Invoke(r);
+            });
+        }
+
+        /// Whether a RESTORE COINS is out, or one got no answer and the ledger has not said yet what the server did:
+        /// the lobby shows no WELCOME BONUS meanwhile (that restore may give it back).
+        public bool RestorePending() => restoring > 0 || !Unsure.IsEmpty();
+
+        /// COINS RESTORED's numbers, once (empty when there is nothing, or nothing more, to say): the RESTORE popup
+        /// takes them when it is still open, else the bare lobby (LobbyCoins.show_restored).
+        public GDict TakeRestored()
+        {
+            GDict r = Restored;
+            Restored = new GDict();
+            return r;
+        }
+
+        /// (_set_restored)
+        void SetRestored(long bonusBack)
+        {
+            Restored = new GDict { ["coins"] = Math.Max(TotalCoins(), 0), ["bonus_back"] = Math.Max(bonusBack, 0) };
+            RestoredReady?.Invoke();
+        }
+
+        /// The newest restore of a ledger (newest first) at or after `from` (the server's ms): its "recover_in" row,
+        /// with the welcome bonus that went back with it (the "bonus" row of d < 0 that the same server batch wrote:
+        /// the same old account, the same time): {at, ref, bonus_back}; empty for none. (Rows as CleanLedger leaves
+        /// them; in any other a kind or ref that is not a text, or a number int() cannot take, is no match.)
+        public static GDict RestoreRow(List<object> rows, long from)
+        {
+            foreach (object r in rows)
+            {
+                if (!(r is GDict e))
+                    continue;
+                if (Kind(e) != "recover_in" || !IntOk(e.Get("at", 0L)) || GV.Int(e.Get("at", 0L)) < from || !(e.Get("ref", "") is string oldId))
+                    continue;
+                long at = GV.Int(e.Get("at", 0L));
+                long back = 0;
+                foreach (object b in rows)
+                {
+                    if (b is GDict t && Kind(t) == "bonus" && Whole(t.Get("d", 0L)) < 0 && t.Get("ref", "") is string tref && tref == oldId
+                        && IntOk(t.Get("at", 0L)) && GV.Int(t.Get("at", 0L)) == at)
+                        back = -Whole(t.Get("d", 0L));
+                }
+                return new GDict { ["at"] = at, ["ref"] = oldId, ["bonus_back"] = back };
+            }
+            return new GDict();
+        }
+
+        /// (_settle_restore) A ledger came (FetchMe, `asked`: the ticks it was asked at) while a restore's outcome is
+        /// not known (Unsure: its answer never came): its "recover_in" row says the server did it (the bonus it gave
+        /// back dropped first, as recover's answer does: BonusGone; then COINS RESTORED: SetRestored); none in a
+        /// ledger asked RESTORE_SETTLE_MS after it was sent says it was never done. A ledger asked sooner says
+        /// nothing yet: the next one will.
+        void SettleRestore(long asked)
+        {
+            if (Unsure.IsEmpty())
+                return;
+            GDict row = RestoreRow(Ledger, GV.Int(Unsure["from"]));
+            if (!row.IsEmpty())
+            {
+                Unsure = new GDict();
+                if (GV.Int(row["bonus_back"]) > 0)
+                    BonusGone();
+                SetRestored(GV.Int(row["bonus_back"]));
+            }
+            else if (asked - GV.Int(Unsure["ms"]) >= RESTORE_SETTLE_MS)
+                Unsure = new GDict();
+        }
+
+        /// The coins of this account's own welcome bonus that a recovery gave back (recover's answer: "bonus_back");
+        /// 0 for none, and for an answer without it (a server from before the rule).
+        public static long BonusBackOf(GDict data) => CleanInt(data.Get("bonus_back"), 0, AMOUNT_MAX, 0);
+
+        /// A recovery code as the server writes it ("ABCD-EFGH-JKLM": 12 of CODE_LETTERS, no I or O), from what the
+        /// player typed (any case, spaces and dashes anywhere); "" when it is not one.
+        public static string CleanCode(string typed)
+        {
+            var only = new StringBuilder();
+            foreach (char ch in GStr.ToUpper(typed ?? ""))
+            {
+                if (CODE_LETTERS.IndexOf(ch) >= 0)
+                    only.Append(ch);
+                else if (ch != ' ' && ch != '-')
+                    return "";
+            }
+            if (only.Length != 12)
+                return "";
+            string code = only.ToString();
+            return code.Substring(0, 4) + "-" + code.Substring(4, 4) + "-" + code.Substring(8, 4);
+        }
+
         /// (_set_coins) The whole balance (-1: not known) and, when `win` is given (0 or more), its WINNING part;
         /// the WINNING part is never above the balance (0 while the balance is not known). coins_changed when
-        /// either changed.
-        void SetCoins(long n, long win = -1)
+        /// either changed. (Internal: ui3_unit.gd's _withdraw sets the wallets with it.)
+        internal void SetCoins(long n, long win = -1)
         {
             n = Math.Max(n, -1);
             long hi = Math.Max(n, 0);
@@ -127,7 +291,7 @@ namespace WolfArena.Server
         /// moves it: coins that went (an entry fee) took the deposit first, so the WINNING part only drops to the
         /// balance; coins that came are diamonds for a prize (`prize`) and else deposit coins (a refund: mostly so;
         /// the lobby's poll then comes soon and says both exactly). An answer without the balance changes nothing.
-        void TakeCoins(GDict data, string key = "coins", bool whole = false, bool prize = false)
+        internal void TakeCoins(GDict data, string key = "coins", bool whole = false, bool prize = false)
         {
             TakePaid(data);
             if (!IsNum(data.Get(key)))
@@ -146,7 +310,7 @@ namespace WolfArena.Server
             else
             {
                 if (n != Coins)
-                    pollT = Math.Min(pollT, 1.0);
+                    PollT = Math.Min(PollT, 1.0);
                 SetCoins(n, prize && Coins >= 0 && n > Coins ? WinCoins + n - Coins : -1);
             }
         }
@@ -174,8 +338,59 @@ namespace WolfArena.Server
             }
         }
 
+        /// Every coin the player owns: the coins and the bought ones (the coin pill, the COINS page's total); -1 while
+        /// not known.
+        public long TotalCoins() => Coins < 0 ? -1 : Coins + PaidCoins;
+
+        /// The ledger as the server sent it, kept to well-formed rows: [{d, kind, ref, at, bal}].
+        public static List<object> CleanLedger(object rows) => CleanLedger(rows, out _);
+
+        /// CleanLedger, with the count of rows it left out that Godot does not: a row with d, kind and the rest whose
+        /// value int() cannot take (null, a list, a dictionary) or a kind or ref that is not a text. Godot stops on
+        /// such a row with a script error (its debug build then gives an empty ledger, a release build no ledger at
+        /// all); the server never sends one (its ledger's columns are NOT NULL integers and texts).
+        internal static List<object> CleanLedger(object rows, out int odd)
+        {
+            odd = 0;
+            var output = new List<object>();
+            if (!(rows is List<object> list))
+                return output;
+            foreach (object r in list)
+            {
+                if (!(r is GDict e) || !e.Has("d") || !e.Has("kind"))
+                    continue;
+                object d = e.Get("d", 0L), at = e.Get("at", 0L), bal = e.Get("bal", 0L);
+                if (!IntOk(d) || !(e.Get("kind", "") is string kind) || !(e.Get("ref", "") is string rf) || !IntOk(at) || !IntOk(bal))
+                {
+                    odd++;
+                    continue;
+                }
+                output.Add(new GDict { ["d"] = GV.Int(d), ["kind"] = kind, ["ref"] = rf, ["at"] = GV.Int(at), ["bal"] = GV.Int(bal) });
+            }
+            return output;
+        }
+
+        /// A coin change in words (its kind).
+        public static string LedgerWord(string kind) => LEDGER_WORDS.TryGetValue(kind ?? "", out string word) ? word : GStr.ToUpper(kind ?? "");
+
         /// Whether the server answered lately (its hello and last poll, not closed): a join then asks it about the
         /// room first (fetch_code); off the server a join goes on without waiting for it.
         public bool Reachable() => HelloOk && !Closed && Coins >= 0;
+
+        // ------------------------------------------------------------------ helpers (not in Godot)
+
+        /// Whether int(v) takes v (a bool, a number or a text; Godot's int() of anything else is a script error).
+        static bool IntOk(object v)
+        {
+            GV.T t = GV.TypeOf(v);
+            return t == GV.T.Bool || t == GV.T.Int || t == GV.T.Float || t == GV.T.String;
+        }
+
+        /// int(v) of a ledger row's or a CARD's number; 0 for a value int() cannot take (no row of CleanLedger and no
+        /// card of CleanCard has one; paid_rooms, time_left and paid_tag also read lists given to them).
+        static long Whole(object v) => IntOk(v) ? GV.Int(v) : 0;
+
+        /// A ledger row's kind (String(row.get("kind", ""))); null when it is not a text (no row of CleanLedger).
+        static string Kind(GDict row) => row.Get("kind", "") as string;
     }
 }

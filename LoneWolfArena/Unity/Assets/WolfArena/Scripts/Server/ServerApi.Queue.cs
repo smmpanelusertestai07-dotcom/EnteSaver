@@ -31,42 +31,59 @@ namespace WolfArena.Server
         }
 
         List<Job> queue = new List<Job>();
+        /// The calls waiting in the queue (tests: server_unit.gd's _queue.size()).
+        internal int Queued => queue.Count;
+        /// Their paths, in order (tests: restore_unit.gd's `api._queue.any(...)` on a job's path).
+        internal List<string> QueuedPaths() => queue.ConvertAll(j => j.Path);
         /// (_busy) a call is out: the others wait behind it (tests: calls queued behind one in flight).
         internal bool Busy;
         bool pumping;
         bool focused = true;
         bool wasOn;
-        double pollT;
+        /// (_poll_t) The next GET /v1/lobby, s (counts down while the lobby shows; an answer that moved the coins: soon).
+        internal double PollT;
         double helloT;
         /// (_hello_wait) a hello is out or queued: no other one.
         internal bool HelloWait;
         double blockedT;                             // (a blocked account: the time to its next hello)
         bool cfgShown;                               // the lobby was on screen (with the focus) last frame
-        int restoring = 0;                           // /v1/recover calls out (restore_pending: STEP 2a)
-        GDict unsure = new GDict();                  // restores with no answer (STEP 2a): {from, ms}
-        bool settleAsk;                              // /v1/me soon: the ledger says what that restore did
+        int restoring;                               // (_restoring) /v1/recover calls out (RestorePending)
+        /// (_unsure) Restores with no answer: {from: the server's clock when the first was sent, ms: ticks when the
+        /// latest was} (empty: none).
+        internal GDict Unsure = new GDict();
+        bool settleAsk;                              // (_settle_ask) /v1/me soon: the ledger says what that restore did
         bool liveOffSaid;                            // the LiveWrites line is in the log
         readonly List<Action> deferred = new List<Action>();
+        readonly List<TreeTimer> timers = new List<TreeTimer>();
+        double frameDelta;                           // the last Process's delta (its frame's end: the next Process)
         /// Tests: whether the lobby shows (server_unit.gd's ShownServer); else the scene flow's current scene.
         internal Func<bool> ShownForTests;
 
         // ------------------------------------------------------------------ the node
 
-        /// _notification: APPLICATION_FOCUS_OUT and _PAUSED (false), APPLICATION_FOCUS_IN and _RESUMED (true). App
-        /// calls it from Unity's OnApplicationFocus and OnApplicationPause (not paused).
+        /// _notification: APPLICATION_FOCUS_OUT and _PAUSED (false), APPLICATION_FOCUS_IN and _RESUMED (true).
+        /// Net/Http's ServerAppEvents calls it from Unity's OnApplicationFocus and OnApplicationPause (not paused).
         public void FocusChanged(bool on) => focused = on;
 
+        /// (_focused) The app in the foreground with the focus: what FocusChanged set last (tests).
+        internal bool Focused => focused;
+
         /// _notification: WM_CLOSE_REQUEST. The paid challenge not started yet is called off (best effort: the
-        /// window closes). App calls it when the app is asked to quit.
+        /// window closes). Net/Http's ServerAppEvents calls it when the app quits.
         public void CloseRequested() => DropPaid();
 
-        /// _process: every frame (App's Pump, paused or not). The calls deferred since the last frame first
-        /// (Godot runs them at the end of that frame); the paid challenge follows its room; the runtime settings
-        /// while the lobby shows (unsigned: before any key exists too); hello until it is answered, then the
-        /// lobby's poll every POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's beats.
+        /// _process: every frame (App's Pump, paused or not). First the end of the last frame, as Godot runs it
+        /// after every node's _process and the answers that came in it: the calls deferred, then the timers, which
+        /// count that frame's time (process_timers: CheckOrders' next GET /v1/buy/<oid> once CHECK_GAP_S has gone by,
+        /// the lobby's QUIT once its paid challenge was called off or QUIT_WAIT_S went by, a result read again
+        /// RESULT_GAP_S later). Then _process: the paid challenge follows its room; the runtime settings while the
+        /// lobby shows (unsigned: before any key exists too); hello until it is answered, then the lobby's poll every
+        /// POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's beats.
         public void Process(double delta)
         {
             RunDeferred();
+            ProcessTimers(frameDelta);
+            frameDelta = delta;
             FollowPaid();
             ICloudLink cloud = Cloud;
             bool shown = LobbyShown();
@@ -82,7 +99,7 @@ namespace WolfArena.Server
             bool on = ShouldPoll(shown, focused, cloud != null && cloud.HasIdentity() && !Closed);
             if (on && !wasOn)
             {
-                pollT = Math.Min(pollT, 1.0);        // (back to the lobby or to the app: soon, not a whole wait later)
+                PollT = Math.Min(PollT, 1.0);        // (back to the lobby or to the app: soon, not a whole wait later)
                 helloT = Math.Min(helloT, 1.0);
             }
             wasOn = on;
@@ -110,18 +127,18 @@ namespace WolfArena.Server
             }
             else if (on)
             {
-                pollT -= delta;
-                if (pollT <= 0.0)
+                PollT -= delta;
+                if (PollT <= 0.0)
                 {
-                    pollT = POLL_S;
+                    PollT = POLL_S;
                     PollLobby();
-                    settleAsk = settleAsk || !unsure.IsEmpty();    // (a restore with no answer: with every poll until the ledger says)
+                    settleAsk = settleAsk || !Unsure.IsEmpty();    // (a restore with no answer: with every poll until the ledger says)
                 }
             }
             if (settleAsk && restoring == 0)
             {
                 settleAsk = false;
-                if (!unsure.IsEmpty())
+                if (!Unsure.IsEmpty())
                     FetchMe();
             }
             Beat(delta);
@@ -146,6 +163,42 @@ namespace WolfArena.Server
                 Action call = deferred[0];
                 deferred.RemoveAt(0);
                 call();
+            }
+        }
+
+        /// One get_tree().create_timer(s).timeout.connect(timeout): a SceneTreeTimer (process_always: it counts paused
+        /// too, as Process runs) with its time left.
+        struct TreeTimer
+        {
+            public double Left;
+            public Action Timeout;
+        }
+
+        /// get_tree().create_timer(s).timeout.connect(timeout): `timeout` once, when frames of `s` seconds in all have
+        /// gone by, counted from the end of this frame (ProcessTimers).
+        internal void CreateTimer(double s, Action timeout) => timers.Add(new TreeTimer { Left = s, Timeout = timeout });
+
+        /// SceneTree.process_timers at a frame's end (Process gives it the last frame's time first thing, as that frame's
+        /// end): every timer made before it loses the frame's time, and one down to 0 fires and goes, in the order they
+        /// were made. A timer made while they fire (an answer at once: the tests') counts from the next frame's end, as
+        /// Godot leaves the timers made while it counts for then. Allocates nothing.
+        void ProcessTimers(double delta)
+        {
+            int n = timers.Count;
+            int i = 0;
+            while (i < n)
+            {
+                TreeTimer t = timers[i];
+                t.Left -= delta;
+                if (t.Left > 0.0)
+                {
+                    timers[i] = t;
+                    i++;
+                    continue;
+                }
+                timers.RemoveAt(i);
+                n--;
+                t.Timeout?.Invoke();
             }
         }
 
@@ -314,8 +367,12 @@ namespace WolfArena.Server
         /// (_on_reply) An answer: the server's clock (ServerOffset, from its "now"); 401 "hello": hello, then the
         /// call once more; 409 "ts": a time above the server's last, once more; 403 "closed" / "blocked": the
         /// account closed; 503 "maintenance" and 403 "off": the settings at once; 400 "bad" from a call that sends
-        /// what the settings offer: the settings soon. A "ok" that is not true is not ok (Godot stops there with a
-        /// script error and answers nothing).
+        /// what the settings offer: the settings soon. An "ok" that is not true is not ok. One that is not a bool (no
+        /// server sends one: http.js ok() and fail() write true or false) is not ok here and the queue goes on, as in
+        /// the players' Godot (an --export-release APK, where `data.get("ok") == true` gives null). A Godot debug
+        /// build stops _on_reply at that line with a script error (no answer, no _pump), and so does a release build
+        /// when that line meets one the first time it runs in the app (checked on Godot 4.7.2's linux_release
+        /// template). The same holds for _send_signed's answered and fetch_config's "test_mode".
         void OnReply(int code, string text, Job job)
         {
             Busy = false;

@@ -27,12 +27,12 @@ namespace WolfArena.Server.Tests
 
         static bool Same(object a, object b) => GV.Equal(a, b);
 
-        /// _texts: err_text, coins_text, the built-in packs (pack_text, ids, priced_right). (Its LobbyCoins checks:
-        /// STEP 4; ledger_word / clean_ledger: STEP 2a.)
+        /// _texts: err_text, coins_text, the ledger's rows (clean_ledger, ledger_word), the built-in packs (pack_text,
+        /// ids, priced_right). (Its LobbyCoins checks: STEP 4.)
         [Test]
         public void Texts()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             Assert.That(ServerApi.ErrText("coins") == "NOT ENOUGH COINS" && ServerApi.ErrText("busy") == "YOU ARE ALREADY IN A PAID CHALLENGE"
                 && ServerApi.ErrText("full") == "ROOM FULL" && ServerApi.ErrText("unpaid") == "SOME PLAYERS HAVE NOT PAID"
                 && ServerApi.ErrText("state") == "THIS CHALLENGE IS CLOSED" && ServerApi.ErrText("slow") == "TOO MANY REQUESTS, TRY LATER"
@@ -44,6 +44,10 @@ namespace WolfArena.Server.Tests
                 Assert.That(ServerApi.ErrText(e), Is.EqualTo(ServerApi.NO_ANSWER), "server: the other codes: SERVER NOT REACHABLE (" + e + ")");
             Assert.That(ServerApi.MATCH_MAX_MS == 30 * 60000 && ServerApi.OPEN_MAX_MS <= ServerApi.MATCH_MAX_MS, "server: a paid room holds a fee 30 minutes at most");
             Assert.That(ServerApi.CoinsText(-1) == "--" && ServerApi.CoinsText(0) == "0" && ServerApi.CoinsText(1250) == "1250", "server: the coin pill's text");
+            Assert.That(ServerApi.LedgerWord("prize") == "PRIZE" && ServerApi.LedgerWord("odd") == "ODD"
+                && Same(ServerApi.CleanLedger(List(Dict("d", 5L, "kind", "daily", "at", 3L, "bal", 9L), Dict("x", 1L), "no")),
+                    List(Dict("d", 5L, "kind", "daily", "ref", "", "at", 3L, "bal", 9L))),
+                "server: the ledger's rows cleaned and named");
             var texts = new List<string>();
             var ids = new List<string>();
             foreach (object p in ServerApi.PacksValue())
@@ -99,7 +103,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CfgClean()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             GDict d = ServerApi.DefaultCfg();
             Assert.That(Same(ServerApi.CleanCfg(null), d) && Same(ServerApi.CleanCfg("x"), d) && Same(ServerApi.CleanCfg(new GDict()), d)
                 && Same(ServerApi.CleanCfg(List(1L)), d), "cfg: nothing (an old server) or not a Dictionary: the built-in defaults");
@@ -153,7 +157,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void CfgPriced()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             var api = new ServerApi(null, new TestClock(), null, null, null);
             Assert.That(api.WithdrawPriced() && api.ClosedWhy("withdraw") == "", "cfg: the built-in packs: withdrawals open");
             int changed = 0;
@@ -173,7 +177,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void Version()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             var api = new ServerApi(null, new TestClock(), null, null, null);
             Assert.That(!api.UpdateNeeded() && api.UpdateUrl() == "", "cfg: no minimum version: no update needed");
             api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", ServerApi.VERSION_CODE)));

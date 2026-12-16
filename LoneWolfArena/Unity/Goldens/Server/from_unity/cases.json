@@ -1,0 +1,211 @@
+{
+	"asks": [
+		{
+			"file": "server_recovery.json",
+			"fn": "kept_recovery",
+			"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"want": "QRST-UVWX-YZAB"
+		},
+		{
+			"file": "server_recovery.json",
+			"fn": "kept_recovery",
+			"id": "0123456789abcdef0123456789abcdef",
+			"want": ""
+		},
+		{
+			"file": "server_recovery_text.json",
+			"fn": "kept_recovery",
+			"id": "x/y",
+			"want": "ÄÖ \"q\" \\ é/€ A\nB C\ttab ✓ 😀"
+		},
+		{
+			"file": "server_recovery_newer.json",
+			"fn": "kept_recovery",
+			"id": "abc",
+			"want": "ABCD-EFGH-JKLM"
+		},
+		{
+			"file": "server_recovery.json",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"file": "server_recovery.json.bak",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"file": "server_recovery_newer.json",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"at": 1764990000000,
+			"file": "server_bonus.json",
+			"fn": "bonus_seen",
+			"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"want": true
+		},
+		{
+			"at": 1764900000000,
+			"file": "server_bonus.json",
+			"fn": "bonus_seen",
+			"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"want": false
+		},
+		{
+			"at": 1764900000000,
+			"file": "server_bonus.json.bak",
+			"fn": "bonus_seen",
+			"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"want": true
+		},
+		{
+			"at": 9007199254740991,
+			"file": "server_bonus_newer.json",
+			"fn": "bonus_seen",
+			"id": "2d33ecef4c6207ffbef52a4bcd514cac",
+			"want": true
+		},
+		{
+			"file": "server_bonus_newer.json",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"file": "server_bonus_newer.json.bak",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"at": 1796484387693,
+			"file": "server_last_order.json",
+			"fn": "kept_orders",
+			"want": null
+		},
+		{
+			"at": 1796484387693,
+			"file": "server_last_order.json.bak",
+			"fn": "kept_orders",
+			"want": null
+		},
+		{
+			"at": 1796570727694,
+			"file": "server_last_order.json",
+			"fn": "kept_orders",
+			"want": null
+		},
+		{
+			"at": 1796484387693,
+			"file": "server_last_order_text.json",
+			"fn": "kept_orders",
+			"want": null
+		},
+		{
+			"at": 1796484387693,
+			"file": "server_last_order_newer.json",
+			"fn": "kept_orders",
+			"want": null
+		},
+		{
+			"at": 1796484387693,
+			"file": "server_last_order_112.json",
+			"fn": "kept_orders",
+			"want": null
+		},
+		{
+			"file": "server_last_order.json",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"file": "server_last_order_newer.json",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"file": "server_last_order_112.json",
+			"fn": "read_json",
+			"want": null
+		},
+		{
+			"file": "restore_copy.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1000,
+			"want": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"kills\":30,\"matches\":12,\"name\":\"WOLFIE\",\"outfit\":\"default\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy.txt",
+			"fn": "open_blob",
+			"id": "a17c09e44b2d6f38",
+			"rounds": 1000,
+			"want": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1,
+			"want": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy_text.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1000,
+			"want": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"éé ✓\",\"kills\":30,\"matches\":12,\"name\":\"José \\\"q\\\" \\\\ € 😀 A\\nB C\\ttab /\",\"outfit\":\"\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy_max.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1000,
+			"want": "{\"err\":\"\",\"fields\":{\"at\":9007199254740991,\"avatar\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\"kills\":1000000000,\"matches\":1000000000,\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"outfit\":\"default\",\"wins\":1000000000,\"xp\":1000000000}}"
+		},
+		{
+			"file": "restore_copy_mark.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1000,
+			"want": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"shared\":true}}"
+		},
+		{
+			"file": "restore_copy_rounds.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 100000,
+			"want": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"kills\":30,\"matches\":12,\"name\":\"WOLFIE\",\"outfit\":\"default\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy_rounds.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1000,
+			"want": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy_other.txt",
+			"fn": "open_blob",
+			"id": "a17c09e44b2d6f38",
+			"rounds": 1000,
+			"want": "{\"err\":\"\",\"fields\":{\"at\":1764990000000,\"avatar\":\"wolf\",\"banner\":\"hive\",\"id\":\"2d33ecef4c6207ffbef52a4bcd514cac\",\"install\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"kills\":30,\"matches\":12,\"name\":\"WOLFIE\",\"outfit\":\"default\",\"wins\":7,\"xp\":4321}}"
+		},
+		{
+			"file": "restore_copy_other.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1000,
+			"want": "{\"err\":\"bad\",\"fields\":{}}"
+		},
+		{
+			"file": "restore_copy_vt.txt",
+			"fn": "open_blob",
+			"id": "3f9a6c1e2b7d4058",
+			"rounds": 1000,
+			"want": null
+		}
+	],
+	"pin": "19eeff1",
+	"source": "Tests/Server/ServerFromUnityTests.cs"
+}

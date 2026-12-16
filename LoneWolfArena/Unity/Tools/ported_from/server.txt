@@ -1,7 +1,8 @@
 # The server lane's ported Godot files (PLAN 3.4): "<path> <pin> <the file's last commit at the pin>", then what of
 # it is ported and where. Engine code has no file in this repository: its line names the engine build where a
 # commit would be. When the pin moves: merge ulane/core, port what changed in these files, make the goldens again
-# whose sources changed (Godot 4.7.2 headless with Goldens/Server/make_server.gd), update these lines.
+# whose sources changed (Godot 4.7.2 headless with Goldens/Server/make_server.gd, in the lane's own user folder:
+# XDG_DATA_HOME=<scratch>/server/xdg; without it the script stops with exit 2, as its header says), update these lines.
 scripts/server_api.gd 19eeff1 ab0fb96
   STEP 1b, Scripts/Server/ServerApi.cs: every const (95: Goldens/Server/consts.json), the signals (events),
   should_poll, base_url and base_path (through ServerConfig.BaseUrlFrom / BasePath), signed_text and next_ts
@@ -16,37 +17,431 @@ scripts/server_api.gd 19eeff1 ab0fb96
   _pump, _send, _send_signed, _http, _on_reply, _close, shut_err, _answer. ServerApi.Account.cs: _hello_job, hello,
   _on_hello, poll_lobby, _set_active, _set_coins, _take_coins, _set_win_known, _take_paid, reachable.
   ServerApi.Config.cs: fetch_config. Not in Godot: ServerConfig.LiveWrites' gate (PLAN 2.6: ServerApi.MayLeave,
-  ServerConfig.MaySend / IsTestServer). Where Godot stops with a script error (an answer's "ok" or "test_mode" not
-  a bool) C# takes it as false.
-  Called by STEP 1c and ported with their own step (ServerApi.cs's last section; a guard line ported where STEP
-  1c's state reaches it): fetch_me, total_coins, forget, keep_recovery (2a), check_orders (2b), follow_paid,
-  _forget_played, drop_paid, _beat, take_invites (2d).
-  Not yet: the rest of the file: STEP 2a-2d.
+  ServerConfig.MaySend / IsTestServer). An answer's "ok" or "test_mode" that is not a bool (no server sends one) is
+  false and the queue goes on, as in the players' release-built Godot; Godot's debug build stops there with a script
+  error (no answer, no _pump), as a release build does the first time that line runs in the app (ServerApi.OnReply).
+  Called by STEP 1c and 2a and ported with their own step: follow_paid, _forget_played, drop_paid, _beat and
+  take_invites (STEP 2d, below; till then a guard line in ServerApi.cs's last section), check_orders (STEP 2b).
+  STEP 1d, Scripts/Net/Http/UnityHttp.cs (engine: WolfArena.Net): _http (an HTTPRequest per call: HTTP_TIMEOUT_S,
+  METHOD_POST for "POST" else METHOD_GET, the header lines as given, the body's UTF-8 bytes, request_completed's
+  result, code and body; a request() that fails answers deferred: RESULT_CANT_CONNECT here). Scripts/Net/Http/
+  ServerHost.cs, called by Scripts/App/RegisterServer.cs with App's Pump: the autoload itself (made after Guard and
+  Game; _ready's PROCESS_MODE_ALWAYS: its Process in the Pump every frame, before UnityHttp's, as Godot processes
+  the Server node before its HTTPRequest children) and _notification (ServerAppEvents: OnApplicationFocus,
+  OnApplicationPause, OnApplicationQuit -> FocusChanged, CloseRequested).
+  STEP 2a, ServerApi.Account.cs: fetch_me, in_paid_room, recover, restore_pending, take_restored, _set_restored,
+  restore_row, _settle_restore, bonus_back_of, clean_code, total_coins, clean_ledger, ledger_word (deposit_coins:
+  ServerApi.cs's DepositCoins). ServerApi.Saves.cs: bonus_row, bonus_went_back, bonus_seen, _check_bonus,
+  bonus_shown, _bonus_gone, keep_recovery, kept_recovery, drop_recovery, drop_order, forget. Their files
+  (user://server_recovery.json, user://server_bonus.json; autoload/game.gd read_json and write_json, through the data
+  lane's CarryOver.ReadJson and GameState.WriteJson) go through SaveFiles.cs, with PLAN 2.5's carry-over rules: a
+  file or .bak that exists but does not read as a JSON object is quarantined once (CarryOver.Quarantine: a copy,
+  "[LoneWolf] unreadable <file> <why>", a line in GameState.Unreadable) and is read-only in the migration window:
+  never written over, renamed or deleted (I SAVED IT, a shown welcome bonus and Forget go on in memory for that run,
+  said once in the log; the next run quarantines it again into the copy made before: the data lane's CarryOver keeps
+  one copy per content since round 3); the keys a later version wrote are written back. The integrator's D2 of 10
+  Dec: a NEW recovery code (keep_recovery, which the server shows once) must survive a restart, so once every file of
+  the hold that could not be read and is still there (the file, its .bak or both) has a quarantine copy with exactly
+  its bytes, read back at that write, the code is written IN PLACE: Godot's bytes through a checked .tmp that takes
+  the file's name in one rename, the file never moved to .bak, the .bak and the copies left as they were; the file is
+  then the game's again (read, written, deleted as Godot does). Without such a copy, or when that write fails, it
+  goes on in memory, said once; the welcome bonus's file keeps the in-memory rule (the data lane's). A hold
+  lasts while its file or .bak is there: once DELETE MY DATA has removed both (Forget, then the ui lane's port of
+  settings_account.gd erase_files and CarryOver.EraseCopies, which must follow Forget in the same flow, as in
+  Godot), the next read lets it go and reads the folder again (nothing: what the run kept was the deleted
+  account's), so the new account's recovery code, orders and shown bonus are written as Godot writes them (the
+  data lane's rule 2 in Tools/ported_from/data.txt; GameState.AfterDeleteMyData likewise).
+  Not as in Godot: bonus_seen, keep_recovery, kept_recovery and drop_recovery are instance methods (the files are
+  the instance's IFileStore; LobbyCoins, STEP 4, calls them on Server). Values Godot stops on with a script error
+  (int() of null, a list or a dictionary; String() of anything but a text; no server sends one: its ledger's
+  columns are NOT NULL integers and texts) are no match here: such a ledger row is left out (CleanLedger counts
+  them, FetchMe logs it once), such a kept id or time is not this account's (KeptRecovery "", BonusSeen false).
+  STEP 2b, ServerApi.Shop.cs: pack_of, buy, clean_order, buy_state, keep_order, kept_orders, clean_orders,
+  _write_orders, last_order, open_orders, mark_order, check_orders, _check_next, fee_choices, create_fees, pick_fee,
+  clean_upi, withdraw, fetch_tx, clean_reason, tx_words, no_wd_state, cut_words, clean_tx_order, clean_withdrawal,
+  tx_items, tx_filter, tx_parts, tx_status, tx_reason (packs, fees, pack_text, buy_err_text, withdraw_err,
+  withdraw_priced, priced_right, inr_text, wd_state_text and ist_text came with STEP 1b; drop_order with 2a, now
+  through the version gate below). _check_next's get_tree().create_timer(CHECK_GAP_S): CreateTimer
+  (ServerApi.Queue.cs; CheckTimer till STEP 2d, which made it every create_timer's), whose timers Process
+  (ProcessTimers) gives the last frame's time first thing, after the calls deferred: Godot counts a SceneTreeTimer at
+  the end of each frame, after its _process and the answers and deferred calls of that frame, so a timer made in a
+  frame counts all of it (Godot 4.7.2 headless, a probe at a fixed 10 frames a second: a 0.25 s timer made in frame
+  3's _process or in its deferred call fires in frame 5); is_inside_tree: InTree (false: Godot's tests' client, no
+  wait). Time.get_date_string_from_system (kept_orders' 1.12 order of today): Today, this phone's own clock and time
+  zone. The orders' file (user://server_last_order.json) goes through SaveFiles.cs with STEP 2a's
+  carry-over rules and PLAN 2.5c's version gate (VersionGate, its "v"): a file whose "v" is newer than this build's 2
+  is quarantined once ("v N is newer than this game's 2") and is read-only for the run, migration window or not (BUY
+  COINS goes on in memory, D2 or not); an unreadable one takes a NEW order (keep_order) in place as a new recovery
+  code does (D2: a paid order must survive a restart; mark_order's state and drop_order go on in memory); 1.12's
+  single order {oid, coins, inr, pack, day} counts when it is today's and is replaced by the first list written
+  (the integrator's D3: those keys are dropped once converted, as write_json writes the whole file; its "at" is the
+  time of the read that converts it, as kept_orders' now_ms); a later version's other keys are written back.
+  Not as in Godot: buy's and withdraw's done(ok, data, err) is done(ServerReply); _set_coins is internal (SetCoins:
+  the tests set the wallets with it). Godot bug, not ported (the integrator's decision of 6 Dec on server_api.gd:1677;
+  values Godot stops on with a script error, which no server sends): clean_order's String() of an "inr" or "pack"
+  that is not a text and int() of a "coins" or "ttl" that is null, a list or a dictionary make that order
+  unreadable: buy answers err "pay" (PAYMENT SERVICE BUSY), nothing is kept and the log says so once (Buy);
+  clean_orders' int() of such a "coins" and kept_orders' String() of a 1.12 "day" that is not a text leave that
+  order out, said once (KeptOrders); keep_order takes such values as 0 and str(); tx_items' local rows that are not
+  kept_orders' {oid, coins, inr, pack, at, state} are left out. tx_items' sort_custom is GV.SortCustom (NewestFirst),
+  the foundation lane's port of Godot's own sort: an insertion sort up to 16 items, past 16 an introsort, which orders
+  items of one time its own way (shop.json's two pages past 16 items pin it: the account's "bonus" and "start" rows
+  share one time and come bonus first; Godot lists start first in one page, bonus first in the other); clampi's
+  absi is GMath.Absi.
+  STEP 2c, ServerApi.Rooms.cs: fetch_open, fetch_code, fetch_challenge (its gone page: GonePage), details_page,
+  time_left, card_rules, paid_rooms, pool, paid_card, card_by_tid, card_for, clean_card, paid_tag (left_text came with
+  STEP 1b, reachable with 1c; open_list and open_ms are ServerApi.cs's OpenList and OpenMs, open_changed its
+  OpenChanged). Not as in Godot: clean_card and details_page are instance methods (Game.clean_name is the instance's
+  GameState; a client made without one cleans no name: InvalidOperationException, "ServerApi has no GameState");
+  fetch_challenge's done.is_valid() is a done that is not null. paid_rooms' sort_custom is GV.SortCustom, Godot's own
+  sort (past 16 cards an introsort, which orders cards of one fullness and one time its own way: rooms.json's "ties"
+  list of 23 cards pins an order a stable sort would not give). Godot bug, not ported (the integrator's decision of 6
+  Dec; values Godot stops on with a script error, which no server sends: its CARDs' columns are texts, whole numbers
+  and a bool): clean_card's String() of a host_name or name that is not a text, int() of a size, paid or invited that
+  is null, a list or a dictionary, and == of a "pw" that is neither a bool nor null leave that CARD out of
+  fetch_open's and fetch_code's lists, said once a run ("[LoneWolf] server: /v1/t/open listed N card(s) with a value
+  of a type the game does not read: left out (CleanCard)"); paid_card's and card_by_tid's String() of a code, host or
+  tid that is not a text is no match; paid_rooms leaves out a list item that is not a Dictionary (Godot's filter takes
+  Dictionaries) and reads a size, paid, total or created int() cannot take as 0, as time_left reads such a created
+  (-1: not known); card_rules' String() of rules that are not a text is {} (RoomRules.parse's own errors, a non-bool
+  ammo, walls or frags: the foundation lane's RoomRules.Parse, which gives {}). RoomRules.parse and clean_name are
+  the foundation lane's RoomRules.Parse and CleanName (WolfArena.Core.Rules, round 4); the tests' Golden.HP100_RULES
+  is rooms.json's text and RoomRules.Text of RoomRules.Classic(1, "X") with hp 100 (CardRulesIsGodots checks both).
+  STEP 2d, ServerApi.Paid.cs: create_challenge, join_challenge, paid_alive, follow_paid, _start_came, team_of,
+  drop_paid, leave_then, match_starting, _mark_started, _forget_played, room_paid, invite_all, roster_from,
+  unpaid_names, start_challenge, _beat, beat_ends, take_invites, invite_shows, next_invite (paid, invites, _beat_t,
+  _seen, paid_changed and invites_changed: ServerApi's Paid, Invites, BeatT, seen, PaidChanged, InvitesChanged).
+  PaidResult.cs, behind IPaidResult (REFEREE, below): result_due, report_result, _read_prize and _read_outcome
+  (PhoneVotes), win_team, outcome_line and page_line (ServerApi's). get_tree().create_timer: CreateTimer and
+  ProcessTimers (ServerApi.Queue.cs: Godot's SceneTreeTimers as STEP 2b measured them; a timer made while they fire
+  counts from the next frame's end, as Godot leaves those for then): leave_then's QUIT_WAIT_S, _read_outcome's
+  RESULT_GAP_S, _check_next's CHECK_GAP_S. get_tree().current_scene.get_instance_id() (_mark_started's lobby,
+  _forget_played): CurrentSceneId, which ServerHost sets to the active scene's handle (ServerHost.ActiveSceneId: a
+  new one for each scene loaded; ServerHostTests.ThePaidMatchsLobbyIsTheActiveScene); 0 without it or out of the
+  tree (InTree false), as Godot's tests' client.
+  Not as in Godot: done(ok, data, err) is done(ServerReply); on_line.is_valid() (Godot: the results screen not freed)
+  is an on_line that is not null, so _read_outcome's reads go on (RESULT_TRIES at most) and the screen's on_line
+  checks it is still open; leave_then makes its QUIT_WAIT_S timer in the tree or not (Godot's tests' client, in no
+  tree, stops at get_tree().create_timer: its QUIT comes with the answer only); match_starting with no Cloud does
+  nothing (Godot stops there). take_invites' and roster_from's sort_custom: GV.SortCustom, Godot's own sort (past 16
+  items an introsort, which orders invites of one INVITE ALL time or members of one slot its own way). The code the
+  frame runs (Process: follow_paid, _forget_played, _beat; the lobby's room_paid and next_invite, the prize banner's
+  result_due) allocates nothing once it has nothing new to do (PLAN 2.9; ServerUnitTests.FrameCodeAllocatesNothing,
+  dotnet only): follow_paid counts the seated players without making roster_from's list and writes paid's team and
+  players only when they change; room_paid's and next_invite's {} is one empty GDict (made again only after a caller
+  wrote into it); next_invite makes its list of the invites kept only once one goes; _beat's request is a method of
+  its own (SendBeat), so the answer's closure is made only when a beat goes.
+  Godot bug, not ported (the integrator's decision of 6 Dec; values Godot stops on with a script error, which no
+  server, room or screen of the game sends): create_challenge's String(), int() and == true of an info value of
+  another type (a name, code or rules that is not a text; a size or fee that is null, a list or a dictionary; a
+  public or pw that is neither a bool nor null) take that key's default (name and rules "", so "ROOM"; code ""; size
+  1; fee 0; public true; pw false), said once a run ("create_challenge: the room's <keys> had a value of a type the
+  game does not read: its default taken"); join_challenge's of the card's values likewise (tid, code, host and name
+  ""; fee 0; size 1; a tid it cannot read joins /v1/t//join, which the server refuses), said once; follow_paid's
+  `as Array` of room members that are not a list (null too) seats no one, said once; report_result's bool() of a
+  /result "settled" that is neither a bool nor a number is false (not decided: the reads follow), said once;
+  take_invites leaves out an invite clean_card stops on (STEP 2c's values), said once ("/v1/lobby listed N
+  invite(s) with a value of a type the game does not read: left out (CleanCard)"). The static helpers say nothing:
+  team_of, roster_from and unpaid_names pass over a member whose id, team or slot cannot be read (unpaid_names: an
+  id that is not a text is left out; a name that is not a text is not read, the name before it stays); paid_alive
+  and _start_came read a role, tid or code that is not a text as no match; beat_ends reads a state that is not a
+  text as "started"; outcome_line reads a win_team int() cannot take as no refund and such a prize_each as 0;
+  page_line reads a state or st that is not a text as "" and such a prize as -1; invite_shows reads a host that is
+  not a text, or such an invited time, as never showing.
+  REFEREE (the integrator's decision of 6 Dec 05:20: the result must not let a phone decide who won): the result
+  path is ServerApi.PaidResult (an IPaidResult, never null); ResultDue and ReportResult ask it and nothing else
+  (ServerUnitTests.ResultGoesThroughIPaidResult). PhoneVotes is Godot's logic as it is: each phone of the match
+  votes the side it saw win (POST /v1/t/<tid>/result {win_team, cheat}), and the server settles from the votes
+  (server/src/settle.js decide(): "present" are the roster's reporters without cheat, plus non-reporters whose last
+  /beat is within BEAT_GAP 75 s of the first report while it is fresh, REPORT_WAIT 120 s, or past that while few
+  reported and they still beat; a side with more than half of present wins; else a refund once every present player
+  reported or the deadline passed; no report by the deadline: a refund; HOUSE_CUT 0). Every line of PaidResult.cs's
+  code ends with "// REFEREE", and so do _beat's, SendBeat's and beat_ends' (ServerApi.Paid.cs): only the votes need
+  the beats. To take the winner from the match server instead, the server (server/, not changed here) would need:
+  a challenge marked refereed at /start (its match room or ticket known then, as the match server sees it); an
+  endpoint only the match server can call (a Cloudflare service binding between wa-match and wa-api, or a secret
+  only they share; never a phone's key) taking the winning side and each player's team and end, checked against
+  entries.team; settling from that alone (payout or refund), with /result answering the state only and its votes
+  and /beat ignored for a refereed challenge; and a refund at the deadline when the referee never reports. The phone
+  side is then another IPaidResult (a RefereeResult): ResultDue as PhoneVotes', ReportResult without win or cheat
+  (reported, WAITING_LINE, then the GET /v1/t/<tid> reads of _read_outcome and _read_prize), set on ServerApi when
+  the match is the referee's (the unet lane's online match).
+  create_challenge's room name: RoomRules.CleanName, cut at RoomRules.NAME_MAX (the foundation lane's, round 4);
+  next_invite's Game.is_blocked: the data lane's GameState.IsBlocked and Profile (the tests' probes Golden.NeedBlocked
+  and NeedRoomNames check them against Godot's answers).
+scripts/device_restore.gd 19eeff1 93d2704
+  STEP 3a, Scripts/Server/DeviceRestore.cs: every const (27: Goldens/Server/restore.json "consts"; game.gd's
+  COUNTER_MAX, which clean_fields and _count read, as DeviceRestore.COUNTER_MAX), pbkdf2_sha256 (Pbkdf2Sha256: each
+  round GCrypto.HmacDigest, the relay lane's Core.Crypto), derive (Derive: a RestoreKeys), fields_of, sum_of, seal
+  (Seal; internal Seal with the IV given, for the goldens), open_blob (OpenBlob: AesContext, ConstantTimeCompare),
+  clean_fields, _count, _is_num (GV.IsNum), _b64_rx (Base64Text); the keys on a worker thread: _need's add_task
+  (BeginDerive: Task.Run), _derive_job (DeriveJob), tick's first lines (TakeDerived), reset's first lines (DropDerive).
+  STEP 3b, Scripts/Server/DeviceRestore.Run.cs (the rest of the script; DeviceRestore is Core's IRestoreLink, which
+  STEP 3c registers: below): _init(id, api) (DeviceRestore(api, game, files, clock, log, platform, id)),
+  phone_id (IPlatform.UniqueId, the raw ANDROID_ID; OsName, Model, ArchitectureName), plausible_id, looks_emulated,
+  per_app_ids (IPlatform.PerAppIds), enabled, apply (SaveTables.BundleInfoId, GameState.AvatarIds, BANNERS,
+  CleanName), judge, _now_ms, _api (the ServerApi given), begin_lookup, busy, take_copy, settled, tick (with
+  TakeDerived), _save_due, _may_save, _lobby_shown (ISceneFlow, as ServerApi's), _need (BeginDerive), _go, _on_find,
+  _take_late, _read, _save, stop, forget, send_owed, _send_forget, _forget_answered, _signer, _owed_now, read_owed,
+  _write_owed, gone_ids, _owes, _drop_owed, reset (with DropDerive), _fresh_state, _state_for, _write_state.
+  Not as in Godot: derive's Dictionary is a RestoreKeys (Keys null until made: Godot's {}); a worker that ends
+  without keys (an exception, which Godot's cannot have) is dropped and logged and the next _need begins again, and
+  what waited for the keys ends as a call that failed (DeriveFailed: the first look-up with no copy, "error"; a look
+  or a save SAVE_RETRY_MS later); the root is cleared once the keys are made; values Godot stops on with a script
+  error, none of which the game makes (fields_of's String() of a name, bundle, avatar or banner that is not a text;
+  open_blob with keys whose enc is no AES key, plain[-1] of nothing, or with no keys) are "" and "bad".
+  STEP 3b, not as in Godot: THE LIVE SERVER (PLAN 2.6): the restore's calls leave only where ServerApi's may
+  (ServerConfig.MaySend: LiveWrites, a const false, or a test server); elsewhere begin_lookup ends at once with no
+  copy and its answer is "net" (the server not asked: a later build's look before the first save takes another
+  account's copy as this phone's own, judge "take", where "none" would make it "shared" and switch the restore off
+  for good), tick looks at nothing (no keys are made), an owed forget stays owed and forget signs and keeps its
+  forgets as with no internet (done(false)); DeviceRestore.LiveOffLine says so once. The carry-over rules (PLAN 2.5)
+  for restore_state.json and restore_forget.owed through SaveFiles (an unreadable file quarantined, read-only in the
+  migration window: this run keeps what it writes in memory; the integrator's D2 is for the server's money files
+  only); a key a write does not set is written back, but for an earlier build's (the state's "hold", "free_of",
+  "keep", "from": git history of device_restore.gd, 8415984; the owed file's "headers"), which Godot leaves out too.
+  The data lane's rule 1: no copy of the profile while GameState.ProfileReadOnly (_save_due false, _save files
+  none; the shared mark still goes), and the copy is of GameState.ProfileToShare(). The services are given, not
+  autoloads: apply is static with the GameState given (IRestoreLink.Apply: this restore's, else Services'), read_owed
+  reads through this restore's SaveFiles.
+  DeviceRestore.COUNTER_MAX is the data lane's GameState.COUNTER_MAX; RestoreUnitTests' profiles start from the data
+  lane's GameState.DefaultProfile() (Game.DEFAULT_PROFILE).
+  The cost (dotnet 8 Release on this machine): Derive with ROUNDS 240-330 ms and 45 MiB of garbage, a new
+  HMACSHA256 each round (Core.Crypto has no HMAC that keeps its key between messages); with one HMAC kept 55-60 ms
+  and 0.5 KiB; .NET's own Rfc2898DeriveBytes.Pbkdf2 31 ms (Godot: about 0.1 s). In the Editor's Mono about 0.65 s
+  (RestoreUnitTests). On the worker thread either way.
+  STEP 3c, the game's restore: cloud.gd's `var restore := DeviceRestore.new()` (Cloud's own in Godot, the Server
+  autoload its server) is made by ServerHost.StartRestore (Scripts/Net/Http/ServerHost.cs, from ServerHost.Start:
+  Scripts/App/RegisterServer.cs) on the game's ServerApi, GameState, user:// folder, clock and log, and Services'
+  IPlatform (none: not a phone, the restore off), and registered as itself (what the screens read: lobby.gd's
+  restore.notice, settings_account.gd's restore.enabled() and restore.forget: the ui lane's) and as Core's
+  IRestoreLink, which Cloud.Restore takes in RegisterNet (the relay lane's: Cloud drives it as cloud.gd does);
+  ServerHost.ResetForTests resets it (a derivation still running waited for). Its id is asked of the phone when it
+  is first needed (enabled: phone_id), as Godot's DeviceRestore.new() leaves it "?".
 engine:core/os/time.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   Time.get_datetime_dict_from_unix_time as ist_text uses it (proleptic Gregorian, years past 9999):
   ServerApi.DatetimeFromUnixTime (ServerApi.Texts.cs)
+engine:scene/main/http_request.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
+  HTTPRequest as server_api.gd _http uses it (timeout, max_redirects 8, Result codes; an HTTP error status is
+  RESULT_SUCCESS with its code and body): UnityHttp (Scripts/Net/Http/UnityHttp.cs) on UnityWebRequest
 # Godot tests ported (tests/server_unit.gd 19eeff1 ab0fb96; [Test] names as the functions, PascalCase):
 #   _signing: 10 of 10 (the signed text, the body's hash, next_ts: Wa1Tests; the 7 on requests: ServerUnitTests.Signing)
 #   _base_path: 2 of 2 (ServerSigningTests.BasePath: its request with Godot's own headers; Wa1Tests.BasePathStartsEverySignedPath)
-#   _retries: 7 of 9 (ServerUnitTests.Retries: /v1/me by Request; fetch_me, a fresh account's ledger read and its
-#     recovery code kept, the 2nd and 5th checks and the 4th's "fresh": STEP 2a)
-#   _closed: 2 of 3 (its DELETE MY DATA check: STEP 2a); _blocked: 4 of 4; _polling: 9 of 9; _cfg_fetch: 10 of 10
-#   _cfg_closed: 8 of 8 (withdraw()'s POST /v1/withdraw by Request); _cfg_bad: 4 of 4 (its 3rd over fees() and
-#     packs(); pick_fee and pack_of: STEP 2b)
-#   _texts: 8 of 12 checks and MATCH_MAX_MS of a 9th (ServerUnitTests.Texts); LobbyCoins.fee_text / restore_error:
-#     STEP 4; ledger_word / clean_ledger: STEP 2a
+#   _retries: 9 of 9 (ServerUnitTests.Retries)
+#   _closed: 3 of 3; _blocked: 4 of 4; _polling: 9 of 9; _cfg_fetch: 10 of 10
+#   _cfg_closed: 8 of 8 (withdraw() itself since STEP 2b); _cfg_bad: 4 of 4 (its 3rd with pick_fee and pack_of
+#     since STEP 2b)
+#   _texts: 9 of 12 checks and MATCH_MAX_MS of a 10th (ServerUnitTests.Texts); LobbyCoins.fee_text / restore_error:
+#     STEP 4
 #   _packs_match_server: 1 of 1 (dotnet only: a Unity slot has no server/src/config.js)
 #   _cfg_clean: 12 of 12; _cfg_priced: 4 of 4
 #   _version: 4 of 6 (ServerUnitTests.Version); export_presets.cfg's version code and names through BuildInfo (core's
 #     copy of them): ServerConstsTests.VersionCodeIsTheGodotGamesAndTheVersionNameIsBuildInfos
-#   the other 16 of its 31 functions: STEP 2 (_forget_queue: 2a; _calls: 2c and 2d; the rest by their functions)
-# tests/ui3_unit.gd 19eeff1 efe328e: _server_full, its ServerApi checks 1 and 2 (ServerQueueTests.ServerFull); its
-#   texts: ServerTextTests; LobbyCoins.full_note: STEP 4; forget: STEP 2a
+#   STEP 2a (ServerUnitTests.Account.cs): _recovery: 8 of 8; _wallets: 15 of 15 (its 7th to 10th, an entry fee, the
+#     start, a prize and a fee back, since STEP 2d; its withdrawals and payment came with STEP 2b); _forget_queue: 3
+#     of 3 (with STEP 2b's kept order, check_orders' ["orders", 0] and _checking); _bonus: 9 of 9; _bonus_back: 12 of
+#     14 (LobbyCoins.restored_text and BONUS_RULE: STEP 4); _restore_unknown: 15 of 15; _paid_room: 10 of 10
+#     (join_challenge and drop_paid's 4 since STEP 2d)
+#   STEP 2b (ServerUnitTests.Shop.cs): _buy: 13 of 16 (LobbyBuy.qr_texture, LobbyBuy.clock and
+#     LobbyCoins.check_text: STEP 4); _fees: 5 of 10 (RoomCreate's ENTRY FEE row, its line and caption, the server's
+#     fees on it and the free tab's page: STEP 4)
+#   STEP 2c (ServerUnitTests.Rooms.cs): _paid_rows: 6 of 8 checks and paid_tag of the 8th (RoomList.row and shown:
+#     STEP 4); _calls: 9 of 9 (fetch_code's 3, hello's pk and the canonical PEM; create_challenge's 2, beat_ends and
+#     _beat since STEP 2d)
+#   STEP 2d (ServerUnitTests.Paid.cs): _roster: 6 of 6; _win_team: 2 of 3 (ResultsScreen.paid_team: the ui lane's);
+#     _outcome: 11 of 11; _follow_paid: 9 of 9; _invites: 11 of 13 (Game's DEFAULT_SETTINGS and BOOL_SETTINGS,
+#     SettingsPanel.TAB_KEYS and the settings file's migration: the data and ui lanes')
+#   the last of its 31 functions: _prize tests PrizeBanner (prize_banner.gd: the hud lane's)
+# tests/ui3_unit.gd 19eeff1 efe328e: _server_full, its ServerApi checks 1, 2 and 5 (forget: a new key asks again;
+#   ServerQueueTests.ServerFull); its texts: ServerTextTests; LobbyCoins.full_note: STEP 4
+#   STEP 2b (ServerUnitTests.Ui3.cs): _tx_items: 12 of 12; _tx_words: 4 of 4; _tx_withdrawals: 6 of 6; _tx_added: 3 of
+#   3; _tx_fetch: 3 of 3; _orders: 6 of 6; _buy_raises_pill: 2 of 2 (both ways); _withdraw: 7 of 7 (and none of
+#   ServerApi's members is a test coins switch: TestCoins / test_coins)
+#   STEP 2c (ServerUnitTests.Rooms.cs): _paid_list: 2 of 3 (PrizeBanner's glint: the hud lane's); _paid_details: 5 of
+#   8 (start_challenge's 2 since STEP 2d; RoomList.rules_line and fit_words: STEP 4); _view_details: 9 of 26
+#   (RoomDetails' 17: STEP 4)
+#   not here: _wallet_ui, _notice_follow, _restore_wait (LobbyCoins: STEP 4); _chat_keep (NetChat), _keyboard (the ui
+#   lane's)
+# tests/restore_unit.gd 19eeff1 93d2704 (RestoreUnitTests, STEP 3a): _keys: 3 of 3; _copy: 15 of 15 (apply's 3 since
+#   STEP 3b); STEP 3b: _ids: 5 of 5 (Godot asks the OS it runs on, a desktop: here an IPlatform that is not Android,
+#   and none). STEP 3c (RestoreUnitTests.Phones.cs, its phones CloudPhone: cloud.gd's identity as the relay lane's
+#   Cloud.Identity drives the restore, on a key file, its key a text of its own; RestoreServer, its clock moved by
+#   each frame's delta): _reinstall: 12 of 12; _two_phones: 4 of 4 (and the copy holds neither the key's text nor its
+#   public text); _failures: 3 of 3; _late: 5 of 5; _forget: 7 of 7; _forget_errors: 3 of 3 (SettingsAccount.done_text
+#   in its first: the ui lane's); _forget_race: 3 of 3 (api._queue: ServerApi.QueuedPaths); _forget_copies: 4 of 4;
+#   _shared: 9 of 9; _quiet: 3 of 6 (device_restore.gd's prints as the log calls of DeviceRestore*.cs: Godot's four,
+#   the live-writes gate's line and the worker's failure, which names the exception's type only; FIELDS; MAX_AGE_MS
+#   in whole days, REFRESH_MS below it; the Privacy Notice's, the Terms of Use's and DELETE MY DATA's texts, and
+#   GUEST_NOTE_BACK, are Login's and SettingsAccount's: the ui lane's), and a run's log lines (a reinstall that finds
+#   its copy, its save, DELETE MY DATA with no answer, the next run's kept forget) hold no phone id, look-up id, key
+#   or copy. ServerHostTests (EditMode, Tests/Net/Http): with the platform's services DeviceRestore is the registered
+#   IRestoreLink (and DeviceRestore), without a phone it is off, and the relay lane's Cloud given it (as RegisterNet
+#   does) runs its first run through it: against the live server's URL nothing leaves (the answer "net", the key
+#   settled), against a test server this phone's copy is found and taken; before the registration the four failed
+#   (no IRestoreLink registered). Against DeviceRestore changed one way at a time (stop without drop_queued, a save
+#   before the hello, forget's FORGET_AHEAD_MS left out, TAKE_LATER empty, a print of the phone's id) ForgetRace,
+#   Reinstall, ForgetRace, Late and Quiet fail, each the only one. Not in Godot's tests: the keys on a worker thread
+#   (KeysAreMadeOnAWorkerThread: made on another thread from the id it was started with, taken once on the main
+#   thread, none started while one runs or once they are there; ResetDropsADerivationStillRunning: its keys dropped,
+#   the next one made with ROUNDS: DEV_ID; the keys already taken kept). Against a STEP 3a that does nothing (its
+#   functions throwing NotImplementedException, the worker's three doing nothing, the 19 consts no test code names
+#   left out) all 14 of its tests fail, ServerFromUnityTests' two among them.
+#   STEP 3b (RestoreRunTests, with RestoreFakes: restore_unit.gd's fake server as an IHttp, a phone's platform and
+#   Cloud): the phone's id from IPlatform and the log's "restore on"/"off" (said on a phone only, once); judge's 8
+#   cases; NothingOfTheRestoreLeavesForTheLiveServer (no look-up, save or forget reaches the server, no keys made,
+#   the state's "net", the forgets kept, the next run "owed", then a test server gets the kept forget as it was
+#   signed and the file goes); a reinstall through a test server (unsigned look-up, no save before hello or in a
+#   match, a change saved SAVE_GAP_MS on, the fresh install's WELCOME BACK and the copy saved over); no copy of a
+#   read-only profile; the two files read and written as Godot's bytes (Goldens/Server/files/restore_*: an earlier
+#   build's state and owed file, mixed and other copies, a later key written back); an unreadable state or owed file
+#   quarantined and kept as it is, this run going on in memory. Against a stub DeviceRestore.Run.cs (the same
+#   members, bodies that do nothing) RestoreRunTests' 9 and RestoreUnitTests' Copy and Ids fail.
 # Not in Godot's tests (ServerQueueTests): the LiveWrites gate (no call but GET /v1/status leaves for the live server;
 #   a test server gets every call), request_signed and drop_queued, the transport's results, hello as Godot sends it.
+#   STEP 2b (ServerUnitTests.Shop.cs): check_orders in the app (CHECK_GAP_S counted from the answer's frame, all of
+#   it; one run at a time), none on a closed account, hello's check of the kept orders once a run, buy_state keeping
+#   a finished order so by itself, a /v1/buy answer Godot stops on (no order, said once).
+#   STEP 2c (ServerUnitTests.Rooms.cs): fetch_open's freshness (OPEN_FRESH_MS from the ask, REFRESH, a refusal or
+#   no answer keeps the list), fetch_challenge's answers that need no page (404 or 200 "none" gone, other refusals and
+#   no answer nothing known, a closed sheet's null done, the tid URI-encoded), a CARD Godot stops on (left out, said
+#   once a run), a page with names on a client without a GameState, paid_rooms keeping equal cards' order.
+#   STEP 2d (ServerUnitTests.Paid.cs): leave_then in the frame loop (QUIT once, at the answer or QUIT_WAIT_S later),
+#   _read_outcome in the frame loop (RESULT_GAP_S apart, RESULT_TRIES reads, then LATER_LINE), _forget_played by the
+#   scene's id, the values Godot stops on (ValuesGodotStopsOn, InviteCardsGodotStopsOn: read as their defaults or
+#   left out, said once), the result through IPaidResult (ResultGoesThroughIPaidResult), the frame's code allocating
+#   nothing (FrameCodeAllocatesNothing, dotnet only: Unity's Mono counts a thread's allocations otherwise); EditMode:
+#   ServerHostTests.ThePaidMatchsLobbyIsTheActiveScene (CurrentSceneId).
+# STEP 1d (EditMode, Tests/Net/Http): UnityHttpTests against a server on 127.0.0.1 (a request as ServerApi sends it,
+#   its bytes hashing to what WA1 signed; GET and the method rule; an error status is an answer; results 2, 3, 4, 5,
+#   13 and UnityWebRequest's words for them, 3 inconclusive behind an HTTPS proxy, which looks names up itself; done
+#   only from Process, once, on the main thread); LiveStatusTests: the live server's GET /v1/status over UnityHttp,
+#   and read by ServerApi.FetchConfig as fetch_config reads it (read only; inconclusive where nothing answers), and
+#   ONLY with LW_LIVE_STATUS=1 (the integrator's D1 of 10 Dec: local tests never touch the live server; no gate,
+#   script or agent sets it): without it the [SetUp] skips each of them ("live status check: set LW_LIVE_STATUS=1 to
+#   run it") before a transport is made, and their transport takes nothing either. LiveStatusGateTests runs each of
+#   them as Unity's Test Framework does (the [SetUp], the test only if it went through, the [TearDown]) over a
+#   transport that sends nothing: no request, the skip's line, LW_SERVER_URL as it was, no set-up before the guard;
+#   against the guard taken out it found the requests (GET /v1/status from both). ServerHostTests: the wiring (IHttp,
+#   ServerApi as IServerLink, the frame loop's order, the app's focus, pause and quit). LiveStatusTests' read through
+#   FetchConfig needs GMath (clean_cfg: the foundation lane's, merged in round 4).
+# STEP 1e, the node check (PLAN 2.6, PLAN 7 kind 8; Wa1NodeCheckTests, under dotnet where node is on the PATH; skipped
+#   in a Unity slot, which holds no server code): Goldens/Server/check_wa1.mjs runs the server's own WA1 verifier
+#   (server/src auth.js authHeaders, keyFor, signedText, verifySig; POST /v1/hello as accounts.js hello takes it) on
+#   29 requests made in C# as UnityHttp sends them: Godot's 15 golden requests signed again, 9 the request machine sent
+#   (hello, a GET with a query, a body that is not ASCII, the sends after 409 "ts" and 401 "hello", one signed
+#   beforehand) and 5 changed after signing, which it must refuse (body, query, X-WA-Ts, X-WA-Id, a base URL's path
+#   left out). The tests' identity (GoldenCloud, TestCloud) signs with the relay lane's Core.Crypto as cloud.gd _sign
+#   does, its key, id and text as _use_key takes them: byte for byte Godot's signatures (ServerSigningTests).
+# Waiting for the foundation lane's GMath (Golden.NeedMath: floorf, roundf, snappedf, is_equal_approx, clampi): 18
+#   tests (ServerCleanTests clean_cfg / clean_int / clean_amounts / clean_packs, ServerTextTests inr_text / pack_text /
+#   ist_text / the *_why texts, ServerUnitTests _texts / _cfg_clean / _cfg_priced / _version / _cfg_fetch / _cfg_bad,
+#   and STEP 2a's ServerUnitTests _forget_queue (clean_cfg) / _bonus_back / _restore_unknown and
+#   ServerAccountGoldenTests bonus_back_of: recover's answer goes through clean_int), STEP 2b's 13
+#   (ServerShopGoldenTests clean_order / clean_tx_order / tx_items / the orders' file's answers / fees and pack_of
+#   in every settings state, ServerUnitTests _fees and _buy, ui3's _tx_items / _tx_words / _tx_withdrawals / _tx_added
+#   / _withdraw: clampi, and clean_cfg for a settings state), and LiveStatusTests' read through FetchConfig: skipped
+#   only while a GMath body they call throws NotImplementedException; a merged GMath that gives a probe a value Godot
+#   does not give fails them. With ulane/foundation 5684e98's Scripts/Core/Godot in a scratch copy of STEP 2b's tree
+#   all 31 pass (dotnet: 124 tests, 122 passed; the 2 skipped need the server's code, which the copy has not).
+#   STEP 2c's (Golden.NeedMath, NeedNames: the data lane's GameState.CleanName, NeedRoomRules: the foundation lane's
+#   RoomRules.Parse, NeedCards: all three and RoomRules.CleanName; each probe right before the first check needing it,
+#   skipping only while a body it reaches throws NotImplementedException): ServerRoomsGoldenTests clean_card /
+#   details_page / card_rules / fetch, ServerUnitTests _paid_rows / _calls / _view_details /
+#   ACardGodotStopsOnIsLeftOutAndSaidOnce, and the last checks of _paid_list (clean_card) and _paid_details
+#   (card_rules). In a scratch copy of STEP 2c's tree with ulane/foundation ce235d2's Scripts/Core/Godot and
+#   RoomRules, its two seams calling RoomRules.Parse / CleanName, and GameState.CleanName as ulane/data 22f0dc7 has
+#   it, all pass (dotnet: 145 tests, 143 passed; the 2 skipped need the server's code), and fail against a STEP 2c
+#   that does nothing (20 of its 21 tests; ConstantsAreGodots needs none).
+#   STEP 2d's (NeedRoomNames: RoomRules.CleanName; NeedCards; NeedBlocked: the data lane's GameState.Profile and
+#   IsBlocked): ServerPaidGoldenTests CreateCallsAreGodots and InviteCallsAreGodots, ServerUnitTests
+#   InviteCardsGodotStopsOn, _invites past its invite_shows checks, _calls (its NeedCards comes first: STEP 2c's) and
+#   FrameCodeAllocatesNothing's next_invite half. In a scratch copy of STEP 2d's tree with STEP 2c's copy's parts and
+#   GameState.Profile and IsBlocked as ulane/data 33f93e0 has them, all pass (dotnet: 175 tests, 173 passed; the 2
+#   skipped need the server's code). Against a STEP 2d that does nothing there (its functions throwing
+#   NotImplementedException; follow_paid, _beat and drop_paid keeping the guard on no challenge; take_invites taking
+#   nothing), 30 of the 34 dotnet tests with STEP 2d checks (30 new; _calls, _paid_details, _paid_room and _wallets
+#   grown) fail: ResultGoesThroughIPaidResult passes with its own IPaidResult (it failed against the first stubs,
+#   before ServerApi asked one), and ConstantsAreGodots, EveryCallScenarioIsRun and TheGoldensPhoneIsTheTestCloud
+#   need none.
 # Goldens (Goldens/Server, make_server.gd at 19eeff1): consts.json (95 consts: ServerConstsTests), signing.json
 #   (7 base URLs, 15 signed requests, 12 hello bodies: ServerSigningTests), texts.json (err_text 40, buy_err_text 40,
 #   withdraw_err 52, inr_text 22, pack_text 9, coins_text 6, wallet_text 6, wd_state_text 6, left_text 11, ist_text 11,
 #   13 settings states for the *_why texts: ServerTextTests), clean.json (default_cfg; clean_cfg 39, clean_int 46,
 #   clean_amounts 44, clean_packs 36, clean_text 20, clean_url 27: ServerCleanTests); files.json and files/ (the
-#   server_* files as Godot writes them): STEP 2a / 2b.
+#   server_* files as Godot writes them): server_recovery.json and server_bonus.json with their .bak, written and
+#   read byte for byte here (ServerAccountGoldenTests); server_last_order.json and its .bak (STEP 2b): written byte
+#   for byte by keep_order and mark_order here and read as Godot reads them (ServerShopGoldenTests).
+# STEP 2a goldens (make_account.gd at 19eeff1): account.json (clean_ledger 15, ledger_word 27, bonus_row 13,
+#   bonus_went_back 13, restore_row 13, bonus_back_of 13, clean_code 20, kept_recovery over 15 files, bonus_seen over 9
+#   files, keep_recovery's bytes 4: ServerAccountGoldenTests). The reverse golden (PLAN 3.5): from_unity/ holds the
+#   files this port writes (the recovery code and the shown welcome bonus with their .bak, escapes and other scripts'
+#   letters, a later version's keys written back) and cases.json; read_from_unity.gd reads them with server_api.gd's
+#   kept_recovery and bonus_seen and game.gd's read_json into read.json (13 answers); ServerFromUnityTests checks the
+#   files are still what this build writes and that Godot read each as this build does. To make it again:
+#   WA_WRITE_FROM_UNITY=1 with Tools/dotnet_test.sh "FullyQualifiedName~ServerFromUnityTests", then the Godot run.
+# STEP 2b goldens (make_shop.gd at 19eeff1): shop.json (clean_upi 48, clean_order 35, clean_orders 18, kept_orders
+#   over 19 files, keep_order and mark_order's bytes over 20 steps with last_order and open_orders, fees in 6 settings
+#   states with pick_fee 12 each, pack_of in 3 with 9 ids, clean_reason 20, no_wd_state 19, cut_words 26, tx_words 11,
+#   clean_tx_order 15, clean_withdrawal 9, tx_items 10 with tx_filter for every chip and tx_parts and tx_reason for
+#   every item, tx_status 10, tx_reason 13: ServerShopGoldenTests). The reverse golden: from_unity/ now also holds
+#   the orders' files this port writes (kept and marked, with its .bak; other scripts' letters and escapes in an oid
+#   and a pack; a later version's key written back; 1.12's single order moved into the list) and read_from_unity.gd
+#   reads them with kept_orders and read_json (22 answers).
+# STEP 2c goldens (make_rooms.gd at 19eeff1, signing with make_server.gd's test key; no request leaves: a fake
+#   transport): rooms.json (clean_card 109 with their keys' order, details_page 34 with theirs, paid_rooms 9 lists for
+#   every team size 0-4 (2 of 23 cards: one without ties, one with: past 16 the cards' fullness and times in order and
+#   the same cards), paid_card 15, card_by_tid 7, time_left 22 cards x 9 times, pool 9, card_rules 16, card_for and
+#   paid_tag 7 on a client's list, fetch 20 scenarios of 27 calls: each request's method, path and signature, done's
+#   values, the open list and open_changed after each; 8 consts: ServerRoomsGoldenTests).
+# STEP 2d goldens (make_paid.gd at 19eeff1, the client in no tree on a fake transport, signing with make_server.gd's
+#   test key; the game's autoloads in the lane's own user folder): paid.json (roster_from 84: 7 rooms with their
+#   numbers as ints or not, 6 sizes; unpaid_names 12; team_of 120: 4 rooms, ints or not, 15 ids; paid_alive 80: 8
+#   challenges, 10 rooms; beat_ends 16; win_team 32; outcome_line 58: 29, ints or not; page_line 28: 14 answers, 2
+#   fees; invite_shows 140: 14 cards, ints or not, 5 flag sets; calls: 24 scenarios of 197 steps (create 3, lobby 6,
+#   result 6, beat 3, follow 5, invites 1): what was set, the answers, the requests (method, path, signed, body),
+#   what done / on_line / quit got and the call returned, the client after each; 11 consts: ServerPaidGoldenTests).
+# STEP 3a goldens (make_restore.gd at 19eeff1; the game's autoloads taken out, in the lane's own user folder):
+#   restore.json (27 consts and COUNTER_MAX; pbkdf2_sha256 15: the RFC inputs, derive's, an empty password, an empty
+#   salt, 0 and -2 rounds, letters of other scripts; derive 9: restore_unit.gd's two phones, ID with ROUNDS too, an
+#   empty id, capitals, other scripts' letters; fields_of 14: 7 profiles, ints or not, with and without an account;
+#   sum_of 11; seal 6 copies Godot sealed, opened here and sealed again here with their IV to the same text; open_blob
+#   121 copies made byte by byte; clean_fields 40: ServerRestoreGoldenTests). The reverse golden: from_unity/ now also
+#   holds 7 copies sealed here (Seal with a given IV: this phone's progress; escapes and other scripts' letters;
+#   every field at its limit; the shared mark; one with ROUNDS; another phone's; a name with a vertical tab, which
+#   JSON.stringify writes as \v and Godot's JSON reader refuses: neither game opens it) and read_from_unity.gd opens
+#   them with device_restore.gd's open_blob and the keys its derive makes from each question's phone id and rounds
+#   (33 answers; the earlier 22 unchanged).
+# STEP 3b goldens (make_restore.gd "files", run again: only seal's 6 copies, random IVs, changed): Godot's own
+#   settled, _write_state, forget with no network (told [false], 6 copies signed with make_server.gd's test key) and
+#   read_owed made restore_state.json and restore_forget.owed with their .bak, an earlier build's state file (its
+#   "hold", "free_of", "keep", "from", values of other kinds, a later key), an earlier build's single forget, a
+#   forgets file of mixed copies and ids, and one of another path: files/ holds their bytes, restore.json "files"
+#   what _state_for and read_owed read from each (RestoreRunTests.TheStateFileReadsAndWritesAsGodots,
+#   TheForgetsFileReadsAndWritesAsGodots).
+# Carry-over rules (PLAN 2.5, ServerCarryOverTests): an unreadable recovery or bonus file (and .bak) quarantined once
+#   and never written over, renamed or deleted in the migration window by I SAVED IT, a shown bonus or Forget (this
+#   run goes on in memory; the next run reads the file again and names the copy made before); a later version's keys
+#   written back; a failed write leaves the file as it was; DELETE MY DATA (Forget, then
+#   MemoryFiles.EraseAsDeleteMyData: settings_account.gd 19eeff1's erase_files rule and CarryOver.EraseCopies) lets
+#   the hold go and the new account's code and bonus are written as Godot wrote them (Goldens/Server/files/), while a
+#   file or .bak still there, or a store that throws, keeps it (DeleteMyData*, AFileOrBakStillThereKeepsTheHold and
+#   AFileHeldAgainAfterItWentIsSaidAgain, on the bonus's file). The integrator's D2 of 10 Dec: hello's new code over
+#   an unreadable file is written in place (files/server_recovery.json's bytes, the .bak and the copy byte for byte as
+#   they were, the file never renamed to .bak) and read after a restart; DELETE MY DATA then deletes the file and its
+#   .bak, the erase the copy (ANewRecoveryCodeIsWrittenOverAnUnreadableFileAndSurvivesARestart,
+#   DeleteMyDataAfterANewCodeOverAnUnreadableFile); in memory, said once, when the copy changed or went, none could be
+#   made, the file changed since, the store throws, or the .tmp cannot be written, read back as written or renamed
+#   (ANewRecoveryCodeIsKeptInMemoryWithoutACheckedCopy); an unreadable file and .bak both need their copies
+#   (AFileAndBakThatDoNotReadAreBothQuarantined). STEP 2b (ServerShopCarryOverTests): the orders' file likewise
+#   (DeleteMyData* for an unreadable and a newer file: the new account's orders as files/server_last_order.json and
+#   its .bak), its version gate (a "v" above 2, of any number type or size, read-only; 2.5, "9", -5, 1, null and true
+#   are not newer), an order Godot stops on left out and said once; D2: a new order over an unreadable file written
+#   in place and checked with the server after a restart (ANewOrderIsWrittenOverAnUnreadableOrdersFileAndSurvivesA
+#   Restart; NewOrdersOverAnUnreadableFileAreWrittenAsGodotWritesThem: files/server_last_order.json's bytes and its
+#   .bak's), in memory without a checked copy or over a newer .bak (ANewOrderIsKeptInMemoryWithoutACheckedCopyOrOver
+#   ANewerFile); D3: 1.12's single-order keys dropped once converted, today's order or another day's, over a readable
+#   file or (with D2) an unreadable one next to a 1.12 .bak (The112SingleOrdersKeysAreDroppedOnceConverted).
+#   STEP 3b (RestoreRunTests): restore_state.json and restore_forget.owed likewise but without D2 (an unreadable one
+#   quarantined once, never written over or deleted, this run's state and forgets kept in memory and the forgets
+#   sent from there: AnUnreadableStateFileIsKeptAsItIs, AnUnreadableForgetsFileIsKeptAsItIs); a later key written
+#   back, an earlier build's left out (TheStateFileReadsAndWritesAsGodots, TheForgetsFileReadsAndWritesAsGodots).

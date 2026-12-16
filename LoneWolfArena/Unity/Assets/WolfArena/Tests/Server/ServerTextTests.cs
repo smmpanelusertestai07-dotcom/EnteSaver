@@ -38,7 +38,6 @@ namespace WolfArena.Server.Tests
         public void WithdrawErrIsGodotsForEveryWordAndNeed()
         {
             // 402 "buy" {need, bought}: how much more to buy (whole rupees: int() of a float), else the word's text
-            Golden.NeedRuntime();
             foreach (object c in Golden.List("texts.json", "withdraw_err"))
             {
                 var e = Golden.Obj(c);
@@ -62,7 +61,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void WalletTextIsGodotsBeforeAndAfterBothWalletsAreKnown()
         {
-            Golden.NeedRuntime();
             var api = new ServerApi(null, new TestClock(), null, null, null);
             foreach (object c in Golden.List("texts.json", "wallet_text"))
             {
@@ -81,7 +79,7 @@ namespace WolfArena.Server.Tests
         {
             // "₹%d" for a whole number (is_equal_approx: 99999.99 is "₹99999"), else "₹%.2f" (Godot's rounding:
             // 10.005 -> 10.01, 10.555 -> 10.55); a text that is a number read as one; "" for anything else
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object c in Golden.List("texts.json", "inr_text"))
             {
                 var e = Golden.Obj(c);
@@ -93,7 +91,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void PackTextIsGodots()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object c in Golden.List("texts.json", "pack_text"))
             {
                 var e = Golden.Obj(c);
@@ -115,7 +113,6 @@ namespace WolfArena.Server.Tests
         [Test]
         public void LeftTextIsGodots()
         {
-            Golden.NeedRuntime();
             foreach (object c in Golden.List("texts.json", "left_text"))
             {
                 var pair = (List<object>)c;
@@ -126,7 +123,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void IstTextIsGodots()
         {
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object c in Golden.List("texts.json", "ist_text"))
             {
                 var pair = (List<object>)c;
@@ -171,7 +168,7 @@ namespace WolfArena.Server.Tests
         {
             // closed_why / refused_why / err_why for every part and word, full_text and withdraw_priced, after the
             // settings came (set_cfg(clean_cfg(raw))) and after 503 "maintenance" / 403 "off" answers (_closed_now)
-            Golden.NeedRuntime();
+            Golden.NeedMath();
             foreach (object s in Golden.List("texts.json", "why"))
             {
                 var e = Golden.Obj(s);
@@ -208,7 +205,6 @@ namespace WolfArena.Server.Tests
         public void SettingsThatChangeSayConfigChangedOnce()
         {
             // set_cfg: config_changed only when anything in them changed
-            Golden.NeedRuntime();
             var api = new ServerApi(null, new TestClock(), null, null, null);
             int said = 0;
             api.ConfigChanged += () => said++;
