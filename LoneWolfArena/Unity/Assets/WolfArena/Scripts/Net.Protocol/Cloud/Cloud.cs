@@ -767,8 +767,8 @@ namespace WolfArena.Net.Protocol
         // social STEP 3, Cloud.Rooms.cs, Cloud.GroupCode.cs, Cloud.Seek.cs:
         internal void PumpRooms(long ticks) { }                                  // _pump_rooms
         // (what the group voice reads of the groups: Godot's own bodies until social STEP 3 ports them and deletes these
-        // lines; ulane/social's stubs of InGroup and GroupHas (Cloud.Lobby.cs, `=> false`) and of GroupSend
-        // (Cloud.Chat.cs) give way to these when the integrator merges both, CS0111 otherwise)
+        // lines; ulane/social's stubs of InGroup, GroupHas (Cloud.Lobby.cs) and GroupSend (Cloud.Chat.cs) were
+        // removed when the integrator merged both)
         public bool InRoom() => !Grp.IsEmpty() && GV.Str(Group.Get("room", "")) != "";   // in_room
         public bool InGroup() => !Group.IsEmpty() && Group.Get("members") is List<object> m && m.Count > 1;   // in_group
         internal bool GroupHas(string id)                                        // _group_has

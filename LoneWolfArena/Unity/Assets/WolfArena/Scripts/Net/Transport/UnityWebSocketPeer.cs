@@ -244,7 +244,7 @@ namespace WolfArena.Net
                 }
                 if (valid)
                 {
-                    scheme = b.Substring(0, pos + 3).ToLowerInvariant();
+                    scheme = GStr.ToLower(b.Substring(0, pos + 3));
                     b = b.Substring(pos + 3);
                 }
             }
@@ -292,7 +292,7 @@ namespace WolfArena.Net
             }
             if (host.Length == 0)
                 return ERR_INVALID_PARAMETER;
-            host = host.ToLowerInvariant();
+            host = GStr.ToLower(host);
             if (b.StartsWith(":", StringComparison.Ordinal))
             {
                 b = b.Substring(1);
