@@ -12,7 +12,9 @@
 // the scene stays for them): its way back to the lobby is the same way out; the results (OnlineScreens.ShowResults:
 // flow's ResultsScreen with the match view's rows) go to the lobby the same way (LOBBY), or PLAY AGAIN on a new ticket
 // (OnlineRematch: the old room left, then game.gd's team_match kept and the scene flow's goto_arena: the TeamArenaNet
-// scene again, a new search). The HUD's RECONNECTING... is OnlineMatch.Rejoining (OnlineNetView.Rejoin).
+// scene again, a new search); a group's PLAY AGAIN TOGETHER goes to the lobby the same way, where its leader's START goes
+// again (unity/sp-start: MatchmakeHooks.AgainTogether). The HUD's RECONNECTING... is OnlineMatch.Rejoining
+// (OnlineNetView.Rejoin).
 // The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests, the talk)
 // is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at each match
 // attached (with the match's scene gone it is no session). The match's talk (OnlineTalk: the relay match room keyed by
@@ -79,7 +81,13 @@ namespace WolfArena.App
             screens.Leave = () => Out(end, false);
             screens.Scoreboard = arena.ScoreboardRows;
             screens.Rematch = rematch;
-            screens.PlayAgain = () => Out(end, true);
+            screens.PlayAgain = () =>
+            {
+                bool together = rematch.Together;
+                if (together)
+                    MatchmakeHooks.AgainTogether();    // (unity/sp-start: the group back to its lobby, its leader's START again)
+                Out(end, !together);
+            };
             screens.GoLobby = () => Out(end, false);
             screens.Hud = () => arena.Hud;
             arena.Screens = screens;
