@@ -129,6 +129,19 @@ namespace WolfArena.Core.Tests
                 Assert.That(PhoneLines.ShowIn(scene), Is.False, "a line waits in " + (scene ?? "null"));
         }
 
+        /// <summary>The reviewer's case (round 3): the lobby's START loading a match covers the lobby with its card and the
+        /// arena comes next: a line that comes then waits for the next menu.</summary>
+        [Test]
+        public void ALineWaitsWhileTheLobbysStartLoadsAMatch()
+        {
+            Assert.That(PhoneLines.ShowIn(SceneNames.Lobby, true), Is.False, "START's match card over the lobby");
+            Assert.That(PhoneLines.ShowIn(SceneNames.Lobby, false), Is.True);
+            Assert.That(PhoneLines.ShowIn(SceneNames.Login, false), Is.True);
+            Assert.That(PhoneLines.ShowIn(SceneNames.Login, true), Is.False);
+            Assert.That(PhoneLines.ShowIn(SceneNames.Arena, false), Is.False, "a match: never");
+            Assert.That(PhoneLines.ShowIn(null, false), Is.False);
+        }
+
         [Test]
         public void ALineIsTheLobbyNoticesTextAndCaption()
         {

@@ -62,8 +62,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   is told in the next menu); a save that failed, a start or a resume with under 32 MB free shows PHONE STORAGE FULL
   (Core's DiskWatch; FileStore.WriteFailed, and FileStore's writes reach the storage before their rename); the lines
   show in the login and the lobby only, one at a time: in the lobby as its own notice (SocialLobby.Toast: with its
-  notices, under its asks), else on PhoneNotice's plate, never over a match; every change is one
-  "WolfArena: phone ..." log line; a new start's services (tests: AppRoot.ResetForTests) get a new host),
+  notices, under its asks), else on PhoneNotice's plate, never over a match, nor while the lobby's START loads a
+  match (its card covers the lobby: the line waits for the next menu); every change is one "WolfArena: phone ..."
+  log line; a new start's services get a new host, and a host whose app was reset (tests: Services.Reset) goes by
+  itself),
   AndroidPhone.cs (JNI: ConnectivityManager, AudioManager.getMode, PowerManager thermal status and power save,
   SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
   shouldShowRequestPermissionRationale; each call guarded), PhoneNotice.cs (the line where the lobby's notices are

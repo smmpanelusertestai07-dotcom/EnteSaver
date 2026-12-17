@@ -23,7 +23,8 @@
 //    every change in the log. The online match's reconnect is lane sp-net's: it listens to IPhoneLife;
 //  - the player's lines (the network's, the heat's, the storage's) show in the login and the lobby only, one at a time
 //    (Core's PhoneLines): in the lobby as its own notice (SocialLobby.Toast, with its other notices and asks), else on
-//    the app's plate (PhoneNotice); a match's screen stays clear, its lines wait for the next menu;
+//    the app's plate (PhoneNotice); a match's screen stays clear, its lines wait for the next menu, and so do the
+//    lines that come while the lobby's START loads a match (its card covers the lobby);
 //  - the background: the lobby's open SETTINGS panel writes the settings at once (a match's hears it from its arena).
 // Every change goes to the log as one "WolfArena: phone ..." line (the device lab's script collects them:
 // Tools/devicelab). Per frame it allocates nothing. Tests: Tests/App/PhoneHostTests.cs (PlayMode).
@@ -74,6 +75,9 @@ namespace WolfArena.App
         /// <summary>Tests: the lobby waits for others without a touch (asked once a second in the Lobby scene).</summary>
         public static Func<bool> LobbyWaits = () => Current != null && Current.LobbyBusy();
 
+        /// <summary>Tests: the lobby's START loads a match (asked in the Lobby scene while a line is due: the line waits).</summary>
+        public static Func<bool> LobbyLoading = () => Current != null && Current.LobbyLoadsMatch();
+
         /// <summary>
         /// The lobby's own notice (lobby_net.gd toast) with (text, caption, icon): true when the lobby's notices are up and
         /// took it (SocialIntegration's screens of the lobby: SocialLobby.Toast). Tests stand in for it.
@@ -94,6 +98,7 @@ namespace WolfArena.App
         double lastTouch;
         double netT, callT, heatT;
         bool listening;
+        bool served;              // the app's IPhoneLife (ServeTheApp)
         bool powerSave;
         bool callPaused;          // the sound and the voice were paused for a call
         bool lobbyWaited;         // LobbyHold is taken
@@ -154,13 +159,49 @@ namespace WolfArena.App
             return host;
         }
 
-        /// <summary>Tests only (AppRoot.ResetForTests calls it): the host goes (its listeners with it; a call's silence
-        /// let go), and the screen's rule is the Godot game's again.</summary>
+        /// <summary>Tests only: the host goes (its listeners with it; a call's silence let go), the plate too, and the
+        /// screen's rule is the Godot game's again.</summary>
         public static void ResetForTests()
         {
             Drop();
             PhoneNotice.ResetForTests();
             SetSleepTimeout(Bootstrap.ScreenSleepTimeout);
+        }
+
+        /// <summary>
+        /// RegisterMobile: the host serves the app (its PhoneLife as IPhoneLife, itself as IPhoneControls). Once Services
+        /// no longer hold that PhoneLife (Services.Reset: tests only, a test that starts the app again), the host goes by
+        /// itself at its next frame or message from Unity (LeftOver), so no earlier start's host hears a later test's
+        /// files, scenes or phone. (AppRoot.ResetForTests is the foundation lane's: it stays as it is.)
+        /// </summary>
+        public void ServeTheApp()
+        {
+            Services.Register<IPhoneLife>(Life);
+            Services.Register<IPhoneControls>(this);
+            served = true;
+        }
+
+        /// <summary>The host served an app that was reset (ServeTheApp): it goes now (true). Main thread only.</summary>
+        bool LeftOver()
+        {
+            if (!served || (Services.TryGet(out IPhoneLife life) && ReferenceEquals(life, Life)))
+                return false;
+            served = false;
+            if (Current == this)
+            {
+                Drop();                   // (its object goes, its listeners and a call's silence with it)
+                PhoneNotice.Hide();
+                SetSleepTimeout(Bootstrap.ScreenSleepTimeout);
+            }
+            else
+            {
+                Unlisten();               // (another host took its place: Ensure dropped it already)
+                if (Application.isPlaying)
+                    Destroy(gameObject);
+                else
+                    DestroyImmediate(gameObject);
+            }
+            return true;
         }
 
         /// <summary>The host goes at once: it hears nothing more, and the game's sound is no longer held for a call.</summary>
@@ -229,25 +270,33 @@ namespace WolfArena.App
 
         void OnApplicationPause(bool paused)
         {
-            if (Life != null)
+            if (Life != null && !LeftOver())
                 Life.SetPaused(paused);
         }
 
         void OnApplicationFocus(bool focused)
         {
-            if (Life != null && Life.SetFocused(focused))
+            if (Life != null && !LeftOver() && Life.SetFocused(focused))
                 Say("focus " + (focused ? "back" : "lost"));
         }
 
-        void OnLowMemory() => Life?.MemoryLow();
+        void OnLowMemory()
+        {
+            if (!LeftOver())
+                Life?.MemoryLow();
+        }
 
         void OnAudioConfiguration(bool deviceWasChanged)
         {
-            if (deviceWasChanged)
+            if (deviceWasChanged && !LeftOver())
                 Life?.AudioRoute();
         }
 
-        void OnSceneChanged(Scene from, Scene to) => EnterScene(to.name);
+        void OnSceneChanged(Scene from, Scene to)
+        {
+            if (!LeftOver())
+                EnterScene(to.name);
+        }
 
         // FileStore's thread: only counted here, looked at by the next frame.
         void OnWriteFailed(string userPath)
@@ -278,7 +327,7 @@ namespace WolfArena.App
 
         void Update()
         {
-            if (Life == null)
+            if (Life == null || LeftOver())
                 return;
             double dt = Time.unscaledDeltaTime;
             if (dt < 0.0 || dt > 1.0)
@@ -480,14 +529,28 @@ namespace WolfArena.App
         /// START's loading only; false before its screen is built.</summary>
         bool LobbyBusy()
         {
-            if (lobby == null)
-                lobby = FindAnyObjectByType<LobbyEntry>();
-            WolfArena.UI.Lobby view = lobby != null ? lobby.View : null;
+            WolfArena.UI.Lobby view = LobbyView();
             if (view == null || view.StartButton == null)
                 return false;
             if (Services.TryGet(out Cloud cloud) && cloud != null)
                 return view.BusyForInvites();
             return WolfArena.UI.Lobby.SearchKind().Length != 0 || view.StartButton.Disabled;
+        }
+
+        /// <summary>The lobby's START loads a match (Lobby.LoadMatch: START greyed, lobby.start_btn.disabled, as the
+        /// social screens' SocialEnv.Loading reads it; its match card up, Lobby.Match); false before its screen is built.</summary>
+        bool LobbyLoadsMatch()
+        {
+            WolfArena.UI.Lobby view = LobbyView();
+            return view != null && (view.Match != null || (view.StartButton != null && view.StartButton.Disabled));
+        }
+
+        /// <summary>The Lobby scene's screen (its entry found once per scene); null before it is built.</summary>
+        WolfArena.UI.Lobby LobbyView()
+        {
+            if (lobby == null)
+                lobby = FindAnyObjectByType<LobbyEntry>();
+            return lobby != null ? lobby.View : null;
         }
 
         void OnMemoryLow()
@@ -559,8 +622,9 @@ namespace WolfArena.App
             if (netLine == null)
                 told = net;               // nothing the player need read: the next change counts from here
             string line = netLine ?? (lines.Count > 0 ? lines[0] : null);
-            if (line == null || !Tell(line, netLine != null ? NET_ICON : INFO_ICON))
-                return;
+            if (line == null || !PhoneLines.ShowIn(SceneName, SceneName == SceneNames.Lobby && LobbyLoading())
+                || !Tell(line, netLine != null ? NET_ICON : INFO_ICON))
+                return;                   // (START's match loading: the line stays for the next menu)
             if (netLine != null)
                 told = net;
             else

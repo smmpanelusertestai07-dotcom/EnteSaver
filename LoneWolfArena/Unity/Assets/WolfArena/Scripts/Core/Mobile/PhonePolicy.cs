@@ -186,14 +186,19 @@ namespace WolfArena.Core
     /// <summary>
     /// Where and how the player reads the phone's lines (NetNotes, HeatSteps.HOT_NOTE, DiskWatch.FULL_NOTE): in the
     /// login and the lobby only. A line that comes in a match, its loading, the boot or the HUD editor waits for the next
-    /// of those, so nothing covers a match's HUD (its score bar, banners and controls fill the top and the middle). In the
-    /// lobby it is one of the lobby's own notices (lobby_net.gd toast: a text and, smaller on the right, a caption), so it
-    /// takes its turn with the lobby's other notices and its asks.
+    /// of those, so nothing covers a match's HUD (its score bar, banners and controls fill the top and the middle); so
+    /// does a line that comes while the lobby's START loads a match (its match card covers the lobby, the arena comes
+    /// next). In the lobby it is one of the lobby's own notices (lobby_net.gd toast: a text and, smaller on the right, a
+    /// caption), so it takes its turn with the lobby's other notices and its asks.
     /// </summary>
     public static class PhoneLines
     {
         /// <summary>The scenes where a line shows (the rest keep it for the next of these).</summary>
         public static bool ShowIn(string scene) => scene == SceneNames.Login || scene == SceneNames.Lobby;
+
+        /// <summary>A line may show now in `scene`: one of ShowIn's, and no match loading over it (`matchLoading`: the
+        /// lobby's START pressed, its match card up; the lobby's social notices wait then too, SocialEnv.Loading).</summary>
+        public static bool ShowIn(string scene, bool matchLoading) => !matchLoading && ShowIn(scene);
 
         /// <summary>A line as the lobby's notice shows it: the words before its first " - " and, as the caption, the rest
         /// (a line without one: all text, no caption).</summary>

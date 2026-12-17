@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using WolfArena.App;
 using WolfArena.Core;
 using WolfArena.Game;
@@ -83,8 +84,10 @@ namespace WolfArena.App.Tests
         PhoneHost host;
         bool touch;
         bool waiting;
+        bool loading;
         Func<bool> touching;
         Func<bool> lobbyWaits;
+        Func<bool> lobbyLoading;
         Func<NetworkReachability> reachability;
         Func<string, string, string, bool> lobbyToast;
         string folder;
@@ -98,11 +101,14 @@ namespace WolfArena.App.Tests
             touching = PhoneHost.Touching;
             reachability = PhoneHost.Reachability;
             lobbyWaits = PhoneHost.LobbyWaits;
+            lobbyLoading = PhoneHost.LobbyLoading;
             lobbyToast = PhoneHost.LobbyToast;
             touch = false;
             waiting = false;
+            loading = false;
             PhoneHost.Touching = () => touch;
             PhoneHost.LobbyWaits = () => waiting;
+            PhoneHost.LobbyLoading = () => loading;
             PhoneHost.Reachability = () => NetworkReachability.ReachableViaLocalAreaNetwork;
             PhoneHost.LobbyToast = (text, caption, icon) => false;   // a lobby without its notices (a test's own say)
             AudioListener.pause = false;
@@ -121,6 +127,7 @@ namespace WolfArena.App.Tests
             PhoneHost.Touching = touching;
             PhoneHost.Reachability = reachability;
             PhoneHost.LobbyWaits = lobbyWaits;
+            PhoneHost.LobbyLoading = lobbyLoading;
             PhoneHost.LobbyToast = lobbyToast;
             AudioListener.pause = false;
             Services.Reset();
@@ -400,16 +407,16 @@ namespace WolfArena.App.Tests
         [Test]
         public void TheLobbysAsksStayOverALinesNotice()
         {
-            var root = new UnityEngine.UIElements.VisualElement();
-            var asks = new UnityEngine.UIElements.VisualElement { name = PhoneHost.AskLayerName };
-            var notices = new UnityEngine.UIElements.VisualElement { name = "NoticeLayer" };
+            var root = new VisualElement();
+            var asks = new VisualElement { name = PhoneHost.AskLayerName };
+            var notices = new VisualElement { name = "NoticeLayer" };
             root.Add(asks);
-            root.Add(new UnityEngine.UIElements.VisualElement { name = "Popup" });
+            root.Add(new VisualElement { name = "Popup" });
             root.Add(notices);                     // (SocialKit.Toast: its layer brought to the front)
             PhoneHost.AsksOverNotices(root);
             Assert.That(root.IndexOf(asks), Is.EqualTo(root.childCount - 1), "the asks on top");
             Assert.That(root.IndexOf(notices), Is.LessThan(root.IndexOf(asks)));
-            Assert.DoesNotThrow(() => PhoneHost.AsksOverNotices(new UnityEngine.UIElements.VisualElement()), "no asks: nothing");
+            Assert.DoesNotThrow(() => PhoneHost.AsksOverNotices(new VisualElement()), "no asks: nothing");
             Assert.DoesNotThrow(() => PhoneHost.AsksOverNotices(null));
         }
 
@@ -435,6 +442,43 @@ namespace WolfArena.App.Tests
             Assert.That(told, Is.EqualTo(new[] { NetNotes.OFFLINE + " | " + PhoneHost.NET_ICON, full + " | " + PhoneHost.INFO_ICON }));
             Assert.That(host.LinesWaiting, Is.Zero);
             Assert.That(host.LastNote, Is.EqualTo(DiskWatch.FULL_NOTE));
+        }
+
+        /// <summary>The reviewer's case (round 3): while the lobby's START loads a match (its card over the lobby, the arena
+        /// next), a line that is due neither goes to the lobby's notices nor to the plate: it waits, and shows in the next
+        /// menu (PhoneHostLobbyTests: the same with the real lobby's START).</summary>
+        [Test]
+        public void ALineThatComesWhileStartLoadsAMatchWaitsForTheNextMenu()
+        {
+            var told = new List<string>();
+            PhoneHost.LobbyToast = (text, caption, icon) =>
+            {
+                told.Add(text + " | " + icon);
+                return true;
+            };
+            PhoneLines.Split(DiskWatch.FULL_NOTE, out string full, out _);
+            host.EnterScene(SceneNames.Lobby);
+            host.Step(PhoneHost.LOBBY_READY_S);
+            loading = true;                        // START pressed: the match card over the lobby
+            phone.NetNow = NetSample.Offline;
+            phone.Free = 1024;
+            host.Life.SetPaused(true);             // (a resume: the storage looked at again)
+            host.Life.SetPaused(false);
+            host.Step(PhoneHost.NET_CHECK_S);
+            Assert.That(host.Life.Net.Online, Is.False, "the phone's state is known at once");
+            host.Step(PhoneHost.LOBBY_READY_S + PhoneHost.LINE_S * 2.0);
+            Assert.That(told, Is.Empty, "no lobby notice under the match card");
+            Assert.That(PhoneNotice.Shown, Is.Null, "nor the app's plate");
+            Assert.That(host.LastNote, Is.Null);
+            Assert.That(host.LinesWaiting, Is.EqualTo(1), "the storage's line kept");
+            Assert.That(lines.FindAll(l => l.StartsWith("WolfArena: phone line", StringComparison.Ordinal)), Is.Empty);
+
+            loading = false;                       // (the arena failed to come: back in a new lobby)
+            host.EnterScene(SceneNames.Lobby);
+            Assert.That(told, Is.EqualTo(new[] { NetNotes.OFFLINE + " | " + PhoneHost.NET_ICON }), "the next lobby: the network's first");
+            host.Step(PhoneHost.LINE_S);
+            Assert.That(told, Is.EqualTo(new[] { NetNotes.OFFLINE + " | " + PhoneHost.NET_ICON, full + " | " + PhoneHost.INFO_ICON }));
+            Assert.That(host.LinesWaiting, Is.Zero);
         }
 
         [Test]
@@ -587,8 +631,10 @@ namespace WolfArena.App.Tests
             Assert.That(PhoneHost.Ensure(clock, null), Is.SameAs(host), "(no phone given: the one it has)");
         }
 
-        /// <summary>The reviewer's case: a test that starts the app again (AppRoot.ResetForTests, new services) gets a
-        /// new host; the old one hears nothing more (no stray line from a later test's failed save).</summary>
+        /// <summary>The reviewer's case: a test that starts the app again (new services) gets a new host; the old one
+        /// hears nothing more (no stray line from a later test's failed save). Round 3: a host that served the app
+        /// (RegisterMobile: ServeTheApp) goes by itself at its next frame once the services were reset (the foundation
+        /// lane's AppRoot.ResetForTests is left as it is); a test's own host, never the app's, stays.</summary>
         [UnityTest]
         public IEnumerator ANewStartGetsANewHostAndTheOldOneHearsNothing()
         {
@@ -604,10 +650,32 @@ namespace WolfArena.App.Tests
             yield return null;
             Assert.That(old == null, Is.True, "its object went");
 
-            AppRoot.ResetForTests();
-            Assert.That(PhoneHost.Current, Is.Null, "the app's start again: the phone's host with it");
+            Services.Reset();
             yield return null;
-            Assert.That(host == null, Is.True);
+            Assert.That(PhoneHost.Current, Is.SameAs(host), "a test's own host (never the app's) stays");
+
+            host.ServeTheApp();                        // (as RegisterMobile)
+            Assert.That(Services.Get<IPhoneLife>(), Is.SameAs(host.Life));
+            Assert.That(Services.Get<IPhoneControls>(), Is.SameAs(host));
+            yield return null;
+            Assert.That(PhoneHost.Current, Is.SameAs(host), "the app's host");
+
+            host.EnterScene(SceneNames.Lobby);
+            host.Step(ScreenAwake.MENU_IDLE_S * 2.0);
+            Assert.That(PhoneHost.SleepTimeoutSet, Is.EqualTo(SleepTimeout.SystemSetting));
+            Services.Reset();                          // a test starts the app again
+            folder = PlatformTestKit.NewFolder();
+            var files = new FileStore(folder, new TestLines());
+            Directory.CreateDirectory(Path.Combine(folder, "settings.json" + FileStore.WRITING));   // the write throws
+            phone.Free = 1024;
+            Assert.That(files.WriteText("user://settings.json", "{}"), Is.False, "a later test's failed save");
+            yield return null;
+            Assert.That(PhoneHost.Current, Is.Null, "the reset app's host went by itself");
+            Assert.That(PhoneHost.SleepTimeoutSet, Is.EqualTo(Bootstrap.ScreenSleepTimeout), "the Godot game's screen rule again");
+            Assert.That(lines.FindAll(l => l.StartsWith("WolfArena: phone storage", StringComparison.Ordinal)), Is.Empty,
+                "no stray line from the old host");
+            yield return null;
+            Assert.That(host == null, Is.True, "its object went");
         }
 
         [Test]
@@ -657,7 +725,9 @@ namespace WolfArena.App.Tests
     /// <summary>
     /// PlayMode: PhoneHost with the Lobby scene loaded (as LobbySceneTests load it: the tests' services only, here with a
     /// GameState on a folder of the test's own): the app going to the background writes the lobby's open SETTINGS at once
-    /// (settings_panel.gd _notification APPLICATION_PAUSED), not SAVE_DELAY_S later.
+    /// (settings_panel.gd _notification APPLICATION_PAUSED), not SAVE_DELAY_S later; a line that comes while START loads
+    /// a match waits for the next lobby; and, with the app's own social screens over the lobby (SocialIntegration, over
+    /// a Cloud whose relay is never asked), a line is the lobby's own notice under its asks (the production LobbyToast).
     /// </summary>
     public class PhoneHostLobbyTests
     {
@@ -670,16 +740,37 @@ namespace WolfArena.App.Tests
             public string Current => SceneManager.GetActiveScene().name;
         }
 
+        /// <summary>A game server that never answered (the Cloud's login waits for it: no relay link is ever opened).</summary>
+        sealed class NoServer : IServerLink
+        {
+            public bool HelloOk => false;
+            public bool Closed => false;
+            public bool AccountBlocked => false;
+            public bool Full => false;
+            public long ServerOffset => 0;
+            public void Hello() { }
+        }
+
         Func<Transform, ICharacterModel> heroWas;
         Func<string, string, string, bool> lobbyToast;
+        // The app's hooks SocialIntegration.Install sets, as the test found them (put back after each test).
+        Action<WolfArena.UI.Lobby> backInLobby;
+        Action<WolfArena.UI.Lobby, string> openFriends;
+        Action<WolfArena.UI.Lobby> openProfile;
+        Action<WolfArena.UI.Lobby, string, string, Action, string, float> pillToast;
+        IRoomsLink roomsLink;
+        PhoneHostTests.TestPhone phone;
+        PhoneHostTests.TestClock clock;
         PhoneHost host;
         GameState game;
+        LobbyEntry entry;
         string folder;
 
         static void ResetTheServices()
         {
             Services.Reset();
-            AppRoot.ResetForTests();               // (the phone's host with it)
+            AppRoot.ResetForTests();
+            PhoneHost.ResetForTests();
             Pump.ResetForTests();
             LobbyStage.NewHero = null;
             LobbyStage.HeroYaw = LobbyStage.MODEL_YAW;
@@ -696,15 +787,23 @@ namespace WolfArena.App.Tests
         public void TheTestsServicesAndAHost()
         {
             ResetTheServices();
+            backInLobby = LobbyHooks.BackInLobby;
+            openFriends = LobbyHooks.OpenFriends;
+            openProfile = LobbyHooks.OpenProfile;
+            pillToast = PillFx.Toast;
+            roomsLink = RoomsHooks.Link;
             UiServices.Register();
             Services.Register<ISceneFlow>(new StayFlow());
             folder = PlatformTestKit.NewFolder();
-            game = new GameState(new FileStore(folder, new TestLines()), new PhoneHostTests.TestClock(), null, null);
+            clock = new PhoneHostTests.TestClock();
+            game = new GameState(new FileStore(folder, new TestLines()), clock, null, null);
             game.LoadAll();                        // (a running game's: its settings writable, a new install's)
             Services.Register(game);
             lobbyToast = PhoneHost.LobbyToast;
             PhoneHost.LobbyToast = (text, caption, icon) => false;
-            host = PhoneHost.Ensure(new PhoneHostTests.TestClock(), null, new PhoneHostTests.TestPhone());
+            phone = new PhoneHostTests.TestPhone();
+            host = PhoneHost.Ensure(clock, null, phone);
+            entry = null;
         }
 
         [UnityTearDown]
@@ -716,10 +815,34 @@ namespace WolfArena.App.Tests
                 SceneManager.SetActiveScene(SceneManager.CreateScene("PhoneHostLobbyTests.Empty"));
                 yield return SceneManager.UnloadSceneAsync(lobby);
             }
+            SocialIntegration.ResetForTests();
+            NetHost.ResetForTests();
+            LobbyHooks.BackInLobby = backInLobby;
+            LobbyHooks.OpenFriends = openFriends;
+            LobbyHooks.OpenProfile = openProfile;
+            PillFx.Toast = pillToast;
+            RoomsHooks.Link = roomsLink;
             ResetTheServices();
             PhoneHost.LobbyToast = lobbyToast;
             PlatformTestKit.RemoveFolder(folder);
             folder = null;
+        }
+
+        /// <summary>The Lobby scene (again: a new lobby in place of the one there), until LobbyEntry built its screen.</summary>
+        IEnumerator LoadTheLobby()
+        {
+            LobbyEntry before = entry;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Lobby, LoadSceneMode.Single);
+            float until = Time.realtimeSinceStartup + 10f;
+            while (true)
+            {
+                entry = Object.FindAnyObjectByType<LobbyEntry>();
+                if (entry != null && entry != before && entry.View != null)
+                    break;
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "LobbyEntry builds the lobby");
+                yield return null;
+            }
+            Assert.That(host.SceneName, Is.EqualTo(SceneNames.Lobby), "the host heard the scene come");
         }
 
         long SavedMusic()
@@ -734,16 +857,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheBackgroundWritesTheLobbysOpenSettingsAtOnce()
         {
-            yield return SceneManager.LoadSceneAsync(SceneNames.Lobby, LoadSceneMode.Single);
-            LobbyEntry entry = null;
-            float until = Time.realtimeSinceStartup + 10f;
-            while (entry == null || entry.View == null)
-            {
-                entry = Object.FindAnyObjectByType<LobbyEntry>();
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "LobbyEntry builds the lobby");
-                yield return null;
-            }
-            Assert.That(host.SceneName, Is.EqualTo(SceneNames.Lobby), "the host heard the scene come");
+            yield return LoadTheLobby();
 
             game.Settings["vol_music"] = 17L;      // a change only in the game's memory ...
             host.Life.SetPaused(true);
@@ -757,6 +871,105 @@ namespace WolfArena.App.Tests
             Assert.That(SavedMusic(), Is.EqualTo(17L), "the open panel's settings written as the app goes away");
             host.Life.SetPaused(false);
             yield return null;
+        }
+
+        /// <summary>The reviewer's case (round 3): START pressed in the real lobby (Lobby.LoadMatch: START greyed, the match
+        /// card over the lobby, the arena next) holds the lines back: no lobby notice under the card, no plate, nothing
+        /// taken from the queue; the next lobby shows them, the network's first.</summary>
+        [UnityTest]
+        public IEnumerator ALineWaitsWhileTheLobbysStartLoadsAMatchAndShowsInTheNextLobby()
+        {
+            var told = new List<string>();
+            PhoneHost.LobbyToast = (text, caption, icon) =>
+            {
+                told.Add(text + " | " + icon);
+                return true;
+            };
+            PhoneLines.Split(DiskWatch.FULL_NOTE, out string full, out _);
+            yield return LoadTheLobby();
+            host.Step(PhoneHost.LOBBY_READY_S);
+            Assert.That(told, Is.Empty, "nothing to tell yet");
+
+            entry.View.LoadMatch();                // START: the match card over the lobby (StayFlow: no arena comes)
+            Assert.That(entry.View.Match, Is.Not.Null);
+            Assert.That(entry.View.StartButton.Disabled, Is.True);
+            phone.NetNow = NetSample.Offline;      // the internet goes ...
+            phone.Free = 1024;                     // ... and the storage is full (looked at again on a resume)
+            host.Life.SetPaused(true);
+            host.Life.SetPaused(false);
+            host.Step(PhoneHost.NET_CHECK_S);
+            Assert.That(host.Life.Net.Online, Is.False);
+            yield return null;
+            host.Step(PhoneHost.LINE_S * 2.0);
+            yield return null;
+            Assert.That(told, Is.Empty, "no lobby notice under START's match card");
+            Assert.That(PhoneNotice.Shown, Is.Null, "nor the app's plate");
+            Assert.That(host.LastNote, Is.Null);
+            Assert.That(host.LinesWaiting, Is.EqualTo(1), "the storage's line kept for the next menu");
+
+            yield return LoadTheLobby();           // the next lobby: START not pressed there
+            host.Step(PhoneHost.LINE_S);
+            host.Step(PhoneHost.LINE_S);
+            Assert.That(told, Is.EqualTo(new[] { NetNotes.OFFLINE + " | " + PhoneHost.NET_ICON, full + " | " + PhoneHost.INFO_ICON }),
+                "both, the network's first, each once");
+            Assert.That(host.LinesWaiting, Is.Zero);
+            Assert.That(host.LastNote, Is.EqualTo(DiskWatch.FULL_NOTE));
+        }
+
+        /// <summary>
+        /// The reviewer's case (round 3): the production path of a lobby line. The app's own social screens come with the
+        /// real lobby (SocialIntegration, as the app installs it before the first scene, run by App's Pump, over a Cloud
+        /// whose relay is never asked: the game server never answered) and PhoneHost.LobbyToast is the production one
+        /// (ToLobbyNotices). An ask came first (SocialGroup.AskToast: its AskLayer); the phone goes offline: the line is the
+        /// lobby's own notice (LobbyToast in its NoticeLayer, the social screens' slot, its text and caption) and the ask
+        /// stays over it, also after the lobby's frame put its own layers on top.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TheLineIsTheLobbysOwnNoticeUnderTheLobbysAsks()
+        {
+            PhoneHost.LobbyToast = PhoneHost.ToLobbyNotices;
+            var log = new TestLines();
+            Services.Register<ILog>(log);          // what NetHost.CloudService takes (AppRoot's earlier steps make them)
+            Services.Register<IClock>(clock);
+            Services.Register<IFileStore>(new FileStore(folder, log));
+            Services.Register<IServerLink>(new NoServer());
+            Services.Register<INetFactory>(new NetFactory());
+            SocialIntegration.Install();
+            Pump.Ensure();
+            yield return LoadTheLobby();
+            float until = Time.realtimeSinceStartup + 10f;
+            while (SocialIntegration.Current == null)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the lobby's social screens come");
+                yield return null;
+            }
+            SocialLobby social = SocialIntegration.Current;
+            VisualElement root = social.Dialogs.Root;
+            Assert.That(root, Is.SameAs(entry.View), "on the lobby itself");
+            host.Step(PhoneHost.LOBBY_READY_S);
+            Assert.That(root.Q<UiButton>("LobbyToast"), Is.Null, "nothing to tell yet");
+
+            social.Group.AskToast("WOLF WANTS TO JOIN", 30.0, null, null);
+            phone.NetNow = NetSample.Offline;
+            host.Step(PhoneHost.NET_CHECK_S);
+            var toast = root.Q<UiButton>("LobbyToast");
+            Assert.That(toast, Is.Not.Null, "the lobby's own notice");
+            Assert.That(toast.Q<Label>("ToastText").text, Is.EqualTo(NetNotes.OFFLINE));
+            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo(NetNotes.STILL_WORKS));
+            Assert.That(social.ToastSlot.Button, Is.SameAs(toast), "the social screens' slot: it slides, stays and fades as theirs");
+            Assert.That(host.LastNote, Is.EqualTo(NetNotes.NO_INTERNET));
+            Assert.That(PhoneNotice.Shown, Is.Null, "not the app's plate");
+            VisualElement notices = UiKit.Child(root, "NoticeLayer");
+            VisualElement asks = UiKit.Child(root, PhoneHost.AskLayerName);
+            Assert.That(notices, Is.Not.Null);
+            Assert.That(asks, Is.Not.Null);
+            Assert.That(toast.parent, Is.SameAs(notices));
+            Assert.That(root.IndexOf(asks), Is.GreaterThan(root.IndexOf(notices)), "the ask over the line");
+            yield return null;                     // the lobby's frame: its search layer and match card back on top
+            yield return null;
+            Assert.That(root.IndexOf(asks), Is.GreaterThan(root.IndexOf(notices)), "still, after the lobby's frames");
+            Assert.That(asks.Q<UiButton>("AskAccept"), Is.Not.Null, "the ask's ACCEPT ...");
+            Assert.That(asks.Q<UiButton>("AskDecline"), Is.Not.Null, "... and DECLINE");
         }
     }
 }
