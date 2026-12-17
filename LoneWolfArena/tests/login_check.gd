@@ -153,8 +153,10 @@ func _check_texts() -> void:
 			"Uninstall the game, or clear its data", "The relay only passes messages on", "for a limited time",
 			"friend requests and their answers until the other phone takes them", "your last unread chat message to each friend",
 			"signed in with your player ID", "it does not store it", "both run on Cloudflare",
-			"these games never leave the local network", "your name, outfit, player ID and public key", "pairing code",
-			"never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",
+			"these games never leave the local network", "your name, outfit, player ID, public key and which version of the game you play",
+			"pairing code your screen shows and your ACCEPT", "the name and tag of the phone that asks", "While you JOIN",
+			"a random number made for each search", "never your player ID", "only when you send it its code",
+			"no other phone is in between", "never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",
 			"asks the relay to delete your player card", "the last chat message to and from each friend",
 			"A custom room you create is PUBLIC unless you switch its ROOM TYPE to PRIVATE",
 			"while a public room is open, every player online can see its name, your name and player ID, its room ID",
@@ -178,13 +180,18 @@ func _check_texts() -> void:
 	hello_keys.sort()
 	_check(hello_keys == ["name", "pk", "ver"], "the server's hello carries what the notice lists (%s)" % str(hello_keys))
 	# A host's beacon (Lan.beacon) tells the local network what the notice lists: name, outfit, player
-	# ID and public key, plus the protocol, its port and a random nonce. A beacon that says more needs
-	# the notice changed.
+	# ID, public key and the game's version, plus the protocol, its port, a random nonce and the
+	# optional features it has (caps). A JOIN's question (Lan.seek_msg) carries a random number made
+	# for that search and the version, never the player ID. A packet that says more needs the notice
+	# changed.
 	var lan := Lan.new()
 	var told := lan.beacon().keys()
+	var asked := lan.seek_msg().keys()
 	lan.free()
 	told.sort()
-	_check(told == ["bundle", "id", "lw", "name", "nonce", "pk", "port", "t"], "a host's beacon carries what the notice lists (%s)" % str(told))
+	asked.sort()
+	_check(told == ["bundle", "caps", "id", "lw", "name", "nonce", "pk", "port", "t", "v"], "a host's beacon carries what the notice lists (%s)" % str(told))
+	_check(asked == ["lw", "n", "t", "v"], "a JOIN's question carries a random number and the version, no player ID (%s)" % str(asked))
 	var terms := ""
 	for sct: Array in Login.terms_sections():
 		terms += String(sct[0]) + "\n" + String(sct[1]) + "\n"

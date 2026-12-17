@@ -1104,7 +1104,9 @@ func record_match(result: Dictionary) -> void:
 	var history: Array = profile.history
 	history.push_front(entry)
 	history.resize(mini(history.size(), MAX_HISTORY))
-	if entry.id != "":
+	# (a match without internet stays in HISTORY only: RECENT lists online players, whom a tap can
+	# challenge or add as a friend online)
+	if entry.id != "" and not entry.get("local", false):
 		var recent: Array = (profile.recent as Array).filter(func(r: Dictionary) -> bool: return r.id != entry.id)
 		recent.push_front({"id": entry.id, "name": entry.enemy, "t": entry.t})
 		recent.resize(mini(recent.size(), MAX_RECENT))

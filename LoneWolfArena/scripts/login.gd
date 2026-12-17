@@ -210,10 +210,15 @@ static func privacy_sections() -> Array:
 			+ "anywhere else. MIC TEST (Settings, SOUND) plays your voice back on this phone only."],
 		["Play without internet", "PLAY WITHOUT INTERNET connects two phones on the same Wi-Fi, or on one phone's "
 			+ "hotspot, straight to each other: no relay, no internet, and these games never leave the local network. "
-			+ "While you HOST, phones on that network can see your name, outfit, player ID and public key so they can "
-			+ "find you; nobody joins without the pairing code your screen shows. The match, chat and voice included, "
-			+ "is end-to-end encrypted with keys only the two phones hold. The game uses the Wi-Fi permissions only to "
-			+ "find the other phone, never to know where you are."],
+			+ "While you HOST, phones on that network can see your name, outfit, player ID, public key and which version "
+			+ "of the game you play so they can find you; nobody joins without the pairing code your screen shows and "
+			+ "your ACCEPT, which shows you the name and tag of the phone that asks. While you JOIN, your phone asks that "
+			+ "network who is hosting, with a random number made for each search and which version of the game you "
+			+ "play, never your player ID; the game you pick learns your name, outfit, player ID and public key only "
+			+ "when you send it its code. The match, chat and voice included, is end-to-end encrypted with keys made on "
+			+ "the two phones: when the tag each screen shows for the other phone is the one that phone shows as its "
+			+ "own, no other phone is in between. The game uses the Wi-Fi permissions only to find the other phone, "
+			+ "never to know where you are."],
 		["What the game never does", "No password, no e-mail address or phone number, no ads, no analytics or "
 			+ "tracking, no location, no contacts or camera, no microphone unless you turn MIC on, and nothing "
 			+ "paid without you: BUY COINS is a UPI payment you make in your own UPI app. Apart from the game's relay "
