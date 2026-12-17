@@ -1,0 +1,170 @@
+// sp-start lane: Assets/WolfArena/Scripts/Net.Protocol/Cloud/Cloud.MatchCodes.cs, assembly WolfArena.Net.Protocol
+// (engine-free). New in Unity, no Godot source: the OWNER CHANGE of 5 Dec 22:40 put the online matches on the match
+// server (design/MATCH_SERVER.txt TICKETS), so a match made with known players starts in a room on that server, and the
+// room's code goes to the other phones in place of what the Godot game said to them before its relay match began:
+//   an accepted challenge   cloud.gd: "acc" (_on_inbox), then the match room's "join" / "joined" every second
+//                           (_tick_room, _on_room) and start_session. Here the challenger's phone hears "acc"
+//                           (CodeRelay.ChallengeTaken: Cloud.Lobby.cs), its search side makes the room
+//                           (RoomTickets.Challenge) and the room's code goes to the one who accepted in the challenge's
+//                           own match room (ROOT/r/<room>, sealed as _room_packet seals: only these two phones hold its
+//                           keys), again every CodeRelay.AGAIN_S while the room waits (as "join" went every second); that
+//                           phone's wait ends (the room left) and it asks for its place with the code
+//                           (CodeRelay.CodeHeard: RoomTickets.Join, on team 1).
+//   the group's own match   _group_launch_with's "gstart" (the relay match room's name and keys, to the members). Here
+//   and the group's DUEL    the code of the leader's room on the match server goes in the group's room as GROUP_KIND
+//                           (_group_send: the group's keys, the leader's signature where the group signs); each member
+//                           asks with it (CodeRelay.CodeHeard). group_duel's "gd" challenge is not sent: the DUEL's
+//                           room is the leader's (UI LobbyOnline.GroupDuel).
+// A custom room's code is the rooms lane's (RoomTickets' TODO(social)): nothing here sends it, and a group that is a
+// custom room never takes GROUP_KIND.
+// Cloud.cs's contract stays whole: no signal, const or var that cloud.gd lacks (CloudFieldsTests); the events and kinds
+// are CodeRelay's. The online Cloud's match room still carries nothing else (Cloud.MatchRoom.cs: a Lan's room does).
+using System;
+using WolfArena.Core;
+
+namespace WolfArena.Net.Protocol
+{
+    /// The match server's room code on its way to the other phones of a match (the file's head): what the Cloud heard,
+    /// for the lobby's search side (App/MatchmakeHooks.cs listens).
+    public static class CodeRelay
+    {
+        /// The challenge's match-room message with the code: {k: ROOM_KIND, code}.
+        public const string ROOM_KIND = "mcode";
+        /// The leader's group message with its match's code: {k: GROUP_KIND, kind: "group" | "duel", code}.
+        public const string GROUP_KIND = "gcode";
+        /// A code goes again this often while its room waits for its players (a phone away for a moment hears it then).
+        public const double AGAIN_S = 1.0;
+
+        /// An online challenge this phone sent was accepted ("acc"): the Cloud, the player's id, its name.
+        public static event Action<Cloud, string, string> ChallengeTaken;
+        /// A match's code came for this phone: the Cloud, the kind ("challenge", "duel", "group"), the code, the name of
+        /// the player whose phone sent it.
+        public static event Action<Cloud, string, string, string> CodeHeard;
+
+        public static void TellTaken(Cloud c, string id, string name) => ChallengeTaken?.Invoke(c, id, name);
+
+        public static void TellHeard(Cloud c, string kind, string code, string from) => CodeHeard?.Invoke(c, kind, code, from);
+
+        /// Whether a room ticket of `kind` has its code sent here: an accepted challenge, the group's DUEL, its own match.
+        public static bool Carries(string kind) =>
+            string.Equals(kind, "challenge", StringComparison.Ordinal) || string.Equals(kind, "duel", StringComparison.Ordinal)
+            || string.Equals(kind, "group", StringComparison.Ordinal);
+
+        /// A room's code on the match server: 6 digits (the UI's RoomTicket.IsCode, the TICKETS contract).
+        public static bool IsCode(string s)
+        {
+            if (s == null || s.Length != 6)
+                return false;
+            foreach (char ch in s)
+                if (ch < '0' || ch > '9')
+                    return false;
+            return true;
+        }
+
+        /// Tests: nobody listens.
+        public static void ResetForTests()
+        {
+            ChallengeTaken = null;
+            CodeHeard = null;
+        }
+    }
+
+    public sealed partial class Cloud
+    {
+        /// "acc" for this phone's challenge (Cloud.Lobby.cs, after Godot's own work): on the online Cloud a 1 vs 1
+        /// challenge's match is the match server's, so its wait starts again (the code needs the time the room handshake
+        /// had: _tick_invites) and the lobby hears it. A Lan's room (RoomTransport), a team invite and a QUICK MATCH
+        /// challenge go on as in Godot.
+        internal void ChallengeTakenOnline(string from)
+        {
+            if (RoomTransport != null || !SessionTeam.IsEmpty() || GV.Truthy(Outgoing.Get("quick")))
+                return;
+            Outgoing["t"] = clock.TicksMs;
+            CodeRelay.TellTaken(this, from, GV.Str(Outgoing.Get("name", "")));
+        }
+
+        /// The match room of this phone's challenge ("" none): the lobby's search side holds it while its room waits.
+        public string ChallengeRoomName() => Room;
+
+        /// The code of the match server's room this phone made for `kind` goes to its other phones: an accepted
+        /// challenge's in its match room (the challenge's wait then over, as the room's "joined" ended it: _on_room),
+        /// the group's own match's and the group's DUEL's in the group's room (its leader only; never a custom room's).
+        /// False when it did not go out (offline, not this phone's to send, no such room).
+        public bool SendMatchCode(string kind, string code)
+        {
+            if (!CodeRelay.IsCode(code) || !Connected || RoomTransport != null)
+                return false;
+            if (string.Equals(kind, "challenge", StringComparison.Ordinal))
+            {
+                if (Room == "" || InSession || !IsHost || GV.Str(Opponent.Get("id", "")) == "")
+                    return false;
+                Publish(ROOT + "/r/" + Room, RoomPacket(new GDict { { "k", CodeRelay.ROOM_KIND }, { "code", code } }));
+                if (GV.Str(Outgoing.Get("room", "")) == Room)
+                    Outgoing = new GDict();
+                return true;
+            }
+            if ((string.Equals(kind, "group", StringComparison.Ordinal) || string.Equals(kind, "duel", StringComparison.Ordinal))
+                && InGroup() && !InRoom() && GV.Str(Group.Get("leader", "")) == MyId)
+            {
+                GroupSend(new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", kind }, { "code", code } });
+                return true;
+            }
+            return false;
+        }
+
+        /// The room ticket of the challenge whose match room is `room` ended (seated, or given up): outside a match that
+        /// room is left; a challenge whose code never went out is called off (_cancel_invite: the other phone hears it at
+        /// once, DUEL CANCELLED there).
+        public void LeaveChallengeRoom(string room)
+        {
+            if (string.IsNullOrEmpty(room) || Room != room || InSession || AcceptMs > 0)
+                return;
+            if (GV.Str(Outgoing.Get("room", "")) == room)
+                CancelInvite();
+            else
+                LeaveRoom();
+        }
+
+        /// A packet in the challenge's match room on the online Cloud (Cloud.Mqtt.cs; the rest of _on_room is a Lan's):
+        /// the challenger's code, for the phone that accepted and waits, from the challenger only, each counter once, never
+        /// from a player blocked meanwhile. The wait ends here (the room left: no DUEL CANCELLED after JOIN_TIMEOUT_MS) and
+        /// the lobby hears the code.
+        internal void OnMatchRoomCode(byte[] payload)
+        {
+            if (AcceptMs <= 0 || InSession || RoomTransport != null)
+                return;
+            GDict d = Unseal(payload, Aes, Mac);
+            if (d.IsEmpty())
+                return;
+            string opp = GV.Str(Opponent.Get("id", ""));
+            long n = GV.Int(d.Get("n", 0L));
+            if (opp == "" || GV.Str(d.Get("f", "")) != opp || n <= TheirSeq)
+                return;
+            TheirSeq = n;
+            if (GV.Str(d.Get("k", "")) != CodeRelay.ROOM_KIND || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
+                || (game != null && game.IsBlocked(opp)))
+                return;
+            string who = GV.Str(Opponent.Get("name", "PLAYER"));
+            LeaveRoom();
+            CodeRelay.TellHeard(this, "challenge", code, who);
+        }
+
+        /// GROUP_KIND from the group's leader (OnGroup: a member's phone): the code of the leader's room for the group's
+        /// own match or its DUEL; the lobby hears it. Not in a custom room (its START is the rooms lane's) nor a match.
+        internal void OnGroupCode(GDict d)
+        {
+            string kind = GV.Str(d.Get("kind", ""));
+            if ((kind != "group" && kind != "duel") || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
+                || InRoom() || InSession || SessionMulti)
+                return;
+            string leader = GV.Str(Group.Get("leader", ""));
+            string name = "";
+            foreach (GDict m in GroupList())
+            {
+                if (GV.Str(m.Get("id", "")) == leader)
+                    name = GV.Str(m.Get("name", ""));
+            }
+            CodeRelay.TellHeard(this, kind, code, name);
+        }
+    }
+}

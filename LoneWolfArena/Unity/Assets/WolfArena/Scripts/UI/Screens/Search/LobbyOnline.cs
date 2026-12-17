@@ -288,7 +288,7 @@ namespace WolfArena.UI
         }
 
         /// cloud.gd group_duel: its refusals, then the duel in the leader's custom room ("new"; the other member joins
-        /// team 1 with the code: RoomTickets.CodeReady, TODO(social) the "gd" challenge carrying it).
+        /// team 1 with the code, which goes in the group's room: LobbyOnline.Codes.cs, Cloud.SendMatchCode).
         string GroupDuel(GameState game, Cloud c, out string otherName)
         {
             otherName = "";
@@ -533,6 +533,7 @@ namespace WolfArena.UI
             if (c != null)
                 FollowLeader(c);
             ProcessRooms(c, delta);
+            ProcessCodes(c, delta);                     // (the room's code to its other phones: LobbyOnline.Codes.cs)
             if (teamMatch != null)
                 teamMatch.Process(delta);
         }

@@ -636,7 +636,9 @@ namespace WolfArena.Net.Protocol
             }
             else if (Room != "" && topic == ROOT + "/r/" + Room)
             {
-                // (_on_room(payload): the match room's own traffic is not ported, OWNER CHANGE)
+                // (_on_room(payload): the match room's own traffic is not ported, OWNER CHANGE; only the match server's
+                // room code an accepted challenge's phone waits for: Cloud.MatchCodes.cs)
+                OnMatchRoomCode(payload);
             }
             else if (!Grp.IsEmpty() && topic == ROOT + "/g/" + GV.Str(Grp["gid"]))
                 OnGroup(payload);

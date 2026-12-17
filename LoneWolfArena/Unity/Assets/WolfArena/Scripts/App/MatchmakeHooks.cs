@@ -13,6 +13,9 @@
 // follows its leader's, START's place follows the group) until it leaves its panel, once at once for a group from before
 // it: lobby_friends.gd on_lobby_ready's _connect_net (cloud.group_changed.connect(lobby.on_group_changed);
 // lobby.on_group_changed.call_deferred()).
+// A match made with known players (unity/sp-start, Net.Protocol Cloud.MatchCodes.cs): the Cloud's CodeRelay says an
+// online challenge of this phone's was accepted (the search side makes its room: LobbyOnline.ChallengeTaken) and that a
+// match's room code came for this phone (it asks for its place: LobbyOnline.CodeHeard).
 using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -32,6 +35,8 @@ namespace WolfArena.App
         static readonly Action<double> step = Step;
         static readonly Action groupChanged = OnGroupChanged;
         static readonly EventCallback<DetachFromPanelEvent> detached = OnDetached;
+        static readonly Action<Cloud, string, string> taken = OnChallengeTaken;
+        static readonly Action<Cloud, string, string, string> codeHeard = OnCodeHeard;
 
         static Lobby waiting;           // a lobby in its Ready (BackInLobby): served once its controls are built
         static Lobby served;            // the lobby served, hearing the Cloud's group_changed
@@ -56,7 +61,15 @@ namespace WolfArena.App
             LobbyHooks.BackInLobby += OnBackInLobby;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
+            CodeRelay.ChallengeTaken -= taken;
+            CodeRelay.ChallengeTaken += taken;
+            CodeRelay.CodeHeard -= codeHeard;
+            CodeRelay.CodeHeard += codeHeard;
         }
+
+        static void OnChallengeTaken(Cloud c, string id, string name) => Online?.ChallengeTaken(c, id, name);
+
+        static void OnCodeHeard(Cloud c, string kind, string code, string from) => Online?.CodeHeard(c, kind, code, from);
 
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Pump.Add(step);
 
@@ -136,6 +149,8 @@ namespace WolfArena.App
             Leave();
             waiting = null;
             LobbyHooks.BackInLobby -= OnBackInLobby;
+            CodeRelay.ChallengeTaken -= taken;
+            CodeRelay.CodeHeard -= codeHeard;
             if (ReferenceEquals(LobbyHooks.Online, Online))
                 LobbyHooks.Online = null;
             Pump.Remove(step);
