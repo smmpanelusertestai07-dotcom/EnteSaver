@@ -49,8 +49,10 @@ export class FakeSql {
   }
 }
 
-// The runtime keeps at most 2,048 bytes of a socket's attachment (serialized) and throws past them.
-export const ATTACHMENT_MAX = 2048;
+// The runtime keeps at most 16,384 bytes of a socket's attachment (V8-serialized, as node:v8 does:
+// the same count) and throws past them ("A WebSocket 'attachment' cannot be larger than 16384
+// bytes", workerd; Cloudflare's WebSocket best practices page says the same).
+export const ATTACHMENT_MAX = 16384;
 
 export class FakeSocket {
   constructor() {

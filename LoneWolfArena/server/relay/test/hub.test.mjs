@@ -3,6 +3,7 @@
 // topic rules, retained messages, fan-out, and the retention alarm.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { serialize } from 'node:v8';
 import {
   CLOCK_SLACK,
   CONNECT_PART,
@@ -19,9 +20,11 @@ import {
   RATE_PER_S,
   RECHECK_EVERY,
 } from '../src/hub.js';
-import { ROOT } from '../src/mqtt.js';
+import { ROOT, TOPIC_MAX } from '../src/mqtt.js';
 import { MIN, Player, SEC, T0, clock, makeEnv, makeKeys, players, q, setCfg } from '../../test/helpers.mjs';
-import { Client, DISCONNECT, FakeCtx, PINGREQ, connectPacket, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket } from './fakes.mjs';
+import {
+  ATTACHMENT_MAX, Client, DISCONNECT, FakeCtx, PINGREQ, connectPacket, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket,
+} from './fakes.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -197,10 +200,15 @@ describe('limits', () => {
     assert.equal(b.closed, false);
     await b.send(publish(R('lobby'), 'x'.repeat(MAX_PAYLOAD + 1)));
     assert.equal(b.closed, true);
-    // subscriptions past what the runtime keeps of a socket's attachment (2,048 bytes) close it too
+    // the most a socket's attachment holds, MAX_SUBS filters of TOPIC_MAX characters of a script
+    // the runtime keeps in two bytes a character, still fits what it keeps of one (ATTACHMENT_MAX):
+    // the socket stays open, and with a budget's count added (save: u, ud) it still fits
     const c = await online(hub, ps[0]);
-    for (let i = 0; i < 20; i++) await c.send(subscribePacket(i + 1, R(`r/${'x'.repeat(100)}${i}`)));
-    assert.equal(c.closed, true);
+    const wide = (i) => R(`g/${String.fromCharCode(0x4e00 + i)}`).padEnd(TOPIC_MAX, '\u4e8c');
+    for (let i = 0; i < MAX_SUBS; i++) await c.send(subscribePacket(i + 1, wide(i)));
+    assert.deepEqual([c.closed, c.take().length, c.ws.att.subs.length, c.ws.att.subs[0].length], [false, MAX_SUBS, MAX_SUBS, TOPIC_MAX]);
+    const most = serialize({ ...c.ws.att, u: 2 ** 31 - 1, ud: 2 ** 31 - 1 }).length;
+    assert.ok(most > 16000 && most <= ATTACHMENT_MAX, `the largest attachment: ${most} bytes`);
   });
 
   test(`at most ${MAX_CONNS} sockets: then sockets that never signed in within ${CONNECT_WAIT / SEC} s make room, else 503`, async () => {
