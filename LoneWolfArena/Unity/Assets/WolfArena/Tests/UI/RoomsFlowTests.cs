@@ -32,10 +32,11 @@ namespace WolfArena.UI.Tests
         public string RoomPin => "";
         public bool RoomPublic => true;
         public string RoomTid { get; set; } = "";
-        public GDict RoomRules => new GDict();
-        public GDict JoinedRules => new GDict();
+        public GDict RoomRules { get; set; } = new GDict();
+        public GDict JoinedRules { get; set; } = new GDict();
         public string JoinState { get; set; } = "";
-        public string JoiningCode() => "";
+        public string Joining = "";
+        public string JoiningCode() => Joining;
         public GDict JoinCard() => new GDict();
         public bool RoomWaitingHost() => false;
         public bool RoomHeld() => false;

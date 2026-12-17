@@ -31,6 +31,7 @@ namespace WolfArena.UI
         bool rStarting;
         string rSig = "";
         string rBuiltAs = "";           // what the room's page on screen was built for: "host", "player"; "" none (the list, the create form)
+        string rDrawn = "";             // what its title and INFO column were drawn from (RoomDrawnNow); "" none
 
         /// <summary>The room is on this phone: hosted, or joined (or being joined).</summary>
         bool InThisRoom => link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
@@ -44,6 +45,7 @@ namespace WolfArena.UI
         void ForgetRoomPage()
         {
             rBuiltAs = "";
+            rDrawn = "";
             rCount = rStatus = rNote = rWait = rFeeWhen = null;
             rStart = rInviteAll = rPaid = null;
             rSeats = null;
@@ -53,6 +55,30 @@ namespace WolfArena.UI
 
         /// <summary>RoomRules of the room this phone is in (the hosted room's, else the joined room's).</summary>
         GDict RoomRulesNow => link.RoomCode != "" ? link.RoomRules : link.JoinedRules;
+
+        /// <summary>room_page.gd build's size: the room's group (1 SOLO, 2 DUO, 4 SQUAD; a host with no group yet: its rules').</summary>
+        long PageSize(bool host)
+        {
+            long size = link.GroupSize();
+            if (size < 1)
+                size = GV.Int(host ? link.RoomRules.Get("size", 1L) : 1L);
+            return size;
+        }
+
+        /// <summary>
+        /// What the room's page draws once, when it is built (room_page.gd build: the title from RoomPage.title, the INFO column
+        /// from _info_panel): the role, the room's ID, its size, PUBLIC / PRIVATE, the padlock, the host's password and the room's
+        /// rules. Godot builds the page again at every room_changed and group_changed (lobby_friends.gd _on_room_changed,
+        /// _on_room_group_changed: open("room")); here the page is built again when this changed (RefreshRoomPage), so a join the
+        /// host let in shows the room's own name, team size and rules (Cloud.joined_rules came with the host's roster).
+        /// </summary>
+        string RoomDrawnNow()
+        {
+            bool host = link.RoomCode != "";
+            return (host ? "host|" : "player|") + (host ? link.RoomCode : link.JoiningCode()) + "|" + GV.Str(PageSize(host)) + "|"
+                + GV.Str(link.RoomListed()) + "|" + (link.RoomLocked() ? "locked" : "open") + "|" + (link.RoomPin ?? "") + "|"
+                + GodotJson.Stringify(RoomRulesNow ?? new GDict());
+        }
 
         /// <summary>RoomPage.paid_state: {} for a free room, else fee, size, whether this phone hosts it, whether its fee is paid and the card.
         /// Not as Godot (W03: hidden, not greyed): {} while the paid rooms are hidden (IRoomsServer.PaidShown), so the page shows
@@ -102,9 +128,7 @@ namespace WolfArena.UI
         {
             bool host = link.RoomCode != "";
             GDict rules = RoomRulesNow;
-            long size = link.GroupSize();
-            if (size < 1)
-                size = GV.Int(host ? link.RoomRules.Get("size", 1L) : 1L);
+            long size = PageSize(host);
             var root = new VisualElement { name = "RoomPageRoot" };
             UiKit.FullRect(root);
             body.Add(root);
@@ -219,6 +243,7 @@ namespace WolfArena.UI
             }
             root.Add(actions);
             rBuiltAs = host ? "host" : "player";
+            rDrawn = RoomDrawnNow();
             RefreshRoomPage();
         }
 
@@ -226,11 +251,13 @@ namespace WolfArena.UI
         /// room_page.gd follow_status: everything the page shows that follows the room (called when the room, the group, the
         /// wallets or the open list change, and every RoomsHost.REFRESH_S), only the parts the page was built with (a host's
         /// START, INVITE ALL ONLINE and fee line; a player's line in START's place). With lobby_friends.gd _on_room_changed's page
-        /// part: this phone's own room or join changed what the page is (the create form gave way to the room CREATE ROOM
-        /// opened, a player became a host or a host a player), so the room's page is built again, unless a popup is over it
-        /// (RoomPage.asking: the next refresh after it closed builds it); the create form is never redrawn otherwise. Out of the
-        /// room, why is the lobby's to say (RoomsHost.OnRoomChanged: Cloud.room_notice, then the list); a join that ended goes
-        /// back to the list with its line.
+        /// part (open("room") at each room_changed and group_changed): this phone's own room or join changed what the page is
+        /// (the create form gave way to the room CREATE ROOM opened, a player became a host or a host a player, or the room's
+        /// ID, team size, PUBLIC / PRIVATE, padlock, password or rules are not what the page drew: RoomDrawnNow, such as a join
+        /// its host let in, whose roster brought the room's rules), so the room's page is built again, unless a popup is over it
+        /// (RoomPage.asking: the page goes on following the room under it, and the next refresh after it closed builds it);
+        /// the create form is never redrawn otherwise. Out of the room, why is the lobby's to say (RoomsHost.OnRoomChanged:
+        /// Cloud.room_notice, then the list); a join that ended goes back to the list with its line.
         /// </summary>
         void RefreshRoomPage()
         {
@@ -256,12 +283,15 @@ namespace WolfArena.UI
                     return;
                 }
             }
-            else if ((rBuiltAs == "host") != host)
+            else if ((rBuiltAs == "host") != host || !string.Equals(RoomDrawnNow(), rDrawn, StringComparison.Ordinal))
             {
-                // (a page built for the other role: the room's page for what this phone is now)
+                // (a page built for the other role, or for another room, team size or rules: the room's page for what this
+                //  phone is in now; under a popup the page goes on following the room, and is built once the popup closed)
                 if (popup == null)
+                {
                     Open("room");
-                return;
+                    return;
+                }
             }
             RoomStatus st = StatusNow();
             List<GDict> members = link.Members();

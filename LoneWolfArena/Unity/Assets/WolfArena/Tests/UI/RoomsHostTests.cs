@@ -657,6 +657,57 @@ namespace WolfArena.UI.Tests
             Assert.That(s.Q("RoomWait"), Is.Not.Null);
         }
 
+        /// <summary>Review round 3, R1 (lobby_friends.gd _on_room_changed and _on_room_group_changed: open("room") at each
+        /// room_changed and group_changed): a player's page built while the join was still asking (no rules, no group yet:
+        /// CUSTOM ROOM, SOLO, CLASSIC, today's rule table) is built again once the host let the player in: the roster brought the
+        /// room's rules first (Cloud.joined_rules: room_changed) and its team size after them (group_changed: the page's next
+        /// refresh), so the page shows the room's own name as its title, DUO and CUSTOM on its mode line and the host's rules in
+        /// its table; a question over the page keeps it until it closed (RoomPage.asking).</summary>
+        [Test]
+        public void AJoinTheHostLetInShowsTheRoomsOwnNameTeamSizeAndRules()
+        {
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            link.Joining = "246810";
+            link.JoinState = "asking";                  // (Cloud.join_room: asking the room's host)
+            s.Flow.JoinNow("246810", "", new GDict(), false);
+            Assert.That(link.Calls, Does.Contain("join:246810::-"));
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"), "the join's page");
+            Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("CUSTOM ROOM"), "no rules yet");
+            Assert.That(s.Q<Label>("RoomMode").text, Is.EqualTo("LONE WOLF  ·  SOLO  ·  CLASSIC"));
+            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("5"));
+            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID 246810"));
+
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            link.JoinedRules = new GDict { ["name"] = "MINE", ["rounds"] = 3L, ["hp"] = 100L };
+            link.Fire();                                // (the host's roster: its rules, room_changed; the group still SOLO)
+            Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("MINE"), "the room's own name");
+            Assert.That(s.Q<Label>("RoomMode").text, Is.EqualTo("LONE WOLF  ·  SOLO  ·  CUSTOM"));
+            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("3"), "the host's rules");
+            Assert.That(s.Q<Label>("RuleValue_hp").text, Is.EqualTo("100"));
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"));
+
+            link.Size = 2;                              // (the same roster's team size: group_changed, no room_changed)
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.Q<Label>("RoomMode").text, Is.EqualTo("LONE WOLF  ·  DUO  ·  CUSTOM"), "its team size at the next refresh");
+            Assert.That(s.Q("Slot_1_1"), Is.Not.Null, "DUO's places");
+            Assert.That(s.Q<Label>("RoomCount").text, Is.EqualTo("2/4"));
+
+            s.Q<UiButton>("RoomsClose").EmitPressed();  // (a question over the page: LEAVE THIS ROOM?)
+            Assert.That(s.PopupOpen, Is.True);
+            link.JoinedRules = new GDict { ["name"] = "MINE", ["rounds"] = 7L, ["hp"] = 100L };
+            link.Fire();
+            Assert.That(s.PopupOpen, Is.True, "the question stays");
+            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("3"), "not built under the question");
+            s.Back();                                   // (STAY)
+            Assert.That(s.PopupOpen, Is.False);
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("7"), "built at the refresh after it closed");
+            Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("MINE"));
+        }
+
         /// <summary>The create form opened after a join that ended (WRONG PASSWORD: its line under the list) stays at the page's
         /// refresh: the create form is never redrawn by the room or the join (lobby_friends.gd _on_room_changed).</summary>
         [Test]
