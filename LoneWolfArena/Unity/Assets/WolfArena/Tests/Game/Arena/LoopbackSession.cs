@@ -12,10 +12,10 @@ namespace WolfArena.Game.Tests
     /// clock, which the tests hold), events through Godot's JSON (every number arrives a double), states with the sender's
     /// clock (last_state_sent_ms). An end delivers only when it is pumped (its phone's frame). "bye" (EndSession) ends the
     /// other end with "left". AWAY as cloud.gd reports it: GoAway freezes one end (nothing in or out, what was on its way to
-    /// it lost) and the other hears peer_away_changed(id, true); ComeBack makes it rejoining (until the other phone's
-    /// "sync") and the other hears it back. An absence past the grace (PastGrace) ends the end that stayed with "left";
-    /// the end away then ends with "connection lost" as it comes back (ComeBackPastGrace). Both ends draw the same
-    /// match_seed from one text, and their round trip is twice the delay (LOCAL: the LAN's tag).
+    /// it lost) and the other hears peer_away_changed(id, true) once what it had sent is in; ComeBack makes it rejoining
+    /// (until the other phone's "sync") and the other hears it back. An absence past the grace (PastGrace) ends the end
+    /// that stayed with "left"; the end away then ends with "connection lost" as it comes back (ComeBackPastGrace). Both
+    /// ends draw the same match_seed from one text, and their round trip is twice the delay (LOCAL: the LAN's tag).
     /// </summary>
     sealed class LoopbackLink
     {
@@ -40,12 +40,17 @@ namespace WolfArena.Game.Tests
 
         internal long NextSeq() => ++seq;
 
-        /// <summary>`end`'s phone goes silent (an app in the background, out of signal): the other end hears it AWAY.</summary>
+        /// <summary>
+        /// `end`'s phone goes silent (an app in the background, out of signal): the other end hears it AWAY once what it had
+        /// already sent is in. cloud.gd takes a player for AWAY when it was silent AWAY_AFTER_MS (3 s), so its last states
+        /// always arrive before that word; here the word comes sooner, the link's delay from now, right after the last of
+        /// them (a state of its own arriving after AWAY would hand the frozen fighter back the HP the other phone took).
+        /// </summary>
         public void GoAway(LoopbackSession end)
         {
             end.Away = true;
             end.DropInbox();
-            end.Other.Note(LoopbackSession.Kind.AwayNote, "");
+            end.Other.Note(LoopbackSession.Kind.AwayNote, "", DelayMs);
         }
 
         /// <summary>`end`'s phone is back within the grace: rejoining until the other phone's word; the other end hears it.</summary>
@@ -314,10 +319,11 @@ namespace WolfArena.Game.Tests
             Other.inbox.Add(it);
         }
 
-        // What this end's own session learns now (AWAY, back, its end): at its next frame.
-        internal void Note(Kind kind, string name)
+        // What this end's own session learns (AWAY, back, its end): at its next frame from now, or `afterMs` later.
+        // (AWAY's `afterMs`: what the silent end had already sent comes first, at the same ms too: its Seq is lower)
+        internal void Note(Kind kind, string name, long afterMs = 0)
         {
-            inbox.Add(new Item { Kind = kind, Name = name, DueMs = LoopbackLink.NowMs(), Seq = link.NextSeq() });
+            inbox.Add(new Item { Kind = kind, Name = name, DueMs = LoopbackLink.NowMs() + afterMs, Seq = link.NextSeq() });
         }
 
         internal void DropInbox() => inbox.Clear();

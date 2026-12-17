@@ -459,6 +459,22 @@ namespace WolfArena.Tour.Tests
             Assert.That(AutoTour.ScriptExitCode(driver.Result, 0, driver.StoppedAt), Is.EqualTo(AutoTour.EXIT_STOPPED));
         }
 
+        // The message of the exception StopsItself's line throws: a null dereference's, as this runtime words it. Unity's
+        // Mono words it without the period that `new NullReferenceException().Message` ends with there; .NET words both
+        // alike.
+        static string NullDereferenceMessage()
+        {
+            object nothing = null;
+            try
+            {
+                return nothing.ToString();
+            }
+            catch (NullReferenceException e)
+            {
+                return e.Message;
+            }
+        }
+
         IEnumerator StopsItself()
         {
             said.Add("run stops on purpose on the next line");
@@ -489,7 +505,7 @@ namespace WolfArena.Tour.Tests
             Assert.That(errs.Count(), Is.EqualTo(1));
             Assert.That(errs.StoppedAt(), Is.EqualTo(stopLine));
             Assert.That(errs.Lines()[0], Is.EqualTo("at " + ThisFile() + ":" + stopLine.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + " in StopsItself: NullReferenceException: " + new NullReferenceException().Message));
+                + " in StopsItself: NullReferenceException: " + NullDereferenceMessage()));
             Assert.That(AutoTour.ScriptExitCode(driver.Result, errs.Count(), driver.StoppedAt), Is.EqualTo(AutoTour.EXIT_STOPPED));
             // The harness's last line: the await gave the 0 of run()'s `-> int` (autotest_unit's line), not <null>.
             object gave = AutoTour.ScriptResult(driver.Result, driver.StoppedAt);
