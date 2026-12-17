@@ -518,10 +518,11 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   shove it out, or stand in its lying body). Then it moves along its way, the least way toward the
   one who put it down first (the fighter stays behind it, as that phone has it), else the least way
   away, at most 1 m (ShieldWall.SHIFT_MAX), into no fighter (the other phone's as drawn here too)
-  and its middle across nothing of the map; else there is none on this phone (it still counts as
-  one of that player's walls): arena.gd _net_wall_at, ShieldWall.clear_spot. tests/collide_check.gd:
-  standing, lying across and along its way, and with the one who put it down right behind the
-  spot. The room needs none of this either: it puts each wall where every body is.
+  and its middle across nothing of the map nor another wall; else there is none on this phone (it
+  still counts as one of that player's walls): arena.gd _net_wall_at, ShieldWall.clear_spot.
+  tests/collide_check.gd: standing, lying across and along its way, and with the one who put it
+  down or another wall right behind the spot. The room needs none of this either: it puts each
+  wall where every body is.
 - The same online, the other phone's fighter lying on a slope: no state carries its lean, so it
   leans here with the floor under it (RemoteFighter._lean_on_floor: the floor's normal from a
   short ray down at its feet, eased as fighter.gd _update_lean eases it, with no room check: it

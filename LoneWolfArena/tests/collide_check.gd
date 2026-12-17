@@ -19,9 +19,10 @@ extends Node
 ##   WALL: it stands past the legs and the player is never in it nor moved by it; with the stage's
 ##   wall too near behind the legs for one, none (and none spent);
 ## - the other phone's QUICK WALL arriving on the player (on the map: standing, lying across and
-##   along its way, and with the one who put it down right behind the spot): it stands clear of the
-##   player, moved at most ShieldWall.SHIFT_MAX along its way (toward the one who put it down where
-##   it can, never into that one's fighter), or there is none; the player is never in it nor moved;
+##   along its way, and with the one who put it down or another wall right behind the spot): it
+##   stands clear of the player, moved at most ShieldWall.SHIFT_MAX along its way (toward the one who
+##   put it down where it can, never into that one's fighter nor across another wall), or there is
+##   none; the player is never in it nor moved;
 ## - lying, the aim swung back over the own legs and the trigger held: no shot until the lying body
 ##   has turned to within Fighter.PRONE_FIRE_CONE of the aim, the gun turned toward it as far as
 ##   that; then every shot with the gun along the aim, its muzzle out in front; with two fighters at
@@ -749,9 +750,10 @@ func _own_wall() -> void:
 ## moves toward the one who put it down (the player stays behind it, as that phone has it). Lying
 ## along its way, legs toward the one who put it down (further than ShieldWall.SHIFT_MAX clears),
 ## and standing with the one who put it down (its fighter as drawn here) right behind the spot: it
-## moves away, behind the player, never into that fighter. Lying along its way with its middle 0.3
-## m nearer (no room within SHIFT_MAX either way): no wall. Never moved more than SHIFT_MAX; the
-## player never in it nor moved by it.
+## moves away, behind the player, never into that fighter. Standing with another wall right behind
+## the spot (between it and the one who put it down): its middle crosses no wall nor anything of the
+## map, so it moves away. Lying along its way with its middle 0.3 m nearer (no room within SHIFT_MAX
+## either way): no wall. Never moved more than SHIFT_MAX; the player never in it nor moved by it.
 func _remote_wall() -> void:
 	var toward := dummy.global_position - _home
 	toward.y = 0.0
@@ -761,10 +763,12 @@ func _remote_wall() -> void:
 	var across := atan2(-fwd.z, fwd.x)       # lying across the wall's way
 	# [what, stance, facing, the wall's middle along fwd from the player's feet, the way it moves (-1
 	#  toward the one who put it down, 1 away, 0 no wall), that one's fighter along fwd from the
-	#  wall's middle (NAN: none)]
-	for c: Array in [["standing", STAND, yaw, 0.1, -1, NAN], ["lying across its way", PRONE, across, 0.1, -1, NAN],
-			["lying along its way", PRONE, yaw, 0.1, 1, NAN], ["lying along its way, 0.3 m nearer", PRONE, yaw, -0.3, 0, NAN],
-			["standing, the one who put it down right behind the spot", STAND, yaw, 0.1, 1, -0.9]]:
+	#  wall's middle (NAN: none), another wall's middle along fwd from the wall's middle (NAN: none;
+	#  0.06 m clear of the player)]
+	for c: Array in [["standing", STAND, yaw, 0.1, -1, NAN, NAN], ["lying across its way", PRONE, across, 0.1, -1, NAN, NAN],
+			["lying along its way", PRONE, yaw, 0.1, 1, NAN, NAN], ["lying along its way, 0.3 m nearer", PRONE, yaw, -0.3, 0, NAN, NAN],
+			["standing, the one who put it down right behind the spot", STAND, yaw, 0.1, 1, -0.9, NAN],
+			["standing, another wall right behind the spot", STAND, yaw, 0.1, 1, NAN, -0.7]]:
 		for n in arena.get_children():
 			if n is ShieldWall:
 				n.queue_free()
@@ -776,6 +780,13 @@ func _remote_wall() -> void:
 			pup = _tick_puppet("THROWER", Vector3.ZERO, 100)
 			pup.global_position = put + fwd * float(c[5])     # before its first tick: it stays there
 			pup.aim_yaw = yaw
+		var behind: ShieldWall = null
+		if not is_nan(float(c[6])):
+			behind = ShieldWall.new()
+			arena.add_child(behind)
+			var behind_at := put + fwd * float(c[6])
+			behind.global_position = behind_at
+			behind.look_at(behind_at + fwd, Vector3.UP)
 		await _tick(10)
 		if int(c[1]) == PRONE:
 			p.toggle_prone()
@@ -787,7 +798,7 @@ func _remote_wall() -> void:
 		arena.call("_on_net_event", "wall", [put.x, put.y, put.z, yaw])
 		var wall: ShieldWall = null
 		for n in arena.get_children():
-			if n is ShieldWall and not n.is_queued_for_deletion():
+			if n is ShieldWall and n != behind and not n.is_queued_for_deletion():
 				wall = n
 		await _run(30, [p])
 		var moved := before.distance_to(p.global_position)
