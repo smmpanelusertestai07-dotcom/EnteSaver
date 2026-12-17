@@ -24,6 +24,7 @@ namespace WolfArena.App.Tests
         Func<Transform, IHud> keepNewHud;
         Func<IHud, bool> keepHudShown;
         Action<IHud, bool> keepShowHud;
+        Action<ICanvas2D, Rect> keepDrawLayout;
 
         [SetUp]
         public void RegisterTheFonts()
@@ -37,6 +38,7 @@ namespace WolfArena.App.Tests
             keepNewHud = HudEditor.NewHud;
             keepHudShown = PauseMenu.HudShown;
             keepShowHud = PauseMenu.ShowHud;
+            keepDrawLayout = SettingsPanel.DrawLayout;
         }
 
         [TearDown]
@@ -48,6 +50,7 @@ namespace WolfArena.App.Tests
             HudEditor.NewHud = keepNewHud;
             PauseMenu.HudShown = keepHudShown;
             PauseMenu.ShowHud = keepShowHud;
+            SettingsPanel.DrawLayout = keepDrawLayout;
             Services.Reset();
             fonts.Dispose();
         }
@@ -90,6 +93,24 @@ namespace WolfArena.App.Tests
             Assert.That(PauseMenu.ShowHud, Is.Not.Null, "and sets it");
             Assert.That(PauseMenu.HudShown(null), Is.False, "no HUD: none shown");
             Assert.DoesNotThrow(() => PauseMenu.ShowHud(null, true), "no HUD: nothing to show");
+        }
+
+        /// <summary>settings_panel.gd draw_layout: SETTINGS' MY HUD picture draws the player's own layout with the HUD's
+        /// drawing (HUD.DrawLayout); before, nothing set it and the picture showed the arena alone.</summary>
+        [Test]
+        public void SettingsMyHudPictureGetsTheHudsDrawing()
+        {
+            SettingsPanel.DrawLayout = null;
+            SmalluiHooks.Install();
+            Assert.That(SettingsPanel.DrawLayout, Is.Not.Null, "the HUD page's picture draws the layout");
+            // (no GameState registered: the default layout with the default settings' buttons)
+            var rec = new RecordingCanvas { Size = new Vector2(760f, 457.5f) };
+            SettingsPanel.DrawHudTile(rec, null);
+            int textures = 0;
+            foreach (CanvasCall c in rec.Calls)
+                if (c.Op == "draw_texture_rect")
+                    textures++;
+            Assert.That(textures, Is.GreaterThan(10), "the buttons' glyphs, the weapon and the minimap's arrow over the plate");
         }
 
         [Test]

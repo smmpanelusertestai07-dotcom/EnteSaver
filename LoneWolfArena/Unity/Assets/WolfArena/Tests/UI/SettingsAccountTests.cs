@@ -691,6 +691,10 @@ namespace WolfArena.UI.Tests
             game.Online = true;
             game.RoomRules = new GDict { { "rounds", 3L } };
             game.LastResult = new GDict { { "won", true } };
+            GDict myHud = HudLayout.ToSave(HudLayout.Current(new GDict()));
+            ((GDict)myHud["jump"])["o"] = 0.4;
+            game.SaveHudLayout(myHud);                  // the player's own HUD (the HUD editor's SAVE)
+            Assert.That(game.HudLayout.IsEmpty(), Is.False);
             game.Settings["vibrate_damage"] = true;
             game.Settings["dynamic_joystick"] = false;
             game.Settings["mode"] = "lonewolf";
@@ -719,6 +723,7 @@ namespace WolfArena.UI.Tests
             Assert.That(GameScenes.GuestOk(game), Is.False, "the guest login comes back");
             Assert.That(game.Practice || game.Online, Is.False);
             Assert.That(game.RoomRules.IsEmpty() && game.LastResult.IsEmpty(), Is.True, "nothing of the session");
+            Assert.That(game.HudLayout.IsEmpty(), Is.True, "Game.hud_layout = {}: the default HUD now, not after a restart");
             Assert.That(game.Settings["vibrate_damage"], Is.EqualTo(false));
             Assert.That(game.Settings["dynamic_joystick"], Is.EqualTo(true));
             Assert.That(game.Settings["mode"], Is.EqualTo("training"), "a new install's settings");

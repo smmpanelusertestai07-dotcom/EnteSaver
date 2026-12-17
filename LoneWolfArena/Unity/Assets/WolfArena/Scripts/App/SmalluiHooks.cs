@@ -9,7 +9,8 @@
 // printed to the system log once the first scene is loaded, in every run but an automated one (PrintsTheNotice).
 // The custom HUD editor (hud_editor.gd: the HudEditor scene, and over a match the in-match menu's) shows the widgets on
 // the HUD lane's HUD in its editor mode (HudEditor.NewHud), and the in-match menu hides the match's HUD while it is open
-// (PauseMenu.HudShown, PauseMenu.ShowHud), all set in Install.
+// (PauseMenu.HudShown, PauseMenu.ShowHud); SETTINGS' HUD page draws the player's own layout in its MY HUD picture with the
+// HUD's drawing (settings_panel.gd draw_layout: SettingsPanel.DrawLayout, HUD.DrawLayout), all set in Install.
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -47,6 +48,7 @@ namespace WolfArena.App
             };
             PauseMenu.HudShown = h => h is HUD x && x.Visible;
             PauseMenu.ShowHud = (h, on) => { if (h is HUD x) x.Visible = on; };
+            SettingsPanel.DrawLayout = (ci, r) => HUD.DrawLayout(ci, r);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

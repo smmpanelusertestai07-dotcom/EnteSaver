@@ -42,11 +42,11 @@ namespace WolfArena.UI
     /// carry-over steps run in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): the quarantine copies
     /// (CarryOver.EraseCopies), GameState.AfterDeleteMyData, and last the snapshot of the Godot files the Unity app made
     /// at its first start (CarryOver.EraseSnapshot). Not ported: Game.lan (PLAY WITHOUT INTERNET has no port), Game.session
-    /// and Game.match_notice (no port holds them; DELETE MY DATA runs in the lobby, where they are empty), Game.hud_layout's
-    /// reset (the hud lane's GameState.HudLayout: OPEN), Game.autotest's skip of erase_files (the tests' stores are their
-    /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
-    /// of what the erase deletes is left (Left); otherwise LEFT_TEXT says that some files are still there (a run whose
-    /// files folder lets nothing be written or removed: FileStore.ClosedWhy). And the crash reports (Unity only:
+    /// and Game.match_notice (no port holds them; DELETE MY DATA runs in the lobby, where they are empty), Game.autotest's
+    /// skip of erase_files (the tests' stores are their own). The port's own: the notice says Godot's "Everything Wolf
+    /// Arena kept on this phone is deleted" only when none of what the erase deletes is left (Left); otherwise LEFT_TEXT
+    /// says that some files are still there (a run whose files folder lets nothing be written or removed:
+    /// FileStore.ClosedWhy). And the crash reports (Unity only:
     /// ICrashReports, App's CrashLog; SettingsCrash): ForgetEverything empties their log and deletes the reports not
     /// sent yet, and EraseAll has a player's OFF and this run's marker written again a frame later.
     /// </summary>
@@ -333,7 +333,9 @@ namespace WolfArena.UI
         /// install: settings, profile (the guest login comes back), HUD layout, the chats and the session's choices. The
         /// files are erase_files'. Returns whether the relay was told. The game's server: a PAID CUSTOM room not started
         /// yet is called off first (its fees back), then all this phone knew of it goes (ServerApi.forget: the coins shown,
-        /// the recovery code kept here)." Game.lan, Game.session, Game.match_notice and Game.hud_layout: see the class.
+        /// the recovery code kept here)." Game.lan, Game.session and Game.match_notice: see the class. Game.hud_layout =
+        /// {}: GameState.HudLayout (the default HUD from now on, not only after a restart: a later save of the HUD editor
+        /// would write the old one back).
         /// The port's own: the crash reports' log, the reports not sent yet and the running marker's tail
         /// (ICrashReports.Forget: the switch's position kept for EraseAll).</summary>
         public static bool ForgetEverything()
@@ -350,6 +352,7 @@ namespace WolfArena.UI
             if (Services.TryGet(out GameState game))
             {
                 game.Profile = GameState.DefaultProfile();
+                game.HudLayout = new GDict();
                 game.LastResult = new GDict();
                 game.Practice = false;
                 game.Online = false;
