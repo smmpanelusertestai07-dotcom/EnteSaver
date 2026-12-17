@@ -50,7 +50,8 @@
   manifest_value_problems, url_problems, hardening_problems): ProjectSettings keep downloads over HTTP not allowed
   (insecureHttpOption 0), Strip Engine Code on, Android on IL2CPP, IL2CPP's stack traces without file names and
   line numbers (no il2cppStacktraceInformation Android 1: source paths in the APK) and its C++ configuration not
-  Debug (a fast test APK sets that for its build only); every class a runtime script reads with
+  Debug (no il2cppCompilerConfiguration Android 0; Unity's values: Debug 0, Release 1, Master 2; a fast test APK sets
+  Debug for its build only); every class a runtime script reads with
   JsonUtility.FromJson<T> has a preserve="all" line in a link.xml under Assets (a release build strips at the
   level High: the linker cannot see what JsonUtility fills by name), and every link.xml parses; no XML or C# under
   Assets (tests aside) sets android:debuggable, android:allowBackup or android:usesCleartextTraffic to true,
@@ -202,9 +203,10 @@ def release_settings_problems(text):
     if platform_value(text, "il2cppStacktraceInformation") == "1":
         out.append("ProjectSettings: il2cppStacktraceInformation must not be Android: 1 (file names and line numbers put the "
                    "source paths into the APK; a release build is MethodOnly: ReleaseHardening)")
-    if platform_value(text, "il2cppCompilerConfiguration") == "1":
-        out.append("ProjectSettings: il2cppCompilerConfiguration must not be Android: 1 (Debug: a fast test APK sets it "
-                   "for its build only, BuildTools.PrepareFast; a release build is Master: ReleaseHardening)")
+    # Unity's Il2CppCompilerConfiguration: Debug = 0, Release = 1 (Unity's default: the map names no Android), Master = 2.
+    if platform_value(text, "il2cppCompilerConfiguration") == "0":
+        out.append("ProjectSettings: il2cppCompilerConfiguration must not be Android: 0 (Debug: no C++ optimisation; a fast "
+                   "test APK sets it for its build only, BuildTools.PrepareFast; a release build is Master: ReleaseHardening)")
     return out
 
 

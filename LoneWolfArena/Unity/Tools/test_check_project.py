@@ -548,11 +548,29 @@ class ReleaseSettings(unittest.TestCase):
         self.assertIn("IL2CPP", found[0])
 
     def test_file_names_in_stack_traces_or_a_debug_compiler_fail(self):
+        # Unity's Il2CppCompilerConfiguration: Debug = 0, Release = 1, Master = 2.
         found = cp.release_settings_problems(SETTINGS_OK.replace("il2cppStacktraceInformation: {}", "il2cppStacktraceInformation:\n    Android: 1")
-                                             .replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration: {Android: 1}"))
+                                             .replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration: {Android: 0}"))
         self.assertEqual(len(found), 2, found)
         self.assertIn("il2cppStacktraceInformation", found[0])
         self.assertIn("il2cppCompilerConfiguration", found[1])
+        self.assertIn("Android: 0 (Debug", found[1])
+
+    def test_a_debug_compiler_in_a_block_map_fails(self):
+        found = cp.release_settings_problems(SETTINGS_OK.replace("il2cppCompilerConfiguration: {}",
+                                                                 "il2cppCompilerConfiguration:\n    Android: 0\n    Standalone: 2"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("il2cppCompilerConfiguration", found[0])
+
+    def test_release_and_master_compilers_pass(self):
+        for value in ("1", "2"):
+            for text in (SETTINGS_OK.replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration: {Android: %s}" % value),
+                         SETTINGS_OK.replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration:\n    Android: %s" % value)):
+                self.assertEqual(cp.release_settings_problems(text), [], value)
+
+    def test_a_debug_compiler_for_another_platform_passes(self):
+        text = SETTINGS_OK.replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration: {Standalone: 0}")
+        self.assertEqual(cp.release_settings_problems(text), [])
 
     def test_master_and_method_only_pass(self):
         text = SETTINGS_OK.replace("il2cppStacktraceInformation: {}", "il2cppStacktraceInformation:\n    Android: 0\n    Standalone: 1") \
