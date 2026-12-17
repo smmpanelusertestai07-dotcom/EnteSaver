@@ -120,6 +120,41 @@ namespace WolfArena.Core.Tests
         }
 
         [Test]
+        public void TheLinesShowInTheLoginAndTheLobbyOnly()
+        {
+            Assert.That(PhoneLines.ShowIn(SceneNames.Login), Is.True);
+            Assert.That(PhoneLines.ShowIn(SceneNames.Lobby), Is.True);
+            foreach (string scene in new[] { SceneNames.Bootstrap, SceneNames.Loading, SceneNames.Arena, SceneNames.TeamArena,
+                         SceneNames.TeamArenaNet, SceneNames.HudEditor, null, "", "Unknown" })
+                Assert.That(PhoneLines.ShowIn(scene), Is.False, "a line waits in " + (scene ?? "null"));
+        }
+
+        [Test]
+        public void ALineIsTheLobbyNoticesTextAndCaption()
+        {
+            PhoneLines.Split(NetNotes.NO_INTERNET, out string text, out string caption);
+            Assert.That(text, Is.EqualTo(NetNotes.OFFLINE), "lobby_net.gd's own words");
+            Assert.That(caption, Is.EqualTo(NetNotes.STILL_WORKS));
+            PhoneLines.Split(NetNotes.SIGN_IN, out text, out caption);
+            Assert.That(text, Is.EqualTo("THIS WI-FI NEEDS A SIGN-IN"));
+            Assert.That(caption, Is.EqualTo("OPEN THE PHONE'S WI-FI SETTINGS"), "(short enough beside its text in the lobby's notice)");
+            PhoneLines.Split(HeatSteps.HOT_NOTE + "HIGH", out text, out caption);
+            Assert.That(text, Is.EqualTo("THE PHONE IS HOT"));
+            Assert.That(caption, Is.EqualTo("GRAPHICS LOWERED TO HIGH"));
+            PhoneLines.Split(DiskWatch.FULL_NOTE, out text, out caption);
+            Assert.That(text, Is.EqualTo("PHONE STORAGE FULL"));
+            Assert.That(caption, Is.EqualTo("FREE SOME SPACE SO THE GAME CAN SAVE"));
+            PhoneLines.Split(NetNotes.BACK, out text, out caption);
+            Assert.That(text, Is.EqualTo("BACK ONLINE"));
+            Assert.That(caption, Is.Empty, "no caption");
+            PhoneLines.Split(null, out text, out caption);
+            Assert.That(text + caption, Is.Empty);
+            PhoneLines.Split("A - B - C", out text, out caption);
+            Assert.That(text, Is.EqualTo("A"));
+            Assert.That(caption, Is.EqualTo("B - C"), "the first one splits");
+        }
+
+        [Test]
         public void TheRetriesWaitLongerUpToTheCap()
         {
             var b = new Backoff();

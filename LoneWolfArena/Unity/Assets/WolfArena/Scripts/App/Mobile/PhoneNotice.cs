@@ -1,10 +1,12 @@
 // The mobile lane (sp-mobile): Assets/WolfArena/Scripts/App/Mobile/PhoneNotice.cs. The line the player sees when the
 // phone did something the game answers by itself (PhoneHost: the internet went or came back, a Wi-Fi that needs a
-// sign-in, the graphics lowered because the phone is hot). It looks and moves as the lobby's notice (lobby_net.gd
-// toast: a dark plate with the accent's edge, 660 x 64 at the top centre, it slides in over 0.22 s, stays TOAST_S
-// seconds and fades over 0.3 s; a newer line takes its place), but it is the app's, above every scene and every
-// canvas but the debug overlay, inside the safe area (the camera hole), and it never takes a touch (no raycaster:
-// the screen under it works as before). Hidden, its canvas is off and it costs nothing a frame.
+// sign-in, the graphics lowered because the phone is hot) where the lobby's own notices are not there to take it: in
+// the login, and in a lobby whose notices are not up (PhoneHost sends it to the lobby's notices when they are, and
+// keeps it from a match: Core's PhoneLines). It looks and moves as the lobby's notice (lobby_net.gd toast: a dark plate
+// with the accent's edge, 660 x 64 at the top centre, it slides in over 0.22 s, stays TOAST_S seconds and fades over
+// 0.3 s; a newer line takes its place), but it is the app's, above every scene and every canvas but the debug
+// overlay, inside the safe area (the camera hole), and it never takes a touch (no raycaster: the screen under it works
+// as before). It goes with its scene (Hide). Hidden, its canvas is off and it costs nothing a frame.
 using System;
 using UnityEngine;
 using UnityEngine.UI;
@@ -91,6 +93,15 @@ namespace WolfArena.App
                 return;
             }
             instance.Place();
+        }
+
+        /// <summary>The line goes at once (its scene went: PhoneHost.EnterScene).</summary>
+        public static void Hide()
+        {
+            if (instance == null || instance.shownFor < 0f)
+                return;
+            instance.shownFor = -1f;
+            instance.canvas.enabled = false;
         }
 
         /// <summary>Tests only: the notice goes at once.</summary>

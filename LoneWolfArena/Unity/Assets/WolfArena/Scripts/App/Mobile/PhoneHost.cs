@@ -10,15 +10,20 @@
 //  - a phone call ringing or on: the game's sound pauses (AudioListener.pause), the voice chat's microphone stops as in
 //    the background (NetVoice: APPLICATION_PAUSED), and a match does what it does when the app goes to the background
 //    (Arena.AppPaused: offline the pause menu; online the controls let go and the match runs on); all back after it;
-//  - a headset in or out: the music and ambience that should play go on (Audio.RouteChanged), a running microphone
-//    opens again on the new device (NetVoice.RestartInput, as after the focus came back);
+//  - a headset in or out: the music and ambience that should play go on (Audio.RouteChanged), so do the voice chat's
+//    players of the talkers (UnityVoiceIo.RouteChanged), and a running microphone opens again on the new device
+//    (NetVoice.RestartInput, as after the focus came back);
 //  - the phone too hot: the graphics level one step down with a line for the player (Core's HeatSteps; the level as
 //    SETTINGS sets it: lane sp-fixnow's AUTO stops, as a pick in SETTINGS stops it);
 //  - memory low: the unused assets let go and the garbage collected, at most every 30 s (Core's MemoryTrim);
 //  - the storage full: a line for the player when a save failed (FileStore.WriteFailed), or at the start or a resume,
 //    while the files folder has less than 32 MB free (Core's DiskWatch; the saves themselves stay whole);
-//  - the network: a line in the menus when the internet went or came back, or a sign-in page holds the Wi-Fi (Core's
-//    NetNotes); every change in the log. The online match's reconnect is lane sp-net's: it listens to IPhoneLife;
+//  - the network: a line when the internet went or came back, or a sign-in page holds the Wi-Fi, from what the player
+//    last read (Core's NetNotes): a state the game started in, or that came in a match, is told at the next menu;
+//    every change in the log. The online match's reconnect is lane sp-net's: it listens to IPhoneLife;
+//  - the player's lines (the network's, the heat's, the storage's) show in the login and the lobby only, one at a time
+//    (Core's PhoneLines): in the lobby as its own notice (SocialLobby.Toast, with its other notices and asks), else on
+//    the app's plate (PhoneNotice); a match's screen stays clear, its lines wait for the next menu;
 //  - the background: the lobby's open SETTINGS panel writes the settings at once (a match's hears it from its arena).
 // Every change goes to the log as one "WolfArena: phone ..." line (the device lab's script collects them:
 // Tools/devicelab). Per frame it allocates nothing. Tests: Tests/App/PhoneHostTests.cs (PlayMode).
@@ -35,6 +40,7 @@ using WolfArena.Game.World;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.UI;
 
 namespace WolfArena.App
 {
@@ -46,6 +52,15 @@ namespace WolfArena.App
         public const double NET_CHECK_S = 2.0;
         public const double CALL_CHECK_S = 1.0;
         public const double HEAT_CHECK_S = 5.0;
+        /// <summary>How long a line holds its place before the next may show: the lobby notice's slide, stay and fade
+        /// (lobby_net.gd toast: 0.22 s, TOAST_S, 0.3 s).</summary>
+        public const double LINE_S = PhoneNotice.SLIDE_S + PhoneNotice.SHOW_S + PhoneNotice.FADE_S;
+        /// <summary>How long a new lobby has to put its notices up (its social screens come on its first frames) before
+        /// a line shows on the app's plate instead.</summary>
+        public const double LOBBY_READY_S = 1.0;
+        /// <summary>The lobby notice's icons for the network's lines and the others (the Godot game's v_online, v_info).</summary>
+        public const string NET_ICON = "v_online";
+        public const string INFO_ICON = "v_info";
 
         /// <summary>The app's one host (null before RegisterMobile, and after ResetForTests).</summary>
         public static PhoneHost Current { get; private set; }
@@ -58,6 +73,12 @@ namespace WolfArena.App
 
         /// <summary>Tests: the lobby waits for others without a touch (asked once a second in the Lobby scene).</summary>
         public static Func<bool> LobbyWaits = () => Current != null && Current.LobbyBusy();
+
+        /// <summary>
+        /// The lobby's own notice (lobby_net.gd toast) with (text, caption, icon): true when the lobby's notices are up and
+        /// took it (SocialIntegration's screens of the lobby: SocialLobby.Toast). Tests stand in for it.
+        /// </summary>
+        public static Func<string, string, string, bool> LobbyToast = ToLobbyNotices;
 
         static readonly object LobbyHold = new object();     // the hold the lobby's waits take (KeepScreenOn)
 
@@ -77,6 +98,13 @@ namespace WolfArena.App
         bool callPaused;          // the sound and the voice were paused for a call
         bool lobbyWaited;         // LobbyHold is taken
         LobbyEntry lobby;         // the Lobby scene's entry, found once per scene
+        IClock clock;             // what Ensure made it with
+        ILog log;
+        readonly List<string> lines = new List<string>();     // the lines that wait for a menu, oldest first, each once
+        NetSample told = NetSample.Up(NetKind.Wifi);          // the network as the player last read about it (a start: fine)
+        double sceneFor;          // seconds since the scene came
+        double lineLeft;          // seconds the line on the screen still holds its place
+        string cutLine, cutText, cutCaption;                  // the line PhoneLines.Split last cut (no new strings a frame)
 
         public PhoneLife Life { get; private set; }
         public IPhoneCalls Calls { get; private set; }
@@ -90,21 +118,32 @@ namespace WolfArena.App
         /// <summary>What the host last gave Screen.sleepTimeout (the Editor keeps no value of its own: tests read this).</summary>
         public static int SleepTimeoutSet { get; private set; } = Bootstrap.ScreenSleepTimeout;
 
-        /// <summary>The lines PhoneNotice showed (tests read the last).</summary>
+        /// <summary>The last line the player was shown (the lobby's notice or the app's plate; tests read it).</summary>
         public string LastNote { get; private set; }
+
+        /// <summary>The lines waiting for their turn or for a menu (tests).</summary>
+        public int LinesWaiting => lines.Count;
 
         /// <summary>
         /// AppRoot's RegisterMobile: the host, its PhoneLife on `clock` and the phone's calls (`calls` null: Android's,
-        /// AndroidPhone). A second call gives the same host.
+        /// AndroidPhone). A second call with the same clock and log (and no other phone) gives the same host; with others
+        /// (the app started again on new services: tests) the old host goes and a new one hears the phone, as
+        /// DataAppEvents.Attach takes a new start's services, so no listener keeps an earlier start's clock.
         /// </summary>
         public static PhoneHost Ensure(IClock clock, ILog log, IPhoneCalls calls = null)
         {
             if (Current != null)
-                return Current;
+            {
+                if (Current.clock == clock && Current.log == log && (calls == null || calls == Current.Calls))
+                    return Current;
+                Drop();
+            }
             var go = new GameObject(ObjectName);
             if (Application.isPlaying)
                 DontDestroyOnLoad(go);
             var host = go.AddComponent<PhoneHost>();
+            host.clock = clock;
+            host.log = log;
             host.Calls = calls ?? new AndroidPhone(log);
             host.Life = new PhoneLife(clock, host.Calls.SinceBootMs, log);
             host.SceneName = SceneManager.GetActiveScene().name ?? "";
@@ -115,20 +154,32 @@ namespace WolfArena.App
             return host;
         }
 
-        /// <summary>Tests only: the host goes (its listeners with it), and the screen's rule is the Godot game's again.</summary>
+        /// <summary>Tests only (AppRoot.ResetForTests calls it): the host goes (its listeners with it; a call's silence
+        /// let go), and the screen's rule is the Godot game's again.</summary>
         public static void ResetForTests()
         {
-            if (Current != null)
-            {
-                Current.Unlisten();
-                if (Application.isPlaying)
-                    Destroy(Current.gameObject);
-                else
-                    DestroyImmediate(Current.gameObject);
-            }
-            Current = null;
+            Drop();
             PhoneNotice.ResetForTests();
             SetSleepTimeout(Bootstrap.ScreenSleepTimeout);
+        }
+
+        /// <summary>The host goes at once: it hears nothing more, and the game's sound is no longer held for a call.</summary>
+        static void Drop()
+        {
+            PhoneHost host = Current;
+            Current = null;
+            if (host == null)
+                return;
+            host.Unlisten();
+            if (host.callPaused)
+            {
+                host.callPaused = false;
+                AudioListener.pause = false;
+            }
+            if (Application.isPlaying)
+                Destroy(host.gameObject);
+            else
+                DestroyImmediate(host.gameObject);
         }
 
         void Listen()
@@ -210,6 +261,9 @@ namespace WolfArena.App
         {
             SceneName = name ?? "";
             lastTouch = now;              // a new screen counts as the player's
+            sceneFor = 0.0;
+            lineLeft = 0.0;               // a line went with its scene (the lobby's notice with the lobby) ...
+            PhoneNotice.Hide();           // ... and the plate's: a match's screen stays clear
             lobby = null;
             if (lobbyWaited && SceneName != SceneNames.Lobby)
             {
@@ -217,6 +271,7 @@ namespace WolfArena.App
                 holds.Remove(LobbyHold);
             }
             ApplyScreen(ScreenAwake.KeepOn(SceneName, 0.0, holds.Count));
+            ShowLines();                  // (what waited for a menu; the lobby's notices come on its first frames)
         }
 
         // ---------------------------------------------------------------- the frame
@@ -235,6 +290,8 @@ namespace WolfArena.App
         public void Step(double dt)
         {
             now += dt;
+            sceneFor += dt;
+            lineLeft -= dt;
             PhoneNotice.Step(dt);         // (first: a line shown in this frame stays its whole time from now)
             if (Touching())
                 lastTouch = now;
@@ -280,6 +337,7 @@ namespace WolfArena.App
                 diskAsk = false;
                 CheckDisk(null);
             }
+            ShowLines();
         }
 
         void CheckNet() => Life.SetNet(Calls.Net(KindOf(Reachability())));
@@ -365,9 +423,7 @@ namespace WolfArena.App
         void OnNetChanged(NetSample before, NetSample now_)
         {
             Say("network " + before + " -> " + now_);
-            string line = NetNotes.For(before, now_);
-            if (line != null && ScreenAwake.IsMenu(SceneName))
-                Note(line);
+            ShowLines();                  // (in a menu at once; elsewhere at the next menu, from what the player last read)
         }
 
         void OnCallChanged(bool inCall)
@@ -405,12 +461,16 @@ namespace WolfArena.App
 
         void OnAudioRouteChanged()
         {
-            Say("audio device changed");
-            if (Services.TryGet(out Audio audio))
-                audio.RouteChanged();
+            int sounds = Services.TryGet(out Audio audio) ? audio.RouteChanged() : 0;
+            VoiceAppEvents events = NetHost.VoiceEvents;
+            UnityVoiceIo io = events != null ? events.Io : null;
+            int voices = io != null ? io.RouteChanged() : 0;
             NetVoice voice = NetHost.Voice;
-            if (voice != null && voice.Capturing)
+            bool mic = voice != null && voice.Capturing;
+            if (mic)
                 voice.RestartInput();
+            Say("audio device changed; started again: sounds " + sounds.ToString(CultureInfo.InvariantCulture) + ", voices "
+                + voices.ToString(CultureInfo.InvariantCulture) + (mic ? ", the microphone" : ""));
         }
 
         void OnThermalChanged(int before, int now_) => Say("thermal " + before + " -> " + now_);
@@ -475,10 +535,97 @@ namespace WolfArena.App
             Screen.sleepTimeout = timeout;
         }
 
+        /// <summary>A line for the player (the heat's, the storage's): it waits its turn, and for a menu (once in the queue).</summary>
         void Note(string line)
         {
+            if (string.IsNullOrEmpty(line))
+                return;
+            if (!lines.Contains(line))
+                lines.Add(line);
+            ShowLines();
+        }
+
+        /// <summary>
+        /// The next line, where and when one may show (Core's PhoneLines: the login or the lobby; one at a time, LINE_S
+        /// each): first the network's, from what the player last read to what it is now (a state that came and went
+        /// meanwhile says nothing), then the others in turn. Per frame it allocates nothing.
+        /// </summary>
+        void ShowLines()
+        {
+            if (lineLeft > 0.0 || Life == null || !PhoneLines.ShowIn(SceneName))
+                return;
+            NetSample net = Life.Net;
+            string netLine = NetNotes.For(told, net);
+            if (netLine == null)
+                told = net;               // nothing the player need read: the next change counts from here
+            string line = netLine ?? (lines.Count > 0 ? lines[0] : null);
+            if (line == null || !Tell(line, netLine != null ? NET_ICON : INFO_ICON))
+                return;
+            if (netLine != null)
+                told = net;
+            else
+                lines.RemoveAt(0);
+            lineLeft = LINE_S;
+        }
+
+        /// <summary>The line on the screen: in the lobby as its own notice once they are up (or, after LOBBY_READY_S
+        /// without them, the plate); elsewhere on the plate. False while a new lobby's notices may still come.</summary>
+        bool Tell(string line, string icon)
+        {
+            if (SceneName == SceneNames.Lobby)
+            {
+                if (!ReferenceEquals(line, cutLine))
+                {
+                    PhoneLines.Split(line, out cutText, out cutCaption);
+                    cutLine = line;
+                }
+                bool took = false, failed = false;
+                try
+                {
+                    took = LobbyToast(cutText, cutCaption, icon);
+                }
+                catch (Exception e)
+                {
+                    failed = true;            // (the plate at once, and one warning)
+                    Debug.LogWarning("WolfArena: phone line: the lobby's notice failed: " + e.Message);
+                }
+                if (took)
+                {
+                    LastNote = line;
+                    Say("line (the lobby's notice): " + line);
+                    return true;
+                }
+                if (!failed && sceneFor < LOBBY_READY_S)
+                    return false;
+            }
             LastNote = line;
             PhoneNotice.Show(line);
+            Say("line: " + line);
+            return true;
+        }
+
+        /// <summary>LobbyToast's own: the lobby's notice over the lobby SocialIntegration's screens are on (lobby_net.gd
+        /// toast(lobby, text, caption, on_tap, icon): a tap closes it), under the lobby's asks: lobby_net.gd's AskLayer
+        /// (layer 21) is over its NoticeLayer (layer 20), so a line never covers an ask's ACCEPT and DECLINE (the
+        /// port's layers go to the front as they are used: the asks' is put back on top).</summary>
+        public static bool ToLobbyNotices(string text, string caption, string icon)
+        {
+            SocialLobby notices = SocialIntegration.Current;
+            if (notices == null)
+                return false;
+            notices.Toast(text, caption, () => { }, icon);
+            AsksOverNotices(notices.Dialogs != null ? notices.Dialogs.Root : null);
+            return true;
+        }
+
+        /// <summary>SocialGroup.AskToast's layer (lobby_net.gd ask_toast's AskLayer).</summary>
+        public const string AskLayerName = "AskLayer";
+
+        /// <summary>The lobby's asks (the AskLayer under `root`, when there is one) back over its notices.</summary>
+        public static void AsksOverNotices(UnityEngine.UIElements.VisualElement root)
+        {
+            if (root != null)
+                UiKit.Child(root, AskLayerName)?.BringToFront();
         }
 
         void Say(string what) => Debug.Log("WolfArena: phone " + what);

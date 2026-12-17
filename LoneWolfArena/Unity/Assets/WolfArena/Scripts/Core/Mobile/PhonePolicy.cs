@@ -168,7 +168,7 @@ namespace WolfArena.Core
         /// <summary>lobby_net.gd _refresh_status (the player's own line while the relay is away).</summary>
         public const string OFFLINE = "YOU ARE OFFLINE";
         public const string NO_INTERNET = OFFLINE + " - " + STILL_WORKS;
-        public const string SIGN_IN = "THIS WI-FI NEEDS A SIGN-IN - OPEN IT IN THE PHONE'S WI-FI SETTINGS";
+        public const string SIGN_IN = "THIS WI-FI NEEDS A SIGN-IN - OPEN THE PHONE'S WI-FI SETTINGS";
         public const string BACK = "BACK ONLINE";
 
         /// <summary>The line for a change from `before` to `now`, or null when the player need not read one (a switch
@@ -180,6 +180,35 @@ namespace WolfArena.Core
             if (before.Online == now.Online)
                 return null;
             return now.Online ? BACK : NO_INTERNET;
+        }
+    }
+
+    /// <summary>
+    /// Where and how the player reads the phone's lines (NetNotes, HeatSteps.HOT_NOTE, DiskWatch.FULL_NOTE): in the
+    /// login and the lobby only. A line that comes in a match, its loading, the boot or the HUD editor waits for the next
+    /// of those, so nothing covers a match's HUD (its score bar, banners and controls fill the top and the middle). In the
+    /// lobby it is one of the lobby's own notices (lobby_net.gd toast: a text and, smaller on the right, a caption), so it
+    /// takes its turn with the lobby's other notices and its asks.
+    /// </summary>
+    public static class PhoneLines
+    {
+        /// <summary>The scenes where a line shows (the rest keep it for the next of these).</summary>
+        public static bool ShowIn(string scene) => scene == SceneNames.Login || scene == SceneNames.Lobby;
+
+        /// <summary>A line as the lobby's notice shows it: the words before its first " - " and, as the caption, the rest
+        /// (a line without one: all text, no caption).</summary>
+        public static void Split(string line, out string text, out string caption)
+        {
+            line ??= "";
+            int at = line.IndexOf(" - ", StringComparison.Ordinal);
+            if (at < 0)
+            {
+                text = line;
+                caption = "";
+                return;
+            }
+            text = line.Substring(0, at);
+            caption = line.Substring(at + 3);
         }
     }
 

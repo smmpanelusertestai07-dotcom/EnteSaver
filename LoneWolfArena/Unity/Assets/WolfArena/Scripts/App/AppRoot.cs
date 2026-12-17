@@ -38,7 +38,12 @@ namespace WolfArena.App
         }
 
         /// Tests only: lets an EditMode / PlayMode test start the app again (with Services.Reset and Pump.ResetForTests).
-        public static void ResetForTests() => started = false;
+        /// The phone's host goes too (mobile: no earlier start's clock or listener survives into the next test).
+        public static void ResetForTests()
+        {
+            started = false;
+            PhoneHost.ResetForTests();
+        }
 
         static partial void RegisterPlatform();
         static partial void RegisterMobile();
