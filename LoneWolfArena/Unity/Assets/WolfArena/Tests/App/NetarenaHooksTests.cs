@@ -554,7 +554,7 @@ namespace WolfArena.App.Tests
             NetarenaHooks.NewHud = _ => null;
             OnlineArenaView arena = Attach();
             var fighters = matchGo.GetComponent<OnlineFighters>();
-            Assert.That(fighters, Is.Not.Null, "the other fighters' models (the capsules stay until CharacterModel is in)");
+            Assert.That(fighters, Is.Not.Null, "every fighter's model (OnlineFighters: a CharacterModel each, the player's own too)");
             Assert.That(fighters.Arena, Is.SameAs(arena));
         }
 
