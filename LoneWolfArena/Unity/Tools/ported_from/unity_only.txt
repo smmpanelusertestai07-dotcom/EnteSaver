@@ -58,3 +58,16 @@ NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflar
   RESTORE COINS answer's unsure state (ServerApi.Account) and DeviceRestore's look-up answer. Its two consts are on
   ServerConstsTests' UNITY_ONLY. Tests: Tests/Server/ServerQueueTests.cs (CloudflaresDailyCapPageIsServersBusyNotNoInternet),
   MatchSearchTests.cs (CloudflaresDailyCapEndsTheSearchAtOnce), ReportRulesTests.cs, Coins/CoinsTextsTests.cs (dotnet).
+NEW IN UNITY, no Godot source (the plan's S18, NOTES 11.05 and W8): a room's invite through the phone's share sheet
+  Godot's room page only copies the invite (COPY: "JOIN MY CUSTOM ROOM! ROOM ID: ... PASSWORD: ...") for the player to
+  paste into WhatsApp. On a phone the room page now has SHARE beside COPY (RoomsScreen.Room.cs "RoomShare", only when
+  RoomsEnv.ShareText is set: the Editor and tests show Godot's page): it opens Android's share sheet with
+  RoomTexts.InviteText (ShareRoom's text, then " GET THE GAME: " and the server's download page, cfg update_url through
+  ServerApi.CleanUrl, when it named one; no word about coins or prizes) under RoomTexts.SHARE_TITLE; when the sheet does
+  not open, the invite is copied as COPY copies it. Core: IShareSheet (Services.cs; not in IPlatform, so no stand-in of
+  IPlatform changes); App: Platform implements it (ShareText: Android only, a failed call logged without the text) through
+  IOsCalls.ShareText (OsCalls: Intent.ACTION_SEND text/plain in Intent.createChooser, started by Unity's activity)
+  (sp-fixnow, R6-2). The lobby's host of the room screens sets RoomsEnv.ShareText and DownloadLink (the integrator's
+  wiring where RoomsEnv is made). Tests: Tests/Server/RoomTextsTests.cs (dotnet), Tests/UI/ReportEntryTests.cs
+  (ShareSendsTheInvite..., NoShareSheetNoShare: EditMode), Tests/App/PlatformTests.cs
+  (TheShareSheetOpensOnAPhoneOnlyAndNeverLogsTheText: PlayMode).

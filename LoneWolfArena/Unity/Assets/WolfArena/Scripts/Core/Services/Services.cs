@@ -114,6 +114,16 @@ namespace WolfArena.Core
         bool PerAppIds();
     }
 
+    /// The phone's share sheet: Android's chooser of the apps that take a text (WhatsApp and the rest). Not in the
+    /// Godot game (NOTES 11.05: a room's invite only went to the clipboard), so not in IPlatform: the platform that has
+    /// one also implements this (App's Platform), and its users ask `Services.TryGet(out IPlatform p) && p is IShareSheet`.
+    public interface IShareSheet
+    {
+        /// Opens the share sheet with the text under the title; false where there is none (off Android) or when it did
+        /// not open (the caller then copies the text instead).
+        bool ShareText(string text, string title);
+    }
+
     /// autoload/audio.gd. Names are the Godot sound names (file stems under Assets/WolfArena/Resources/Audio).
     public interface IAudio
     {

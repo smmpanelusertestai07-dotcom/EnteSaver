@@ -300,5 +300,45 @@ namespace WolfArena.UI.Tests
             screen.Q<UiButton>("SeatReport").EmitPressed();
             Assert.That(ReportHooks.Current.Target.CtxId, Is.EqualTo(""), "a free room names no room");
         }
+
+        // ------------------------------------------------------------------ a room's invite (the share sheet: sp-fixnow)
+
+        [Test]
+        public void ShareSendsTheInviteWithTheDownloadPageToThePhonesShareSheet()
+        {
+            const string page = "https://downloads.example.invalid/get";
+            var shared = new List<string>();
+            var copied = new List<string>();
+            bool opens = true;
+            var env = new RoomsEnv
+            {
+                ShareText = text => { shared.Add(text); return opens; },
+                DownloadLink = () => page,
+                ClipboardSet = copied.Add,
+            };
+            var screen = Room(true, new FakeRoomsLink(), new FakeRoomsServer(), env);
+            screen.Show("room");
+            UiButton share = screen.Q<UiButton>("RoomShare");
+            Assert.That(share, Is.Not.Null, "a phone with a share sheet");
+            Assert.That(share.text, Is.EqualTo(RoomTexts.SHARE));
+            Assert.That(share.parent, Is.SameAs(screen.Q<UiButton>("RoomCopyId").parent), "beside COPY");
+            share.EmitPressed();
+            Assert.That(shared, Is.EqualTo(new[] { "JOIN MY CUSTOM ROOM! ROOM ID: 123456 GET THE GAME: " + page }));
+            Assert.That(copied, Is.Empty, "the sheet opened: nothing copied");
+            opens = false;
+            share.EmitPressed();
+            Assert.That(shared.Count, Is.EqualTo(2));
+            Assert.That(copied, Is.EqualTo(new[] { shared[1] }), "the sheet did not open: the invite is copied, as COPY copies");
+            Assert.That(screen.Q<Label>("RoomsNote").text, Is.EqualTo(RoomTexts.COPIED));
+        }
+
+        [Test]
+        public void NoShareSheetNoShare()
+        {
+            var screen = Room(true, new FakeRoomsLink(), new FakeRoomsServer());
+            screen.Show("room");
+            Assert.That(screen.Q<UiButton>("RoomCopyId"), Is.Not.Null);
+            Assert.That(screen.Q<UiButton>("RoomShare"), Is.Null, "no share sheet (the Editor, tests): the page as Godot's");
+        }
     }
 }

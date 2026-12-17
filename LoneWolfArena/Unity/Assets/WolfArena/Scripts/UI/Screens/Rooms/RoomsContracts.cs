@@ -176,5 +176,10 @@ namespace WolfArena.UI
         /// <summary>The clipboard (DisplayServer.clipboard_get / _set).</summary>
         public Func<string> ClipboardGet = () => "";
         public Action<string> ClipboardSet = _ => { };
+        /// <summary>The phone's share sheet (IShareSheet.ShareText with RoomTexts.SHARE_TITLE: false when it did not open);
+        /// null where there is none (the Editor, tests), and then the room page has no SHARE. Not in the Godot game.</summary>
+        public Func<string, bool> ShareText;
+        /// <summary>The game's download page for an invite (ServerApi.UpdateUrl, the server's cfg update_url; "" for none).</summary>
+        public Func<string> DownloadLink = () => "";
     }
 }
