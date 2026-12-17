@@ -1,11 +1,12 @@
-WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl, wa-diag, wa-backup)
-=================================================================================
+WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl, wa-qa, wa-match, wa-diag, wa-backup)
+==================================================================================================
 
 The backend of ../design/SERVER.txt (which is the spec): guest accounts, the two wallets (WINNING,
 DEPOSIT), PAID CUSTOM challenges, BUY COINS, withdrawal requests, gifts, restore after a reinstall,
 REPORT A PLAYER, the owner's runtime settings, the game's own MQTT relay, the owner's admin panel,
-the private download site of the APK, the Unity game's crash reports and the weekly backup of the
-money database. Cloudflare Workers (free plan) + one D1 database (+ one KV namespace for the APK;
+the private download site of the APK and its QA link, the referee of online matches (not deployed
+yet), the Unity game's crash reports and the weekly backup of the money database. Cloudflare
+Workers (free plan) + one D1 database (+ one KV namespace for the APK and one for the QA link;
 wa-diag and wa-backup each have a D1 database of their own). Plain JavaScript ES modules, no runtime
 dependencies; wrangler is the only (dev) dependency. The .gdignore keeps Godot out of this folder:
 none of it goes into the APK.

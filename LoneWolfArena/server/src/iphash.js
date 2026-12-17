@@ -12,7 +12,8 @@
 //
 // ONE NETWORK, ONE COUNT. What is hashed is netOf(ip): an IPv4 address as it is, an IPv6 address
 // by its first 64 bits (one line, home or phone, gets a whole /64 of addresses), an IPv4-mapped
-// IPv6 address as its IPv4.
+// IPv6 address as its IPv4. wa-diag counts its senders by the same netOf (diag/src/diag.js
+// addressOf): the one IPv6 /64 helper of the Workers.
 //
 // NO KEY, NO COUNT. Without a usable IP_KEY (not set, or not 32 bytes in base64) ipDayHash throws,
 // so the calls that count per IP fail closed: a NEW account's hello and restore find answer 500
