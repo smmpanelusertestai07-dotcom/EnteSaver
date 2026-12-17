@@ -216,6 +216,19 @@ func _smoother() -> void:
 	future.push(Vector3.ZERO, 0.0, 0.0, 1.0e12, 100.0)
 	future.push(Vector3(2, 0, 0), 0.0, 0.0, 150.0, 150.0)
 	_check((future.sample(400.0).pos as Vector3).x == 2.0, "a made-up clock far ahead does not hold the fighter back either")
+	# ahead: the newest state, its movement, and its age taken on the safe side (the trip and a margin).
+	var go := NetSmoother.new()
+	go.push(Vector3.ZERO, 0.0, 0.0, 1000.0, 1200.0)
+	go.push(Vector3(0.2, 0, 0), 0.0, 0.0, 1050.0, 1250.0)
+	var ah := go.ahead(1250.0, 150.0)
+	_check(absf(float(ah.age) - (150.0 + NetSmoother.AHEAD_MARGIN_MS) / 1000.0) < 0.001 and absf((ah.vel as Vector3).x - 4.0) < 0.01
+		and NetSmoother.AHEAD_MARGIN_MS >= 200.0, "where the other phone has its fighter now: the newest state carried on for the trip and a margin (%s)" % str(ah))
+	go.push(Vector3(0.4, 0, 0), 0.0, 0.0, 1100.0, 1400.0)
+	_check(float(go.ahead(1400.0, 150.0).age) > (100.0 + 150.0 + NetSmoother.AHEAD_MARGIN_MS - 1.0) / 1000.0,
+		"a state that came late is taken to be as old as it is by its own clock")
+	_check(is_equal_approx(float(go.ahead(9000.0, 500.0).age), NetSmoother.AHEAD_MAX_MS / 1000.0)
+		and NetSmoother.AHEAD_MAX_MS >= 500.0 + NetSmoother.AHEAD_MARGIN_MS,
+		"the newest state is carried on at most AHEAD_MAX_MS: the longest trip taken (0.5 s) and the margin fit in it")
 
 
 func _chat_text() -> void:

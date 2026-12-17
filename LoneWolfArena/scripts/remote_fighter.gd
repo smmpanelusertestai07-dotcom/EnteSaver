@@ -39,7 +39,8 @@ var _hit_sent_at := -99.0
 const RESYNC_S := 0.8
 var _smooth := NetSmoother.new()
 ## The trip its states take to this phone (ms) beyond what the smoother's clock offset holds: half
-## the round trip to that phone (arena._one_way); < 0: ask the arena then (none: 0). For ahead.
+## the round trip to that phone, at least 0.3 s before that is measured (arena.ahead_trip); < 0: ask
+## the arena then (none: 0). For ahead (NetSmoother.ahead adds its margin).
 var trip_ms := -1.0
 var _ahead := []           # its newest state and how to carry it on (NetSmoother.ahead), empty: none
 ## Its player is AWAY (Cloud.peer_away_changed: no link, the app in the background): it stands
@@ -76,8 +77,9 @@ func set_away(on: bool, here: bool) -> void:
 
 
 ## Where its phone has it now, to be carried on from (the fighters run here keep out of it there too:
-## Fighter._keep_apart): [its newest state's feet, its movement (m/s, flat), for how long (s)];
-## empty while it is still or away.
+## Fighter._keep_apart): [its newest state's feet, its movement (m/s, flat), for how long (s)]; still,
+## no movement (the newest state's age tells how soon a step of it would show); empty while away or
+## before its first state.
 func ahead_motion() -> Array:
 	return _ahead
 
@@ -90,8 +92,8 @@ func _clock_ms() -> float:
 func _trip_ms() -> float:
 	if trip_ms >= 0.0:
 		return trip_ms
-	if Game.session != null and arena != null and arena.has_method("_one_way"):
-		return float(arena.call("_one_way")) * 1000.0
+	if Game.session != null and arena != null and arena.has_method("ahead_trip"):
+		return float(arena.call("ahead_trip")) * 1000.0
 	return 0.0
 
 
@@ -239,9 +241,7 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(_net_pos, 1.0 - exp(-30.0 * delta))
 	velocity = (global_position - prev) / maxf(delta, 0.0001)
 	var ahead := _smooth.ahead(_clock_ms(), _trip_ms())
-	_ahead = []
-	if not ahead.is_empty() and ((ahead.vel as Vector3).length() > 0.01 or (ahead.pos as Vector3).distance_to(global_position) > 0.01):
-		_ahead = [ahead.pos, ahead.vel, ahead.age]
+	_ahead = [] if ahead.is_empty() else [ahead.pos, ahead.vel, ahead.age]
 	aim_yaw = lerp_angle(aim_yaw, _net_yaw, 1.0 - exp(-30.0 * delta))
 	aim_pitch = lerpf(aim_pitch, _net_pitch, 1.0 - exp(-30.0 * delta))
 	# Its body faces where its phone draws it: where it runs, or still while its camera goes round
