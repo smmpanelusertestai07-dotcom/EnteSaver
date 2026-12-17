@@ -61,17 +61,17 @@ namespace WolfArena.Tour.Tests
             Assert.That(MenusRules.IsDoneLine("ok   MENUS TOUR DONE fails=0", out _), Is.False);
             Assert.That(MenusRules.IsDoneLine(null, out _), Is.False);
 
-            string skip = MenusRules.Skipped("wardrobe", "wardrobe lists Bundle_royal");
-            Assert.That(skip, Is.EqualTo("skipped: TODO(wardrobe) wardrobe lists Bundle_royal"));
+            string skip = MenusRules.Skipped("social", "back closes the ONLINE window");
+            Assert.That(skip, Is.EqualTo("skipped: TODO(social) back closes the ONLINE window"));
             Assert.That(MenusRules.IsSkip(skip, out string lane), Is.True);
-            Assert.That(lane, Is.EqualTo("wardrobe"));
+            Assert.That(lane, Is.EqualTo("social"));
             string shot = MenusRules.SkippedShot("smallui", "m04_how_to_play", "HOW TO PLAY");
             Assert.That(shot, Is.EqualTo("skipped: TODO(smallui) m04_how_to_play.png: HOW TO PLAY"));
             Assert.That(MenusRules.IsSkip(shot, out lane), Is.True);
             Assert.That(lane, Is.EqualTo("smallui"));
             Assert.That(MenusRules.IsSkip("skipped: TODO() x", out _), Is.False);
             Assert.That(MenusRules.IsSkip("FAIL skipped: TODO(a) b", out _), Is.False);
-            Assert.That(MenusRules.LANES, Is.EquivalentTo(new[] { "smallui", "wardrobe", "social", "lineup", "matchmake", "duelnet" }));
+            Assert.That(MenusRules.LANES, Is.EquivalentTo(new[] { "smallui", "social", "lineup", "matchmake", "duelnet" }));
 
             Assert.That(MenusRules.NO_RENDERER, Does.StartWith(MenusRules.NO_RENDERER_PREFIX));
             Assert.That(MenusRules.NoRenderer("x"), Is.EqualTo("menus: no renderer: not checked: x"));

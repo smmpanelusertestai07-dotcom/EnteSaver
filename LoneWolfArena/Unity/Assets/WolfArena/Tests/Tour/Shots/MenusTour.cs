@@ -71,7 +71,7 @@ namespace WolfArena.Tour.Tests
             yield return TourModes();
             yield return TourName();
             yield return TourProfileAndFriends();
-            TourWardrobe();
+            yield return TourWardrobe();
             yield return TourSettings();
             yield return TourQuitDialog();
             yield return TourOnlineCard();
