@@ -56,7 +56,7 @@ describe('status', () => {
           { id: 'p500', coins: 500, inr: '500.00' },
         ],
         withdraw_amounts: [100],
-        features: { buy: true, paid: true, withdraw: true, gift: true },
+        features: { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true },
         notice: '',
         maintenance: '',
         min_version_code: 0,
@@ -67,6 +67,8 @@ describe('status', () => {
         gift_amounts: [1, 5, 10],
         gift_daily_max: 50,
         withdraw_min_bought: 10,
+        paid_min_version: '',
+        adult_only: false,
       },
       now: T0,
     });

@@ -241,6 +241,10 @@
         return `Too many wrong passwords. Wait ${plural(Math.max(1, Math.ceil((b.wait || 60) / 60)), 'minute', 'minutes')}, then try again.`;
       case 'login':
         return 'Wrong name or password.';
+      case 'code':
+        return 'Type the 6-digit code from your authenticator app.';
+      case 'reauth':
+        return 'Type your password again first.';
       case 'big':
         return 'Too much text.';
       case 'gone':
@@ -1002,7 +1006,12 @@
     const btn = h('button.btn.btn-primary.btn-block', { type: 'submit', text: 'LOG IN' });
     const fName = field('NAME', name);
     const fPw = field('PASSWORD', pw, { box: h('div.pw', null, pw, eye) });
-    const form = h('form.form', { noValidate: true }, fName, fPw, msg.el, btn);
+    // TWO-STEP LOGIN: the code box shows once the server asks for it (the right password of an
+    // admin who turned two-step login on); the password stays typed and goes again with the code.
+    const code = numInput({ autocomplete: 'one-time-code', maxLength: 7, id: 'login-code', enterKeyHint: 'go' });
+    const fCode = field('CODE FROM YOUR APP', code, { hint: 'The 6 digits your authenticator app shows now.' });
+    fCode.hidden = true;
+    const form = h('form.form', { noValidate: true }, fName, fPw, fCode, msg.el, btn);
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (btn.disabled) return;
@@ -1017,18 +1026,35 @@
         pw.focus();
         return;
       }
+      if (!fCode.hidden && !code.value.trim()) {
+        fCode.setErr('Type the code from your app.');
+        code.focus();
+        return;
+      }
       btn.disabled = true;
       btn.classList.add('busy');
+      const sent = { name: name.value.trim(), password: pw.value };
+      if (!fCode.hidden) sent.code = code.value.trim();
       try {
-        const r = await api('POST', 'login', { name: name.value.trim(), password: pw.value });
+        const r = await api('POST', 'login', sent);
         pw.value = '';
+        code.value = '';
         state.user = r.user;
         await start();
       } catch (e) {
-        pw.value = '';
-        msg.bad(loadErr(e, 'press LOG IN again'));
         btn.disabled = false;
         btn.classList.remove('busy');
+        code.value = '';
+        if (e instanceof ApiError && e.status === 401 && e.body.err === 'code') {
+          fCode.hidden = false;
+          if (e.body.wrong) fCode.setErr(errText(e));
+          else msg.info(errText(e));
+          code.focus();
+          return;
+        }
+        pw.value = '';
+        fCode.hidden = true;
+        msg.bad(loadErr(e, 'press LOG IN again'));
         (name.value ? pw : name).focus();
       }
     });
@@ -1237,6 +1263,7 @@
     ['paid', 'PAID ROOMS', 'Rooms with an entry fee and a prize'],
     ['withdraw', 'WITHDRAWALS', 'Players can ask for their diamonds as rupees'],
     ['gift', 'GIFTS', 'Players can send coins to each other'],
+    ['direct_strangers', 'DIRECT WITH STRANGERS', 'A free match goes phone to phone with players who are not friends'],
   ];
 
   function stat(href, label, ico, value, sub, extra) {
@@ -2530,6 +2557,7 @@
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
+    ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
@@ -2649,6 +2677,26 @@
       type: 'flag',
       what: 'New and renewed recovery codes are stored with the key REC_KEY. Keep a copy: it can never change.',
       old: SERVER_SIDE,
+    },
+    paid_min_version: {
+      title: 'PAID ROOMS NEED VERSION',
+      type: 'text',
+      max: 19,
+      what: 'Paid rooms only for this game version or newer, such as 1.14.1. Empty: every version.',
+      empty: 'Empty: every version',
+      old: 'The server checks the version each phone gave; older phones get UPDATE NEEDED.',
+    },
+    adult_only: {
+      title: '18+ FOR MONEY',
+      type: 'flag',
+      what: 'Paid rooms, BUY and WITHDRAW only for players who said in the game they are 18 or older.',
+      old: 'Turn on only once the games ask the 18+ question; until then every player is refused.',
+    },
+    reserved_names: {
+      title: 'RESERVED NAMES',
+      type: 'flag',
+      what: 'Names with admin, support, official, staff, owner or wolf arena, also look-alikes, are refused.',
+      old: 'A player with such a name cannot go online until he picks another name.',
     },
     room_pass: {
       title: 'ROOM PASS',
@@ -2924,7 +2972,7 @@
 
   // ---------------------------------------------------------------- ADMIN
   async function pageAdmin(view) {
-    const [me, ss] = await Promise.all([api('GET', 'me'), api('GET', 'sessions')]);
+    const [me, ss, tf] = await Promise.all([api('GET', 'me'), api('GET', 'sessions'), api('GET', 'totp')]);
     if (!view.live()) return;
     state.expires = me.expires;
     const everywhere = button('LOG OUT EVERYWHERE', 'logout', 'btn-soft-bad', logoutAllSheet);
@@ -2946,6 +2994,7 @@
             ]),
             h('div.btns', null, button('LOG OUT', 'logout', '', logOut), h('a.btn', { href: '#/log' }, icon('log'), 'AUDIT LOG')),
           ),
+          totpCard(tf),
           passwordCard(),
         ),
         h(
@@ -3007,6 +3056,130 @@
         loggedOut('You are logged out everywhere.');
         return null;
       },
+    });
+  }
+
+  // TWO-STEP LOGIN (GET totp): on or off, TURN ON / TURN OFF. Both ask for the password again.
+  function totpCard(t) {
+    let text = 'Not set up on the server yet (the secret ADMIN_TOTP_KEY).';
+    if (t.on) text = t.ready ? 'Every login asks for the code from your authenticator app after the password.' : 'Codes cannot be checked now: the server has no usable ADMIN_TOTP_KEY.';
+    else if (t.ready) text = 'Turn it on: every login then also asks for a code from an app on your phone.';
+    let act = null;
+    if (t.on && t.ready) act = button('TURN OFF', 'power', 'btn-soft-bad', totpOffSheet);
+    else if (!t.on && t.ready) act = button('TURN ON', 'lock', 'btn-primary', totpOnSheet);
+    return card(
+      'TWO-STEP LOGIN',
+      'lock',
+      kv([['STATE', t.on ? `ON since ${when(t.at)}` : 'OFF']]),
+      h('p.help', { text }),
+      act ? h('div.btns', null, act) : null,
+    );
+  }
+
+  // TURN ON: the password again (POST password/check), then the new key (POST totp/start, shown
+  // this once), then the first code from the app (POST totp/on).
+  function totpOnSheet() {
+    const s = openSheet('TURN ON TWO-STEP LOGIN');
+    const msg = msgBox();
+    const cancel = h('button.btn.btn-ghost', { type: 'button', text: 'CANCEL' });
+    cancel.addEventListener('click', () => s.close());
+    const pw = pwInput('current-password');
+    const fPw = field('YOUR PASSWORD', pw);
+    const code = numInput({ autocomplete: 'one-time-code', maxLength: 7, enterKeyHint: 'go' });
+    const fCode = field('CODE FROM THE APP', code, { hint: 'The 6 digits the app shows for Wolf Arena Admin.' });
+    let next = h('button.btn.btn-primary', { type: 'submit', text: 'NEXT' });
+    let stage = 1;
+    s.body.replaceChildren(h('p.help', { text: 'First your password, then a key for your authenticator app.' }), fPw, msg.el);
+    s.foot.replaceChildren(cancel, next);
+    pw.focus();
+    s.form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (s.busy) return;
+      msg.clear();
+      if (stage === 1) {
+        if (!pw.value) return fPw.setErr('Type your password.');
+        s.setBusy(true, next);
+        try {
+          await api('POST', 'password/check', { password: pw.value });
+          const k = await api('POST', 'totp/start', {});
+          pw.value = '';
+          stage = 2;
+          next = h('button.btn.btn-primary', { type: 'submit', text: 'TURN ON' });
+          s.body.replaceChildren(
+            h('p.help', { text: 'In your authenticator app: add an account, enter a setup key.' }),
+            kv([
+              ['ACCOUNT', 'Wolf Arena Admin'],
+              ['KEY (TIME BASED)', copyBox(k.key, 'the key')],
+              ['OR THIS LINK', copyBox(k.uri, 'the link')],
+            ]),
+            h('p.help', { text: 'The key shows only this once: add it to the app now.' }),
+            fCode,
+            msg.el,
+          );
+          s.foot.replaceChildren(cancel, next);
+          code.focus();
+        } catch (e) {
+          if (!isAuthEnd(e)) fPw.setErr(errText(e));
+        } finally {
+          s.setBusy(false, next);
+        }
+        return undefined;
+      }
+      if (!code.value.trim()) return fCode.setErr('Type the code from the app.');
+      s.setBusy(true, next);
+      try {
+        await api('POST', 'totp/on', { code: code.value.trim() });
+        s.close(true);
+        toast('Two-step login is on. Every login now asks for a code.');
+        route(true);
+      } catch (e) {
+        code.value = '';
+        if (!isAuthEnd(e)) fCode.setErr(errText(e));
+        s.setBusy(false, next);
+      }
+      return undefined;
+    });
+  }
+
+  // TURN OFF: the password again and a code from the app (POST password/check, POST totp/off).
+  function totpOffSheet() {
+    const s = openSheet('TURN OFF TWO-STEP LOGIN', { danger: true });
+    const msg = msgBox();
+    const cancel = h('button.btn.btn-ghost', { type: 'button', text: 'CANCEL' });
+    cancel.addEventListener('click', () => s.close());
+    const pw = pwInput('current-password');
+    const fPw = field('YOUR PASSWORD', pw);
+    const code = numInput({ autocomplete: 'one-time-code', maxLength: 7, enterKeyHint: 'go' });
+    const fCode = field('CODE FROM THE APP', code);
+    const yes = h('button.btn.btn-danger', { type: 'submit', text: 'YES, TURN OFF' });
+    s.body.replaceChildren(h('p.help', { text: 'Then the password alone logs in again.' }), fPw, fCode, msg.el);
+    s.foot.replaceChildren(cancel, yes);
+    pw.focus();
+    s.form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (s.busy) return undefined;
+      msg.clear();
+      if (!pw.value) return fPw.setErr('Type your password.');
+      if (!code.value.trim()) return fCode.setErr('Type the code from the app.');
+      s.setBusy(true, yes);
+      try {
+        await api('POST', 'password/check', { password: pw.value });
+      } catch (e) {
+        s.setBusy(false, yes);
+        if (!isAuthEnd(e)) fPw.setErr(errText(e));
+        return undefined;
+      }
+      try {
+        await api('POST', 'totp/off', { code: code.value.trim() });
+        s.close(true);
+        toast('Two-step login is off.');
+        route(true);
+      } catch (e) {
+        code.value = '';
+        s.setBusy(false, yes);
+        if (!isAuthEnd(e)) fCode.setErr(errText(e));
+      }
+      return undefined;
     });
   }
 
@@ -3073,6 +3246,11 @@
     ['setting', 'Setting changed'],
     ['setting_reset', 'Setting reset'],
     ['password', 'Password changed'],
+    ['totp_setup', 'Two-step login: new key shown'],
+    ['totp_on', 'Two-step login ON'],
+    ['totp_off', 'Two-step login OFF'],
+    ['totp_void', 'Two-step login reset'],
+    ['code_wrong', 'Wrong login code'],
     ['login', 'Logged in'],
     ['logout', 'Logged out'],
     ['logout_all', 'Logged out everywhere'],
@@ -3098,6 +3276,11 @@
     setting: ['settings', 'info'],
     setting_reset: ['settings', 'info'],
     password: ['key', 'info'],
+    totp_setup: ['lock', 'info'],
+    totp_on: ['lock', 'good'],
+    totp_off: ['unlock', 'bad'],
+    totp_void: ['unlock', 'bad'],
+    code_wrong: ['alert', 'bad'],
     login: ['lock', ''],
     logout: ['logout', ''],
     logout_all: ['logout', 'bad'],

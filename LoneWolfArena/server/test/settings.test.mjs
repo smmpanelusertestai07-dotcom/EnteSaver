@@ -74,6 +74,9 @@ describe('checkSetting: every key', () => {
       'withdraw_restore_wait_h',
       'recovery_keyed',
       'room_pass',
+      'paid_min_version',
+      'adult_only',
+      'reserved_names',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -148,10 +151,11 @@ describe('checkSetting: every key', () => {
     ]);
   });
 
-  test('features: true or false for buy, paid, withdraw, gift; one left out is on; other names are ignored', () => {
-    good('features', {}, { buy: true, paid: true, withdraw: true, gift: true });
-    good('features', { buy: false, gift: false }, { buy: false, paid: true, withdraw: true, gift: false });
-    good('features', { paid: false, admin: true, chat: false }, { buy: true, paid: false, withdraw: true, gift: true });
+  test('features: true or false for buy, paid, withdraw, gift, direct_strangers; one left out is on; other names are ignored', () => {
+    good('features', {}, { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true });
+    good('features', { buy: false, gift: false }, { buy: false, paid: true, withdraw: true, gift: false, direct_strangers: true });
+    good('features', { paid: false, admin: true, chat: false }, { buy: true, paid: false, withdraw: true, gift: true, direct_strangers: true });
+    good('features', { direct_strangers: false }, { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: false });
     for (const v of [null, [], 'off', true, { buy: 'no' }, { paid: 0 }, { withdraw: null }]) badValue('features', v);
   });
 
@@ -387,7 +391,7 @@ describe('the loader', () => {
   test('/v1/status never shows a HIDDEN key even when its row is set', async () => {
     assert.deepEqual([...HIDDEN], [
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
-      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'reserved_names',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);

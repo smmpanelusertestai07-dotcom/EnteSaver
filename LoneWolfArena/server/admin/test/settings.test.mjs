@@ -36,7 +36,7 @@ describe('the page', () => {
     assert.deepEqual(by.packs, { key: 'packs', value: def.packs, def: def.packs, stored: true, bad: true, at: 0, by: 'test' });
     assert.deepEqual(by.max_accounts, { key: 'max_accounts', value: 100, def: 100, stored: false, bad: false, at: 0, by: '' });
     assert.deepEqual(by.withdraw_amounts.value, [100]);
-    assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true });
+    assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true });
     assert.deepEqual(by.withdraw_min_bought, { key: 'withdraw_min_bought', value: 10, def: 10, stored: false, bad: false, at: 0, by: '' });
     assert.deepEqual(by.gift_hold_h, { key: 'gift_hold_h', value: 0, def: 0, stored: false, bad: false, at: 0, by: '' }, 'the gift rules show too');
   });
@@ -51,7 +51,7 @@ describe('a change', () => {
       ['fees', [50, 5, 10], [5, 10, 50]],
       ['packs', [{ id: 'p10', coins: 10, inr: 10 }, { id: 'p55', coins: 55, inr: '55.5' }], [{ id: 'p10', coins: 10, inr: '10.00' }, { id: 'p55', coins: 55, inr: '55.50' }]],
       ['withdraw_amounts', [200, 100], [100, 200]],
-      ['features', { buy: false }, { buy: false, paid: true, withdraw: true, gift: true }],
+      ['features', { buy: false }, { buy: false, paid: true, withdraw: true, gift: true, direct_strangers: true }],
       ['notice', '  Diwali cup at 8 PM  ', 'Diwali cup at 8 PM'],
       ['maintenance', 'Back at 10 PM', 'Back at 10 PM'],
       ['min_version_code', 31, 31],
@@ -69,6 +69,9 @@ describe('a change', () => {
       ['withdraw_restore_wait_h', 6, 6],
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
+      ['paid_min_version', '1.14.1', '1.14.1'],
+      ['adult_only', true, true],
+      ['reserved_names', true, true],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {
@@ -80,7 +83,7 @@ describe('a change', () => {
     const logs = logRows(env, 'setting');
     assert.equal(logs.length, good.length);
     assert.deepEqual([logs[0].target, logs[0].reason, logs[0].detail], ['fees', 'set fees', { before: [5, 10, 20, 30, 40, 50], after: [5, 10, 50] }]);
-    assert.deepEqual(logs[3].detail, { before: { buy: true, paid: true, withdraw: true, gift: true }, after: { buy: false, paid: true, withdraw: true, gift: true } });
+    assert.deepEqual(logs[3].detail, { before: { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true }, after: { buy: false, paid: true, withdraw: true, gift: true, direct_strangers: true } });
     const cfg = await status(env);
     const used = await settings(env, Date.now());
     for (const [key, , want] of good) {

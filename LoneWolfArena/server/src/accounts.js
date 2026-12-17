@@ -5,6 +5,7 @@ import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, missingSql, readAccount
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
+import { reservedIn } from './names.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
@@ -39,6 +40,10 @@ export async function hello(cx) {
   const key = await keyFor(id, b.pk);
   if (!key) throw bad(); // not an RSA-2048 public key in the game's PEM form
   if (!(await verifySig(key, signedText(cx, h.tsText), h.sig))) throw new HttpError(401, 'sig');
+  // (money v3 B18, while the runtime setting reserved_names is on: a name of the game's team is
+  // refused, for a new account and an old one alike; nothing is written)
+  const reserved = (await cfgOf(cx)).reserved_names ? reservedIn(name) : '';
+  if (reserved) throw new HttpError(400, 'name', { why: 'reserved', msg: `Names with "${reserved}" are kept for the game's team. Choose another name.` });
   if (!acct) return createAccount(cx, h, b.pk, name, ver);
 
   await take(cx, h, acct);
@@ -63,6 +68,22 @@ export async function hello(cx) {
     { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0, update_url },
     now
   );
+}
+
+// POST /v1/adult {adult: true} -> {adult}: the player said in the game that he is 18 or older (money
+// v3 B16): accounts.adult becomes the moment of the first such call (later ones change nothing) and
+// is answered. While the runtime setting adult_only is on, paid rooms, BUY and WITHDRAW need it
+// (auth.js accountGate). Never closed: a statement about the player, no money.
+export async function adult(cx) {
+  const b = parseJson(cx.raw);
+  if (b.adult !== true) throw bad();
+  const acct = await authenticate(cx);
+  const db = cx.env.DB;
+  const r = await db.batch([
+    db.prepare('UPDATE accounts SET adult = ?2 WHERE id = ?1 AND adult = 0').bind(acct.id, cx.now),
+    db.prepare('SELECT adult FROM accounts WHERE id = ?1').bind(acct.id),
+  ]);
+  return ok({ adult: r[1].results[0]?.adult ?? 0 }, cx.now);
 }
 
 // The accounts that count against the runtime setting max_accounts: every account row, closed ones

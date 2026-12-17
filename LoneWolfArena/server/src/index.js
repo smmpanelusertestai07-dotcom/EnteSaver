@@ -1,6 +1,6 @@
 // Wolf Arena server (LoneWolfArena/design/SERVER.txt): one Cloudflare Worker + one D1 database.
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
-import { hello, lobby, me, recover, status } from './accounts.js';
+import { adult, hello, lobby, me, recover, status } from './accounts.js';
 import { gift, giftLimits } from './gift.js';
 import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
@@ -22,7 +22,7 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 //                 closed while `maintenance` has a text (503 "maintenance" {msg}) and by its own
 //                 switch features.<gate> = false (403 "off" {what});
 //   'money'       closed by `maintenance` only.
-// Never closed: status, hello, every read, a challenge's leave and cancel (they give fees back),
+// Never closed: status, hello, adult, every read, a challenge's leave and cancel (they give fees back),
 // a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to its
 // end), an order's state (a payment made is always credited), the restore calls, the payment
 // webhook, the cron and the match server's two calls (src/match.js: a ticket, a host's report;
@@ -30,6 +30,7 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],
+  ['/v1/adult', ['POST', adult]],
   ['/v1/me', ['GET', me]],
   ['/v1/lobby', ['GET', lobby]],
   ['/v1/t/open', ['GET', openList]],
@@ -104,6 +105,7 @@ async function handle(req, env, now) {
     raw: NO_BODY,
     bodyHash: EMPTY_SHA256,
     cfg: null, // the runtime settings, once this call asked for them (settings.js cfgOf)
+    gate, // the route's gate ('' none): auth.js authenticate applies the owner's account rules to it
   };
   if (gate) await closed(cx, gate);
   if (method !== 'GET') {
