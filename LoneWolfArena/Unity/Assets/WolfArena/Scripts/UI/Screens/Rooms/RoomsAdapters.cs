@@ -150,6 +150,16 @@ namespace WolfArena.UI
             return list;
         }
 
+        public long MemberCount()
+        {
+            long n = 0;
+            if (cloud.Group.Get("members") is List<object> m)
+                foreach (object o in m)
+                    if (o is GDict)
+                        n++;
+            return n;
+        }
+
         /// <summary>room_page.gd status's STARTING...: a session, a challenge out or the group "in_match" (Cloud.RoomStarting).</summary>
         public bool Starting() => cloud.RoomStarting();
         public bool GuestThere() => !cloud.RoomGuest.IsEmpty();

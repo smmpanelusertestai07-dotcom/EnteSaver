@@ -64,22 +64,42 @@ namespace WolfArena.UI
             UiKit.Anchor(noteLabel, 0f, 1f, 1f, 1f, 18f, -36f, -18f, -6f);
             noteLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
             Add(noteLabel);
+            Hear();
+            RegisterCallback<AttachToPanelEvent>(_ => Hear());       // (the lobby hosts the same screen again: RoomsHost)
+            RegisterCallback<DetachFromPanelEvent>(_ => Detach());
+        }
+
+        bool hearing;           // the page listens to the room, the list, the open list, the fees and the wallets
+
+        void Hear()
+        {
+            if (hearing)
+                return;
+            hearing = true;
             link.RoomsChanged += OnRoomsChanged;
             link.RoomChanged += OnRoomChanged;
             server.OpenChanged += OnRoomsChanged;
             server.ConfigChanged += OnRoomsChanged;
             server.CoinsChanged += OnRoomsChanged;
-            RegisterCallback<DetachFromPanelEvent>(_ => Detach());
         }
 
         void Detach()
         {
+            if (!hearing)
+                return;
+            hearing = false;
             link.RoomsChanged -= OnRoomsChanged;
             link.RoomChanged -= OnRoomChanged;
             server.OpenChanged -= OnRoomsChanged;
             server.ConfigChanged -= OnRoomsChanged;
             server.CoinsChanged -= OnRoomsChanged;
         }
+
+        /// <summary>The screen is let go (its lobby left, or another link or server came): it stops listening.</summary>
+        public void Drop() => Detach();
+
+        /// <summary>Whether the page listens to the room and the list now (tests).</summary>
+        public bool Hearing => hearing;
 
         /// <summary>The page's X: a room page asks first (CLOSE THIS ROOM? / LEAVE THIS ROOM?); a popup closes first; else the lobby.</summary>
         void OnClose()
@@ -144,6 +164,20 @@ namespace WolfArena.UI
         }
 
         public void OpenPage(string which) => Show(which);
+
+        /// <summary>lobby_friends.gd open(kind), its page, for the lobby (RoomsHost.Open): the flow is on that page now (a join's
+        /// answer for the page left is dropped: _look_holds), then the page is built.</summary>
+        public void Open(string which)
+        {
+            Flow.Page = which;
+            Flow.PageId++;
+            Show(which);
+        }
+
+        /// <summary>lobby_friends.gd process's refresh of the open page (every RoomsHost.REFRESH_S): the list follows the live
+        /// rooms (_refresh_friends: RoomList.fill, its LOOKING FOR ROOMS ends on its own) and the room's page what changes with no
+        /// signal (room_page.gd follow_status, its RoomLive timer: the relay lost or back, a match starting or not).</summary>
+        public void Tick() => OnRoomsChanged();
 
         void OnRoomsChanged()
         {

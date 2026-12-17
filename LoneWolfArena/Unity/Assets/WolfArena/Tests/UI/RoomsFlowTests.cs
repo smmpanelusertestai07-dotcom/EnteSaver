@@ -43,10 +43,13 @@ namespace WolfArena.UI.Tests
         public bool InGroup() => Group;
         public bool InRoom() => InRoomNow;
         public bool IsGroupLeader() => Leader;
-        public long GroupSize() => 1;
+        public long Size = 1;
+        public long GroupSize() => Size;
         public string GroupLeader() => "";
         public string GroupRoom() => "";
-        public List<GDict> Members() => new List<GDict> { new GDict { ["id"] = "me", ["team"] = 0L, ["slot"] = 0L }, new GDict { ["id"] = "you", ["team"] = 1L, ["slot"] = 2L } };
+        public List<GDict> MembersNow = new List<GDict> { new GDict { ["id"] = "me", ["team"] = 0L, ["slot"] = 0L }, new GDict { ["id"] = "you", ["team"] = 1L, ["slot"] = 2L } };
+        public List<GDict> Members() => new List<GDict>(MembersNow);
+        public long MemberCount() => MembersNow.Count;
         public bool Starting() => false;
         public bool GuestThere() => true;
         public string Plan() => "match";
@@ -102,7 +105,8 @@ namespace WolfArena.UI.Tests
         }
 
         public string ClosedWhy(string what) => Closed;
-        public bool UpdateNeeded() => false;
+        public bool Update;
+        public bool UpdateNeeded() => Update;
         public bool Reachable() => Reach;
         public bool Full => false;
         public string FullText() => "";

@@ -1,0 +1,341 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Game.World;
+using WolfArena.Save;
+using WolfArena.Server;
+
+namespace WolfArena.UI.Tests
+{
+    /// <summary>
+    /// The lobby's CUSTOM ROOM pages as a player opens them (RoomsHost: lobby_friends.gd open's rooms part, process, _update_rooms_badge,
+    /// on_lobby_ready's _back_to_room) over the room screens' fakes: CUSTOM ROOM opens the room screens instead of the stand-in, a
+    /// player in a room gets that room, the page follows the live rooms, SELECT MODE counts the open rooms, a START that did not go is
+    /// given back, and the room comes back after its match. Nothing here talks to a relay or a server.
+    /// </summary>
+    public sealed class RoomsHostTests
+    {
+        static readonly Vector2 VIEW = new Vector2(1280f, 720f);
+
+        UiFonts fonts;
+        GameState game;
+        FakeRoomsLink link;
+        FakeRoomsServer server;
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            Services.Reset();
+            LobbyHooks.ResetForTests();
+            RoomsHooks.ResetForTests();
+            RoomTickets.ResetForTests();
+            RoomsHost.ResetForTests();
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            CarryOver.ResetForTests();
+            fonts = new UiFonts();
+            var log = new FakeLog();
+            var clock = new FakeClock { Ms = 1000 };
+            var files = new FakeFiles();
+            game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            foreach (var pair in GameState.DEFAULT_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            foreach (var pair in GameState.FIXED_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            var profile = GameState.DefaultProfile();
+            profile["name"] = "NEO WOLF 7";
+            profile["name_set"] = true;
+            game.Profile = profile;
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(new FakeAudio());
+            Services.Register<ILog>(log);
+            Services.Register<IClock>(clock);
+            Services.Register<GameState>(game);
+            Services.Register<ISceneFlow>(new FakeSceneFlow());
+            Services.Register<AutoGraphics>(new AutoGraphics(game, null, () => 1) { Autotest = "unit" });
+            GameMarks.ResetForTests();
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            Loading.TopicForTest = "rounds";
+            link = new FakeRoomsLink();
+            server = new FakeRoomsServer();
+            RoomsHooks.Link = link;
+            RoomsHooks.Server = server;
+            LobbyHooks.OpenRooms = RoomsHost.Open;      // (App/RoomsIntegration.cs's Install)
+            RoomsHost.Hook();
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            RoomsHost.ResetForTests();
+            RoomTickets.ResetForTests();
+            RoomsHooks.ResetForTests();
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            Loading.TopicForTest = "";
+            LobbyHooks.ResetForTests();
+            GameMarks.ResetForTests();
+            CarryOver.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        static Lobby Make()
+        {
+            var view = new Lobby();
+            view.Ready(VIEW);
+            return view;
+        }
+
+        /// <summary>The room screens open over the lobby (not the stand-in page).</summary>
+        static RoomsScreen Shown(Lobby view)
+        {
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "a page over the lobby");
+            Assert.That(view.Dialogs.Modal.Q<Label>("StubNote"), Is.Null, "not the stand-in page");
+            var s = view.Dialogs.Modal.Q<RoomsScreen>("RoomsScreen");
+            Assert.That(s, Is.Not.Null, "the room screens");
+            return s;
+        }
+
+        static GDict Room(string code, string id = "h1", long filled = 1, long total = 2) => new GDict
+        {
+            ["code"] = code, ["id"] = id, ["name"] = "ROOM " + code, ["host"] = "HOST", ["size"] = 1L, ["filled"] = filled, ["total"] = total,
+            ["pw"] = false, ["sv"] = 3L, ["playing"] = false, ["rules"] = "FIRST TO 5",
+        };
+
+        void InMyRoom()
+        {
+            link.RoomCode = "123456";
+            link.InRoomNow = true;
+        }
+
+        // ------------------------------------------------------------------ open
+
+        [Test]
+        public void CustomRoomOpensTheRoomScreensInsteadOfTheStandIn()
+        {
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Page, Is.EqualTo("rooms"));
+            Assert.That(s.Flow.Page, Is.EqualTo("rooms"));
+            Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("CUSTOM ROOM"));
+            Assert.That(UiLayout.HasMeta(view.Dialogs.Modal, "rooms_live"), Is.True, "the live room list while the page is open");
+            Assert.That(link.Calls, Does.Contain("lobby"), "the relay's lobby asked for");
+            Assert.That(server.Calls, Does.Contain("fetch_open:False"), "the PAID rooms read (their rows marked)");
+            Assert.That(s.Q("RoomsIdField"), Is.Not.Null, "a room's ID can be typed");
+            Assert.That(s.Q<UiButton>("RoomsQuick"), Is.Not.Null, "QUICK JOIN");
+            Assert.That(s.Q<UiButton>("RoomsCreate"), Is.Not.Null, "CREATE");
+            Assert.That(s.Q<UiButton>("RoomsOpenOnly"), Is.Not.Null, "OPEN ONLY / ALL ROOMS");
+            Assert.That(s.Q<UiButton>("RoomsTab_0"), Is.Not.Null, "the team size tabs");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "Android back: the list's own X, back to the lobby");
+        }
+
+        [Test]
+        public void WithoutTheRelayOrTheServerTheStandInStays()
+        {
+            RoomsHooks.Link = null;
+            var view = Make();
+            view.OpenFriends("rooms");
+            Assert.That(view.Dialogs.Modal.Q<Label>("StubNote"), Is.Not.Null);
+            Assert.That(RoomsHost.Screen, Is.Null);
+        }
+
+        [Test]
+        public void InARoomCustomRoomIsThatRoomAndItsXAsksFirst()
+        {
+            InMyRoom();
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID 123456"));
+            Assert.That(s.Q<UiButton>("RoomStart"), Is.Not.Null, "the host's START");
+            Assert.That(server.Calls, Does.Not.Contain("fetch_open:False"), "a host's own page reads no PAID rooms");
+            Assert.That(link.Calls, Does.Contain("lobby"));
+            view.GoBack();
+            Assert.That(s.PopupOpen, Is.True, "back asks first: CLOSE THIS ROOM?");
+            Assert.That(s.Q<Label>("Title").text, Is.EqualTo(RoomTexts.LEAVE_HOST_TITLE));
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "the room stays");
+            Assert.That(link.Calls, Does.Not.Contain("close"));
+        }
+
+        [Test]
+        public void APlayersRoomPageReadsThePaidRoomsForItsEntryChip()
+        {
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            var view = Make();
+            view.OpenRoomPage();
+            Assert.That(Shown(view).Page, Is.EqualTo("room"));
+            Assert.That(server.Calls, Does.Contain("fetch_open:False"));
+            Assert.That(Shown(view).Q("RoomWait"), Is.Not.Null, "a player waits for the host's START");
+        }
+
+        [Test]
+        public void AJoinThatEndedIsLetGoAndTheListStartsClean()
+        {
+            link.JoinState = "wrong";
+            var view = Make();
+            view.OpenFriends("rooms");
+            Assert.That(link.Calls, Does.Contain("leave"));
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"));
+        }
+
+        [Test]
+        public void AVersionTheServerNoLongerTakesGetsUpdateNeededNotTheList()
+        {
+            server.Update = true;
+            var view = Make();
+            view.OpenFriends("rooms");
+            Assert.That(view.Dialogs.Modal.Q("UpdateNeeded"), Is.Not.Null);
+            Assert.That(view.Dialogs.Modal.Q<RoomsScreen>(), Is.Null);
+            InMyRoom();
+            view.OpenFriends("rooms");
+            Assert.That(Shown(view).Page, Is.EqualTo("room"), "the room this phone hosts still opens");
+        }
+
+        [Test]
+        public void TheLobbyKeepsOneScreenWithItsTabsAndAnotherLobbyGetsItsOwn()
+        {
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.RoomsSize = 2;
+            view.GoBack();
+            view.OpenFriends("rooms");
+            Assert.That(Shown(view), Is.SameAs(s), "one screen per lobby");
+            Assert.That(s.Flow.RoomsSize, Is.EqualTo(2), "its team size kept, as LobbyFriends keeps it");
+            Assert.That(s.Hearing, Is.True);
+            var other = Make();
+            other.OpenFriends("rooms");
+            Assert.That(Shown(other), Is.Not.SameAs(s), "another lobby: a screen of its own");
+            Assert.That(s.Hearing, Is.False, "the old one let go");
+            RoomsHost.Leave(other);
+            Assert.That(RoomsHost.Screen, Is.Null, "the lobby left: its screen goes");
+        }
+
+        // ------------------------------------------------------------------ every frame
+
+        [Test]
+        public void TheListFollowsTheLiveRoomsEveryRefresh()
+        {
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            Assert.That(s.ShownRows, Is.Empty);
+            link.Listed.Add(Room("111111"));
+            RoomsHost.Process(view, RoomsHost.REFRESH_S * 0.5);
+            Assert.That(s.ShownRows, Is.Empty, "not before the refresh is due (the fake sends no signal)");
+            RoomsHost.Process(view, RoomsHost.REFRESH_S * 0.6);
+            Assert.That(s.ShownRows, Is.EqualTo(new[] { "111111" }), "a room that opened shows");
+            view.Dialogs.CloseModal();
+            link.Listed.Clear();
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.ShownRows, Is.EqualTo(new[] { "111111" }), "a page that is not open is not followed");
+        }
+
+        [Test]
+        public void SelectModeCountsTheOpenRoomsOnItsFirstFrameAndFollowsThem()
+        {
+            link.Listed.Add(Room("111111"));
+            link.Listed.Add(Room("222222", "h2", 2, 2));        // (full: not open)
+            var view = Make();
+            view.Dialogs.SelectMode();
+            VisualElement m = view.Dialogs.Modal;
+            Assert.That(UiLayout.HasMeta(m, "mode_page"), Is.True);
+            RoomsHost.Process(view, 0.0);
+            Assert.That(UiLayout.HasMeta(m, "rooms_live"), Is.True, "the live room list while SELECT MODE is open");
+            Assert.That(m.Q<Label>("RoomsOpenText").text, Is.EqualTo("1 OPEN"));
+            link.Listed.Add(Room("333333", "h3"));
+            RoomsHost.Process(view, RoomsHost.BADGE_S * 0.5);
+            Assert.That(m.Q<Label>("RoomsOpenText").text, Is.EqualTo("1 OPEN"), "every BADGE_S");
+            RoomsHost.Process(view, RoomsHost.BADGE_S * 0.6);
+            Assert.That(m.Q<Label>("RoomsOpenText").text, Is.EqualTo("2 OPEN"));
+            link.Online = false;
+            RoomsHost.Process(view, RoomsHost.BADGE_S);
+            Assert.That(m.Q<Label>("RoomsOpenText").text, Is.EqualTo(""), "the relay not up: none");
+        }
+
+        [Test]
+        public void AStartThatDidNotGoGivesStartBack()
+        {
+            InMyRoom();
+            var view = Make();
+            view.OpenFriends("room");
+            RoomsScreen s = Shown(view);
+            UiButton start = s.Q<UiButton>("RoomStart");
+            Assert.That(start.Disabled, Is.False, "two players, one on each side: it can start");
+            start.EmitPressed();
+            Assert.That(link.Calls, Does.Contain("start"), "the room's START asked (Cloud.room_start: the ticket's hook)");
+            Assert.That(s.StartGoing, Is.True);
+            Assert.That(start.Disabled, Is.True);
+            Assert.That(start.text, Is.EqualTo("STARTING"));
+            Assert.That(s.Q<Label>("RoomStatus").text, Is.EqualTo("STARTING..."));
+            RoomsHost.TicketEnded("group", "");
+            Assert.That(s.StartGoing, Is.True, "another match's end: not the room's");
+            RoomsHost.TicketEnded("room", RoomTickets.BOTH_TEAMS);
+            Assert.That(s.StartGoing, Is.False);
+            Assert.That(start.Disabled, Is.False, "START again");
+            Assert.That(start.text, Is.EqualTo("START"));
+            Assert.That(s.Q<Label>("RoomStatus").text, Is.EqualTo("READY: TAP START"));
+        }
+
+        [Test]
+        public void AStartThatDidNotGoWhileThePageWasClosedIsGivenBackToo()
+        {
+            InMyRoom();
+            var view = Make();
+            view.OpenFriends("room");
+            RoomsScreen s = Shown(view);
+            s.Q<UiButton>("RoomStart").EmitPressed();
+            view.Dialogs.CloseModal();
+            RoomsHost.TicketEnded("paid", "");
+            Assert.That(s.StartGoing, Is.False);
+            view.OpenRoomPage();
+            Assert.That(Shown(view).Q<UiButton>("RoomStart").Disabled, Is.False);
+        }
+
+        // ------------------------------------------------------------------ back from a match
+
+        [Test]
+        public void BackFromTheRoomsMatchItsPageOpensOnceTheNoticeInFrontCloses()
+        {
+            var view = Make();
+            view.Dialogs.Notice("CUSTOM ROOM", "THE MATCH WAS CALLED OFF");
+            InMyRoom();
+            RoomsHost.LobbyReady(view, true);
+            RoomsHost.Process(view, 0.0);
+            Assert.That(view.Dialogs.Modal.Q<RoomsScreen>(), Is.Null, "the notice first");
+            view.Dialogs.CloseModal();
+            Assert.That(view.Dialogs.Modal, Is.Null, "(deferred: not in the close itself)");
+            RoomsHost.Process(view, 0.0);
+            Assert.That(Shown(view).Page, Is.EqualTo("room"));
+        }
+
+        [Test]
+        public void BackFromTheRoomsMatchWithNothingInFrontItsPageOpens()
+        {
+            link.JoinState = "asking";
+            var view = Make();
+            RoomsHost.LobbyReady(view, true);
+            Assert.That(view.Dialogs.Modal, Is.Null, "(call_deferred)");
+            RoomsHost.Process(view, 0.0);
+            Assert.That(Shown(view).Page, Is.EqualTo("room"), "a player waits to be let in again");
+        }
+
+        [Test]
+        public void NoRoomToComeBackToOpensNothing()
+        {
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            RoomsHost.Process(view, 0.0);
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            RoomsHost.LobbyReady(view, true);           // (resumed, but the room went meanwhile)
+            RoomsHost.Process(view, 0.0);
+            Assert.That(view.Dialogs.Modal, Is.Null);
+        }
+    }
+}

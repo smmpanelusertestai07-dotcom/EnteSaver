@@ -76,6 +76,8 @@ namespace WolfArena.UI
         string GroupRoom();
         /// <summary>Cloud.group_members(): entries {id, name, team, slot, host, me, ...}.</summary>
         List<GDict> Members();
+        /// <summary>Cloud.group_members().size(), with no list made (the lobby's room tab follows it every frame).</summary>
+        long MemberCount();
         /// <summary>A match is starting (a session, a multi session, an outgoing ask, the group "in_match").</summary>
         bool Starting();
         /// <summary>Cloud.room_guest is not empty: the SOLO player who joined with the password is there.</summary>

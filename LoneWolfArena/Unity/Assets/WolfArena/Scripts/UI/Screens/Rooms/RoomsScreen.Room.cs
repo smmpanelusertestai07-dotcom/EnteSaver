@@ -359,6 +359,23 @@ namespace WolfArena.UI
             });
         }
 
+        /// <summary>
+        /// RoomTickets.Ended for a room's match ("room", "paid"; RoomsHost hears it for the lobby's screen, shown or not): a START
+        /// that did not go after all is given back (room_page.gd follow_status: "a start that did not go: START again", once
+        /// status() says it can start) and the page follows the room again. The notice itself is said over the lobby
+        /// (LobbyOnline.OnRoomFailed).
+        /// </summary>
+        public void TicketEnded(string kind)
+        {
+            if (!string.Equals(kind, "room", StringComparison.Ordinal) && !string.Equals(kind, "paid", StringComparison.Ordinal))
+                return;
+            rStarting = false;
+            RefreshRoomPage();
+        }
+
+        /// <summary>The host's START went and its match is not seated yet (tests).</summary>
+        public bool StartGoing => rStarting;
+
         /// <summary>A tap on an empty place: CHANGE PLACE?; a place taken meanwhile says so.</summary>
         void AskPlace(int team, int slot)
         {
