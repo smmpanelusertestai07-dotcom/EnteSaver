@@ -66,6 +66,13 @@ server/match/test/goldens/motion_vectors.json c59ec9c   copied byte for byte (gi
 #   ARoomThatStallsAndSkipsTicksNeverKicksTheHonestPhone, TheLinesJitterIsTheContractsLimit (each way 150 ms + up to 80 or 150 ms: 97 % and 84 % on
 #   time with the queue held near 2, the design's call), ThePhonesClockPassing32BitsOfMsChangesNothing. The referee's own tests have no phone clock
 #   to port (room_harness.mjs's honest phone sends with a fixed lead of 2).
+# sp-fixnow (R6-2, NOTES finding 9: THE LATE HOLD in MatchClock.cs). Unity only, no contract file changes: protocol v1's late bit with ack_seq at the
+#   newest seq sent is the design's only late jump, and a phone that keeps sending never meets it. Eight of the run's snapshots with the late bit and
+#   no queue between them now take the clock on by 3 ticks (or to where a late jump would start its run), never past the line at its very best
+#   (LowestLineMost: the lowest round trip the socket measured) and never while the line holds. Tests: MatchClockTests
+#   TheLateHoldJumpsWhenTheRunsTicksComeLateWithNoQueue, TheLateHoldNeverGoesPastTheLineAtItsVeryBestNorWhileTheLineHolds; MatchClockSimTests
+#   AWayUpThatSlowsALittleIsOnTimeAgainWithinASecond (the way up 70 or 100 ms slower at 60 and 30 FPS); TheRoundTripSteppingUpAndDown and
+#   TheLinesJitterIsTheContractsLimit now check it too.
 # STEP 1e's tests. MatchInputPackerTests: against the vectors TheVectorsInputAnHonestPhoneSendsComesOutByteForByte (input_2_ticks from the samples it
 #   means), TheVectorsOtherInputComesOutWithItsImpossibleValuesAsTheRoomClampsThem (input_4_ticks's stick of 1.41 and pitches of +-90 degrees are
 #   impossible: the phone sends them cut to 1 and kept to -70 .. 62 degrees, the rest byte for byte), EveryLookAndStickConversionOfTheVectorsGoesThroughTheTick;
