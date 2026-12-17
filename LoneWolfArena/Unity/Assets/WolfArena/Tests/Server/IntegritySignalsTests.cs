@@ -1,7 +1,7 @@
 // Assembly WolfArena.Server.Tests (engine-free, also under dotnet): the phone's integrity signals (Server/Diag/
 // IntegritySignals.cs, the sp-secure lane) with a fake phone: nothing is probed or sent outside a release build, each
-// signal's 1, 0 and ? (a failed look is never a 1), the report's fixed words, and the hello that carries it only when
-// the run probed. App's AndroidIntegrityProbe (the phone's answers): the integration's phone steps.
+// signal's 1, 0 and ? (a failed look is never a 1), the report's fixed words, and the hello and the match ticket asks
+// that carry it only when the run probed. App's AndroidIntegrityProbe (the phone's answers): the integration's phone steps.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -123,6 +123,26 @@ namespace WolfArena.Server.Tests
 
             IntegrityReport.SetProbed(IntegritySignals.Probe(new FakePhone { Throw = true }, true));
             Assert.That(IntegrityReport.Text(), Does.Match("^v1 sig=[a-z]+( [a-z]+=[01?])+$"), "words, digits and ? only");
+        }
+
+        [Test]
+        public void EveryTicketAskOfAReleaseCarriesTheReportAndATestBuildsNone()
+        {
+            var sent = new List<GDict>();
+            var search = new MatchSearch((body, done) => sent.Add(body), () => "q1");
+            search.Quick(1, 1, 7);
+            Assert.That(sent[0].Has("integrity"), Is.False, "nothing probed: the ask is as before");
+            Assert.That(GV.Str(sent[0]["q"]), Is.EqualTo("q1"));
+
+            IntegrityReport.SetProbed(IntegritySignals.Probe(new FakePhone { Debugger = true }, true));
+            search.Quick(2, 1, 7);
+            Assert.That(GV.Str(sent[1]["integrity"]), Is.EqualTo(IntegrityReport.Text()));
+            Assert.That(GV.Str(sent[1]["integrity"]), Does.Contain(" dbg=1 "));
+            Assert.That(GV.Int(sent[1]["mode"]), Is.EqualTo(2L), "the rest of the ask as before");
+
+            search.Leave();
+            Assert.That(sent[2].Has("leave"), Is.True);
+            Assert.That(sent[2].Has("integrity"), Is.False, "a leave asks for no seat");
         }
     }
 }

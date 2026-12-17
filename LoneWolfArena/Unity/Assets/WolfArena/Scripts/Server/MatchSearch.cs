@@ -237,6 +237,12 @@ namespace WolfArena.Server
         {
             GDict body = ask.Duplicate();
             body["q"] = Q;
+            // sp-secure: a release build's integrity signals with each ticket ask, for the server to weigh for this match
+            // without keeping them; none in the Editor, the tests and test builds (Diag/IntegritySignals.cs). wa-api's
+            // askOfBody reads only the fields it knows.
+            string integrity = IntegrityReport.Text();
+            if (integrity != "")
+                body["integrity"] = integrity;
             int mine = search;
             State = MatchSearchState.Asking;
             Asks++;
