@@ -698,6 +698,36 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ABotsRayMeetsABodyThatDiedUntilTheEndOfThePhysicsTickItDiedIn()
+        {
+            // bot.gd _blocked's ray (intersect_ray, LAYER_BODY in its mask) meets the bodies on the fighters' layer: die()
+            // takes a body off it with set_deferred, at the end of the physics frame it died in, so a bot thinking later in
+            // that tick still finds its way blocked by the one that just fell; from the next tick on the way is clear
+            MotionWorld world = Floor();
+            FighterMotionState bot = Fighter(world, 0f, 0f);
+            FighterMotionState other = Fighter(world, 0f, -1.5f);
+            var from = new GVec3(0f, 0.6f, 0f);
+            var to = from + new GVec3(0f, 0f, -1.3f);
+            world.Bodies.PhysicsFrame(100);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, to), Is.True, "the living body 1.14 m off");
+            other.Alive = false;                                                       // dies at the tick's start
+            world.Bodies.Publish(other);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, to), Is.True,
+                "still on LAYER_BODY to the end of the physics frame it died in");
+            world.Bodies.PhysicsFrame(100);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, to), Is.True, "the same frame told again");
+            world.Bodies.PhysicsFrame(101);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, to), Is.False, "the next tick: off the layer");
+            bot = FighterMotion.Step(bot, world);
+            other = FighterMotion.Step(other, world);
+            world.Bodies.PhysicsFrame(102);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, to), Is.False, "and never again");
+            other.Alive = true;                                                        // reset_for_round: on it at once
+            world.Bodies.Publish(other);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, to), Is.True, "back for the next round");
+        }
+
+        [Test]
         public void ABotStopsToReviveNearEnoughOnTheFloorAndWithinRange()
         {
             // bot.gd _team_errand (b5f1a20c): flat within REVIVE_RANGE - 0.3, 3-D within REVIVE_RANGE

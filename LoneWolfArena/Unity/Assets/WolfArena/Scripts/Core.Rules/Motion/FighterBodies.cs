@@ -1004,7 +1004,9 @@ namespace WolfArena.Core.Rules.Motion
         /// bot.gd _blocked's fighters (Godot 214088be: its ray's mask has LAYER_BODY and LAYER_PUPPET, its own body left
         /// out: bots walk round other fighters, team mates too): whether the segment from `from` to `to` (Godot space)
         /// meets another fighter's body as it is now (its capsule; lying, its pads too). No fighter has a collider here:
-        /// their bodies are the world's roster.
+        /// their bodies are the world's roster. The ray meets the bodies on the fighters' layer (intersect_ray), not the
+        /// script's living ones (_other_bodies): one that died this physics frame is met to the frame's end (die()'s
+        /// set_deferred("collision_layer", 0): BodyRoster.OnBodyLayer), then never.
         /// </summary>
         public static bool SegmentMeetsBodies(MotionWorld world, int selfId, GVec3 from, GVec3 to)
         {
@@ -1014,7 +1016,7 @@ namespace WolfArena.Core.Rules.Motion
             for (int id = 1; id < roster.Top; id++)
             {
                 BodyEntry e = roster.Entries[id];
-                if (!IsOther(e, selfId))
+                if (e == null || !e.Used || e.Id == selfId || !roster.OnBodyLayer(e))
                     continue;
                 PartsOf(e, theirs);
                 for (int i = 0; i < theirs.Count; i++)
