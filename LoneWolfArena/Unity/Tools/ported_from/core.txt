@@ -16,7 +16,8 @@ project.godot 2e3ed58 a37fd19
   Palette.ClearColor). run/main_scene (scenes/loading.tscn): the bootstrap hands over to Loading once a scene
   flow is registered (Bootstrap.NextScene).
   Godot 4.7.2's defaults the file leaves as they are (a headless probe): display/window/energy_saving/
-  keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep); physics/3d/default_gravity 9.8
+  keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep; the mobile lane's PhoneHost lets a
+  menu left alone 5 minutes sleep: Tools/ported_from/unity_only.txt); physics/3d/default_gravity 9.8
   -> ProjectSetup.Gravity; ray and shape queries with collide_with_areas false -> ProjectSetup.QueriesHitTriggers
   (Game/Layers.cs says how to port a query); default_linear_damp and default_angular_damp 0.1 -> noted in
   Layers.cs and AGENTS.txt for the arena lane's grenade.
