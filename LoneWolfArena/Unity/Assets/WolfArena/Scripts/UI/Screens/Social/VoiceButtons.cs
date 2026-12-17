@@ -749,8 +749,7 @@ namespace WolfArena.UI
         /// <summary>One frame of `dt` seconds (tests).</summary>
         public void Tick(double dt)
         {
-            if (Id != "")
-                TalkVoice.Step(pulse, dt, Id);
+            TalkVoice.Step(pulse, dt, Id);
             if (On != drawnOn || pulse.Active || drawnPulse)
                 cv.QueueRedraw();
         }

@@ -134,19 +134,20 @@ namespace WolfArena.UI
 
         static readonly List<Vector2> speakerScratch = new List<Vector2> { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero };
 
-        /// <summary>The soft glow and the rings around `c`, starting at radius `r` (the icon's edge), in `ink`.</summary>
-        public static void Rings(ICanvas2D ci, Vector2 c, float r, TalkPulse p, bool calm, Color ink)
+        /// <summary>The soft glow and the rings around `c`, starting at radius `r` (the icon's edge), in `ink`, all at
+        /// `opacity` (a HUD button's own).</summary>
+        public static void Rings(ICanvas2D ci, Vector2 c, float r, TalkPulse p, bool calm, Color ink, float opacity = 1f)
         {
             double glow = p.Glow(calm);
             if (glow > 0.0)
-                ci.DrawCircle(c, r * 1.05f, UiColor.WithAlpha(ink, (float)glow), true, -1f, true);
+                ci.DrawCircle(c, r * 1.05f, UiColor.WithAlpha(ink, (float)glow * opacity), true, -1f, true);
             for (int k = 0; k < TalkPulse.RINGS; k++)
             {
                 p.Ring(k, calm, out double grow, out double alpha);
                 if (alpha <= 0.0)
                     continue;
                 float rr = r * (float)(1.0 + TalkPulse.RING_GROW * grow);
-                ci.DrawArc(c, rr, 0f, Mathf.PI * 2f, RING_POINTS, UiColor.WithAlpha(ink, (float)alpha), RING_WIDTH, true);
+                ci.DrawArc(c, rr, 0f, Mathf.PI * 2f, RING_POINTS, UiColor.WithAlpha(ink, (float)alpha * opacity), RING_WIDTH, true);
             }
         }
 
@@ -172,6 +173,47 @@ namespace WolfArena.UI
         /// <summary>A player muted here (or blocked): a speaker with the slash (shape, not colour), radius `r`.</summary>
         public static void Muted(ICanvas2D ci, Vector2 c, float r) =>
             VoiceButtons.DrawSpeaker(ci, c, r, UiKit.TEXT_DIM, true, false, speakerScratch);
+    }
+
+    /// <summary>The speaking indicators of a drawn list (the HUD's rows, its mic button): one TalkPulse per player id,
+    /// made the first time that player shows (never per frame), stepped by the list's frame.</summary>
+    public sealed class TalkPulses
+    {
+        readonly Dictionary<string, TalkPulse> byId = new Dictionary<string, TalkPulse>(StringComparer.Ordinal);
+
+        /// <summary>That player's pulse (made now if new).</summary>
+        public TalkPulse Of(string id)
+        {
+            id ??= "";
+            if (!byId.TryGetValue(id, out TalkPulse p))
+            {
+                p = new TalkPulse();
+                byId[id] = p;
+            }
+            return p;
+        }
+
+        /// <summary>That player's pulse, null while there is none.</summary>
+        public TalkPulse Find(string id) => id != null && byId.TryGetValue(id, out TalkPulse p) ? p : null;
+
+        /// <summary>The pulse of `id` showing now (talking or settling), else null.</summary>
+        public TalkPulse Showing(string id)
+        {
+            TalkPulse p = Find(id);
+            return p != null && p.Active ? p : null;
+        }
+
+        /// <summary>One frame of `dt` s for `id`: its level from `levels` (null: a voice that only says who speaks,
+        /// `speaking`), TALK `held` (this phone's), `muted` (here).</summary>
+        public TalkPulse Step(string id, double dt, IVoiceLevels levels, bool speaking, bool held = false, bool muted = false)
+        {
+            TalkPulse p = Of(id);
+            p.Step(dt, levels != null ? levels.TalkLevel(id) : TalkPulse.LevelOr(-1.0, speaking), held, muted);
+            return p;
+        }
+
+        /// <summary>How many players have a pulse (tests: it never grows per frame).</summary>
+        public int Count => byId.Count;
     }
 
     /// <summary>
@@ -214,7 +256,7 @@ namespace WolfArena.UI
             schedule.Execute(OnFrame).Every(0);
         }
 
-        /// <summary>The player (NetVoice.ME: this phone).</summary>
+        /// <summary>The player (NetVoice.ME, "": this phone).</summary>
         public string Id { get; }
 
         /// <summary>The element that buzzes with the voice (the name, the picture; null: the icon alone).</summary>
@@ -252,15 +294,13 @@ namespace WolfArena.UI
         }
 
         /// <summary>IsMuted (blocked too) again: the voice changed (a MUTE, a mode).</summary>
-        void ReadMuted() => mutedRead = Id != NetVoice.ME && Id != "" && VoiceButtons.Voice.IsMuted(Id);
+        void ReadMuted() => mutedRead = Id != NetVoice.ME && VoiceButtons.Voice.IsMuted(Id);
 
         void OnFrame() => Tick(TalkVoice.Since(ref lastUs));
 
         /// <summary>One frame of `dt` seconds (the panel's scheduler calls it every frame; tests call it).</summary>
         public void Tick(double dt)
         {
-            if (Id == "")
-                return;
             TalkVoice.Step(pulse, dt, Id, mutedRead);
             bool active = pulse.Active;
             ShowsMuted = Id != NetVoice.ME && (mutedRead || (VoiceButtons.Voice is IVoiceLevels lv && lv.MutedHere(Id)));

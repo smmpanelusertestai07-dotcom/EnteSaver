@@ -482,7 +482,7 @@ namespace WolfArena.UI
             // rings while they talk, their name buzzing with it; a muted speaker while muted here); this player's own
             // tile shows this phone's voice
             string talker = me ? NetVoice.ME : GV.Str(m.Get("id", ""));
-            if (talker != "")
+            if (me || talker != "")
                 speak.Add(new TalkIndicator(talker, 24f) { Shakes = nameBlock });
             if (lead)
             {

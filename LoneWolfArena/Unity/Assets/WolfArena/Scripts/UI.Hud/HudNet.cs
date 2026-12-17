@@ -26,6 +26,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Net;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -100,6 +101,8 @@ namespace WolfArena.UI.Hud
         readonly List<NetButton> centers = new List<NetButton>(8);
         readonly List<KeyValuePair<string, Vector3>> markers = new List<KeyValuePair<string, Vector3>>(4);
         readonly List<string> speakingNames = new List<string>(4);
+        readonly List<string> speakingIds = new List<string>(4);       // [sp-voice] the rows' players (ME: "YOU")
+        readonly TalkPulses pulses = new TalkPulses();                    // [sp-voice] the speaking indicators
         readonly List<ChannelPlayer> players = new List<ChannelPlayer>(4);
         readonly Vector2[] quad = new Vector2[4], quadIn = new Vector2[4], tri = new Vector2[3], tail = new Vector2[3];
         readonly TextWidthFn pingWidth;
@@ -750,8 +753,29 @@ namespace WolfArena.UI.Hud
                     SetChannel("team", false);
             }
             TickPanels();
+            StepTalk(delta);
             canvas?.QueueRedraw();
         }
+
+        /// [sp-voice, Unity only] The speaking indicators' frame (Core.Rules' TalkPulse): this phone's (the mic button)
+        /// and the voice channel's players' (the rows under the voice buttons), from the voice's levels (IVoiceLevels;
+        /// a voice without them: speaking or not).
+        void StepTalk(double delta)
+        {
+            if (voice == null || preview)
+                return;
+            var lv = voice as IVoiceLevels;
+            pulses.Step(HudNetRules.ME, delta, lv, Speaking(HudNetRules.ME), lv != null && lv.TalkHeld);
+            ChannelPlayers(players);
+            for (int i = 0; i < players.Count; i++)
+            {
+                string id = players[i].Id;
+                pulses.Step(id, delta, lv, Speaking(id), false, lv != null && lv.MutedHere(id));
+            }
+        }
+
+        /// [sp-voice] A player's speaking indicator (HudNetRules.ME: this phone's), null before it ever showed (tests).
+        public TalkPulse TalkOf(string id) => pulses.Find(id);
 
         public long PingMs()
         {
@@ -905,7 +929,20 @@ namespace WolfArena.UI.Hud
                     DrawSpeaker(ci, c, r * 0.95f, ink, SpeakerMode() == HudNetRules.OFF, SpeakerMode() == HudNetRules.GROUP);
                     break;
                 case "mic":
-                    DrawMic(ci, c, r * 0.95f, ink, MicMode() == HudNetRules.OFF, MicMode() == HudNetRules.GROUP);
+                    TalkPulse mine = pulses.Showing(HudNetRules.ME);
+                    if (mine != null)
+                    {
+                        // [sp-voice, Unity only] this phone's voice goes out: the mic buzzes with sound rings
+                        bool calm = CalmMotion.Calm;
+                        TalkLook.Rings(ci, c, r * 0.9f, mine, calm, UiKit.ACCENT, o);
+                        TalkLook.BeginShake(ci, c, mine, calm);
+                        DrawMic(ci, Vector2.zero, r * 0.95f, ink, MicMode() == HudNetRules.OFF, MicMode() == HudNetRules.GROUP);
+                        ci.ResetTransform();
+                    }
+                    else
+                    {
+                        DrawMic(ci, c, r * 0.95f, ink, MicMode() == HudNetRules.OFF, MicMode() == HudNetRules.GROUP);
+                    }
                     break;
             }
             if (crossed)
@@ -1018,28 +1055,49 @@ namespace WolfArena.UI.Hud
             if (voice == null || !CenterOf("mic", out Vector2 mic))
                 return;
             speakingNames.Clear();
+            speakingIds.Clear();
             ChannelPlayers(players);
             for (int i = 0; i < players.Count; i++)
             {
                 if (Speaking(players[i].Id))
+                {
                     speakingNames.Add(players[i].Name);
+                    speakingIds.Add(players[i].Id);
+                }
             }
             if (Speaking(HudNetRules.ME))
+            {
                 speakingNames.Insert(0, "YOU");
+                speakingIds.Insert(0, HudNetRules.ME);
+            }
             Vector2 low = CenterOf("talk", out Vector2 talk) ? talk : mic;
             float y = low.y + R + 26f;
             int beat = (int)(time * 8.0);
+            bool calm = CalmMotion.Calm;
             for (int n = 0; n < speakingNames.Count; n++)
             {
                 string who = speakingNames[n];
                 float w = (float)TextW(who, 14, "bold") + 34f;
                 ci.DrawRect(new Rect(low.x - R, y - SPEAK_ROW * 0.5f, w, SPEAK_ROW), new Color(0f, 0f, 0f, 0.45f));
+                // [sp-voice, Unity only] the row's speaking indicator: its mark and name buzz with the voice, a sound ring
+                // round the mark, the bars as loud as the voice (calm: Godot's bars standing still, a steady ring)
+                TalkPulse tp = pulses.Showing(speakingIds[n]);
+                var buzz = Vector2.zero;
+                float k = 1f;
+                if (tp != null)
+                {
+                    tp.Shake(calm, out double bx, out double by);
+                    buzz = new Vector2((float)bx, (float)by);
+                    k = 0.6f + 0.4f * (float)tp.Strength;
+                    TalkLook.Rings(ci, new Vector2(low.x - R + 12.5f, y), 8f, tp, calm, UiKit.ACCENT);
+                }
                 for (int i = 0; i < 3; i++)
                 {
-                    float h = 6f + 4f * ((i + beat) % 3);
-                    ci.DrawRect(new Rect(low.x - R + 6f + i * 5f, y - h * 0.5f, 3f, h), UiKit.ACCENT);
+                    float h = tp != null && calm ? 6f + 5f * (i % 2 + 1) : 6f + 4f * ((i + beat) % 3);
+                    h = Mathf.Max(h * k, 4f);
+                    ci.DrawRect(new Rect(low.x - R + 6f + i * 5f + buzz.x, y - h * 0.5f + buzz.y, 3f, h), UiKit.ACCENT);
                 }
-                HudDraw.Text(ci, who, new Vector2(low.x - R + 26f, y), 14, UiKit.TEXT, 0, 2);
+                HudDraw.Text(ci, who, new Vector2(low.x - R + 26f, y) + buzz, 14, UiKit.TEXT, 0, 2);
                 y += SPEAK_ROW + 4f;
             }
         }
