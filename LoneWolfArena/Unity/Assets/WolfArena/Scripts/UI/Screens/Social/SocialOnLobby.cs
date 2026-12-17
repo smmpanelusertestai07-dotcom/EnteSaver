@@ -108,6 +108,8 @@ namespace WolfArena.UI
                     UiLayout.SetVisible(lobby.MainUi, on);
             };
             env.OpenOther ??= kind => OpenOther(lobby, kind);
+            env.PillPlace ??= lobby.PillPlace;                                                      // [sp-lineup] lobby.pill_place()
+            env.WardrobeOpen ??= () => Wardrobe.IsOpenOn(lobby);                                    // [sp-lineup] lobby.wardrobe != null
             if (Services.TryGet(out IPlatform platform))
             {
                 env.ClipboardSet ??= text => platform.ClipboardSet(text);

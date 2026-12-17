@@ -25,8 +25,9 @@ namespace WolfArena.UI
     /// before quitting. The popups are LobbyDialogs'; the pages other lanes build open through LobbyHooks.
     /// While LONE WOLF searches, the search tab hangs from the top centre over everything the lobby opens (SearchTab,
     /// followed every frame: FollowSearch); a group's member follows its leader's mode (OnGroupChanged).
-    /// Not here yet (the lobby lane's next steps, or other lanes'): the chat strip, the group's line-up and plates, the
-    /// social panel and its arrow tab, the room tab over the screen, the voice pill.
+    /// The group's line-up and its name plates are Lobby.Lineup.cs (with App's LobbyStage.Lineup.cs). Not here yet (the
+    /// lobby lane's next steps, or other lanes'): the chat strip, the social panel and its arrow tab, the room tab over
+    /// the screen, the voice pill.
     /// </summary>
     public sealed partial class Lobby : VisualElement
     {
@@ -180,6 +181,7 @@ namespace WolfArena.UI
             BuildTopBar(MainUi);
             BuildRightColumn(MainUi);
             BuildBottomBar(MainUi);
+            BuildPlates(MainUi);                    // [sp-lineup] HeroPlate (lobby.gd _build_ui)
             BuildSearchLayer();
         }
 
@@ -414,7 +416,7 @@ namespace WolfArena.UI
         /// pick first (ownPick) and takes the group's mode, size and DUEL (LobbyRules.MemberDuel); out of the group it
         /// followed it gets its own back (saved). The online lane calls it on Cloud.group_changed and once when the
         /// lobby is up (a group from before this lobby); a member's pick on SELECT MODE calls it too. (The group's
-        /// line-up and plates are not ported yet.)
+        /// line-up and plates follow Cloud.group_changed themselves: Lobby.Lineup.cs, ShowGroupMembers.)
         /// </summary>
         public void OnGroupChanged()
         {
@@ -1069,6 +1071,7 @@ namespace WolfArena.UI
             FollowSearch(delta);
             Search?.Step(delta);
             FollowRoom();
+            ProcessLineup(delta);                   // [sp-lineup] the group's line-up and its plates (Lobby.Lineup.cs)
             gateT -= delta;
             if (gateT <= 0.0)
             {

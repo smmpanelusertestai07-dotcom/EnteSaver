@@ -60,6 +60,7 @@ namespace WolfArena.App
             ApplyQuality();
             Document = UiRoot.Create(this);
             View = new Lobby();
+            View.Lineup = Stage;                    // [sp-lineup] the group's line-up stands on this stage (lobby.gd show_group_members)
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
             screenW = Screen.width;

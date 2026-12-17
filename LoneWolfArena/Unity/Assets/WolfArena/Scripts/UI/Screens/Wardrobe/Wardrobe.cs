@@ -71,8 +71,8 @@ namespace WolfArena.UI
         public static Wardrobe Find(Lobby lobby) => lobby != null ? UiLayout.GetMeta(lobby, META) as Wardrobe : null;
 
         /// <summary>lobby.wardrobe != null: whether `lobby`'s WARDROBE is open now (the lobby's one query: Lobby.Bare,
-        /// GoBack, CloseLayers, HeroDrag.InZone; TODO(lineup): group_view hidden, _sync_lineup's line-up held off and
-        /// on_group_changed's re-frame skipped while it is open, lobby.gd 2407, 2021, 1954). Allocates nothing.</summary>
+        /// GoBack, CloseLayers, HeroDrag.InZone; [sp-lineup] Lobby.Lineup.cs: group_view hidden, _sync_lineup's line-up
+        /// held off, the plates covered and show_group_members' re-frame skipped while it is open). Allocates nothing.</summary>
         public static bool IsOpenOn(Lobby lobby) => Find(lobby)?.IsOpen == true;
 
         /// <summary>The lobby it belongs to.</summary>
