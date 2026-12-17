@@ -168,10 +168,11 @@ namespace WolfArena.Core.Rules.Tests
 
         const double OverlapWithin = 0.001;    // m: how much deeper two bodies may go into each other than Godot's ever did
 
-        // How far (m) this port's bodies part from Godot's in each run, as measured here and rounded up: the motion
-        // goldens' 1 mm where the engine's step is Godot's (walking into and past a standing body, head on, team mates
-        // crossing, a sprint into a dummy, a jump under a roof, lying down in a corner: most of them to the bit). The
-        // known parts:
+        // How far (m) this port's bodies part from Godot's in each run, as measured under .NET and in the Unity Editor and
+        // rounded up: the motion goldens' 1 mm where the engine's step is Godot's (walking into and past a standing body,
+        // head on, a sprint into a dummy, a jump under a roof, lying down in a corner: under .NET to the bit; the Editor's
+        // Mono rounds some float steps otherwise, and a long touch grows that to a millimetre: team_mates_cross 0.94 mm,
+        // so 2). The known parts:
         // - pileup_3, pileup_4: the order the engine meets the other bodies in. Godot's broadphase hands them to
         //   test_body_motion in its BVH tree's order, this step in the roster's; with three or more bodies touching, the
         //   recovery's sum and the sweep's carried fraction differ in the last bits and grow to 2 mm (pileup_3's tick 36
@@ -179,18 +180,19 @@ namespace WolfArena.Core.Rules.Tests
         // - prone_crawl_by_wall, prone_beside_fighter, walk_into_lying: a lying body's pads are not yet the engine's
         //   shapes (Godot's move_and_slide sweeps the own pads with the capsule and meets the other bodies' pads).
         // - corner_push: from tick 14 the body pushed into the corner ends 0.1 mm off Godot's, and the push carries it to
-        //   11 mm. Its move_and_slide there is Godot's to the bit (Godot's own, run from the same state and the other
-        //   body where the engine has it); what moves Godot's after it in that tick is not yet found.
+        //   11 mm (13 mm in the Editor). Its move_and_slide there is Godot's to the bit (Godot's own, run from the same
+        //   state and the other body where the engine has it); what moves Godot's after it in that tick is not yet found.
         static double Parted(string run)
         {
             switch (run)
             {
-                case "pileup_3": return 0.002;
-                case "pileup_4": return 0.002;
+                case "team_mates_cross": return 0.002;
+                case "pileup_3": return 0.0025;
+                case "pileup_4": return 0.0025;
                 case "prone_crawl_by_wall": return 0.003;
                 case "prone_beside_fighter": return 0.022;
                 case "walk_into_lying": return 0.080;
-                case "corner_push": return 0.011;
+                case "corner_push": return 0.015;
                 default: return 0.001;
             }
         }
