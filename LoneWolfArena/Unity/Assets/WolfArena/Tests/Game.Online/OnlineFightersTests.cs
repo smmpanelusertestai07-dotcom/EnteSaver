@@ -1,15 +1,21 @@
 // netarena lane, tests only: Assets/WolfArena/Tests/Game.Online/OnlineFightersTests.cs (PlayMode, WolfArena.Game.Online.Tests).
-// OnlineFighters, the other fighters of an online match as character models (remote_fighter.gd's puppets), with a model
-// that writes down what it is told in place of the chars lane's CharacterModel (OnlineFighters.NewModel, Gait), on a
+// OnlineFighters, the fighters of an online match as character models (remote_fighter.gd's puppets, and the player's own
+// as player.gd drives it), with a model that writes down what it is told in place of the chars lane's CharacterModel
+// (OnlineFighters.NewModel, Gait, Visible; the game's are CharacterModel's: ResetSeams), on a
 // MatchSession whose client hears the room's word from the test (WELCOME, ROSTER, ROUND by hand; SNAPSHOTs on time, each
 // state sent four times so the drawing, two snapshots behind, falls between two of them: three would put it on the
 // first one exactly, where the render clock's last rounding decides which state it draws), MatchSession's own capsules
 // drawn (Draw) before the puppets' frame, and the sounds as OnlineArenaViewTests' audio fake hears them. As remote_fighter.gd, fighter.gd and
 // arena.gd drive a fighter's model:
 // - no model maker: no puppets, the capsules stay the bodies;
-// - a model for each other fighter drawn (never the player's own), in its ROSTER outfit (a new outfit put on it), at its
-//   feet facing its aim's yaw, the capsule not drawn under it, its muzzle the view's (remote_shot); put away while the
-//   room does not send it;
+// - a model for each other fighter drawn, in its ROSTER outfit (a new outfit put on it; an empty one a bot's outfit,
+//   drawn once), at its feet facing its aim's yaw, the capsule not drawn under it, its muzzle the view's (remote_shot);
+//   put away while the room does not send it;
+// - the player's own fighter a model too, where YOUR STATE is as the screen shows it, in its ROSTER outfit, never
+//   outlined, its capsule not drawn: player.gd's facing (holding while the camera goes round, turning to where the stick
+//   runs, facing the aim while it fires and a moment after), the gait and run from YOUR STATE, its edges (the take-off
+//   and its sound, the landing, a switch at -6 dB, the heal, a reload, a throw), its soft steps, play_death and a new
+//   round's revive, the victory pose once the match is won (and the camera's VictoryCam), hidden in the sniper's scope;
 // - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
@@ -23,6 +29,10 @@
 // - its steps (fighter.gd _footsteps, with or without a model): at a run's pace on the floor, a run's loud and shown to
 //   the other team (on_footstep's reveal and footprints), a crouch's and a walk's quiet; none under 1.4 m/s (the pace
 //   starts again), in the air (the pace kept), for a jump, while out or away;
+// - the hit boxes on its model's bones (fighter.gd _update_hitboxes: the head's zone HEAD_LIFT along head_up() over the
+//   head bone, the chest between spine2 and spine3; a standing body's without a model), and the aim assist's body line
+//   from between the feet bones to over the head along its up (player.gd _body_miss_angle, on a body lying across the
+//   view: the red crosshair by its feet, the head's zone on its head);
 // - a frame allocating nothing.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
@@ -55,6 +65,7 @@ namespace WolfArena.Game.Online.Tests
 
         double now, tick;
         uint snapTick;
+        MatchMe me;                     // YOUR STATE the next snapshots carry (up at the origin, standing, gun 0 in hand)
         MatchSession session;
         OnlineArenaView arena;
         OnlineFighters fighters;
@@ -82,6 +93,8 @@ namespace WolfArena.Game.Online.Tests
                 return m;
             };
             OnlineFighters.Gait = (m, sprint, aiming) => ((FakeModel)m).Gait(sprint, aiming);
+            OnlineFighters.Visible = (m, on) => ((FakeModel)m).Shown(on);
+            me = new MatchMe { Flags = MeFlags.Alive | MeFlags.OnFloor, Hp = MatchQuant.Hp10(200), Partner = MatchProtocol.None };
             var go = new GameObject("Online fighters (test)");
             session = go.AddComponent<MatchSession>();
             session.Clock = () => now;
@@ -105,8 +118,7 @@ namespace WolfArena.Game.Online.Tests
         [TearDown]
         public void NothingLeft()
         {
-            OnlineFighters.NewModel = null;
-            OnlineFighters.Gait = null;
+            OnlineFighters.ResetSeams();
             if (session != null)
                 UnityEngine.Object.DestroyImmediate(session.gameObject);
             foreach (EffectsRunner r in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -203,9 +215,7 @@ namespace WolfArena.Game.Online.Tests
             snap.Clear();
             snap.Tick = snapTick;
             snap.Phase = (byte)MatchPhase.Fight;
-            snap.Me.Flags = MeFlags.Alive | MeFlags.OnFloor;
-            snap.Me.Hp = MatchQuant.Hp10(200);
-            snap.Me.Partner = MatchProtocol.None;
+            snap.Me = me;
             snap.OtherCount = others.Count;
             for (int i = 0; i < others.Count; i++)
                 snap.Others[i] = others[i];
@@ -261,8 +271,7 @@ namespace WolfArena.Game.Online.Tests
             others.Add(O(1, 2, -3, yaw: Math.PI / 2));
             others.Add(O(2, -4, 5));
             Frame();
-            Assert.That(made.Count, Is.EqualTo(2), "one for each other fighter drawn, none for the player's own");
-            Assert.That(fighters.ModelOf(0), Is.Null);
+            Assert.That(made.Count, Is.EqualTo(3), "one for each other fighter drawn, and the player's own");
             FakeModel mate = Model(1);
             Assert.That(mate, Is.Not.Null);
             Assert.That(mate.Made, Is.EqualTo("default"), "the ROSTER's outfit");
@@ -310,7 +319,7 @@ namespace WolfArena.Game.Online.Tests
             DuoRoster(mate: "fox");
             Frame();
             Assert.That(Model(1).Calls, Has.Member("ApplyBundle fox"));
-            Assert.That(made.Count, Is.EqualTo(1), "the same model");
+            Assert.That(made.Count, Is.EqualTo(2), "the same model (and the player's own)");
         }
 
         [Test]
@@ -327,7 +336,7 @@ namespace WolfArena.Game.Online.Tests
             others.Add(O(2, -4, 5));
             Frame();
             Assert.That(fighters.PlaceOf(2).gameObject.activeSelf, Is.True);
-            Assert.That(made.Count, Is.EqualTo(2), "the same model again");
+            Assert.That(made.Count, Is.EqualTo(3), "the same model again (and the player's own)");
         }
 
         // ------------------------------------------------------------------ the hands
@@ -614,6 +623,296 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(foe.Calls, Has.No.Member("PlayHit"), "no damage, no flinch");
         }
 
+        [Test]
+        public void AnEmptyOutfitIsABotsOutfitDrawnOnceForTheSlot()
+        {
+            DuoFighting();
+            DuoRoster(mate: "");
+            others.Add(O(1, 2, 0));
+            Frame();
+            string drawn = Model(1).Made;
+            Assert.That(Array.IndexOf(CharacterModel.BundleIds, drawn), Is.GreaterThanOrEqualTo(0),
+                "team_arena.gd: BundleBody.pick_bot_bundle's outfit");
+            Frame();
+            Frame();
+            Assert.That(Model(1).Calls, Has.No.Member("ApplyBundle " + drawn).And.No.Member("ApplyBundle default"), "drawn once for the slot");
+        }
+
+        [Test]
+        public void TheGamesSeamsAreTheCharacterModels()
+        {
+            OnlineFighters.ResetSeams();
+            Assert.That(OnlineFighters.NewModel, Is.Not.Null, "CharacterModel.Create");
+            Assert.That(OnlineFighters.Gait, Is.Not.Null, "its Locomotion's Sprint and Aiming");
+            Assert.That(OnlineFighters.Visible, Is.Not.Null, "its SetVisible");
+        }
+
+        // ------------------------------------------------------------------ the player's own fighter
+
+        static Quaternion Yawed(double godotYaw) => Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)godotYaw), 0f);
+
+        [Test]
+        public void ThePlayersOwnFighterIsAModelWhereYourStateIsNeverOutlinedItsCapsuleNotDrawn()
+        {
+            DuoFighting();
+            me.X = 3f;
+            me.Z = -2f;
+            Frame();
+            FakeModel own = Model(0);
+            Assert.That(own, Is.Not.Null, "the player's own fighter is a model too");
+            Assert.That(own.Made, Is.EqualTo("default"), "the ROSTER's outfit (the player's, from its ticket)");
+            MatchOwnFighter shown = session.Client.Own;
+            Transform place = fighters.PlaceOf(0);
+            Assert.That(place.gameObject.activeSelf, Is.True);
+            Assert.That(Vector3.Distance(place.position, GodotSpace.ToUnity(new GVec3((float)shown.X, (float)shown.Y, (float)shown.Z))),
+                Is.LessThan(1e-4f), "where the screen shows YOUR STATE");
+            Assert.That(shown.X, Is.EqualTo(3.0).Within(1e-6));
+            Assert.That(own.Calls, Has.Member("SetOutline 0"));
+            Assert.That(own.Calls, Has.No.Member("SetOutline 1"), "never outlined");
+            Assert.That(session.Me.GetComponent<MeshRenderer>().enabled, Is.False, "its capsule not drawn under it");
+            Assert.That(arena.FighterAt(0).Model, Is.SameAs(own), "its muzzle the model's");
+            Assert.That(own.Calls, Has.Member("EquipWeapon weapon_ar"), "YOUR STATE's gun in the hands at once");
+            Assert.That(own.Calls, Has.Member("Gait 00"), "YOUR STATE's sprint and ADS before update_locomotion");
+            Assert.That(own.Calls, Has.Member("UpdateLocomotion"));
+            Assert.That(own.Calls, Has.Member("SetAim"));
+
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Sprinting;
+            me.Vz = -5.5f;
+            Frame();
+            Assert.That(own.Calls, Has.Member("Gait 10"), "sprinting");
+            Assert.That(own.LastMove.y, Is.EqualTo(5.5f).Within(1e-3f), "YOUR STATE's velocity in the body's frame: ahead");
+        }
+
+        [Test]
+        public void ThePlayersOwnBodyHoldsTurnsToTheRunAndFacesTheAimWhileItFires()
+        {
+            DuoFighting();
+            session.Wish.Yaw = 1.0;
+            Frame();
+            Transform place = fighters.PlaceOf(0);
+            Assert.That(fighters.OwnFacing, Is.EqualTo("hold"), "standing still");
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(1.0)), Is.LessThan(0.01f));
+
+            // the look goes round: the body holds its facing (body_turn takes the turn), its head toward the look
+            session.Wish.Yaw = 1.5;
+            Frame();
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(-0.5).Within(1e-9));
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(1.0)), Is.LessThan(0.01f), "the body where it faced");
+            Assert.That(fighters.OwnTwist, Is.GreaterThan(0.0), "aim_mod.twist toward the camera's look");
+
+            // the stick to the right: the body turns to where it runs (run_turn: -PI/2), quickly but not at once
+            session.Wish.MoveX = 1;
+            session.Wish.MoveY = 0;
+            Frame();
+            Assert.That(fighters.OwnFacing, Is.EqualTo("run"));
+            Assert.That(fighters.OwnBodyTurn, Is.LessThan(-0.5).And.GreaterThan(-Math.PI / 2), "on its way");
+            for (int i = 0; i < 30; i++)
+                Frame();
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(-Math.PI / 2).Within(1e-9), "facing where it runs");
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(1.5 - Math.PI / 2)), Is.LessThan(0.01f));
+
+            // FIRE held: the body faces the aim; let go while it runs, it keeps facing it FACE_RUN_DELAY s, then runs
+            arena.Controls.SetFiring(true);
+            Assert.That(arena.Controls.ActsAlongAim, Is.True);
+            for (int i = 0; i < 30; i++)
+                Frame();
+            Assert.That(fighters.OwnFacing, Is.EqualTo("aim"));
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(0.0).Within(1e-9), "facing the crosshair");
+            arena.Controls.SetFiring(false);
+            Frame(0.2f);
+            Assert.That(fighters.OwnFacing, Is.EqualTo("aim"), "let go: still along the aim");
+            Frame(0.3f);
+            Assert.That(fighters.OwnFacing, Is.EqualTo("aim"), "0.2 s after: still along the aim");
+            Frame();
+            Assert.That(fighters.OwnFacing, Is.EqualTo("run"), "0.5 s after, past FACE_RUN_DELAY: where it runs again");
+        }
+
+        [Test]
+        public void ThePlayersOwnModelPlaysItsEdgesItsStepsItsDeathAndANewRoundsRevive()
+        {
+            DuoFighting();
+            Frame();
+            FakeModel own = Model(0);
+            own.Calls.Clear();
+            audio.Calls.Clear();
+
+            // the take-off (off the floor going up) and its sound, then the landing
+            me.Flags = MeFlags.Alive;
+            me.Y = 0.3f;
+            me.Vy = 4.6f;
+            Frame();
+            Assert.That(own.Calls, Has.Member("OnJump"));
+            Assert.That(audio.Calls, Has.Member("PlayAt jump -9"));
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+            me.Y = 0f;
+            me.Vy = 0f;
+            Frame();
+            Assert.That(audio.Calls, Has.Member("PlayAt land -9"), "the landing");
+
+            // a switch to the sidearm: play_swap over its equip time, weapon_draw at -6 dB (the player's)
+            me.Hand = (byte)MatchKit.Side;
+            Frame();
+            Assert.That(own.Calls, Has.Member("PlaySwap weapon_sidearm"));
+            Assert.That(audio.Calls, Has.Member("PlayAt weapon_draw -6"));
+            me.Hand = (byte)MatchKit.Gun;
+            Frame();
+
+            // the heal's motion, a reload over the gun's time, a throw
+            me.Heal = 2000;
+            Frame();
+            Assert.That(own.Calls, Has.Member("PlayHeal 1"));
+            me.Heal = 0;
+            Frame();
+            Assert.That(own.Calls, Has.Member("PlayHeal 0"));
+            me.Reload = 1500;
+            Frame();
+            Assert.That(own.LastReload, Is.EqualTo((float)OnlineGuns.Of(0).Reload).Within(1e-6f), "play_reload over the gun's reload");
+            me.Reload = 0;
+            me.Throw = 400;
+            Frame();
+            Assert.That(own.Calls, Has.Member("PlayThrow"));
+            me.Throw = 0;
+
+            // its own steps: soft (-12 dB), one in 0.4 s of a run's pace (every 0.3 s of it standing)
+            audio.Calls.Clear();
+            me.Vz = -4.6f;
+            for (int i = 0; i < 8; i++)
+                Frame(0.05f);
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-12" }), "your own steps stay soft");
+            me.Vz = 0f;
+
+            // out: play_death once; a new round: revive()
+            own.Calls.Clear();
+            me.Flags = MeFlags.OnFloor;
+            Frame();
+            Frame();
+            Assert.That(Count(own.Calls, "PlayDeath"), Is.EqualTo(1), "die: play_death once");
+            Assert.That(own.Calls, Has.No.Member("UpdateLocomotion"), "out: nothing more");
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+            Round(MatchPhase.Prep, 2, 7200, 7800);
+            Frame();
+            Assert.That(Count(own.Calls, "Revive"), Is.EqualTo(1), "reset_for_round: revive()");
+        }
+
+        [Test]
+        public void TheMatchWonPlaysTheOwnModelsVictoryPoseOnceAndHoldsTheCamera()
+        {
+            DuoFighting();
+            Frame();
+            FakeModel own = Model(0);
+            Assert.That(arena.VictoryCam, Is.False);
+            arena.TellEnded(new MatchEnded { Winner = 0, Reason = ResultReason.RoundsWon, Won = true });
+            Assert.That(arena.VictoryCam, Is.True, "_conclude: the winner's victory_cam");
+            Frame();
+            Frame();
+            Assert.That(Count(own.Calls, "PlayVictory"), Is.EqualTo(1), "play_victory() once");
+            Assert.That(fighters.OwnFacing, Is.EqualTo("aim"), "the victory pose faces the crosshair");
+        }
+
+        [Test]
+        public void NoVictoryPoseForATeamWonWhileThePlayerIsKnocked()
+        {
+            DuoFighting();
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Frame();
+            arena.TellEnded(new MatchEnded { Winner = 0, Reason = ResultReason.RoundsWon, Won = true });
+            Assert.That(arena.VictoryCam, Is.False, "team_arena.gd _conclude: only a player up");
+            Frame();
+            Assert.That(Model(0).Calls, Has.No.Member("PlayVictory"));
+        }
+
+        [Test]
+        public void ThePlayersOwnModelHidesInTheSnipersScope()
+        {
+            DuoFighting();
+            me.Gun = 5;
+            Frame();
+            FakeModel own = Model(0);
+            Assert.That(own.Calls, Has.Member("EquipWeapon weapon_sniper"));
+            arena.Controls.ToggleAds();
+            Assert.That(arena.Controls.IsScoped(), Is.True);
+            Frame();
+            Assert.That(own.Calls, Has.Member("Visible 0"), "_update_fade: hidden in the scope");
+            arena.Controls.ToggleAds();
+            Frame();
+            Assert.That(own.Calls, Has.Member("Visible 1"), "shown again");
+        }
+
+        // ------------------------------------------------------------------ the hit boxes
+
+        [Test]
+        public void TheHitBoxesSitOnTheModelsBonesAsFighterGdPutsThem()
+        {
+            DuoFighting();
+            others.Add(O(2, -4, 5));
+            Frame();
+            OnlineFighterView foe = arena.FighterAt(2);
+            FakeModel m = Model(2);
+            Assert.That(foe.Model, Is.SameAs(m));
+            m.Bones["head"] = new Vector3(1f, 1.6f, 2f);
+            m.Bones["spine2"] = new Vector3(1f, 1.2f, 2f);
+            m.Bones["spine3"] = new Vector3(1f, 1.4f, 2.2f);
+            m.Bones["foot_l"] = new Vector3(0.8f, 0.05f, 2f);
+            m.Bones["foot_r"] = new Vector3(1.2f, 0.07f, 2.4f);
+            m.Up = new Vector3(0f, 0.6f, 0.8f);
+            Assert.That(OnlineFighterView.HEAD_LIFT, Is.EqualTo(0.025f));
+            Assert.That(Vector3.Distance(foe.HeadPosition, new Vector3(1f, 1.6f + 0.6f * 0.025f, 2f + 0.8f * 0.025f)), Is.LessThan(1e-5f),
+                "_update_hitboxes: the head's zone HEAD_LIFT along head_up() over the head bone");
+            Assert.That(Vector3.Distance(foe.ChestPosition, new Vector3(1f, 1.3f, 2.1f)), Is.LessThan(1e-5f),
+                "the chest's capsule from spine2 to spine3: its middle");
+            Assert.That(foe.HeadUp, Is.EqualTo(m.Up), "model.head_up()");
+            Assert.That(Vector3.Distance(foe.FeetMiddle, new Vector3(1f, 0.06f, 2.2f)), Is.LessThan(1e-5f),
+                "_body_miss_angle's bottom: between the feet bones");
+            foe.Model = null;
+            Assert.That(Vector3.Distance(foe.HeadPosition, foe.Position + Vector3.up * OnlineFighterView.HEAD_Y), Is.LessThan(1e-5f),
+                "no model: a standing body's head over the feet");
+            Assert.That(Vector3.Distance(foe.ChestPosition, foe.Position + Vector3.up * OnlineFighterView.CHEST_Y), Is.LessThan(1e-5f));
+            Assert.That(foe.HeadUp, Is.EqualTo(Vector3.up));
+            Assert.That(foe.FeetMiddle, Is.EqualTo(foe.Position));
+        }
+
+        [Test]
+        public void TheAimAssistsBodyLineRunsFromTheFeetBonesToOverTheHeadAlongItsUp()
+        {
+            DuoFighting();
+            others.Add(O(2, 0, -10));
+            Frame();
+            OnlineFighterView foe = arena.FighterAt(2);
+            FakeModel m = Model(2);
+            MatchControls controls = arena.Controls;
+            Camera eye = new GameObject("eye (test)").AddComponent<Camera>();
+            eye.transform.SetParent(session.transform, false);
+            eye.transform.position = new Vector3(0f, 1.55f, 0f);
+            controls.ViewCamera = eye;
+            // lying across the view (prone): the feet bones on its left, the head on its right, the head's up along it
+            Vector3 p = foe.Position;
+            Vector3 ahead = p - eye.transform.position;
+            ahead.y = 0f;
+            Vector3 side = Vector3.Cross(Vector3.up, ahead.normalized);
+            m.Bones["foot_l"] = p - side * 0.85f + Vector3.up * 0.1f;
+            m.Bones["foot_r"] = p - side * 0.75f + Vector3.up * 0.1f;
+            m.Bones["spine2"] = p + side * 0.25f + Vector3.up * 0.2f;
+            m.Bones["spine3"] = p + side * 0.45f + Vector3.up * 0.2f;
+            m.Bones["head"] = p + side * 0.8f + Vector3.up * 0.25f;
+            m.Up = side;
+            Vector3 byTheFeet = p - side * 0.7f + Vector3.up * 0.15f;
+            Look(eye, byTheFeet);
+            controls.Step(0.05f);
+            Assert.That(controls.CrosshairOnTarget, Is.True, "_body_miss_angle: the line from between the feet bones");
+            Assert.That(controls.AimZone, Is.EqualTo("body"));
+            Assert.That(controls.AssistTarget, Is.SameAs(foe));
+            Look(eye, foe.HeadPosition);
+            controls.Step(0.05f);
+            Assert.That(controls.AimZone, Is.EqualTo("head"), "the head's zone over its bone, lying too");
+            // its feet straight up (no model): nothing there
+            foe.Model = null;
+            Look(eye, byTheFeet);
+            controls.Step(0.05f);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "0.7 m beside a standing body's line");
+        }
+
+        static void Look(Camera eye, Vector3 at) => eye.transform.rotation = Quaternion.LookRotation(at - eye.transform.position);
+
         // ------------------------------------------------------------------ a frame
 
         [Test]
@@ -624,6 +923,7 @@ namespace WolfArena.Game.Online.Tests
             others.Add(O(2, -4, 5));
             Frame();
             Frame();
+            Model(0).Quiet = true;
             Model(1).Quiet = true;
             Model(2).Quiet = true;
             Assert.That(() => fighters.Step(0.05f), Is.Not.AllocatingGCMemory());
@@ -646,6 +946,10 @@ namespace WolfArena.Game.Online.Tests
             public Vector3 LastAimDir;
             public float LastSwapSeconds = -1f;
             public float LastReload = -1f;
+            /// The bones where a test puts them (BonePosition; any other one metre over the model, as CharacterModel's
+            /// fallback) and the head's up (HeadUp).
+            public readonly Dictionary<string, Vector3> Bones = new Dictionary<string, Vector3>();
+            public Vector3 Up = Vector3.up;
 
             public FakeModel(Transform parent, string bundle)
             {
@@ -653,6 +957,9 @@ namespace WolfArena.Game.Online.Tests
                 Root = new GameObject("Model (test)");
                 Root.transform.SetParent(parent, false);
             }
+
+            /// model.visible (the player's own: _update_fade).
+            public void Shown(bool on) => Say(on ? "Visible 1" : "Visible 0");
 
             void Say(string line)
             {
@@ -713,13 +1020,14 @@ namespace WolfArena.Game.Online.Tests
             public void Revive() => Say("Revive");
             public void PlayVictory(string clip = "victory") => Say("PlayVictory");
             public void PlayLobby(bool cheer = false) => Say("PlayLobby");
-            public Vector3 HeadUp() => Vector3.up;
+            public Vector3 HeadUp() => Up;
             public void EmptyHands() => Say("EmptyHands");
             public void EquipWeapon(string modelName) => Say("EquipWeapon " + modelName);
             public Vector3 MuzzlePosition() => Muzzle;
             public bool ArmsUp() => false;
             public void PlaceGun() { }
-            public Vector3 BonePosition(string role) => Vector3.zero;
+            public Vector3 BonePosition(string role) =>
+                Bones.TryGetValue(role, out Vector3 at) ? at : Root.transform.position + Vector3.up;
         }
     }
 }

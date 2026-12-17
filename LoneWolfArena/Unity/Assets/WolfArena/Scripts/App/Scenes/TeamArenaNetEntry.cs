@@ -20,10 +20,14 @@ namespace WolfArena.App
     /// the player's controls (OnlineControls, until the HUD's), and the third-person camera behind the player's own
     /// fighter at the arena camera's numbers (PlayerCamera: the eyes' height, the shoulder, the distance, the hip FOV;
     /// without its sweeps against the map), over the map's sky. The map's spawn barriers stand while the room's round is
-    /// in its PREP (the room's own barriers then). BACK (Escape) leaves the match (OnlineMatch.Leave). Once the match is
+    /// in its PREP (the room's own barriers then). BACK (Escape) is NetarenaHooks.Back: the pause menu in the match (its
+    /// QUIT MATCH asks first), out of the search before it (OnlineMatch.Quit). Once the match is
     /// over (the room ended it, a KICK, the line lost, or no seat) the scene goes back after OVER_S: game.gd's
     /// team_match cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TRAINING GROUND), through
-    /// the app's ISceneFlow (none registered, as in the PlayMode tests: the scene stays).
+    /// the app's ISceneFlow (none registered, as in the PlayMode tests: the scene stays). A team_match the lobby's
+    /// REJOINING MATCH... opened (sp-net: OnlineMatch.OpenResume, "resume") plays the seat the lobby's search took again
+    /// (OnlineMatch.BeginResumed) and never searches anew: without that seat the match is lost (cloud.gd try_resume's
+    /// end: CONNECTION LOST, a counted match LEFT, back to the lobby).
     /// The services it uses are the app's: ServerApi (its Cloud made first, NetHost.CloudService, when nothing made it:
     /// the Cloud signs every call), INetFactory and GameState; without ServerApi or INetFactory nothing is asked (a log
     /// line says so).
@@ -41,6 +45,9 @@ namespace WolfArena.App
         bool barriers = true;
         bool over;                  // the match is over: the scene goes back at backAt
         float backAt;
+        OnlineArenaView arena;      // the match's view (NetarenaHooks.Attach's)
+        float viewYaw;              // the camera's turn as last placed (held while the victory pose plays)
+        double viewPitch;
 
         /// <summary>The match this scene plays (null without the services it needs).</summary>
         public OnlineMatch Match { get; private set; }
@@ -76,18 +83,39 @@ namespace WolfArena.App
             go.transform.SetParent(transform, false);
             Match = go.AddComponent<OnlineMatch>();
             Match.Done += OnDone;
-            if (!Match.BeginSeated(Searches.TakeSeated(), net))     // matchmake: the seat the lobby's search found, if any
-                Match.Begin(api, net, Searches.ModeFor(game?.TeamMatch));
+            GDict teamMatch = game?.TeamMatch;
+            if (OnlineMatch.ResumeAsked(teamMatch))
+                Resume(net, teamMatch);                             // the lobby's REJOINING MATCH...: never a new search
+            else if (!Match.BeginSeated(Searches.TakeSeated(), net))     // matchmake: the seat the lobby's search found, if any
+                Match.Begin(api, net, Searches.ModeFor(teamMatch));
             Controls = go.AddComponent<OnlineControls>();
             Controls.Session = Match.Session;
-            NetarenaHooks.Attach(this, Match, Controls, view, map);     // netarena: the HUD's controls, the match's view, the pause
+            arena = NetarenaHooks.Attach(this, Match, Controls, view, map);     // netarena: the HUD's controls, the match's view, the pause
+        }
+
+        // sp-net: the match a closed app was in, as the lobby found it again (NetarenaRejoin: the seated search and the saved
+        // seat, OnlineMatch.OpenResume): played (BeginResumed); without them (the scene opened again later: PLAY AGAIN
+        // never asks a rejoin) the rejoin is lost, CONNECTION LOST and a counted match LEFT (ResumeLost), as cloud.gd's
+        // rejoin ends when its session ends before its arena. game.gd's team_match keeps its mode, not the rejoin: the
+        // results' PLAY AGAIN searches anew.
+        void Resume(INetFactory net, GDict teamMatch)
+        {
+            MatchSearch seated = Searches.TakeSeated();
+            MatchResumeSeat seat = OnlineMatch.TakeResume();
+            if (!Match.BeginResumed(seated, net, seat))
+            {
+                seated?.Leave();
+                Services.TryGet(out IFileStore files);
+                Match.ResumeLost("rejoin_late", seat ?? MatchResume.Load(files));
+            }
+            teamMatch.Erase(OnlineMatch.RESUME_KEY);
         }
 
         void OnDone(OnlineMatch match)
         {
             // BACK while still searching: no match to show the end of, back at once
             over = true;
-            backAt = Time.unscaledTime + (match.Left && match.State == OnlineMatchState.Over && match.Search.Seat == null ? 0f : OVER_S);
+            backAt = Time.unscaledTime + (match.Left && match.State == OnlineMatchState.Over && match.Search?.Seat == null ? 0f : OVER_S);
         }
 
         void Update()
@@ -95,7 +123,7 @@ namespace WolfArena.App
             if (Match == null)
                 return;
             if (Input.GetKeyDown(KeyCode.Escape))
-                Match.Leave();
+                NetarenaHooks.Back(Match, arena);       // arena.gd _notification: the pause menu (out before the match)
             MatchClient client = Match.Session.Client;
             bool prep = client != null && client.View.HasRound && client.View.Phase == MatchPhase.Prep;
             if (prep != barriers)
@@ -115,8 +143,14 @@ namespace WolfArena.App
             MatchClient client = Match != null ? Match.Session.Client : null;
             if (client == null || !client.Own.Has)
                 return;
-            MatchInputSample wish = Match.Session.Wish;
-            PlaceView(new GVec3((float)client.Own.X, (float)client.Own.Y, (float)client.Own.Z), (float)wish.Yaw, wish.Pitch);
+            // player.gd victory_cam: the view stays as it was (the rig goes with the body, its turn holds)
+            if (arena == null || !arena.VictoryCam)
+            {
+                MatchInputSample wish = Match.Session.Wish;
+                viewYaw = (float)wish.Yaw;
+                viewPitch = wish.Pitch;
+            }
+            PlaceView(new GVec3((float)client.Own.X, (float)client.Own.Y, (float)client.Own.Z), viewYaw, viewPitch);
         }
 
         // the camera behind feet (Godot space) looking along yaw and pitch (Godot radians): PlayerCamera's rig

@@ -484,6 +484,7 @@ namespace WolfArena.Net.Protocol
                     {
                         LastHeard = clock.TicksMs;   // the room handshake follows
                         Outgoing["took"] = true;     // (it answered: the short wait of a quick challenge is over)
+                        ChallengeTakenOnline(from);  // (sp-start: online, the match server's room: Cloud.MatchCodes.cs)
                     }
                     break;
                 case "frq":

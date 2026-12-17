@@ -93,8 +93,11 @@
 // (or PlayerIdOf unset) there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id. The same
 // ids (KnownIdOf) are the results' "enemy_id" (_match_result: the 1 vs 1's opponent; a team match's other-team player
 // last in the roster whose id is known, by name): HISTORY's "id", RECENT and the results' ADD FRIEND.
+// THE VICTORY (arena.gd / team_arena.gd _conclude): the match won (a forfeit too) sets VictoryCam, a team's only with the
+// player up (alive, not knocked): OnlineFighters plays the player's model's victory pose (play_victory), and the scene's
+// camera holds its turn (player.gd victory_cam: the view stays as it was).
 // Not here: the minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none
-// yet), the winner's victory pose and camera (_conclude's play_victory, victory_cam: TODO(chars), the player's model).
+// yet).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -105,6 +108,7 @@ using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.Game.Online
 {
@@ -148,8 +152,15 @@ namespace WolfArena.Game.Online
         public IMapBuilder Map;
         /// The room's tick now, with its fraction (null: the client's clock; the tests' own).
         public Func<double> TickClock;
-        /// team_match's mode_id when the lobby gave one ("duo" | "squad" | "training"; "" the room's mode).
+        /// team_match's mode_id when the lobby gave one ("solo" | "duo" | "squad" | "training"; "" the room's mode).
         public string ModeId = "";
+        /// cloud.gd note_match: the match's note (MatchResume.NoteOf) at each fight's start and each round's end, kept
+        /// with the seat on disk for a rejoin after the app was closed (NetarenaHooks: OnlineMatch.NoteSeat); null: none.
+        public Action<GDict> NoteMatch;
+        /// cloud.gd match_recorded (arena.gd record_left, _record_decided: "the session file goes with the result recorded
+        /// here"): the match's result is in the profile, its seat on disk goes (NetarenaHooks: OnlineMatch.MatchRecorded);
+        /// null: none.
+        public Action MatchRecorded;
 
         readonly OnlineFighterView[] bySlot = new OnlineFighterView[Ids];
         readonly List<IFighterView> fighters = new List<IFighterView>();
@@ -210,6 +221,7 @@ namespace WolfArena.Game.Online
 
         // the match so far, as this phone was told it
         bool counted, resultShown;
+        MatchResumeSeat resumed;        // Resume: the saved seat of a match rejoined after the app was closed
         bool invalid, endTold, resultsOpen, forfeit;
         GDict result;
         bool wasOver;
@@ -604,6 +616,7 @@ namespace WolfArena.Game.Online
                 if (Services.TryGet(out GameState game))
                     game.CountMatch(Mode);
             }
+            Note(r.Round);                  // (arena.gd _start_fight: the session file's note)
             if (Hud != null && (pickPanel || !string.IsNullOrEmpty(Hud.WeaponPicking())))
                 Hud.CloseWeaponPick();
             pickPanel = false;
@@ -631,6 +644,7 @@ namespace WolfArena.Game.Online
             }
             pickPanel = false;
             int mine = ScorePlayer, theirs = ScoreBot;
+            Note(r.Round + 1);              // (arena.gd _end_round: the score so far, the round to play on)
             MatchView v = View;
             int myTeam = v != null ? v.Team : -1;
             bool draw = r.LastWinner == MatchProtocol.Draw || r.LastWinner == MatchProtocol.None;
@@ -665,6 +679,17 @@ namespace WolfArena.Game.Online
                 Hud.OutBanner(bot.DisplayName, oppOutCause);
         }
 
+        /// player.gd victory_cam: the match is won and the player's model plays its victory pose (arena.gd and
+        /// team_arena.gd _conclude: a team's only with the player alive and not knocked); the camera holds its turn.
+        public bool VictoryCam { get; private set; }
+
+        // _conclude's last lines: the winner's pose and camera
+        void Conclude(bool won)
+        {
+            if (won && (!TeamMode || (player != null && player.Alive && !player.Knocked)))
+                VictoryCam = true;
+        }
+
         /// RESULT (MatchView.Ended; once): the deciding round's show as arena.gd _end_round and team_arena.gd
         /// _end_team_round give a decided match, or the other side's leaving (see the file's head: THE END). The room's
         /// numbers are the tables' from here on.
@@ -690,6 +715,8 @@ namespace WolfArena.Game.Online
             bool draw = e.Draw;
             bool won = e.Won && !draw;
             Mark("match over: " + (draw ? "draw" : (won ? "won" : "lost")));
+            if (e.Reason != ResultReason.OtherSideLeft)
+                Conclude(won);
             string line = GStr.Format("%d  -  %d", (long)ScorePlayer, (long)ScoreBot);
             if (e.Reason == ResultReason.OtherSideLeft)
             {
@@ -698,6 +725,7 @@ namespace WolfArena.Game.Online
                                             // OPPONENT LEFT, THE MATCH DID NOT START)
                 // _on_net_ended's forfeit: the match is ours (the 1 vs 1's remote dies of it: _end_round's VICTORY!)
                 forfeit = true;
+                Conclude(true);
                 if (!TeamMode)
                 {
                     Hud?.ShowResult("VICTORY!", line);
@@ -1465,7 +1493,17 @@ namespace WolfArena.Game.Online
         {
             if (!counted || resultShown || invalid)
                 return;
+            MatchRecorded?.Invoke();            // (arena.gd record_left: the session file goes with the result recorded here)
             MatchView v = View;
+            if (resumed != null && (v == null || !v.HasWelcome))
+            {
+                // cloud.gd _record_resume_left: a rejoin lost before the room spoke: the saved note's LEFT
+                resultShown = true;
+                result = MatchResume.LeftResult(resumed);
+                MatchResume.RecordLeft(Services.TryGet(out GameState g) ? g : null, resumed);
+                Mark("match left");
+                return;
+            }
             if (v != null && v.HasEnded)
             {
                 if (!v.End.Void)
@@ -1505,6 +1543,7 @@ namespace WolfArena.Game.Online
             result = FinalResult();
             if (!invalid && counted && Services.TryGet(out GameState game))
                 game.RecordMatch(result);
+            MatchRecorded?.Invoke();            // (_record_decided: online the session file goes with it)
         }
 
         /// _show_results: the pause closes, the record (RecordDecided), then the results over the match (Screens: the app's
@@ -1636,11 +1675,11 @@ namespace WolfArena.Game.Online
                 { "damage", room ? (long)rp.Damage : GMath.Roundi(v != null ? v.MyDamage : 0.0) },
                 { "headshots", room ? (long)rp.Headshots : (long)headshots },
                 { "accuracy", shots == 0 ? 0.0 : (double)shotHits / shots * 100.0 }, { "time", (double)MatchTime }, { "xp", xp },
-                { "enemy", bot != null ? bot.DisplayName : "" }, { "mode", ModeName }, { "mode_id", Mode }, { "map", MapName },
+                { "enemy", EnemyOf(out string enemyId) }, { "mode", ModeName }, { "mode_id", Mode }, { "map", MapName },
                 { "weapon", g != null ? g.Name : "" }, { "score_player", (long)ScorePlayer }, { "score_bot", (long)ScoreBot },
                 { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", (long)shots },
                 { "hits", (long)shotHits }, { "deaths", room ? (long)rp.Deaths : (long)(v != null ? v.Deaths(me) : 0) },
-                { "enemy_id", !TeamMode && bot != null ? KnownIdOf(bot.Slot) : "" }, { "local", false }, { "opponent_left", false },
+                { "enemy_id", enemyId }, { "local", false }, { "opponent_left", false },
             };
             if (TeamMode)
             {
@@ -1650,28 +1689,65 @@ namespace WolfArena.Game.Online
                 r["knocks"] = (long)(me >= 0 ? knocksOf[me] : 0);
                 r["revives"] = (long)(me >= 0 ? revivesOf[me] : 0);
                 r["bots"] = 0L;
-                // team_arena.gd's vs: a match against other players (not a co-op one) names the other team's last player
-                // whose id is known, with that id; else ENEMY_TEAM_NAME and no id (the room's fighters are all players)
-                OnlineFighterView foe = null;
-                string foeId = "";
-                if (!Coop())
-                {
-                    for (int i = 0; i < fighters.Count; i++)
-                    {
-                        var f = (OnlineFighterView)fighters[i];
-                        if (f == player || v == null || v.IsMate(f.Slot))
-                            continue;
-                        string id = KnownIdOf(f.Slot);
-                        if (id.Length == 0)
-                            continue;
-                        foe = f;
-                        foeId = id;
-                    }
-                }
-                r["enemy"] = foe != null ? foe.DisplayName : ENEMY_TEAM_NAME;
-                r["enemy_id"] = foeId;
             }
             return r;
+        }
+
+        // _match_result's enemy and enemy_id: the 1 vs 1's opponent ("" before the roster); a team match's vs (team_arena.gd:
+        // a match against other players, not a co-op one, names the other team's last player whose id is known, with that
+        // id; else ENEMY_TEAM_NAME and no id: the room's fighters are all players)
+        string EnemyOf(out string id)
+        {
+            id = "";
+            if (!TeamMode)
+            {
+                if (bot == null)
+                    return "";
+                id = KnownIdOf(bot.Slot);
+                return bot.DisplayName;
+            }
+            OnlineFighterView foe = null;
+            MatchView v = View;
+            if (!Coop())
+            {
+                for (int i = 0; i < fighters.Count; i++)
+                {
+                    var f = (OnlineFighterView)fighters[i];
+                    if (f == player || v == null || v.IsMate(f.Slot))
+                        continue;
+                    string known = KnownIdOf(f.Slot);
+                    if (known.Length == 0)
+                        continue;
+                    foe = f;
+                    id = known;
+                }
+            }
+            return foe != null ? foe.DisplayName : ENEMY_TEAM_NAME;
+        }
+
+        /// The match was rejoined after the app was closed (OnlineMatch.Resumed's saved seat; NetarenaHooks): arena.gd
+        /// _net_setup's resumed match: counted as it was when its first fight began (the note), the score the room's ROUND
+        /// (the note's before it comes), and a LEFT recorded before the room spoke is the note's (RecordLeft).
+        public void Resume(MatchResumeSeat seat)
+        {
+            if (seat == null)
+                return;
+            resumed = seat;
+            counted = seat.Counted;
+            Mark("online match rejoined after a restart");
+        }
+
+        /// The saved seat of a rejoined match (null: a new one).
+        public MatchResumeSeat Resumed => resumed;
+
+        // cloud.gd note_match (arena.gd _start_fight and _end_round, team_arena_net.gd _note): counted, the score, the mode,
+        // the round to play on, the opponent, to NoteMatch (the seat on disk). Only as a fight starts and a round ends.
+        void Note(int roundOn)
+        {
+            if (NoteMatch == null || invalid)
+                return;
+            string enemy = EnemyOf(out string enemyId);
+            NoteMatch(MatchResume.NoteOf(counted, ScorePlayer, ScoreBot, ModeName, Mode, roundOn, enemy, enemyId));
         }
 
         // game.gd team_match's "coop": this phone's team against bots (never a match on the match server, whose fighters
@@ -1718,7 +1794,7 @@ namespace WolfArena.Game.Online
 
         public int RoundsToWin => View != null && View.HasWelcome && View.Welcome.Rounds > 0 ? View.Welcome.Rounds : GameState.ROUNDS_TO_WIN;
 
-        public int ScorePlayer => View != null && View.HasWelcome && View.HasRound ? View.Score(View.Team) : 0;
+        public int ScorePlayer => View != null && View.HasWelcome && View.HasRound ? View.Score(View.Team) : NoteScore(MatchResume.NOTE_MINE);
 
         public int ScoreBot
         {
@@ -1726,7 +1802,7 @@ namespace WolfArena.Game.Online
             {
                 MatchView v = View;
                 if (v == null || !v.HasWelcome || !v.HasRound)
-                    return 0;
+                    return NoteScore(MatchResume.NOTE_THEIRS);
                 int best = 0;
                 for (int t = 0; t < v.Round.Teams; t++)
                 {
@@ -1736,6 +1812,9 @@ namespace WolfArena.Game.Online
                 return best;
             }
         }
+
+        // a rejoined match's saved score before the room's ROUND (0 for a new match)
+        int NoteScore(string key) => resumed != null ? (int)Math.Max(GV.Int(resumed.Note.Get(key, 0L)), 0L) : 0;
 
         /// picked_weapon: the 1 vs 1's round gun (ROUND's); a team match's the player's pick this PREP, then the kit's gun.
         public string PickedWeapon
@@ -1784,7 +1863,13 @@ namespace WolfArena.Game.Online
             get
             {
                 string m = Mode;
-                int key = View != null && View.HasWelcome && View.Mode == MatchMode.Solo ? 0 : (RoomMode == MatchMode.Squad ? 4 : 2);
+                int key;
+                if (string.Equals(m, "lonewolf", StringComparison.Ordinal))
+                    key = 0;
+                else if (View != null && View.HasWelcome)
+                    key = View.Mode == MatchMode.Squad ? 4 : 2;
+                else
+                    key = string.Equals(m, "duo", StringComparison.Ordinal) ? 2 : 4;     // (team_match's before the WELCOME)
                 if (key != modeNameKey || !ReferenceEquals(m, modeNameMode))
                 {
                     modeNameKey = key;

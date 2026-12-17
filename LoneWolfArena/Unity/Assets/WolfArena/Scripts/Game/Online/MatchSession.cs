@@ -23,15 +23,18 @@
 // into the client, the client's frame at the phone's clock (Clock, real time unless a test gives its own), then the
 // drawing. The phone's clock is real time, never Unity's scaled time: the input clock keeps time with the room's (TIMING).
 //
-// THE DRAWING, capsules until the world lane's CharacterModel is merged (character_model.gd is DEFERRED: PLAN 0.2), made
-// as arena's Player draws its own (Greybox's capsule mesh and material, the Actors layer, no collider: colliders are the
-// camera's and the effects', and the room decides every hit): fighter.gd's body for each stance, as the design's
-// MOVEMENT gives it (a vertical capsule, feet at the position: standing 0.36 / 1.8, crouching 0.36 / 1.25, prone
-// 0.32 / 0.7), turned to its yaw; the phone's own fighter at MatchOwnFighter's place (YOUR STATE, smoothed) facing the
+// THE DRAWING, capsules: the bodies' fallback. OnlineFighters draws the character models (character_model.gd) over
+// them, every fighter's and the player's own, and hides each capsule under a model; without the models' GLBs the
+// capsules stay the bodies. They are made as arena's Player draws its own (Greybox's capsule mesh and material, the
+// Actors layer, no collider: colliders are the camera's and the effects', and the room decides every hit): fighter.gd's
+// body for each stance, as the design's MOVEMENT gives it (a vertical capsule, feet at the position: standing 0.36 /
+// 1.8, crouching 0.36 / 1.25, prone 0.32 / 0.7), turned to its yaw; the phone's own fighter at MatchOwnFighter's place
+// and stance (YOUR STATE predicted ahead through the inputs the room has not stepped yet, smoothed: Predict) facing the
 // player's look (YOUR STATE has no yaw: the look is the phone's), the others at MatchOthers' (interp_ticks behind the
-// newest snapshot; an enemy the room does not send is not drawn). Who is who by colour, the map's own (map_builder.gd):
-// the player DEEP_BLUE (Player.cs's), teammates LIGHT_BLUE, enemies RUST. A fighter that is dead is not drawn. The
-// bodies' numbers are checked against Goldens/Match/motion_vectors.json's body.stances (MatchSessionTests).
+// newest snapshot; an enemy the room does not send is not drawn). Who is who by
+// colour, the map's own (map_builder.gd): the player DEEP_BLUE (Player.cs's), teammates LIGHT_BLUE, enemies RUST. A
+// fighter that is dead is not drawn. The bodies' numbers are checked against Goldens/Match/motion_vectors.json's
+// body.stances (MatchSessionTests).
 // Each frag in the air is grenade.gd's: its MODEL (assets/props/grenade.glb, Resources Art/props/grenade as glTFast
 // imports it, turned by GodotSpace.GlbTurn) at the frag's place, the GLB's origin at the ball's centre as Godot's
 // add_child puts it; without the model, grenade.gd's fallback, a 0.07 m ball (SphereMesh radius 0.07) of
@@ -105,6 +108,11 @@ namespace WolfArena.Game.Online
         /// The match as the phone knows it (null before the first Begin).
         public MatchClient Client => client;
 
+        /// The player's own fighter is predicted (MatchPrediction on the match's map: MatchOwnFighter's STEP 2a), as in
+        /// the game; a test whose room moves the fighter by rules of its own (the loopback room's stand-in run) turns it
+        /// off before its first Begin, and YOUR STATE is then drawn as it is.
+        public bool Predict = true;
+
         /// ws:// to 127.0.0.1 allowed (the tests' rooms, the local match stack): OnlineMatch sets it only when the game's
         /// server is a test server on this machine (LW_SERVER_URL, read in the Editor only); never in a phone's build.
         public bool AllowLocalWs
@@ -136,7 +144,8 @@ namespace WolfArena.Game.Online
             if (client == null || !ReferenceEquals(net, clientNet))
             {
                 client?.Close();
-                client = new MatchClient(net) { AllowLocalWs = allowLocalWs };
+                // the own fighter predicted on the match's map (MatchPrediction: CARGO CAGE's boxes, the room's step)
+                client = new MatchClient(net, Predict ? MatchPrediction.OnMap() : null) { AllowLocalWs = allowLocalWs };
                 clientNet = net;
             }
             Wish = default;
@@ -191,7 +200,7 @@ namespace WolfArena.Game.Online
             if (own.Has && own.Me.Alive)
             {
                 if (me == null) me = NewBody("Me", meMaterial);
-                Place(me, own.X, own.Y, own.Z, Wish.Yaw, own.Me.Stance);
+                Place(me, own.X, own.Y, own.Z, Wish.Yaw, own.Stance);
             }
             else if (me != null && me.gameObject.activeSelf) me.gameObject.SetActive(false);
 
