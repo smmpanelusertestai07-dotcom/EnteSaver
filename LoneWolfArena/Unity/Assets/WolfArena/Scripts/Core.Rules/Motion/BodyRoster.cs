@@ -117,6 +117,24 @@ namespace WolfArena.Core.Rules.Motion
                 e.EngineBasisPrev = e.EngineBasis;
                 e.HasEngine = true;
             }
+            // (the pads are on only while it lies with bodies_on: set_stance poses them each time; a lying body never
+            // posed here gets them now)
+            if (s.Stance != Stance.Prone || !s.BodiesOn)
+                e.Pads = 0;
+            else if (e.Pads == 0)
+                e.Pads = FighterBodies.PosePads(s, e.PadLocal);
+        }
+
+        /// <summary>
+        /// fighter.gd _pose_pads() of the body of state `s`: its prone pads (shapes of the body) where the lying body is,
+        /// in the body's own space, as the engine has them from now on (a shape's transform goes to the physics server
+        /// at once; the body's own transform only at its step: EngineAt, EngineBasisOf).
+        /// </summary>
+        public void PosePads(in FighterMotionState s)
+        {
+            BodyEntry e = Entry(s.BodyId);
+            if (e != null)
+                e.Pads = FighterBodies.PosePads(s, e.PadLocal);
         }
 
         /// <summary>
@@ -179,6 +197,9 @@ namespace WolfArena.Core.Rules.Motion
         public V3 EnginePos, EnginePrev;
         public float Yaw;                       // (the body's turn as published: aim_yaw)
         internal GodotBasis EngineBasis = GodotBasis.Identity, EngineBasisPrev = GodotBasis.Identity;
+        // its prone pads as the engine has them (PosePads): how many (0 or 3) and their places in the body's own space
+        public int Pads;
+        internal readonly V3[] PadLocal = new V3[3];
 
         // fighter.gd _touch_side (each body it touches, by id; one held back by its body on its way: -id), _held_ahead
         // and _standoff
@@ -204,6 +225,7 @@ namespace WolfArena.Core.Rules.Motion
             Yaw = 0f;
             EngineBasis = GodotBasis.Identity;
             EngineBasisPrev = GodotBasis.Identity;
+            Pads = 0;
             TouchSide.Clear();
             SidesNext.Clear();
             HeldAhead.Clear();

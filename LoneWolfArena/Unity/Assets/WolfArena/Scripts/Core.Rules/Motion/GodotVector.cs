@@ -135,6 +135,22 @@ namespace WolfArena.Core.Rules.Motion
             sz = new V3(R0.z, R1.z, R2.z).Length();
         }
 
+        /// <summary>Basis::orthonormalized (orthonormalize: Gram-Schmidt over the columns x, y, z in turn).</summary>
+        public GodotBasis Orthonormalized()
+        {
+            V3 x = new V3(R0.x, R1.x, R2.x), y = new V3(R0.y, R1.y, R2.y), z = new V3(R0.z, R1.z, R2.z);
+            x = x.Normalized();
+            y = (y - x * x.Dot(y)).Normalized();
+            z = (z - x * x.Dot(z) - y * y.Dot(z)).Normalized();
+            return new GodotBasis(new V3(x.x, y.x, z.x), new V3(x.y, y.y, z.y), new V3(x.z, y.z, z.z));
+        }
+
+        /// <summary>Basis * Basis (operator*: each row of a with b's tdotx, tdoty and tdotz).</summary>
+        public static GodotBasis Mul(in GodotBasis a, in GodotBasis b) => new GodotBasis(
+            new V3(b.R0.x * a.R0.x + b.R1.x * a.R0.y + b.R2.x * a.R0.z, b.R0.y * a.R0.x + b.R1.y * a.R0.y + b.R2.y * a.R0.z, b.R0.z * a.R0.x + b.R1.z * a.R0.y + b.R2.z * a.R0.z),
+            new V3(b.R0.x * a.R1.x + b.R1.x * a.R1.y + b.R2.x * a.R1.z, b.R0.y * a.R1.x + b.R1.y * a.R1.y + b.R2.y * a.R1.z, b.R0.z * a.R1.x + b.R1.z * a.R1.y + b.R2.z * a.R1.z),
+            new V3(b.R0.x * a.R2.x + b.R1.x * a.R2.y + b.R2.x * a.R2.z, b.R0.y * a.R2.x + b.R1.y * a.R2.y + b.R2.y * a.R2.z, b.R0.z * a.R2.x + b.R1.z * a.R2.y + b.R2.z * a.R2.z));
+
         /// <summary>Basis::xform: the rows dotted with v.</summary>
         public V3 Xform(V3 v) => new V3(R0.Dot(v), R1.Dot(v), R2.Dot(v));
 

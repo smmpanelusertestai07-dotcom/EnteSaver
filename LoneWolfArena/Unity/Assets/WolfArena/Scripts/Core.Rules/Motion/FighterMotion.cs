@@ -275,6 +275,7 @@ namespace WolfArena.Core.Rules.Motion
             s.ProneYaw = yaw;
             s.ProneTilt = stance == Stance.Prone ? tilt : default;
             s.StanceLock = instant ? 0.0 : StanceTime(stance); // CATCH-UP guns
+            world.Bodies.PosePads(s);         // fighter.gd set_stance: _pose_pads()
             world.Bodies.Publish(s);
             return true; // CATCH-UP guns
         }
@@ -363,6 +364,7 @@ namespace WolfArena.Core.Rules.Motion
                 velocity.z = 0f; // CATCH-UP guns
                 if (!s.OnFloor) // CATCH-UP guns
                     velocity.y = (float)(velocity.y - GRAVITY * Dt); // CATCH-UP guns
+                world.Bodies.PosePads(s);     // fighter.gd _pose_pads()
                 Slide(ref s, ref velocity, world); // CATCH-UP guns
                 world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), BasisOf(s));
                 world.Bodies.Publish(s);
@@ -378,9 +380,10 @@ namespace WolfArena.Core.Rules.Motion
             // fighter.gd `if not is_player`: a bot's body faces its aim; lying, the way it lies (the player's: its frames)
             if (s.BodyFacesLie)
                 s.BodyTurn = s.Stance == Stance.Prone ? GMath.Wrapf(s.ProneYaw - s.AimYaw, -Math.PI, Math.PI) : 0.0;
-            // rotation.y = aim_yaw (the body's basis: TurnBasis); flat = Basis(Vector3.UP, aim_yaw): the engine takes the
-            // angle as a float
+            // rotation.y = aim_yaw (the body's basis: TurnBasis), then _pose_pads() (the lying body's pads where it lies,
+            // hung off that basis); flat = Basis(Vector3.UP, aim_yaw): the engine takes the angle as a float
             TurnBasis(ref s);
+            world.Bodies.PosePads(s);
             float yaw = (float)s.AimYaw; // CATCH-UP guns
             float cos = MathF.Cos(yaw), sin = MathF.Sin(yaw); // CATCH-UP guns
             // dir2 = move_dir.limit_length(1.0)
@@ -492,6 +495,8 @@ namespace WolfArena.Core.Rules.Motion
             // the engine tests the capsule through the body's basis (rotation.y = aim_yaw every living tick before
             // move_and_slide: TurnBasis; a dead fighter keeps the last one)
             body.Basis = BasisOf(s);
+            // and its prone pads with the capsule (fighter.gd _pose_pads, just before: the body's shapes 1 .. 3)
+            body.PadCount = FighterBodies.PosePads(s, body.PadLocal);
             body.Radius = (float)StanceRadius(s.Stance);
             body.Height = (float)h;
             body.ColliderY = (float)(h * 0.5);

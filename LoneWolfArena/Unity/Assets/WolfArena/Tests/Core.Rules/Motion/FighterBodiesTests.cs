@@ -431,6 +431,56 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(bot.BodyTurn, Is.EqualTo(0.0), "on its feet a bot's body faces its aim");
         }
 
+        [Test]
+        public void ALyingBodyCrawlingAtAWallStopsWhereItsHeadAndArmsMeetIt()
+        {
+            // fighter.gd: the prone pads are shapes of the body, so move_and_slide sweeps them with the capsule: the move
+            // itself stops a body crawling head first at a wall where the head and arms pad meets it (the capsule 0.32
+            // short of it), and nothing is left to take out of the wall afterwards
+            MotionWorld world = Floor();
+            world.AddBox(new GVec3(0f, 1.5f, -2f), new GVec3(3f, 1.5f, 0.5f), 0f);   // a wall's face at z = -1.5
+            FighterMotionState s = Lying(world, 0f, 0f, 0.0);                        // lies facing -Z, at the wall
+            int fixes = FighterBodies.RoomFixes;
+            double firstWall = double.NaN;
+            for (int t = 0; t < 150; t++)
+            {
+                s.MoveDir = new GVec2(0f, 1f);
+                s = FighterMotion.Step(s, world);
+                if (s.OnWall && double.IsNaN(firstWall))
+                    firstWall = s.Position.z;
+                Assert.That(Depth(world, s), Is.LessThanOrEqualTo(FighterBodies.FIT_SLOP), "tick " + t + ": no part of it in the wall");
+            }
+            // the head and arms pad: 0.37 ahead of the feet, PRONE_PAD_R 0.28 (move_and_slide on the floor cancels a step
+            // into a wall shorter than 20 mm: the first touch may stop it a tick's crawl short)
+            const double atWall = -1.5 + 0.37 + 0.28;
+            Assert.That(firstWall, Is.InRange(atWall, atWall + FighterMotion.PRONE_SPEED / 60.0 + 0.001), "its move met the wall with the pad");
+            Assert.That(s.Position.z, Is.EqualTo(atWall).Within(0.002), "it lies with the pad at the wall");
+            Assert.That(FighterBodies.RoomFixes, Is.EqualTo(fixes), "nothing to take out of the wall after the moves");
+        }
+
+        [Test]
+        public void AWalkerMeetsALyingBodysLegsInItsOwnMove()
+        {
+            // the other way round: the lying body's pads are shapes the other fighters' moves meet (LAYER_BODY)
+            MotionWorld world = Floor();
+            FighterMotionState lying = Lying(world, 0f, 0f, 0.0);                    // faces -Z: its legs toward +Z
+            FighterMotionState walker = Fighter(world, 0.03f, 3f);                   // behind it, walking at the legs
+            double firstWall = double.NaN;
+            for (int t = 0; t < 120; t++)
+            {
+                walker.MoveDir = new GVec2(0f, 1f);
+                walker = FighterMotion.Step(walker, world);
+                lying = FighterMotion.Step(lying, world);
+                if (walker.OnWall && double.IsNaN(firstWall))
+                    firstWall = walker.Position.z;
+            }
+            // the legs pad 0.93 behind the lying feet (PRONE_PAD_R 0.28), the walker's capsule 0.36: well short of the
+            // lying capsule (0.32 + 0.36 from its feet)
+            Assert.That(firstWall, Is.EqualTo(0.93 + 0.28 + 0.36).Within(0.01), "its move stopped at the legs");
+            Assert.That(walker.Position.z, Is.EqualTo(0.93 + 0.28 + 0.36).Within(0.01), "it stands at the legs");
+            Assert.That(lying.Position.z, Is.EqualTo(0f).Within(0.001), "the lying body is not shoved");
+        }
+
         // ------------------------------------------------------------------ what others ask of the bodies
 
         static FighterMotionState Lying(MotionWorld world, float x, float z, double yaw)

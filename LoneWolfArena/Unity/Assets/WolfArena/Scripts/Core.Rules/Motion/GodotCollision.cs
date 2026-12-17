@@ -4,8 +4,8 @@
 // body_test_motion (godot_physics_server_3d.cpp _shape_col_cbk, godot_space_3d.cpp _rest_cbk_result) and
 // GJK's distance test (thirdparty: gjk_epa.cpp GjkEpa2::Distance's GJK, by Nathanael Presson for the Bullet
 // Physics Library, with GodotMotionShape3D's swept support), in single precision as the engine runs them.
-// Altered from the originals: C#, only what a vertical capsule against boxes and other upright capsules uses
-// (_collision_capsule_capsule too).
+// Altered from the originals: C#, only what a body's upright capsules (its capsule and its round prone pads) against
+// boxes and other upright capsules use (_collision_capsule_capsule too).
 //
 // Godot Engine: Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan Linietsky,
 // Ariel Manzur. MIT licence: Permission is hereby granted, free of charge, to any person obtaining a copy of

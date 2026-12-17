@@ -89,11 +89,22 @@ namespace WolfArena.Core.Rules.Motion
             return Mul(y, Mul(Mul(ymat, xmat), zmat));
         }
 
-        // Basis * Basis: each row of a times the columns of b (Basis::operator*'s tdotx/y/z)
-        static GodotBasis Mul(in GodotBasis a, in GodotBasis b) => new GodotBasis(
-            new V3(b.R0.x * a.R0.x + b.R1.x * a.R0.y + b.R2.x * a.R0.z, b.R0.y * a.R0.x + b.R1.y * a.R0.y + b.R2.y * a.R0.z, b.R0.z * a.R0.x + b.R1.z * a.R0.y + b.R2.z * a.R0.z),
-            new V3(b.R0.x * a.R1.x + b.R1.x * a.R1.y + b.R2.x * a.R1.z, b.R0.y * a.R1.x + b.R1.y * a.R1.y + b.R2.y * a.R1.z, b.R0.z * a.R1.x + b.R1.z * a.R1.y + b.R2.z * a.R1.z),
-            new V3(b.R0.x * a.R2.x + b.R1.x * a.R2.y + b.R2.x * a.R2.z, b.R0.y * a.R2.x + b.R1.y * a.R2.y + b.R2.y * a.R2.z, b.R0.z * a.R2.x + b.R1.z * a.R2.y + b.R2.z * a.R2.z));
+        static GodotBasis Mul(in GodotBasis a, in GodotBasis b) => GodotBasis.Mul(a, b);
+
+        /// <summary>
+        /// fighter.gd _pose_pads(): the prone pads' places in the body's own space (each pad's position = rel *
+        /// PRONE_PADS[i], rel = global_basis.orthonormalized().inverse() * prone_basis(): they hang off the body, whose
+        /// basis is FighterMotion.BasisOf), on while it lies with bodies_on. How many there are (0 or 3), into `local`.
+        /// </summary>
+        internal static int PosePads(in FighterMotionState s, V3[] local)
+        {
+            if (s.Stance != Stance.Prone || !s.BodiesOn)
+                return 0;
+            GodotBasis rel = Mul(FighterMotion.BasisOf(s).Orthonormalized().Inverse(), ProneBasis(s.ProneYaw, V3.From(s.ProneTilt)));
+            for (int i = 0; i < PronePads.Length; i++)
+                local[i] = rel.Xform(PronePads[i]);
+            return PronePads.Length;
+        }
 
         /// <summary>
         /// fighter.gd _tilt_for(yaw, n): the lean (x, 0, z in the lying body's frame) that lays a body facing `yaw` on a
@@ -426,8 +437,7 @@ namespace WolfArena.Core.Rules.Motion
         /// </summary>
         static void ApartMove(ref FighterMotionState s, MotionWorld world, V3 by)
         {
-            V3 at = world.Body.ScriptMoveAndCollide(V3.From(s.Position), FighterMotion.BasisOf(s),
-                (float)FighterMotion.StanceRadius(s.Stance), (float)FighterMotion.StanceHeight(s.Stance), by);
+            V3 at = world.Body.ScriptMoveAndCollide(s, by);
             s.Position = at.ToG();
         }
 
@@ -880,7 +890,10 @@ namespace WolfArena.Core.Rules.Motion
             V3 pos = V3.From(s.Position);
             double d = RoomDepth(world, s, Stance.Prone, pos, s.ProneYaw, next, true);
             if (d <= FIT_SLOP || d <= RoomDepth(world, s, Stance.Prone, pos, s.ProneYaw, tilt, true))
+            {
                 s.ProneTilt = next.ToG();
+                world.Bodies.PosePads(s);
+            }
         }
 
         // Vector3::move_toward

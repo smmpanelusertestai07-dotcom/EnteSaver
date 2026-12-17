@@ -18,9 +18,9 @@ namespace WolfArena.Core.Rules.Tests
     /// same feet (to 0.1 mm), the same way it lies and the same lean. body_runs.json: 2 to 4 fighters moving at once
     /// (walking into a standing body, head on, pile-ups of 3 and 4, team mates, a frozen dummy, lying down beside a wall
     /// or a fighter, walking into a lying body, a corner, a jump under a low roof): the same stance answers, refusals
-    /// and stances every tick, and the bodies near Godot's (each run's Parted: the engine's step meets the other
-    /// fighters' capsules as Godot's move_and_slide does, then fighter.gd's _keep_apart; a lying body's pads are not
-    /// yet the engine's shapes).
+    /// and stances every tick, and the bodies near Godot's (each run's Parted: the engine's step sweeps a lying body's
+    /// pads with its capsule and meets the other fighters' capsules and pads as Godot's move_and_slide does, then
+    /// fighter.gd's _keep_apart).
     /// </summary>
     [Category("Golden")]
     public sealed class FighterBodiesGoldenTests
@@ -170,17 +170,15 @@ namespace WolfArena.Core.Rules.Tests
 
         // How far (m) this port's bodies part from Godot's in each run, as measured under .NET and in the Unity Editor and
         // rounded up: the motion goldens' 1 mm where the engine's step is Godot's (walking into and past a standing body,
-        // head on, a sprint into a dummy, a jump under a roof, lying down in a corner: under .NET to the bit; the Editor's
-        // Mono rounds some float steps otherwise, and a long touch grows that to a millimetre: team_mates_cross 0.94 mm,
-        // so 2). The known parts:
+        // head on, a sprint into a dummy, a jump under a roof, lying down in a corner, crawling by a wall, lying down
+        // beside a fighter, walking into a lying one: under .NET to the bit; the Editor's Mono rounds some float steps
+        // otherwise, and a long touch grows that to a millimetre: team_mates_cross 0.94 mm, so 2). The known parts:
         // - pileup_3, pileup_4: the order the engine meets the other bodies in. Godot's broadphase (a BVH of up to 128
         //   items a leaf) hands them to test_body_motion in its leaf's order, which its incremental optimize shuffles a
         //   step at a time (each physics step one item is taken out, the leaf's last fills its slot, and it goes back
         //   in last); this step meets them in the roster's order. With three or more bodies touching, the recovery's
         //   sum and the sweep's carried fraction differ in the last bits and grow to 2 mm (pileup_3's tick 36 is
         //   Godot's to the bit with the others in the other order).
-        // - prone_crawl_by_wall, prone_beside_fighter, walk_into_lying: a lying body's pads are not yet the engine's
-        //   shapes (Godot's move_and_slide sweeps the own pads with the capsule and meets the other bodies' pads).
         // - corner_push: Godot's to the bit through tick 23 (the Editor parts a tick sooner). In tick 24 the body pushed
         //   into the corner rests on the floor and against the wall: Godot's broadphase hands the wall's box to the
         //   rest phase before the floor's (its leaf's order, as above), so the floor's shallow rest contact is kept and
@@ -193,9 +191,6 @@ namespace WolfArena.Core.Rules.Tests
                 case "team_mates_cross": return 0.002;
                 case "pileup_3": return 0.0025;
                 case "pileup_4": return 0.0025;
-                case "prone_crawl_by_wall": return 0.003;
-                case "prone_beside_fighter": return 0.022;
-                case "walk_into_lying": return 0.080;
                 case "corner_push": return 0.022;
                 default: return 0.001;
             }
