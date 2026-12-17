@@ -169,11 +169,25 @@ namespace WolfArena.UI
         public Func<long> UnixMs = () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         /// <summary>Game.profile.name.</summary>
         public Func<string> PlayerName = () => "PLAYER";
-        /// <summary>Game.is_friend et al. are not here: friends, chat, voice and profile cards are the social lane's.</summary>
-        /// <summary>The coins lane's COINS page (ADD COINS).</summary>
-        public Action OpenCoins = () => { };
+        // (Game.is_friend et al. are not here: friends, chat, voice and profile cards are the social lane's.)
         /// <summary>The page's X: back to the lobby.</summary>
         public Action Close = () => { };
+        /// <summary>lobby_friends.gd _page_id is this page's: the page is the lobby's page now (not closed with X or back, not
+        /// replaced by a popup of the lobby such as the ENTRY FEE question). A screen with no lobby: always.</summary>
+        public Func<bool> Shown = () => true;
+        /// <summary>lobby_friends.gd open(kind) for a page that is not the lobby's page now (Shown false): the page shown as the
+        /// lobby's page again (RoomsHost.Open).</summary>
+        public Action<string> Reopen = _ => { };
+        /// <summary>LobbyCoins.confirm_fee(lobby, pc, ok, back): the paid card's ENTRY FEE question in the lobby's own frame, in
+        /// the page's place: the coins lane's one copy, which follows the wallets (CoinsPopups.ConfirmFee). JOIN FOR n: ok, once
+        /// it closed; CANCEL, X and back: cancel.</summary>
+        public Action<GDict, Action, Action> ConfirmFee = (pc, ok, cancel) => { };
+        /// <summary>LobbyCoins.not_enough(lobby, need, back): NOT ENOUGH COINS in the lobby's frame (CoinsPopups.NotEnough: its
+        /// ADD COINS opens COINS; `need` 0: no fee named). CANCEL, X and back: back.</summary>
+        public Action<long, Action> NotEnough = (need, back) => { };
+        /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): NOT AVAILABLE RIGHT NOW and why in the lobby's frame
+        /// (CoinsPage.ClosedNotice). OK, X and back: back.</summary>
+        public Action<Action> ClosedNotice = back => { };
         /// <summary>LobbyCoins.update_panel: UPDATE NEEDED over the online parts.</summary>
         public Action ShowUpdateNeeded = () => { };
         /// <summary>A secure random number (the made-up password of a PRIVATE room).</summary>

@@ -460,11 +460,7 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.ShortOf(20, 5, 15), Is.True);
             Assert.That(RoomTexts.ShortOf(20, 5, 20), Is.False);
             Assert.That(RoomTexts.ShortOf(20, -1, -1), Is.False, "an unknown count never stops it");
-            Assert.That(RoomTexts.NotEnoughText(20), Is.EqualTo("This room's entry fee is 20 coins. Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then join."));
-            Assert.That(RoomTexts.NotEnoughText(0), Is.EqualTo("Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then try again."));
-            Assert.That(RoomTexts.FeeLine2(Paid(10), "30", "5"), Is.EqualTo("BIG  ·  YOU HAVE 30 COINS AND 5 DIAMONDS"));
-            Assert.That(RoomTexts.FeeQuestionText("X"), Does.EndWith(" X"));
-            Assert.That(RoomTexts.FeeQuestionText(""), Is.EqualTo(RoomTexts.FEE_RULES));
+            // (NOT ENOUGH COINS and the ENTRY FEE question are the coins lane's one copy: CoinsTextsTests, CoinsPagesTests)
         }
 
         static RoomFacts Facts(long size = 1, bool host = true, long members = 2) => new RoomFacts { InRoom = true, Host = host, Size = size, Members = members, GuestThere = true };

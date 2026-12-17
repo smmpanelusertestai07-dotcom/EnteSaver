@@ -1,9 +1,10 @@
 // The CUSTOM ROOM screens (the lobby's "rooms" and "room" pages), ported from scripts/lobby_friends.gd's room pages, room_list.gd,
 // room_create.gd, room_details.gd and room_page.gd: this file is the shell (the page open, the status line, the popups: ROOM
-// PASSWORD, the ENTRY FEE question, NOT ENOUGH COINS, LEAVE YOUR GROUP?, notices), RoomsScreen.List.cs the free and PAID lists,
-// RoomsScreen.Create.cs the create form, RoomsScreen.Details.cs VIEW DETAILS and RoomsScreen.Room.cs the room's page. Every
-// decision and every money text is RoomsFlow's / Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv:
-// Close is its X, OpenCoins its ADD COINS) and builds the real IRoomsLink / IRoomsServer (RoomsAdapters.cs).
+// PASSWORD, LEAVE YOUR GROUP?, notices), RoomsScreen.List.cs the free and PAID lists, RoomsScreen.Create.cs the create form,
+// RoomsScreen.Details.cs VIEW DETAILS and RoomsScreen.Room.cs the room's page. Every decision and every money text is RoomsFlow's /
+// Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv: Close is its X; the ENTRY FEE question, NOT
+// ENOUGH COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's frame) and builds the real IRoomsLink /
+// IRoomsServer (RoomsAdapters.cs).
 // Node names: RoomsScreen, RoomsHead, RoomsTitle, RoomsClose, RoomsNote, RoomsBody, and the pages' own (see each file).
 using System;
 using System.Collections.Generic;
@@ -165,7 +166,18 @@ namespace WolfArena.UI
             }
         }
 
-        public void OpenPage(string which) => Show(which);
+        /// <summary>lobby_friends.gd open(kind) from a step of the flow: the page built again where it is or, when a popup of the
+        /// lobby took its place (the ENTRY FEE question, NOT ENOUGH COINS: RoomsEnv.Shown false), shown as the lobby's page again
+        /// (RoomsEnv.Reopen: Godot's open builds the page in lobby.dialogs).</summary>
+        public void OpenPage(string which)
+        {
+            if (!env.Shown())
+            {
+                env.Reopen(which);
+                return;
+            }
+            Show(which);
+        }
 
         /// <summary>lobby_friends.gd open(kind), its page, for the lobby (RoomsHost.Open): the flow is on that page now (a join's
         /// answer for the page left is dropped: _look_holds), then the page is built.</summary>
@@ -318,74 +330,18 @@ namespace WolfArena.UI
             v.AddChild(row);
         }
 
-        /// <summary>LobbyCoins.confirm_fee: ENTRY FEE n COINS, the prize pool, what happens to the fee and the wallets; JOIN FOR n pays.</summary>
-        public void ConfirmFee(GDict pc, Action ok, Action cancel)
-        {
-            long fee = GV.Int(pc.Get("fee", 0L));
-            if (Flow.Short(fee))
-            {
-                NotEnough(fee, cancel);
-                return;
-            }
-            UiBox v = OpenPopup("PAID CHALLENGE", 720f, cancel);
-            popup.name = "Modal";
-            var top = new UiBox(false);
-            top.Separation = 30;
-            top.AddChild(UiKit.Label(GStr.Format("ENTRY FEE %d COINS", fee), 26, UiKit.ACCENT, "heavy"));
-            Label pool = UiKit.Label(GStr.Format("PRIZE POOL UP TO %d DIAMONDS", ServerApi.Pool(fee, GV.Int(pc.Get("size", 1L)))), 22, PaidArt.GEM_BLUE, "heavy");
-            pool.name = "FeePool";
-            top.AddChild(pool);
-            v.AddChild(top);
-            string split = RoomTexts.FeeSplitText(fee, server.Coins, server.DepositCoins);
-            v.AddChild(Wrapped(RoomTexts.FeeQuestionText(split), 19, UiKit.TEXT, "semi", 640f, "FeeText"));
-            v.AddChild(Wrapped(RoomTexts.FeeLine2(pc, server.DepositText(), server.WinText()), 16, UiKit.TEXT_DIM, "bold", 640f, "FeeLine"));
-            v.AddChild(UiKit.Spacer(2f));
-            v.AddChild(ButtonRow("CANCEL", Back, GStr.Format("JOIN FOR %d", fee), "ConfirmOk", ok));
-        }
+        /// <summary>lobby_friends.gd _pay_entry's LobbyCoins.confirm_fee(lobby, pc, ok, back): the ENTRY FEE question of the coins
+        /// lane (one copy: it follows the wallets) in the lobby's own frame, in the page's place (RoomsEnv.ConfirmFee). JOIN FOR n:
+        /// `ok` once it closed; CANCEL, X and back: `cancel` (both open a page again: OpenPage).</summary>
+        public void ConfirmFee(GDict pc, Action ok, Action cancel) => env.ConfirmFee(pc, ok, cancel);
 
-        /// <summary>LobbyCoins.not_enough: NOT ENOUGH COINS, what the player has, ADD COINS.</summary>
-        public void NotEnough(long need, Action back)
-        {
-            UiBox v = OpenPopup("NOT ENOUGH COINS", 660f, back);
-            popup.name = "NoCoins";
-            var have = new UiBox(false) { name = "NoCoinsHave" };
-            have.Separation = 26;
-            have.AddChild(UiKit.Label("YOU HAVE", 20, UiKit.TEXT_DIM, "heavy"));
-            have.AddChild(UiKit.Label(server.DepositText() + " COINS", 24, UiKit.TEXT, "heavy"));
-            have.AddChild(UiKit.Label(server.WinText() + " DIAMONDS", 24, PaidArt.GEM_BLUE, "heavy"));
-            v.AddChild(have);
-            v.AddChild(Wrapped(RoomTexts.NotEnoughText(need), 19, UiKit.TEXT, "semi", 580f, "NoCoinsText"));
-            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
-            row.Separation = 12;
-            var cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(190f, UiKit.TOUCH_MIN));
-            cancel.name = "ConfirmCancel";
-            cancel.Pressed += Back;
-            row.AddChild(cancel);
-            var add = UiKit.Button("ADD COINS", 22, "primary", new Vector2(230f, UiKit.TOUCH_MIN));
-            add.name = "NoCoinsAdd";
-            add.Pressed += () =>
-            {
-                ClosePopup();
-                env.OpenCoins();
-            };
-            row.AddChild(add);
-            v.AddChild(row);
-        }
+        /// <summary>LobbyCoins.not_enough(lobby, need, back): the coins lane's NOT ENOUGH COINS (ADD COINS: the COINS page) in the
+        /// lobby's frame (RoomsEnv.NotEnough).</summary>
+        public void NotEnough(long need, Action back) => env.NotEnough(need, back);
 
-        /// <summary>LobbyCoins.closed_notice: NOT AVAILABLE RIGHT NOW and why (the server's own words).</summary>
-        public void ClosedNotice(Action back)
-        {
-            string why = server.ClosedWhy("paid");
-            UiBox v = OpenPopup(ServerApi.CLOSED_TEXT, 680f, back);
-            popup.name = "Notice";
-            v.AddChild(Wrapped(why != "" ? why : ServerApi.CLOSED_TEXT, 20, UiKit.TEXT, "semi", 620f, "NoticeText"));
-            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
-            var ok = UiKit.Button("OK", 22, "primary", new Vector2(190f, UiKit.TOUCH_MIN));
-            ok.name = "NoticeOk";
-            ok.Pressed += Back;
-            row.AddChild(ok);
-            v.AddChild(row);
-        }
+        /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): the coins lane's NOT AVAILABLE RIGHT NOW and why in the lobby's
+        /// frame (RoomsEnv.ClosedNotice).</summary>
+        public void ClosedNotice(Action back) => env.ClosedNotice(back);
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back)

@@ -158,8 +158,9 @@ namespace WolfArena.UI
             JoinNow(code, pin, card, false);
         }
 
-        /// <summary>_look_holds: the server's answer goes on only while the page that asked is the one open and no other room was asked since.</summary>
-        bool LookHolds(long page, long n) => n == lookN && page != 0 && page == PageId;
+        /// <summary>_look_holds: the server's answer goes on only while the page that asked is the one open (not closed with X or
+        /// back, not replaced by another page or popup: PageId, RoomsEnv.Shown) and no other room was asked since.</summary>
+        bool LookHolds(long page, long n) => n == lookN && page != 0 && page == PageId && env.Shown();
 
         /// <summary>_join_now: the room joined (a room this phone went into meanwhile keeps it; the fee comes back by itself).</summary>
         public void JoinNow(string code, string pin, GDict card, bool paid)

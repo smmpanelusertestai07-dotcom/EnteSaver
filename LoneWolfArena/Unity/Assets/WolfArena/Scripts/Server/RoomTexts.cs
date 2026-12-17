@@ -608,7 +608,8 @@ namespace WolfArena.Server
             return note;
         }
 
-        // ---------------------------------------------------------------- the entry fee popups (lobby_coins.gd)
+        // ---------------------------------------------------------------- the entry fee's words (lobby_coins.gd; its popups, the ENTRY
+        // FEE question and NOT ENOUGH COINS, are the coins lane's one copy: CoinsPopups, with CoinsTexts' words)
 
         /// <summary>LobbyCoins.FEE_RULES.</summary>
         public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed.";
@@ -629,18 +630,6 @@ namespace WolfArena.Server
 
         /// <summary>LobbyCoins.short_of: this player is known to have fewer coins than `fee` (both wallets).</summary>
         public static bool ShortOf(long fee, long coinsKnown, long total) => coinsKnown >= 0 && total < fee;
-
-        /// <summary>NOT ENOUGH COINS's text.</summary>
-        public static string NotEnoughText(long need) => need > 0
-            ? GStr.Format("This room's entry fee is %d coins. Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then join.", need)
-            : "Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then try again.";
-
-        /// <summary>The ENTRY FEE question's line under the rules: the room and this player's wallets.</summary>
-        public static string FeeLine2(GDict card, string deposit, string win) =>
-            GStr.Format("%s  ·  YOU HAVE %s COINS AND %s DIAMONDS", GStr.ToUpper(GV.Str(card.Get("name", "PAID ROOM"))), deposit, win);
-
-        /// <summary>The ENTRY FEE question's text.</summary>
-        public static string FeeQuestionText(string split) => FEE_RULES + (split != "" ? " " + split : "");
 
         // ---------------------------------------------------------------- the room page (room_page.gd)
 
