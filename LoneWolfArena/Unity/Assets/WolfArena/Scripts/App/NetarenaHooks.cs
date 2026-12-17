@@ -1,8 +1,9 @@
 // netarena lane: Assets/WolfArena/Scripts/App/NetarenaHooks.cs, assembly WolfArena.App.
 // What the online match (Game/Online) gets from the app: the player's controls (MatchControls, the HUD's IPlayerControls
 // at player.gd's input rules), the match's view for the HUD and the effects (OnlineArenaView), the match's HUD bound to
-// both when there is one (NewHud; TODO(hud2): ArenaEntry.NewHud until the HUD lane sets its own), and the screens over
-// the match (OnlineScreens: flow's PauseMenu, as arena.gd's pause_layer holds it online). TeamArenaNetEntry calls Attach
+// both when there is one (NewHud, else the arena's ArenaEntry.NewHud: the HUD lane's HUD, as team_arena_net.gd keeps
+// arena.gd's HUD.new()), and the screens over the match (OnlineScreens: flow's PauseMenu, as arena.gd's pause_layer holds
+// it online, hiding the match's HUD while it is open: pause_menu.gd _hide_match_hud). TeamArenaNetEntry calls Attach
 // once, in its Start, after its own OnlineControls (one line, append-only).
 // QUIT MATCH (PauseMenu: the record first, arena.gd record_left, then out) leaves the room (OnlineMatch.Quit, also while
 // the line is lost) and the scene at once, as pause_menu.gd _quit_now does (Game.goto_lobby): game.gd's team_match
@@ -38,8 +39,9 @@ namespace WolfArena.App
     /// The netarena lane's hooks into the app (see the file's head).
     public static class NetarenaHooks
     {
-        /// The online match's HUD under the scene's entry (null: none, the stand-in controls stay on). Unset, the 1 vs 1
-        /// arena's (ArenaEntry.NewHud). TODO(hud2): the HUD lane sets it.
+        /// The online match's HUD under the scene's entry (null: none, the stand-in controls stay on). Unset (the game),
+        /// the arena's (ArenaEntry.NewHud: the HUD lane's HUD, the one Godot's team_arena_net.gd keeps from arena.gd);
+        /// tests set their own.
         public static Func<Transform, IHud> NewHud { get; set; }
 
         /// The online match's session for the HUD (made on the first Attach; see the file's head).
@@ -79,6 +81,7 @@ namespace WolfArena.App
             screens.Rematch = rematch;
             screens.PlayAgain = () => Out(end, true);
             screens.GoLobby = () => Out(end, false);
+            screens.Hud = () => arena.Hud;
             arena.Screens = screens;
             Net ??= new OnlineNetView();
             Net.Arena = arena;
@@ -165,6 +168,9 @@ namespace WolfArena.App
         public Action PlayAgain;
         /// The results' LOBBY (and Android back on their first page); none: the results' own (the scene flow's lobby).
         public Action GoLobby;
+        /// The match's HUD (OnlineArenaView.Hud), which the pause menu hides while it is open (pause_menu.gd
+        /// _hide_match_hud: PauseMenu.MatchHud); none: nothing to hide.
+        public Func<IHud> Hud;
 
         UIDocument document;
         PauseMenu menu;
@@ -206,6 +212,7 @@ namespace WolfArena.App
             menu = m;
             Root().Add(m);
             Func<PauseMenu.QuitState> state = State ?? (() => new PauseMenu.QuitState("", true, false, false));
+            m.MatchHud = Hud?.Invoke();            // (_hide_match_hud as the menu opens, _restore_match_hud as it goes)
             m.Ready(Canvas(), state, RecordLeft, Leave);
         }
 

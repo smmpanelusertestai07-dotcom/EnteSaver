@@ -111,13 +111,25 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// friend_asked(id): Game.cloud_service()'s (the online service's friends, not this session's). TODO(hud2): the
-        /// online service's answer once the HUD's link reads it; false here.
+        /// friend_asked(id): Game.cloud_service()'s (hud.gd asks the online service's friends, not this session's): the
+        /// game's Cloud as Services holds it once made (NetHost.CloudService), as the online match's OnlineNetView reads
+        /// it; false without one or without an id.
         /// </summary>
-        public bool FriendAsked(string id) => false;
+        public bool FriendAsked(string id)
+        {
+            Cloud c = GameCloud();
+            return c != null && !string.IsNullOrEmpty(id) && c.FriendAsked(id);
+        }
 
-        /// <summary>request_friend(id): Game.cloud_service()'s (see FriendAsked). TODO(hud2): false here.</summary>
-        public bool RequestFriend(string id) => false;
+        /// <summary>request_friend(id): Game.cloud_service()'s (see FriendAsked); true when the request went out.</summary>
+        public bool RequestFriend(string id)
+        {
+            Cloud c = GameCloud();
+            return c != null && !string.IsNullOrEmpty(id) && c.RequestFriend(id);
+        }
+
+        /// <summary>Game.cloud: the online service's Cloud once the app made it (null before, and in a test without one).</summary>
+        static Cloud GameCloud() => Services.TryGet(out Cloud c) ? c : null;
 
         /// <summary>NetVoice.hub(): the app's voice (the HUD's TALK / SPEAKER and the hold to talk).</summary>
         public IHudVoice Voice => HudNetRules.Hub();

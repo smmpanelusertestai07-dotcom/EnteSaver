@@ -16,7 +16,8 @@
 //   a phone that joined in the fight counts and records nothing, the pick saves last_pick and the next panel opens on
 //   it; the progress marks in the log.
 // The pause menu itself (flow's PauseMenu in OnlineScreens' UI document) is not opened here: UI's PauseMenuTests cover
-// the menu, TeamArenaNetSceneTests the online scene on the local match stack.
+// the menu (and its hiding of PauseMenu.MatchHud), TeamArenaNetSceneTests the online scene on the local match stack;
+// here OnlineScreens holds the match's HUD for it (Hud). The session's voice is NetVoice.hub() (HudNetRules.Hub()).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -179,6 +180,7 @@ namespace WolfArena.App.Tests
 
             Assert.That(madeUnder, Is.SameAs(entryGo.transform), "the HUD under the scene's entry");
             Assert.That(arena.Hud, Is.SameAs(hud));
+            Assert.That(screens.Hud(), Is.SameAs(hud), "the HUD the pause menu hides while it is open (_hide_match_hud)");
             Assert.That(hud.Binds, Is.EqualTo(1));
             Assert.That(hud.BoundControls, Is.SameAs(controls), "the HUD drives the player through the controls");
             Assert.That(hud.BoundArena, Is.SameAs(arena));
@@ -192,6 +194,7 @@ namespace WolfArena.App.Tests
             NetarenaHooks.NewHud = _ => null;
             OnlineArenaView arena = Attach();
             Assert.That(arena.Hud, Is.Null);
+            Assert.That(matchGo.GetComponent<OnlineScreens>().Hud(), Is.Null, "no HUD for the pause menu to hide");
             Assert.That(stand.Session, Is.SameAs(match.Session));
             Assert.That(arena.ModeId, Is.EqualTo(""), "no team_match: the room's mode");
             Assert.That(arena.View, Is.Null, "no seat yet: no client");
@@ -205,6 +208,19 @@ namespace WolfArena.App.Tests
             Assert.That(Services.TryGet(out IHudNetLink link), Is.True, "where the HUD looks Game.session up");
             Assert.That(link, Is.SameAs(NetarenaHooks.Net));
             Assert.That(NetarenaHooks.Net.Arena, Is.SameAs(arena), "pointed at the match attached");
+            WolfArena.Net.Protocol.NetVoice hubWas = WolfArena.Net.Protocol.NetVoice.Hub;
+            try
+            {
+                WolfArena.Net.Protocol.NetVoice.Hub = null;
+                Assert.That(link.Voice, Is.Null, "no voice hub: the HUD's no-voice look");
+                WolfArena.Net.Protocol.NetVoice.Hub = new WolfArena.Net.Protocol.NetVoice(game, null, new StillClock(), log, null);
+                Assert.That(link.Voice, Is.Not.Null, "NetVoice.hub(): the app's voice");
+                Assert.That(link.Voice, Is.SameAs(HudNetRules.Hub()));
+            }
+            finally
+            {
+                WolfArena.Net.Protocol.NetVoice.Hub = hubWas;
+            }
             Assert.That(link.InSession, Is.False, "no seat yet: no WELCOME");
             DuoRoom(Joined(arena));
             Assert.That(link.InSession, Is.True);

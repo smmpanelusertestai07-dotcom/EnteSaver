@@ -84,7 +84,8 @@
 // controls take nothing while it is open; the end of a round (a BREAK) or of the match (END) closes it, as arena.gd
 // _end_round and _show_results do (close_pause); QUIT MATCH records the match as LEFT (RecordLeft: a counted match before
 // its result, with what was played so far), then the app's screens leave (NetarenaHooks: OnlineMatch.Leave, the lobby).
-// Godot's pause menu hides the match's HUD while it is open (_hide_match_hud): TODO(hud2), IHud has no way to yet.
+// Godot's pause menu hides the match's HUD while it is open (_hide_match_hud): the app's OnlineScreens gives flow's
+// PauseMenu this view's Hud (PauseMenu.MatchHud), hidden and shown again through PauseMenu.HudShown / ShowHud.
 // THE TEAM LAYER, SPECTATING AND THE ROSTER'S MARKS: OnlineTeamView.cs (this class's other half: ITeamArenaView).
 // WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
 // opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
@@ -139,7 +140,7 @@ namespace WolfArena.Game.Online
         public MatchSession Session;
         /// The player's controls (the HUD's IPlayerControls): told the hits and the damage, deaf while the pause is open.
         public MatchControls Controls;
-        /// The match's HUD (null: none yet; TODO(hud2)). BindHud binds it.
+        /// The match's HUD (null: none; the app's NetarenaHooks.NewHud, else the arena's HUD). BindHud binds it.
         public IHud Hud;
         /// The screens over the match (the pause menu: the app's OnlineScreens).
         public IMatchScreens Screens;

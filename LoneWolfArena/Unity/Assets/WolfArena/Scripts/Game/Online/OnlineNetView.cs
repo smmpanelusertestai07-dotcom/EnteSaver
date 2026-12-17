@@ -26,7 +26,8 @@
 // its room, cloud.gd's answers out of a session: no mates for TEAM lines or voice (VoiceMate false, VoiceMates 0,
 // TeamLineMates (0, 0)), nothing sent (every send "OFF": the HUD says CHAT IS OFF), no markers. The roster's ids are the
 // ones the talk room heard on the seats (OnlineArenaView.PlayerIdOf: OnlineTalk.IdOf), made again when they change.
-// Voice: TODO(hud2) HudNetRules.Hub() once hud2's contract is in (null meanwhile: the HUD's no-voice look).
+// Voice: NetVoice.hub(), the app's voice as the HUD reads it (HudNetRules.Hub(): null while the app has none, the HUD's
+// no-voice look), as the 1 vs 1's SessionHudLink gives it.
 // Allocates nothing per frame: the roster's dictionaries change only with the ROSTER or the ids the talk heard.
 using System;
 using System.Collections.Generic;
@@ -243,7 +244,7 @@ namespace WolfArena.Game.Online
             return c != null && !string.IsNullOrEmpty(id) && c.RequestFriend(id);
         }
 
-        /// NetVoice.hub(): TODO(hud2) HudNetRules.Hub() once hud2's contract is in.
-        public IHudVoice Voice => null;
+        /// NetVoice.hub(): the app's voice (HudNetRules.Hub(); null while there is none).
+        public IHudVoice Voice => HudNetRules.Hub();
     }
 }

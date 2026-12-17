@@ -181,7 +181,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(net.VoiceMate("someone"), Is.False);
             Assert.That(net.VoiceMates(), Is.EqualTo(0L));
             Assert.That(net.TeamLineMates(), Is.EqualTo((0L, 0L)));
-            Assert.That(net.Voice, Is.Null, "the HUD's no-voice look");
+            Assert.That(net.Voice, Is.SameAs(HudNetRules.Hub()), "NetVoice.hub(): the app's voice (null while it has none: the HUD's no-voice look)");
             var markers = new List<KeyValuePair<string, Vector3>> { new KeyValuePair<string, Vector3>("x", Vector3.zero) };
             net.LiveMarkers(markers);
             Assert.That(markers, Is.Empty, "no markers");
