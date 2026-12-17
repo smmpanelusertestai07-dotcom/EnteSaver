@@ -705,9 +705,12 @@ describe('the test slot (--test, --test-clear)', () => {
       o.cut = (method, path) => (method === 'GET' && path === `/ns/values/t:${a.id}:000` ? cuts.shift() : undefined);
       const r = await pack(f.api, ['--test', a.path]);
       assert.equal(r.code, 0, r.err);
-      // (each line ends with curl's error: nothing of the answer after it)
-      assert.match(r.err, new RegExp(`^pack\\.sh: GET values/t:${a.id}:000: HTTP 000 \\(try 1 of 5\\) curl: \\(18\\) transfer closed with 64 bytes remaining to read $`, 'm'));
-      assert.match(r.err, new RegExp(`^pack\\.sh: GET values/t:${a.id}:000: HTTP 000 \\(try 2 of 5\\) curl: \\(18\\) transfer closed with 1024 bytes remaining to read $`, 'm'));
+      // (each line ends with curl's error: nothing of the answer after it). curl words its error 18 in
+      // one of two ways: older curl (8.5.0) "transfer closed with N bytes remaining to read", newer curl
+      // (the CI runner's) "end of response with N bytes missing"; either is curl's own line.
+      const partial = (n) => `(?:transfer closed with ${n} bytes remaining to read|end of response with ${n} bytes missing)`;
+      assert.match(r.err, new RegExp(`^pack\\.sh: GET values/t:${a.id}:000: HTTP 000 \\(try 1 of 5\\) curl: \\(18\\) ${partial(64)} $`, 'm'));
+      assert.match(r.err, new RegExp(`^pack\\.sh: GET values/t:${a.id}:000: HTTP 000 \\(try 2 of 5\\) curl: \\(18\\) ${partial(1024)} $`, 'm'));
       assert.equal(r.err.includes(MARK), false, r.err);
       assert.equal(testManifest(f).sha256, a.sha256, 'stored, every part checked');
       // a write that never gets an answer, after the read-back of a part (a value) filled the answer
