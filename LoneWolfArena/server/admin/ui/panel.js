@@ -1263,6 +1263,7 @@
     ['paid', 'PAID ROOMS', 'Rooms with an entry fee and a prize'],
     ['withdraw', 'WITHDRAWALS', 'Players can ask for their diamonds as rupees'],
     ['gift', 'GIFTS', 'Players can send coins to each other'],
+    ['direct_strangers', 'DIRECT WITH STRANGERS', 'A free match goes phone to phone with players who are not friends'],
   ];
 
   function stat(href, label, ico, value, sub, extra) {
@@ -2556,6 +2557,7 @@
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
+    ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
@@ -2675,6 +2677,26 @@
       type: 'flag',
       what: 'New and renewed recovery codes are stored with the key REC_KEY. Keep a copy: it can never change.',
       old: SERVER_SIDE,
+    },
+    paid_min_version: {
+      title: 'PAID ROOMS NEED VERSION',
+      type: 'text',
+      max: 19,
+      what: 'Paid rooms only for this game version or newer, such as 1.14.1. Empty: every version.',
+      empty: 'Empty: every version',
+      old: 'The server checks the version each phone gave; older phones get UPDATE NEEDED.',
+    },
+    adult_only: {
+      title: '18+ FOR MONEY',
+      type: 'flag',
+      what: 'Paid rooms, BUY and WITHDRAW only for players who said in the game they are 18 or older.',
+      old: 'Turn on only once the games ask the 18+ question; until then every player is refused.',
+    },
+    reserved_names: {
+      title: 'RESERVED NAMES',
+      type: 'flag',
+      what: 'Names with admin, support, official, staff, owner or wolf arena, also look-alikes, are refused.',
+      old: 'A player with such a name cannot go online until he picks another name.',
     },
     room_pass: {
       title: 'ROOM PASS',

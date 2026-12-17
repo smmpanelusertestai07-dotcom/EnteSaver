@@ -350,6 +350,35 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
   a withdrawal while the settings cannot be read at all (no request is taken on the defaults).
   The games show the message and try again.
 
+MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on the owner's go)
+  Every rule here is off by default: with the settings as they are after the deploy, every call
+  answers as before (test/owner_rules.test.mjs). Turning one on is the owner's own decision, in the
+  admin panel's SETTINGS > OWNER RULES (or SWITCHES), within about 30 s; turning it off undoes it.
+  SETTINGS
+    features.direct_strangers  SWITCHES > DIRECT WITH STRANGERS (ON by default, as before): a free
+                              match's direct path (phone to phone) also with players who are not
+                              friends. The games obey it (Godot 1.14.1 and Unity read
+                              cfg.features.direct_strangers); it closes no call of the server.
+    paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
+                              such as 1.14.1. A paid room's create, join, invite and start refuse a
+                              game whose last hello gave an older version: 403 "update" {what:
+                              "paid", msg, update_url}. Leave, cancel, beat and result never do (a
+                              room under way ends as before). A version code or no version counts
+                              as older.
+    adult_only                18+ FOR MONEY (off): paid rooms, BUY and WITHDRAW refuse a player who
+                              never said in the game that he is 18 or older: 403 "adult" {what,
+                              msg}. Turn it on only once the games ask that question and send it.
+    reserved_names            RESERVED NAMES (off; not shown in /v1/status): hello refuses a name
+                              that holds admin, support, official, staff, owner or wolf arena, in
+                              any case and through look-alikes (src/names.js): 400 "name" {why:
+                              "reserved", msg}. A new account is not made; an old one keeps its old
+                              name and cannot go online until the player picks another.
+  POST /v1/adult {"adult": true} -> {adult}: the player's "I am 18 or older" (accounts.adult = the
+  moment of the first call; a later call changes nothing); signed like every call, never closed.
+  The new wa-api reads accounts.adult only while adult_only is on and the version only while
+  paid_min_version is set, so it works on a database without 0016 until then; apply 0016 first
+  anyway (wa-admin's TWO-STEP LOGIN and POST /v1/adult need it).
+
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
   at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than 8

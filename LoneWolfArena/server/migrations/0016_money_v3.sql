@@ -16,3 +16,7 @@ ALTER TABLE admin_users ADD COLUMN totp_at INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE admin_users ADD COLUMN totp_step INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE admin_users ADD COLUMN totp_new TEXT NOT NULL DEFAULT '';
 ALTER TABLE admin_users ADD COLUMN totp_new_at INTEGER NOT NULL DEFAULT 0;
+
+-- money v3 B16 (the runtime setting adult_only, off by default): when the player said in the game
+-- that he is 18 or older (POST /v1/adult; ms), 0 never.
+ALTER TABLE accounts ADD COLUMN adult INTEGER NOT NULL DEFAULT 0;

@@ -5,6 +5,7 @@
 // SHA-256: what Godot's Crypto.sign(HASH_SHA256, text.sha256_buffer(), key) makes).
 import { KEY_CACHE, PK_MAX, RATE, RATE_WINDOW, SEEN_STEP } from './config.js';
 import { HttpError } from './http.js';
+import { cfgOf, verAtLeast } from './settings.js';
 import { ID_RE, b64decode, b64encode, toHex, utf8 } from './util.js';
 
 const HEAD = '-----BEGIN PUBLIC KEY-----\n';
@@ -211,5 +212,30 @@ export async function authenticate(cx) {
   const key = await keyFor(h.id, acct.pk);
   if (!key || !(await verifySig(key, signedText(cx, h.tsText), h.sig))) throw new HttpError(401, 'sig');
   await take(cx, h, acct);
+  if (cx.gate) await accountGate(cx, acct);
   return acct;
+}
+
+// The gates that ask for the 18+ statement while the runtime setting adult_only is on.
+export const ADULT_GATES = Object.freeze(['paid', 'buy', 'withdraw']);
+
+// The owner's rules for the caller of a gated call (index.js ROUTES: cx.gate), money v3 B15 and B16,
+// both off by default: a paid room's create, join, invite and start refuse a game older than the
+// runtime setting paid_min_version (403 "update" {what, msg, update_url}: the version its last hello
+// gave, accounts.ver); paid rooms, BUY and WITHDRAW refuse a player who never said in the game that
+// he is 18 or older (POST /v1/adult) while adult_only is on (403 "adult" {what, msg}). Checked after
+// the signature, so only the account itself learns it. With both off nothing more is read (and the
+// column adult, migration 0016, is read only while adult_only is on).
+async function accountGate(cx, acct) {
+  const cfg = await cfgOf(cx);
+  const oldGame = cx.gate === 'paid' && cfg.paid_min_version !== '';
+  const ask18 = cfg.adult_only && ADULT_GATES.includes(cx.gate);
+  if (!oldGame && !ask18) return;
+  const a = await cx.env.DB.prepare(`SELECT ver${ask18 ? ', adult' : ''} FROM accounts WHERE id = ?1`).bind(acct.id).first();
+  if (oldGame && !verAtLeast(a?.ver, cfg.paid_min_version)) {
+    throw new HttpError(403, 'update', { what: 'paid', msg: 'Update the game to play paid rooms.', update_url: cfg.update_url });
+  }
+  if (ask18 && !(Number(a?.adult) > 0)) {
+    throw new HttpError(403, 'adult', { what: cx.gate, msg: 'Paid rooms, buying and withdrawing are for players 18 or older.' });
+  }
 }
