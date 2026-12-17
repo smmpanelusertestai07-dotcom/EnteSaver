@@ -1053,10 +1053,13 @@ namespace WolfArena.UI
         /// <summary>
         /// Android back (NOTIFICATION_WM_GO_BACK_REQUEST): "closes the top-most layer (settings, the TEAM box, a popup:
         /// its own way back, PROFILE, the wardrobe); with nothing open it cancels a running search (the search tab's X),
-        /// else asks before quitting; while START's match loading runs it does nothing."
+        /// else asks before quitting; while START's match loading runs it does nothing." The port's own: a ban notice
+        /// (BanNotice, over the lobby's UI document) is the top-most layer and closes first.
         /// </summary>
         public void GoBack()
         {
+            if (BanNotice.Back())
+                return;
             if (StartButton == null || StartButton.Disabled)
                 return;                     // the match is loading
             var sp = FindSettings();

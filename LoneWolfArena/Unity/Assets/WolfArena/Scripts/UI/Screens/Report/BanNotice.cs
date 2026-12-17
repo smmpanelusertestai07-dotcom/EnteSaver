@@ -3,9 +3,11 @@
 // look (the screen blurred and darkened behind, ui.gd's popup_header with its X over popup_body): ONLINE MATCHES ARE
 // OFF FOR YOUR ACCOUNT, why in plain words, until when in India's clock (or FOR GOOD), TRAINING STILL WORKS. and one
 // OK. No HELP and no APPEAL (OWNER CHANGE 15 Dec: not now). Words: Server/BanWords.cs.
-// Where: main shows nothing of MatchSearch's ban yet. The searches that will (umatchmake's LobbyOnline, RoomTickets and
-// TeamMatchPopup, where they show Searches.BannedText now) call Show(s.BanUntil, s.BanLevel, s.BanReason) once that
-// lane has merged, and the screen under it calls Back() first on Android back.
+// Where (sp-fixnow): every search the lobby runs on the match server shows it for its ban, over the lobby's UI document
+// (ShowOver: the lobby keeps its own layers on top of its children, never over the notice): LobbyOnline's QUICK MATCH
+// and group searches (OnFailed) and room tickets (OnRoomFailed: the room's page still hears the short line,
+// RoomTickets.Ended) and the DUO / SQUAD popup (TeamMatchPopup.OnFailed: NO MATCH with the short line under the
+// notice). The lobby's Android back closes it first (Lobby.GoBack: Back()).
 // Node names: BanNotice, Frame, Close (the X), BanWhy, BanUntil, BanTraining, BanOk.
 using System;
 using UnityEngine;
@@ -126,6 +128,12 @@ namespace WolfArena.UI
                 Debug.Log(line);
             return notice;
         }
+
+        /// <summary>The notice over the UI `screen` is in: over its parent (the UI document's root: a screen that keeps
+        /// its own layers on top of its children keeps them under the notice), over `screen` itself when it has none;
+        /// null, and nothing shown, without a screen.</summary>
+        public static BanNotice ShowOver(VisualElement screen, long untilS, long level, string reason) =>
+            Show(untilS, level, reason, screen == null ? null : screen.parent ?? screen);
 
         /// <summary>Android back: closes the notice shown (true), else false (the screen's own back goes on).</summary>
         public static bool Back()

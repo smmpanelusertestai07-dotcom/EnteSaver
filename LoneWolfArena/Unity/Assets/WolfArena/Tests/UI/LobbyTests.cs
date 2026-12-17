@@ -120,6 +120,7 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void DropTheServices()
         {
+            BanNotice.ResetForTests();
             GameScenes.SceneIn = null;
             GameScenes.PendingNotice = null;
             Loading.TopicForTest = "";
@@ -1257,6 +1258,26 @@ namespace WolfArena.UI.Tests
             view.GoBack();
             Button(view.Dialogs.Modal, "QuitConfirm").EmitPressed();
             Assert.That(quits, Is.EqualTo(1), "no server, no cloud: QUIT quits at once");
+        }
+
+        [Test]
+        public void BackClosesABanNoticeFirst()
+        {
+            var view = Make();
+            var doc = new VisualElement { name = "Document" };
+            doc.Add(view);
+            int quits = 0;
+            view.QuitGame = () => quits++;
+            view.Dialogs.ConfirmQuit();
+            BanNotice n = BanNotice.ShowOver(view, 0, 3, "cheat");
+            Assert.That(n.parent, Is.SameAs(doc), "over the lobby's document: the lobby's own layers stay under it");
+            view.GoBack();
+            Assert.That(n.IsClosed, Is.True, "back closes the ban notice");
+            Assert.That(BanNotice.Current, Is.Null);
+            Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "the popup under it stays");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "then back closes the popup");
+            Assert.That(quits, Is.EqualTo(0));
         }
 
         [Test]

@@ -14,19 +14,24 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   IReportLink over ServerApi and the game's block list), ReportSheet.cs (REPORT <NAME>: one reason, TELL US MORE,
   a chat report's last lines, ALSO BLOCK, SEND once, the server's answer, MY REPORTS after a report went),
   MyReports.cs (newest first: name or A PLAYER, reason, day, RECEIVED / ACTION TAKEN / NO VIOLATION FOUND /
-  CLOSED), BanNotice.cs (BanNotice.Show(until, level, reason) and Back()).
+  CLOSED), BanNotice.cs (BanNotice.Show(until, level, reason), ShowOver(screen, ...) and Back()).
   Places on main: ResultsScreen.Online.cs (REPORT by ADD FRIEND, an online match's other real player; the match's
   room id from the result's "match_room" when the online match puts it there), RoomsScreen.Room.cs (a seat's
   player menu: REPORT for every other player, KICK for the host as before), SettingsOnline.cs (REPORTS > My
   reports > OPEN, after Godot's rows and CRASH REPORTS: marked MyReports.NEW_IN_UNITY, which SettingsPanelTests'
   Godot page cases leave out). Later lanes call ReportHooks.Open from a player card ("card"), a chat line ("chat", with that
-  player's last lines) and a HISTORY row ("history"); the searches that show MatchSearch's ban call
-  BanNotice.Show once they are merged.
+  player's last lines) and a HISTORY row ("history"). sp-fixnow (R6-2): every search that ends on MatchSearch's ban
+  shows the ban notice over the lobby's UI document (BanNotice.ShowOver): LobbyOnline's QUICK MATCH and group
+  searches (OnFailed, in place of the plain notice), its room tickets (OnRoomFailed: the room's page still hears the
+  short line, RoomTickets.Ended), the DUO / SQUAD popup (TeamMatchPopup.OnFailed: NO MATCH with the short line, the
+  notice over it); the lobby's Android back closes it first (Lobby.GoBack: BanNotice.Back()).
   No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's "Reporting a player" says what a
   report sends and the server keeps (Scripts/UI/Screens/Login/Login.cs PrivacySections, owner decision (d) of 17 Dec:
   a draft for the owner's approval; Tests/UI/LoginTests.cs).
   Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
-  ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs.
+  ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs; the ban
+  notice's places: Tests/UI/Search/LobbyOnlineTests.cs, RoomTicketsTests.cs, TeamMatchPopupTests.cs and
+  Tests/UI/LobbyTests.cs BackClosesABanNoticeFirst.
 NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   unity/ua: an exception Unity logs, or a previous run Android ended badly (its exit reasons from Android 11 on, else
   the running marker of a run that died in the foreground), becomes a scrubbed report queued on the phone and sent
