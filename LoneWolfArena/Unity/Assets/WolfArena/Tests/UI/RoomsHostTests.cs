@@ -22,6 +22,8 @@ namespace WolfArena.UI.Tests
 
         UiFonts fonts;
         GameState game;
+        FakeLog log;
+        FakeClock clock;
         FakeRoomsLink link;
         FakeRoomsServer server;
 
@@ -37,8 +39,8 @@ namespace WolfArena.UI.Tests
             GameScenes.PendingNotice = null;
             CarryOver.ResetForTests();
             fonts = new UiFonts();
-            var log = new FakeLog();
-            var clock = new FakeClock { Ms = 1000 };
+            log = new FakeLog();
+            clock = new FakeClock { Ms = 1000 };
             var files = new FakeFiles();
             game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
             game.AfterDeleteMyData();
@@ -504,6 +506,244 @@ namespace WolfArena.UI.Tests
             RoomsHost.Process(view, RoomsHost.REFRESH_S);
             Assert.That(UiLayout.IsVisible(s.Q<UiButton>("RoomPaid")), Is.True, "shown: the room's ENTRY chip");
             Assert.That(UiLayout.IsVisible(s.Q("RoomFeeWhen")), Is.True, "the host's fee line");
+        }
+
+        // ------------------------------------------------------------------ the room's page as this phone is now (review R1)
+
+        /// <summary>A first run's restore look-up under way (IRestoreLink.Busy): the Cloud begins no key and no link then, so
+        /// start_lobby connects to nothing in these tests.</summary>
+        sealed class LookingUp : IRestoreLink
+        {
+            public bool Enabled() => true;
+            public bool Busy() => true;
+            public void BeginLookup(ICloudLink cloud) { }
+            public GDict TakeCopy() => null;
+            public void Apply(GDict fields, GDict profile, bool look = true) { }
+            public void Settled(string id, GDict copy = null) { }
+            public void Tick(double delta, ICloudLink cloud) { }
+            public void Stop() { }
+            public void Reset() { }
+            public void Forget(ICloudLink cloud, System.Action<bool> done) { }
+            public void SendOwed() { }
+            public List<string> GoneIds() => new List<string>();
+        }
+
+        /// <summary>The room screens over the game's own Cloud (SocialRooms.Link, as App/RoomsIntegration.cs sets RoomsHooks.Link):
+        /// its rooms open, are joined, left and closed on this phone; with no relay nothing is sent.</summary>
+        Cloud OwnCloudRooms()
+        {
+            var cloud = new Cloud(null, clock, null, null, null, null) { MyId = "a", Status = "online", Restore = new LookingUp() };
+            RoomsHooks.Link = SocialRooms.Link(cloud, null, () => clock.Ms);
+            return cloud;
+        }
+
+        List<string> Errors() => log.Lines.FindAll(line => line.StartsWith("ERROR", System.StringComparison.Ordinal));
+
+        /// <summary>
+        /// Review R1 (A): a player who asked to join a room, left it (X, LEAVE) and then makes a room (CREATE, CREATE ROOM) gets
+        /// the host's page, built for a host (lobby_friends.gd _on_room_changed: open("room") for this phone's own room); nothing of
+        /// the player's page is followed any more, then or at the page's refresh. Over the game's own Cloud.
+        /// </summary>
+        [Test]
+        public void APlayerWhoLeftARoomAndCreatesOneGetsTheHostsPage()
+        {
+            Cloud cloud = OwnCloudRooms();
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinNow("654321", "", new GDict(), false);
+            Assert.That(cloud.JoinState, Is.EqualTo("asking"), "(asking the room's host)");
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"));
+            Assert.That(s.Q("RoomWait"), Is.Not.Null, "a player waits for the host's START");
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(s.Q<Label>("Title").text, Is.EqualTo(RoomTexts.LEAVE_PLAYER_TITLE));
+            s.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(cloud.JoinState, Is.EqualTo(""), "LEAVE: the join let go");
+            Assert.That(s.Page, Is.EqualTo("rooms"));
+            s.Q<UiButton>("RoomsCreate").EmitPressed();
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.RoomPageRole, Is.EqualTo(""), "the create form");
+            s.Q<UiButton>("RoomCreate").EmitPressed();
+            Assert.That(cloud.RoomCode, Is.Not.EqualTo(""), "CREATE ROOM: the room opened on this phone");
+            Assert.That(s.RoomPageRole, Is.EqualTo("host"));
+            Assert.That(s.Q<UiButton>("RoomStart"), Is.Not.Null, "the host's START");
+            Assert.That(s.Q("RoomFeeWhen"), Is.Not.Null, "the host's fee line");
+            Assert.That(s.Q("RoomWait"), Is.Null, "no player's line");
+            for (int i = 0; i < 3; i++)
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.RoomPageRole, Is.EqualTo("host"), "followed at its refresh");
+            Assert.That(s.Q<UiButton>("RoomStart").text, Is.EqualTo("START"));
+            Assert.That(Errors(), Is.Empty);
+        }
+
+        /// <summary>Review R1 (B): a host who closed the room (X, CLOSE ROOM) and opened the create form (CREATE) keeps the form
+        /// while the page is followed every REFRESH_S: no part of the host's page is left to follow, and no room's page comes
+        /// without a room (the create form is never redrawn by the room). Over the game's own Cloud.</summary>
+        [Test]
+        public void AHostWhoClosedTheRoomKeepsTheCreateFormWhileThePageIsFollowed()
+        {
+            Cloud cloud = OwnCloudRooms();
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Q<UiButton>("RoomsCreate").EmitPressed();
+            s.Q<UiButton>("RoomCreate").EmitPressed();
+            Assert.That(cloud.RoomCode, Is.Not.EqualTo(""), "(the room is open)");
+            Assert.That(cloud.InRoom(), Is.True, "(a room is its own group, this phone its host)");
+            Assert.That(s.RoomPageRole, Is.EqualTo("host"));
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(s.Q<Label>("Title").text, Is.EqualTo(RoomTexts.LEAVE_HOST_TITLE));
+            s.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(cloud.RoomCode, Is.EqualTo(""), "CLOSE ROOM: closed");
+            Assert.That(cloud.InRoom(), Is.False);
+            Assert.That(s.Page, Is.EqualTo("rooms"));
+            s.Q<UiButton>("RoomsCreate").EmitPressed();
+            Assert.That(s.RoomPageRole, Is.EqualTo(""), "the create form");
+            for (int i = 0; i < 4; i++)
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.RoomPageRole, Is.EqualTo(""), "the create form stays");
+            Assert.That(s.Q<UiButton>("RoomCreate"), Is.Not.Null);
+            Assert.That(Errors(), Is.Empty);
+        }
+
+        /// <summary>A room's page built again (closed, then the room tab or CUSTOM ROOM again) shows its places again, the roster
+        /// unchanged since the page before (room_page.gd build: SlotPanel.show_slots on each new page).</summary>
+        [Test]
+        public void ARoomsPageOpenedAgainShowsItsPlacesAgain()
+        {
+            InMyRoom();
+            var view = Make();
+            view.OpenRoomPage();
+            Assert.That(Shown(view).Q("Slot_1_0"), Is.Not.Null, "the room's places");
+            view.Dialogs.CloseModal();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Q("Slot_0_0"), Is.Not.Null, "built again: its places again");
+            Assert.That(s.Q("Slot_1_0"), Is.Not.Null);
+        }
+
+        /// <summary>A player's page becomes the host's when this phone hosts the room now (the room's ID came to it: a host's
+        /// room_changed), and a host's the player's (lobby_friends.gd _on_room_changed: open("room") again); a question over
+        /// the page keeps it until it is answered (RoomPage.asking).</summary>
+        [Test]
+        public void TheRoomsPageIsBuiltAgainForWhatThisPhoneIsInTheRoomNow()
+        {
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"));
+            link.RoomCode = "123456";
+            link.JoinState = "";
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(s.PopupOpen, Is.True, "(CLOSE THIS ROOM? over the page)");
+            link.Fire();
+            Assert.That(s.PopupOpen, Is.True, "the question stays");
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"), "not built under the question");
+            s.Back();
+            Assert.That(s.PopupOpen, Is.False, "STAY");
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.RoomPageRole, Is.EqualTo("host"), "its next refresh: the host's page");
+            Assert.That(s.Q<UiButton>("RoomStart"), Is.Not.Null);
+            Assert.That(s.Q("RoomWait"), Is.Null);
+            link.RoomCode = "";
+            link.JoinState = "in";
+            link.Fire();
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"), "a player again: the player's page");
+            Assert.That(s.Q<UiButton>("RoomStart"), Is.Null);
+            Assert.That(s.Q("RoomWait"), Is.Not.Null);
+        }
+
+        /// <summary>The create form opened after a join that ended (WRONG PASSWORD: its line under the list) stays at the page's
+        /// refresh: the create form is never redrawn by the room or the join (lobby_friends.gd _on_room_changed).</summary>
+        [Test]
+        public void TheCreateFormStaysAfterAJoinThatEnded()
+        {
+            link.JoinState = "asking";
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"));
+            link.JoinState = "wrong";
+            link.Fire();
+            Assert.That(s.Page, Is.EqualTo("rooms"), "the join ended: the list");
+            Assert.That(s.NoteText, Does.Contain("WRONG PASSWORD"), "with its line");
+            s.Q<UiButton>("RoomsCreate").EmitPressed();
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.RoomPageRole, Is.EqualTo(""), "the create form");
+            for (int i = 0; i < 3; i++)
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.Page, Is.EqualTo("room"), "the create form stays");
+            Assert.That(s.Q<UiButton>("RoomCreate"), Is.Not.Null);
+        }
+
+        // ------------------------------------------------------------------ out of a room: the lobby says why (review R2)
+
+        /// <summary>lobby_friends.gd _on_room_changed's notice: out of a room (KICK, its host closed it or is gone:
+        /// Cloud.room_notice) the lobby in view says why once, in a CUSTOM ROOM notice, with no room page open; the lobby
+        /// heard the room from its LobbyReady on, and after it left it hears nothing (the reason kept for the next one).</summary>
+        [Test]
+        public void ARoomLeftUnderTheBareLobbyIsSaidOnceInACustomRoomNotice()
+        {
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            Assert.That(RoomsHost.HeardBy, Is.SameAs(view), "the lobby hears the room while it lives (_connect_net)");
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 123456";
+            link.Fire();
+            VisualElement n = view.Dialogs.Modal;
+            Assert.That(n, Is.Not.Null, "the lobby says why");
+            Assert.That(n.Q<Label>("Title").text, Is.EqualTo("CUSTOM ROOM"));
+            Assert.That(n.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456"));
+            Assert.That(link.RoomNotice, Is.EqualTo(""), "said once: Cloud.room_notice cleared");
+            Assert.That(RoomsHost.Screen, Is.Null, "no room screens for it");
+            n.Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "OK: the bare lobby again");
+            link.Fire();
+            Assert.That(view.Dialogs.Modal, Is.Null, "not said again");
+            RoomsHost.Leave(view);
+            Assert.That(RoomsHost.HeardBy, Is.Null, "the lobby left: not heard (_disconnect_net)");
+            link.RoomNotice = "THE ROOM WAS CLOSED";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            Assert.That(link.RoomNotice, Is.EqualTo("THE ROOM WAS CLOSED"), "kept for the lobby that shows next");
+        }
+
+        /// <summary>_on_room_changed's notice over the room's own page: said by the lobby (not the page), and its OK and Android
+        /// back lead to the list of rooms; the live room list is followed meanwhile (its meta rooms_live).</summary>
+        [Test]
+        public void ARoomLeftWhileItsPageIsOpenIsSaidAndOkOrBackLeadToTheList()
+        {
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            var view = Make();
+            view.OpenRoomPage();
+            Assert.That(Shown(view).Page, Is.EqualTo("room"));
+            link.JoinState = "";
+            link.InRoomNow = false;
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 123456";
+            link.Fire();
+            VisualElement n = view.Dialogs.Modal;
+            Assert.That(n.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456"));
+            Assert.That(n.Q<Label>("Title").text, Is.EqualTo("CUSTOM ROOM"));
+            Assert.That(n.Q<RoomsScreen>(), Is.Null, "the lobby's notice, over the page");
+            Assert.That(UiLayout.HasMeta(n, "rooms_live"), Is.True, "the live room list followed meanwhile");
+            Assert.That(link.RoomNotice, Is.EqualTo(""));
+            n.Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "OK: the list of rooms");
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            view.OpenRoomPage();
+            Assert.That(Shown(view).Page, Is.EqualTo("room"));
+            link.JoinState = "";
+            link.InRoomNow = false;
+            link.RoomNotice = "THE ROOM WAS CLOSED";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE ROOM WAS CLOSED"));
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "Android back: the list of rooms");
         }
     }
 }

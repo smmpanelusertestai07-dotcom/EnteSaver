@@ -22,16 +22,34 @@ namespace WolfArena.UI
 {
     public sealed partial class RoomsScreen
     {
+        // The parts of the room's page now on screen (null: not built; a host's page has no rWait, a player's no rStart or
+        // rFeeWhen). ForgetRoomPage lets them go whenever a page is shown, so a refresh never reaches a page built before.
         Label rCount, rStatus, rNote, rWait, rFeeWhen;
         UiButton rStart, rInviteAll, rPaid;
-        VisualElement rSeatsHolder;
         SlotPanel rSeats;
         Label rPaidPrize, rPaidEntry, rPaidState;
         bool rStarting;
         string rSig = "";
+        string rBuiltAs = "";           // what the room's page on screen was built for: "host", "player"; "" none (the list, the create form)
 
         /// <summary>The room is on this phone: hosted, or joined (or being joined).</summary>
         bool InThisRoom => link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
+
+        /// <summary>What the room's page on screen was built for: "host", "player", or "" when none is (the list or the create
+        /// form shows).</summary>
+        public string RoomPageRole => rBuiltAs;
+
+        /// <summary>Show's first step: the room page's parts are let go (the page is built again, or another one comes). A START
+        /// on its way (rStarting) is kept: the next room page follows it.</summary>
+        void ForgetRoomPage()
+        {
+            rBuiltAs = "";
+            rCount = rStatus = rNote = rWait = rFeeWhen = null;
+            rStart = rInviteAll = rPaid = null;
+            rSeats = null;
+            rPaidPrize = rPaidEntry = rPaidState = null;
+            rSig = "";
+        }
 
         /// <summary>RoomRules of the room this phone is in (the hosted room's, else the joined room's).</summary>
         GDict RoomRulesNow => link.RoomCode != "" ? link.RoomRules : link.JoinedRules;
@@ -158,10 +176,6 @@ namespace WolfArena.UI
             UiKit.Anchor(actions, 0f, 1f, 1f, 1f, 0f, -70f, 0f, 0f);
             actions.Alignment = UiBox.AlignmentMode.End;
             actions.name = "RoomActions";
-            GDict ps = PaidStateNow();
-            rFeeWhen = null;
-            rInviteAll = null;
-            rPaid = null;
             // a PAID room: the ENTRY chip (PRIZE UP TO, ENTRY, PAID / TAP TO PAY)
             rPaid = new UiButton { name = "RoomPaid" };
             rPaid.focusable = false;
@@ -185,13 +199,12 @@ namespace WolfArena.UI
             rPaid.Add(chipBox);
             rPaid.Pressed += OnPaidChip;
             actions.AddChild(rPaid);
-            rInviteAll = UiKit.Button("INVITE ALL ONLINE", 16, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
-            rInviteAll.name = "RoomInviteAll";
-            rInviteAll.Pressed += OnInviteAll;
-            if (host)
-                actions.AddChild(rInviteAll);
             if (host)
             {
+                rInviteAll = UiKit.Button("INVITE ALL ONLINE", 16, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
+                rInviteAll.name = "RoomInviteAll";
+                rInviteAll.Pressed += OnInviteAll;
+                actions.AddChild(rInviteAll);
                 rFeeWhen = Wrapped(RoomTexts.HOST_FEE_LINE, 14, UiKit.ACCENT, "bold", 340f, "RoomFeeWhen");
                 actions.AddChild(rFeeWhen);
                 rStart = UiKit.Button("START", 34, "primary", new Vector2(300f, 78f));
@@ -205,25 +218,37 @@ namespace WolfArena.UI
                 actions.AddChild(rWait);
             }
             root.Add(actions);
+            rBuiltAs = host ? "host" : "player";
             RefreshRoomPage();
         }
 
-        /// <summary>follow_status: everything the page shows that follows the room (it is called when the room, the group, the wallets or the open list change).</summary>
+        /// <summary>
+        /// room_page.gd follow_status: everything the page shows that follows the room (called when the room, the group, the
+        /// wallets or the open list change, and every RoomsHost.REFRESH_S), only the parts the page was built with (a host's
+        /// START, INVITE ALL ONLINE and fee line; a player's line in START's place). With lobby_friends.gd _on_room_changed's page
+        /// part: this phone's own room or join changed what the page is (the create form gave way to the room CREATE ROOM
+        /// opened, a player became a host or a host a player), so the room's page is built again, unless a popup is over it
+        /// (RoomPage.asking: the next refresh after it closed builds it); the create form is never redrawn otherwise. Out of the
+        /// room, why is the lobby's to say (RoomsHost.OnRoomChanged: Cloud.room_notice, then the list); a join that ended goes
+        /// back to the list with its line.
+        /// </summary>
         void RefreshRoomPage()
         {
-            if (page != "room" || rCount == null)
+            if (page != "room")
                 return;
-            if (!InThisRoom)
+            bool inside = InThisRoom;
+            bool host = link.RoomCode != "";
+            if (rBuiltAs.Length == 0)
             {
-                // (the room went: its host closed it, this phone was kicked, or it was left)
-                string why = link.RoomNotice;
-                if (why != "")
-                {
-                    link.RoomNotice = "";
-                    Show("rooms");
-                    Notice("CUSTOM ROOM", why);
-                    return;
-                }
+                // (the create form: the room's page once this phone is in a room, CREATE ROOM's)
+                if (inside && popup == null)
+                    Open("room");
+                return;
+            }
+            if (!inside)
+            {
+                if (link.RoomNotice != "")
+                    return;                     // (the room went: its host closed it, this phone was kicked; the lobby says why)
                 if (link.JoinState != "" && link.JoinState != "asking" && link.JoinState != "in")
                 {
                     Note(RoomTexts.JoinStateText(link.JoinState, link.JoiningCode(), false, false));
@@ -231,7 +256,13 @@ namespace WolfArena.UI
                     return;
                 }
             }
-            bool host = link.RoomCode != "";
+            else if ((rBuiltAs == "host") != host)
+            {
+                // (a page built for the other role: the room's page for what this phone is now)
+                if (popup == null)
+                    Open("room");
+                return;
+            }
             RoomStatus st = StatusNow();
             List<GDict> members = link.Members();
             long size = link.GroupSize();
@@ -284,8 +315,9 @@ namespace WolfArena.UI
                 Put(rPaidState, isPaid ? "PAID" : "TAP TO PAY");
                 rPaidState.style.color = isPaid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f);
             }
-            if (host)
+            if (rStart != null)
             {
+                // (a host's page: INVITE ALL ONLINE, the fee line and START)
                 GDict p = server.RoomPaid();
                 bool done = p != null && GV.Truthy(p.Get("invited", false));
                 rInviteAll.style.display = paid && link.RoomPublic ? DisplayStyle.Flex : DisplayStyle.None;
@@ -296,8 +328,8 @@ namespace WolfArena.UI
                 if (!rStarting)
                     UiKit.SetCaption(rStart, "START");
             }
-            else
-                rWait.text = st.Text;
+            if (rWait != null)
+                rWait.text = st.Text;           // (a player's page: the status in START's place)
         }
 
         // ---------------------------------------------------------------- the actions
@@ -349,6 +381,8 @@ namespace WolfArena.UI
             Flow.Start(starting =>
             {
                 rStarting = starting;
+                if (rStart == null)
+                    return;                     // (the page went while the server answered: the next room page follows rStarting)
                 if (starting)
                 {
                     rStart.Disabled = true;

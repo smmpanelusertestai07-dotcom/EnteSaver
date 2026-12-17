@@ -1,8 +1,9 @@
 // The lobby's CUSTOM ROOM pages: the real room screens (RoomsScreen) behind CUSTOM ROOM, the room tab and SELECT MODE, ported from
 // scripts/lobby_friends.gd's open (its "rooms" and "room" part), process (the open page followed, _update_rooms_badge), on_lobby_ready's
-// room part (_back_to_room, _back_to_room_now) and join_invite. One RoomsScreen per lobby (its filters, the create form's draft and
-// the page it is on kept while the lobby lives, as LobbyFriends keeps them), shown as the lobby's page (LobbyDialogs.Host: its X and
-// Android back are the screen's own) over RoomsHooks.Link (the relay's rooms: social's SocialRooms.Link over the game's Cloud) and
+// room part (_back_to_room, _back_to_room_now), join_invite and _on_room_changed's notice (a room this phone was put out of, said over
+// the lobby: _connect_net's room_changed, heard for the lobby's life). One RoomsScreen per lobby (its filters, the create form's draft
+// and the page it is on kept while the lobby lives, as LobbyFriends keeps them), shown as the lobby's page (LobbyDialogs.Host: its X
+// and Android back are the screen's own) over RoomsHooks.Link (the relay's rooms: social's SocialRooms.Link over the game's Cloud) and
 // RoomsHooks.Server (the game's server: ServerRoomsAdapter). App/RoomsIntegration.cs makes the two, sets LobbyHooks.OpenRooms to
 // Open and runs Process on the lobby in view every frame. Without the two the stand-in page stays (LobbyHooks.StubPage).
 using System;
@@ -27,6 +28,9 @@ namespace WolfArena.UI
         static double refreshT, badgeT;
         static bool backDue;            // _back_to_room's modal_closed came: the room's page on the next frame (CONNECT_DEFERRED)
         static Lobby backWaits;         // _back_to_room: the lobby whose popup in front of the room's page has not closed yet
+        static Lobby heardBy;           // _connect_net: the lobby that hears this phone's room (room_changed) while it lives
+        static IRoomsLink heard;        // ... on this relay side (RoomsHooks.Link: one made later is heard from then on)
+        static readonly Action RoomChangedOnLobby = OnRoomChanged;
 
         /// <summary>The lobby's room screens (null before CUSTOM ROOM first opened on this lobby).</summary>
         public static RoomsScreen Screen => screen;
@@ -65,6 +69,7 @@ namespace WolfArena.UI
                 LobbyHooks.StubPage(l, Lobby.FriendsTitle(kind));
                 return;
             }
+            Listen(l);                          // (the lobby hears the room before its screen does: the notice is the lobby's)
             bool list = !string.Equals(kind, "room", StringComparison.Ordinal);
             string join = link.JoinState ?? "";
             if (list && server.UpdateNeeded() && link.RoomCode.Length == 0 && join.Length == 0)
@@ -163,6 +168,7 @@ namespace WolfArena.UI
         {
             if (l == null)
                 return;
+            Listen(l);
             VisualElement m = l.Dialogs.Modal;
             if (m != null && UiLayout.HasMeta(m, "mode_page"))
             {
@@ -218,7 +224,10 @@ namespace WolfArena.UI
         /// for the host), the same room's page (_back_to_room).</summary>
         public static void LobbyReady(Lobby l, bool resumed)
         {
-            if (l != null && resumed)
+            if (l == null)
+                return;
+            Listen(l);                          // (_connect_net: the room heard while this lobby lives)
+            if (resumed)
                 BackToRoom(l);
         }
 
@@ -256,14 +265,77 @@ namespace WolfArena.UI
                 Open(l, "room");
         }
 
+        // ------------------------------------------------------------------------------------------------ out of a room
+
+        /// <summary>lobby_friends.gd _connect_net's room_changed for the lobby `l` (its LobbyReady, CUSTOM ROOM, then every frame):
+        /// the relay side heard is RoomsHooks.Link of now (one made later, when CUSTOM ROOM first opens, is heard from then on).
+        /// Allocates nothing while the lobby and the link stay the same.</summary>
+        static void Listen(Lobby l)
+        {
+            IRoomsLink link = RoomsHooks.Link;
+            if (ReferenceEquals(heardBy, l) && ReferenceEquals(heard, link))
+                return;
+            if (heard != null)
+                heard.RoomChanged -= RoomChangedOnLobby;
+            heardBy = l;
+            heard = link;
+            if (link != null)
+                link.RoomChanged += RoomChangedOnLobby;
+        }
+
+        /// <summary>_disconnect_net: nothing heard any more (the lobby left).</summary>
+        static void Unlisten()
+        {
+            if (heard != null)
+                heard.RoomChanged -= RoomChangedOnLobby;
+            heard = null;
+            heardBy = null;
+        }
+
+        /// <summary>The lobby that hears the room now (tests).</summary>
+        public static Lobby HeardBy => heardBy;
+
+        /// <summary>
+        /// lobby_friends.gd _on_room_changed, its notice: out of a room (KICK, its host closed it, its host gone: Cloud.room_notice)
+        /// the lobby says why once, in a notice titled CUSTOM ROOM over whatever is open (Cloud.room_notice cleared), unless a
+        /// match loads (_match_loading: the notice waits for the next room_changed, as in Godot); out of the room while the room
+        /// screens were the page open, the notice's OK and back lead to the list of rooms. The page's own part (the room's page
+        /// built again or followed, the list refreshed) is the screens' (RoomsScreen.OnRoomChanged), which leave the notice here.
+        /// </summary>
+        static void OnRoomChanged()
+        {
+            Lobby l = heardBy;
+            IRoomsLink link = heard;
+            if (l == null || link == null)
+                return;
+            string why = link.RoomNotice ?? "";
+            if (why.Length == 0 || l.Match != null)
+                return;
+            link.RoomNotice = "";
+            VisualElement m = l.Dialogs.Modal;
+            bool onRooms = screen != null && m != null && ReferenceEquals(owner, l) && screen.parent == m && UiLayout.HasMeta(m, "rooms_live");
+            l.Dialogs.Notice("CUSTOM ROOM", why);
+            if (!onRooms)
+                return;
+            // (out of the room while its page was open: OK and back lead to the list of rooms)
+            VisualElement n = l.Dialogs.Modal;
+            UiLayout.SetMeta(n, "rooms_live", true);
+            l.Dialogs.OnBack = () => Open(l, "rooms");
+            if (n.Q<UiButton>("NoticeOk") is UiButton ok)
+                ok.Pressed += () => Open(l, "rooms");
+        }
+
         // ------------------------------------------------------------------------------------------------ the ticket, the lobby's exit
 
         /// <summary>RoomTickets.Ended (kind, the notice's text): the lobby's room screens, shown or not, give their START back.</summary>
         public static void TicketEnded(string kind, string why) => screen?.TicketEnded(kind);
 
-        /// <summary>lobby_friends.gd on_lobby_exit, the screens' part: the lobby `l` left (its scene unloaded): its screen is let go.</summary>
+        /// <summary>lobby_friends.gd on_lobby_exit, the screens' part: the lobby `l` left (its scene unloaded): its screen is let go,
+        /// and the room is no longer heard for it (_disconnect_net).</summary>
         public static void Leave(Lobby l)
         {
+            if (l == null || ReferenceEquals(l, heardBy))
+                Unlisten();
             if (l != null && !ReferenceEquals(l, owner) && !ReferenceEquals(l, backWaits))
                 return;
             if (backWaits != null)

@@ -140,13 +140,15 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- pages
 
-        /// <summary>LobbyFriends.open: the page, built again (the draft and the filters kept).</summary>
+        /// <summary>LobbyFriends.open: the page, built again (the draft and the filters kept; the parts of a room page built
+        /// before are let go: ForgetRoomPage).</summary>
         public void Show(string which)
         {
             ClosePopup();
             page = which;
             signature = "";
             body.Clear();
+            ForgetRoomPage();
             if (which == "room")
             {
                 bool inRoom = link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
@@ -187,11 +189,10 @@ namespace WolfArena.UI
                 RefreshRoomPage();
         }
 
-        void OnRoomChanged()
-        {
-            if (page == "room")
-                RefreshRoomPage();
-        }
+        /// <summary>lobby_friends.gd _on_room_changed, the page's part (the notice of a room gone is the lobby's: RoomsHost): the
+        /// room's page follows this phone's room or join (built again when what it is changed: RefreshRoomPage), the list
+        /// follows too (_refresh_friends).</summary>
+        void OnRoomChanged() => OnRoomsChanged();
 
         /// <summary>LobbyFriends.note: a line on the status line (kept until the next one or the page changes).</summary>
         public void Note(string text) => noteLabel.text = text ?? "";
