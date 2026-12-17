@@ -40,13 +40,23 @@ namespace WolfArena.Core.Rules.Motion
         public abstract void Add(V3 a, V3 b, V3 normal);
     }
 
-    /// <summary>GodotPhysicsServer3D::_shape_col_cbk: the recovery's contact pairs, at most 32 (the shallowest replaced).</summary>
+    /// <summary>
+    /// GodotPhysicsServer3D::_shape_col_cbk: contact pairs, at most `max` (the shallowest replaced): 32 for the
+    /// recovery of test_body_motion, the query's result_max for collide_shape (fighter.gd _overlaps asks for 16).
+    /// </summary>
     internal sealed class PairSink : ContactSink
     {
-        public const int Max = 32;
-        public readonly V3[] A = new V3[Max];
-        public readonly V3[] B = new V3[Max];
+        public readonly int Max;
+        public readonly V3[] A;
+        public readonly V3[] B;
         public int Count;
+
+        public PairSink(int max = 32)
+        {
+            Max = max;
+            A = new V3[max];
+            B = new V3[max];
+        }
 
         public override void Add(V3 a, V3 b, V3 normal)
         {

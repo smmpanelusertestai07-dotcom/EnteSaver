@@ -82,7 +82,7 @@ namespace WolfArena.Core.Rules.Motion
 
         // ------------------------------------------------------------------ GodotSpace3D::test_body_motion
 
-        bool TestBodyMotion(V3 from, V3 motion, float pMargin, int maxCollisions, MotionResult r)
+        bool TestBodyMotion(V3 from, V3 motion, float pMargin, int maxCollisions, MotionResult r, bool recoveryAsCollision = true)
         {
             r.Travel = V3.Zero;
             r.Remainder = V3.Zero;
@@ -196,9 +196,10 @@ namespace WolfArena.Core.Rules.Motion
                 }
             }
 
-            // the rest info in unsafe advance (recovery_as_collision: every motion here also reports recovery contacts)
+            // the rest info in unsafe advance (recovery_as_collision: move_and_slide's motions also report recovery
+            // contacts; a script's move_and_collide does not)
             bool collidedResult = false;
-            if (recovered || safe < 1f)
+            if ((recoveryAsCollision && recovered) || safe < 1f)
             {
                 V3 ugt = bodyPos + motion * unsafeFraction;
                 // allowed depth can't be lower than motion length, in order to handle contacts at low speed
@@ -236,10 +237,11 @@ namespace WolfArena.Core.Rules.Motion
 
         // ------------------------------------------------------------------ PhysicsBody3D::move_and_collide
 
-        bool MoveAndCollide(V3 motion, int maxCollisions, bool testOnly, bool cancelSliding, MotionResult r)
+        bool MoveAndCollide(V3 motion, int maxCollisions, bool testOnly, bool cancelSliding, MotionResult r,
+            bool recoveryAsCollision = true)
         {
             V3 from = Pos;
-            bool colliding = TestBodyMotion(from, motion, Margin, maxCollisions, r);
+            bool colliding = TestBodyMotion(from, motion, Margin, maxCollisions, r, recoveryAsCollision);
             // Restore direction of motion to be along original motion, in order to avoid sliding due to recovery,
             // but only if collision depth is low enough to avoid tunneling.
             if (cancelSliding)
@@ -275,6 +277,24 @@ namespace WolfArena.Core.Rules.Motion
                 Pos = from + r.Travel;
             return colliding;
         }
+
+        /// <summary>
+        /// A script's move_and_collide(motion) (safe margin 0.001, recovery_as_collision off, one collision, the slide
+        /// cancelled): the body at `pos` (its basis `basis`, its capsule `radius` and `height`) moved by `motion` against
+        /// the world's boxes on BodyMask (fighter.gd _apart_move: the map and the walls alone). The body's place after it.
+        /// </summary>
+        public V3 ScriptMoveAndCollide(V3 pos, in GodotBasis basis, float radius, float height, V3 motion)
+        {
+            Pos = pos;
+            Basis = basis;
+            Radius = radius;
+            Height = height;
+            ColliderY = height * 0.5f;
+            MoveAndCollide(motion, 1, false, true, scriptResult, false);
+            return Pos;
+        }
+
+        readonly MotionResult scriptResult = new MotionResult();
 
         // ------------------------------------------------------------------ CharacterBody3D
 

@@ -23,9 +23,18 @@ namespace WolfArena.Core.Rules.Motion
 
         /// <summary>
         /// What a fighter's body collides with here: fighter.gd's collision_mask (LAYER_WORLD | LAYER_BODY |
-        /// LAYER_SHIELD) without the fighters themselves, which are not boxes (design/MATCH_SERVER.txt MOVEMENT).
+        /// LAYER_SHIELD) without the fighters themselves, which are not boxes (design/MATCH_SERVER.txt MOVEMENT): the
+        /// fighters keep out of each other through their body rules (FighterBodies, Bodies).
         /// </summary>
         public const int BodyMask = LayerWorld | LayerShield;
+
+        /// <summary>fighter.gd MASK_ROOM: what a body may never be inside besides the other fighters (the map, the walls).</summary>
+        public const int RoomMask = LayerWorld | LayerShield;
+
+        /// <summary>The fighters' bodies in this world (fighter.gd's "fighters" group as the body rules see it).</summary>
+        public readonly BodyRoster Bodies = new BodyRoster();
+
+        internal readonly BodyScratch Scratch = new BodyScratch();
 
         internal Box[] Boxes = new Box[16];
         internal int BoxCount;
@@ -37,6 +46,10 @@ namespace WolfArena.Core.Rules.Motion
         {
             Body = new GodotBody(this);
         }
+
+        // collide_shape's results (fighter.gd _overlaps asks for 16 pairs)
+        readonly PairSink shapePairs = new PairSink(16);
+        int[] shapeCulled = new int[16];
 
         /// <summary>
         /// How many box slots the world holds (indices 0 .. Count - 1): the boxes added, in the order they were added,
@@ -90,6 +103,8 @@ namespace WolfArena.Core.Rules.Motion
             }
             Boxes[BoxCount] = box;
             Body.Reserve(BoxCount + 1);
+            if (shapeCulled.Length < BoxCount + 1)
+                Array.Resize(ref shapeCulled, Math.Max(BoxCount + 1, shapeCulled.Length * 2));
             return BoxCount++;
         }
 
@@ -148,23 +163,52 @@ namespace WolfArena.Core.Rules.Motion
         /// Whether the segment from `from` to `to` hits a solid box on a layer in `mask`: Godot's intersect_ray as
         /// fighter.gd trace() asks it (a box the segment starts inside is not hit: hit_from_inside is off).
         /// </summary>
-        public bool RayHits(GVec3 from, GVec3 to, int mask)
+        public bool RayHits(GVec3 from, GVec3 to, int mask) => RayHits(V3.From(from), V3.From(to), mask, false);
+
+        /// <summary>
+        /// intersect_ray with hit_from_inside on (fighter.gd _way_clear): a box the segment starts inside is hit too.
+        /// </summary>
+        public bool RayHitsFromInside(GVec3 from, GVec3 to, int mask) => RayHits(V3.From(from), V3.From(to), mask, true);
+
+        internal bool RayHits(V3 f, V3 t, int mask, bool hitFromInside)
         {
-            var f = V3.From(from);
-            var t = V3.From(to);
             for (int i = 0; i < BoxCount; i++)
             {
                 ref Box b = ref Boxes[i];
                 if (!b.Solid || (b.Layer & mask) == 0)
                     continue;
                 V3 lf = b.ToLocal(f), lt = b.ToLocal(t);
-                // GodotBoxShape3D::intersect_point: strictly inside -> ignored when starting inside
+                // GodotBoxShape3D::intersect_point: strictly inside -> a hit with hit_from_inside, else ignored
                 if (MathF.Abs(lf.x) < b.H.x && MathF.Abs(lf.y) < b.H.y && MathF.Abs(lf.z) < b.H.z)
+                {
+                    if (hitFromInside)
+                        return true;
                     continue;
+                }
                 if (SegmentHitsBox(lf, lt, b.H))
                     return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// collide_shape for an upright capsule (`radius`, full `height`, centre `center`, no turn) with margin 0 against
+        /// the solid boxes on `mask`, at most 16 pairs (fighter.gd _overlaps' query): each pair a point on the capsule,
+        /// then one on the box, into shapePairs; their count.
+        /// </summary>
+        internal int CollideCapsule(V3 center, float radius, float height, int mask, out PairSink pairs)
+        {
+            pairs = shapePairs;
+            pairs.Count = 0;
+            // the shape's AABB (xform of the capsule's), grown by the margin (0)
+            var ext = new V3(radius, height * 0.5f, radius);
+            int amount = Cull(center - ext, center + ext, mask, shapeCulled);
+            for (int i = 0; i < amount; i++)
+            {
+                pairs.Box = shapeCulled[i];
+                BoxCapsuleSat.Solve(Boxes[shapeCulled[i]], center, GodotBasis.Identity, radius, height, 0f, pairs);
+            }
+            return pairs.Count;
         }
 
         /// <summary>The solid boxes on `mask` whose AABB meets [min, max], in the world's order, into `results`.</summary>
