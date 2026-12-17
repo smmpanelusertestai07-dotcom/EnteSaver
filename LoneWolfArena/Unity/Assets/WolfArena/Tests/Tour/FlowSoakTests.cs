@@ -47,7 +47,7 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>run_checks.sh's step soak.</summary>
-        [Category(Needs.Integration)]
+        [Category(Needs.Integration), Category(Needs.Arena)]
         [UnityTest, Timeout(SoakMs)]
         public IEnumerator FourMatchesInOneProcessLeakNothing()
         {

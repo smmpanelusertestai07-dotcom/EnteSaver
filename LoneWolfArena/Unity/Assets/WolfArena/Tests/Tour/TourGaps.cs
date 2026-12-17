@@ -376,6 +376,10 @@ namespace WolfArena.Tour.Tests
     /// TourGaps.cs, LabGaps.cs and MatchGaps.cs it reaches): the test results list each test's categories, so the
     /// integration pass tells "needs lane X" from a regression (a red test with no mark is one), and takes a mark off
     /// once that lane's members replace its stubs. Integration: a TODO(integration) stub, a part no lane's plan brings.
+    /// Arena: the Arena scene's counted match against the bot (arena.gd: practice = Game.practice and not online), which
+    /// the arena lane's STEP 3 brings: until then ArenaEntry plays the TRAINING GROUND against the target dummy whatever
+    /// GameState.Practice says (Arena.Create's practice, true by default), so a run that needs a match that ends (the
+    /// bot shooting back, a death that ends the round, the results) plays the endless dummy until its time is out.
     /// </summary>
     public static class Needs
     {
@@ -386,5 +390,6 @@ namespace WolfArena.Tour.Tests
         public const string Chars = "Needs.chars";
         public const string Squad = "Needs.squad";
         public const string Integration = "Needs.integration";
+        public const string Arena = "Needs.arena";
     }
 }

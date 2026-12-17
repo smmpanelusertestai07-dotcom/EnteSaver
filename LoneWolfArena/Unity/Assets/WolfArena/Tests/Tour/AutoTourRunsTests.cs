@@ -82,6 +82,9 @@ namespace WolfArena.Tour.Tests
             }
         }
 
+        // The sim's match against the bot to its result: the Arena scene plays the endless dummy until the arena lane's
+        // STEP 3 (Needs.Arena: the bot never shoots and never goes down, the run's time is out first).
+        [Category(Needs.Arena)]
         [UnityTest, Timeout(400000)]
         public IEnumerator TheSimPlaysAFullMatchToItsEnd()
         {
@@ -118,6 +121,9 @@ namespace WolfArena.Tour.Tests
             Assert.That(at.LogLines.Last(), Is.EqualTo("AIM RESULT fails=0"), log);
         }
 
+        // The player's death ending the round: in the Arena scene's TRAINING GROUND (Needs.Arena) the player's HP is
+        // endless, so the kill never takes and the round never ends.
+        [Category(Needs.Arena)]
         [UnityTest, Timeout(120000)]
         public IEnumerator TheDeathRunLogsTheEndsSequence()
         {
