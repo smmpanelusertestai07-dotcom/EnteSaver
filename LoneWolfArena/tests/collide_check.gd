@@ -34,7 +34,9 @@ extends Node
 ##   bots walk into each other head on, off centre, four into one spot, one crawling: the same;
 ##   and the TRAINING SQUAD's pile-up (one sliding along a second as a third runs into it from
 ##   behind, squeezed between the two; the last tick of a run that failed, replayed and played on,
-##   heading five ways, walking and sprinting): the same;
+##   heading five ways, walking and sprinting) and its step down (one stepping down the first stair
+##   into one running at it, the way back over the stair's edge: another failed run's last tick, on
+##   the stage, heading nine ways): the same;
 ## - the other phone's fighter's states come into the standing player and stop inside it: the
 ##   player is eased out (at most Fighter.SOFT_PUSH a tick: a light push, no jerk) to no overlap,
 ##   on its own side;
@@ -208,6 +210,7 @@ func run(autotest: Node) -> int:
 	if _part("bots"):
 		await _bots_into_each_other()
 		await _pile_up()
+		await _step_down()
 	if _part("puppet"):
 		await _puppet_comes_in()
 		await _puppet_on_slope()
@@ -1065,6 +1068,30 @@ func _pile_up() -> void:
 			await _run(30, [viper, rex, raptor, ghost])
 			for f: Fighter in [viper, rex, raptor, ghost]:
 				f.queue_free()
+			await _tick(3)
+	_end()
+
+
+## The TRAINING SQUAD's step down, from a run that failed (KAI 4.37 cm inside RAPTOR): RAPTOR stepped
+## down off the open container's floor (0.12 m) into KAI running at it (KAI moved first: the engine
+## had it a tick behind). Its last tick on the stage, turned (the container's +x is the stage's +z):
+## RAPTOR resting on the edge of the first stair (0.1 m), KAI on the floor ahead, each heading three
+## ways. The way out of KAI and the way back both cross the stair's edge: a straight sweep back
+## clips it (Fighter._put_back).
+func _step_down() -> void:
+	_begin("the TRAINING SQUAD's step down: one stepping down the first stair into one running at it")
+	for kai_turn: float in [-20.0, 0.0, 20.0]:
+		for raptor_turn: float in [-20.0, 0.0, 20.0]:
+			var kai := _walker("KAI", Vector3(30.252, 0, -0.146))
+			var raptor := _walker("RAPTOR", Vector3(30.0, 0.095, -0.94))
+			await _tick(4)
+			kai.velocity = Vector3(-2.83, 0, -4.72)
+			raptor.velocity = Vector3(0.85, 0, 4.76)
+			kai.goal = kai.global_position + kai.velocity.normalized().rotated(Vector3.UP, deg_to_rad(kai_turn)) * 5.0
+			raptor.goal = raptor.global_position + raptor.velocity.normalized().rotated(Vector3.UP, deg_to_rad(raptor_turn)) * 5.0
+			await _run(20, [kai, raptor])
+			kai.queue_free()
+			raptor.queue_free()
 			await _tick(3)
 	_end()
 

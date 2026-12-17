@@ -1581,7 +1581,8 @@ func _update_lean(delta: float) -> void:
 ## (the depth beyond the one it had where it started, with the other where it is now) is taken
 ## back at once: against the other's side flat (a body is a wall: nobody climbs it; it slides
 ## along, never through), on top of it or under it along the way out; where a third body or the
-## map blocks that, back along its own move as far as that frees it (the velocity along it goes).
+## map blocks that, back along its own move as far as that frees it (the velocity along it goes;
+## where the sweep back is stopped short by the map, _put_back).
 ## The other phone's fighter is drawn a little in the past: it is kept out of also where its phone
 ## has it now (_ahead_of), which only holds a move back, never pushes (two players running at each
 ## other stop where they really touch or a little short of it, not where one is drawn; held back so,
@@ -1703,12 +1704,39 @@ func _keep_apart(from: Vector3) -> void:
 				hi = t
 			else:
 				lo = t
-		_apart_move(from + way * lo - global_position)
+		var to := from + way * lo
+		_apart_move(to - global_position)
+		if global_position.distance_to(to) > 0.001:
+			_put_back(from, way, lo, solids, was, through)
 		if way.length() > 0.000001:
 			var u := way.normalized()
 			var along := velocity.dot(u)
 			if along > 0.0:
 				velocity -= u * along
+
+
+## The way back (to `lo` of the move `way` from `from`) stopped short by the map: a straight sweep
+## back can clip what the move went over or round (the edge of a floor it stepped down from into
+## another, a corner it slid past). The body is put there, else nearer where it started (3/4, 1/2
+## and 1/4 of that, then the start): the first spot where it fits the map no worse than where it is
+## (or within FIT_SLOP), the move's overlaps are gone and nothing of the map is in between
+## (_way_clear). None: it stays.
+func _put_back(from: Vector3, way: Vector3, lo: float, solids: Array, was: Array[float], through: Array[bool]) -> void:
+	var here := _map_depth(global_position)
+	for k in 5:
+		var at := from + way * (lo * (1.0 - k * 0.25))
+		if _map_depth(at) <= maxf(FIT_SLOP, here) and _made_at(at, solids, was, through) <= FIT_SLOP \
+				and _way_clear(global_position, at, stance):
+			global_position = at
+			return
+
+
+## The deepest overlap (m) of this body with its feet at `pos` with the map and the walls alone.
+func _map_depth(pos: Vector3) -> float:
+	var deepest := 0.0
+	for c: Array in _overlaps(stance, pos, prone_yaw, _prone_tilt, false, false):
+		deepest = maxf(deepest, float(c[1]))
+	return deepest
 
 
 ## One of _keep_apart's own moves (`by`), swept against the map and the walls alone: the fighters
