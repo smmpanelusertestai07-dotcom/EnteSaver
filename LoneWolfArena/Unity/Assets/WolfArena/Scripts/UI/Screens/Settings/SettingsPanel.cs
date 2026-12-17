@@ -1630,6 +1630,11 @@ namespace WolfArena.UI
             };
             h.AddChild(meter);
             h.AddChild(b);
+            // [sp-voice, Unity only] the speaking indicator the others see on this player while the test runs (a faint
+            // mic while silent): the same threshold, buzz and rings as in the lobby and the match
+            var talk = new TalkIndicator(NetVoice.ME, 44f) { name = "MicTalk", Idle = true };
+            UiLayout.SetSizeFlagsVertical(talk, UiLayout.SIZE_SHRINK_CENTER);
+            h.AddChild(talk);
             return h;
         }
 

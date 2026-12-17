@@ -471,12 +471,19 @@ namespace WolfArena.UI
                 tags.Add("LEADER");
             if (me)
                 tags.Add("YOU");
-            h.AddChild(TileText(GV.Str(m.Get("name", "PLAYER")), me ? UiKit.ACCENT : UiKit.TEXT,
-                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", UiKit.TEXT_DIM));
+            VisualElement nameBlock = TileText(GV.Str(m.Get("name", "PLAYER")), me ? UiKit.ACCENT : UiKit.TEXT,
+                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", UiKit.TEXT_DIM);
+            h.AddChild(nameBlock);
             var speak = new VisualElement { name = "SpeakMark_" + n, pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(speak, new Vector2(24f, 24f));
             UiLayout.SetSizeFlagsVertical(speak, UiLayout.SIZE_SHRINK_CENTER);
             h.AddChild(speak);
+            // [sp-voice, Unity only] the voice fills the place: the member's speaking indicator (a mic buzzing with sound
+            // rings while they talk, their name buzzing with it; a muted speaker while muted here); this player's own
+            // tile shows this phone's voice
+            string talker = me ? NetVoice.ME : GV.Str(m.Get("id", ""));
+            if (talker != "")
+                speak.Add(new TalkIndicator(talker, 24f) { Shakes = nameBlock });
             if (lead)
             {
                 var tag = Drawn("LeaderTag", new Vector2(30f, 30f), ci =>
