@@ -340,5 +340,84 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Q<UiButton>("RoomCopyId"), Is.Not.Null);
             Assert.That(screen.Q<UiButton>("RoomShare"), Is.Null, "no share sheet (the Editor, tests): the page as Godot's");
         }
+
+        /// <summary>App's Platform as a room's invite sees it: a phone's platform with a share sheet (IShareSheet beside
+        /// IPlatform), the texts it was given with their titles.</summary>
+        sealed class SharingPlatform : IPlatform, IShareSheet
+        {
+            public readonly List<string> Shared = new List<string>();
+            public bool Opens = true;
+
+            public bool ShareText(string text, string title)
+            {
+                Shared.Add(text + " | " + title);
+                return Opens;
+            }
+
+            public string OsName => "Android";
+            public string UniqueId => "";
+            public string Model => "";
+            public bool HasFeature(string tag) => string.Equals(tag, "mobile", StringComparison.Ordinal);
+            public void Vibrate(int ms) { }
+            public int VirtualKeyboardHeight => 0;
+            public string ClipboardGet() => "";
+            public void ClipboardSet(string text) { }
+            public void OpenUrl(string url) { }
+            public float ScreenRefreshRate => 60f;
+            public float[] SafeAreaInsets => new float[4];
+            public bool MicGranted => false;
+            public void RequestMic(Action<bool> done) => done?.Invoke(false);
+            public string SigningCheck(IList<byte[]> acceptedCertSha256) => "ok";
+            public string ArchitectureName => "arm64";
+            public bool PerAppIds() => true;
+        }
+
+        [Test]
+        public void EveryRoomsEnvMadeOnAPhoneSharesThroughItsShareSheet()
+        {
+            // The lobby's host of the room screens makes its RoomsEnv with the clipboard alone (no share wiring of its own):
+            // on a phone each RoomsEnv starts with the platform's share sheet under SHARE_TITLE and the server's download
+            // page, so SHARE shows there; the Editor, tests and a platform with no sheet keep Godot's page.
+            Func<bool> saved = RoomsEnv.OnPhone;
+            try
+            {
+                var phone = new SharingPlatform();
+                Services.Register<IPlatform>(phone);
+                RoomsEnv.OnPhone = () => false;
+                Assert.That(new RoomsEnv().ShareText, Is.Null, "not a phone (the Editor): no SHARE");
+                RoomsEnv.OnPhone = () => true;
+                var copied = new List<string>();
+                var env = new RoomsEnv { ClipboardSet = copied.Add };    // (as the lobby's host makes it)
+                Assert.That(env.ShareText, Is.Not.Null, "a phone with a share sheet");
+                Assert.That(env.DownloadLink(), Is.EqualTo(""), "no server: no download page");
+                var screen = Room(true, new FakeRoomsLink(), new FakeRoomsServer(), env);
+                screen.Show("room");
+                UiButton share = screen.Q<UiButton>("RoomShare");
+                Assert.That(share, Is.Not.Null, "SHARE beside COPY");
+                share.EmitPressed();
+                Assert.That(phone.Shared, Is.EqualTo(new[] { "JOIN MY CUSTOM ROOM! ROOM ID: 123456 | " + RoomTexts.SHARE_TITLE }),
+                    "the invite through the phone's share sheet, under the invite's title");
+                Assert.That(copied, Is.Empty);
+                phone.Opens = false;
+                share.EmitPressed();
+                Assert.That(copied, Is.EqualTo(new[] { "JOIN MY CUSTOM ROOM! ROOM ID: 123456" }), "no sheet opened: copied as COPY does");
+
+                // the server's download page goes with the invite (ServerApi.UpdateUrl: cfg update_url, kept on the game's site)
+                var api = new ServerApi(null, clock, files, game, log);
+                string page = "https://" + ServerApi.UPDATE_HOSTS[0] + "/get";
+                api.SetCfg(ServerApi.CleanCfg(new GDict { { "update_url", page } }));
+                Services.Register(api);
+                Assert.That(new RoomsEnv().DownloadLink(), Is.EqualTo(page));
+
+                Services.Register<IPlatform>(platform);         // a platform with no share sheet
+                Assert.That(new RoomsEnv().ShareText, Is.Null, "no share sheet: no SHARE");
+                RoomsEnv.OnPhone = null;
+                Assert.That(RoomsEnv.PhoneShare(), Is.Null);
+            }
+            finally
+            {
+                RoomsEnv.OnPhone = saved;
+            }
+        }
     }
 }

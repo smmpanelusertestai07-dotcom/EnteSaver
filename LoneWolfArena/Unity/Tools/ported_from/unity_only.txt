@@ -32,20 +32,6 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs; the ban
   notice's places: Tests/UI/Search/LobbyOnlineTests.cs, RoomTicketsTests.cs, TeamMatchPopupTests.cs and
   Tests/UI/LobbyTests.cs BackClosesABanNoticeFirst.
-NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
-  unity/ua: an exception Unity logs, or a previous run Android ended badly (its exit reasons from Android 11 on, else
-  the running marker of a run that died in the foreground), becomes a scrubbed report queued on the phone and sent
-  to the game's own crash endpoint (wa-diag), unsigned, with no account, name or chat, within the day's and the
-  hour's caps and behind ServerConfig.LiveWrites' gate: Scripts/Server/Diag/DiagReport.cs, DiagQueue.cs,
-  DiagPrefs.cs, DiagLog.cs; Scripts/Server/ServerApi.Diag.cs; Scripts/App/Platform/CrashLog.cs (started by
-  Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
-  Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
-  so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
-  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's "Crash reports"
-  says what a report holds, the scrub, the caps and the service's keeping (Login.PrivacySections: owner decision (d)
-  of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
-  DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
-  ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
 NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflare's daily request cap said as such
   Past the free plan's 100,000 requests a day (every Worker together) Cloudflare answers every call with its Error 1027
   page, not the server's JSON, until 00:00 UTC; Godot reads that as no answer ("net": SERVER NOT REACHABLE), so players
@@ -67,7 +53,23 @@ NEW IN UNITY, no Godot source (the plan's S18, NOTES 11.05 and W8): a room's inv
   not open, the invite is copied as COPY copies it. Core: IShareSheet (Services.cs; not in IPlatform, so no stand-in of
   IPlatform changes); App: Platform implements it (ShareText: Android only, a failed call logged without the text) through
   IOsCalls.ShareText (OsCalls: Intent.ACTION_SEND text/plain in Intent.createChooser, started by Unity's activity)
-  (sp-fixnow, R6-2). The lobby's host of the room screens sets RoomsEnv.ShareText and DownloadLink (the integrator's
-  wiring where RoomsEnv is made). Tests: Tests/Server/RoomTextsTests.cs (dotnet), Tests/UI/ReportEntryTests.cs
-  (ShareSendsTheInvite..., NoShareSheetNoShare: EditMode), Tests/App/PlatformTests.cs
-  (TheShareSheetOpensOnAPhoneOnlyAndNeverLogsTheText: PlayMode).
+  (sp-fixnow, R6-2). Every RoomsEnv starts with them (RoomsContracts.cs: ShareText = RoomsEnv.PhoneShare(), on a phone
+  the registered IPlatform's IShareSheet under SHARE_TITLE, else null; DownloadLink the registered ServerApi's
+  UpdateUrl), so the lobby's host of the room screens, which makes its RoomsEnv with the clipboard alone, needs no
+  wiring of its own. Tests: Tests/Server/RoomTextsTests.cs (dotnet), Tests/UI/ReportEntryTests.cs
+  (ShareSendsTheInvite..., NoShareSheetNoShare, EveryRoomsEnvMadeOnAPhoneSharesThroughItsShareSheet: EditMode),
+  Tests/App/PlatformTests.cs (TheShareSheetOpensOnAPhoneOnlyAndNeverLogsTheText: PlayMode).
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
+  unity/ua: an exception Unity logs, or a previous run Android ended badly (its exit reasons from Android 11 on, else
+  the running marker of a run that died in the foreground), becomes a scrubbed report queued on the phone and sent
+  to the game's own crash endpoint (wa-diag), unsigned, with no account, name or chat, within the day's and the
+  hour's caps and behind ServerConfig.LiveWrites' gate: Scripts/Server/Diag/DiagReport.cs, DiagQueue.cs,
+  DiagPrefs.cs, DiagLog.cs; Scripts/Server/ServerApi.Diag.cs; Scripts/App/Platform/CrashLog.cs (started by
+  Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
+  Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
+  so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
+  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's "Crash reports"
+  says what a report holds, the scrub, the caps and the service's keeping (Login.PrivacySections: owner decision (d)
+  of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
+  DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
+  ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
