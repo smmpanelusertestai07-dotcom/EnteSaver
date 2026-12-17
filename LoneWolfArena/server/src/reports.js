@@ -27,7 +27,9 @@ import { ID_RE, TID_RE, cleanText, isInt, istDate, istDay, randomHex } from './u
 
 export const REPORTS_SEND_PATH = '/v1/reports/send';
 export const REPORTS_PATH = '/v1/reports';
-// bytes of one report: 200 + 5 x 120 characters of any script, even written as JSON \u escapes
+// bytes of one report: 200 + 5 x 120 characters of any script sent as UTF-8 (as the game sends
+// them: at most 4 bytes each), or of the Basic Multilingual Plane written as JSON \u escapes (6
+// bytes each); 800 emoji each written as two \u escapes (12 bytes) would not fit (413 "big")
 export const REPORTS_BODY = 8192;
 export const REPORTS_PER_DAY = 10;      // reports of one reporter per IST day (429 "reports")
 export const REPORTS_SHOWN_D = 30;      // GET /v1/reports: the reports of these days...
@@ -328,10 +330,7 @@ const ACTION_SQL = `UPDATE reports SET state = 'action', why = '', decider = 'au
   WHERE target = ?2 AND reason = 'cheat' AND state IN ('open', 'owner') AND seen <> ''
     AND EXISTS (SELECT 1 FROM match_actions WHERE report = 'rc:' || (SELECT id FROM reports WHERE ${MINE}) || ':' || ?2)
   RETURNING id`;
-// a clear: the target's other open seen reports of the reason go with this one
-const CLEAR_SQL = `UPDATE reports SET state = 'clear', why = '', decider = 'auto', decided = ?6, shown = ?7
-  WHERE target = ?2 AND reason = ?8 AND state = 'open' AND seen <> '' AND EXISTS (SELECT 1 FROM reports WHERE ${MINE})
-  RETURNING id`;
+// (a clear decides this report only: the others of the target wait as they are)
 
 /** NOTIFY's hook (a later wave): the reports decided automatically by a request. Nothing yet. */
 export async function reportsDecided(env, ids) {}
@@ -394,9 +393,7 @@ export async function sendReport(cx) {
   ];
   if (d.check) list.push(db.prepare(CHECK_SQL).bind(...key, d.check.verdict, d.check.matches, d.check.detail));
   const banAt = d.ban ? list.push(db.prepare(BAN_SQL).bind(...key, d.ban.level, d.ban.until, d.ban.evidence, Math.floor(now / 1000))) - 1 : -1;
-  let movedAt = -1;
-  if (d.ban) movedAt = list.push(db.prepare(ACTION_SQL).bind(...key, d.shown)) - 1;
-  else if (d.clear) movedAt = list.push(db.prepare(CLEAR_SQL).bind(...key, d.shown, r.reason)) - 1;
+  const movedAt = d.ban ? list.push(db.prepare(ACTION_SQL).bind(...key, d.shown)) - 1 : -1;
   const res = await db.batch(list);
   const id = res[1].results[0]?.id;
   if (!id) {
