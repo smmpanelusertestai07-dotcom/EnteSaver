@@ -463,7 +463,11 @@ the admin panel's REPORTS page, admin/src/reports.js)
     POST /v1/reports/send  one report, signed like every /v1 call: 10 a reporter and IST day (429
                            "reports"), one per reporter, player and place (again: nothing
                            changes), 404 "player", 409 "self", 503 "busy" (the game's reports of
-                           the day are in: 500 a day unless REPORT_RULES says otherwise)
+                           the day are in: 500 a day unless REPORT_RULES says otherwise; the last
+                           fifth of them only from players who played: an account at least 24
+                           hours old with a refereed match, or with REPORT_RULES on its min_age_h
+                           and min_matches). Both caps are decided in the write itself: calls
+                           sent at once never get past them
     GET  /v1/reports       MY REPORTS
   WHAT THE SERVER DECIDES BY ITSELF: only with the data of the matches its own referee played
   (relay, P2P and LAN matches leave none), and only when the wa-api secret REPORT_RULES (JSON; its

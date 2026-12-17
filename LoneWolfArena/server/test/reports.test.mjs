@@ -4,7 +4,10 @@
 // /v1/reports (what a reporter reads of his reports) and the cron's upkeep of the reports.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { REPORTS_CLOSE_D, REPORTS_KEEP_D, REPORTS_PER_DAY, REPORT_DAYS_KEEP, SWEEP_ROWS, WINDOW_SEEN_SQL, sweepReports, weightOf } from '../src/reports.js';
+import {
+  REPORTS_CLOSE_D, REPORTS_KEEP_D, REPORTS_PER_DAY, REPORT_DAYS_KEEP, RESERVE_AGE_H, RESERVE_MATCHES, RESERVE_PART, SWEEP_ROWS, WINDOW_SEEN_SQL, capOf, sweepReports,
+  weightOf,
+} from '../src/reports.js';
 import { rulesOf } from '../src/reportcheck.js';
 import { istDate, istDay } from '../src/util.js';
 import { D1Shim, MIGRATION_FILES, MIN, T0, clock, get, makeEnv, makeKeys, migrationSql, players, post, q, q1, sweep } from './helpers.mjs';
@@ -247,6 +250,7 @@ test(`send: calls that overlap cannot pass the caps: ${REPORTS_PER_DAY} of 25 at
   const busy = makeEnv({ REPORT_RULES: JSON.stringify({ day_max: 5 }) });
   const ps = await players(busy, 13);
   const [t] = ps;
+  for (const p of ps.slice(1)) veteran(busy, p); // the whole cap (the reserve: the next test)
   const at = await Promise.all(ps.slice(1).map((p) => send(busy, p, body(t))));
   assert.deepEqual(at.map((r) => r.status).sort(), [...Array(5).fill(200), ...Array(7).fill(503)]);
   assert.ok(at.filter((r) => r.status === 503).every((r) => r.body.err === 'busy'));
@@ -257,6 +261,58 @@ test(`send: calls that overlap cannot pass the caps: ${REPORTS_PER_DAY} of 25 at
   const both = await Promise.all([send(twice, x, body(y)), send(twice, x, body(y))]);
   assert.deepEqual(both.map((r) => [r.status, r.body.again]).sort(), [[200, false], [200, true]]);
   assert.deepEqual(dayRow(twice), [{ day: 20804, n: 1 }]);
+});
+
+test(`send: the last ${RESERVE_PART * 100} % of the day's cap is kept for reporters who played (${RESERVE_AGE_H} h old, ${RESERVE_MATCHES} refereed match; with REPORT_RULES its bar)`, async () => {
+  const env = makeEnv({ REPORT_RULES: JSON.stringify({ day_max: 10 }) });
+  const ps = await players(env, 7);
+  const [t, n1, n2, young, few, v1, v2] = ps;
+  veteran(env, v1, RESERVE_MATCHES, 1);
+  veteran(env, v2, 5, 3);
+  // just under the bar: an hour too young (with matches), or old enough without a refereed match
+  veteran(env, young, 3, 0);
+  env.DB.db.prepare('UPDATE accounts SET created = ? WHERE id = ?').run(Date.now() - RESERVE_AGE_H * 60 * MIN + 60 * MIN, young.id);
+  env.DB.db.prepare('UPDATE accounts SET created = ? WHERE id = ?').run(Date.now() - 3 * RESERVE_AGE_H * 60 * MIN, few.id);
+  // new accounts fill their 8 (10 less the reserve of 2), then get 503 "busy"...
+  for (let i = 0; i < 8; i++) assert.equal((await send(env, i % 2 ? n1 : n2, body(t, { ctx_id: `q-new${i}` }))).status, 200, `new ${i}`);
+  for (const p of [n1, young, few]) {
+    const r = await send(env, p, body(t, { ctx_id: `q-late-${p.name}` }));
+    assert.deepEqual([r.status, r.body.err], [503, 'busy'], p.name);
+  }
+  assert.deepEqual(dayRow(env), [{ day: 20804, n: 8 }], 'a refused report takes no slot');
+  // ...while reporters who played still get in, up to the whole cap
+  assert.equal((await send(env, v1, body(t, { ctx_id: 'q-v1' }))).status, 200);
+  assert.equal((await send(env, v2, body(t, { ctx_id: 'q-v2' }))).status, 200);
+  const c = prepares(env);
+  const full = await send(env, v1, body(t, { ctx_id: 'q-v1b' }));
+  assert.deepEqual([full.status, full.body.err, dayRow(env)], [503, 'busy', [{ day: 20804, n: 10 }]]);
+  assert.ok(c.n > 0);
+  c.n = 0;
+  assert.deepEqual([(await send(env, n1, body(t, { ctx_id: 'q-x' }))).status, c.n], [503, 0], 'the whole cap reached: no query at all');
+  // at once: 10 new reporters and 2 who played against day_max 10 (8 for the new): the 2 always get in
+  const race = makeEnv({ REPORT_RULES: JSON.stringify({ day_max: 10 }) });
+  const rs = await players(race, 13);
+  for (const p of rs.slice(11)) veteran(race, p);
+  const got = await Promise.all(rs.slice(1).map((p) => send(race, p, body(rs[0]))));
+  assert.deepEqual(got.slice(10).map((r) => r.status), [200, 200], 'the reserve held for the two who played');
+  assert.deepEqual(got.slice(0, 10).map((r) => r.status).sort(), [...Array(8).fill(200), 503, 503]);
+  assert.deepEqual(dayRow(race), [{ day: 20804, n: 10 }]);
+});
+
+test('capOf: the reserve\'s bar is REPORT_RULES\' min_age_h and min_matches when they are on; a cap too small to split keeps no reserve', () => {
+  const now = Date.now();
+  const H = 60 * MIN;
+  const off = rulesOf(undefined);
+  const on = rulesOf(JSON.stringify({ ...TEST_RULES, day_max: 100 }));
+  const x = (ageH, matches) => ({ created: now - ageH * H, matches });
+  assert.equal(capOf(off, x(RESERVE_AGE_H, RESERVE_MATCHES), now), 500);
+  assert.equal(capOf(off, x(RESERVE_AGE_H - 0.01, 9), now), 400);
+  assert.equal(capOf(off, x(99, RESERVE_MATCHES - 1), now), 400);
+  assert.equal(capOf(off, { created: null, matches: 9 }, now), 400, 'no account row: the new reporters\' share');
+  assert.equal(capOf(on, x(TEST_RULES.min_age_h, TEST_RULES.min_matches), now), 100);
+  assert.equal(capOf(on, x(TEST_RULES.min_age_h, TEST_RULES.min_matches - 1), now), 80);
+  assert.equal(capOf(rulesOf(JSON.stringify({ day_max: 4 })), x(0, 0), now), 4, '4 x 0.2 is under one report: no reserve');
+  assert.equal(capOf(rulesOf(JSON.stringify({ day_max: 0 })), x(99, 9), now), 0);
 });
 
 test('send: without REPORT_RULES every report waits for the owner; nothing else is written', async () => {

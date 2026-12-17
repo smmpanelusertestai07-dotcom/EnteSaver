@@ -92,17 +92,37 @@ const fullDays = new WeakMap();
 
 const isFull = (env, day, max) => max === 0 || fullDays.get(env.DB) === `${day}|${max}`;
 
+// THE RESERVE: the last RESERVE_PART of the day's cap is kept for reporters who have played, so a
+// few new accounts cannot take every slot of the day (and every player's REPORT A PLAYER with it).
+// A reporter whose account is younger than RESERVE_AGE_H hours or who has fewer than
+// RESERVE_MATCHES refereed matches fills the rest only; with REPORT_RULES on, the bar is its
+// min_age_h and min_matches (what a report needs to count).
+export const RESERVE_PART = 0.2;
+export const RESERVE_AGE_H = 24;
+export const RESERVE_MATCHES = 1;
+
+/** The slots of the day this reporter may fill (x: his account's created and refereed matches). */
+export function capOf(rules, x, now) {
+  const [ageH, matches] = rules.auto ? [rules.min_age_h, rules.min_matches] : [RESERVE_AGE_H, RESERVE_MATCHES];
+  const played = typeof x?.created === 'number' && now - x.created >= ageH * HOUR && (x.matches ?? 0) >= matches;
+  return played ? rules.day_max : rules.day_max - Math.floor(rules.day_max * RESERVE_PART);
+}
+
 // Whether the target exists (any account row: a blocked or moved one is reported like any other),
-// the reporter's reports of the day, whether this one was taken before and the day's counter: one
-// read. It answers the plain cases early; the caps themselves are decided in the write (INSERT_SQL).
+// the reporter's reports of the day, whether this one was taken before, the day's counter and what
+// the reserve asks of the reporter (his account's age, his refereed matches): one read. It answers
+// the plain cases early; the caps themselves are decided in the write (INSERT_SQL).
 const BEFORE_SQL = `SELECT
   (SELECT 1 FROM accounts WHERE id = ?1) AS known,
   (SELECT COUNT(*) FROM reports WHERE reporter = ?2 AND day = ?3) AS today,
   (SELECT 1 FROM reports WHERE reporter = ?2 AND target = ?1 AND ctx = ?4 AND ctx_id = ?5) AS taken,
-  COALESCE((SELECT n FROM report_days WHERE day = ?6), 0) AS n`;
+  COALESCE((SELECT n FROM report_days WHERE day = ?6), 0) AS n,
+  (SELECT created FROM accounts WHERE id = ?2) AS created,
+  COALESCE((SELECT matches FROM match_trust WHERE account = ?2), 0) AS matches`;
 
 // The report's row, only while both caps of the day hold in this very statement: the reporter's
-// REPORTS_PER_DAY (?19) of the IST day ?13, and the game's counter of the IST day ?20 under ?21.
+// REPORTS_PER_DAY (?19) of the IST day ?13, and the game's counter of the IST day ?20 under ?21
+// (day_max, or less for a reporter the reserve holds back: capOf).
 // Calls of one reporter that overlap cannot get past either: D1 runs one batch at a time, and the
 // counter goes up in the same batch (DAY_TAKE_SQL).
 const INSERT_SQL = `INSERT INTO reports (reporter, target, ctx, ctx_id, op, at, reason, ctx_t, seen, words, lines, weight, day, state, why,
@@ -341,18 +361,19 @@ export async function sendReport(cx) {
   const db = env.DB;
   const day = istDate(now);
   const before = () => db.prepare(BEFORE_SQL).bind(r.target, acct.id, day, r.ctx, r.ctxId, dayN).first();
+  let cap = rules.day_max;
   // what keeps a report out, in this order: taken before (again), the reporter's day, the game's
+  // (the whole cap: no later report of the day gets in; the reserve: only reporters who played)
   const refused = (x) => {
     if (x.taken) return ok({ again: true }, now);
     if (x.today >= REPORTS_PER_DAY) throw new HttpError(429, 'reports');
-    if (x.n >= rules.day_max) {
-      fullDays.set(db, `${dayN}|${rules.day_max}`);
-      throw new HttpError(503, 'busy');
-    }
+    if (x.n >= rules.day_max) fullDays.set(db, `${dayN}|${rules.day_max}`);
+    if (x.n >= cap) throw new HttpError(503, 'busy');
     return null;
   };
   const pre = await before();
   if (!pre?.known) throw new HttpError(404, 'player');
+  cap = capOf(rules, pre, now);
   const early = refused(pre);
   if (early) return early;
   const seen = await seenOf(db, acct.id, r.target, r);
@@ -367,7 +388,7 @@ export async function sendReport(cx) {
       .prepare(INSERT_SQL)
       .bind(
         ...key, r.reason, r.ctxT, seen, r.words, r.lines, weight, day, d.state, d.why, decided ? 'auto' : '', decided ? now : 0, decided ? d.shown : 0,
-        REPORTS_PER_DAY, dayN, rules.day_max,
+        REPORTS_PER_DAY, dayN, cap,
       ),
     db.prepare(DAY_TAKE_SQL).bind(...key.slice(0, 5), dayN),
   ];

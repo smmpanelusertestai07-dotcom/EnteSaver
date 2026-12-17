@@ -25,7 +25,8 @@
 //                   QUITTING: his last last_n refereed matches, at least min of them, left at most
 //                   clear_max times: clear (never a ban)
 //   reveal_h        hours before a reporter reads the outcome
-//   day_max         reports taken a day for the whole game (0: none, reports paused)
+//   day_max         reports taken a day for the whole game (0: none, reports paused); its last
+//                   fifth only from reporters who played (src/reports.js THE RESERVE)
 // }
 import { FLAG, pointsOf, strongOf } from '../match/src/core/anticheat.js';
 
