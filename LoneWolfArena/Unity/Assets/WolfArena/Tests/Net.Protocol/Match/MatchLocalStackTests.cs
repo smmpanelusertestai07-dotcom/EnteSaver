@@ -479,6 +479,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 c.Leave();
         }
 
+        /// The protocol's way back (design RECONNECT) on the real room, the client's socket taken down and opened again by
+        /// hand here: the game's own way back (OnlineMatch.StepRejoin, the HUD's RECONNECTING...) on the same stack is
+        /// TeamArenaNetEndTests.ALostLineComesBackOnTheSeatsTicket (PlayMode).
         [Test]
         public void ALostLineTakesItsSlotBackInTheRealRoomAndIsPredictedAgainOnTheNewSocketsTicks()
         {
