@@ -524,7 +524,9 @@ namespace WolfArena.UI.Tests
             ScreenTree.AssertNode(p.Question, Golden.Obj(confirm["EXTREME"]), "EXTREME's question");
             p.CloseAsk();
             p.OpenDoc("PRIVACY NOTICE", Login.PrivacySections());
-            ScreenTree.AssertNode(p.Sheet, Golden.Obj(G()["sheet"]), "the Privacy Notice over the panel");
+            // Godot's sheet with the port's Privacy Notice in it (owner decision (d): LoginTests.WithThePortsNotice)
+            ScreenTree.AssertNode(p.Sheet, LoginTests.WithThePortsNotice(Golden.Obj(G()["sheet"]), "the Privacy Notice over the panel"),
+                "the Privacy Notice over the panel");
         }
 
         /// <summary>make_ui.gd's page_trees: what a page builds (_page_parts: the rows' scroll box, the preview pane,

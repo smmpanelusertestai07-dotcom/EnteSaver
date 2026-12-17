@@ -693,30 +693,52 @@ namespace WolfArena.UI.Tests
             Assert.That(audio.Played, Is.EqualTo(new List<(string, double)> { ("ui_click", -4.0) }), "a link's tap: ui_click");
             var d = Golden.Obj(Golden.Obj(L()["docs"])[key]);
             if (key.StartsWith("privacy", StringComparison.Ordinal))
-                d = WithThePortsNotice(d, key);
+            {
+                d = (Dictionary<string, object>)Copy(d);
+                d["modal"] = WithThePortsNotice(Golden.Obj(d["modal"]), key);
+            }
             AssertModal(view, d, key);
             Assert.That(view.Modal.Q<UiScroll>("DocScroll"), Is.Not.Null);
         }
 
-        /// <summary>Godot's Privacy Notice popup (`doc`, one of the golden's "docs") with the port's sections in its text
-        /// column (owner decision (d): Login.PrivacySections), each made as _open_doc makes Godot's from the golden's
-        /// own nodes (the untitled intro's dim label; a titled one's spacer, header and label), their texts the port's.
-        /// Made from Godot's own sections it is the golden again: the rewrite changes the texts and nothing else.</summary>
-        static Dictionary<string, object> WithThePortsNotice(Dictionary<string, object> doc, string what)
+        /// <summary>A golden tree that shows Godot's Privacy Notice in a DocScroll (the login's popup, the settings'
+        /// sheet over the panel: _open_doc's loop and the settings' open_doc's) with the port's sections there instead
+        /// (owner decision (d): Login.PrivacySections), each made from the golden's own nodes as Godot makes them (the
+        /// untitled intro's dim label; a titled one's spacer, header and label), their texts the port's. Made from the
+        /// sections the golden shows it is the golden again: the rewrite changes the texts and nothing else.</summary>
+        internal static Dictionary<string, object> WithThePortsNotice(Dictionary<string, object> tree, string what)
         {
-            Assert.That(Same(WithSections(doc, SectionsOf(L()["privacy_sections"]), what), doc), Is.True,
-                what + ": Godot's sections give Godot's popup back");
-            return WithSections(doc, Login.PrivacySections(), what);
+            var shown = ShownSections(Column(tree, what), what);
+            Assert.That(Same(WithSections(tree, shown, what), tree), Is.True, what + ": the golden's own sections give it back");
+            return WithSections(tree, Login.PrivacySections(), what);
         }
 
-        static Dictionary<string, object> WithSections(Dictionary<string, object> doc, List<(string title, string text)> sections, string what)
+        /// <summary>The text column of the tree's DocScroll (its first child), in the tree itself.</summary>
+        static Dictionary<string, object> Column(Dictionary<string, object> tree, string what)
         {
-            var copy = (Dictionary<string, object>)Copy(doc);
-            var scroll = Find(Golden.Obj(copy["modal"]), "DocScroll");
+            var scroll = Find(tree, "DocScroll");
             Assert.That(scroll, Is.Not.Null, what + ": Godot's DocScroll");
-            var column = Golden.Obj(Golden.List(scroll["children"])[0]);
+            return Golden.Obj(Golden.List(scroll["children"])[0]);
+        }
+
+        /// <summary>The [title, text] sections a DocScroll's column shows: the intro's label, then a spacer, a header and
+        /// a label each (the titles as the headers show them, in capitals).</summary>
+        static List<(string title, string text)> ShownSections(Dictionary<string, object> column, string what)
+        {
             var kids = Golden.List(column["children"]);
-            Assert.That(kids.Count, Is.GreaterThanOrEqualTo(4), what + ": the intro, then a titled section");
+            Assert.That(kids.Count >= 4 && (kids.Count - 1) % 3 == 0, Is.True, what + ": the intro, then a spacer, a header and a label a section");
+            string TextOf(object node) => (string)Golden.Obj(Golden.Obj(node)["props"])["text"];
+            var shown = new List<(string title, string text)> { ("", TextOf(kids[0])) };
+            for (int i = 1; i < kids.Count; i += 3)
+                shown.Add((TextOf(Golden.List(Golden.Obj(kids[i + 1])["children"])[1]), TextOf(kids[i + 2])));
+            return shown;
+        }
+
+        static Dictionary<string, object> WithSections(Dictionary<string, object> tree, List<(string title, string text)> sections, string what)
+        {
+            var copy = (Dictionary<string, object>)Copy(tree);
+            var column = Column(copy, what);
+            var kids = Golden.List(column["children"]);
             Dictionary<string, object> intro = Golden.Obj(kids[0]), spacer = Golden.Obj(kids[1]),
                 header = Golden.Obj(kids[2]), label = Golden.Obj(kids[3]);
             var made = new List<object>();
