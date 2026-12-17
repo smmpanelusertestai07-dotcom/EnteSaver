@@ -124,7 +124,8 @@ namespace WolfArena.UI
         /// _ready (its 2D half): no team match or practice left over (a team match is set up by START or a team
         /// invite), the controls built for a canvas of `viewport`, the lobby music, "[LoneWolf] lobby ready"; START's
         /// place is marked once it is laid out (mark_ui "start"); a player who never set a name is asked for one
-        /// (LobbyDialogs.EditName(true)).
+        /// (LobbyDialogs.EditName(true)); a match that could not start or ended before its result is explained once
+        /// (GameScenes.TakePendingNotice: lobby_friends.gd on_lobby_ready's match_notice).
         /// </summary>
         public void Ready(Vector2 viewport)
         {
@@ -143,9 +144,9 @@ namespace WolfArena.UI
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
-            var notice = GameScenes.TakePendingNotice();
-            if (notice.HasValue && Dialogs.Modal == null)
-                Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start says why
+            var notice = GameScenes.TakePendingNotice();    // (taken: shown once, and emptied)
+            if (notice.HasValue)        // (over the name editor too: lobby_friends.gd's deferred notice opens in its place)
+                Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start or ended early says why
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
