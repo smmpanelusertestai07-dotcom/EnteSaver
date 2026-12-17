@@ -92,29 +92,29 @@ const fullDays = new WeakMap();
 
 const isFull = (env, day, max) => max === 0 || fullDays.get(env.DB) === `${day}|${max}`;
 
-/** One of the day's report_days slots, or 503 "busy" when the day's day_max reports are in. */
-async function takeSlot(env, day, max) {
-  const db = env.DB;
-  const [, upd] = await db.batch([
-    db.prepare('INSERT INTO report_days (day, n) VALUES (?1, 0) ON CONFLICT (day) DO NOTHING').bind(day),
-    db.prepare('UPDATE report_days SET n = n + 1 WHERE day = ?1 AND n < ?2 RETURNING n').bind(day, max),
-  ]);
-  if (upd.results.length === 1) return;
-  fullDays.set(db, `${day}|${max}`);
-  throw new HttpError(503, 'busy');
-}
-
 // Whether the target exists (any account row: a blocked or moved one is reported like any other),
-// the reporter's reports of the day and whether this one was taken before: one read.
+// the reporter's reports of the day, whether this one was taken before and the day's counter: one
+// read. It answers the plain cases early; the caps themselves are decided in the write (INSERT_SQL).
 const BEFORE_SQL = `SELECT
   (SELECT 1 FROM accounts WHERE id = ?1) AS known,
   (SELECT COUNT(*) FROM reports WHERE reporter = ?2 AND day = ?3) AS today,
-  (SELECT 1 FROM reports WHERE reporter = ?2 AND target = ?1 AND ctx = ?4 AND ctx_id = ?5) AS taken`;
+  (SELECT 1 FROM reports WHERE reporter = ?2 AND target = ?1 AND ctx = ?4 AND ctx_id = ?5) AS taken,
+  COALESCE((SELECT n FROM report_days WHERE day = ?6), 0) AS n`;
 
+// The report's row, only while both caps of the day hold in this very statement: the reporter's
+// REPORTS_PER_DAY (?19) of the IST day ?13, and the game's counter of the IST day ?20 under ?21.
+// Calls of one reporter that overlap cannot get past either: D1 runs one batch at a time, and the
+// counter goes up in the same batch (DAY_TAKE_SQL).
 const INSERT_SQL = `INSERT INTO reports (reporter, target, ctx, ctx_id, op, at, reason, ctx_t, seen, words, lines, weight, day, state, why,
     decider, decided, shown)
-  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+  SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18
+  WHERE (SELECT COUNT(*) FROM reports WHERE reporter = ?1 AND day = ?13) < ?19
+    AND COALESCE((SELECT n FROM report_days WHERE day = ?20), 0) < ?21
   ON CONFLICT DO NOTHING RETURNING id`;
+
+// The day's counter: its row, then one more only for a report whose own row went in (DAY_TAKE_SQL,
+// gated on this request's op): a refused or repeated report takes no slot of the day.
+const DAY_ROW_SQL = 'INSERT INTO report_days (day, n) VALUES (?1, 0) ON CONFLICT (day) DO NOTHING';
 
 // ------------------------------------------------------------ co-presence: where the server saw both
 
@@ -180,10 +180,16 @@ export function weightOf(rules, seen, x, now) {
   return 1;
 }
 
+// The report's weight; a read that fails weighs nothing (the report then waits for the owner).
 async function reporterWeight(env, rules, reporter, seen, now) {
   if (!rules.auto || !seen) return 0;
-  const x = await env.DB.prepare(WEIGHT_SQL).bind(reporter, Math.floor(now / 1000), istDate(now - REP_DAYS * DAY)).first();
-  return weightOf(rules, seen, x, now);
+  try {
+    const x = await env.DB.prepare(WEIGHT_SQL).bind(reporter, Math.floor(now / 1000), istDate(now - REP_DAYS * DAY)).first();
+    return weightOf(rules, seen, x, now);
+  } catch (e) {
+    console.error('wa-api: reports: the weight read failed:', errText(e));
+    return 0;
+  }
 }
 
 // ------------------------------------------------------------ the decision
@@ -283,6 +289,7 @@ async function decideLeaving(env, rules, r, reporter, now) {
 // The batch's statements are gated on the report's own row (this request's op): a report taken
 // before (the same reporter, target and place) changes nothing.
 const MINE = 'reporter = ?1 AND target = ?2 AND ctx = ?3 AND ctx_id = ?4 AND op = ?5';
+const DAY_TAKE_SQL = `UPDATE report_days SET n = n + 1 WHERE day = ?6 AND EXISTS (SELECT 1 FROM reports WHERE ${MINE})`;
 const CHECK_SQL = `INSERT INTO report_checks (target, at, verdict, matches, detail) SELECT ?2, ?6, ?7, ?8, ?9
   WHERE EXISTS (SELECT 1 FROM reports WHERE ${MINE})
   ON CONFLICT (target) DO UPDATE SET at = excluded.at, verdict = excluded.verdict, matches = excluded.matches, detail = excluded.detail`;
@@ -319,6 +326,8 @@ export async function reportsDecided(env, ids) {}
 //   ctx_t   unix ms he saw it (a match's end); 0 or missing: now
 //   words   his own words (at most 200 characters); lines: with ctx chat only, the chat lines he
 //           copied (at most 5 x 120)
+// Both caps of the day are decided in the write itself (INSERT_SQL), and a slot of the day is
+// taken only with the report's row; the read before it answers the plain cases without the rest.
 export async function sendReport(cx) {
   const r = reportOfBody(parseJson(cx.raw), cx.now);
   if (!r) throw bad();
@@ -331,11 +340,21 @@ export async function sendReport(cx) {
   if (r.target === acct.id) throw new HttpError(409, 'self');
   const db = env.DB;
   const day = istDate(now);
-  const pre = await db.prepare(BEFORE_SQL).bind(r.target, acct.id, day, r.ctx, r.ctxId).first();
+  const before = () => db.prepare(BEFORE_SQL).bind(r.target, acct.id, day, r.ctx, r.ctxId, dayN).first();
+  // what keeps a report out, in this order: taken before (again), the reporter's day, the game's
+  const refused = (x) => {
+    if (x.taken) return ok({ again: true }, now);
+    if (x.today >= REPORTS_PER_DAY) throw new HttpError(429, 'reports');
+    if (x.n >= rules.day_max) {
+      fullDays.set(db, `${dayN}|${rules.day_max}`);
+      throw new HttpError(503, 'busy');
+    }
+    return null;
+  };
+  const pre = await before();
   if (!pre?.known) throw new HttpError(404, 'player');
-  if (pre.taken) return ok({ again: true }, now);
-  if (pre.today >= REPORTS_PER_DAY) throw new HttpError(429, 'reports');
-  await takeSlot(env, dayN, rules.day_max);
+  const early = refused(pre);
+  if (early) return early;
   const seen = await seenOf(db, acct.id, r.target, r);
   const weight = await reporterWeight(env, rules, acct.id, seen, now);
   const d = await decide(env, rules, r, acct.id, weight, now);
@@ -343,9 +362,14 @@ export async function sendReport(cx) {
   const key = [acct.id, r.target, r.ctx, r.ctxId, op, now];
   const decided = d.state === 'clear';
   const list = [
+    db.prepare(DAY_ROW_SQL).bind(dayN),
     db
       .prepare(INSERT_SQL)
-      .bind(...key, r.reason, r.ctxT, seen, r.words, r.lines, weight, day, d.state, d.why, decided ? 'auto' : '', decided ? now : 0, decided ? d.shown : 0),
+      .bind(
+        ...key, r.reason, r.ctxT, seen, r.words, r.lines, weight, day, d.state, d.why, decided ? 'auto' : '', decided ? now : 0, decided ? d.shown : 0,
+        REPORTS_PER_DAY, dayN, rules.day_max,
+      ),
+    db.prepare(DAY_TAKE_SQL).bind(...key.slice(0, 5), dayN),
   ];
   if (d.check) list.push(db.prepare(CHECK_SQL).bind(...key, d.check.verdict, d.check.matches, d.check.detail));
   const banAt = d.ban ? list.push(db.prepare(BAN_SQL).bind(...key, d.ban.level, d.ban.until, d.ban.evidence, Math.floor(now / 1000))) - 1 : -1;
@@ -353,9 +377,14 @@ export async function sendReport(cx) {
   if (d.ban) movedAt = list.push(db.prepare(ACTION_SQL).bind(...key, d.shown)) - 1;
   else if (d.clear) movedAt = list.push(db.prepare(CLEAR_SQL).bind(...key, d.shown, r.reason)) - 1;
   const res = await db.batch(list);
-  const id = res[0].results[0]?.id;
-  // (none: the same report a moment ago, from another call of this reporter)
-  if (!id) return ok({ again: true }, now);
+  const id = res[1].results[0]?.id;
+  if (!id) {
+    // not in: the same report a moment ago from another call of this reporter, or a cap of the
+    // day reached meanwhile (calls that overlapped): one read tells which
+    const out = refused(await before());
+    if (out) return out;
+    throw new HttpError(503, 'busy');
+  }
   if (banAt >= 0 && res[banAt].meta.changes === 1) await checkBreaker(env, 'AIM', now);
   const moved = movedAt >= 0 ? res[movedAt].results.map((x) => x.id) : [];
   if (decided) moved.push(id);
