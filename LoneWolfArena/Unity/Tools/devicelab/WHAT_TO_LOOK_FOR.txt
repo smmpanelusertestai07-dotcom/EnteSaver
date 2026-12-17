@@ -21,19 +21,34 @@ THE GAME'S OWN LOG LINES (game.txt) the steps below expect, exactly as written (
     WolfArena: phone thermal <before> -> <now>        WolfArena: phone too hot: graphics <LEVEL>
     WolfArena: phone memory low: unused assets freed
     WolfArena: phone screen kept on | WolfArena: phone screen sleeps as the phone's setting (a menu left alone)
-    WolfArena: phone storage: ...                     WolfArena: phone audio device changed
+    WolfArena: phone storage: ...
+    WolfArena: phone audio device changed; started again: sounds <n>, voices <n>[, the microphone]
     WolfArena: phone call: game sound paused | WolfArena: phone call over: game sound back
+    WolfArena: phone line: <the player's line>        (shown on the app's plate: the login, or a lobby without its
+    WolfArena: phone line (the lobby's notice): <line>  notices) (shown as one of the lobby's own notices)
     [Phone] <what> failed: <type>                     (an Android call the phone refused: at most 5, never a crash)
-THE PLAYER'S LINES (a plate at the top of the screen for 4 s, as the lobby's notices):
-    YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.     (in a menu, when the internet goes)
-    BACK ONLINE                                                          (in a menu, when it comes back)
-    THIS WI-FI NEEDS A SIGN-IN - OPEN IT IN THE PHONE'S WI-FI SETTINGS   (a Wi-Fi that holds a sign-in page)
-    THE PHONE IS HOT - GRAPHICS LOWERED TO <LEVEL>                       (any screen)
-    PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE            (any screen)
+THE PLAYER'S LINES show in the login and the lobby only, one at a time, each for about 4.5 s (the lobby's notice: it
+slides in at the top centre, stays 4 s and fades). In the lobby it is one of the lobby's own notices (its text, and
+smaller on the right its caption, with the lobby's other notices and under its asks; a tap closes it); in the login
+(or a lobby whose notices are not up within a second) a plate of the same look that takes no touch. A line that
+comes in a match, its loading or the boot waits for the next login or lobby, and the network's line says only how
+the network is THEN (one that went and came back during the match says nothing). Nothing ever covers a match's HUD.
+    YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.     (the internet went, or the game started
+                                                                          without it)
+    BACK ONLINE                                                          (it came back)
+    THIS WI-FI NEEDS A SIGN-IN - OPEN THE PHONE'S WI-FI SETTINGS         (a Wi-Fi that holds a sign-in page)
+    THE PHONE IS HOT - GRAPHICS LOWERED TO <LEVEL>
+    PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE
 
 THE STEPS
 baseline              The game starts to its first screen (login or lobby) in landscape, filling the screen, no
                       control under the camera hole. Every other step is compared with this one.
+back_key              Android back at the first screen: the game's own way back (a popup closes, the login's
+                      profile step goes back to its guest step, else the game asks before quitting) and the game
+                      stays in front; a second back closes the question. Both notes say "game in front: yes" and
+                      the same process. On Android 13 and later back reaches the app as its back callback, which
+                      Unity's predictive back support (ProjectSettings androidPredictiveBackSupport) turns into the
+                      game's back key, so the phone's home screen never shows behind a back press.
 background_resume     The game goes to the background for -b seconds (default 120) and comes back: the same screen
                       as before, sound back, "app paused" then "app resumed after ~120 s"; no second start (no boot
                       screen), nothing done twice (no double popup, no double reward, no second sound).
@@ -69,9 +84,10 @@ dont_keep_activities  "Don't keep activities": after Home and back, the game sta
                       options > Don't keep activities on by hand and repeat.
 low_memory            Two memory warnings: one "memory low: unused assets freed" (the second within 30 s frees
                       nothing); no stall longer than a moment, no crash.
-heat                  (Android 10+) thermal status SEVERE: after 5 to 10 s THE PHONE IS HOT - GRAPHICS LOWERED TO
-                      <one level below the one set> and "too hot: graphics <LEVEL>"; SETTINGS shows that level with
-                      AUTO off. Set GRAPHICS back by hand after the run.
+heat                  (Android 10+) thermal status SEVERE (the step checks the phone's thermal service took it, else
+                      SKIPPED with what the phone said): after 5 to 10 s "too hot: graphics <LEVEL>" and, in the
+                      lobby, THE PHONE IS HOT - GRAPHICS LOWERED TO <one level below the one set>; SETTINGS shows that
+                      level with AUTO off. Set GRAPHICS back by hand after the run.
 menu_idle (-L only)   A menu left alone: "screen kept on" at first; after 5 minutes without a touch "screen sleeps as
                       the phone's setting (a menu left alone)", and the phone's power line reads Asleep or Dozing.
                       In a match, its loading or the boot the screen never sleeps (play a match by hand to see it).
@@ -83,17 +99,22 @@ BY HAND (adb cannot do these on an ordinary phone)
     microphone stops, an offline match opens its pause menu, an online one lets go of the controls; after the call
     the sound comes back; "call: game sound paused" and "call over: game sound back" in the log.
   - Another app's music: the game does not stop it (it never takes the audio focus); both can be heard.
-  - Wired or Bluetooth headset in and out during the lobby music and during a voice chat: "audio device changed";
-    the music goes on in the new device; the voice chat's microphone opens again on the headset (no echo, no stuck
-    microphone).
+  - Wired or Bluetooth headset in and out during the lobby music and during a voice chat: "audio device changed;
+    started again: sounds 1, voices <the talkers>, the microphone"; the music goes on in the new device, the other
+    players' voices go on in it too (a talker's words are not lost, the talking light goes off when they stop), and
+    the voice chat's microphone opens again on the headset (no echo, no stuck microphone).
+  - The phone in airplane mode BEFORE the game starts: YOU ARE OFFLINE - ... in the first login or lobby (not in the
+    boot or LOADING). Turn the internet off during a match and back on before it ends: nothing in the next lobby.
   - Silent mode, Do Not Disturb and vibration off in the phone's sound settings: no crash; vibration follows the
     game's own setting where Android allows it.
   - Split screen: Android says the game does not support it (resizeableActivity false); on a tablet or an unfolded
     foldable the game shows letterboxed, never squeezed.
   - Gesture navigation and 3-button navigation: the back gesture and the back button do what the game's back does
-    (a popup closes, a screen goes back, the lobby asks before leaving); no system bar over the HUD.
-  - A Wi-Fi with a sign-in page (a hotel, a station): THIS WI-FI NEEDS A SIGN-IN - OPEN IT IN THE PHONE'S WI-FI
-    SETTINGS in a menu.
+    (a popup closes, a screen goes back, the lobby asks before leaving); no system bar over the HUD. On Android 13
+    and later (Android 16 above all, where an app that targets it gets no back key without a back callback) the
+    swipe from the screen's edge in the lobby and in a match does the same as the back button.
+  - A Wi-Fi with a sign-in page (a hotel, a station): THIS WI-FI NEEDS A SIGN-IN - OPEN THE PHONE'S WI-FI SETTINGS
+    in the login or the lobby.
   - The phone's storage nearly full (under 32 MB free): PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE at
     the start and after a failed save; the saves are never broken (the game starts with the last good save).
   - The phone's time set back or forward by hours, another time zone, 12-hour and 24-hour clock: timers in a match

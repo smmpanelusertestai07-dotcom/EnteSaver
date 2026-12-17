@@ -46,7 +46,7 @@ while getopts "o:p:w:b:s:lL" opt; do
   esac
 done
 
-STEPS=(baseline background_resume doze battery_saver data_saver airplane wifi_off_on font_scale display_size
+STEPS=(baseline back_key background_resume doze battery_saver data_saver airplane wifi_off_on font_scale display_size
   dark_mode german_locale rotation mic_revoked background_restriction dont_keep_activities low_memory heat menu_idle)
 if [ "$LIST" = yes ]; then
   printf '%s\n' "${STEPS[@]}"
@@ -127,6 +127,8 @@ start_game() {
 }
 stop_game() { S am force-stop "$PKG" > /dev/null; sleep 2; }
 home() { S input keyevent KEYCODE_HOME > /dev/null; sleep 2; }
+# The game is the app in front (Android's resumed activity is one of the game's).
+in_front() { S dumpsys activity activities | grep -m1 -E 'ResumedActivity' | grep -q "$PKG/" && echo yes || echo no; }
 # Back to the front without a new start when it still runs (the launcher's intent brings the running task back).
 come_back() { start_game; }
 
@@ -190,6 +192,25 @@ same_process() {   # same_process <pid before>
 step_baseline() {
   start_game
   shot started
+}
+
+# Android back (the back key, or the back gesture: on Android 13 and later it reaches the app as its back callback,
+# which Unity's predictive back support turns into the game's back key): at the first screen the game asks before
+# quitting and stays in front; back again closes the question.
+step_back_key() {
+  local before
+  start_game
+  before="$(pid_of)"
+  shot before
+  S input keyevent KEYCODE_BACK > /dev/null
+  sleep 3
+  shot quit_question
+  note "after one back: game in front: $(in_front)"
+  S input keyevent KEYCODE_BACK > /dev/null
+  sleep 3
+  shot question_closed
+  note "after a second back: game in front: $(in_front)"
+  same_process "$before"
 }
 
 # Minutes in the background, then back (lifecycle: no double actions, timers right, sound back).
@@ -459,12 +480,18 @@ step_heat() {
     note "SKIPPED: no thermal status before Android 10"
     return
   fi
+  local said status
   undo_push S cmd thermalservice reset
   start_game
-  if ! S cmd thermalservice override-status 3 > /dev/null; then
-    note "SKIPPED: this phone does not let adb set the thermal status"
+  # S's own status is tr's (its pipe), never the phone's: the override counts when the thermal service then says it
+  # is at 3 (severe), whatever the command printed (nothing, or its help on a phone without it).
+  said="$(S cmd thermalservice override-status 3 | tr '\n' ' ' | cut -c1-160)"
+  status="$(S dumpsys thermalservice | sed -n 's/^[[:space:]]*Thermal Status:[[:space:]]*//p' | head -n 1)"
+  if [ "$status" != "3" ]; then
+    note "SKIPPED: this phone does not let adb set the thermal status (it said: ${said:-nothing}; thermal status: ${status:-not shown})"
     return
   fi
+  note "thermal status set to 3 (severe) by adb"
   sleep 15
   note "the game's GRAPHICS is one level lower now: set it back in its SETTINGS"
   shot hot
