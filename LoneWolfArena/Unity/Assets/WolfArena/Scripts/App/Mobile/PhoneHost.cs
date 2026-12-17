@@ -413,13 +413,18 @@ namespace WolfArena.App
         void OnThermalChanged(int before, int now_) => Say("thermal " + before + " -> " + now_);
 
         /// <summary>The lobby waits for others (Lobby.BusyForInvites: a room hosted, joined or open, a group, a search,
-        /// a match, START's loading); false before its screen is built.</summary>
+        /// a match, START's loading); before the Cloud is made (which BusyForInvites counts as busy), a search or
+        /// START's loading only; false before its screen is built.</summary>
         bool LobbyBusy()
         {
             if (lobby == null)
                 lobby = FindAnyObjectByType<LobbyEntry>();
             WolfArena.UI.Lobby view = lobby != null ? lobby.View : null;
-            return view != null && view.StartButton != null && view.BusyForInvites();
+            if (view == null || view.StartButton == null)
+                return false;
+            if (Services.TryGet(out Cloud cloud) && cloud != null)
+                return view.BusyForInvites();
+            return WolfArena.UI.Lobby.SearchKind().Length != 0 || view.StartButton.Disabled;
         }
 
         void OnMemoryLow()
