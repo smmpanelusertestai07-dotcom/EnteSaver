@@ -365,7 +365,9 @@ namespace WolfArena.Core.Rules.Motion
                 if (!s.OnFloor) // CATCH-UP guns
                     velocity.y = (float)(velocity.y - GRAVITY * Dt); // CATCH-UP guns
                 world.Bodies.PosePads(s);     // fighter.gd _pose_pads()
-                Slide(ref s, ref velocity, world); // CATCH-UP guns
+                // move_and_slide() with die()'s collision_mask = LAYER_WORLD (set_deferred: from the end of the physics
+                // frame it died in, BodyRoster.OnBodyLayer): a corpse meets the map alone, never a fighter or a wall
+                Slide(ref s, ref velocity, world, world.Bodies.OnBodyLayer(s.BodyId, false)); // CATCH-UP guns
                 world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), BasisOf(s));
                 world.Bodies.Publish(s);
                 return s; // CATCH-UP guns
@@ -438,7 +440,7 @@ namespace WolfArena.Core.Rules.Motion
             }
             s.WantJump = false; // CATCH-UP guns
             V3 from = V3.From(s.Position);
-            Slide(ref s, ref velocity, world); // CATCH-UP guns
+            Slide(ref s, ref velocity, world, true); // CATCH-UP guns
             if (s.BodiesOn)
             {
                 // fighter.gd: if bodies_on: _keep_apart(from); _keep_out_of_room()
@@ -481,17 +483,21 @@ namespace WolfArena.Core.Rules.Motion
         internal static GodotBasis BasisOf(in FighterMotionState s) =>
             s.BasisSx == 0f ? GodotBasis.Identity : GodotBasis.FromYawScaled(s.BasisYaw, s.BasisSx, s.BasisSz);
 
-        // move_and_slide() on the body the state describes, and the state after it
-        static void Slide(ref FighterMotionState s, ref V3 velocity, MotionWorld world)
+        // move_and_slide() on the body the state describes, and the state after it; `solid`: the body is on the fighters'
+        // layer with its whole collision_mask (alive, or dead since this physics frame began: BodyRoster.OnBodyLayer)
+        static void Slide(ref FighterMotionState s, ref V3 velocity, MotionWorld world, bool solid)
         {
             GodotBody body = world.Body;
             double h = StanceHeight(s.Stance);
             body.Pos = V3.From(s.Position);
             body.SelfId = s.BodyId;
+            // fighter.gd's collision_mask: LAYER_WORLD | LAYER_BODY | LAYER_SHIELD; a dead body's LAYER_WORLD alone
+            // (die(): "nothing collides with it any more"), so a corpse is never shoved by a fighter or a wall
+            body.Mask = solid ? MotionWorld.BodyMask : MotionWorld.LayerWorld;
             // fighter.gd's move_and_slide meets the other fighters' capsules too (LAYER_BODY in its collision_mask), where
             // the engine has them (BodyRoster.EngineAt: where the last physics step left them, turned as it left them);
             // without bodies_on it is the match server's motion.js step, the capsule's against the map alone
-            body.MeetsBodies = s.BodiesOn;
+            body.MeetsBodies = s.BodiesOn && solid;
             // the engine tests the capsule through the body's basis (rotation.y = aim_yaw every living tick before
             // move_and_slide: TurnBasis; a dead fighter keeps the last one)
             body.Basis = BasisOf(s);

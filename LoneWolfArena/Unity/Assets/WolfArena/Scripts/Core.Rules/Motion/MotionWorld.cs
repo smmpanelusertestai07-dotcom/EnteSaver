@@ -22,7 +22,7 @@ namespace WolfArena.Core.Rules.Motion
         public const int LayerShield = 8;
 
         /// <summary>
-        /// What a fighter's body collides with here: fighter.gd's collision_mask (LAYER_WORLD | LAYER_BODY |
+        /// What a living fighter's body collides with here: fighter.gd's collision_mask (LAYER_WORLD | LAYER_BODY |
         /// LAYER_SHIELD) without the fighters themselves, which are not boxes (design/MATCH_SERVER.txt MOVEMENT): the
         /// fighters keep out of each other through their body rules (FighterBodies, Bodies).
         /// </summary>

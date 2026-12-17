@@ -35,6 +35,16 @@ namespace WolfArena.Core.Rules.Tests
             return s;
         }
 
+        // a fighter with a body put down where it spawns, not stepped yet (its first steps settle it onto the floor)
+        static FighterMotionState Placed(MotionWorld world, float x, float z, double yaw = 0.0)
+        {
+            FighterMotionState s = FighterMotion.Spawn(new GVec3(x, 0f, z), yaw, world);
+            s.BodyId = world.Bodies.Add();
+            s.BodiesOn = true;
+            world.Bodies.Publish(s);
+            return s;
+        }
+
         static double FlatDistance(in FighterMotionState a, in FighterMotionState b)
         {
             double dx = a.Position.x - b.Position.x, dz = a.Position.z - b.Position.z;
@@ -139,17 +149,97 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void TheDeadAreNoSolids()
         {
+            // fighter.gd die(): collision_layer 0 and collision_mask LAYER_WORLD. A walker passes over where the body lies,
+            // and the body, stepped every tick as the arena steps its fighters (Bot.Tick, Player.Tick), is never shoved.
             MotionWorld world = Floor();
             FighterMotionState dead = Fighter(world, 0f, 0f);
             dead.Alive = false;
             world.Bodies.Publish(dead);
-            FighterMotionState walker = Fighter(world, 0f, 1.5f);
+            GVec3 fell = dead.Position;
+            FighterMotionState walker = Fighter(world, 0.2f, 3f);
             for (int t = 0; t < 90; t++)
             {
                 walker.MoveDir = new GVec2(0f, 1f);
                 walker = FighterMotion.Step(walker, world);
+                dead = FighterMotion.Step(dead, world);
+                Assert.That(dead.Position, Is.EqualTo(fell), "tick " + t + ": the body lies where it fell");
             }
-            Assert.That(walker.Position.z, Is.LessThan(-0.5f), "it walks over where the body lies (fighter.gd die(): off LAYER_BODY)");
+            Assert.That(walker.Position.z, Is.LessThan(-1f), "it walks over where the body lies (off LAYER_BODY)");
+            Assert.That(walker.Position.x, Is.EqualTo(0.2f).Within(1e-4f), "straight over: nothing turned it aside");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ADeadBodyMeetsTheMapAloneNeverAWallPutDownOverIt(bool alive)
+        {
+            // die()'s collision_mask = LAYER_WORLD: a shield wall may be put down over a body (FighterBodies.WallClearOfBodies:
+            // the dead are no bodies) and never shoves it out; a living body there is taken out of the wall
+            MotionWorld world = Floor();
+            FighterMotionState s = Fighter(world, 0f, 0f);
+            if (!alive)
+            {
+                s.Alive = false;
+                world.Bodies.Publish(s);
+            }
+            world.AddBox(new GVec3(0.25f, 1f, 0f), new GVec3(0.06f, 1f, 1.5f), 0f, MotionWorld.LayerShield);
+            GVec3 before = s.Position;
+            for (int t = 0; t < 60; t++)
+                s = FighterMotion.Step(s, world);
+            if (alive)
+                Assert.That(s.Position.x, Is.LessThan(-0.15f), "a living body is taken out of the wall");
+            else
+                Assert.That(s.Position, Is.EqualTo(before), "the body lies where it fell");
+        }
+
+        [Test]
+        public void ABodyThatDiesIsMetUntilTheEndOfThePhysicsTickItDiedIn()
+        {
+            // die() takes the body off LAYER_BODY with set_deferred: Godot applies it after every node's _physics_process
+            // of that tick, so a fighter stepping after the death in the same tick is still held by the body; the next
+            // tick it walks on into where the body lies. Each tick the victim steps first, then the walker (a body that
+            // steps again begins the roster's next tick).
+            MotionWorld world = Floor();
+            FighterMotionState victim = Placed(world, 0f, 0f);
+            FighterMotionState walker = Placed(world, 0f, 2f);   // faces -Z: straight at the victim
+            for (int t = 0; t < 70; t++)
+            {
+                victim = FighterMotion.Step(victim, world);
+                walker.MoveDir = new GVec2(0f, 1f);
+                walker = FighterMotion.Step(walker, world);
+            }
+            Assert.That(FlatDistance(walker, victim), Is.EqualTo(Reach).Within(0.01), "held at the victim's side");
+            victim = FighterMotion.Step(victim, world);
+            victim.Alive = false;                   // (killed after its own step this tick, as FighterBase.Die publishes it)
+            world.Bodies.Publish(victim);
+            walker = FighterMotion.Step(walker, world);
+            Assert.That(FlatDistance(walker, victim), Is.GreaterThanOrEqualTo(Reach - Slop), "the tick it died in: still met");
+            victim = FighterMotion.Step(victim, world);
+            walker = FighterMotion.Step(walker, world);
+            Assert.That(FlatDistance(walker, victim), Is.LessThan(Reach - 0.005), "the next tick: off the fighters' layer");
+        }
+
+        [Test]
+        public void ABodyThatDiesMeetsTheWallsWithItsOwnStepUntilTheEndOfThatTick()
+        {
+            // die()'s collision_mask = LAYER_WORLD is deferred too: a body killed before its own step in a tick still meets
+            // the walls in that step (a wall put down over it then shoves it out), and from the next tick the map alone
+            MotionWorld world = Floor();
+            FighterMotionState victim = Fighter(world, 0f, 0f);
+            FighterMotionState other = Fighter(world, 4f, 0f);
+            world.AddBox(new GVec3(0.25f, 1f, 0f), new GVec3(0.06f, 1f, 1.5f), 0f, MotionWorld.LayerShield);
+            other = FighterMotion.Step(other, world);   // (a new tick: the other one steps first, then kills the victim)
+            victim.Alive = false;
+            world.Bodies.Publish(victim);
+            GVec3 before = victim.Position;
+            victim = FighterMotion.Step(victim, world);
+            Assert.That(victim.Position.x, Is.LessThan(before.x - 0.05f), "its step in the tick it died in meets the wall");
+            GVec3 after = victim.Position;
+            for (int t = 0; t < 30; t++)
+            {
+                other = FighterMotion.Step(other, world);
+                victim = FighterMotion.Step(victim, world);
+            }
+            Assert.That(victim.Position, Is.EqualTo(after), "then the map alone: it lies where it is");
         }
 
         [Test]

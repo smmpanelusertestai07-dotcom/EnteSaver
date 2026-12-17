@@ -61,6 +61,25 @@ namespace WolfArena.Core.Rules.Motion
         internal GodotBasis EngineBasisOf(BodyEntry e) =>
             e.SteppedFrame < 0 ? GodotBasis.FromYaw(e.Yaw) : e.SteppedFrame == Frame ? e.EngineBasisPrev : e.EngineBasis;
 
+        /// <summary>
+        /// Whether the engine still has body `e` on the fighters' layer, with the fighters and the walls in its own mask:
+        /// alive, or dead since this physics frame began. fighter.gd die() takes both down with set_deferred
+        /// ("collision_layer", 0 and "collision_mask", LAYER_WORLD), which Godot applies at the end of the physics
+        /// frame it died in (SceneTree::physics_process flushes its message queue after every node's _physics_process),
+        /// so for the rest of that tick a body that died is met, and meets the others, as a living one; then it meets
+        /// the map alone and nothing meets it.
+        /// </summary>
+        internal bool OnBodyLayer(BodyEntry e) => e.Alive || e.DiedFrame == Frame;
+
+        /// <summary>
+        /// OnBodyLayer for the step of body `id` now (after its StepBegins); a body of no roster: whether it is alive.
+        /// </summary>
+        internal bool OnBodyLayer(int id, bool alive)
+        {
+            BodyEntry e = Entry(id);
+            return e == null ? alive : OnBodyLayer(e);
+        }
+
         /// <summary>A new body's id (alive, standing, at the origin until its first Publish).</summary>
         public int Add()
         {
@@ -102,6 +121,10 @@ namespace WolfArena.Core.Rules.Motion
             BodyEntry e = Entry(s.BodyId);
             if (e == null)
                 return;
+            if (!s.Alive && e.Alive)
+                e.DiedFrame = Frame;    // (off the fighters' layer at the end of this physics frame: OnBodyLayer)
+            else if (s.Alive)
+                e.DiedFrame = -1;       // (reset_for_round: on it again at once)
             e.Alive = s.Alive;
             e.Stance = s.Stance;
             e.Pos = V3.From(s.Position);
@@ -194,6 +217,7 @@ namespace WolfArena.Core.Rules.Motion
         public double AheadT;
         public bool HasEngine;
         public int SteppedFrame = -1;
+        public int DiedFrame = -1;              // (the physics frame it died in: BodyRoster.OnBodyLayer; -1 alive)
         public V3 EnginePos, EnginePrev;
         public float Yaw;                       // (the body's turn as published: aim_yaw)
         internal GodotBasis EngineBasis = GodotBasis.Identity, EngineBasisPrev = GodotBasis.Identity;
@@ -220,6 +244,7 @@ namespace WolfArena.Core.Rules.Motion
             HasAhead = false;
             HasEngine = false;
             SteppedFrame = -1;
+            DiedFrame = -1;
             EnginePos = V3.Zero;
             EnginePrev = V3.Zero;
             Yaw = 0f;

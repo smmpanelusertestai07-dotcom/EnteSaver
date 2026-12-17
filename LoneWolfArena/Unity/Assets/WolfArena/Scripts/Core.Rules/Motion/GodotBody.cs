@@ -69,6 +69,11 @@ namespace WolfArena.Core.Rules.Motion
         // (centre, basis, radius, height).
         public int SelfId;
         public bool MeetsBodies;
+
+        // The layers of boxes this body meets (its collision_mask without LAYER_BODY, whose fighters are no boxes):
+        // a living body's fighter.gd collision_mask (LAYER_WORLD | LAYER_SHIELD, MotionWorld.BodyMask); a dead one's
+        // the map alone (fighter.gd die(): collision_mask = LAYER_WORLD, so a corpse never meets a wall put over it).
+        public int Mask = MotionWorld.BodyMask;
         int others;
         V3[] otherC = new V3[8];
         GodotBasis[] otherB = new GodotBasis[8];
@@ -102,7 +107,8 @@ namespace WolfArena.Core.Rules.Motion
         float ShapeRadius(int j) => j == 0 ? Radius : PadR;
         float ShapeHeight(int j) => j == 0 ? Height : PadH;
 
-        // the roster's other living bodies' shapes, as the engine has them (no allocation once the arrays hold them)
+        // the roster's other bodies on the fighters' layer (the living, and one that died this physics frame:
+        // BodyRoster.OnBodyLayer), their shapes as the engine has them (no allocation once the arrays hold them)
         void GatherOthers()
         {
             others = 0;
@@ -110,7 +116,7 @@ namespace WolfArena.Core.Rules.Motion
             for (int id = 1; id < roster.Top; id++)
             {
                 BodyEntry e = roster.Entries[id];
-                if (e == null || !e.Used || !e.Alive || id == SelfId)
+                if (e == null || !e.Used || id == SelfId || !roster.OnBodyLayer(e))
                     continue;
                 float h = (float)FighterMotion.StanceHeight(e.Stance);
                 V3 at = roster.EngineAt(e);
@@ -165,7 +171,7 @@ namespace WolfArena.Core.Rules.Motion
         int CullAround(V3 bodyPos, float grow)
         {
             BodyBounds(bodyPos, grow, out V3 lo, out V3 hi);
-            return world.Cull(lo, hi, MotionWorld.BodyMask, culled);
+            return world.Cull(lo, hi, Mask, culled);
         }
 
         // ------------------------------------------------------------------ GodotSpace3D::test_body_motion
@@ -240,7 +246,7 @@ namespace WolfArena.Core.Rules.Motion
                 BodyBounds(bodyPos, margin, out V3 lo0, out V3 hi0);
                 V3 lo = new V3(MathF.Min(lo0.x, lo0.x + motion.x), MathF.Min(lo0.y, lo0.y + motion.y), MathF.Min(lo0.z, lo0.z + motion.z));
                 V3 hi = new V3(MathF.Max(hi0.x, hi0.x + motion.x), MathF.Max(hi0.y, hi0.y + motion.y), MathF.Max(hi0.z, hi0.z + motion.z));
-                int amount = world.Cull(lo, hi, MotionWorld.BodyMask, culled);
+                int amount = world.Cull(lo, hi, Mask, culled);
                 // (every shape is turned as the body: its own space is the body's)
                 GodotBasis toShape = Basis.Inverse();
                 for (int j = 0; j < shapes; j++)
@@ -441,8 +447,8 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>
         /// A script's move_and_collide(motion) (safe margin 0.001, recovery_as_collision off, one collision, the slide
         /// cancelled): the body of state `s` (its place, its basis FighterMotion.BasisOf, its capsule by its stance and
-        /// its prone pads as posed) moved by `motion` against the world's boxes on BodyMask (fighter.gd _apart_move: the
-        /// map and the walls alone). The body's place after it.
+        /// its prone pads as posed) moved by `motion` against the world's boxes on RoomMask (fighter.gd _apart_move:
+        /// collision_mask = MASK_ROOM for the move, the map and the walls alone). The body's place after it.
         /// </summary>
         public V3 ScriptMoveAndCollide(in FighterMotionState s, V3 motion)
         {
@@ -453,6 +459,7 @@ namespace WolfArena.Core.Rules.Motion
             Height = height;
             ColliderY = height * 0.5f;
             PadCount = FighterBodies.PosePads(s, PadLocal);
+            Mask = MotionWorld.RoomMask;
             others = 0;     // (MASK_ROOM: the map and the walls alone)
             MoveAndCollide(motion, 1, false, true, scriptResult, false);
             return Pos;
