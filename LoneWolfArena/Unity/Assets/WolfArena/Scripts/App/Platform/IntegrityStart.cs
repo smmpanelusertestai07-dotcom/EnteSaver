@@ -1,9 +1,10 @@
 // Not in Godot (Tools/ported_from/unity_only.txt, the sp-secure lane): a release build on an Android phone probes the
-// phone's integrity signals once at start (Server/Diag/IntegritySignals.cs) for its hello to carry; nothing on the
-// phone acts on them. The Editor, the tests and test builds (not WA_HARDENED, not the release package) never probe, so
-// their hello is the Godot game's. The probe reads the process's own files (/proc/self/status and maps, the su and
-// Magisk paths) and asks Java two things (Debug.isDebuggerConnected, Build.TAGS), on the main thread, once: a few
-// milliseconds after the first scene has loaded.
+// phone's integrity signals once at start (Server/Diag/IntegritySignals.cs) for its match ticket asks to carry, while
+// the report's switch is on (IntegrityReport.SEND_SIGNALS: off until the owner approves the Privacy Notice's words for
+// it); nothing on the phone acts on them. The Editor, the tests and test builds (not WA_HARDENED, not the release
+// package) never probe, nor does any build while the switch is off. The probe reads the process's own files
+// (/proc/self/status and maps, the su and Magisk paths) and asks Java two things (Debug.isDebuggerConnected,
+// Build.TAGS), on the main thread, once: a few milliseconds after the first scene has loaded.
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -24,9 +25,9 @@ namespace WolfArena.App
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void ProbeAtStart()
         {
-            if (Application.platform != RuntimePlatform.Android || !LogScrub.AppliesTo(Application.identifier, Hardened, Application.isEditor))
+            if (Application.platform != RuntimePlatform.Android || !IntegrityReport.SendingOn())
                 return;
-            IntegrityReport.SetProbed(IntegritySignals.Probe(new AndroidIntegrityProbe(), true));
+            IntegrityReport.ProbeAtStart(new AndroidIntegrityProbe(), LogScrub.AppliesTo(Application.identifier, Hardened, Application.isEditor));
         }
     }
 
