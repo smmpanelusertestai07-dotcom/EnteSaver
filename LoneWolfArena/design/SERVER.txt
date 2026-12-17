@@ -834,7 +834,9 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   (table retained: topic, payload, at) and the daily budget's counts (table budget: id, day, n). It
   reads the accounts and the runtime settings from D1 and writes nothing there
   (relay/test/no_money_writes.test.mjs holds the relay, wa-match and wa-dl to the writes they have).
-  Its log has no IP, key, code or account id (Workers Logs without invocation logs).
+  Its own log lines have no IP, key, code or account id; Workers Logs without invocation logs, and
+  after a deploy one of the code's log events is checked to carry no request field either (else
+  Workers Logs are turned off for wa-relay: server/README.txt DEPLOY step 4).
 - LOGIN: the first packet must be CONNECT. User name = the account id; password = "<unix ms>.<base64
   signature>": the account key's signature (the API's signing) over the text
       WA1

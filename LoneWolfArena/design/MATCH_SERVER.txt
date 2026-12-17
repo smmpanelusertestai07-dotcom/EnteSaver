@@ -66,7 +66,9 @@ PIECES (server/match/)
                    node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
                    workerd).
 - wrangler.toml    the Cloudflare host's config (no preview addresses; Workers Logs keep what the
-                   code writes, without invocation logs: no request's url, headers or address).
+                   code writes, without invocation logs: no request's url, headers or address;
+                   after a deploy one of the code's log events is checked to carry no request
+                   field either, else Workers Logs are turned off for wa-match).
                    test/: node --test (npm test in server/ runs it).
 
 PROTOCOL V1: GENERAL

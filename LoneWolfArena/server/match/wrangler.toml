@@ -20,8 +20,10 @@ workers_dev = true
 # no preview URL for each uploaded version: only the one address wa-api hands out
 preview_urls = false
 
-# Workers Logs: what the code writes (no IP, key, ticket or pass). No invocation logs: those would
-# keep every request's URL (a room's pass), headers and the caller's IP.
+# Workers Logs without invocation logs (those would keep every request's URL, so a room's pass, its
+# headers and the caller's IP). The code's own lines never hold an IP, key, ticket or pass; after a
+# deploy, check that their log events carry no request field either (else turn [observability] off
+# for this Worker).
 [observability]
 enabled = true
 

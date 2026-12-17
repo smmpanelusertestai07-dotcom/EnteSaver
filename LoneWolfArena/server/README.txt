@@ -279,6 +279,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      each account (SERVER.txt THE RELAY, DAILY BUDGET) is off until the Worker secret RELAY_LIMITS
      is set (JSON {"day", "save"}; the numbers live in the secret only, never in this repository):
        npx wrangler secret put RELAY_LIMITS      (in relay/; paste the JSON when asked)
+     CHECK, once deployed: in Workers Logs (the dashboard: Workers & Pages, wa-relay, Logs), open
+     one of the code's own log events and confirm it carries no request url, headers or IP; if it
+     does, turn [observability] off in relay/wrangler.toml (enabled = false) and deploy again.
   5. The admin panel, wa-admin (ADMIN PANEL below: DEPLOY, FIRST ADMIN USER, CHECK), then the
      one-time WELCOME BONUS for the accounts that exist (ADMIN PANEL below).
   6. The download site, wa-dl (DOWNLOAD SITE below: DEPLOY, then CHECK).
@@ -554,6 +557,9 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
       no-referrer, cache-control no-store and no set-cookie.
     - On a phone: DOWNLOAD gives the APK; its SHA-256 (sha256sum on a computer) is the page's, and
       apksigner verify --print-certs on it prints the page's SIGNING CERTIFICATE SHA-256.
+    - In Workers Logs (the dashboard: Workers & Pages, wa-dl, Logs), open one of the code's own log
+      events and confirm it carries no request url, headers or IP; if it does, turn [observability]
+      off in dl/wrangler.toml (enabled = false) and deploy again.
     - The admin panel's HOME shows DOWNLOADS (0 until the first download after this deploy).
 
   PUBLISH A BUILD, OR GO BACK (dl/tools/pack.sh, the integrator's tool: it changes what every
@@ -700,9 +706,11 @@ PRIVACY
     restore blobs are never logged.
   - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the
     blob (never the account), the same 404 for an unknown and a closed account.
-  - The relay's log has no IP, key, code or account id (a line when an account uses up its daily
-    budget, when RELAY_LIMITS cannot be read, when an alarm run fails or when the hub does not
-    answer); it keeps retained messages only as long as SERVER.txt THE RELAY says.
+  - The relay's own log lines have no IP, key, code or account id (a line when an account uses up
+    its daily budget, when RELAY_LIMITS cannot be read, when an alarm run fails or when the hub
+    does not answer), and Workers Logs keep no invocation logs; that its log events carry no
+    request field either is checked once deployed (DEPLOY step 4: else its logs are turned off).
+    It keeps retained messages only as long as SERVER.txt THE RELAY says.
   - A crash report (wa-diag) has no account id, name or IP: the phone scrubs it and the server
     scrubs it again; its daily caps keep only a keyed hash (DIAG_IP_KEY) of the address and the
     IST day (diag/README.txt PRIVACY). REPORT A PLAYER never tells a player who reported him; a
