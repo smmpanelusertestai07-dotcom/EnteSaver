@@ -25,8 +25,8 @@ import worker from '../src/index.js';
 import { hostKey, roomPass } from '../src/match.js';
 import { DUE_ROOMS_SQL, dueParams } from '../src/settle.js';
 import {
-  D1Shim, MIGRATION_FILES, MIN, SEC, T0, audit, challenge, clock, coins, get, makeEnv, makeKeys, migrationSql, players, post, q, q1,
-  setCfg, startWith, sweep,
+  D1Shim, MIGRATION_FILES, MIN, SEC, T0, audit, challenge, clock, coins, get, hello, makeEnv, makeKeys, migrationSql, players, post, q,
+  q1, setCfg, startWith, sweep,
 } from './helpers.mjs';
 
 before(async () => {
@@ -150,6 +150,140 @@ test('the ask checked: bad fields, no host, a host that cannot be reached, anoth
   const wrong = setup({ MATCH_SERVER_KEY: 'another-server-key-0123456789abcdef' }).env;
   const [x] = await players(wrong, 1);
   assert.deepEqual((await ask(wrong, x, { mode: MODE.SOLO })).body.err, 'match_off');
+});
+
+test('a seat goes by the ask\'s protocol and gun numbers, never by the version a phone said at hello (Godot 1.14.1 and Unity both say code 32)', async () => {
+  const { env, cf } = setup();
+  const ps = await players(env, 10);
+  const [a, b, c, d, e, f, g, h, i, j] = ps;
+  // what each phone says at hello (accounts.ver): Godot's code or name, Unity's name or test code
+  const vers = [32, '1.14.1', '1.14.1-unity.3', 1000003, 31, '1.13.0', 32, '1.14.1-unity.3', 32, 32];
+  for (const [k, p] of ps.entries()) assert.equal((await hello(env, p, { ver: vers[k] })).status, 200);
+  assert.deepEqual([q1(env, 'SELECT ver FROM accounts WHERE id = ?', a.id).ver, q1(env, 'SELECT ver FROM accounts WHERE id = ?', c.id).ver], ['32', '1.14.1-unity.3']);
+  // one ask a second (the queue's order is the order they came in)
+  const askLater = (p, body) => (clock.add(1000), ask(env, p, body));
+  // the same protocol and numbers: they meet, whatever they said (1 v 1, and a DUO group with two strangers)
+  assert.equal((await askLater(a, { mode: MODE.SOLO })).body.wait, true);
+  assert.ok((await askLater(b, { mode: MODE.SOLO })).body.room);
+  assert.deepEqual(cf.made[0].players.map((p) => p.account), [a.id, b.id]);
+  const duo = [c.id, d.id];
+  assert.equal((await askLater(c, { mode: MODE.DUO, group: duo })).body.wait, true);
+  assert.equal((await askLater(d, { mode: MODE.DUO, group: duo })).body.wait, true);
+  assert.equal((await askLater(e, { mode: MODE.DUO })).body.wait, true);
+  assert.ok((await askLater(f, { mode: MODE.DUO })).body.room);
+  const teams = Object.fromEntries(cf.made[1].players.map((p) => [p.account, p.team]));
+  assert.deepEqual(teams, { [c.id]: 0, [d.id]: 0, [e.id]: 1, [f.id]: 1 }, 'the group one team, the strangers the other');
+  // another numbers or protocol: 409 "version", whatever the phone said at hello (g said 32)
+  for (const body of [{ numbers: NUMBERS_V - 1 }, { numbers: NUMBERS_V + 1 }, { proto: PROTO + 1 }]) {
+    const r = await askLater(g, { mode: MODE.SOLO, ...body });
+    assert.deepEqual([r.status, r.body.err], [409, 'version'], JSON.stringify(body));
+  }
+  // a group with a member of other numbers is never made: its other member waits, and two strangers
+  // who come for a DUO do not play with half a group
+  const mixed = [h.id, i.id];
+  assert.equal((await askLater(h, { mode: MODE.DUO, group: mixed })).body.wait, true);
+  assert.equal((await askLater(i, { mode: MODE.DUO, group: mixed, numbers: NUMBERS_V - 1 })).status, 409);
+  assert.equal((await askLater(g, { mode: MODE.DUO })).body.wait, true);
+  assert.equal((await askLater(j, { mode: MODE.DUO })).body.wait, true);
+  assert.equal(cf.made.length, 2, 'no room with half a group');
+  clock.set(T0);
+});
+
+test('blocks and DUEL CHALLENGES FROM at the ticket: the fields checked (bad ones 400); none sent: the ask is as before', async () => {
+  const { env, cf } = setup();
+  const [a] = await players(env, 1);
+  const fifty = [...Array(50).keys()].map((k) => k.toString(16).padStart(32, 'e'));
+  for (const body of [
+    { blocked: 'x' }, { blocked: [a.id.toUpperCase().replace(/[0-9]/g, 'A')] }, { blocked: ['x'] }, { blocked: [...fifty, a.id] }, { blocked: {} },
+    { friends: 5 }, { friends: [7] }, { friends: [...fifty, a.id] }, { challenges_from: 3 }, { challenges_from: -1 }, { challenges_from: '1' },
+    { challenges_from: 1.5 }, { challenges_from: null },
+  ]) {
+    const r = await ask(env, a, { mode: MODE.SOLO, ...body });
+    assert.deepEqual([r.status, r.body.err], [400, 'bad'], JSON.stringify(body).slice(0, 80));
+  }
+  // the asks the host gets: no list keys at all from a phone that sends none
+  const asks = [];
+  const keep = cf.mm.ask.bind(cf.mm);
+  cf.mm.ask = (v) => (asks.push(v), keep(v));
+  assert.equal((await ask(env, a, { mode: MODE.SOLO })).body.wait, true);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: [], friends: fifty, challenges_from: 1 })).body.wait, true);
+  assert.deepEqual(asks.map((v) => ['blocked', 'friends'].filter((k) => k in v)), [[], []], 'nothing to pass while the setting is off');
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: fifty })).status, 200, '50 blocks: fine');
+  assert.deepEqual(asks[2].blocked, fifty);
+});
+
+test('blocks at the ticket: two who may not meet never get one room (quick and custom rooms; never in a paid room); always on', async () => {
+  const { env, cf } = setup();
+  const [a, b, c, d, e] = await players(env, 5);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: [b.id] })).body.wait, true);
+  clock.add(1000);
+  assert.equal((await ask(env, b, { mode: MODE.SOLO })).body.wait, true, 'a blocks b');
+  clock.add(1000);
+  const sc = await ask(env, c, { mode: MODE.SOLO });
+  assert.equal(sc.status, 200);
+  assert.deepEqual(cf.made[0].players.map((p) => p.account), [a.id, c.id]);
+  // a custom room: a member who blocks the joiner, or is blocked by him: as if no such code
+  const o = await ask(env, d, { code: 'new', blocked: [b.id] });
+  assert.equal(o.status, 200);
+  const r1 = await ask(env, b, { code: o.body.code });
+  assert.deepEqual([r1.status, r1.body.err], [404, 'code']);
+  const r2 = await ask(env, e, { code: o.body.code, blocked: [d.id] });
+  assert.deepEqual([r2.status, r2.body.err], [404, 'code']);
+  assert.equal((await ask(env, e, { code: o.body.code })).body.members.length, 2);
+  clock.set(T0);
+});
+
+test('DUEL CHALLENGES FROM at the ticket: only while match_friends_only is on, only in quick matches; NOBODY is 403 "nobody"', async () => {
+  const { env, cf } = setup();
+  const [a, b, c, d, e, f] = await players(env, 6);
+  // off (the default): as before, whatever the phone says
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, challenges_from: 1, friends: [] })).body.wait, true);
+  clock.add(1000);
+  assert.equal((await ask(env, b, { mode: MODE.SOLO, challenges_from: 2 })).status, 200, 'off: a stranger, and NOBODY searches');
+  assert.deepEqual(cf.made[0].players.map((p) => p.account), [a.id, b.id]);
+  setCfg(env, 'match_friends_only', true);
+  const n = await ask(env, c, { mode: MODE.DUO, challenges_from: 2 });
+  assert.deepEqual([n.status, n.body.err], [403, 'nobody']);
+  assert.equal((await ask(env, c, { mode: MODE.SOLO, challenges_from: 1, friends: [e.id] })).body.wait, true);
+  clock.add(1000);
+  assert.equal((await ask(env, d, { mode: MODE.SOLO })).body.wait, true, 'd is not c\'s friend');
+  clock.add(1000);
+  assert.equal((await ask(env, c, { mode: MODE.SOLO, challenges_from: 1, friends: [e.id] })).body.wait, true);
+  const se = await ask(env, e, { mode: MODE.SOLO });
+  assert.equal(se.status, 200);
+  assert.deepEqual(cf.made[1].players.map((p) => p.account), [c.id, e.id], 'the friend: the room');
+  // EVERYONE (or no field) meets anyone; custom rooms never read DUEL CHALLENGES FROM
+  assert.equal((await ask(env, f, { mode: MODE.SOLO, challenges_from: 0 })).status, 200);
+  assert.deepEqual(cf.made[2].players.map((p) => p.account), [d.id, f.id]);
+  const room = await ask(env, a, { q: 'q-room-a', code: 'new', challenges_from: 2 });
+  assert.equal(room.status, 200);
+  assert.equal((await ask(env, b, { q: 'q-room-b', code: room.body.code, challenges_from: 1, friends: [] })).body.members.length, 2);
+  setCfg(env, 'match_friends_only', false);
+  clock.set(T0);
+});
+
+test('the lists are only for that ask: never written to the database, never in a log line', async () => {
+  const { env } = setup();
+  const [a, b] = await players(env, 2);
+  setCfg(env, 'match_friends_only', true);
+  const secretIds = ['b10c0000000000000000000000000001', 'f00d0000000000000000000000000002'];
+  const lines = [];
+  const real = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+  for (const k of Object.keys(real)) console[k] = (...x) => lines.push(x.map(String).join(' '));
+  try {
+    await ask(env, a, { mode: MODE.SOLO, blocked: [secretIds[0]], challenges_from: 1, friends: [secretIds[1], b.id] });
+    await ask(env, b, { mode: MODE.SOLO, blocked: [secretIds[0]] });
+    await ask(env, a, { code: 'new', blocked: [secretIds[0]] });
+  } finally {
+    Object.assign(console, real);
+  }
+  for (const id of secretIds) assert.ok(!lines.some((l) => l.includes(id)), `no log line names ${id}`);
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name);
+  for (const t of tables) {
+    const dump = JSON.stringify(q(env, `SELECT * FROM "${t}"`));
+    for (const id of secretIds) assert.ok(!dump.includes(id), `table ${t} keeps nothing of the lists`);
+  }
+  setCfg(env, 'match_friends_only', false);
 });
 
 test('BR goes to the Node host only; without one it is off', async () => {

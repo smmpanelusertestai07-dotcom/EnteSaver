@@ -74,6 +74,7 @@ describe('checkSetting: every key', () => {
       'withdraw_restore_wait_h',
       'recovery_keyed',
       'room_pass',
+      'match_friends_only',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -210,17 +211,17 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('withdraw_restore_wait_h: hours from 0 (no wait) to 720; recovery_keyed, room_pass: true or false (off by default)', () => {
+  test('withdraw_restore_wait_h: hours from 0 (no wait) to 720; recovery_keyed, room_pass, match_friends_only: true or false (off by default)', () => {
     good('withdraw_restore_wait_h', 0);
     good('withdraw_restore_wait_h', 720);
     for (const v of [-1, 721, 1.5, '3', null, true, [5], NaN]) badValue('withdraw_restore_wait_h', v);
-    for (const k of ['recovery_keyed', 'room_pass']) {
+    for (const k of ['recovery_keyed', 'room_pass', 'match_friends_only']) {
       good(k, true);
       good(k, false);
       for (const v of [1, 0, 'true', null, [], {}]) badValue(k, v);
     }
     const d = defaults({});
-    assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass], [0, false, false]);
+    assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass, d.match_friends_only], [0, false, false, false]);
   });
 
   test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought, the gift rules', () => {
@@ -387,7 +388,7 @@ describe('the loader', () => {
   test('/v1/status never shows a HIDDEN key even when its row is set', async () => {
     assert.deepEqual([...HIDDEN], [
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
-      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);
