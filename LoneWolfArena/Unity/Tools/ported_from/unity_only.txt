@@ -48,3 +48,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   system's certificate authorities only; android:exported="false" for every component without an intent filter, and a
   build stop for any other exported one but a launcher or a permission-guarded one; no debuggable manifest outside a
   development build). Tests: Tests/Editor/SecurityManifestSetupTests.cs.
+  Scripts/Editor/ReleaseHardening.cs with BuildTools.BuildApk (every release build, and a test APK with WA_HARDEN=1:
+  managed stripping High, IL2CPP Master, method-only stack traces, no script debugging, profiler or deep profiling, the
+  WA_HARDENED define; the settings put back after the build; never a development, fast or goldens build) and the
+  JsonUtility types High stripping must keep (Assets/WolfArena/link.xml). Tests: Tests/Editor/ReleaseHardeningTests.cs,
+  LinkXmlTests.cs.
