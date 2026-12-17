@@ -75,6 +75,17 @@ namespace WolfArena.UI
             canvas.QueueRedraw();
         }
 
+        /// <summary>
+        /// prize_banner.gd _process as the HUD runs it (HUD.Process, every frame: the HUD's assembly does not see the server): Tick
+        /// with the registered server's ServerApi.ResultDue() (G1: only the match bound to its paid challenge) and ServerApi.Paid
+        /// (Server.result_due(), Server.paid); no server registered: none due. Allocates nothing.
+        /// </summary>
+        public void Follow(double delta, Vector2 viewSize, float unit)
+        {
+            ServerApi api = Services.TryGet(out ServerApi found) ? found : null;
+            Tick(delta, api != null && api.ResultDue(), api?.Paid, viewSize, unit);
+        }
+
         /// <summary>The banner's own numbers when forced (tours and tests).</summary>
         public void Show(PrizeInfo n)
         {

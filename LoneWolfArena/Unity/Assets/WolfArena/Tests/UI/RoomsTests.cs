@@ -106,6 +106,39 @@ namespace WolfArena.UI.Tests
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(100L * 32L), "only the counted number's text, once a new number");
         }
 
+        /// <summary>The HUD's call (HUD.Process: PrizeBanner.Follow every frame): the registered server's ResultDue and Paid, placed
+        /// under the score bar; no server, or a paid challenge with no match bound to it: hidden; nothing allocated per frame.</summary>
+        [Test]
+        public void PrizeBanner_Follow_Shows_The_Registered_Servers_Own_Paid_Match_Only()
+        {
+            var banner = new PrizeBanner();
+            var view = new Vector2(1280f, 720f);
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "no server: no banner");
+            ServerApi api = PaidHost("t1", "t1", true);
+            Services.Register(api);
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "no match bound to the challenge: no banner");
+            Bind(api, true);
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.Flex), "its own room's match: the banner");
+            Assert.That(banner.Info.Fee, Is.EqualTo(20L));
+            Assert.That(banner.Info.Team, Is.True, "a DUO challenge: each winner's share");
+            Vector2 at = PrizeBanner.PositionFor(view, 720f);
+            Assert.That(banner.style.left.value.value, Is.EqualTo(at.x));
+            Assert.That(banner.style.top.value.value, Is.EqualTo(at.y));
+            for (int i = 0; i < 50; i++)
+                banner.Follow(0.016, view, 720f);                     // (warm up)
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++)
+                banner.Follow(0.016, view, 720f);
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "nothing allocated per frame");
+            api.UnbindPaid();
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "the match is over: hidden");
+            Assert.That(banner.Age, Is.EqualTo(0.0));
+        }
+
         [Test]
         public void PrizeBanner_Position_Rounds_Half_Away_From_Zero()
         {
