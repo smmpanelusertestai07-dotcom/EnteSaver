@@ -314,6 +314,9 @@ export function makeHub(Base) {
       if (!a) return null;
       const key = await keyFor(m.user, a.pk);
       if (!key || !(await verifySig(key, relayText(tsText), m.pass.slice(dot + 1)))) return null;
+      // again after the waits: the account's other sockets may have used its budget up meanwhile
+      // (the check above saves the database read)
+      if (this.spent(m.user, Date.now())) return null;
       return m.user;
     }
 

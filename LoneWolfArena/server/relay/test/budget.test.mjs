@@ -224,6 +224,30 @@ describe('the daily budget', () => {
     assert.deepEqual(rows(ctx).map((r) => r.n), [31]);
   });
 
+  test('a login that waits for the database while the account\'s other socket uses up the budget is refused', async () => {
+    const { env, ps, hub } = await setup({ day: 30, save: 10 }, 2);
+    const [a] = ps;
+    const a1 = await online(hub, a);
+    // the next login's account read waits until a1 is past the budget
+    let open;
+    const gate = new Promise((r) => {
+      open = r;
+    });
+    const prepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      const st = prepare(sql);
+      if (!/^SELECT pk FROM accounts/.test(sql)) return st;
+      return { bind: (...v) => ({ first: async () => (await gate, st.bind(...v).first()) }) };
+    };
+    const late = new Client(hub);
+    const answer = late.login(a);
+    for (let i = 0; i < 31; i++) await a1.send(PINGREQ);
+    assert.equal(a1.closed, true, 'past the budget');
+    open();
+    assert.deepEqual(await answer, CONNACK_REFUSED);
+    assert.equal(late.closed, true);
+  });
+
   test('a refused login or one to another account costs nothing; the retention run deletes the counts of the days before', async () => {
     const { ps, hub, ctx } = await setup({ day: 30, save: 5 }, 2);
     const [a, b] = ps;
