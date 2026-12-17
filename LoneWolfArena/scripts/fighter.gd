@@ -1590,7 +1590,8 @@ func _update_lean(delta: float) -> void:
 ## tick, at most SOFT_PUSH (a light push), to the side (off a head too), never toward the far side
 ## of the first touch (_touch_side): one that came in deeper than its middle is never pushed
 ## through, and no move of its own goes that way while they touch. The velocity into the other
-## goes. The match server does the same (bodies.js keepApart: it has every body where it is).
+## goes. Its own moves are swept against the map and the walls alone (_apart_move). The match
+## server does the same (bodies.js keepApart: it has every body where it is).
 func _keep_apart(from: Vector3) -> void:
 	var near := _near_bodies(from)
 	if near.is_empty():
@@ -1686,7 +1687,7 @@ func _keep_apart(from: Vector3) -> void:
 			push.y = 0.0                 # (the floor holds it: the push to the side stays)
 		if push.length() < 0.0001:
 			break
-		move_and_collide(push)
+		_apart_move(push)
 	_touch_side = sides
 	if not touched:
 		return
@@ -1702,12 +1703,25 @@ func _keep_apart(from: Vector3) -> void:
 				hi = t
 			else:
 				lo = t
-		move_and_collide(from + way * lo - global_position)
+		_apart_move(from + way * lo - global_position)
 		if way.length() > 0.000001:
 			var u := way.normalized()
 			var along := velocity.dot(u)
 			if along > 0.0:
 				velocity -= u * along
+
+
+## One of _keep_apart's own moves (`by`), swept against the map and the walls alone: the fighters
+## are its business, worked out where they are now. The engine has them where the last physics step
+## left them (a tick behind one that moved since), and one this body touches stops at once any move
+## with the least part toward it: squeezed between two (sliding along one as a third ran into it
+## from behind), the way out of the one it was pushed into was stopped by the other, and so was the
+## way back, which left it inside (the TRAINING SQUAD's pile-up, tests/collide_check.gd).
+func _apart_move(by: Vector3) -> void:
+	var mask := collision_mask
+	collision_mask = MASK_ROOM
+	move_and_collide(by)
+	collision_mask = mask
 
 
 ## Where this body (its feet at `from`) meets fighter f in a standoff (f's feet; INF: none), see

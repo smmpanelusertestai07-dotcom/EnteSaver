@@ -32,6 +32,9 @@ extends Node
 ##   put where its states say), standing, crouched and prone, head on and off centre, and into the
 ##   dummy lying prone: no overlap after any tick, never through (head on it stops on its side);
 ##   bots walk into each other head on, off centre, four into one spot, one crawling: the same;
+##   and the TRAINING SQUAD's pile-up (one sliding along a second as a third runs into it from
+##   behind, squeezed between the two; the last tick of a run that failed, replayed and played on,
+##   heading five ways, walking and sprinting): the same;
 ## - the other phone's fighter's states come into the standing player and stop inside it: the
 ##   player is eased out (at most Fighter.SOFT_PUSH a tick: a light push, no jerk) to no overlap,
 ##   on its own side;
@@ -204,6 +207,7 @@ func run(autotest: Node) -> int:
 		await _walk_into_bodies()
 	if _part("bots"):
 		await _bots_into_each_other()
+		await _pile_up()
 	if _part("puppet"):
 		await _puppet_comes_in()
 		await _puppet_on_slope()
@@ -1032,6 +1036,37 @@ func _bots_into_each_other() -> void:
 	crawler.queue_free()
 	stander.queue_free()
 	await _tick(3)
+
+
+## The TRAINING SQUAD's pile-up, from a run that failed (GHOST 1.85 cm inside REX): its last tick
+## replayed, each bot where it was and as fast, in the same order in the tree (REX moves before
+## GHOST, so the engine has REX a tick behind when GHOST moves), then played on. VIPER runs into
+## GHOST, GHOST slides along VIPER, REX runs into GHOST from behind, RAPTOR is beside them: GHOST is
+## squeezed between REX and VIPER, heading five ways, walking and sprinting.
+func _pile_up() -> void:
+	var c := Vector3(30, 0, 8)
+	_begin("the TRAINING SQUAD's pile-up: one sliding along a second as a third runs into it from behind")
+	for turn: float in [-45.0, -30.0, -15.0, 0.0, 15.0]:
+		for sprint: bool in [false, true]:
+			var viper := _walker("VIPER", c)
+			var rex := _walker("REX", c + Vector3(-0.07, 0, -1.438))
+			var raptor := _walker("RAPTOR", c + Vector3(0.694, 0, -0.2))
+			var ghost := _walker("GHOST", c + Vector3(0.158, 0, -0.702))
+			await _tick(4)
+			# (the tick's start: the velocities of the tick before, each heading on as it was)
+			viper.velocity = Vector3(-0.69, 0, -2.03)
+			rex.velocity = Vector3(-0.44, 0, 4.63)
+			ghost.velocity = Vector3(-3.52, 0, -0.79)
+			viper.goal = viper.global_position + Vector3(0, 0, -5)
+			rex.goal = rex.global_position + Vector3(-0.095, 0, 0.995) * 5.0
+			raptor.goal = raptor.global_position + Vector3(-0.28, 0, -0.96) * 5.0
+			ghost.goal = ghost.global_position + Vector3(-0.82, 0, 0.57).rotated(Vector3.UP, deg_to_rad(turn)) * 5.0
+			ghost.sprinting = sprint
+			await _run(30, [viper, rex, raptor, ghost])
+			for f: Fighter in [viper, rex, raptor, ghost]:
+				f.queue_free()
+			await _tick(3)
+	_end()
 
 
 ## The other phone's fighter's states come into the standing player and stop inside it (its phone
