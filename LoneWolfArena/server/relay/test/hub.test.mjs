@@ -197,6 +197,10 @@ describe('limits', () => {
     assert.equal(b.closed, false);
     await b.send(publish(R('lobby'), 'x'.repeat(MAX_PAYLOAD + 1)));
     assert.equal(b.closed, true);
+    // subscriptions past what the runtime keeps of a socket's attachment (2,048 bytes) close it too
+    const c = await online(hub, ps[0]);
+    for (let i = 0; i < 20; i++) await c.send(subscribePacket(i + 1, R(`r/${'x'.repeat(100)}${i}`)));
+    assert.equal(c.closed, true);
   });
 
   test(`at most ${MAX_CONNS} sockets: then sockets that never signed in within ${CONNECT_WAIT / SEC} s make room, else 503`, async () => {

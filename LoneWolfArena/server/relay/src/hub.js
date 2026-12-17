@@ -178,20 +178,22 @@ export function makeHub(Base) {
       if (!c) {
         const a = ws.deserializeAttachment() || {};
         // u, ud: as save(); in: whether u is in its account's count (this.budget) already
-        c = { id: a.id || '', subs: a.subs || [], at: a.at || 0, buf: new Uint8Array(0), n: 0, sec: 0, chain: Promise.resolve(), u: a.u || 0, ud: a.ud || 0, in: false };
+        c = { id: a.id || '', subs: a.subs || [], at: a.at || 0, buf: new Uint8Array(0), n: 0, sec: 0, chain: Promise.resolve(), u: a.u || 0, ud: a.ud || 0, in: false, dirty: false };
         this.conns.set(ws, c);
       }
       return c;
     }
 
     // The socket's attachment: its account, subscriptions and accept time; with a budget, what it
-    // counted and has not written down (u) and the day of that count (ud).
+    // counted and has not written down (u) and the day of that count (ud). A count that changed
+    // (dirty) is saved once at the end of the message that changed it (receive).
     save(ws, c) {
       const a = { id: c.id, subs: c.subs, at: c.at };
       if (c.ud) {
         a.u = c.u;
         a.ud = c.ud;
       }
+      c.dirty = false;
       ws.serializeAttachment(a);
     }
 
@@ -293,6 +295,7 @@ export function makeHub(Base) {
             return this.drop(ws);
         }
       }
+      if (c.dirty) this.save(ws, c);
     }
 
     // The account id, or null (refused). A database error refuses too: the phone tries again.
@@ -358,7 +361,8 @@ export function makeHub(Base) {
 
     // One packet of the account's budget, counted by the socket that sent it: false when the
     // account went past the budget (none: always true). The socket writes its count down every
-    // lim.save packets (and when it closes: flush).
+    // lim.save packets (and when it closes: flush); its attachment takes the count at the end of
+    // the message (dirty).
     spend(ws, c, now) {
       const lim = this.lim;
       if (!lim) return true;
@@ -372,7 +376,7 @@ export function makeHub(Base) {
       c.u++;
       b.u++;
       if (c.u >= lim.save) this.flush(ws, c, now);
-      else this.save(ws, c);
+      else c.dirty = true;
       return b.n + b.u <= lim.day;
     }
 

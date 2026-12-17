@@ -248,6 +248,23 @@ describe('the daily budget', () => {
     assert.equal(late.closed, true);
   });
 
+  test('a message\'s packets are counted in the socket\'s attachment once, at the end of the message, not once a packet', async () => {
+    const { ps, hub } = await setup({ day: 1000, save: 50 }, 1);
+    const a = await online(hub, ps[0]);
+    const saves = () => a.ws.saves;
+    let was = saves();
+    await a.send(Uint8Array.from(Array.from({ length: 10 }, () => [...PINGREQ]).flat()));
+    assert.deepEqual([saves() - was, a.ws.att.u], [1, 10]);
+    was = saves();
+    await a.send(PINGREQ, PINGREQ, PINGREQ);
+    assert.deepEqual([saves() - was, a.ws.att.u], [3, 13], 'one a message');
+    // past save packets the count is written down (and the attachment saved) on the way
+    was = saves();
+    await a.send(Uint8Array.from(Array.from({ length: 45 }, () => [...PINGREQ]).flat()));
+    assert.deepEqual([saves() - was, a.ws.att.u], [2, 8], 'written down at 50, then 8 more');
+    assert.equal(a.closed, false);
+  });
+
   test('a refused login or one to another account costs nothing; the retention run deletes the counts of the days before', async () => {
     const { ps, hub, ctx } = await setup({ day: 30, save: 5 }, 2);
     const [a, b] = ps;
