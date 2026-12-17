@@ -98,3 +98,5 @@ BY HAND (adb cannot do these on an ordinary phone)
     run right, rewards follow the server's time, "app resumed after" counts the real time away.
   - Clear cache, then clear storage, in Settings > Apps > the game: the game starts clean both times (after clear
     storage: a new player), no crash.
+  - In the lobby's SETTINGS move a slider and press Home at once, then end the game from the computer
+    (adb shell am kill <package>, the app in the background): opened again, the slider kept its new place.

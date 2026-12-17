@@ -16,7 +16,8 @@
 //  - the storage full: a line for the player when a save failed (FileStore.WriteFailed), or at the start or a resume,
 //    while the files folder has less than 32 MB free (Core's DiskWatch; the saves themselves stay whole);
 //  - the network: a line in the menus when the internet went or came back, or a sign-in page holds the Wi-Fi (Core's
-//    NetNotes); every change in the log. The online match's reconnect is lane sp-net's: it listens to IPhoneLife.
+//    NetNotes); every change in the log. The online match's reconnect is lane sp-net's: it listens to IPhoneLife;
+//  - the background: the lobby's open SETTINGS panel writes the settings at once (a match's hears it from its arena).
 // Every change goes to the log as one "WolfArena: phone ..." line (the device lab's script collects them:
 // Tools/devicelab). Per frame it allocates nothing. Tests: Tests/App/PhoneHostTests.cs (PlayMode).
 using System;
@@ -316,6 +317,12 @@ namespace WolfArena.App
         void OnWentAway()
         {
             Say("app paused");
+            // settings_panel.gd _notification APPLICATION_PAUSED: an open SETTINGS panel writes the settings at once ("the
+            // phone may end the app while it is in the background"), not SAVE_DELAY_S later. A match's panel hears it
+            // through Arena.AppPaused (MatchScreens); the lobby's, which no scene object tells, here.
+            var lobby = FindAnyObjectByType<LobbyEntry>();
+            if (lobby != null && lobby.View != null)
+                lobby.View.FindSettings()?.AppPaused();
         }
 
         void OnCameBack(PhoneAway away)
