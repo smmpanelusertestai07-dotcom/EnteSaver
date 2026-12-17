@@ -217,6 +217,8 @@ namespace WolfArena.Server.Tests
             Assert.That(Answer(false, "{}", "net", 0).Text, Is.EqualTo("NO INTERNET: YOUR REPORT WAS NOT SENT."));
             Assert.That(Answer(false, "{}", "", 0).Err, Is.EqualTo("net"));
             Assert.That(Answer(false, "{}", "", 0).Text, Is.EqualTo("NO INTERNET: YOUR REPORT WAS NOT SENT."));
+            Assert.That(Answer(false, "{}", ServerApi.DAY_CAP_ERR, 429).Text, Is.EqualTo("SERVERS BUSY UNTIL 05:30 IST: YOUR REPORT WAS NOT SENT."),
+                "Cloudflare's daily cap page: not the phone's internet");
             foreach ((string err, int code) in new[]
             {
                 ("maintenance", 503), ("slow", 429), ("bad", 400), ("self", 409), ("blocked", 403), ("server_full", 0), ("busy", 429),

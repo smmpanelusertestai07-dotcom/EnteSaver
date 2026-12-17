@@ -1,6 +1,7 @@
 // The tours lane (STEP 2): the MENUS tour's boot screen and lobby (tests/shots_menus.gd main 8dca1cd, run()'s first
 // part): the boot screen and LoadingCache, the first start's name prompt, the lobby's layout, the drag that turns the
-// hero, the name editor, PROFILE, the players online and FRIENDS, the wardrobe, and the quit dialog.
+// hero, the name editor, PROFILE, the players online and FRIENDS, the wardrobe (sp-fixnow R6-2: no longer skipped as
+// TODO(wardrobe), App/WardrobeHooks.cs opens it), and the quit dialog.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -334,23 +335,80 @@ namespace WolfArena.Tour.Tests
             Skip("social", "back closes the ONLINE window");
         }
 
-        /// <summary>The wardrobe (open with a tap, every outfit listed, a card tap previews and wears it, LOBBY POSE,
-        /// the X, EQUIP, back). TODO(wardrobe): the wardrobe page (lobby_wardrobe.gd; TourGaps.OpenWardrobe): until it is
-        /// in, the lobby opens a stand-in page, so every check and PNG of it is skipped.</summary>
-        void TourWardrobe()
+        /// <summary>
+        /// The wardrobe (shots_menus.gd run()'s "Wardrobe" part): open with a tap on the bar's WARDROBE, every outfit
+        /// listed (no rarity tabs), a card's tap previews it and the hero wears it at once (its name on the tag, EQUIP
+        /// yellow); LOBBY POSE lists STAND TALL, RANDOM and the poses, and a tile plays one; the X closes it with
+        /// nothing equipped (the outfit back); EQUIP saves the shown outfit (a grey EQUIPPED); back closes it and keeps
+        /// the equipped outfit. lobby.get("wardrobe") is Wardrobe.IsOpenOn, lobby._preview_bundle the wardrobe's
+        /// PreviewBundle, lobby.model.bundle the stage's hero's (LobbyStage.HeroBundle).
+        /// </summary>
+        IEnumerator TourWardrobe()
         {
-            const string lane = "wardrobe";
-            Skip(lane, "wardrobe lists Bundle_royal");
-            Skip(lane, "tapping a bundle card previews it");
-            Skip(lane, GStr.Format("the wardrobe lists all %d outfits, with no rarity tabs", (long)CharacterModel.BundleIds.Length));
-            Skip(lane, "a tapped outfit is worn at once, its name on the tag, EQUIP yellow");
-            SkipShot(lane, "m05_wardrobe", "the wardrobe with an outfit tapped");
-            Skip(lane, "LOBBY POSE lists STAND TALL, RANDOM and the poses");
-            SkipShot(lane, "m05b_wardrobe_pose", "LOBBY POSE with a pose tapped");
-            Skip(lane, "the X closes the wardrobe: nothing equipped, the outfit back");
-            Skip(lane, "EQUIP saves the outfit, EQUIPPED greyed");
-            SkipShot(lane, "m05c_wardrobe_equipped", "the wardrobe after EQUIP");
-            Skip(lane, "back closes the wardrobe and keeps the equipped outfit");
+            VisualElement wardRow = lobby.Q("BundlesButton");
+            yield return Tap(wardRow);
+            yield return Wait(1.2);
+            VisualElement royal = lobby.Q("Bundle_royal");
+            Check(royal != null, "wardrobe lists Bundle_royal");
+            if (royal != null)
+            {
+                yield return Tap(royal);
+                yield return Wait(0.6);
+            }
+            Wardrobe ward = Wardrobe.Find(lobby);
+            Check(ward != null && ward.PreviewBundle == "royal", "tapping a bundle card previews it");
+            int listed = 0;
+            foreach (string id in CharacterModel.BundleIds)
+                if (lobby.Q("Bundle_" + id) != null)
+                    listed++;
+            Check(listed == CharacterModel.BundleIds.Length && lobby.Q("Tab_epic") == null,
+                GStr.Format("the wardrobe lists all %d outfits, with no rarity tabs", (long)CharacterModel.BundleIds.Length));
+            UiButton equipB = lobby.Q<UiButton>("EquipButton");
+            Label tag = lobby.Q<Label>("WardrobeTag");
+            Check(HeroBundle() == "royal" && equipB != null && !equipB.Disabled && tag != null && !string.IsNullOrEmpty(tag.text),
+                "a tapped outfit is worn at once, its name on the tag, EQUIP yellow");
+            yield return Settle(0.5);
+            yield return Shot("m05_wardrobe");
+            // LOBBY POSE: a tile plays its pose on the character
+            yield return Tap(lobby.Q("WardTab_lobby"));
+            yield return Settle(0.3);
+            VisualElement hip = lobby.Q("Pose_lobby_hip");
+            Check(hip != null && lobby.Q("Pose_random") != null && lobby.Q("Pose_stance") != null,
+                "LOBBY POSE lists STAND TALL, RANDOM and the poses");
+            if (hip != null)
+            {
+                yield return Tap(hip);
+                yield return Settle(0.6);
+            }
+            yield return Shot("m05b_wardrobe_pose");
+            yield return Tap(lobby.Q("WardrobeClose"));
+            yield return Settle(0.8);
+            Check(!Wardrobe.IsOpenOn(lobby) && GV.Str(game.Profile.Get("bundle", "")) == savedBundle && HeroBundle() == savedBundle
+                && GV.Str(game.Profile.Get("lobby_pose", "")) == "", "the X closes the wardrobe: nothing equipped, the outfit back");
+            // EQUIP saves the shown outfit and turns grey EQUIPPED
+            yield return Tap(wardRow);
+            yield return Wait(1.0);
+            yield return Tap(lobby.Q("Bundle_royal"));
+            yield return Settle(0.3);
+            equipB = lobby.Q<UiButton>("EquipButton");
+            yield return Tap(equipB);
+            yield return Settle(0.3);
+            Check(GV.Str(game.Profile.Get("bundle", "")) == "royal" && equipB != null && equipB.Disabled && Wardrobe.IsOpenOn(lobby),
+                "EQUIP saves the outfit, EQUIPPED greyed");
+            yield return Shot("m05c_wardrobe_equipped");
+            game.Profile["bundle"] = savedBundle;
+            game.SaveProfile();
+            Back();
+            yield return Settle(0.8);
+            Check(!Wardrobe.IsOpenOn(lobby) && HeroBundle() == savedBundle, "back closes the wardrobe and keeps the equipped outfit");
+        }
+
+        /// <summary>lobby.model.bundle: the outfit the Lobby scene's hero wears (LobbyStage.HeroBundle); null without a
+        /// hero.</summary>
+        static string HeroBundle()
+        {
+            LobbyEntry entry = AutoTour.Find<LobbyEntry>();
+            return entry != null && entry.Stage != null ? entry.Stage.HeroBundle() : null;
         }
 
         /// <summary>Back with nothing open asks before quitting; CANCEL and back both close the dialog.</summary>

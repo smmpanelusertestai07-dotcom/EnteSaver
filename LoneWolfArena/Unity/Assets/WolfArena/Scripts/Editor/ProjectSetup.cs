@@ -167,6 +167,10 @@ namespace WolfArena.EditorTools
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.Android.forceInternetPermission = true;   // the game's server (UnityWebRequest)
             PlayerSettings.Android.optimizedFramePacing = true;      // steady 60 FPS (Android frame pacing)
+            // The CPU and GPU time of each frame (FrameTimingManager) in every build, not only development ones:
+            // PerfGovernor measures a phone for AUTO graphics and its dynamic resolution with them (perf_governor.gd
+            // reads the viewport's measured render time); without them AUTO never steps a level up (sp-fixnow).
+            PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.Android.startInFullscreen = true;         // export_presets.cfg screen/immersive_mode
             PlayerSettings.Android.androidTVCompatibility = false;   // package/show_in_android_tv=false
 #pragma warning disable CS0618 // (its successor, appCategory, takes a type 6.3 does not make public)
@@ -617,6 +621,8 @@ namespace WolfArena.EditorTools
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
+            Expect(PlayerSettings.enableFrameTimingStats,
+                "frame timing stats must be on (PerfGovernor's CPU and GPU frame times: AUTO graphics and dynamic resolution)");
             Expect(PlayerSettings.Android.preferredDataLocation == AndroidPreferredDataLocation.ForceInternal,
                 "Android data location must be ForceInternal (internal storage, as the Godot game's user://): "
                 + "the account key and the signed save never go where other apps can read them");

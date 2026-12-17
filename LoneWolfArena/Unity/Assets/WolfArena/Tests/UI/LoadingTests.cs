@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -143,7 +144,11 @@ namespace WolfArena.UI.Tests
             foreach (var pair in numbers)
                 Assert.That(pair.Value, Is.EqualTo(Golden.Num(c[pair.Key])), pair.Key);
             Assert.That(Loading.LAST_STATUS, Is.EqualTo((string)c["LAST_STATUS"]), "LAST_STATUS");
-            Assert.That(Loading.PROPS, Is.EqualTo(Strings(c["PROPS"])), "PROPS");
+            // PROPS as on main (loading.gd 65f9cbc): the golden pin's five guns load as every gun's model (BootLoads.Files)
+            var props = Strings(c["PROPS"]);
+            var guns = new[] { "weapon_ar", "weapon_smg", "weapon_sg", "weapon_pistol", "weapon_sniper" };
+            Assert.That(props.FindAll(p => Array.IndexOf(guns, p) >= 0), Is.EqualTo(guns), "the pin's guns among the props");
+            Assert.That(Loading.PROPS, Is.EqualTo(props.FindAll(p => Array.IndexOf(guns, p) < 0)), "PROPS");
             // TIPS as on main (loading.gd f706aaf): two tips' numbers changed after the golden's pin
             var tips = Strings(c["TIPS"]);
             Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
@@ -465,6 +470,57 @@ namespace WolfArena.UI.Tests
             Loading.HoldForTest = false;
             view.Process(1.0 / 60.0);
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }), "it goes on once the hold is off");
+        }
+
+        [Test]
+        public void TheFinishedBootStartsTheShaderWarmUpOnceButNotForAnAutomatedRunOrAHold()
+        {
+            int starts = 0;
+            Action was = Loading.StartShaderWarmup;
+            Loading.StartShaderWarmup = () => starts++;
+            try
+            {
+                // the app (loading.gd _finish_boot: Game.autotest == "", not hold_for_test): once, as the boot finishes
+                var view = Boot(null);                      // (made as an automated run: no studio mark to wait for)
+                IntroSting.AutomatedRun = false;
+                for (int k = 0; k < 120; k++)
+                {
+                    view.Process(1.0 / 60.0);
+                    if (!view.Done)
+                        Assert.That(starts, Is.EqualTo(0), "not before the files are in");
+                }
+                Assert.That(view.Done, Is.True);
+                Assert.That(starts, Is.EqualTo(1), "the warm-up under the root, once");
+                // an automated run: none
+                IntroSting.AutomatedRun = true;
+                view = Boot(null);
+                for (int k = 0; k < 120; k++)
+                    view.Process(1.0 / 60.0);
+                Assert.That(view.Done, Is.True);
+                Assert.That(starts, Is.EqualTo(1), "Game.autotest: no warm-up");
+                // a test that holds the screen: none
+                view = Boot(null);
+                IntroSting.AutomatedRun = false;
+                Loading.HoldForTest = true;
+                for (int k = 0; k < 120; k++)
+                    view.Process(1.0 / 60.0);
+                Assert.That(view.Done, Is.True);
+                Assert.That(starts, Is.EqualTo(1), "hold_for_test: no warm-up");
+            }
+            finally
+            {
+                Loading.StartShaderWarmup = was;
+            }
+        }
+
+        [Test]
+        public void TheDefaultWarmUpStartsNothingOutsidePlay()
+        {
+            int before = UnityEngine.Object.FindObjectsByType<WolfArena.Game.World.ShaderWarmup>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None).Length;
+            Loading.StartShaderWarmup();
+            Assert.That(UnityEngine.Object.FindObjectsByType<WolfArena.Game.World.ShaderWarmup>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None).Length, Is.EqualTo(before), "the Editor's edit mode runs none of its frames");
         }
 
         [Test]
@@ -1271,14 +1327,18 @@ namespace WolfArena.UI.Tests
         public void TheBootFilesAreStartBootLoadsList()
         {
             var files = BootLoads.Files();
-            Assert.That(files.Count, Is.EqualTo(3 + Loading.PROPS.Count + BootLoads.SOUNDS.Count));
+            var guns = Weapons.Models();
+            Assert.That(guns.Count, Is.EqualTo(13), "every gun's own model, each once (the 12 picks and the sidearm)");
+            Assert.That(files.Count, Is.EqualTo(3 + Loading.PROPS.Count + guns.Count + BootLoads.SOUNDS.Count));
             Assert.That(files[0], Is.EqualTo(("Art/character/character", 8.0)), "character.glb");
             Assert.That(files[1], Is.EqualTo(("Art/character/anims_extra", 2.0)), "CharacterModel.EXTRA_GLBS");
             Assert.That(files[2], Is.EqualTo(("Art/character/anims_extra2", 2.0)), "CharacterModel.EXTRA_GLBS");
             for (int i = 0; i < Loading.PROPS.Count; i++)
                 Assert.That(files[3 + i], Is.EqualTo(("Art/props/" + Loading.PROPS[i], 1.0)), "prop " + i);
+            for (int i = 0; i < guns.Count; i++)
+                Assert.That(files[3 + Loading.PROPS.Count + i], Is.EqualTo(("Art/weapons/" + guns[i], 1.0)), "gun " + i);
             for (int i = 0; i < BootLoads.SOUNDS.Count; i++)
-                Assert.That(files[3 + Loading.PROPS.Count + i], Is.EqualTo(("Audio/" + BootLoads.SOUNDS[i], 0.25)), "sound " + i);
+                Assert.That(files[3 + Loading.PROPS.Count + guns.Count + i], Is.EqualTo(("Audio/" + BootLoads.SOUNDS[i], 0.25)), "sound " + i);
             // Each one is a file Unity has, but the two props with no GLB yet (the loader skips missing files).
             foreach (var (path, _) in files)
             {
@@ -1331,26 +1391,28 @@ namespace WolfArena.UI.Tests
             Assert.That(some.Requests, Is.EqualTo(expected.Count - BootLoads.SOUNDS.Count));
         }
 
-        /// <summary>_poll_boot: the share in by weight (character.glb 8, each animation GLB 2, each prop 1, each sound
-        /// 0.25), a file still loading by its own progress; a file Unity does not have counts as never asked for;
-        /// 1 once nothing is loading.</summary>
+        /// <summary>_poll_boot: the share in by weight (character.glb 8, each animation GLB 2, each prop and each gun's
+        /// model 1, each sound 0.25: 12 + 18 + 13 + 12 = 55), a file still loading by its own progress; a file Unity
+        /// does not have counts as never asked for; 1 once nothing is loading.</summary>
         [Test]
         public void ThePollWeighsTheFilesAsPollBootDoes()
         {
             var loads = FakeLoads(out var r);
+            Assert.That(8.0 + 2 * 2.0 + Loading.PROPS.Count + Weapons.Models().Count + 0.25 * BootLoads.SOUNDS.Count, Is.EqualTo(55.0),
+                "the boot's weight: the character 12, the props 18, the guns 13, the sounds 12");
             Assert.That(loads.Poll(), Is.EqualTo(0.0), "nothing in yet");
             var asset = new Texture2D(1, 1);
             try
             {
                 r["Art/character/character"].IsDone = true;
                 r["Art/character/character"].Asset = asset;
-                Assert.That(loads.Poll(), Is.EqualTo(8.0 / 47.0).Within(1e-12), "character.glb's 8 of 47");
+                Assert.That(loads.Poll(), Is.EqualTo(8.0 / 55.0).Within(1e-12), "character.glb's 8 of 55");
                 r["Art/character/anims_extra"].Progress = 0.5f;
                 r["Art/character/anims_extra2"].Progress = 0.25f;
-                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 47.0).Within(1e-12), "two halfway and a quarter");
+                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 55.0).Within(1e-12), "two halfway and a quarter");
                 r["Art/props/forklift"].IsDone = true;
                 r["Art/props/tank"].IsDone = true;
-                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 45.0).Within(1e-12),
+                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 53.0).Within(1e-12),
                     "the two props with no GLB: done with nothing, as if never asked for");
                 foreach (var pair in r)
                 {
@@ -1400,7 +1462,7 @@ namespace WolfArena.UI.Tests
                     }
                 }
                 loads.Finish(out int kept, out int pending);
-                Assert.That(kept, Is.EqualTo(3 + Loading.PROPS.Count - 2), "the character and every prop with a GLB");
+                Assert.That(kept, Is.EqualTo(3 + Loading.PROPS.Count - 2 + Weapons.Models().Count), "the character, every prop with a GLB, every gun");
                 Assert.That(pending, Is.EqualTo(BootLoads.SOUNDS.Count), "the sounds, still loading");
                 var holder = LoadingCache.Holder();
                 Assert.That(holder.name, Is.EqualTo(LoadingCache.NAME), "the root node \"LoadingCache\"");
@@ -1439,7 +1501,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>Every boot file the game has loads by its name as what the game uses it as: the character, its
-        /// animations and the props as models (the GLB copies), the sounds as clips. (Resources.LoadAsync itself
+        /// animations, the props and the guns as models (the GLB copies), the sounds as clips. (Resources.LoadAsync itself
         /// runs on the phone: in the Editor's EditMode its requests are never processed.)</summary>
         [Test]
         public void EveryBootFileLoadsByItsName()

@@ -928,6 +928,57 @@ namespace WolfArena.UI.Tests
             AssertLength(c.style.minHeight, Golden.F(size[1]), call + " y");
         }
 
+        /// <summary>A StyleBox that is neither flat nor empty (Godot's base StyleBox: it draws nothing).</summary>
+        sealed class BareBox : StyleBox { }
+
+        [Test]
+        public void ALabelTakesAnyStyleBoxAndNeverThrows()
+        {
+            // ui.gd chamfer as a room's rule tag gets it (slot_panel.gd rules_strip): a cut corner, drawn under the text
+            var tag = UiKit.Label("FIRST TO 5", 17, UiKit.INK, "heavy");
+            StyleBoxFlat cut = UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 12f, new[] { "br" });
+            Assert.That(UiKit.IsPlainBox(cut), Is.False);
+            Assert.DoesNotThrow(() => UiKit.SetLabelStyle(tag, cut));
+            Assert.That(UiKit.LabelStyle(tag), Is.SameAs(cut));
+            Assert.That(tag.style.backgroundColor.value, Is.EqualTo(Color.clear), "the box is drawn, not the background");
+            Assert.That(UiKit.DrawsLabelBox(tag), Is.True);
+            Assert.That(tag.style.paddingLeft.value.value, Is.EqualTo(cut.GetMargin(StyleBox.Side.Left)));
+            // a border, round corners, a skew and no centre: drawn as well
+            StyleBoxFlat ring = UiKit.Box(UiKit.BLUE, 8, 2, Color.white, 6f);
+            ring.Skew = new Vector2(0.2f, 0f);
+            ring.DrawCenter = false;
+            Assert.DoesNotThrow(() => UiKit.SetLabelStyle(tag, ring));
+            Assert.That(UiKit.LabelStyle(tag), Is.SameAs(ring));
+            Assert.That(UiKit.DrawsLabelBox(tag), Is.True);
+            // a plain box again: the background colour, nothing drawn
+            StyleBoxFlat plain = UiKit.Box(new Color(0f, 0f, 0f, 0.5f), 0, 0, Color.clear, 8f);
+            Assert.That(UiKit.IsPlainBox(plain), Is.True);
+            UiKit.SetLabelStyle(tag, plain);
+            Assert.That(tag.style.backgroundColor.value, Is.EqualTo(new Color(0f, 0f, 0f, 0.5f)));
+            Assert.That(UiKit.DrawsLabelBox(tag), Is.False);
+            // neither flat nor empty: nothing drawn, its margins kept
+            var bare = new BareBox { ContentMarginLeft = 3f };
+            Assert.DoesNotThrow(() => UiKit.SetLabelStyle(tag, bare));
+            Assert.That(tag.style.backgroundColor.value, Is.EqualTo(Color.clear));
+            Assert.That(tag.style.paddingLeft.value.value, Is.EqualTo(3f));
+            Assert.That(UiKit.DrawsLabelBox(tag), Is.False);
+            // null changes nothing (Godot's ERR_FAIL_COND), and no label is no work
+            Assert.DoesNotThrow(() => UiKit.SetLabelStyle(tag, null));
+            Assert.That(UiKit.LabelStyle(tag), Is.SameAs(bare));
+            Assert.DoesNotThrow(() => UiKit.SetLabelStyle(null, cut));
+        }
+
+        [Test]
+        public void TheRoomsRuleTagsDrawTheirCutBoxes()
+        {
+            VisualElement strip = null;
+            Assert.DoesNotThrow(() => strip = SlotPanel.RulesStrip(new GDict { { "name", "FRIDAY CUP" } }, false));
+            var first = strip.Q<Label>("RuleTag_0");
+            Assert.That(first, Is.Not.Null);
+            Assert.That(first.text, Is.EqualTo("FIRST TO 5"));
+            Assert.That(UiKit.DrawsLabelBox(first), Is.True, "its chamfer under the text");
+        }
+
         [Test]
         public void FullRectCoversTheParent()
         {

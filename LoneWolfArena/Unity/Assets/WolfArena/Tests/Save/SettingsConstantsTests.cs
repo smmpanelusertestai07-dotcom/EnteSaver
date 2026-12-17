@@ -15,11 +15,20 @@ namespace WolfArena.Save.Tests
 {
     public class SettingsConstantsTests
     {
+        /// The constants GameState keeps as a later commit of game.gd has them, not the pin (the port caught up with
+        /// them: Goldens/Save/wardrobe_save.json, make_wardrobe_save.gd): name -> that file's key. Each is checked
+        /// there, with the same types.
+        static readonly Dictionary<string, string> PastThePin = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "LOBBY_POSES", "Game.LOBBY_POSES" },          // RANDOM (1.14): sp-fixnow, the wardrobe save
+        };
+
         [Test]
         public void EveryConstantOfGameGdIsAGameStateMemberWithGodotsValueAndTypes()
         {
             var golden = (GoldenObject)GoldenJson.Load("Save", "game_constants.json");
             Assert.That(golden["pin"], Is.EqualTo("19eeff1"));
+            var later = (GoldenObject)GoldenJson.Load("Save", "wardrobe_save.json");
             var constants = (GoldenObject)golden["constants"];
             Assert.That(constants.Keys.Count, Is.EqualTo(48));
             var ported = new List<string>();
@@ -28,7 +37,7 @@ namespace WolfArena.Save.Tests
                 FieldInfo f = typeof(GameState).GetField(name, BindingFlags.Public | BindingFlags.Static);
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
-                var entry = (GoldenObject)constants[name];
+                var entry = (GoldenObject)(PastThePin.TryGetValue(name, out string key) ? later[key] : constants[name]);
                 AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
                 ported.Add(name);
             }

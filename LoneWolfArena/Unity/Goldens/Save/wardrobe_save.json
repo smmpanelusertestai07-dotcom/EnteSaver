@@ -1,0 +1,950 @@
+{
+	"about": "What the Godot game keeps of a player's WARDROBE choices in the profile (make_wardrobe_save.gd; its header says how to run it), at the commit \"pin\" (later than manifest.json's pin). \"cases\": profile.json files that wear them, as profile/expected.json's cases: \"phone\" = the file in user:// (written by save_profile with the test key, manifest.json's), \"verified\" = Guard.verify_dict's ok, \"loaded\" = Game.profile after _load_profile, \"saved\" = the text save_profile then writes. \"_sanitize_profile\": the profile's outfit, picture and poses after _sanitize_profile of DEFAULT_PROFILE with \"set\" merged in.",
+	"pin": "524c5cd",
+	"godot": "4.7.2-stable (official)",
+	"test_unique_id": "test-device-0001",
+	"test_secret": "dev",
+	"clock_unix": 1780000000,
+	"sources_sha256": {
+		"autoload/game.gd": "520ee6277da3c7f02e548a424714f6282a843ceedf5f46ba0f7939fbe0baa410",
+		"autoload/guard.gd": "bcbf6dead9a0995be7f5d4825bdd865a4b42284847ed1ea8280c7425c5aaa149",
+		"scripts/character_model.gd": "b493dde33d2eb183b2b9f75802356863af9d4cf09172d2c8cb4585ea4c1e0798"
+	},
+	"CharacterModel.BUNDLE_INFO.id": [
+		"default",
+		"desert",
+		"neon",
+		"shadow",
+		"royal",
+		"wolf",
+		"blaze",
+		"phantom",
+		"strike"
+	],
+	"CharacterModel.bundle_info(id).id": [
+		[
+			"default",
+			"default"
+		],
+		[
+			"desert",
+			"desert"
+		],
+		[
+			"neon",
+			"neon"
+		],
+		[
+			"shadow",
+			"shadow"
+		],
+		[
+			"royal",
+			"royal"
+		],
+		[
+			"wolf",
+			"wolf"
+		],
+		[
+			"blaze",
+			"blaze"
+		],
+		[
+			"phantom",
+			"phantom"
+		],
+		[
+			"strike",
+			"strike"
+		],
+		[
+			"",
+			"default"
+		],
+		[
+			"BLAZE",
+			"default"
+		],
+		[
+			"Blaze",
+			"default"
+		],
+		[
+			"blaze ",
+			"default"
+		],
+		[
+			" phantom",
+			"default"
+		],
+		[
+			"strikes",
+			"default"
+		],
+		[
+			"random",
+			"default"
+		],
+		[
+			"night_mask",
+			"default"
+		]
+	],
+	"CharacterModel.STANCE": "lobby_stance",
+	"Game.LOBBY_POSES": {
+		"value": [
+			"",
+			"random",
+			"lobby_hip",
+			"lobby_shift",
+			"lobby_look"
+		],
+		"types": [
+			"String",
+			"String",
+			"String",
+			"String",
+			"String"
+		]
+	},
+	"Game.VICTORY_POSES": {
+		"value": [
+			"",
+			"victory",
+			"victory_pose"
+		],
+		"types": [
+			"String",
+			"String",
+			"String"
+		]
+	},
+	"Game.avatar_ids()": [
+		"emblem",
+		"night_mask",
+		"howler",
+		"frostbite",
+		"neon_fang",
+		"feral",
+		"claw_mark",
+		"visor",
+		"toxic",
+		"default",
+		"desert",
+		"neon",
+		"shadow",
+		"royal",
+		"wolf",
+		"blaze",
+		"phantom",
+		"strike"
+	],
+	"Game.lobby_pose_clip(v)": [
+		[
+			"",
+			"lobby_stance"
+		],
+		[
+			"random",
+			""
+		],
+		[
+			"lobby_hip",
+			"lobby_hip"
+		],
+		[
+			"lobby_shift",
+			"lobby_shift"
+		],
+		[
+			"lobby_look",
+			"lobby_look"
+		],
+		[
+			"dance",
+			"dance"
+		],
+		[
+			"victory",
+			"victory"
+		],
+		[
+			"lobby_stance",
+			"lobby_stance"
+		]
+	],
+	"_sanitize_profile": [
+		{
+			"set": {
+				"bundle": "default",
+				"avatar": "default"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "default",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "desert",
+				"avatar": "desert"
+			},
+			"kept": {
+				"bundle": "desert",
+				"avatar": "desert",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "neon",
+				"avatar": "neon"
+			},
+			"kept": {
+				"bundle": "neon",
+				"avatar": "neon",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "shadow",
+				"avatar": "shadow"
+			},
+			"kept": {
+				"bundle": "shadow",
+				"avatar": "shadow",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "royal",
+				"avatar": "royal"
+			},
+			"kept": {
+				"bundle": "royal",
+				"avatar": "royal",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "wolf",
+				"avatar": "wolf"
+			},
+			"kept": {
+				"bundle": "wolf",
+				"avatar": "wolf",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "blaze",
+				"avatar": "blaze"
+			},
+			"kept": {
+				"bundle": "blaze",
+				"avatar": "blaze",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "phantom",
+				"avatar": "phantom"
+			},
+			"kept": {
+				"bundle": "phantom",
+				"avatar": "phantom",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "strike",
+				"avatar": "strike"
+			},
+			"kept": {
+				"bundle": "strike",
+				"avatar": "strike",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": ""
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": "random"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "random",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": "lobby_hip"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "lobby_hip",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": "lobby_shift"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "lobby_shift",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": "lobby_look"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "lobby_look",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"victory_pose": ""
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"victory_pose": "victory"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": "victory"
+			}
+		},
+		{
+			"set": {
+				"victory_pose": "victory_pose"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": "victory_pose"
+			}
+		},
+		{
+			"set": {
+				"bundle": "BLAZE",
+				"avatar": "Blaze"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "blaze ",
+				"avatar": " strike"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": "RANDOM"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": "random "
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": "lobby_stance"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"victory_pose": "random"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"lobby_pose": 7
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		},
+		{
+			"set": {
+				"bundle": "random",
+				"avatar": "random"
+			},
+			"kept": {
+				"bundle": "default",
+				"avatar": "emblem",
+				"lobby_pose": "",
+				"victory_pose": ""
+			}
+		}
+	],
+	"cases": {
+		"blaze_random": {
+			"phone": {
+				"profile.json": "wardrobe/blaze_random.json"
+			},
+			"verified": true,
+			"flags": [],
+			"loaded": {
+				"value": {
+					"profile_version": 3,
+					"name": "BLAZE FAN",
+					"bundle": "blaze",
+					"matches": 0,
+					"wins": 0,
+					"kills": 0,
+					"xp": 0,
+					"name_set": true,
+					"guest_ok": true,
+					"created": 1780000000,
+					"avatar": "blaze",
+					"banner": "default",
+					"signature": "",
+					"lobby_pose": "random",
+					"victory_pose": "victory_pose",
+					"deaths": 0,
+					"headshots": 0,
+					"damage": 0,
+					"shots": 0,
+					"hits": 0,
+					"rounds_won": 0,
+					"rounds_lost": 0,
+					"time_played": 0,
+					"modes": {
+						"training": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"lonewolf": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"duo": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"squad": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				},
+				"types": {
+					"profile_version": "int",
+					"name": "String",
+					"bundle": "String",
+					"matches": "int",
+					"wins": "int",
+					"kills": "int",
+					"xp": "int",
+					"name_set": "bool",
+					"guest_ok": "bool",
+					"created": "int",
+					"avatar": "String",
+					"banner": "String",
+					"signature": "String",
+					"lobby_pose": "String",
+					"victory_pose": "String",
+					"deaths": "int",
+					"headshots": "int",
+					"damage": "int",
+					"shots": "int",
+					"hits": "int",
+					"rounds_won": "int",
+					"rounds_lost": "int",
+					"time_played": "int",
+					"modes": {
+						"training": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"lonewolf": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"duo": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"squad": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				}
+			},
+			"saved": "wardrobe/blaze_random.saved.json"
+		},
+		"phantom_hip": {
+			"phone": {
+				"profile.json": "wardrobe/phantom_hip.json"
+			},
+			"verified": true,
+			"flags": [],
+			"loaded": {
+				"value": {
+					"profile_version": 3,
+					"name": "VOID WALKER",
+					"bundle": "phantom",
+					"matches": 0,
+					"wins": 0,
+					"kills": 0,
+					"xp": 0,
+					"name_set": true,
+					"guest_ok": true,
+					"created": 1780000000,
+					"avatar": "phantom",
+					"banner": "default",
+					"signature": "",
+					"lobby_pose": "lobby_hip",
+					"victory_pose": "victory",
+					"deaths": 0,
+					"headshots": 0,
+					"damage": 0,
+					"shots": 0,
+					"hits": 0,
+					"rounds_won": 0,
+					"rounds_lost": 0,
+					"time_played": 0,
+					"modes": {
+						"training": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"lonewolf": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"duo": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"squad": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				},
+				"types": {
+					"profile_version": "int",
+					"name": "String",
+					"bundle": "String",
+					"matches": "int",
+					"wins": "int",
+					"kills": "int",
+					"xp": "int",
+					"name_set": "bool",
+					"guest_ok": "bool",
+					"created": "int",
+					"avatar": "String",
+					"banner": "String",
+					"signature": "String",
+					"lobby_pose": "String",
+					"victory_pose": "String",
+					"deaths": "int",
+					"headshots": "int",
+					"damage": "int",
+					"shots": "int",
+					"hits": "int",
+					"rounds_won": "int",
+					"rounds_lost": "int",
+					"time_played": "int",
+					"modes": {
+						"training": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"lonewolf": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"duo": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"squad": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				}
+			},
+			"saved": "wardrobe/phantom_hip.saved.json"
+		},
+		"strike_look": {
+			"phone": {
+				"profile.json": "wardrobe/strike_look.json"
+			},
+			"verified": true,
+			"flags": [],
+			"loaded": {
+				"value": {
+					"profile_version": 3,
+					"name": "GOLD RUSH",
+					"bundle": "strike",
+					"matches": 0,
+					"wins": 0,
+					"kills": 0,
+					"xp": 0,
+					"name_set": true,
+					"guest_ok": true,
+					"created": 1780000000,
+					"avatar": "strike",
+					"banner": "default",
+					"signature": "",
+					"lobby_pose": "lobby_look",
+					"victory_pose": "",
+					"deaths": 0,
+					"headshots": 0,
+					"damage": 0,
+					"shots": 0,
+					"hits": 0,
+					"rounds_won": 0,
+					"rounds_lost": 0,
+					"time_played": 0,
+					"modes": {
+						"training": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"lonewolf": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"duo": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"squad": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				},
+				"types": {
+					"profile_version": "int",
+					"name": "String",
+					"bundle": "String",
+					"matches": "int",
+					"wins": "int",
+					"kills": "int",
+					"xp": "int",
+					"name_set": "bool",
+					"guest_ok": "bool",
+					"created": "int",
+					"avatar": "String",
+					"banner": "String",
+					"signature": "String",
+					"lobby_pose": "String",
+					"victory_pose": "String",
+					"deaths": "int",
+					"headshots": "int",
+					"damage": "int",
+					"shots": "int",
+					"hits": "int",
+					"rounds_won": "int",
+					"rounds_lost": "int",
+					"time_played": "int",
+					"modes": {
+						"training": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"lonewolf": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"duo": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"squad": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				}
+			},
+			"saved": "wardrobe/strike_look.saved.json"
+		},
+		"wolf_random_blaze_face": {
+			"phone": {
+				"profile.json": "wardrobe/wolf_random_blaze_face.json"
+			},
+			"verified": true,
+			"flags": [],
+			"loaded": {
+				"value": {
+					"profile_version": 3,
+					"name": "NIGHT ALPHA",
+					"bundle": "wolf",
+					"matches": 0,
+					"wins": 0,
+					"kills": 0,
+					"xp": 0,
+					"name_set": true,
+					"guest_ok": true,
+					"created": 1780000000,
+					"avatar": "blaze",
+					"banner": "default",
+					"signature": "",
+					"lobby_pose": "random",
+					"victory_pose": "",
+					"deaths": 0,
+					"headshots": 0,
+					"damage": 0,
+					"shots": 0,
+					"hits": 0,
+					"rounds_won": 0,
+					"rounds_lost": 0,
+					"time_played": 0,
+					"modes": {
+						"training": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"lonewolf": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"duo": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						},
+						"squad": {
+							"matches": 0,
+							"wins": 0,
+							"kills": 0
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				},
+				"types": {
+					"profile_version": "int",
+					"name": "String",
+					"bundle": "String",
+					"matches": "int",
+					"wins": "int",
+					"kills": "int",
+					"xp": "int",
+					"name_set": "bool",
+					"guest_ok": "bool",
+					"created": "int",
+					"avatar": "String",
+					"banner": "String",
+					"signature": "String",
+					"lobby_pose": "String",
+					"victory_pose": "String",
+					"deaths": "int",
+					"headshots": "int",
+					"damage": "int",
+					"shots": "int",
+					"hits": "int",
+					"rounds_won": "int",
+					"rounds_lost": "int",
+					"time_played": "int",
+					"modes": {
+						"training": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"lonewolf": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"duo": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						},
+						"squad": {
+							"matches": "int",
+							"wins": "int",
+							"kills": "int"
+						}
+					},
+					"friends": {},
+					"friend_in": {},
+					"friend_out": {},
+					"withdrawn": [],
+					"recent": [],
+					"blocked": [],
+					"history": []
+				}
+			},
+			"saved": "wardrobe/wolf_random_blaze_face.saved.json"
+		}
+	},
+	"files": {
+		"wardrobe/blaze_random.json": "user://profile.json before the load (case blaze_random)",
+		"wardrobe/blaze_random.saved.json": "the text Godot writes when it saves case blaze_random's profile",
+		"wardrobe/phantom_hip.json": "user://profile.json before the load (case phantom_hip)",
+		"wardrobe/phantom_hip.saved.json": "the text Godot writes when it saves case phantom_hip's profile",
+		"wardrobe/strike_look.json": "user://profile.json before the load (case strike_look)",
+		"wardrobe/strike_look.saved.json": "the text Godot writes when it saves case strike_look's profile",
+		"wardrobe/wolf_random_blaze_face.json": "user://profile.json before the load (case wolf_random_blaze_face)",
+		"wardrobe/wolf_random_blaze_face.saved.json": "the text Godot writes when it saves case wolf_random_blaze_face's profile"
+	}
+}

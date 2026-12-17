@@ -51,13 +51,14 @@ namespace WolfArena.UI
         public const double MATCH_MIN_S = 1.2;
         public const double MATCH_MAX_S = 6.0;
 
-        /// <summary>Prop GLBs loaded at boot. forklift and tank have no GLB yet (the map builds them from boxes and
-        /// the loader skips missing files).</summary>
+        /// <summary>Prop GLBs loaded at boot, with every gun's own model (Weapons.models(): BootLoads.Files). forklift
+        /// and tank have no GLB yet (the map builds them from boxes and the loader skips missing files). As on main
+        /// (loading.gd 65f9cbc, sp-fixnow): the five guns the golden's pin listed here load as the guns' models.</summary>
         public static readonly ReadOnlyCollection<string> PROPS = Array.AsReadOnly(new[]
         {
             "container", "container_40", "container_open", "crate", "wall_bay", "wall_column", "rollup_door",
             "roof_truss", "lamp_tube", "barrel", "pallet", "bollard", "fire_cabinet", "forklift", "tank",
-            "weapon_ar", "weapon_smg", "weapon_sg", "weapon_pistol", "weapon_sniper", "medkit", "grenade", "shield_wall",
+            "medkit", "grenade", "shield_wall",
         });
 
         /// <summary>The match card's tips (one under its progress line, in capitals), as on main (two changed since
@@ -100,6 +101,16 @@ namespace WolfArena.UI
 
         /// <summary>static var hold_for_test: screenshot tours set this to keep the boot screen up (no way on).</summary>
         public static bool HoldForTest;
+
+        /// <summary>_finish_boot's `root.add_child.call_deferred(ShaderWarmup.new())`: the arena's shader warm-up at the
+        /// root (ShaderWarmup.Create: it outlives the boot screen's scene) in a run that draws (DisplayServer.get_name()
+        /// != "headless": ShaderWarmup.CanRun) and plays (the Editor's edit mode runs none of its frames). Tests put
+        /// theirs in.</summary>
+        public static Action StartShaderWarmup = () =>
+        {
+            if (Application.isPlaying && WolfArena.Game.World.ShaderWarmup.CanRun)
+                WolfArena.Game.World.ShaderWarmup.Create();
+        };
 
         /// <summary>"boot" (the boot screen) or "match" (the match card, StartMatch).</summary>
         public string Mode = "boot";
@@ -193,6 +204,7 @@ namespace WolfArena.UI
         public static Loading StartMatch(VisualElement host, Vector2 viewport)
         {
             var l = new Loading { Mode = "match", name = "MatchLoading" };
+            UiLayout.MarkCanvasLayer(l);        // (Godot: a CanvasLayer of its own, layer 100, on `host`)
             host.Add(l);
             l.Ready(null, viewport);
             return l;
@@ -831,10 +843,10 @@ namespace WolfArena.UI
 
         /// <summary>_finish_boot: every finished file into the cache that outlives the screen; files still loading
         /// (only after a timeout) are left to it. Audio.stream needs no call: the sounds stay loaded in the cache,
-        /// so a Resources.Load of one by name finds it in memory. Not here yet, both the world lane's:
-        /// CharacterModel.extra_animations (character_model.gd waits for the hero lane, PLAN 0.2) and the arena's
-        /// shader warm-up that _finish_boot starts under the root (shader_warmup.gd, the world lane's STEP 3: it
-        /// gets its hook here when it is ported).</summary>
+        /// so a Resources.Load of one by name finds it in memory. Then the arena's shader warm-up under the root
+        /// (StartShaderWarmup, sp-fixnow), but not for a test that holds the screen or an automated run (Game.autotest:
+        /// IntroSting.AutomatedRun). Not here yet: CharacterModel.extra_animations (character_model.gd waits for the hero
+        /// lane, PLAN 0.2).</summary>
         void FinishBoot()
         {
             int kept = 0, pending = 0;
@@ -843,6 +855,10 @@ namespace WolfArena.UI
                 Mark(GStr.Format("boot loaded %d files in %.1fs", (long)kept, t));
             else
                 Mark(GStr.Format("boot timeout: %d files still loading", (long)pending));
+            // "The arena's shaders compile now, under the boot screen, not in a match's first frames (an online match
+            // waits for a loading phone only so long). Under the root: it outlives the boot."
+            if (!HoldForTest && !IntroSting.AutomatedRun)
+                StartShaderWarmup?.Invoke();
         }
 
         /// <summary>game.gd mark(): "[LoneWolf] <what>" once per run (the emulator test reads these from the log):

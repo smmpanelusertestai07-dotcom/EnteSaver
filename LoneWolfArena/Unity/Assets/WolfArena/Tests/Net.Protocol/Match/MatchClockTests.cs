@@ -1,17 +1,18 @@
 // unet lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchClockTests.cs. MatchClock call by call, at
 // times the test sets (design/MATCH_SERVER.txt TIMING at c59ec9c): D from WELCOME and from a reconnect's; tick_now from
 // PONG (its tick, half a tick in, plus half the round trip, smoothed); the PONGs it refuses or does not believe, and
-// one that waited on the line (A LINE THAT HOLDS); the
-// room's clock moving; phone_time's 32 bits wrapping; the lead; no tick before the first PONG, then the run's first
-// INPUT as the target reaches its seq, from where an INPUT's first tick is the first after a snapshot; the queue's
-// band (moved up for a longer INPUT), 61.2 ticks a second at 2 % faster, its trim inside the band learned as the
-// room's pace; the late jump only when the room has stepped every seq sent; the early rebase, on when the snapshot's
-// clock reaches what the room holds, moved on by a newer snapshot of the same frame; snapshots from before a run; the
-// way up holding as the snapshots show none of the run's ticks; a stall sends no catch-up; a reconnect starts again from
-// its own round trip; PING 4 times in the first second, then every 2 s; the phone's frames (THE FRAME'S SWING): a slow
-// phone's frames are no stall and its first PONG starts the clock, the clock samples ahead by its long frame and steers
-// the queue up with it, never so far that a tick could come early, a frame longer than a frame gives skips its oldest
-// ticks; and nothing allocated per tick. MatchClockSimTests plays whole matches against a simulated room.
+// one that waited on the line (A LINE THAT HOLDS); the room's clock moving; phone_time's 32 bits wrapping; the lead; no
+// tick before the first PONG, then the run's first INPUT as the target reaches its seq, from where an INPUT's first
+// tick is the first after a snapshot; the queue's band (moved up for a longer INPUT), 61.2 ticks a second at 2 %
+// faster, its trim inside the band learned as the room's pace; the late jump only when the room has stepped every seq
+// sent; the late hold after 8 late bits with no queue between them, never past the line at its very best nor while the
+// line holds; the early rebase, on when the snapshot's clock reaches what the room holds, moved on by a newer snapshot
+// of the same frame; snapshots from before a run; the way up holding as the snapshots show none of the run's ticks; a
+// stall sends no catch-up; a reconnect starts again from its own round trip; PING 4 times in the first second, then
+// every 2 s; the phone's frames (THE FRAME'S SWING): a slow phone's frames are no stall and its first PONG starts the
+// clock, the clock samples ahead by its long frame and steers the queue up with it, never so far that a tick could come
+// early, a frame longer than a frame gives skips its oldest ticks; and nothing allocated per tick. MatchClockSimTests
+// plays whole matches against a simulated room.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -42,6 +43,14 @@ namespace WolfArena.Net.Protocol.Tests.Match
             long n = 0;
             for (double t = from + frameMs; t < to; t += frameMs) n += c.Advance(t);
             return n + c.Advance(to);
+        }
+
+        /// Frames every 16 ms from `from` (the first at `from`) until one gives ticks: the first seq it gives, at `at`.
+        static long FirstTicks(MatchClock c, double from, out double at)
+        {
+            for (at = from; at < from + 1000; at += 16)
+                if (c.Advance(at) > 0) return c.FirstSeq;
+            return -1;
         }
 
         /// A PING that must be due at `at`: its phone_time.
@@ -486,6 +495,90 @@ namespace WolfArena.Net.Protocol.Tests.Match
             c.OnSnapshot(147, 47, QueueFlags.Late, 1610);
             Assert.That(c.StaleSnapshots, Is.EqualTo(1));
             Assert.That(c.LateJumps, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TheLateHoldJumpsWhenTheRunsTicksComeLateWithNoQueue()
+        {
+            MatchClock c = Started(80, 104);                   // the round trip: 80 ms, 4.8 ticks; D = 100
+            Frames(c, 1080, 1580);                             // 13 .. 42 given: the clock at 42.3
+            c.NoteSent(41);
+            long skipped = c.SkippedTicks;
+            // late bits with no queue while the room has not stepped all the phone sent: no late jump. Seven: the band
+            for (int i = 0; i < 7; i++)
+                c.OnSnapshot((uint)(126 + 2 * i), (uint)(26 + 2 * i), QueueFlags.Late, 1590 + 10 * i);
+            Assert.That(c.LateHoldJumps, Is.EqualTo(0));
+            Assert.That(c.LateJumps, Is.EqualTo(0));
+            Assert.That(c.Rate, Is.EqualTo(1.02).Within(Eps));
+            Assert.That(c.NextSeq, Is.EqualTo(43));
+            // the eighth: behind. On from where the clock is now (42.3 + 80 ms x 0.06 x 1.02 = 47.196) by 3 (past where
+            // a late jump's run would start, 40 + 1 + 4.8 + 2 = 47.8 for its first tick), under the line at its very
+            // best (the room as the snapshot shows it, 40, + 1 + 4.8 + 9 = 54.8): the run's first tick at 49.196, seq
+            // 51 (the first after a snapshot from 50)
+            c.OnSnapshot(140, 40, QueueFlags.Late, 1660);
+            Assert.That(c.LateHoldJumps, Is.EqualTo(1));
+            Assert.That(c.LateJumps, Is.EqualTo(0));
+            Assert.That(c.LowestLineMost(1660), Is.EqualTo(54.8).Within(Eps));
+            Assert.That(c.NextSeq, Is.EqualTo(51));
+            Assert.That(c.RunStart, Is.EqualTo(51));
+            Assert.That(c.SkippedTicks - skipped, Is.EqualTo(8), "43 .. 50 are never sent");
+            Assert.That(c.Rate, Is.EqualTo(1).Within(Eps), "at the room's pace again");
+            Assert.That(FirstTicks(c, 1660, out double at), Is.EqualTo(51), "the new run's first tick");
+            Assert.That(c.NewRun, Is.True);
+            Frames(c, at, 2300);
+            uint sent = (uint)(c.NextSeq - 1);
+            Assert.That(sent, Is.GreaterThan(86u));
+            c.NoteSent(sent);
+
+            // a snapshot from before the room has the new run's first INPUT: about the run before, ignored
+            c.OnSnapshot(150, 50, QueueFlags.Late, 2305);
+            Assert.That(c.StaleSnapshots, Is.EqualTo(1));
+            // a queue between the late bits starts the count again; a snapshot with no queue and no late bit does not
+            for (int i = 0; i < 7; i++)
+                c.OnSnapshot((uint)(152 + 2 * i), (uint)(52 + 2 * i), QueueFlags.Late, 2310 + 5 * i);
+            c.OnSnapshot(166, 66, 1, 2345);
+            for (int i = 0; i < 5; i++)
+                c.OnSnapshot((uint)(168 + 2 * i), (uint)(68 + 2 * i), QueueFlags.Late, 2350 + 5 * i);
+            c.OnSnapshot(178, 78, 0, 2375);
+            c.OnSnapshot(180, 80, QueueFlags.Late, 2380);
+            c.OnSnapshot(182, 82, QueueFlags.Late, 2385);
+            Assert.That(c.LateHoldJumps, Is.EqualTo(1), "seven late bits since the queue");
+            Assert.That(c.NextSeq, Is.EqualTo(sent + 1));
+            c.OnSnapshot(184, 84, QueueFlags.Late, 2390);
+            Assert.That(c.LateHoldJumps, Is.EqualTo(2), "the eighth");
+            Assert.That(c.NextSeq, Is.GreaterThan(sent + 1));
+            Assert.That(c.LateJumps, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheLateHoldNeverGoesPastTheLineAtItsVeryBestNorWhileTheLineHolds()
+        {
+            MatchClock c = Started(80, 104);
+            Frames(c, 1080, 1580);                             // 13 .. 42 given: the clock at 42.3
+            c.NoteSent(41);
+            // eight late bits with no queue, but the room as they show it is at 32: the line at its very best (32 + 1 +
+            // 4.8 + 9 = 46.8) is short of where the clock is now (42.3 + 80 ms x 0.06 x 1.02 = 47.196): no jump, the
+            // band goes on
+            for (int i = 0; i < 8; i++)
+                c.OnSnapshot((uint)(118 + 2 * i), (uint)(18 + 2 * i), QueueFlags.Late, 1590 + 10 * i);
+            Assert.That(c.LowestLineMost(1660), Is.EqualTo(46.8).Within(Eps));
+            Assert.That(c.LateHoldJumps, Is.EqualTo(0));
+            Assert.That(c.NextSeq, Is.EqualTo(43));
+            Assert.That(c.Rate, Is.EqualTo(1.02).Within(Eps));
+
+            // a PING that waits longer than the line takes (80 + 250 + a frame of 16 ms): the line holds, and its late
+            // bits are the hold's: no jump
+            c = Started(80, 104);
+            Frames(c, 1080, 1580);
+            uint ping = Ping(c, 1580);
+            Assert.That(ping, Is.EqualTo(1580u));
+            Frames(c, 1580, 1950);                             // 43 .. 64 given
+            c.NoteSent(64);
+            for (int i = 0; i < 12; i++)
+                c.OnSnapshot((uint)(140 + 2 * i), (uint)(40 + 2 * i), QueueFlags.Late, 1955 + 5 * i);
+            Assert.That(c.Holding, Is.True);
+            Assert.That(c.LateHoldJumps, Is.EqualTo(0));
+            Assert.That(c.NextSeq, Is.EqualTo(65));
         }
 
         [Test]

@@ -80,6 +80,10 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the golden's own facts
 
+        /// The outfits the Godot game added after login.json's pin (Goldens/Save/wardrobe_save.json, the later commit's
+        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests): their portraits are profile pictures after the pin's.
+        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike" };
+
         [Test]
         public void TheProfileGoldenWasMadeFromThisGamesData()
         {
@@ -87,7 +91,10 @@ namespace WolfArena.UI.Tests
             Assert.That(GameState.NAME_MAX, Is.EqualTo(Golden.I(g["NAME_MAX"])));
             Assert.That(GameState.BANNERS, Is.EqualTo(Golden.List(g["BANNERS"]).ConvertAll(x => (string)x)));
             Assert.That(GameState.AVATAR_ART, Is.EqualTo(Golden.List(g["AVATAR_ART"]).ConvertAll(x => (string)x)));
-            Assert.That(game.AvatarIds(), Is.EqualTo(Golden.List(g["avatar_ids"]).ConvertAll(x => (string)x)), "Game.avatar_ids()");
+            var pinIds = Golden.List(g["avatar_ids"]).ConvertAll(x => (string)x);
+            List<string> ids = game.AvatarIds();
+            Assert.That(ids.GetRange(0, pinIds.Count), Is.EqualTo(pinIds), "Game.avatar_ids() at the pin");
+            Assert.That(ids.GetRange(pinIds.Count, ids.Count - pinIds.Count), Is.EqualTo(OutfitsAfterThePin), "then the outfits after it");
             Assert.That(GV.Str(GameState.DEFAULT_PROFILE["avatar"]), Is.EqualTo((string)g["DEFAULT_PROFILE.avatar"]));
             Assert.That(GV.Str(GameState.DEFAULT_PROFILE["banner"]), Is.EqualTo((string)g["DEFAULT_PROFILE.banner"]));
         }
@@ -143,7 +150,46 @@ namespace WolfArena.UI.Tests
             Assert.That(view.childCount, Is.EqualTo(Golden.I(t["children"])), key + ": the screen's children");
             Assert.That((bool)t["fade_last"], Is.True);
             Assert.That(view[view.childCount - 1], Is.SameAs(view.Fade), key + ": the Fade last");
-            ScreenTree.AssertNode(view.ProfileStep, WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key);
+            ScreenTree.AssertNode(view.ProfileStep, WithTheOutfitsAfterThePin(WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key), key);
+        }
+
+        /// <summary>
+        /// The golden step with the picture grid this game's data makes: each outfit after the pin (OutfitsAfterThePin,
+        /// Goldens/Save/wardrobe_save.json's Game.avatar_ids()) adds its portrait's tile after the pin's fifteen, a tile
+        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, the grid keeps its three rows.
+        /// </summary>
+        static Dictionary<string, object> WithTheOutfitsAfterThePin(Dictionary<string, object> step, string what)
+        {
+            var grid = NodeNamed(step, "Avatars");
+            Assert.That(grid, Is.Not.Null, what + ": the picture grid");
+            int columns = Golden.I(Golden.Obj(grid["props"])["columns"]);
+            var tiles = Golden.List(grid["children"]);
+            Assert.That(tiles.Count, Is.EqualTo(15), what + ": the pin's pictures");
+            var wolf = tiles.Find(n => (string)Golden.Obj(n)["name"] == "Avatar_wolf");
+            Assert.That(wolf, Is.Not.Null, what + ": an outfit's tile");
+            foreach (string id in OutfitsAfterThePin)
+            {
+                var tile = (Dictionary<string, object>)Copy(wolf);
+                tile["name"] = "Avatar_" + id;
+                tiles.Add(tile);
+            }
+            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns), what + ": as many rows");
+            return step;
+        }
+
+        static Dictionary<string, object> NodeNamed(Dictionary<string, object> node, string name)
+        {
+            if (node.TryGetValue("name", out object n) && n as string == name)
+                return node;
+            if (!node.TryGetValue("children", out object children))
+                return null;
+            foreach (object c in Golden.List(children))
+            {
+                var found = NodeNamed(Golden.Obj(c), name);
+                if (found != null)
+                    return found;
+            }
+            return null;
         }
 
         /// <summary>
@@ -174,7 +220,25 @@ namespace WolfArena.UI.Tests
         public void EveryPictureAndCardIdGivesLoginGdsArt()
         {
             var art = Golden.Obj(P()["art"]);
-            Assert.That(art.Count, Is.EqualTo(game.AvatarIds().Count + 1 + GameState.BANNERS.Count + 1), "every id and an unknown one of each");
+            Assert.That(art.Count, Is.EqualTo(game.AvatarIds().Count - OutfitsAfterThePin.Length + 1 + GameState.BANNERS.Count + 1),
+                "every id of the pin and an unknown one of each");
+            // The outfits after the pin: a portrait as every outfit's, PORTRAIT_CROP of its own bundle picture.
+            var wolf = Golden.Obj(art["avatar wolf"]);
+            foreach (string id in OutfitsAfterThePin)
+            {
+                var s = Login.AvatarTexture(id);
+                Assert.That(s, Is.Not.Null, id + " has its art");
+                Assert.That(Login.AvatarTexture(id), Is.SameAs(s), id + ": made once");
+                Assert.That(s.texture, Is.SameAs(UiKit.Texture("bundle_" + id + ".png")), id + ": its outfit's picture");
+                var atlasSize = Golden.List(Golden.Obj(wolf["atlas"])["texture_size"]);
+                Assert.That(new Vector2(s.texture.width, s.texture.height), Is.EqualTo(new Vector2(Golden.F(atlasSize[0]), Golden.F(atlasSize[1]))),
+                    id + ": as big as the other outfits' pictures");
+                var region = Golden.List(wolf["region"]);
+                Assert.That(Login.RegionOf(s), Is.EqualTo(new Rect(Golden.F(region[0]), Golden.F(region[1]), Golden.F(region[2]), Golden.F(region[3]))),
+                    id + ": the head and shoulders");
+                var size = Golden.List(wolf["texture_size"]);
+                Assert.That(s.rect.size, Is.EqualTo(new Vector2(Golden.F(size[0]), Golden.F(size[1]))), id + " texture_size");
+            }
             foreach (var pair in art)
             {
                 string[] kv = pair.Key.Split(' ');
@@ -529,6 +593,46 @@ namespace WolfArena.UI.Tests
             Assert.That(view.ProfileBox.Q<Label>("Welcome").text, Is.EqualTo("WELCOME BACK"));
             Assert.That(((Label)view.ProfileBox[view.ProfileBox.childCount - 1]).text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
             Assert.That(GameMarks.Marked("profile created"), Is.False, "nothing made: the progress is the restore copy's");
+        }
+
+        /// <summary>
+        /// login.gd _update_id reads `Game.cloud and Game.cloud.restore.notice` itself: the app's Cloud's restore (the
+        /// DeviceRestore RegisterNet gives it: IRestoreNotice.Notice) says that progress came back, and _welcome_back sets
+        /// it false, so the lobby does not say it again (lobby_friends.gd _say_welcome_back). Before, the login's hooks
+        /// were false for good: the restored name and look were never put back and CONFIRM wrote the typed ones over
+        /// them.
+        /// </summary>
+        [Test]
+        public void TheCloudsRestoreSaysThatProgressCameBackAndHearsThatItWasSaid()
+        {
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            view.Process(0.3);
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("profile"), "no Cloud yet: no notice");
+            var cloud = RegisterCloud(PLAYER_ID);
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("profile"), "a Cloud that has no restore yet (RegisterNet gives it)");
+            cloud.Restore = restore;
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("profile"), "the restore has nothing to say");
+            // DeviceRestore.settled (or _take_late) gave the profile this phone's progress back: notice = true
+            var p = game.Profile;
+            p["name"] = "WOLFIE";
+            p["avatar"] = "royal";
+            p["banner"] = "hive";
+            p["xp"] = 4321L;
+            restore.Notice = true;
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("welcome"), "_welcome_back");
+            Assert.That(restore.Notice, Is.False, "Game.cloud.restore.notice = false: said once");
+            Assert.That(Field(view).Text, Is.EqualTo("WOLFIE"), "the name that came back");
+            Assert.That(view.Avatar, Is.EqualTo("royal"));
+            Assert.That(view.Banner, Is.EqualTo("hive"));
+            Assert.That(view.ProfileBox.Q<Label>("Welcome").text, Is.EqualTo("WELCOME BACK"));
+            Assert.That(GameMarks.Marked("profile restored"), Is.True);
+            Button(view, "ConfirmButton").EmitPressed();
+            Assert.That(GV.Str(game.Profile.Get("name")), Is.EqualTo("WOLFIE"), "CONFIRM writes nothing over it");
+            Assert.That(GameMarks.Marked("profile created"), Is.False);
         }
 
         // ------------------------------------------------------------------ the choices, back

@@ -46,7 +46,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Server
 {
-    public sealed partial class DeviceRestore : IRestoreLink
+    public sealed partial class DeviceRestore : IRestoreLink, IRestoreNotice
     {
         /// The state file's keys in _fresh_state's order (_state_for takes each one the file holds with its type).
         static readonly string[] StateKeys = { "id", "install", "was", "shared", "at", "sum", "took", "took_at", "keep_at" };
@@ -585,7 +585,7 @@ namespace WolfArena.Server
         GDict Read(bool ok, GDict data, string err)
         {
             if (!ok)
-                return Said(err == "none" ? "none" : (err == "net" ? "net" : "error"));
+                return Said(err == "none" ? "none" : (err == "net" || err == ServerApi.DAY_CAP_ERR ? "net" : "error"));
             GDict opened = OpenBlob(data != null && data.Get("blob") is string blob ? blob : "", keys);
             if (GV.Str(opened["err"]) != "")
                 return Said(GV.Str(opened["err"]));

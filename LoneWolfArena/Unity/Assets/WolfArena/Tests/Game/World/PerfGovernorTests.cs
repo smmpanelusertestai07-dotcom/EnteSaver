@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using WolfArena.Core;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -303,5 +304,100 @@ namespace WolfArena.Game.Tests.World
         }
 
         static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// sp-fixnow (R6-2, weak phones): GraphicsLevels.Scale3D is the render scale of the URP asset that draws (Godot's
+    /// root viewport scaling_3d_scale), and each asset gets the project's own value back as play ends. Two stand-in
+    /// assets (the quality levels' own, LOW's 0.8 as ProjectSetup makes it), never the project's.
+    public class GraphicsLevelsTests
+    {
+        UniversalRenderPipelineAsset low, high;
+        Func<UniversalRenderPipelineAsset> gamePipeline;
+        float scale3D;
+
+        [OneTimeSetUp]
+        public void MakeTheAssets()
+        {
+            low = ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();
+            high = ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();
+        }
+
+        [OneTimeTearDown]
+        public void RemoveTheAssets()
+        {
+            UnityEngine.Object.DestroyImmediate(low);
+            UnityEngine.Object.DestroyImmediate(high);
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            gamePipeline = GraphicsLevels.Pipeline;
+            scale3D = GraphicsLevels.Scale3D;
+            low.renderScale = 0.8f;
+            high.renderScale = 1f;
+            GraphicsLevels.Pipeline = () => low;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            GraphicsLevels.RestoreRenderScales();
+            GraphicsLevels.Pipeline = gamePipeline;
+            GraphicsLevels.Scale3D = scale3D;
+        }
+
+        [Test]
+        public void TheThreeDScaleIsTheRenderScaleOfTheAssetThatDraws()
+        {
+            GraphicsLevels.Scale3D = 0.7f;
+            Assert.That(low.renderScale, Is.EqualTo(0.7f), "arena.gd apply_graphics: LOW's 0.7, not the asset's own 0.8");
+            GraphicsLevels.Scale3D = 0.65f;
+            Assert.That(low.renderScale, Is.EqualTo(0.65f), "the governor's step down reaches the picture");
+            Assert.That(high.renderScale, Is.EqualTo(1f), "another level's asset is left alone");
+        }
+
+        [Test]
+        public void ANewLevelsAssetGetsTheScaleEvenWhenTheValueIsTheSame()
+        {
+            GraphicsLevels.Scale3D = 0.85f;                        // MEDIUM's, on the LOW asset (a level change to come)
+            GraphicsLevels.Pipeline = () => high;                  // QualitySettings.SetQualityLevel: the new level's asset
+            GraphicsLevels.Scale3D = 0.85f;
+            Assert.That(high.renderScale, Is.EqualTo(0.85f), "the scene sets its scale after the level, the same value too");
+        }
+
+        [Test]
+        public void PlaysEndGivesEveryAssetItsOwnScaleBackAndKeepsTheScale()
+        {
+            GraphicsLevels.Scale3D = 0.7f;
+            GraphicsLevels.Pipeline = () => high;
+            GraphicsLevels.Scale3D = 0.9f;
+            GraphicsLevels.Scale3D = 0.95f;                        // a second write keeps the first one's original
+            GraphicsLevels.RestoreRenderScales();
+            Assert.That(low.renderScale, Is.EqualTo(0.8f), "the project's LOW asset as ProjectSetup makes it");
+            Assert.That(high.renderScale, Is.EqualTo(1f));
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.95f), "what the scenes read stays");
+            GraphicsLevels.RestoreRenderScales();
+            Assert.That(high.renderScale, Is.EqualTo(1f), "twice: nothing more to give back");
+        }
+
+        [Test]
+        public void ABrokenScaleDrawsAtFullSizeAndNoAssetChangesNothing()
+        {
+            GraphicsLevels.Scale3D = float.NaN;
+            Assert.That(low.renderScale, Is.EqualTo(1f), "never a render target of no size");
+            GraphicsLevels.Scale3D = 0.01f;
+            Assert.That(low.renderScale, Is.EqualTo(UniversalRenderPipeline.minRenderScale), "URP's own floor");
+            GraphicsLevels.Pipeline = () => null;
+            GraphicsLevels.Scale3D = 0.5f;
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.5f), "the scale is kept without a URP asset");
+            Assert.That(low.renderScale, Is.EqualTo(UniversalRenderPipeline.minRenderScale));
+        }
+
+        [Test]
+        public void TheGamesOwnPipelineIsNoneInTheEditorsEditMode()
+        {
+            Assert.That(gamePipeline(), Is.Null, "edit mode keeps the project's URP assets as they are");
+        }
     }
 }

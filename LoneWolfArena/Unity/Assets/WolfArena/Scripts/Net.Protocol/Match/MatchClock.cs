@@ -141,9 +141,9 @@
 // by that round trip too, from ack_seq. In the simulated room (the way up from 40 ms to 450, 600 or 1000 for 5 or
 // 10 s, back within 0, 1 or 2 s, 3 matches each at 60, 30 and 10 FPS: MatchClockSimTests; to 300 ms and at 8 FPS
 // too) no tick came early and none twice (288 to 365 early before at 60 FPS, and kicks). The price: a way up that stays
-// more than about 100 ms slower than its best sends its ticks late until the 16 round trips are all slow ones (about
-// 30 s), then the band brings the queue back. At 5 FPS a frame's ticks span the room's whole queue, and a few may still
-// come early.
+// more than about 100 ms slower than its best sends some of its ticks late until the 16 round trips are all slow ones
+// (about 30 s), then the band brings the queue back (THE LATE HOLD takes the clock to the line at its very best within
+// a second, no further). At 5 FPS a frame's ticks span the room's whole queue, and a few may still come early.
 // A way up slow for longer than the 16 remember is the line's own by then, and the clock goes by it: when it drains,
 // the ticks on the line then come early, once (no clock can know a queue will drain). The early bit says the line is
 // faster than its round trips of late: the lowest this socket ever measured is its best again (it goes into the 16), so
@@ -153,6 +153,26 @@
 // time, and going back over them would send them twice. In the simulated room (the way up 300 to 1000 ms for 40 or
 // 60 s, back within 0 or 1 s, at 60, 30 and 10 FPS) one early rebase, 7 to 43 ticks early and up to 6 twice, far from
 // KICK IMPOSSIBLE; before, a rebase after each burst went by the slow round trip again: up to 420 early and the kick.
+//
+// THE LATE HOLD. The design's late jump goes on only when the room has stepped every seq the phone sent (the late bit
+// with ack_seq at the newest sent): a phone that keeps sending never meets it, however late its ticks come. A way up
+// that slows by a little (a radio's queue, a busier cell: 70 to 150 ms more) left the band alone to bring the queue
+// back, 2 % at a time, for seconds (MatchClockSimTests, the way up 70 or 100 ms slower from 20 s: 84 % and 40 % of the
+// ticks on time from 21 to 25 s at 60 FPS, 92 % and 57 % at 30; the round trip stepping from 60 to 200 ms: 82 %; NOTES
+// finding 9). So LateHeldSnapshots (8) of the run's snapshots with the late bit, none with a queue between them (one
+// with neither counts for nothing), say the phone is behind: the clock goes on from where it is now by LateStepTicks
+// (3), or to where a late jump would start its run when that is further, as a new run (the seqs it passes over would
+// come late anyway: the room steps them as missing ones). Never past the line at its very best (LowestLineMost: the
+// lowest round trip this socket ever measured, less the ahead, as THE LINE AT ITS BEST holds the clock), not the lowest
+// of the last 16: a way up slow for longer than those remember has raised that, and a first try that went by it made
+// the burst as the way up drained bigger (32 early and 3 twice, where 13 to 19 and at most one were). None while the
+// line holds (A LINE THAT HOLDS: its late bits are the hold's), and none that would move the clock half a tick or
+// less. In the simulated room (seeds 1 to 3): from 21 to 25 s 100 % on time at 70 ms and 97 % and more at 100 ms, at
+// 60 and at 30 FPS; 100 % after the round trip's step; 99.8 % and more while the way up stays slow, and nothing late on
+// the way back. On the line's jitter at the contract's limit (each way 150 ms + up to 150) it went on twice in the
+// minute: 85 % on time with the queue at 2.13 (87 % and 2.07 without). At 10 FPS it seldom goes on, and the band does
+// it as before. Never early: no tick of the slowed way up came early or twice, and the drains of THE LINE AT ITS BEST
+// are as they were (13 to 20 early once, at most one twice, after 40 s slow).
 //
 // WHAT THE CLOCK DECIDES NOTHING ABOUT. It never says what an input holds or what the room did with it: the room
 // steps and decides everything (the design's WHY AND WHAT). It only paces the phone's sampling.
@@ -247,6 +267,12 @@ namespace WolfArena.Net.Protocol.Match
         /// BEST: a phone's clock that runs fast cannot carry it past the room's).
         public const double ShownSlack = 0.002;
 
+        /// The run's snapshots that carry the late bit, with none that held a queue between them, after which the phone
+        /// is behind although the room has not stepped every seq it sent (THE LATE HOLD) ...
+        public const int LateHeldSnapshots = 8;
+        /// ... and jumps on by at least this many ticks (THE LATE HOLD).
+        public const double LateStepTicks = 3;
+
         const int PingRing = 8;                         // PINGs waiting for their PONG at once (16 s of them)
         const int RttRing = 8;                          // the last round trips measured, for the lowest (16 s of them)
         const int BestRing = 16;                        // the round trips the line at its best is the lowest of (30 s)
@@ -317,6 +343,7 @@ namespace WolfArena.Net.Protocol.Match
         double rate = 1;
         double pace = 1;                                // the room's pace by the phone's clock (THE PHONE'S OWN CLOCK)
         double rebaseAt = double.NaN;                   // the early rebase's snapshot was read then (the phone's ms)
+        int lateHeld;                                   // late bits since a snapshot held a queue (THE LATE HOLD)
         double queueAvg;
         bool queueKnown;
         double lastSeen;                                // the phone's time of the last call (stalls)
@@ -483,6 +510,9 @@ namespace WolfArena.Net.Protocol.Match
         /// Frames that owed more ticks than a frame gives (their oldest skipped) without being a stall.
         public int LongFrames { get; private set; }
         public int LateJumps { get; private set; }
+        /// Jumps of THE LATE HOLD: the run's ticks came late with no queue, snapshot after snapshot, while the room had
+        /// not stepped every seq sent.
+        public int LateHoldJumps { get; private set; }
         public int EarlyRebases { get; private set; }
         /// Frames the clock was held back where the line at its best would bring its newest tick too early (THE LINE
         /// AT ITS BEST).
@@ -495,6 +525,15 @@ namespace WolfArena.Net.Protocol.Match
         {
             if (!roomShown || double.IsNaN(rttBest)) return double.PositiveInfinity;
             return RoomShown(nowMs) + 1 + rttBest * perMs + BestLineMostTicks;
+        }
+
+        /// The newest seq a jump of THE LATE HOLD may take the clock to: where the line at its very best (the lowest
+        /// round trip this socket measured, not the lowest of its last 16) brings it BestLineMostTicks before its step;
+        /// +inf while no snapshot or round trip says.
+        public double LowestLineMost(double nowMs)
+        {
+            if (!roomShown || double.IsNaN(rttLowest)) return double.PositiveInfinity;
+            return RoomShown(nowMs) + 1 + rttLowest * perMs + BestLineMostTicks;
         }
 
         double RoomShown(double nowMs) => roomShownSeq + (nowMs - roomShownAt) * perMs * (1 - ShownSlack);
@@ -588,6 +627,7 @@ namespace WolfArena.Net.Protocol.Match
             Welcomes = DChanges = DMismatches = PingsSent = Pongs = PongsRefused = PongsStale = PongsHeld = ClockResets = 0;
             Holds = 0;
             Stalls = LateJumps = EarlyRebases = RebasesMoved = StaleSnapshots = Runs = LongFrames = 0;
+            LateHoldJumps = lateHeld = 0;
             SkippedTicks = TicksGiven = 0;
         }
 
@@ -970,7 +1010,14 @@ namespace WolfArena.Net.Protocol.Match
             if (q > 0 || (queue & QueueFlags.Late) != 0) heardAt = nowMs;
             upHeld = !double.IsNaN(firstSentAt) && nowMs - Math.Max(heardAt, firstSentAt) > HeldAfterMs;
             // While the line holds, byte 9 tells of what the hold kept from the room: the clock keeps the room's pace.
-            if (CheckHold(nowMs)) return;
+            if (CheckHold(nowMs))
+            {
+                lateHeld = 0;
+                return;
+            }
+            // The run's ticks come late and none waits in the room's queue, snapshot after snapshot (THE LATE HOLD).
+            if (q > 0) lateHeld = 0;
+            else if ((queue & QueueFlags.Late) != 0 && ++lateHeld >= LateHeldSnapshots && LateHold(nowMs, ack)) return;
             queueAvg = queueKnown ? queueAvg + (q - queueAvg) / Smoothing : q;
             queueKnown = true;
             double band = RateFor(queueAvg - (QueueTarget - 2)) - 1;
@@ -994,6 +1041,23 @@ namespace WolfArena.Net.Protocol.Match
         {
             double low = double.IsNaN(rttBest) ? LowestRtt() : rttBest;
             return ack + 1 + (double.IsNaN(low) ? srtt : low) * perMs + LeadMarginTicks;
+        }
+
+        /// THE LATE HOLD's jump, at the snapshot whose ack_seq is ack: on from where the clock is now by LateStepTicks,
+        /// or to where a late jump goes (ack + 1 + the round trip + 2, the run's first INPUT there) when that is
+        /// further, as a forward run; never past LowestLineMost (less the ahead: as Advance holds the clock to the line
+        /// at its best). False, and nothing done, where that moves the clock half a tick or less: the band goes on.
+        bool LateHold(double nowMs, long ack)
+        {
+            double at = nowMs > posAt ? pos + (nowMs - posAt) * perMs * rate : pos;
+            double to = Math.Max(at + LateStepTicks, ack + 1 + srtt * perMs + LeadMarginTicks + batch - 1);
+            double most = LowestLineMost(nowMs) - Ahead;
+            if (double.IsInfinity(most)) return false;  // (never: a run has a round trip, and the room was shown)
+            if (to > most) to = most;
+            if (!(to > at + 0.5)) return false;
+            LateHoldJumps++;
+            Run(nowMs, to - (batch - 1), false);
+            return true;
         }
 
         /// The seq at or after s whose tick is the first the room steps after a snapshot, when an INPUT's ticks are a
@@ -1163,6 +1227,7 @@ namespace WolfArena.Net.Protocol.Match
             upHeld = false;
             firstSentAt = double.NaN;
             heardAt = nowMs;
+            lateHeld = 0;
         }
     }
 }

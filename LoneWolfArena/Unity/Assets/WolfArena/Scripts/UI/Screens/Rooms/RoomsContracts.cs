@@ -176,5 +176,28 @@ namespace WolfArena.UI
         /// <summary>The clipboard (DisplayServer.clipboard_get / _set).</summary>
         public Func<string> ClipboardGet = () => "";
         public Action<string> ClipboardSet = _ => { };
+        /// <summary>The phone's share sheet (IShareSheet.ShareText with RoomTexts.SHARE_TITLE: false when it did not open);
+        /// null where there is none (the Editor, tests), and then the room page has no SHARE. Not in the Godot game. Every
+        /// RoomsEnv starts with the phone's (PhoneShare), so the host that makes one (the lobby's room screens) shows SHARE
+        /// on a phone without wiring of its own.</summary>
+        public Func<string, bool> ShareText = PhoneShare();
+        /// <summary>The game's download page for an invite (ServerApi.UpdateUrl: the server's cfg update_url, which
+        /// ServerApi.CleanUrl keeps on the game's own download site; "" for none): the registered ServerApi's.</summary>
+        public Func<string> DownloadLink = ServerDownloadLink;
+
+        /// <summary>Whether the game runs on a phone (Android: the only home of a share sheet); tests set their own.</summary>
+        public static Func<bool> OnPhone = () => UnityEngine.Application.platform == UnityEngine.RuntimePlatform.Android;
+
+        static readonly Func<string> ServerDownloadLink = () => Services.TryGet(out ServerApi api) ? api.UpdateUrl() ?? "" : "";
+
+        /// <summary>The share sheet a new RoomsEnv starts with: on a phone, the registered IPlatform's when it has one
+        /// (IShareSheet: App's Platform), under RoomTexts.SHARE_TITLE; null in the Editor, in tests and on a platform with
+        /// none.</summary>
+        public static Func<string, bool> PhoneShare()
+        {
+            if (OnPhone == null || !OnPhone() || !Services.TryGet(out IPlatform platform) || !(platform is IShareSheet sheet))
+                return null;
+            return text => sheet.ShareText(text, RoomTexts.SHARE_TITLE);
+        }
     }
 }

@@ -25,7 +25,7 @@ namespace WolfArena.Tour.Tests
         /// Skipped line naming the lane (TODO(lane)).</summary>
         public static readonly ReadOnlyCollection<string> LANES = Array.AsReadOnly(new[]
         {
-            "smallui", "wardrobe", "social", "lineup", "matchmake", "duelnet",
+            "smallui", "social", "lineup", "matchmake", "duelnet",
         });
 
         /// <summary>The results the tour shows, in its order (_sample's kinds).</summary>
@@ -155,14 +155,15 @@ namespace WolfArena.Tour.Tests
         public static string Note(string what) => NOTE_PREFIX + (what ?? "");
 
         /// <summary>
-        /// The note when an Android back in the lobby opened the quit dialog over the SETTINGS instead of reaching them:
-        /// the lobby's back skips a panel with a later visible sibling (SettingsPanel.Covered), and the lobby keeps its
-        /// search layer (always shown) on top of everything it opens. The check stays as it is (it fails); `undo` is
-        /// what the tour taps then to go on where the Godot tour goes on.
+        /// The note when an Android back in the lobby opened the quit dialog over the SETTINGS instead of reaching them
+        /// (the lobby's back skips a panel with a later visible sibling that is no layer of the lobby's own:
+        /// SettingsPanel.Covered; its search layer, match card, notices and asks are marked as such since sp-fixnow
+        /// R6-2). The check stays as it is (it fails); `undo` is what the tour taps then to go on where the Godot tour
+        /// goes on.
         /// </summary>
         public static string StrayQuit(string undo) =>
-            Note("back opened the quit dialog over the SETTINGS (Lobby.GoBack: SettingsPanel.Covered() counts the search "
-                + "layer the lobby keeps on top of it): its CANCEL, then " + (undo ?? ""));
+            Note("back opened the quit dialog over the SETTINGS (Lobby.GoBack: SettingsPanel.Covered() counted a layer "
+                + "over it): its CANCEL, then " + (undo ?? ""));
 
         // ------------------------------------------------------------------ the texts and numbers the checks compare
 

@@ -221,6 +221,22 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
+        public void CloudflaresDailyCapEndsTheSearchAtOnce()
+        {
+            // ServerApi.DAY_CAP_ERR (Cloudflare's Error 1027 page until 05:30 IST): asking again does not help, so the
+            // search ends with the servers-busy words and asks nothing more (no internet, "net", still asks again)
+            MatchSearch s = NewSearch();
+            var failed = new List<string>();
+            s.Failed += failed.Add;
+            s.Quick(2, 1, 2);
+            Give(new ServerReply { Ok = false, Data = new GDict(), Err = ServerApi.DAY_CAP_ERR, Code = 429 });
+            Assert.That(s.State, Is.EqualTo(MatchSearchState.Failed));
+            Assert.That(failed, Is.EqualTo(new[] { ServerApi.DAY_CAP_ERR }));
+            Frames(s, 60);
+            Assert.That(asked.Count, Is.EqualTo(1), "nothing asked after it");
+        }
+
+        [Test]
         public void ABanEndsTheSearchWithItsEndAndLevel()
         {
             MatchSearch s = NewSearch();

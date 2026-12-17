@@ -6,10 +6,10 @@
 // royale at 10 and 8, a phone that slows in the match or starts slow, a room that stalls under a slow phone are on
 // time with the queue near where the clock steers it; 5 FPS, the limit, comes late, never early. A paused app, a frozen
 // line and a reconnect send no catch-up and are on time again within a second; a reconnect keeps D; the round trip
-// stepping up and down; a room that stalls and skips ticks; a way up that slows down and drains (and one slow for longer
-// than the line at its best is remembered: one burst early, once); the phone's clock passing 2^32 ms; the line's
-// jitter, the contract's limit. An honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's
-// report quotes them).
+// stepping up and down; a way up that slows a little (THE LATE HOLD: on time again within a second); a room that
+// stalls and skips ticks; a way up that slows down and drains (and one slow for longer than the line at its best is
+// remembered: one burst early, once); the phone's clock passing 2^32 ms; the line's jitter, the contract's limit. An
+// honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report quotes them).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -81,8 +81,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 + " | room in all: late " + S(r.Late) + ", early " + S(r.Early) + ", duplicate " + S(r.Duplicate)
                 + ", missing " + S(r.Missing) + ", away " + S(r.Away) + ", most bad in 10 s " + S(r.MostBadIn10s)
                 + " | clock: runs " + S(c.Runs) + ", stalls " + S(c.Stalls) + ", late jumps " + S(c.LateJumps)
-                + ", early rebases " + S(c.EarlyRebases) + ", clock resets " + S(c.ClockResets) + ", round trip "
-                + F(c.RttMs, "0.0") + " ms, PINGs " + S(c.PingsSent) + ", PONGs " + S(c.Pongs));
+                + ", late holds " + S(c.LateHoldJumps) + ", early rebases " + S(c.EarlyRebases) + ", clock resets "
+                + S(c.ClockResets) + ", round trip " + F(c.RttMs, "0.0") + " ms, PINGs " + S(c.PingsSent) + ", PONGs "
+                + S(c.Pongs));
         }
 
         /// What an honest phone never makes: early or duplicate ticks (KICK IMPOSSIBLE counts them), a kick, a D the
@@ -503,8 +504,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void TheRoundTripSteppingUpAndDown()
         {
             // 60 ms there and back, then 200 from 20 s, then 60 again from 40 s. Up: each tick arrives 4 ticks later
-            // than before, and only the 2 % band brings the queue back (the late jump is for a phone the room has
-            // passed by): a few seconds of late ticks, the design's price for a clock that never jumps on a guess.
+            // than before. The late jump is for a phone the room has passed by, and the 2 % band alone took a few
+            // seconds (82 % on time from 21 to 25 s); the late bits with no queue take it on within a second (THE LATE
+            // HOLD).
             var m = new SimMatch(8, 2, 30, 30, 10);
             m.RunUntil(20000);
             m.Phone.Socket.Up.BaseMs = m.Phone.Socket.Down.BaseMs = 100;
@@ -517,12 +519,54 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Print("1v1, 200 -> 60 ms", m, Look(m, 40000, 45000));
             Window down = Look(m, 45000, 60000);
             Print("1v1, 200 -> 60 ms", m, down);
+            Assert.That(Look(m, 21000, 25000).OnTimeShare, Is.AtLeast(0.95), "on time from a second after the step up");
+            Assert.That(m.Phone.Clock.LateHoldJumps, Is.InRange(1, 3), "the late hold, not the late jump");
+            Assert.That(m.Phone.Clock.LateJumps, Is.EqualTo(0));
             Assert.That(up.OnTimeShare, Is.AtLeast(0.999), "on time 5 s after the step up");
             Assert.That(up.QueueMean, Is.EqualTo(2).Within(0.2));
             Assert.That(Look(m, 40000, 45000).OnTimeShare, Is.AtLeast(0.999), "a step down makes nothing late");
             Assert.That(down.QueueMean, Is.EqualTo(2).Within(0.2), "the queue back near 2 within 5 s");
             Assert.That(m.Phone.Clock.RttMs, Is.InRange(60, 120), "smoothed: a PONG every 2 s moves it 1/8 of the way");
             Honest(m);
+        }
+
+        /// The way up alone slows by 70 or 100 ms from 20 s (a radio's queue, a busier cell) and is back at 35 s, at 60
+        /// and 30 FPS, seeds 1 to 3 (THE LATE HOLD). The room never steps every seq the phone sent, so the design's
+        /// late jump never comes, and the band's 2 % alone left most ticks late for seconds (from 21 to 25 s: 84 % on
+        /// time at 70 ms and 60 FPS, 40 % at 100 ms; NOTES finding 9). The late bits with no queue bring them back on
+        /// time within a second (100 % at 70 ms, 97 % and more at 100), they stay on time while the way up is slow
+        /// (99.8 % and more), none comes early, none twice, and the way back makes nothing late.
+        [TestCase(60.0, 70.0, 0.98)]
+        [TestCase(60.0, 100.0, 0.95)]
+        [TestCase(30.0, 70.0, 0.98)]
+        [TestCase(30.0, 100.0, 0.95)]
+        public void AWayUpThatSlowsALittleIsOnTimeAgainWithinASecond(double fps, double slowerMs, double least)
+        {
+            for (ulong seed = 1; seed <= 3; seed++)
+            {
+                var m = new SimMatch(seed, 2, 40, 40, 10);
+                m.Phone.FrameMs = 1000 / fps;
+                m.Phone.FrameJitterMs = fps >= 60 ? 2 : 20;
+                m.RunUntil(20000);
+                m.Phone.BaseUpMs = m.Phone.Socket.Up.BaseMs = 40 + slowerMs;
+                m.RunUntil(35000);
+                m.Phone.BaseUpMs = m.Phone.Socket.Up.BaseMs = 40;
+                m.RunUntil(45000);
+                string name = "1v1 at " + F(fps, "0") + " FPS, the way up " + F(slowerMs, "0")
+                    + " ms slower from 20 s to 35 s, seed " + S((long)seed);
+                Window step = Look(m, 20000, 21000), after = Look(m, 21000, 25000), back = Look(m, 35000, 45000);
+                Print(name, m, step);
+                Print(name, m, after);
+                Print(name, m, back);
+                MatchClock c = m.Phone.Clock;
+                Assert.That(c.LateHoldJumps, Is.AtLeast(1), name + ": the late hold");
+                Assert.That(c.LateJumps, Is.EqualTo(0), name + ": the room never stepped every seq sent");
+                Assert.That(after.OnTimeShare, Is.AtLeast(least), name + ": on time from a second after the step");
+                Assert.That(Look(m, 25000, 35000).OnTimeShare, Is.AtLeast(0.995),
+                    name + ": on time while the way up stays slow");
+                Assert.That(back.OnTimeShare, Is.AtLeast(0.999), name + ": the way back makes nothing late");
+                Honest(m);
+            }
         }
 
         [Test]
@@ -557,7 +601,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // the 2 ticks the lead keeps (and the half tick) comes late. Each way 150 ms + up to 80 (uniform): 97 % on
             // time; + up to 150: 84 %. Recorded, not changed here: a queue that followed the line's jitter would buy
             // those ticks with the player's input delay on every line, the room's and the design's call (matchsrv).
-            // Never early, never near KICK IMPOSSIBLE.
+            // Never early, never near KICK IMPOSSIBLE. Nor does the late hold follow the jitter: a run of late bits
+            // with no queue in between is rare on it (at most 2 jumps in the minute; THE LATE HOLD).
             foreach ((double jitterMs, double least) in new[] { (80.0, 0.96), (150.0, 0.82) })
             {
                 var m = new SimMatch(79, 2, 150, 150, jitterMs);
@@ -566,6 +611,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Print("1v1, each way 150 ms + up to " + F(jitterMs, "0"), m, w);
                 Assert.That(w.OnTimeShare, Is.AtLeast(least));
                 Assert.That(w.QueueMean, Is.EqualTo(2).Within(0.15));
+                Assert.That(m.Phone.Clock.LateHoldJumps, Is.AtMost(2), "the late hold does not follow the jitter");
                 Honest(m);
             }
         }

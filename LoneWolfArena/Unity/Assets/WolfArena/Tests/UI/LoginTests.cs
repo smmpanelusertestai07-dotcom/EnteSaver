@@ -40,7 +40,7 @@ namespace WolfArena.UI.Tests
         GameState game;
 
         /// <summary>DeviceRestore as the login sees it (IRestoreLink.Enabled: the build keeps a restore copy).</summary>
-        sealed class FakeRestore : IRestoreLink
+        sealed class FakeRestore : IRestoreLink, IRestoreNotice
         {
             public bool On;
 
@@ -56,6 +56,7 @@ namespace WolfArena.UI.Tests
             public void Forget(ICloudLink cloud, Action<bool> done) { }
             public void SendOwed() { }
             public List<string> GoneIds() => new List<string>();
+            public bool Notice { get; set; }         // (device_restore.gd notice: WELCOME BACK still to be said)
         }
 
         [SetUp]

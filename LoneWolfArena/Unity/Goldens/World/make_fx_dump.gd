@@ -41,23 +41,26 @@ extends SceneTree
 ##               empties when hole 3 is [ms] old (its tick moved back; the others new), ages clear of the 12000 ms edge
 ##   splash      hit_splash(): the Sprite3D's values, which sprite each of 6 splashes uses, and its scale and alpha
 ##               at times after a splash (the tween), headshot and not
-##   explosion   the ball (SphereMesh values and the AABB of its vertices, material key) and its scale and
-##               transparency at times, the light's
-##               values and energy at times, when each is freed
+##   explosion   the ball (SphereMesh values and the AABB of its vertices, the key of the _mat() material its own
+##               material copies, "own_material" whether it is a copy) and its scale, transparency and its own
+##               material's alpha at times ([t, scale, transparency, energy, alpha]: the ball fades by that alpha,
+##               effects.gd's 7305756; its transparency stays 0), the light's values and energy at times, when each is
+##               freed
 ##   eliminated  the ELIMINATED Label3D's values, its alpha and outline alpha at times, when it is freed
 ##   warm_up     what warm_up() adds to the scene (class, name, layers of every visual), and its SubViewport and camera
 ##   impact_kind impact_kind() for named nodes, their parents and the groups "metal" / "wood"
 ##   emission    probes of CPUParticles3D's emission with _burst()'s settings (one shot, explosiveness 1, spread 55, the
 ##               given direction, the speed range, the gravity, the align_y flag): 4000 particles, and the AABB
-##               capture_aabb() gives after [frames] frames of 1 ms, as Godot gives it (in the emitter's own space;
-##               it sits at minus the emitter's position, as the particles came from its parent's origin:
-##               make_fx_frames.gd "place"; it holds the particles' boxes too): the test takes the difference between
-##               frames 100 and 250, which cancels both, and so reads the bounds of the particles' velocities, which
-##               the port's emission must fill
+##               capture_aabb() gives after [frames] frames of 1 ms, as Godot gives it (in the emitter's own space,
+##               made as _burst() makes its bursts: emitting off until it is placed, so the particles come from the
+##               emitter's place: make_fx_frames.gd "place"; it holds the particles' boxes too): the test takes the
+##               difference between frames 100 and 250, which cancels both, and so reads the bounds of the particles'
+##               velocities, which the port's emission must fill
 ##   frame       one frame of the game's renderer (the Compatibility renderer, 640 x 360) with the effects' own
-##               materials (the tracer's, the impact dust's, the explosion ball's with its instance transparency, the
-##               muzzle flash's with its texture) on quads that face an orthographic camera, and hit_splash()'s own
-##               Sprite3D (its tween stopped), under an environment with no tone map, adjustment, glow or fog: with
+##               materials (the tracer's, the impact dust's, the explosion ball's own copy at its start with an
+##               instance transparency, the muzzle flash's with its texture) on quads that face an orthographic
+##               camera, and hit_splash()'s own Sprite3D (its tween stopped), under an environment with no tone map,
+##               adjustment, glow or fog: with
 ##               nothing to tone, the renderer draws straight into the 8-bit screen, the albedo x texture x modulate
 ##               made linear with its srgb_to_linear and written out with its linear_to_srgb, and the GPU blends those
 ##               sRGB values (ADD: alpha x colour + background; MIX: alpha x colour + (1 - alpha) x background). The
@@ -505,7 +508,9 @@ func _explosion() -> Dictionary:
 	var out := {"ball": {"mesh": {"class": sm.get_class(), "radius": _r(sm.radius), "height": _r(sm.height),
 			"radial_segments": sm.radial_segments, "rings": sm.rings, "is_hemisphere": sm.is_hemisphere,
 			"aabb": [_val(box.position), _val(box.size)]},
-			"material": _mat_key(ball.material_override), "cast_shadow": ball.cast_shadow, "layers": ball.layers,
+			"material": _mat_key(ball.material_override),
+			"own_material": not E._mats.values().has(ball.material_override),
+			"cast_shadow": ball.cast_shadow, "layers": ball.layers,
 			"position": _val(ball.global_position)},
 		"light": _light(light)}
 	var samples := []
@@ -522,7 +527,8 @@ func _explosion() -> Dictionary:
 				light_life = _r(frame * DT)
 		samples.append([_r(frame * DT), _val(ball.scale) if is_instance_valid(ball) else null,
 			_r(ball.transparency) if is_instance_valid(ball) else null,
-			_r(light.light_energy) if is_instance_valid(light) else null])
+			_r(light.light_energy) if is_instance_valid(light) else null,
+			_r((ball.material_override as StandardMaterial3D).albedo_color.a) if is_instance_valid(ball) else null])
 	out["samples"] = samples
 	out["ball"]["life_s"] = ball_life
 	out["light"]["life_s"] = light_life
@@ -653,6 +659,7 @@ func _emission() -> Array:
 		p.scale_amount_min = 0.6
 		p.scale_amount_max = 1.2
 		p.particle_flag_align_y = true
+		p.emitting = false           # as _burst(): not emitting until it stands where it is put
 		scene.add_child(p)
 		p.global_position = Vector3(1, 2, 3)
 		p.emitting = true
@@ -895,6 +902,12 @@ func _mat_key(m: Material) -> String:
 	for k: String in E._mats:
 		if E._mats[k] == m:
 			return k
+	# an effect's own copy of a _mat() material (explosion()'s ball, whose alpha fades): the key of the one it copies,
+	# read before its tween changes it
+	if m is StandardMaterial3D:
+		for k: String in E._mats:
+			if _std(E._mats[k]) == _std(m as StandardMaterial3D):
+				return k
 	return "(not from _mat)"
 
 

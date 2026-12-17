@@ -162,6 +162,24 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void OverAScreenItGoesOnTheScreensDocument()
+        {
+            var doc = new VisualElement { name = "Document" };
+            var screen = new VisualElement { name = "Screen" };
+            doc.Add(screen);
+            doc.Add(new VisualElement { name = "Toast" });
+            var n = BanNotice.ShowOver(screen, DEC18_1600, 1, "cheat");
+            Assert.That(n.parent, Is.SameAs(doc), "the screen's parent");
+            Assert.That(doc[doc.childCount - 1], Is.SameAs(n), "its last child: over the screen and what came after it");
+            var alone = new VisualElement();
+            n = BanNotice.ShowOver(alone, DEC18_1600, 1, "cheat");
+            Assert.That(n.parent, Is.SameAs(alone), "a screen in no document: over the screen itself");
+            Assert.That(BanNotice.Current, Is.SameAs(n));
+            Assert.That(BanNotice.ShowOver(null, DEC18_1600, 1, "cheat"), Is.Null, "nothing without a screen");
+            Assert.That(BanNotice.Current, Is.SameAs(n), "the one shown stays");
+        }
+
+        [Test]
         public void ItGoesWhereTheScreenSaysAndClosesWithIt()
         {
             var layer = new VisualElement();

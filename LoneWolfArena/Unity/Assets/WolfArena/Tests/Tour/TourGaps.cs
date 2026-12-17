@@ -266,28 +266,47 @@ namespace WolfArena.Tour.Tests
             return entry != null ? entry.View : null;
         }
 
-        /// <summary>lobby._open_wardrobe(): false while there is none to open. TODO(wardrobe): the wardrobe page
-        /// (lobby_wardrobe.gd); main's Lobby.OpenWardrobe opens a stand-in page until it is in.</summary>
-        public static bool OpenWardrobe(VisualElement lobby) => false;
+        /// <summary>lobby._open_wardrobe() (wardrobe_ui.open(): Lobby.OpenWardrobe, which App/WardrobeHooks.cs opens on
+        /// the Lobby scene's stage): false while there is no lobby to open it over, or no WARDROBE opened (its hook
+        /// unset: the lobby's stand-in page).</summary>
+        public static bool OpenWardrobe(VisualElement lobby)
+        {
+            if (!(lobby is LobbyScreen screen))
+                return false;
+            screen.OpenWardrobe();
+            return Wardrobe.IsOpenOn(screen);
+        }
 
-        /// <summary>The wardrobe's bundle card `name` pressed (find_child("Bundle_neon"): button_pressed, pressed):
-        /// false when there is no such card. TODO(wardrobe): the wardrobe's cards.</summary>
-        public static bool PressBundleCard(VisualElement lobby, string name) => false;
+        /// <summary>The wardrobe's bundle card `name` pressed (find_child("Bundle_neon", true, false): button_pressed =
+        /// true, then pressed; a tap of the card, whose button group keeps one card pressed): false when there is no
+        /// such card.</summary>
+        public static bool PressBundleCard(VisualElement lobby, string name)
+        {
+            UiButton card = lobby != null ? lobby.Q<UiButton>(name) : null;
+            if (card == null)
+                return false;
+            card.EmitPressed();
+            return true;
+        }
 
-        /// <summary>lobby._close_wardrobe(). TODO(wardrobe): the wardrobe page.</summary>
+        /// <summary>lobby._close_wardrobe() (wardrobe_ui.close(): what was not equipped goes back; the lobby's controls
+        /// and its camera come back, also when it was not open).</summary>
         public static void CloseWardrobe(VisualElement lobby)
         {
+            if (lobby is LobbyScreen screen)
+                Wardrobe.Of(screen).Close();
         }
 
         /// <summary>
-        /// lobby.wear(bundle): the lobby's character (model: LobbyStage.Hero) wears the bundle (model.apply_bundle);
-        /// nothing when it has none. TODO(wardrobe): then _dress_stage(), the aura of an outfit that has one.
+        /// lobby.wear(bundle): the lobby's hero (lobby.model: LobbyStage.Hero) wears the bundle (model.apply_bundle),
+        /// then _dress_stage() (the aura of an outfit that has one, the stage's colours: LobbyStage.DressStage), as
+        /// WARDROBE dresses it (LobbyWardrobeStage.Wear); nothing when it has no hero.
         /// </summary>
         public static void Wear(VisualElement lobby, string bundle)
         {
             LobbyEntry entry = AutoTour.Find<LobbyEntry>();
-            ICharacterModel hero = entry != null && entry.Stage != null ? entry.Stage.Hero : null;
-            hero?.ApplyBundle(bundle);
+            if (entry != null && entry.Stage != null)
+                new LobbyWardrobeStage(entry.Stage).Wear(bundle);
         }
 
         /// <summary>lobby._open_settings(): the SETTINGS panel over the lobby (Lobby.OpenSettings); false while there is

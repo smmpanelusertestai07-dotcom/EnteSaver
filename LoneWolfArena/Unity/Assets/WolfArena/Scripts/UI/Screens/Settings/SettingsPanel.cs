@@ -297,6 +297,7 @@ namespace WolfArena.UI
         UiBox presetSeg;                 // SENSITIVITY's DEFAULT / HIGH ("SensPreset")
         Canvas2D micLevel;               // SOUND's MIC TEST meter ("MicLevel") while the page shows it
         Canvas2D hudTile;                // the HUD page's picture of the player's layout ("HudTile")
+        GDict hudSeen;                   // (_hud_seen) the layout it was drawn with (Game.hud_layout, is_same)
         string micNote = "";             // the meter's note under it (LevelMeter.note)
         Vector2 viewport;
         double saveLeft = -1.0;          // the SaveSoon timer: seconds left, < 0 stopped
@@ -559,16 +560,22 @@ namespace WolfArena.UI
         }
 
         /// <summary>_process: one frame of `delta` seconds: SOUND's MIC TEST meter is drawn again (LevelMeter._process,
-        /// the owner's frame here), and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time left drops below 0, as
-        /// Godot's Timer, and writes the settings). "The HUD page's picture follows a layout saved while it shows (the
-        /// editor over a match)": that waits for the hud lane's HudLayout (GameState.HudLayout), as the tile's drawing
-        /// of the layout does. (DELETE MY DATA's waits are the app's frame loop's: SettingsAccount.Step.) Allocates
-        /// nothing.</summary>
+        /// the owner's frame here), "The HUD page's picture follows a layout saved while it shows (the editor over a
+        /// match)": a GameState.HudLayout that is not the one it was drawn with (SaveHudLayout and DELETE MY DATA put a
+        /// new one there: is_same) draws it again; and the SaveSoon timer (one shot, SAVE_DELAY_S: it fires once its time
+        /// left drops below 0, as Godot's Timer, and writes the settings). (DELETE MY DATA's waits are the app's frame
+        /// loop's: SettingsAccount.Step.) Allocates nothing.</summary>
         public void Process(double delta)
         {
             if (closed) return;
             if (micLevel != null)
                 micLevel.QueueRedraw();
+            if (hudTile != null && Services.TryGet(out GameState g) && !ReferenceEquals(hudSeen, g.HudLayout))
+            {
+                hudSeen = g.HudLayout;
+                hudTile.QueueRedraw();
+                HudTileRedraws++;
+            }
             if (saveLeft < 0.0) return;
             saveLeft -= delta;
             if (saveLeft < 0.0)
@@ -1454,6 +1461,7 @@ namespace WolfArena.UI
             }
             h.AddChild(tile);
             hudTile = tile;
+            hudSeen = Services.TryGet(out GameState g) ? g.HudLayout : null;
             var side = new UiBox(true);
             side.Separation = 10;
             UiLayout.SetSizeFlagsHorizontal(side, UiLayout.SIZE_EXPAND_FILL);
@@ -1477,12 +1485,16 @@ namespace WolfArena.UI
         /// <summary>The HUD page's picture ("HudTile") while it shows, else null.</summary>
         public Canvas2D HudTile => hudTile;
 
+        /// <summary>How often Process drew the HUD page's picture again for a layout saved while it showed (tests).</summary>
+        public int HudTileRedraws { get; private set; }
+
         /// <summary>
         /// draw_layout(ci, r): "The player's own HUD layout (HudLayout.current(): their saved places, sizes and
         /// see-through) drawn into `r` as if it were the screen, with the HUD's own drawing (HudDraw): the round buttons
         /// with their glyphs, the stick, the weapon panel's slots and the minimap's square; the buttons the settings
-        /// turn off (HUD.button_enabled; SPRINT under the run mode DRAG) are left out." The hud lane's to set, with
-        /// HudLayout and HUD (not ported yet): until then the tile shows the arena under its frame.
+        /// turn off (HUD.button_enabled; SPRINT under the run mode DRAG) are left out." The HUD's (UI.Hud
+        /// HUD.DrawLayout), which App's SmalluiHooks sets here; while none is set the tile shows the arena under its
+        /// frame.
         /// </summary>
         public static Action<ICanvas2D, Rect> DrawLayout { get; set; }
 
@@ -1911,13 +1923,19 @@ namespace WolfArena.UI
         }
 
         /// <summary>covered: "True while a visible Control was put on top of this panel (a later sibling: the lobby's
-        /// popup for a challenge or a friend request that came in meanwhile)."</summary>
+        /// popup for a challenge or a friend request that came in meanwhile)." A later sibling that stands for a Godot
+        /// CanvasLayer (UiLayout.IsCanvasLayer: the lobby's SearchLayer, always on top there) is no Control, as in
+        /// Godot (`get_child(i) as Control` is null): without that, Android back over the lobby's SETTINGS asked to
+        /// quit instead of closing the panel.</summary>
         public bool Covered()
         {
             var p = hierarchy.parent;
             if (p == null) return false;
             for (int i = p.hierarchy.IndexOf(this) + 1; i < p.hierarchy.childCount; i++)
-                if (UiLayout.IsVisible(p.hierarchy[i])) return true;
+            {
+                VisualElement c = p.hierarchy[i];
+                if (UiLayout.IsVisible(c) && !UiLayout.IsCanvasLayer(c)) return true;
+            }
             return false;
         }
     }

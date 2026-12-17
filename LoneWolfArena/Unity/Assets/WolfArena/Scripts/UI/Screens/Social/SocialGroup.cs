@@ -353,6 +353,7 @@ namespace WolfArena.UI
             {
                 layer = new VisualElement { name = "AskLayer", pickingMode = PickingMode.Ignore };
                 UiKit.FullRect(layer);
+                UiLayout.MarkCanvasLayer(layer);    // (lobby_net.gd ask_toast: a CanvasLayer, layer 21: it covers no SETTINGS)
                 root.Add(layer);
             }
             layer.BringToFront();

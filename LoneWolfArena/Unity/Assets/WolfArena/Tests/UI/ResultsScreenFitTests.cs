@@ -51,7 +51,7 @@ namespace WolfArena.UI.Tests
         public void DropTheServices()
         {
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
-            ResultsScreen.HeroFactory = () => new CapsuleHeroView();
+            ResultsScreen.HeroFactory = () => new ModelHeroView();
             if (host != null)
                 Object.DestroyImmediate(host);
             host = null;

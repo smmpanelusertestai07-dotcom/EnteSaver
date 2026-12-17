@@ -8,6 +8,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
+using WolfArena.Save;
 
 namespace WolfArena.UI
 {
@@ -172,13 +173,12 @@ namespace WolfArena.UI
 
         /// <summary>
         /// game.gd LOBBY_POSES: what WARDROBE > LOBBY POSE offers, "" the game's own (STAND TALL), "random" a gesture now
-        /// and then. TODO(data): GameState.LOBBY_POSES has no "random" yet (game.gd since STAND TALL, 1.14), so the
-        /// profile check at the next load turns a saved RANDOM into STAND TALL.
+        /// and then: the profile's own list (GameState.LOBBY_POSES), so a saved RANDOM is kept at the next load.
         /// </summary>
-        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });
+        public static readonly ReadOnlyCollection<string> LOBBY_POSES = GameState.LOBBY_POSES;
 
-        /// <summary>game.gd VICTORY_POSES: what WARDROBE > VICTORY POSE offers, "" the game's own choice.</summary>
-        public static readonly ReadOnlyCollection<string> VICTORY_POSES = Array.AsReadOnly(new[] { "", "victory", "victory_pose" });
+        /// <summary>game.gd VICTORY_POSES: what WARDROBE > VICTORY POSE offers, "" the game's own choice (GameState's).</summary>
+        public static readonly ReadOnlyCollection<string> VICTORY_POSES = GameState.VICTORY_POSES;
 
         /// <summary>character_model.gd LOBBY_GESTURES: the lobby's gesture clips.</summary>
         public static readonly ReadOnlyCollection<string> LOBBY_GESTURES = Array.AsReadOnly(new[] { "lobby_hip", "lobby_shift", "lobby_look" });

@@ -95,9 +95,12 @@ namespace WolfArena.App
         double UnityRefreshRate { get; }
         /// Application.OpenURL.
         void OpenUrl(string url);
+        /// Not Godot's (Platform.ShareText): activity.startActivity(Intent.createChooser(an Intent.ACTION_SEND of
+        /// type text/plain with EXTRA_TEXT text, title)); throws when a Java call fails. Asked only on Android.
+        void ShareText(string text, string title);
     }
 
-    public sealed class Platform : IPlatform
+    public sealed class Platform : IPlatform, IShareSheet
     {
         /// net_voice.gd MIC_PERMISSION.
         public const string MIC_PERMISSION = "android.permission.RECORD_AUDIO";
@@ -495,6 +498,25 @@ namespace WolfArena.App
             catch (Exception e)
             {
                 log?.Warn("[Platform] unable to open a link: " + e.GetType().Name);
+            }
+        }
+
+        /// IShareSheet (not in the Godot game: NOTES 11.05): Android's share sheet with the text, as a plain-text
+        /// Intent.ACTION_SEND through Intent.createChooser(title); false off Android, for an empty text or when the
+        /// call fails (logged without the text: an invite carries a room's password).
+        public bool ShareText(string text, string title)
+        {
+            if (!OnAndroid || string.IsNullOrEmpty(text))
+                return false;
+            try
+            {
+                os.ShareText(text, title ?? "");
+                return true;
+            }
+            catch (Exception e)
+            {
+                log?.Warn("[Platform] unable to open the share sheet: " + e.GetType().Name);
+                return false;
             }
         }
 
