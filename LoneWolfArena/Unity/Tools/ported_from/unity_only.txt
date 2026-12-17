@@ -52,11 +52,16 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   no shake), TalkVoice, TalkLook (the rings, the shaken icon, the muted speaker), TalkPulses, TalkIndicator (a
   VisualElement; OnPicture puts one on a player's picture).
   What calls it: VoiceButtons.cs (the lobby pill's own mic; SpeakingMark, so the voice popup's rows and the room
-  seats), SocialTeam.cs (the TEAM panel's members: the name buzzes with the mic), SocialPanel.cs (a group mate's
-  picture in the friends list), SettingsPanel.cs (MIC TEST), UI.Hud/HudNet.cs (the match HUD's mic button and its
-  speaking rows), UI.Hud/HudTeam.cs (a teammate's row: number box and name; a muted teammate's speaker),
-  Game/Contracts/HudNetContracts.cs (HubView gives the HUD the levels). Visual only: nothing in it asks the phone
-  to vibrate. A muted or blocked player never shows it; shape and motion carry it, not colour alone; its tests
-  check that a frame of it allocates nothing.
+  seats, this phone's own seat by NetVoice.ME: its own voice going out), SocialTeam.cs (the TEAM panel's members:
+  the name buzzes with the mic), SocialPanel.cs (a group mate's picture in the friends list), SettingsPanel.cs (MIC
+  TEST), UI.Hud/HudNet.cs and HudNet.Panels.cs (the match HUD's mic button, its speaking rows and the voice popup's
+  rows), UI.Hud/HudTeam.cs (a teammate's row: number box and name; a muted or blocked teammate's speaker; a frame's
+  step capped at 0.1 s as TalkVoice.Since), Game/Contracts/HudNetContracts.cs (HubView gives the HUD the levels),
+  Game/Contracts/HudTeamContracts.cs ITeamVoiceIds and Game/Online/OnlineTeamView.cs (OnlineArenaView: whose voice
+  each fighter of the team list is, the ids the talk heard on the seats, since a fighter's PlayerId is ""). Visual
+  only: nothing in it asks the phone to vibrate. A muted or blocked player never shows it; shape and motion carry
+  it, not colour alone (the calm look keeps Godot's lit bars still); its tests check that a frame of it allocates
+  nothing (the team list's too, with this phone and a teammate talking).
   Tests: Tests/Core.Rules/Net/TalkPulseTests.cs, Tests/Net.Protocol/Relay/NetVoiceTalkTests.cs (dotnet);
-  Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode).
+  Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
+  TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats (PlayMode).

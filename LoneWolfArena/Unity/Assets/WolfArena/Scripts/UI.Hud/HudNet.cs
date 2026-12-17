@@ -1088,7 +1088,7 @@ namespace WolfArena.UI.Hud
                 {
                     tp.Shake(calm, out double bx, out double by);
                     buzz = new Vector2((float)bx, (float)by);
-                    k = 0.6f + 0.4f * (float)tp.Strength;
+                    k = calm ? 1f : 0.6f + 0.4f * (float)tp.Strength;
                     TalkLook.Rings(ci, new Vector2(low.x - R + 12.5f, y), 8f, tp, calm, UiKit.ACCENT);
                 }
                 for (int i = 0; i < 3; i++)

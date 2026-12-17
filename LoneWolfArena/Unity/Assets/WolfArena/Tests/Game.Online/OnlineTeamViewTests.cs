@@ -17,7 +17,9 @@
 // - out of the round: the own fall for a moment, then the nearest teammate up, NEXT, the one who did it once no teammate
 //   is up, nobody again at a new round's PREP; the 1 vs 1's rival; the eliminated view's camera (the own body, then cut
 //   to the one watched);
-// - a team frame allocating nothing.
+// - a team frame allocating nothing;
+// - [sp-voice] whose voice each fighter is for the team list's speaking indicators (ITeamVoiceIds): the ids the talk
+//   heard on the seats, none for this phone's own fighter or a seat not heard.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
 using System.Collections.Generic;
@@ -265,6 +267,25 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.Members(2).Count, Is.EqualTo(0), "no such team");
             Assert.That(arena.TeamLeader(0), Is.Null, "nobody hosts on the match server");
             Assert.That(arena.TeamLeader(1), Is.Null);
+        }
+
+        [Test]
+        public void TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats()
+        {
+            Duo();
+            IReadOnlyList<IFighterView> mine = arena.Members(0);
+            IReadOnlyList<IFighterView> theirs = arena.Members(1);
+            Assert.That(arena.VoiceIdOf(mine[1]), Is.EqualTo(""), "no talk yet: not known");
+            string mate = new string('a', 32), foe = new string('b', 32);
+            arena.PlayerIdOf = s => s == 1 ? mate : s == 2 ? foe : "";      // (NetarenaHooks: OnlineTalk.IdOf)
+            Assert.That(mine[1].PlayerId, Is.EqualTo(""), "(the fighter view itself carries no player id)");
+            Assert.That(arena.VoiceIdOf(mine[1]), Is.EqualTo(mate), "MATE's seat (slot 1): the id its talk heard");
+            Assert.That(arena.VoiceIdOf(theirs[0]), Is.EqualTo(foe), "FOE1's (slot 2)");
+            Assert.That(arena.VoiceIdOf(theirs[1]), Is.EqualTo(""), "a seat not heard yet");
+            Assert.That(arena.VoiceIdOf(arena.Player), Is.EqualTo(""), "this phone's own: the HUD asks for it as ME");
+            Assert.That(arena.VoiceIdOf(null), Is.EqualTo(""));
+            ITeamVoiceIds ids = arena;
+            Assert.That(ids.VoiceIdOf(mine[1]), Is.EqualTo(mate), "what the team HUD reads (HudTeam)");
         }
 
         [Test]
