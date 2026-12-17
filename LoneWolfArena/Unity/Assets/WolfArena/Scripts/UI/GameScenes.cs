@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using WolfArena.Core;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -132,14 +133,26 @@ namespace WolfArena.UI
         }
 
         /// <summary>A notice the lobby shows once it is up (its Ready takes it): SceneFlow's ArenaMissing when a match
-        /// could not start; null none.</summary>
+        /// could not start; null none. The other one it takes is the match's (Arena.MatchNotice: TakePendingNotice).</summary>
         public static (string title, string text)? PendingNotice;
 
-        /// <summary>PendingNotice, taken (null after).</summary>
+        /// <summary>
+        /// The notice the lobby shows as it opens, taken: PendingNotice, else the match notice (game.gd match_notice:
+        /// Arena.MatchNotice, [title, text]: an online match that ended before its result or was called off, the line
+        /// lost, the room's refusals, as arena.gd, team_arena_net.gd and OnlineEnd say them); null none. Both are emptied
+        /// whatever they held (lobby_friends.gd on_lobby_ready: `if Game.match_notice.size() == 2:
+        /// lobby.dialogs.notice(...)`, then `Game.match_notice = []`).
+        /// </summary>
         public static (string title, string text)? TakePendingNotice()
         {
             var n = PendingNotice;
             PendingNotice = null;
+            List<object> m = WolfArena.Game.Arena.MatchNotice;
+            if (m == null || m.Count == 0)
+                return n;
+            WolfArena.Game.Arena.MatchNotice = new List<object>();
+            if (n == null && m.Count == 2)
+                n = (GV.Str(m[0]), GV.Str(m[1]));
             return n;
         }
 

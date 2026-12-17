@@ -38,9 +38,10 @@
 // Back to the lobby is the app's (Back: NetarenaHooks, game.gd goto_lobby's team_match cleared); none set (the tests),
 // the scene stays and WentBack says it went. Leaving (the app leaves the scene itself: QUIT MATCH, the results' LOBBY or
 // PLAY AGAIN) stops all of it.
-// THE NOTICE (game.gd match_notice: [title, text] the lobby explains once, lobby_friends.gd): MatchNotice here.
-// TODO(duelnet): Arena.MatchNotice (duelnet's Arena.Net.cs) is the app's one: this one goes into it at the merge.
-// TODO(lobby): the lobby's notice dialog shows it and empties it.
+// THE NOTICE (game.gd match_notice: [title, text] the lobby explains once, lobby_friends.gd): MatchNotice here is the
+// app's one, Arena.MatchNotice (Arena.Net.cs: the 1 vs 1 between phones says its own ends there); the lobby shows it
+// once and empties it as it opens (unity/sp-start: UI's GameScenes.TakePendingNotice, which Lobby.Ready shows:
+// lobby_friends.gd on_lobby_ready).
 // New words (the Godot game has none for a match the room calls off, nor for one that could not start): CALLED_OFF
 // ("MATCH CALLED OFF"), NOT_STARTED_NOTICE ("The match could not start. Nothing was counted.").
 using System;
@@ -87,8 +88,12 @@ namespace WolfArena.Game.Online
         /// team_arena_net.gd's title when the other side left.
         public const string OPPONENT_LEFT = "OPPONENT LEFT";
 
-        /// game.gd's match_notice: [title, text] for the lobby (see the file's head).
-        public static List<object> MatchNotice = new List<object>();
+        /// game.gd's match_notice: [title, text] for the lobby, the app's one (Arena.MatchNotice: see the file's head).
+        public static List<object> MatchNotice
+        {
+            get => global::WolfArena.Game.Arena.MatchNotice;
+            set => global::WolfArena.Game.Arena.MatchNotice = value;
+        }
 
         /// The match (OnlineMatch.HoldEnd is called when it is set: NetarenaHooks).
         public OnlineMatch Match;
