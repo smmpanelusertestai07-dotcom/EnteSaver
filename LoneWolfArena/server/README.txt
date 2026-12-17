@@ -493,7 +493,11 @@ the admin panel's REPORTS page, admin/src/reports.js)
   stored check 90 days, the day counters 7 days (the cron's run in the first 5 minutes of each
   hour, at most 100 rows a statement); the bans given on the REPORTS page for good (the account's
   history). The weekly backup (wa-backup) copies the bans but no report, check or day counter, so
-  no copy keeps a report's words and lines past its 90 days (backup/README.txt WHAT IS COPIED). A report writes at most 8 rows; the day's cap keeps them far below the daily writes.
+  no copy keeps a report's words and lines past its 90 days (backup/README.txt WHAT IS COPIED).
+  WRITES: a plain report writes at most 8 rows as D1 counts them (its indexes and the day counter
+  included); a new check adds its stored row, and an automatic ban adds the ban and also moves the
+  target's waiting cheat reports. The day's cap (500 when REPORT_RULES has none) keeps them far
+  below the daily writes.
   DEPLOY (only on the owner's go):
     1. The migration 0014_reports.sql: npx wrangler d1 migrations apply wolf-arena --remote. New
        tables only: the running wa-api and wa-admin never read them.
