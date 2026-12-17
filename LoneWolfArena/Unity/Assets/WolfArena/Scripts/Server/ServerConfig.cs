@@ -175,18 +175,15 @@ namespace WolfArena.Server
         public const string DiagPath = "/v1/diag";
 
         /// <summary>
-        /// Where this run sends crash reports: a player build to DiagUrl; the Unity Editor and dotnet only to the
-        /// environment's LW_DIAG_URL (a test server: the mock, wrangler dev --local), read where EnvUrl reads
-        /// LW_SERVER_URL, and without one nowhere (""): never to the live wa-diag by accident. (Once ulane/liveguard's
-        /// PlayerBuild is on main, this is DiagTargetFrom(the variable, PlayerBuild), without an #if of its own.)
+        /// Where this run sends crash reports: a player build (PlayerBuild) to DiagUrl, and it never reads the
+        /// environment; the Unity Editor and dotnet only to the environment's LW_DIAG_URL (a test server: the mock,
+        /// wrangler dev --local), as BaseUrlFrom's runs read LW_SERVER_URL, and without one nowhere (""): never to the
+        /// live wa-diag by accident. DiagTargetFrom(the variable, PlayerBuild): PlayerBuild holds the defines.
         /// </summary>
         public static string DiagTarget()
         {
-#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
-            return DiagTargetFrom(Environment.GetEnvironmentVariable("LW_DIAG_URL") ?? "", false);
-#else
-            return DiagTargetFrom("", true);
-#endif
+            bool player = PlayerBuild;
+            return DiagTargetFrom(player ? "" : Environment.GetEnvironmentVariable("LW_DIAG_URL") ?? "", player);
         }
 
         /// <summary>
