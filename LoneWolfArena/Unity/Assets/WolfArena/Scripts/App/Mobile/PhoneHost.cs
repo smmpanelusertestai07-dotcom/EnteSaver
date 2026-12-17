@@ -232,6 +232,8 @@ namespace WolfArena.App
             {
                 callT = CALL_CHECK_S;
                 Life.SetCall(PhoneCall.IsCall(Calls.AudioMode()));
+                if (callPaused)
+                    KeepCallQuiet();
             }
             heatT -= dt;
             if (heatT <= 0.0)
@@ -355,6 +357,18 @@ namespace WolfArena.App
             var online = FindAnyObjectByType<OnlineArenaView>();
             if (online != null)
                 online.AppPaused();
+        }
+
+        /// <summary>
+        /// Still in the call: the game stays silent and the microphone off, even after the game went to the background
+        /// and came back during it (the voice chat's own resume turns its microphone on again; asked once a second).
+        /// </summary>
+        void KeepCallQuiet()
+        {
+            AudioListener.pause = true;
+            NetVoice voice = NetHost.Voice;
+            if (voice != null && voice.Capturing && !Life.Paused)
+                voice.Notification(NetVoice.AppEvent.Paused);
         }
 
         void OnAudioRouteChanged()

@@ -161,6 +161,23 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void TheGameStaysSilentThroughACallAfterTheBackground()
+        {
+            phone.Mode = PhoneCall.MODE_IN_CALL;
+            host.Step(PhoneHost.CALL_CHECK_S);
+            Assert.That(AudioListener.pause, Is.True);
+            host.Life.SetPaused(true);                 // the call's screen over the game, then back to the game
+            host.Life.SetPaused(false);
+            AudioListener.pause = false;               // (anything that turned the sound on meanwhile)
+            host.Step(0.01);
+            Assert.That(host.Life.InCall, Is.True);
+            Assert.That(AudioListener.pause, Is.True, "still in the call: silent again on the first frame back");
+            phone.Mode = 0;
+            host.Step(PhoneHost.CALL_CHECK_S);
+            Assert.That(AudioListener.pause, Is.False, "the call is over");
+        }
+
+        [Test]
         public void AHotPhoneLowersTheGraphicsOneStepAndSaysSo()
         {
             GameState game = GameWithGraphics(3);
