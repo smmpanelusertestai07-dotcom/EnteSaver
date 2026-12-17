@@ -70,7 +70,7 @@ namespace WolfArena.UI.Tests
         public void DropTheServices()
         {
             ReportHooks.ResetForTests();
-            ResultsScreen.HeroFactory = () => new CapsuleHeroView();
+            ResultsScreen.HeroFactory = () => new ModelHeroView();
             CarryOver.ResetForTests();
             Services.Reset();
             fonts.Dispose();

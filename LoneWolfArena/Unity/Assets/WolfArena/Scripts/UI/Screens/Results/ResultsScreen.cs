@@ -44,8 +44,16 @@ namespace WolfArena.UI
     {
         public static readonly Color PAGE_SHADE = new Color(0.02f, 0.02f, 0.04f, 0.42f);
 
-        /// <summary>The hero of page 1 (the chars lane's character replaces the capsule stand-in).</summary>
-        public static Func<IHeroView> HeroFactory = () => new CapsuleHeroView();
+        /// <summary>The hero of page 1: the player's own character model (ModelHeroView; tests put theirs in).</summary>
+        public static Func<IHeroView> HeroFactory = () => new ModelHeroView();
+
+        /// <summary>results_screen.gd _build_hero_view: the clip a win shows, WARDROBE > VICTORY POSE (the profile's
+        /// "victory_pose", a VICTORY_POSES clip; "" = the game's own choice: "victory_pose").</summary>
+        public static string VictoryClip(GDict profile)
+        {
+            string pose = profile != null ? GV.Str(profile.Get("victory_pose", "")) : "";
+            return pose.Length > 0 && GameState.VICTORY_POSES.Contains(pose) ? pose : "victory_pose";
+        }
 
         // The screen's own calls, made by the app (ISceneFlow): tests put theirs in.
         public Action GoLobby = () => { if (Services.TryGet<ISceneFlow>(out var f)) f.GotoLobby(); };
@@ -306,7 +314,7 @@ namespace WolfArena.UI
             if (hero != null)
             {
                 string bundle = game != null ? GV.Str(game.Profile.Get("bundle", "default")) : "default";
-                hero.Show(box, kind == "victory", bundle);
+                hero.Show(box, kind == "victory", bundle, VictoryClip(game?.Profile));
             }
         }
 
