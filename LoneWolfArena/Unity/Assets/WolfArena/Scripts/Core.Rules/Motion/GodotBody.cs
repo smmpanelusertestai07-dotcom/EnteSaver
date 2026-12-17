@@ -60,6 +60,16 @@ namespace WolfArena.Core.Rules.Motion
         public bool Floor, Wall, Ceiling;
         public V3 FloorNormal, WallNormal, CeilingNormal;
 
+        // The other fighters' capsules this body meets (fighter.gd: LAYER_BODY in its collision_mask; MeetsBodies: with
+        // bodies_on, as bodies_on false is the match server's motion.js step, the capsule's alone): the body's own
+        // roster id (SelfId, 0: none), and for this move_and_slide each other living body's capsule where the engine has
+        // it (BodyRoster.EngineAt: where its last physics step left it), its radius and height by its stance now.
+        public int SelfId;
+        public bool MeetsBodies;
+        int others;
+        V3[] otherC = new V3[8];
+        float[] otherR = new float[8], otherH = new float[8];
+
         public GodotBody(MotionWorld world)
         {
             this.world = world;
@@ -72,6 +82,41 @@ namespace WolfArena.Core.Rules.Motion
         }
 
         V3 CapsuleCenter(V3 bodyPos) => new V3(bodyPos.x, ColliderY + bodyPos.y, bodyPos.z);
+
+        // the roster's other living bodies, as the engine has them (no allocation once the arrays hold the bodies)
+        void GatherOthers()
+        {
+            others = 0;
+            BodyRoster roster = world.Bodies;
+            for (int id = 1; id < roster.Top; id++)
+            {
+                BodyEntry e = roster.Entries[id];
+                if (e == null || !e.Used || !e.Alive || id == SelfId)
+                    continue;
+                if (others == otherC.Length)
+                {
+                    Array.Resize(ref otherC, others * 2);
+                    Array.Resize(ref otherR, others * 2);
+                    Array.Resize(ref otherH, others * 2);
+                }
+                float h = (float)FighterMotion.StanceHeight(e.Stance);
+                V3 at = roster.EngineAt(e);
+                otherC[others] = new V3(at.x, at.y + h * 0.5f, at.z);   // (the collider's position.y: height / 2)
+                otherR[others] = (float)FighterMotion.StanceRadius(e.Stance);
+                otherH[others] = h;
+                others++;
+            }
+        }
+
+        // whether other body k's capsule's box meets the body's capsule's box from centre c0 to c1, grown by `grow`
+        bool NearOther(int k, V3 c0, V3 c1, float grow)
+        {
+            float rx = Radius + grow + otherR[k], ry = Height * 0.5f + grow + otherH[k] * 0.5f;
+            V3 o = otherC[k];
+            return o.x >= MathF.Min(c0.x, c1.x) - rx && o.x <= MathF.Max(c0.x, c1.x) + rx
+                && o.y >= MathF.Min(c0.y, c1.y) - ry && o.y <= MathF.Max(c0.y, c1.y) + ry
+                && o.z >= MathF.Min(c0.z, c1.z) - rx && o.z <= MathF.Max(c0.z, c1.z) + rx;
+        }
 
         int CullAround(V3 bodyPos, float grow)
         {
@@ -109,6 +154,14 @@ namespace WolfArena.Core.Rules.Motion
                 {
                     pairs.Box = culled[i];
                     if (BoxCapsuleSat.Solve(boxes[culled[i]], capC, Basis, Radius, Height, margin, pairs))
+                        collided = pairs.Count > 0;
+                }
+                for (int k = 0; k < others; k++)
+                {
+                    if (!NearOther(k, capC, capC, margin))
+                        continue;
+                    pairs.Box = -1 - k;
+                    if (BoxCapsuleSat.SolveCapsules(capC, Basis, Radius, Height, margin, otherC[k], otherR[k], otherH[k], pairs))
                         collided = pairs.Count > 0;
                 }
                 if (!collided)
@@ -184,6 +237,39 @@ namespace WolfArena.Core.Rules.Motion
                         bestUnsafe = high;
                     }
                 }
+                for (int k = 0; k < others && !stuck; k++)
+                {
+                    if (!NearOther(k, c0, c1, margin))
+                        continue;
+                    if (gjk.Separated(c0, Basis, Radius, Height, sweep, otherC[k], otherR[k], otherH[k]))
+                        continue;
+                    if (!gjk.Separated(c0, Basis, Radius, Height, V3.Zero, otherC[k], otherR[k], otherH[k]))
+                    {
+                        stuck = true;
+                        break;
+                    }
+                    float low = 0f, high = 1f, coeff = 0.5f;
+                    for (int n = 0; n < 8; n++)
+                    {
+                        float fraction = low + (high - low) * coeff;
+                        sweep = toShape.Xform(motion * fraction);
+                        if (!gjk.Separated(c0, Basis, Radius, Height, sweep, otherC[k], otherR[k], otherH[k]))
+                        {
+                            high = fraction;
+                            coeff = n == 0 || low > 0f ? 0.5f : 0.25f;
+                        }
+                        else
+                        {
+                            low = fraction;
+                            coeff = n == 0 || high < 1f ? 0.5f : 0.75f;
+                        }
+                    }
+                    if (low < bestSafe)
+                    {
+                        bestSafe = low;
+                        bestUnsafe = high;
+                    }
+                }
                 if (stuck)
                 {
                     safe = 0f;
@@ -210,6 +296,13 @@ namespace WolfArena.Core.Rules.Motion
                 {
                     rest.Box = culled[i];
                     BoxCapsuleSat.Solve(boxes[culled[i]], capC, Basis, Radius, Height, margin, rest);
+                }
+                for (int k = 0; k < others; k++)
+                {
+                    if (!NearOther(k, capC, capC, margin))
+                        continue;
+                    rest.Box = -1 - k;
+                    BoxCapsuleSat.SolveCapsules(capC, Basis, Radius, Height, margin, otherC[k], otherR[k], otherH[k], rest);
                 }
                 if (rest.Count > 0)
                 {
@@ -290,6 +383,7 @@ namespace WolfArena.Core.Rules.Motion
             Radius = radius;
             Height = height;
             ColliderY = height * 0.5f;
+            others = 0;     // (MASK_ROOM: the map and the walls alone)
             MoveAndCollide(motion, 1, false, true, scriptResult, false);
             return Pos;
         }
@@ -301,6 +395,9 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>move_and_slide() (grounded, no platforms): moves the body by velocity for one tick.</summary>
         public void MoveAndSlide(ref V3 velocity, double delta)
         {
+            others = 0;
+            if (MeetsBodies)
+                GatherOthers();
             bool wasOnFloor = Floor;
             Floor = false;
             Wall = false;

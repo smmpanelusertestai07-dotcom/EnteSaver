@@ -193,6 +193,51 @@ namespace WolfArena.Core.Rules.Tests
 
         static double Overlap(string run) => run == "corner_push" ? 0.02 : 0.001;
 
+        /// <summary>
+        /// The same runs with the engine's move_and_slide meeting the other bodies (FighterMotion.EngineMeetsBodies, off
+        /// in the game for now): the same stances, answers and refusals, and the bodies as near Godot's as EngineParted.
+        /// </summary>
+        [TestCaseSource(nameof(RunNames))]
+        public void WithTheEngineMeetingTheBodiesARunIsNearerGodots(string name)
+        {
+            GDict run = Named(Runs["runs"], name);
+            bool was = FighterMotion.EngineMeetsBodies;
+            FighterMotion.EngineMeetsBodies = true;
+            try
+            {
+                var report = new StringBuilder(Replay(run, out double worst, out double deepest, out double godotDeepest));
+                TestContext.WriteLine(name + " (engine meets the bodies): parted " + Mm(worst) + ", deepest overlap " + Mm(deepest) + " (Godot " + Mm(godotDeepest) + ")");
+                if (worst > EngineParted(name))
+                    report.Append("the bodies parted from Godot's by " + Mm(worst) + ", more than " + Mm(EngineParted(name)) + "\n");
+                if (deepest > godotDeepest + 0.001)
+                    report.Append("two bodies went " + Mm(deepest) + " into each other, Godot's " + Mm(godotDeepest) + "\n");
+                Assert.That(report.ToString(), Is.Empty, name);
+            }
+            finally
+            {
+                FighterMotion.EngineMeetsBodies = was;
+            }
+        }
+
+        // As measured with the engine meeting the bodies, rounded up: exact where bodies stand or meet head on; a body
+        // brushing past a standing one (walk_past_standing) or pushed into a corner by another (corner_push) stops at its
+        // side where Godot's slides by, and lying bodies' pads are not yet the engine's shapes (sp-body's next step).
+        static double EngineParted(string run)
+        {
+            switch (run)
+            {
+                case "walk_past_standing": return 0.34;
+                case "pileup_3": return 0.004;
+                case "pileup_4": return 0.045;
+                case "team_mates_cross": return 0.002;
+                case "prone_crawl_by_wall": return 0.004;
+                case "prone_beside_fighter": return 0.025;
+                case "walk_into_lying": return 0.10;
+                case "corner_push": return 0.34;
+                default: return 0.001;
+            }
+        }
+
         // ------------------------------------------------------------------ the replay
 
         static string Replay(GDict run, out double worst, out double deepest, out double godotDeepest)
@@ -273,8 +318,19 @@ namespace WolfArena.Core.Rules.Tests
                         report.Append("tick " + GStr.Num(t) + ": fighter " + GStr.Num(i) + " was refused, Godot's was not\n");
                 }
                 var row = List(rows[t]);
+                double was = worst;
                 for (int i = 0; i < n; i++)
                     worst = Math.Max(worst, Check(s[i], List(row[i]), "tick " + GStr.Num(t), i, report));
+                if (was <= 0.001 && worst > 0.001)
+                {
+                    for (int i = 0; i < n; i++)
+                    {
+                        var g = List(row[i]);
+                        TestContext.WriteLine("  parts at tick " + GStr.Num(t) + ": fighter " + GStr.Num(i) + " at (" + GStr.Num(s[i].Position.x, 4) + ", "
+                            + GStr.Num(s[i].Position.z, 4) + ") v (" + GStr.Num(s[i].Velocity.x, 3) + ", " + GStr.Num(s[i].Velocity.z, 3) + "), Godot's ("
+                            + GStr.Num(D(g[0]), 4) + ", " + GStr.Num(D(g[2]), 4) + ") v (" + GStr.Num(D(g[3]), 3) + ", " + GStr.Num(D(g[5]), 3) + ")");
+                    }
+                }
                 deepest = Math.Max(deepest, Overlap(s, n));
                 godotDeepest = Math.Max(godotDeepest, GodotOverlap(row, n));
             }

@@ -21,6 +21,37 @@ namespace WolfArena.Core.Rules.Motion
         /// </summary>
         public double Now;
 
+        // The engine's view of the bodies: Godot moves a CharacterBody3D (a kinematic body) in the physics server at
+        // the next physics step, so a body's move_and_slide meets the others where the last step left them, the ones
+        // that moved this tick too. Frame: the tick now (a body that steps again starts the next one); each body's
+        // SteppedFrame, and where its last two steps ended (EnginePos, EnginePrev).
+        internal int Frame;
+
+        /// <summary>FighterMotion.Step of body `id` begins (the tick's first step of it: a new tick if it stepped in this one).</summary>
+        internal void StepBegins(int id)
+        {
+            BodyEntry e = Entry(id);
+            if (e == null)
+                return;
+            if (e.SteppedFrame == Frame)
+                Frame++;
+            e.SteppedFrame = Frame;
+            e.EnginePrev = e.EnginePos;
+        }
+
+        /// <summary>FighterMotion.Step of body `id` ended with its feet at `at` (where the physics step leaves it).</summary>
+        internal void StepEnds(int id, V3 at)
+        {
+            BodyEntry e = Entry(id);
+            if (e != null)
+                e.EnginePos = at;
+        }
+
+        /// <summary>Where the engine has body `e` now: where its last step before this tick left it (a body that never
+        /// steps here, the other phone's: where it is).</summary>
+        internal V3 EngineAt(BodyEntry e) =>
+            e.SteppedFrame < 0 ? e.Pos : e.SteppedFrame == Frame ? e.EnginePrev : e.EnginePos;
+
         /// <summary>A new body's id (alive, standing, at the origin until its first Publish).</summary>
         public int Add()
         {
@@ -67,6 +98,13 @@ namespace WolfArena.Core.Rules.Motion
             e.Pos = V3.From(s.Position);
             e.ProneYaw = s.ProneYaw;
             e.Tilt = V3.From(s.ProneTilt);
+            if (!e.HasEngine)
+            {
+                // (a body's first place goes to the physics server at once: first_time_kinematic)
+                e.EnginePos = e.Pos;
+                e.EnginePrev = e.Pos;
+                e.HasEngine = true;
+            }
         }
 
         /// <summary>
@@ -124,6 +162,9 @@ namespace WolfArena.Core.Rules.Motion
         public bool HasAhead;
         public V3 AheadPos, AheadVel;
         public double AheadT;
+        public bool HasEngine;
+        public int SteppedFrame = -1;
+        public V3 EnginePos, EnginePrev;
 
         // fighter.gd _touch_side (each body it touches, by id; one held back by its body on its way: -id), _held_ahead
         // and _standoff
@@ -142,6 +183,10 @@ namespace WolfArena.Core.Rules.Motion
             ProneYaw = 0.0;
             Tilt = V3.Zero;
             HasAhead = false;
+            HasEngine = false;
+            SteppedFrame = -1;
+            EnginePos = V3.Zero;
+            EnginePrev = V3.Zero;
             TouchSide.Clear();
             SidesNext.Clear();
             HeldAhead.Clear();
