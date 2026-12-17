@@ -9,9 +9,11 @@
 //   - NetVoice is not a Node: App's Net step makes the one hub (NetHost.VoiceService, Godot's hub(): on first use, for
 //     the app's whole life) and runs its Process every frame (_process), Ready (_ready), ExitTree (_exit_tree) and
 //     Notification (the app's pause, resume and focus: _notification). The talkers' players are IVoicePlayer.
-//   - THE OWNER CHANGE of 5 Dec 22:40: the online match's voice (channel "match" with Game.session the online Cloud) is
-//     not ported: that match runs on the match server and has no phone-to-phone session. Voice goes to the lobby's
-//     group or custom room (channel "group": Cloud.SendGroupVoice), as in Godot out of a match. The lan lane's STEP 4:
+//   - THE OWNER CHANGE of 5 Dec 22:40: the online match runs on the match server and has no phone-to-phone session.
+//     [sp-talk] Its voice is the match's talk room (Cloud.MatchTalk.cs: the online Cloud in session in that room is
+//     Game.session, SessionCloud(), channel "match"); out of it voice goes to the lobby's group or custom room (channel
+//     "group": Cloud.SendGroupVoice), as in Godot out of a match. While talk with strangers is off (Core.Rules'
+//     TalkReach) the MIC's ALL goes to the teammates only in that room (SendMode). The lan lane's STEP 4:
 //     channel "match" for PLAY WITHOUT INTERNET, whose 1 vs 1 is a match room on the local network: Game.session is
 //     GameSession (that match's Cloud, App's LanHooks sets the seam; null otherwise), its frames go out through
 //     Cloud.SendVoice, and Game.lan's (GameLan) and Game.session's voice_from reach on_voice as Game.cloud's does.
@@ -437,10 +439,41 @@ namespace WolfArena.Net.Protocol
                 return "match";
             Cloud c = cloudOf?.Invoke();
             if (c != null && c.InSession)
-                return "";                        // (Game.session online in session: "match", not ported)
+                return c.InMatchTalk() ? "match" : "";   // [sp-talk] Game.session online: a match's talk room (Cloud.MatchTalk.cs)
             if (c != null && c.VoiceGroupReady())
                 return "group";
             return "";
+        }
+
+        /// [sp-talk] Game.session: the Cloud of the match in its session (PLAY WITHOUT INTERNET's, or the online Cloud in
+        /// a match's talk room), null when none is.
+        public Cloud SessionCloud()
+        {
+            Cloud s = GameSession?.Invoke();
+            if (s != null && s.InSession)
+                return s;
+            Cloud c = cloudOf?.Invoke();
+            return c != null && c.InSession && c.InMatchTalk() ? c : null;
+        }
+
+        /// [sp-talk] voice_buttons.gd channel_players' "group" branch: Game.cloud.group_members() without this phone's own
+        /// entry, each (id, name), into `into` (cleared first; nothing while the channel is not "group"). Allocates nothing:
+        /// the match HUD asks every frame.
+        public void GroupMates(List<KeyValuePair<string, string>> into)
+        {
+            Cloud c = cloudOf?.Invoke();
+            if (c != null && Channel() == "group")
+                c.GroupMatesInto(into);
+            else
+                into.Clear();
+        }
+
+        /// [sp-talk] Whether the match session's talk reaches every player of the match (Cloud.TalkToAll; true out of a
+        /// session): the match HUD hides what would reach everyone while it does not.
+        public bool TalkToAll()
+        {
+            Cloud s = SessionCloud();
+            return s == null || s.TalkToAll();
         }
 
         /// The other players of the channel who count as GROUP (teammates; in a 1 vs 1 none).
@@ -449,11 +482,21 @@ namespace WolfArena.Net.Protocol
             switch (Channel())
             {
                 case "match":
-                    return GameSession().VoiceMates();
+                    return SessionCloud().VoiceMates();     // [sp-talk] (Game.session: SessionCloud)
                 case "group":
                     return cloudOf().VoiceMates();
             }
             return 0;
+        }
+
+        /// [sp-talk] mic_mode() as the voice goes out: ALL in a match's talk room goes to the teammates only while talk with
+        /// strangers is off (Core.Rules' TalkReach, owner question Q15), as GROUP does.
+        int SendMode(string ch)
+        {
+            int mode = MicMode();
+            if (mode == ALL && ch == "match" && !SessionCloud().TalkToAll())
+                return GROUP;
+            return mode;
         }
 
         public bool MicAllowed() => ToneSource || !OnAndroid || OsGranted();
@@ -822,7 +865,8 @@ namespace WolfArena.Net.Protocol
             if (!inTree || Paused)
                 return false;
             // What costs nothing first: with the mic OFF or TALK not held the system is never asked.
-            if (!TestLoop && (Sends(MicMode(), Channel(), Mates()) == "" || (PushToTalk() && !PttHeld)))
+            string ch = Channel();
+            if (!TestLoop && (Sends(SendMode(ch), ch, Mates()) == "" || (PushToTalk() && !PttHeld)))   // [sp-talk] SendMode
                 return false;
             return MicGranted();
         }
@@ -996,13 +1040,14 @@ namespace WolfArena.Net.Protocol
 
         void Send(byte[] frame)
         {
-            string kind = Sends(MicMode(), Channel(), Mates());
-            switch (Channel())
+            string ch = Channel();
+            string kind = Sends(SendMode(ch), ch, Mates());     // [sp-talk] SendMode
+            switch (ch)
             {
                 case "match":
                     if (kind != "")
                     {
-                        GameSession().SendVoice(frame, kind == "group");
+                        SessionCloud().SendVoice(frame, kind == "group");     // [sp-talk] (Game.session: SessionCloud)
                         FramesSent += 1;
                     }
                     break;

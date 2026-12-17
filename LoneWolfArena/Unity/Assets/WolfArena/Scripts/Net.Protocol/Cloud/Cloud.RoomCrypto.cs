@@ -175,7 +175,8 @@ namespace WolfArena.Net.Protocol
             ResetAway();
             SessionTeam = new GDict();
             Markers = new GDict();
-            // (if session_multi: _multi_reset(): the all-human match is not ported, OWNER CHANGE)
+            if (SessionMulti)
+                MultiReset();                // [sp-talk] (_multi_reset: a match's talk room, Cloud.MatchTalk.cs)
             PeerRtt = -1;
             PeerPings.Clear();
             Outgoing = new GDict();
