@@ -161,6 +161,12 @@ namespace WolfArena.Game
         readonly HitZone[] zones = new HitZone[FighterRules.HITBOX_DEFS.Count];
         readonly Collider[] zoneColliders = new Collider[FighterRules.HITBOX_DEFS.Count];
         MotionStance zonesStance = (MotionStance)(-1);
+        // [sp-zones] the zones on the character model's bones: the model they were built on (null: the stand-in
+        // skeleton), each capsule's height sized on its bones then (_build_hitboxes), and whether they stand on the
+        // model's posed bones now (from its first pose on)
+        CharacterModel zonesModel;
+        readonly float[] builtHeights = new float[FighterRules.HITBOX_DEFS.Count];
+        bool zonesOnBones;
         static RaycastHit[] rayHits = new RaycastHit[32];      // trace()'s hits: grown when a ray fills it (Trace)
 
         // ------------------------------------------------------------------ the kit

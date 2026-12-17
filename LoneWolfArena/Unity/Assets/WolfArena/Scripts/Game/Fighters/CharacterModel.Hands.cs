@@ -239,6 +239,22 @@ namespace WolfArena.Game
             return transform.position + Vector3.up;
         }
 
+        /// <summary>[sp-zones] A role's index in RoleNames (-1: none), for BonePosition(int).</summary>
+        public static int RoleIndex(string role) => Array.IndexOf(RoleNames, role);
+
+        /// <summary>
+        /// [sp-zones] bone_position(role) by the role's RoleIndex: the fighters' hit zones read their bones each frame
+        /// without looking the names up.
+        /// </summary>
+        public Vector3 BonePosition(int role) =>
+            role >= 0 && role < RoleCount && roleBone[role] != null ? RolePos(role) : transform.position + Vector3.up;
+
+        /// <summary>
+        /// [sp-zones] Whether the clips have posed the bones (the skeleton's update ran once): from then on bone_position()
+        /// reads the drawn pose, and the fighter's hit zones stand on it (FighterBase). Before it, the GLB's own pose.
+        /// </summary>
+        public bool HasPose => poseCached;
+
         /// <summary>head_up(): the way the top of the head points (the head hit zone's; matters when prone).</summary>
         public Vector3 HeadUp()
         {
