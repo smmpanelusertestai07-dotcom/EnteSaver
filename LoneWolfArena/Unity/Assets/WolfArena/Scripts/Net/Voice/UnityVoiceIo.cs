@@ -12,7 +12,8 @@
 //     UnityVoicePlayer, an AudioSource whose filter plays the generator's ring through Godot's resampler
 //     (VoicePlayback) at the Voice bus's volume (NetVoice.VoiceGain: SOUND > VOICE CHAT > VOICE);
 //   - out_loud() (the "SFX" or the "Voice" bus peaking above NetVoice.OUT_LOUD_DB): the players' own peaks at that
-//     volume, and the game's sound effects through SfxPeak, which the data lane's audio sets (CATCH-UP data).
+//     volume, and the game's sound effects through SfxPeak, which Audio.Register sets (Game's Audio.SfxPeak: the
+//     "SFX" bus's last mix step, mixed from what each of its sounds played; sp-voice lane).
 // THE C# DIFFERENCES:
 //   - Godot's capture keeps half a second (buffer_length 0.5) and drops what comes after it until a read; Unity's
 //     clip keeps the last second: a read here takes the newest half second at most (a frame of the game stalled that
@@ -132,8 +133,8 @@ namespace WolfArena.Net
         public const double AUDIO_PEAK_OFFSET = 0.0000000001;
 
         /// <summary>
-        /// The game's sound effects' peak now (linear, at the SFX bus's volume): Godot's "SFX" bus in out_loud(). The
-        /// data lane's audio sets it (CATCH-UP data); null: none counted.
+        /// The game's sound effects' peak now (linear, at the SFX bus's volume): Godot's "SFX" bus in out_loud().
+        /// Audio.Register sets it to the app's Audio.SfxPeak (its Shutdown clears it); null: none counted. Main thread.
         /// </summary>
         public static Func<double> SfxPeak;
 
