@@ -81,6 +81,59 @@ namespace WolfArena.App.Tests
         OnlineArenaView Attach() => NetarenaHooks.Attach(entryGo.transform, match, stand, null, null);
 
         [Test]
+        public void AMatchBegunAgainFromTheSavedSeatAsksWithItsQAndGivesUpASeatInAnotherRoom()
+        {
+            var files = new MemoryStore();
+            var seat = new MatchResumeSeat
+            {
+                Room = "q-old", Url = "wss://wa-match.example/v1/match/q-old", Q = "savedQ", Slot = 1, Team = 0, Mode = 3,
+                T = 4990000L,
+            };
+            seat.Ask["mode"] = 3L;
+            seat.Ask["proto"] = 1L;
+            seat.Ask["numbers"] = 2L;
+            // the lobby's REJOIN: team_match asks for it, and it is in time
+            var tm = new GDict();
+            tm["resume"] = true;
+            Assert.That(OnlineMatch.ResumeOf(tm, files, 5000000L), Is.Null, "no seat on disk");
+            Assert.That(OnlineMatch.ResumeOf(new GDict(), files, 5000000L), Is.Null, "a new search");
+
+            var go = new GameObject("Online match (resume test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = files;
+                m.UnixMs = () => 5000000L;
+                var bodies = new List<GDict>();
+                var answers = new List<Action<ServerReply>>();
+                m.BeginResume(new MatchSearch((body, done) => { bodies.Add(body); answers.Add(done); }), new NoNet(), seat, false);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Searching));
+                Assert.That(m.Resumed, Is.SameAs(seat));
+                Assert.That(m.Mode, Is.EqualTo(3));
+                Assert.That(bodies[0].Get("q"), Is.EqualTo("savedQ"), "the same q: wa-api's same seat, a fresh ticket");
+                Assert.That(GV.Int(bodies[0].Get("mode")), Is.EqualTo(3));
+
+                // wa-api gives a seat in another room: the old one is gone, the new one given up
+                var data = new GDict();
+                data["ok"] = true;
+                data["room"] = "q-new";
+                data["slot"] = 0.0;
+                data["team"] = 0.0;
+                data["mode"] = 3.0;
+                data["url"] = "wss://wa-match.example/v1/match/q-new";
+                data["ticket"] = "t.t";
+                answers[0](new ServerReply { Ok = true, Data = data, Err = "", Code = 200 });
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Failed));
+                Assert.That(m.Err, Is.EqualTo("rejoin_gone"));
+                Assert.That(files.Exists(WolfArena.Server.MatchResume.PATH), Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
         public void AndroidBackOpensThePauseMenuInTheMatchAndLeavesOnlyBeforeIt()
         {
             // arena.gd _notification: in the match the pause menu (its QUIT MATCH asks first), also while the line is lost

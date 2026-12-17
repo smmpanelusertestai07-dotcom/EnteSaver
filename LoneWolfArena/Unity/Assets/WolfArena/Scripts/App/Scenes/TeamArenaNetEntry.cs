@@ -80,7 +80,11 @@ namespace WolfArena.App
             go.transform.SetParent(transform, false);
             Match = go.AddComponent<OnlineMatch>();
             Match.Done += OnDone;
-            if (!Match.BeginSeated(Searches.TakeSeated(), net))     // matchmake: the seat the lobby's search found, if any
+            Services.TryGet(out IFileStore files);
+            MatchResumeSeat back = OnlineMatch.ResumeOf(game?.TeamMatch, files, System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (back != null)
+                Match.BeginResume(api, net, back);                  // the lobby's REJOIN: the seat a closed app had
+            else if (!Match.BeginSeated(Searches.TakeSeated(), net))     // matchmake: the seat the lobby's search found, if any
                 Match.Begin(api, net, Searches.ModeFor(game?.TeamMatch));
             Controls = go.AddComponent<OnlineControls>();
             Controls.Session = Match.Session;

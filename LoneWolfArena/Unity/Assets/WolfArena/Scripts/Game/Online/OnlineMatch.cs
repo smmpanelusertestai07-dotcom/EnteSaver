@@ -28,8 +28,8 @@
 // (Goldens/Match/local_match.mjs) are ws://127.0.0.1.
 // THE TICKET goes from the seat into MatchSession.Begin and nowhere else (it is a secret for its 120 s): the log has
 // the seat's text without it (MatchSeat.ToString).
-// Not yet (STEP 3c's, with the kicks' dialogs): a reconnect after a lost line or a host's restart (MatchSearch.Again
-// gives the fresh ticket for the same seat): here the match is Over then.
+// The way back after a lost line or a host's restart is OnlineMatch.Reconnect.cs; after the app itself was closed,
+// OnlineMatch.Resume.cs (the seat on disk without its ticket: Server/MatchResume.cs).
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -118,7 +118,10 @@ namespace WolfArena.Game.Online
             Search.Failed += OnSearchFailed;
             State = OnlineMatchState.Searching;
             Debug.Log("WolfArena: online: asking for a seat (mode " + mode.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
-            Search.Quick(mode, MatchProtocol.Proto, MatchProtocol.Numbers);
+            if (resumeSeat != null)
+                Search.Resume(resumeSeat.Ask, resumeSeat.Q);    // the seat a closed app had (OnlineMatch.Resume.cs)
+            else
+                Search.Quick(mode, MatchProtocol.Proto, MatchProtocol.Numbers);
         }
 
         /// Leaving for good (the file's head). Before a seat: the match is Over at once.
@@ -127,6 +130,7 @@ namespace WolfArena.Game.Online
             if (State == OnlineMatchState.Idle || State == OnlineMatchState.Over || State == OnlineMatchState.Failed)
                 return;
             Left = true;
+            ClearSeat();                        // (out for good: no way back after a restart either)
             Search.Leave();
             if (State == OnlineMatchState.Searching)
             {
@@ -151,6 +155,7 @@ namespace WolfArena.Game.Online
             MatchClient client = Session.Client;
             if (State == OnlineMatchState.Joining && client.View.HasWelcome)
                 State = OnlineMatchState.Playing;
+            KeepSeat(client, delta);
             if (client.Socket.State == MatchSocketState.Closed)
             {
                 End = client.Socket.End;
@@ -162,7 +167,7 @@ namespace WolfArena.Game.Online
 
         void OnSeated(MatchSeat seat)
         {
-            if (State != OnlineMatchState.Searching)
+            if (State != OnlineMatchState.Searching || !ResumedSeat(seat))
                 return;
             Debug.Log("WolfArena: online: " + seat);
             Session.AllowLocalWs = allowLocalWs;
@@ -177,6 +182,7 @@ namespace WolfArena.Game.Online
             }
             Session.Ready(true);                // the scene is up: READY goes in the room's LOBBY
             State = OnlineMatchState.Joining;
+            SaveSeat(seat);
         }
 
         void OnSearchFailed(string err)
@@ -191,6 +197,8 @@ namespace WolfArena.Game.Online
         void Finish(OnlineMatchState state)
         {
             State = state;
+            if (OverForGood)
+                ClearSeat();
             if (told)
                 return;
             told = true;

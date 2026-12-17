@@ -95,6 +95,7 @@ namespace WolfArena.Game.Online
             if (State == OnlineMatchState.Over && !OverForGood)
             {
                 Left = true;
+                ClearSeat();
                 if (rejoinSocket)
                     Session.Leave();        // (the way back's socket under way: LEAVE if it is in, then closed here)
                 StopRejoin();

@@ -446,5 +446,99 @@ namespace WolfArena.Server.Tests
             Give(No("version", 426, Dict("reason", "aim")));
             Assert.That(other.BanReason, Is.EqualTo(""), "only a ban has a reason");
         }
+
+        // ------------------------------------------------------------------ the seat on disk (MatchResume)
+
+        sealed class Files : IFileStore
+        {
+            public readonly Dictionary<string, string> Text = new Dictionary<string, string>(StringComparer.Ordinal);
+            public string Root => "memory";
+            public string Abs(string userPath) => userPath;
+            public bool Exists(string userPath) => Text.ContainsKey(userPath);
+            public string ReadText(string userPath) => Text.TryGetValue(userPath, out string t) ? t : null;
+            public byte[] ReadBytes(string userPath) => null;
+            public bool WriteText(string userPath, string text)
+            {
+                if (text == null) return false;
+                Text[userPath] = text;
+                return true;
+            }
+            public bool WriteBytes(string userPath, byte[] data) => false;
+            public bool Rename(string fromUserPath, string toUserPath)
+            {
+                if (!Text.TryGetValue(fromUserPath, out string t)) return false;
+                Text.Remove(fromUserPath);
+                Text[toUserPath] = t;
+                return true;
+            }
+            public bool Remove(string userPath) => Text.Remove(userPath);
+            public string[] List(string userDirPath) => new string[0];
+        }
+
+        [Test]
+        public void TheSeatGoesOnDiskWithItsQAndFieldsButNeverItsTicket()
+        {
+            MatchSearch s = NewSearch();
+            s.Quick(2, 1, 2);
+            Give(Ok(SeatAnswer()));
+            var files = new Files();
+            Assert.That(MatchResume.Save(files, s.Seat, s.Q, s.Fields, 1000000L), Is.True);
+            Assert.That(files.Exists(MatchResume.PATH), Is.True);
+            Assert.That(files.Exists(MatchResume.PATH + ".tmp"), Is.False, "written whole, then renamed");
+            Assert.That(files.ReadText(MatchResume.PATH), Does.Not.Contain(Ticket), "the ticket is a secret: never written");
+            MatchResumeSeat seat = MatchResume.Load(files);
+            Assert.That(seat.Room, Is.EqualTo("q-0123456789abcdef01234567"));
+            Assert.That(seat.Url, Is.EqualTo("wss://wa-match.example/v1/match/q-0123456789abcdef01234567"));
+            Assert.That(seat.Q, Is.EqualTo("q1"));
+            Assert.That((seat.Slot, seat.Team, seat.Mode, seat.T), Is.EqualTo((2, 0, 2, 1000000L)));
+            Assert.That(GV.Int(seat.Ask.Get("mode")), Is.EqualTo(2));
+            Assert.That(seat.Ask.Has("q"), Is.False);
+            Assert.That(MatchResume.Touch(files, 1004000L), Is.True);
+            Assert.That(MatchResume.Load(files).T, Is.EqualTo(1004000L), "the phone was in the match then");
+        }
+
+        [Test]
+        public void RejoinIsOfferedOnlyWhileTheRoomHoldsTheSlotAndALateOrBrokenFileGoes()
+        {
+            MatchSearch s = NewSearch();
+            s.Quick(2, 1, 2);
+            Give(Ok(SeatAnswer()));
+            var files = new Files();
+            MatchResume.Save(files, s.Seat, s.Q, s.Fields, 1000000L);
+            Assert.That(MatchResume.Offer(files, 1000000L + 20000L), Is.Not.Null, "20 s after: the room still holds it");
+            Assert.That(MatchResume.LeftMs(MatchResume.Load(files), 1020000L), Is.EqualTo(10000L));
+            Assert.That(MatchResume.Offer(files, 1000000L + MatchResume.WINDOW_MS - 1000L), Is.Null, "too late to reach the room");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "a seat too late goes (cloud.gd try_resume)");
+            files.WriteText(MatchResume.PATH, "{not json");
+            Assert.That(MatchResume.Offer(files, 1000000L), Is.Null);
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            MatchResume.Save(files, s.Seat, s.Q, s.Fields, 1000000L);
+            MatchResume.Clear(files);
+            Assert.That(MatchResume.Offer(files, 1000001L), Is.Null, "over for good: no seat");
+        }
+
+        [Test]
+        public void TheWayBackAsksWithTheSavedQAndFieldsAndGetsAFreshTicket()
+        {
+            MatchSearch s = NewSearch();
+            var seats = new List<MatchSeat>();
+            s.Seated += seats.Add;
+            GDict fields = Dict("mode", 3L, "proto", 1L, "numbers", 2L, "q", "ignored");
+            s.Resume(fields, "savedQ_1");
+            Assert.That(asked.Count, Is.EqualTo(1), "the first ask at once");
+            Assert.That(asked[0].Get("q"), Is.EqualTo("savedQ_1"), "the same q: wa-api's same seat");
+            Assert.That(GV.Int(asked[0].Get("mode")), Is.EqualTo(3));
+            Assert.That(s.Q, Is.EqualTo("savedQ_1"));
+            Give(Ok(SeatAnswer(ticket: "fresh.ticket")));
+            Assert.That(seats.Count, Is.EqualTo(1));
+            Assert.That(s.Seat.Ticket, Is.EqualTo("fresh.ticket"));
+            var errs = new List<string>();
+            MatchSearch bad = NewSearch();
+            bad.Failed += errs.Add;
+            bad.Resume(fields, "not a q!");
+            Assert.That(bad.State, Is.EqualTo(MatchSearchState.Failed));
+            Assert.That(errs, Is.EqualTo(new[] { "bad" }));
+            Assert.That(asked, Is.Empty, "nothing asked with a broken q");
+        }
     }
 }
