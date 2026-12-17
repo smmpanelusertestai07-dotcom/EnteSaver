@@ -217,6 +217,59 @@ namespace WolfArena.UI.Tests
             Assert.That(RoomsHost.Screen, Is.Null, "the lobby left: its screen goes");
         }
 
+        // ------------------------------------------------------------------ the room tab (lobby.gd)
+
+        [Test]
+        public void TheRoomTabShowsInARoomOverTheBareLobbyAndLeadsBackToIt()
+        {
+            var view = Make();
+            view.Process(1.0 / 60.0);
+            Assert.That(view.RoomTab, Is.Not.Null);
+            Assert.That(view.RoomTab.parent, Is.SameAs(view.Search.parent), "beside the search tab, on its layer");
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.False, "out of a room: none");
+            float wide = LobbyRules.NoticeW(null);
+            Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(wide).Within(0.01f));
+            link.RoomCode = "123456";
+            view.Process(1.0 / 60.0);
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.True);
+            Assert.That(view.RoomTab.text, Is.EqualTo("IN ROOM"), "the room open, its group not there yet");
+            float left = VIEW.x * 0.5f - RoomTab.TAB_W * 0.5f + LobbyRules.TabShift(VIEW.x, RoomTab.TAB_W);
+            Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(new[] { left })).Within(0.01f),
+                "the notice line stops short of the tab (keep_tabs_clear)");
+            link.InRoomNow = true;
+            view.Process(1.0 / 60.0);
+            Assert.That(view.RoomTab.text, Is.EqualTo("IN ROOM 2/2"), "the players in it and its places (SOLO: 2)");
+            link.Size = 4;
+            link.MembersNow.Add(new GDict { ["id"] = "p3", ["team"] = 0L, ["slot"] = 1L });
+            view.Process(1.0 / 60.0);
+            Assert.That(view.RoomTab.text, Is.EqualTo("IN ROOM 3/8"), "SQUAD: 4 a side");
+            view.RoomTab.EmitPressed();
+            Assert.That(Shown(view).Page, Is.EqualTo("room"), "a tap: the room's page");
+            view.Process(1.0 / 60.0);
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.False, "hidden while a page is open over the lobby");
+            Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(wide).Within(0.01f));
+            view.Dialogs.CloseModal();
+            view.Process(1.0 / 60.0);
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.True, "back over the bare lobby");
+            link.RoomCode = "";
+            link.InRoomNow = false;
+            view.Process(1.0 / 60.0);
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.False, "the room left: gone");
+        }
+
+        [Test]
+        public void TheRoomTabTextIsLobbyGdsRoomTabText()
+        {
+            Assert.That(RoomTab.RoomTabText(null), Is.EqualTo(""));
+            Assert.That(RoomTab.InRoomNow(link), Is.False);
+            Assert.That(RoomTab.RoomTabText(link), Is.EqualTo(""));
+            link.JoinState = "asking";
+            Assert.That(RoomTab.InRoomNow(link), Is.False, "on the way into a room: not in it yet");
+            link.InRoomNow = true;
+            link.Size = 2;
+            Assert.That(RoomTab.RoomTabText(link), Is.EqualTo("IN ROOM 2/4"), "a player in a DUO room");
+        }
+
         // ------------------------------------------------------------------ every frame
 
         [Test]
