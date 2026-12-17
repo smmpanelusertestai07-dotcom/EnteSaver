@@ -25,8 +25,9 @@ namespace WolfArena.App.Tests
     /// (a group from before the lobby) and as the group changes, its own pick back out of the group; the lobby gone, it
     /// serves nothing and the Cloud no longer calls it (_disconnect_net). PLAY AGAIN TOGETHER after a group's match: the
     /// next lobby served presses its leader's START again, a member's lobby only follows; it is offered only after the
-    /// group's own match (where the seat came from, LobbyOnline.GroupSeat: UI LobbyMatchCodeTests), never after a match a
-    /// grouped player played with someone else. The frames are stepped by the test (no Pump).
+    /// group's own match (where the seat came from, LobbyOnline.GroupSeat: UI LobbyMatchCodeTests; here the group's own
+    /// match's and its DUEL's seat taken from the leader's room code), never after a match a grouped player played with
+    /// someone else. The frames are stepped by the test (no Pump).
     /// </summary>
     public class MatchmakeHooksTests
     {
@@ -284,6 +285,91 @@ namespace WolfArena.App.Tests
             finally
             {
                 Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>A lobby of the search side's with no scene: its LoadMatch only greys START (no match scene loads).</summary>
+        sealed class StubLobby : ISearchLobby
+        {
+            public readonly List<bool> Loads = new List<bool>();
+
+            public StubLobby()
+            {
+                Root = new VisualElement { name = "Lobby" };
+                Dialogs = new CoinsFrame(Root);
+            }
+
+            public VisualElement Root { get; }
+            public IPopupFrame Dialogs { get; }
+            public bool StartDisabled { get; private set; }
+
+            public void LoadMatch(bool online)
+            {
+                StartDisabled = true;
+                Loads.Add(online);
+            }
+
+            public void UpdateStartGate() { }
+            public void OpenFriends(string kind) { }
+            public bool Bare => Dialogs.Modal == null;
+            public void JoinInvite(GDict card) { }
+            public void Toast(string text, string caption) { }
+        }
+
+        [Test]
+        public void TheGroupsOwnMatchAndItsDuelArePlayAgainTogether()
+        {
+            var asks = new List<GDict>();
+            var answers = new List<Action<ServerReply>>();
+            MatchmakeHooks.Install(() => new MatchSearch((body, done) =>      // (the match server's ticket desk)
+            {
+                asks.Add(body);
+                if (!GV.Truthy(body.Get("leave", false)))
+                    answers.Add(done);
+            }, () => "q1"));
+            Cloud cloud = DuoGroup("b");                    // (this phone "a", a member of B's lobby group of two)
+            Services.Register(cloud);
+            foreach (string kind in new[] { "group", "duel" })
+            {
+                var lobby = new StubLobby();                // (a lobby shown anew: back from the last match)
+                MatchmakeHooks.Online.Attach(lobby);
+                asks.Clear();
+                answers.Clear();
+                // the leader's room code reaches this phone (CodeRelay.CodeHeard): its ticket asks with it
+                string code = kind == "group" ? "444444" : "555555";
+                Assert.That(MatchmakeHooks.Online.CodeHeard(cloud, kind, code, "PLAYER B"), Is.EqualTo(""), kind);
+                Assert.That(asks.Count, Is.EqualTo(1), kind);
+                Assert.That(asks[0].Get("code"), Is.EqualTo(code), kind);
+                Assert.That(asks[0].Get("team"), Is.EqualTo(kind == "duel" ? 1L : 0L), kind + ": a DUEL's other side, a member's own team");
+                var seat = new GDict();
+                seat["room"] = "room_1";
+                seat["slot"] = 1L;
+                seat["team"] = kind == "duel" ? 1L : 0L;
+                seat["mode"] = kind == "duel" ? 1L : 2L;
+                seat["url"] = "http://127.0.0.1:1/match";  // (no match socket takes it: the match fails at once, offline)
+                seat["ticket"] = "payload.mac";
+                answers[0](new ServerReply { Ok = true, Data = seat });
+                Assert.That(lobby.Loads, Is.EqualTo(new[] { true }), kind + ": the seat loads the online match");
+                MatchSearch played = Searches.TakeSeated();
+                Assert.That(played, Is.Not.Null, kind);
+                Assert.That(MatchmakeHooks.Online.GroupSeat, Is.SameAs(played), kind + ": the group's own seat");
+                var go = new GameObject("MatchmakeHooksTests group match");
+                try
+                {
+                    var match = go.AddComponent<OnlineMatch>();
+                    Assert.That(match.BeginSeated(played, new NoNet(), false), Is.True, kind);
+                    Assert.That(MatchmakeHooks.GroupsMatch(match), Is.True, kind + ": the group's match");
+                    Assert.That(new OnlineRematch(match).Together, Is.True, kind + ": PLAY AGAIN TOGETHER");
+                    GDict group = cloud.Group;
+                    cloud.Group = new GDict();              // (out of the group when the results show)
+                    Assert.That(MatchmakeHooks.GroupsMatch(match), Is.False, kind + ": no group holds this phone now");
+                    Assert.That(new OnlineRematch(match).Together, Is.False, kind);
+                    cloud.Group = group;
+                }
+                finally
+                {
+                    Object.DestroyImmediate(go);
+                }
             }
         }
 

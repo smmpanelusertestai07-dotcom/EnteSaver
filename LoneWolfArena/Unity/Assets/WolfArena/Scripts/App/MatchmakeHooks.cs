@@ -15,8 +15,9 @@
 // lobby.on_group_changed.call_deferred()).
 // A match made with known players (unity/sp-start, Net.Protocol Cloud.MatchCodes.cs): the Cloud's CodeRelay says an
 // online challenge of this phone's was accepted (the search side makes its room: LobbyOnline.ChallengeTaken), that a
-// match's room code came for this phone (it asks for its place: LobbyOnline.CodeHeard) and that the player who accepted
-// this phone's challenge could not take its code (its room ticket stops: LobbyOnline.ChallengeLeft).
+// match's room code came for this phone (it asks for its place: LobbyOnline.CodeHeard) and that the other phone of a
+// challenge left before its match began (the one who accepted could not take the code, or the challenger's lobby could
+// not start the room: LobbyOnline.ChallengeLeft stops a room ticket held for it and says OPPONENT LEFT).
 // PLAY AGAIN TOGETHER after a group's match (Game/Online/OnlineRematch.cs: GroupMatch, GroupsMatch here: the match's
 // seat was the lobby group's own, LobbyOnline.GroupSeat, and the group still holds this phone): the group goes back to
 // its lobby, and the next lobby served presses its leader's START again (AgainTogether); a member's lobby follows the
@@ -57,13 +58,14 @@ namespace WolfArena.App
         static void Hook() => Install();
 
         /// The hooks, with a new search side for the app (a second play in one Editor session: the new side only; a test
-        /// that reset the lobby's hooks sets them again with this).
-        public static void Install()
+        /// that reset the lobby's hooks sets them again with this). `newSearch`: where the side's searches and room
+        /// tickets ask (a test's ticket desk; null: the game's ServerApi, POST /v1/match/ticket).
+        public static void Install(Func<WolfArena.Server.MatchSearch> newSearch = null)
         {
             Pump.Remove(step);
             Leave();
             waiting = null;
-            Online = new LobbyOnline();
+            Online = new LobbyOnline(newSearch);
             RoomTickets.Online = Online;
             RoomsHooks.TicketStart = Online.TicketStart;
             LobbyHooks.Online = Online;
