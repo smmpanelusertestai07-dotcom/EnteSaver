@@ -41,6 +41,9 @@ namespace WolfArena.App
         bool barriers = true;
         bool over;                  // the match is over: the scene goes back at backAt
         float backAt;
+        OnlineArenaView arena;      // the match's view (NetarenaHooks.Attach's)
+        float viewYaw;              // the camera's turn as last placed (held while the victory pose plays)
+        double viewPitch;
 
         /// <summary>The match this scene plays (null without the services it needs).</summary>
         public OnlineMatch Match { get; private set; }
@@ -80,7 +83,7 @@ namespace WolfArena.App
                 Match.Begin(api, net, Searches.ModeFor(game?.TeamMatch));
             Controls = go.AddComponent<OnlineControls>();
             Controls.Session = Match.Session;
-            NetarenaHooks.Attach(this, Match, Controls, view, map);     // netarena: the HUD's controls, the match's view, the pause
+            arena = NetarenaHooks.Attach(this, Match, Controls, view, map);     // netarena: the HUD's controls, the match's view, the pause
         }
 
         void OnDone(OnlineMatch match)
@@ -115,8 +118,14 @@ namespace WolfArena.App
             MatchClient client = Match != null ? Match.Session.Client : null;
             if (client == null || !client.Own.Has)
                 return;
-            MatchInputSample wish = Match.Session.Wish;
-            PlaceView(new GVec3((float)client.Own.X, (float)client.Own.Y, (float)client.Own.Z), (float)wish.Yaw, wish.Pitch);
+            // player.gd victory_cam: the view stays as it was (the rig goes with the body, its turn holds)
+            if (arena == null || !arena.VictoryCam)
+            {
+                MatchInputSample wish = Match.Session.Wish;
+                viewYaw = (float)wish.Yaw;
+                viewPitch = wish.Pitch;
+            }
+            PlaceView(new GVec3((float)client.Own.X, (float)client.Own.Y, (float)client.Own.Z), viewYaw, viewPitch);
         }
 
         // the camera behind feet (Godot space) looking along yaw and pitch (Godot radians): PlayerCamera's rig

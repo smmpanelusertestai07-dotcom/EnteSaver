@@ -93,8 +93,11 @@
 // (or PlayerIdOf unset) there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id. The same
 // ids (KnownIdOf) are the results' "enemy_id" (_match_result: the 1 vs 1's opponent; a team match's other-team player
 // last in the roster whose id is known, by name): HISTORY's "id", RECENT and the results' ADD FRIEND.
+// THE VICTORY (arena.gd / team_arena.gd _conclude): the match won (a forfeit too) sets VictoryCam, a team's only with the
+// player up (alive, not knocked): OnlineFighters plays the player's model's victory pose (play_victory), and the scene's
+// camera holds its turn (player.gd victory_cam: the view stays as it was).
 // Not here: the minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none
-// yet), the winner's victory pose and camera (_conclude's play_victory, victory_cam: TODO(chars), the player's model).
+// yet).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -665,6 +668,17 @@ namespace WolfArena.Game.Online
                 Hud.OutBanner(bot.DisplayName, oppOutCause);
         }
 
+        /// player.gd victory_cam: the match is won and the player's model plays its victory pose (arena.gd and
+        /// team_arena.gd _conclude: a team's only with the player alive and not knocked); the camera holds its turn.
+        public bool VictoryCam { get; private set; }
+
+        // _conclude's last lines: the winner's pose and camera
+        void Conclude(bool won)
+        {
+            if (won && (!TeamMode || (player != null && player.Alive && !player.Knocked)))
+                VictoryCam = true;
+        }
+
         /// RESULT (MatchView.Ended; once): the deciding round's show as arena.gd _end_round and team_arena.gd
         /// _end_team_round give a decided match, or the other side's leaving (see the file's head: THE END). The room's
         /// numbers are the tables' from here on.
@@ -690,6 +704,8 @@ namespace WolfArena.Game.Online
             bool draw = e.Draw;
             bool won = e.Won && !draw;
             Mark("match over: " + (draw ? "draw" : (won ? "won" : "lost")));
+            if (e.Reason != ResultReason.OtherSideLeft)
+                Conclude(won);
             string line = GStr.Format("%d  -  %d", (long)ScorePlayer, (long)ScoreBot);
             if (e.Reason == ResultReason.OtherSideLeft)
             {
@@ -698,6 +714,7 @@ namespace WolfArena.Game.Online
                                             // OPPONENT LEFT, THE MATCH DID NOT START)
                 // _on_net_ended's forfeit: the match is ours (the 1 vs 1's remote dies of it: _end_round's VICTORY!)
                 forfeit = true;
+                Conclude(true);
                 if (!TeamMode)
                 {
                     Hud?.ShowResult("VICTORY!", line);

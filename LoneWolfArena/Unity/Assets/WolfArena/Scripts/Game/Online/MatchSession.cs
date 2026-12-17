@@ -23,15 +23,17 @@
 // into the client, the client's frame at the phone's clock (Clock, real time unless a test gives its own), then the
 // drawing. The phone's clock is real time, never Unity's scaled time: the input clock keeps time with the room's (TIMING).
 //
-// THE DRAWING, capsules until the world lane's CharacterModel is merged (character_model.gd is DEFERRED: PLAN 0.2), made
-// as arena's Player draws its own (Greybox's capsule mesh and material, the Actors layer, no collider: colliders are the
-// camera's and the effects', and the room decides every hit): fighter.gd's body for each stance, as the design's
-// MOVEMENT gives it (a vertical capsule, feet at the position: standing 0.36 / 1.8, crouching 0.36 / 1.25, prone
-// 0.32 / 0.7), turned to its yaw; the phone's own fighter at MatchOwnFighter's place (YOUR STATE, smoothed) facing the
-// player's look (YOUR STATE has no yaw: the look is the phone's), the others at MatchOthers' (interp_ticks behind the
-// newest snapshot; an enemy the room does not send is not drawn). Who is who by colour, the map's own (map_builder.gd):
-// the player DEEP_BLUE (Player.cs's), teammates LIGHT_BLUE, enemies RUST. A fighter that is dead is not drawn. The
-// bodies' numbers are checked against Goldens/Match/motion_vectors.json's body.stances (MatchSessionTests).
+// THE DRAWING, capsules: the bodies' fallback. OnlineFighters draws the character models (character_model.gd) over
+// them, every fighter's and the player's own, and hides each capsule under a model; without the models' GLBs the
+// capsules stay the bodies. They are made as arena's Player draws its own (Greybox's capsule mesh and material, the
+// Actors layer, no collider: colliders are the camera's and the effects', and the room decides every hit): fighter.gd's
+// body for each stance, as the design's MOVEMENT gives it (a vertical capsule, feet at the position: standing 0.36 /
+// 1.8, crouching 0.36 / 1.25, prone 0.32 / 0.7), turned to its yaw; the phone's own fighter at MatchOwnFighter's place
+// (YOUR STATE, smoothed) facing the player's look (YOUR STATE has no yaw: the look is the phone's), the others at
+// MatchOthers' (interp_ticks behind the newest snapshot; an enemy the room does not send is not drawn). Who is who by
+// colour, the map's own (map_builder.gd): the player DEEP_BLUE (Player.cs's), teammates LIGHT_BLUE, enemies RUST. A
+// fighter that is dead is not drawn. The bodies' numbers are checked against Goldens/Match/motion_vectors.json's
+// body.stances (MatchSessionTests).
 // Each frag in the air is grenade.gd's: its MODEL (assets/props/grenade.glb, Resources Art/props/grenade as glTFast
 // imports it, turned by GodotSpace.GlbTurn) at the frag's place, the GLB's origin at the ball's centre as Godot's
 // add_child puts it; without the model, grenade.gd's fallback, a 0.07 m ball (SphereMesh radius 0.07) of

@@ -17,9 +17,9 @@
 // is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at each match
 // attached (with the match's scene gone it is no session). The match's talk (OnlineTalk: the relay match room keyed by
 // the seat's server room, the Cloud's side TODO(lan)) goes on the match too: the session's talk, the ids it hears on the
-// seats as the match's PlayerIdOf; the way out leaves it first (arena.gd leave_session). The other fighters' bodies
-// (OnlineFighters: the character puppets, TODO(chars) until CharacterModel is in: MatchSession's capsules stay) go on the
-// match too.
+// seats as the match's PlayerIdOf; the way out leaves it first (arena.gd leave_session). The fighters' bodies
+// (OnlineFighters: the chars lane's CharacterModel for every fighter, the player's own too, in the ROSTER's outfits; the
+// victory pose; MatchSession's capsules only without the character's GLB) go on the match too.
 // Android back (Escape) over the results is theirs (OnlineScreens: results_screen.gd's back, page 2 to page 1, then the
 // lobby). Not here: during the match it still leaves the match from TeamArenaNetEntry.Update (the online lane's line),
 // where arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).

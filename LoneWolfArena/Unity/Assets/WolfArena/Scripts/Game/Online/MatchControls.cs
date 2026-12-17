@@ -892,6 +892,10 @@ namespace WolfArena.Game.Online
         }
 
         public bool Firing => firing;
+
+        /// player.gd acts_along_aim(): what makes the body face the crosshair: firing, aiming down a sight (or the held
+        /// sniper scope), an item in hand or a throw on its way (YOUR STATE's).
+        public bool ActsAlongAim => firing || ads || scopeHold || readyItem.Length > 0 || itemHeld || (HasMe && Me.ThrowS > 0);
         public bool HoldFire => HasMe && Me.HoldFire;
         public Camera Camera => ViewCamera;
 
