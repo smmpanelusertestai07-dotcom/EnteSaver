@@ -137,7 +137,12 @@ namespace WolfArena.UI
         public bool InGroup() => cloud.InGroup();
         public bool InRoom() => cloud.InRoom();
         public bool IsGroupLeader() => cloud.IsGroupLeader();
-        public long GroupSize() => GV.Int(cloud.Group.Get("size", 1L));
+        /// <summary>group.get("size", 1), read with no boxed default: the lobby's room tab asks it every frame (RoomTab.Follow).</summary>
+        public long GroupSize()
+        {
+            object v = cloud.Group.Get("size");
+            return v != null ? GV.Int(v) : 1;
+        }
         public string GroupLeader() => GV.Str(cloud.Group.Get("leader", ""));
         public string GroupRoom() => GV.Str(cloud.Group.Get("room", ""));
 

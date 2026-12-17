@@ -745,5 +745,25 @@ namespace WolfArena.UI.Tests
             view.GoBack();
             Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "Android back: the list of rooms");
         }
+
+        // ------------------------------------------------------------------ the room tab every frame (review R3)
+
+        /// <summary>lobby.gd _follow_room runs every frame: over a room of the game's own Cloud the room tab follows it allocating
+        /// nothing while its count stays (CloudRoomsLink.GroupSize: group.get("size", 1) read with no boxed default).</summary>
+        [Test]
+        public void TheRoomTabFollowsARoomOfTheGamesOwnCloudWithoutAllocating()
+        {
+            Cloud cloud = OwnCloudRooms();
+            cloud.OpenRoom("", new GDict(), "", 2, false);
+            IRoomsLink rooms = RoomsHooks.Link;
+            Assert.That(rooms.GroupSize(), Is.EqualTo(2L), "(a DUO room)");
+            var tab = new RoomTab(null);
+            Assert.That(tab.Follow(rooms, true), Is.True, "(shown)");
+            Assert.That(tab.text, Is.EqualTo("IN ROOM 1/4"), "this phone alone in its DUO room");
+            Assert.That(() => { for (int i = 0; i < 1000; i++) tab.Follow(rooms, true); },
+                UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "1000 frames in the room");
+            cloud.Group = new GDict { ["room"] = cloud.RoomCode };
+            Assert.That(rooms.GroupSize(), Is.EqualTo(1L), "a group with no size: 1");
+        }
     }
 }
