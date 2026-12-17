@@ -10,9 +10,11 @@ extends SceneTree
 ##   body_runs.json   2 to 4 fighters (the base Fighter: no brain, driven by the inputs here) moving for a second or
 ##                    two on a flat floor with boxes: walking into a standing body, head on, pile-ups of 3 and 4, team
 ##                    mates, a frozen dummy, lying down beside a wall or a fighter, walking into a lying body, a
-##                    corner, a jump under a low roof (refused). Every fighter's feet, velocity, floor contact,
-##                    stance and lying yaw after every physics tick (60 a second), the stance changes' answers and
-##                    the refusals (stance_refused).
+##                    corner, a jump under a low roof (refused); a fighter that dies (die(): off LAYER_BODY, its mask
+##                    LAYER_WORLD, both deferred to the end of the physics frame) walked over standing and lying, in a
+##                    pile-up, and a shield wall put down over a body as it dies and after. Every fighter's feet,
+##                    velocity, floor contact, stance and lying yaw after every physics tick (60 a second), the stance
+##                    changes' answers and the refusals (stance_refused).
 ## Godot space throughout: right-handed, -Z forward, Y up, radians (GodotSpace converts in the tests).
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder:
 ##   XDG_DATA_HOME=<lane scratch>/xdg godot --headless --fixed-fps 60 --path . -s <this file> -- <out dir>
@@ -142,7 +144,9 @@ const PLANS := [
 ## Inputs [tick, fighter, kind, args...], applied in order just before that tick's _physics_process: "move" x y
 ## (move_dir), "yaw" a (aim_yaw), "stance" STAND|CROUCH|PRONE (set_stance: its answer is recorded), "jump"
 ## (want_jump: on the floor it jumps, or from a crouch or prone stands up, or is refused: stance_refused),
-## "sprint" (sprinting = true: the tick drops it again where it may not sprint). "expect" (not written out):
+## "sprint" (sprinting = true: the tick drops it again where it may not sprint), "die" (die(null): at the frame's
+## start, before any fighter's _physics_process), "wall" cx cy cz sx sy sz yaw (a box on LAYER_SHIELD, as a shield
+## wall's, put down there, in world coordinates; the fighter field unused: -1). "expect" (not written out):
 ## [tick, fighter, column, low, high], what the run must show (a row's value in range).
 const RUNS := [
 	{"name": "walk_into_standing", "at": Vector3(-60.0, 0.0, 0.0), "ticks": 60,
@@ -195,10 +199,31 @@ const RUNS := [
 		"boxes": [[Vector3(1.0, 1.5, 0.0), Vector3(1.0, 3.0, 4.0), 0.0], [Vector3(0.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0), 0.0]],
 		"fighters": [[Vector3(-0.5, 0.0, 0.6), -PI * 0.25, -1, false]],
 		"inputs": [[0, 0, "move", 0.0, 1.0], [30, 0, "move", 0.0, 0.0], [32, 0, "stance", "PRONE"], [60, 0, "yaw", -PI * 0.75]]},
+	## (the deaths last: their walls stay in the space, after every other run)
+	{"name": "die_walked_over", "at": Vector3(70.0, 0.0, 0.0), "ticks": 90,
+		"fighters": [[Vector3(0.0, 0.0, 2.0), 0.0, -1, false], [Vector3.ZERO, 0.0, -1, false]],
+		"inputs": [[0, 0, "move", 0.0, 1.0], [40, 1, "die"]],
+		"expect": [[39, 0, "z", 0.715, 0.725], [40, 0, "z", 0.715, 0.725], [41, 0, "z", 0.6, 0.714],
+			[89, 0, "z", -9.0, -1.0], [89, 1, "z", -0.0001, 0.0001], [89, 1, "x", 69.9999, 70.0001]]},
+	{"name": "die_lying_walked_over", "at": Vector3(80.0, 0.0, 0.0), "ticks": 110,
+		"fighters": [[Vector3.ZERO, 0.0, -1, false], [Vector3(1.5, 0.0, 0.6), PI * 0.5, -1, false]],
+		"inputs": [[0, 0, "stance", "PRONE"], [10, 1, "move", 0.0, 1.0], [50, 0, "die"]],
+		"expect": [[49, 0, "stance", 2, 2], [49, 1, "x", 80.3, 81.2], [109, 1, "x", 70.0, 79.0],
+			[109, 0, "x", 79.9999, 80.0001]]},
+	{"name": "die_in_pileup", "at": Vector3(90.0, 0.0, 0.0), "ticks": 90,
+		"fighters": [[Vector3(0.0, 0.0, 2.5), 0.0, -1, false], [Vector3(2.165, 0.0, -1.25), PI * 2.0 / 3.0, -1, false],
+			[Vector3(-2.165, 0.0, -1.25), -PI * 2.0 / 3.0, -1, false]],
+		"inputs": [[0, 0, "move", 0.0, 1.0], [0, 1, "move", 0.0, 1.0], [0, 2, "move", 0.0, 1.0], [45, 0, "die"]]},
+	{"name": "die_under_wall", "at": Vector3(100.0, 0.0, 0.0), "ticks": 40,
+		"fighters": [[Vector3.ZERO, 0.0, -1, false], [Vector3(3.0, 0.0, 0.0), 0.0, -1, false]],
+		"inputs": [[5, 0, "die"], [5, -1, "wall", 100.25, 1.0, 0.0, 0.12, 2.0, 3.0, 0.0], [5, 1, "die"],
+			[10, -1, "wall", 103.25, 1.0, 0.0, 0.12, 2.0, 3.0, 0.0]],
+		"expect": [[5, 0, "x", 90.0, 99.95], [39, 1, "x", 102.9999, 103.0001]]},
 ]
 
 var fighter_gd
 var weapons_gd
+var _stage: Node3D
 var _pool: Array = []
 var _refused := {}
 var _failed := false
@@ -267,6 +292,7 @@ func _run() -> void:
 	var stage := Node3D.new()
 	stage.name = "Stage"
 	root.add_child(stage)
+	_stage = stage
 	var floor_box := [Vector3(0.0, -1.0, 0.0), Vector3(400.0, 2.0, 400.0), 0.0]
 	_box(stage, floor_box)
 	head["floor"] = _box_row(floor_box, Vector3.ZERO)
@@ -298,7 +324,7 @@ func _run() -> void:
 	runs["source"] = "scripts/fighter.gd _physics_process (move_and_slide, then _keep_apart and _keep_out_of_room: bodies_on), set_stance, stance_plan, _turn_prone, _update_lean; the fighters are fighter.gd's own (no brain), in the \"fighters\" group"
 	runs["row_columns"] = ROW_COLUMNS
 	runs["row_note"] = "first: each fighter after the resets (reset_for_round(feet, yaw) in tree order) and %d idle ticks; rows[i]: each fighter after physics tick i, whose inputs came just before it; floor = is_on_floor(), stance 0 STAND 1 CROUCH 2 PRONE" % SETTLE
-	runs["input_note"] = "inputs: [tick, fighter, kind, args...], applied in order just before physics tick `tick`; move x y: move_dir; yaw a: aim_yaw; stance S: set_stance(S) (answers: [tick, fighter, true|false]); jump: want_jump = true; sprint: sprinting = true"
+	runs["input_note"] = "inputs: [tick, fighter, kind, args...], applied in order just before physics tick `tick`; move x y: move_dir; yaw a: aim_yaw; stance S: set_stance(S) (answers: [tick, fighter, true|false]); jump: want_jump = true; sprint: sprinting = true; die: die(null) (its layer and mask set_deferred: from the end of that tick); wall cx cy cz sx sy sz yaw: a box on LAYER_SHIELD put down there (world coordinates, size; the fighter field -1)"
 	var done := []
 	for r: Dictionary in RUNS:
 		done.append(await _drive(r))
@@ -446,7 +472,7 @@ func _drive(r: Dictionary) -> Dictionary:
 			_refused.clear()
 		for e: Array in r.inputs:
 			if int(e[0]) == t:
-				var f: Variant = _pool[int(e[1])]
+				var f: Variant = _pool[maxi(int(e[1]), 0)]
 				match String(e[2]):
 					"move":
 						f.move_dir = Vector2(float(e[3]), float(e[4]))
@@ -458,6 +484,11 @@ func _drive(r: Dictionary) -> Dictionary:
 						f.want_jump = true
 					"sprint":
 						f.sprinting = true
+					"die":
+						f.die(null)
+					"wall":
+						_box(_stage, [Vector3(float(e[3]), float(e[4]), float(e[5])),
+							Vector3(float(e[6]), float(e[7]), float(e[8])), float(e[9])], int(fighter_gd.LAYER_SHIELD))
 					_:
 						_fail("unknown input %s" % str(e))
 	await physics_frame
@@ -486,10 +517,10 @@ func _row(f: Variant) -> Array:
 	return [g.x, g.y, g.z, v.x, v.y, v.z, 1 if f.is_on_floor() else 0, int(f.stance), f.prone_yaw]
 
 
-## A box collider on LAYER_WORLD: [centre, size, yaw about Y].
-func _box(parent: Node, b: Array) -> void:
+## A box collider on LAYER_WORLD (or `layer`): [centre, size, yaw about Y].
+func _box(parent: Node, b: Array, layer := -1) -> void:
 	var body := StaticBody3D.new()
-	body.collision_layer = int(fighter_gd.LAYER_WORLD)
+	body.collision_layer = int(fighter_gd.LAYER_WORLD) if layer < 0 else layer
 	body.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()

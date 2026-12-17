@@ -219,6 +219,38 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ADeathAtATicksStartCountsForThatTick()
+        {
+            // a fighter put down before any fighter steps in the tick (the arena's zone; the fighters tell the roster the
+            // physics frame first: BodyRoster.PhysicsFrame) is that tick's death: Godot's set_deferred lands at its end,
+            // so the walker is still held that tick and walks on the next. The frame also sets the standoffs' clock.
+            MotionWorld world = Floor();
+            FighterMotionState victim = Placed(world, 0f, 0f);
+            FighterMotionState walker = Placed(world, 0f, 2f);
+            long frame = 100;
+            for (int t = 0; t < 70; t++)
+            {
+                world.Bodies.PhysicsFrame(frame++);
+                walker.MoveDir = new GVec2(0f, 1f);
+                walker = FighterMotion.Step(walker, world);
+                victim = FighterMotion.Step(victim, world);
+            }
+            Assert.That(FlatDistance(walker, victim), Is.EqualTo(Reach).Within(0.01), "held at the victim's side");
+            world.Bodies.PhysicsFrame(frame++);
+            victim.Alive = false;                   // (put down before any step of this tick)
+            world.Bodies.Publish(victim);
+            walker = FighterMotion.Step(walker, world);
+            victim = FighterMotion.Step(victim, world);
+            Assert.That(FlatDistance(walker, victim), Is.GreaterThanOrEqualTo(Reach - Slop), "the tick it died in: still met");
+            world.Bodies.PhysicsFrame(frame);
+            world.Bodies.PhysicsFrame(frame++);     // (told again in the same frame: still the one tick)
+            walker = FighterMotion.Step(walker, world);
+            victim = FighterMotion.Step(victim, world);
+            Assert.That(FlatDistance(walker, victim), Is.LessThan(Reach - 0.005), "the next tick: off the fighters' layer");
+            Assert.That(world.Bodies.Now, Is.EqualTo((frame - 1) / 60.0), "fighter.gd _tick_s(): the frames over 60");
+        }
+
+        [Test]
         public void ABodyThatDiesMeetsTheWallsWithItsOwnStepUntilTheEndOfThatTick()
         {
             // die()'s collision_mask = LAYER_WORLD is deferred too: a body killed before its own step in a tick still meets

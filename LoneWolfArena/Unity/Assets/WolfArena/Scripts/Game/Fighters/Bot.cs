@@ -136,6 +136,7 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick()
         {
+            BodiesFrame();                          // (the physics tick, before its shots: a death in it is this tick's)
             // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
             bool alive = motion.Alive;
             BrainTick(FighterMotion.Dt);            // stance_lock, then _think unless frozen (Bot.Brain.cs)

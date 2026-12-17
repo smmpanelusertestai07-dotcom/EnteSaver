@@ -17,10 +17,11 @@ namespace WolfArena.Core.Rules.Tests
     /// other fighters, in a corner, a dead end and a crowd, under low roofs, on a slope, a knock): the same answer, the
     /// same feet (to 0.1 mm), the same way it lies and the same lean. body_runs.json: 2 to 4 fighters moving at once
     /// (walking into a standing body, head on, pile-ups of 3 and 4, team mates, a frozen dummy, lying down beside a wall
-    /// or a fighter, walking into a lying body, a corner, a jump under a low roof): the same stance answers, refusals
-    /// and stances every tick, and the bodies near Godot's (each run's Parted: the engine's step sweeps a lying body's
-    /// pads with its capsule and meets the other fighters' capsules and pads as Godot's move_and_slide does, then
-    /// fighter.gd's _keep_apart).
+    /// or a fighter, walking into a lying body, a corner, a jump under a low roof; a fighter that dies, walked over standing
+    /// and lying, in a pile-up, and a shield wall put down over a body as it dies and after): the same stance answers,
+    /// refusals and stances every tick, and the bodies near Godot's (each run's Parted: the engine's step sweeps a lying
+    /// body's pads with its capsule and meets the other fighters' capsules and pads as Godot's move_and_slide does, then
+    /// fighter.gd's _keep_apart; a body that died meets the map alone from the end of the tick it died in).
     /// </summary>
     [Category("Golden")]
     public sealed class FighterBodiesGoldenTests
@@ -43,7 +44,8 @@ namespace WolfArena.Core.Rules.Tests
         {
             "walk_into_standing", "walk_past_standing", "head_on", "pileup_3", "pileup_4", "team_mates_cross",
             "sprint_into_dummy", "prone_crawl_by_wall", "prone_beside_fighter", "walk_into_lying", "corner_push",
-            "jump_under_roof", "prone_in_corner",
+            "jump_under_roof", "prone_in_corner", "die_walked_over", "die_lying_walked_over", "die_in_pileup",
+            "die_under_wall",
         };
 
         static GDict plans, runs;
@@ -184,6 +186,8 @@ namespace WolfArena.Core.Rules.Tests
         //   rest phase before the floor's (its leaf's order, as above), so the floor's shallow rest contact is kept and
         //   the step does not snap; this world culls the floor first, the wall's second contact takes the floor's
         //   place (_rest_cbk_result), and the snap moves the body. The push carries that to 16 mm (22 mm in the Editor).
+        // - die_in_pileup: pileup_3's three bodies elsewhere on the floor, the same order (0.831 mm), then one dies and
+        //   the other two walk on over it.
         static double Parted(string run)
         {
             switch (run)
@@ -191,6 +195,7 @@ namespace WolfArena.Core.Rules.Tests
                 case "team_mates_cross": return 0.002;
                 case "pileup_3": return 0.0025;
                 case "pileup_4": return 0.0025;
+                case "die_in_pileup": return 0.0025;
                 case "corner_push": return 0.022;
                 default: return 0.001;
             }
@@ -233,8 +238,12 @@ namespace WolfArena.Core.Rules.Tests
             var answers = List(run["answers"]);
             var refused = List(run["refused"]);
             int answered = 0;
+            var down = new bool[n];         // (put down by a "die" input: its body no solid, in Godot's rows too)
             for (int t = 0; t < rows.Count; t++)
             {
+                // (the tick begins before its inputs: make_body.gd applies them at the physics frame's start, so a death
+                // there is that tick's: BodyRoster.PhysicsFrame)
+                world.Bodies.PhysicsFrame(frame);
                 foreach (object o in inputs)
                 {
                     var e = List(o);
@@ -247,6 +256,15 @@ namespace WolfArena.Core.Rules.Tests
                         case "yaw": s[who].AimYaw = D(e[3]); break;
                         case "jump": s[who].WantJump = true; break;
                         case "sprint": s[who].Sprinting = true; break;
+                        case "die":
+                            Die(ref s[who], world);
+                            down[who] = true;
+                            break;
+                        case "wall":
+                            // a box on LAYER_SHIELD put down there (world coordinates, its size), as a shield wall's
+                            world.AddBox(new GVec3(F(e[3]), F(e[4]), F(e[5])), new GVec3(F(e[6]) * 0.5f, F(e[7]) * 0.5f, F(e[8]) * 0.5f),
+                                F(e[9]), MotionWorld.LayerShield);
+                            break;
                         case "stance":
                             bool ok = FighterMotion.SetStance(ref s[who], StanceNamed(S(e[3])), world);
                             var a = List(answers[answered++]);
@@ -259,7 +277,6 @@ namespace WolfArena.Core.Rules.Tests
                 var refusedNow = new bool[n];
                 for (int i = 0; i < n; i++)
                 {
-                    world.Bodies.Now = frame / 60.0;
                     s[i] = FighterMotion.Step(s[i], world);
                     refusedNow[i] = s[i].StanceRefused;
                 }
@@ -294,8 +311,8 @@ namespace WolfArena.Core.Rules.Tests
                             + GStr.Num(D(g[0]), 4) + ", " + GStr.Num(D(g[2]), 4) + ") v (" + GStr.Num(D(g[3]), 3) + ", " + GStr.Num(D(g[5]), 3) + ")");
                     }
                 }
-                deepest = Math.Max(deepest, Overlap(s, n));
-                godotDeepest = Math.Max(godotDeepest, GodotOverlap(row, n));
+                deepest = Math.Max(deepest, Overlap(s, n, down));
+                godotDeepest = Math.Max(godotDeepest, GodotOverlap(row, n, down));
             }
             if (answered != answers.Count)
                 report.Append("answered " + GStr.Num(answered) + " stance changes, Godot " + GStr.Num(answers.Count) + "\n");
@@ -312,10 +329,23 @@ namespace WolfArena.Core.Rules.Tests
 
         static void Tick(FighterMotionState[] s, MotionWorld world, ref int frame)
         {
-            world.Bodies.Now = frame / 60.0;
+            world.Bodies.PhysicsFrame(frame);
             for (int i = 0; i < s.Length; i++)
                 s[i] = FighterMotion.Step(s[i], world);
             frame++;
+        }
+
+        // die(null) as FighterBase.Die puts a fighter down (its body part): alive false, no heal, no sight, no sprint, not
+        // knocked, the fall's velocity only; published (off the fighters' layer at the end of this tick)
+        static void Die(ref FighterMotionState s, MotionWorld world)
+        {
+            s.Alive = false;
+            s.Healing = false;
+            s.Ads = false;
+            s.Sprinting = false;
+            s.Velocity = new GVec3(0f, Math.Min(s.Velocity.y, 0f), 0f);
+            s.Knocked = false;
+            world.Bodies.Publish(s);
         }
 
         // the feet's flat distance from Godot's row (the stance and the floor contact must be the same)
@@ -329,13 +359,16 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         // the deepest two standing/crouching/lying capsules (axes only, flat) are into each other
-        static double Overlap(FighterMotionState[] s, int n)
+        // how deep two living bodies went into each other (the dead are no solids: walked over)
+        static double Overlap(FighterMotionState[] s, int n, bool[] down)
         {
             double deepest = 0.0;
             for (int i = 0; i < n; i++)
             {
                 for (int j = i + 1; j < n; j++)
                 {
+                    if (down[i] || down[j])
+                        continue;
                     double dx = s[i].Position.x - s[j].Position.x, dz = s[i].Position.z - s[j].Position.z;
                     double reach = FighterMotion.StanceRadius(s[i].Stance) + FighterMotion.StanceRadius(s[j].Stance);
                     deepest = Math.Max(deepest, reach - Math.Sqrt(dx * dx + dz * dz));
@@ -344,13 +377,15 @@ namespace WolfArena.Core.Rules.Tests
             return deepest;
         }
 
-        static double GodotOverlap(List<object> row, int n)
+        static double GodotOverlap(List<object> row, int n, bool[] down)
         {
             double deepest = 0.0;
             for (int i = 0; i < n; i++)
             {
                 for (int j = i + 1; j < n; j++)
                 {
+                    if (down[i] || down[j])
+                        continue;
                     var a = List(row[i]);
                     var b = List(row[j]);
                     double dx = D(a[0]) - D(b[0]), dz = D(a[2]) - D(b[2]);

@@ -264,8 +264,21 @@ namespace WolfArena.Game
         /// <summary>The body's state as the others meet it, after a change outside a tick (a placement, a death).</summary>
         protected void PublishBody()
         {
+            if (world == null)
+                return;
+            BodiesFrame();              // (a death off the fighters' layer at the end of this physics tick)
+            world.Bodies.Publish(motion);
+        }
+
+        /// <summary>
+        /// The physics tick now, for the bodies (BodyRoster.PhysicsFrame: Godot's Engine.get_physics_frames()): Unity's
+        /// fixed steps since the start (FixedUpdate is the physics tick, 60 a second). The fighters tell it first thing in
+        /// their tick, and a death before it takes the body off.
+        /// </summary>
+        protected void BodiesFrame()
+        {
             if (world != null)
-                world.Bodies.Publish(motion);
+                world.Bodies.PhysicsFrame((long)Math.Round(Time.fixedTimeAsDouble / Time.fixedDeltaTime));
         }
 
         /// <summary>fighter.gd prone_faces_aim(): lying, a shot goes only once the lying body is within PRONE_FIRE_CONE of the aim.</summary>

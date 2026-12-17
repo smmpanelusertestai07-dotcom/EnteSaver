@@ -91,6 +91,38 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void ADeadBotLiesWhereItFellAndThePlayerWalksOverIt()
+        {
+            // fighter.gd die(): off LAYER_BODY, its collision_mask the map alone: the bot's tick still steps the dead body
+            // every physics tick, and the player walking into it never shoves it, it walks on over where it lies
+            Player p = arena.Player;
+            Bot b = arena.Bot;
+            b.Frozen = true;
+            b.Place(map.SpawnA + Vector3.right * 2f);   // 2 m ahead of spawn A, in the alcove's mouth
+            Settle(p, b);
+            float reach = (float)(2.0 * FighterMotion.StanceRadius(Stance.Stand));
+            p.MoveDir = new Vector2(0f, 1f);            // forward: +X, at the bot
+            for (int t = 0; t < 60; t++)
+            {
+                p.Tick();
+                b.Tick();
+            }
+            Assert.That(Flat(p.transform.position, b.transform.position), Is.LessThan(reach + 0.05f), "held at its side");
+            b.Die(null);
+            Assert.That(b.IsAlive, Is.False);
+            p.Frozen = false;                           // (the round's end froze the player: it walks on here)
+            p.MoveDir = new Vector2(0f, 1f);
+            Vector3 fell = b.transform.position;
+            for (int t = 0; t < 60; t++)
+            {
+                p.Tick();
+                b.Tick();
+                Assert.That(b.transform.position, Is.EqualTo(fell), "tick " + t + ": the body lies where it fell");
+            }
+            Assert.That(p.transform.position.x, Is.GreaterThan(fell.x + 0.3f), "the player walked on over where it lies");
+        }
+
+        [Test]
         public void UnderALowRoofTheButtonsAreRefusedAndAJumpSaysNoRoomOnce()
         {
             Player p = arena.Player;

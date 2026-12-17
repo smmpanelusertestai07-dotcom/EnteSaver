@@ -23,9 +23,28 @@ namespace WolfArena.Core.Rules.Motion
 
         // The engine's view of the bodies: Godot moves a CharacterBody3D (a kinematic body) in the physics server at
         // the next physics step, so a body's move_and_slide meets the others where the last step left them, the ones
-        // that moved this tick too. Frame: the tick now (a body that steps again starts the next one); each body's
-        // SteppedFrame, and where its last two steps ended (EnginePos, EnginePrev).
+        // that moved this tick too. Frame: the tick now (begun by PhysicsFrame, or by a body that steps again); each
+        // body's SteppedFrame, and where its last two steps ended (EnginePos, EnginePrev).
         internal int Frame;
+        long physicsFrames = -1;    // (the last frame PhysicsFrame was told: -1 never)
+
+        /// <summary>
+        /// Physics frame `frames` is on (Godot's Engine.get_physics_frames(): the game's physics ticks counted from its
+        /// start). The first call in a frame begins the roster's tick: a body that dies from here on stays on the
+        /// fighters' layer to the tick's end (OnBodyLayer, as die()'s set_deferred), and the engine has the bodies
+        /// where their last step left them (EngineAt); and the standoffs' clock moves to it (Now: fighter.gd _tick_s(),
+        /// the frames over 60). The fighters tell it before anything of their tick and before a death takes a body
+        /// off, so a death at the tick's start (the arena's zone, before any fighter's step) is that tick's. A roster
+        /// never told takes a body that steps again for the next tick's start.
+        /// </summary>
+        public void PhysicsFrame(long frames)
+        {
+            if (frames == physicsFrames)
+                return;
+            physicsFrames = frames;
+            Frame++;
+            Now = frames / 60.0;
+        }
 
         /// <summary>FighterMotion.Step of body `id` begins (the tick's first step of it: a new tick if it stepped in this one).</summary>
         internal void StepBegins(int id)
