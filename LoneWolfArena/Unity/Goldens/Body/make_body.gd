@@ -146,8 +146,9 @@ const PLANS := [
 ## (want_jump: on the floor it jumps, or from a crouch or prone stands up, or is refused: stance_refused),
 ## "sprint" (sprinting = true: the tick drops it again where it may not sprint), "die" (die(null): at the frame's
 ## start, before any fighter's _physics_process), "wall" cx cy cz sx sy sz yaw (a box on LAYER_SHIELD, as a shield
-## wall's, put down there, in world coordinates; the fighter field unused: -1). "expect" (not written out):
-## [tick, fighter, column, low, high], what the run must show (a row's value in range).
+## wall's, put down there, in world coordinates; the fighter field unused: -1). "own_boxes": boxes as "boxes",
+## but put down as the run starts, so the runs before it meet the same broadphase (written out with its boxes).
+## "expect" (not written out): [tick, fighter, column, low, high], what the run must show (a row's value in range).
 const RUNS := [
 	{"name": "walk_into_standing", "at": Vector3(-60.0, 0.0, 0.0), "ticks": 60,
 		"fighters": [[Vector3(0.0, 0.0, 2.0), 0.0, -1, false], [Vector3.ZERO, 0.0, -1, false]],
@@ -214,11 +215,17 @@ const RUNS := [
 		"fighters": [[Vector3(0.0, 0.0, 2.5), 0.0, -1, false], [Vector3(2.165, 0.0, -1.25), PI * 2.0 / 3.0, -1, false],
 			[Vector3(-2.165, 0.0, -1.25), -PI * 2.0 / 3.0, -1, false]],
 		"inputs": [[0, 0, "move", 0.0, 1.0], [0, 1, "move", 0.0, 1.0], [0, 2, "move", 0.0, 1.0], [45, 0, "die"]]},
+	## (a floor of its own, its top the big floor's: in the tick a wall is put down over a body, the wall's contact
+	## takes it off the floor and the floor snap's sweep is judged against the floor boxes; the 400 m one alone, 100 m
+	## from its middle, is too big for the sweep's GJK at float precision, which lets the body sink 0.26 m into it for
+	## a tick, Godot's own, and a float's rounding elsewhere sinks it otherwise)
 	{"name": "die_under_wall", "at": Vector3(100.0, 0.0, 0.0), "ticks": 40,
+		"own_boxes": [[Vector3(1.5, -0.5, 0.0), Vector3(8.0, 1.0, 6.0), 0.0]],
 		"fighters": [[Vector3.ZERO, 0.0, -1, false], [Vector3(3.0, 0.0, 0.0), 0.0, -1, false]],
 		"inputs": [[5, 0, "die"], [5, -1, "wall", 100.25, 1.0, 0.0, 0.12, 2.0, 3.0, 0.0], [5, 1, "die"],
 			[10, -1, "wall", 103.25, 1.0, 0.0, 0.12, 2.0, 3.0, 0.0]],
-		"expect": [[5, 0, "x", 90.0, 99.95], [39, 1, "x", 102.9999, 103.0001]]},
+		"expect": [[5, 0, "x", 90.0, 99.95], [5, 0, "y", -0.01, 0.01], [39, 0, "y", -0.001, 0.001],
+			[39, 1, "x", 102.9999, 103.0001]]},
 ]
 
 var fighter_gd
@@ -435,6 +442,8 @@ func _plan_case(stage: Node3D, c: Dictionary) -> Dictionary:
 ## One run (RUNS): the resets, SETTLE idle ticks, then the inputs tick by tick and every fighter's row.
 func _drive(r: Dictionary) -> Dictionary:
 	var at: Vector3 = r.at
+	for b: Array in r.get("own_boxes", []):
+		_box(_stage, [at + b[0], b[1], b[2]])
 	var spots := []
 	for fi: Array in r.fighters:
 		spots.append([at + fi[0], float(fi[1])])
@@ -500,7 +509,7 @@ func _drive(r: Dictionary) -> Dictionary:
 		refused.append([ticks - 1, i])
 	_refused.clear()
 	var boxes := []
-	for b: Array in r.get("boxes", []):
+	for b: Array in r.get("boxes", []) + r.get("own_boxes", []):
 		boxes.append(_box_row(b, at))
 	for e: Array in r.get("expect", []):
 		var v := float(rows[int(e[0])][int(e[1])][ROW_COLUMNS.find(String(e[2]))])
