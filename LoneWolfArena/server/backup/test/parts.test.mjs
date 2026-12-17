@@ -38,9 +38,9 @@ describe('the parts', () => {
     const names = Object.keys(m.tables);
     assert.equal(r.state, 'ok');
     assert.equal(r.tables, names.length);
-    // (the 17 copied tables of migrations 0001..0013 and pay/, 0014's reports, report_checks,
-    // report_days and player_bans, and 0015's gift_backs)
-    assert.equal(names.length, 22);
+    // (the 17 copied tables of migrations 0001..0013 and pay/, 0014's player_bans (its reports,
+    // report_checks and report_days are left out) and 0015's gift_backs)
+    assert.equal(names.length, 19);
     for (const t of names) {
       assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
       assert.equal(m.tables[t].rows, 40, t);
@@ -306,7 +306,7 @@ describe('the run row', () => {
     };
     const got = await backup(env, sunday(0));
     const r = runRow(env, 1);
-    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 22, 220, got.bytes]);
+    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 19, 190, got.bytes]);
     assert.ok(Number.isInteger(r.took_ms) && r.took_ms >= 0);
     // the size after the batch that wrote the parts (Q5; Q0 was the first)
     assert.equal(sizes.length, 2);

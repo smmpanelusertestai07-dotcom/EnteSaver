@@ -308,6 +308,22 @@ test('no automatic ban while a ban holds, in a paid room, or with the AIM breake
   clock.set(T0);
 });
 
+test('after a restore (no backup copies the reports: their ids start again at 1), a ban whose key an old one has is held for the owner and moves no report', async () => {
+  const { env, t, rs } = await scene();
+  play(env, t, rs, AIMBOT, 4);
+  // the old automatic ban of report 2 (before the restore), ended long ago
+  const old = T0 - 60 * DAY;
+  env.DB.db
+    .prepare("INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room) VALUES (?, ?, ?, 'AIM', 1, ?, 'old', '')")
+    .run(`rc:2:${t.id}`, t.id, old, Math.floor(old / 1000) + 86400);
+  await send(env, rs[0], { target: t.id, reason: 'cheat', ctx: 'match', ctx_id: 'q-m0' });
+  const second = await send(env, rs[1], { target: t.id, reason: 'cheat', ctx: 'match', ctx_id: 'q-m1' });
+  assert.deepEqual([second.status, second.body.id], [200, 2]);
+  assert.deepEqual(bans(env, t).map((x) => [x.report, x.evidence]), [[`rc:2:${t.id}`, 'old']], 'no new ban: the key is taken');
+  assert.deepEqual(reportsOf(env, t).map((x) => [x.state, x.why, x.decider]), [['owner', 'reporters', ''], ['owner', 'held', '']], 'both wait for the owner');
+  clock.set(T0);
+});
+
 test('automatic clear: NO VIOLATION FOUND after reveal_h while fewer than trigger reporters; with trigger or more, the owner', async () => {
   const { env, t, rs } = await scene();
   play(env, t, rs, CLEAN, 4);

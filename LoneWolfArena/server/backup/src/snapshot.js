@@ -11,8 +11,9 @@
 // server/migrations and server/pay/migrations and fails on a table in no list):
 //   SKIP    not copied: match_results (anti-cheat evidence, rows up to 256 KB, never pruned), ip_days
 //           (keyed IP counts of 2 days), the admin log-ins (made again with admin/tools/make_admin.mjs),
-//           and SQLite's, D1's and Cloudflare's own tables (sqlite_, d1_, _cf_; the two migrations
-//           tables go into the manifest instead)
+//           REPORT A PLAYER's reports, stored checks and day counters (kept 90 days at most, words
+//           and lines too: no copy keeps them longer), and SQLite's, D1's and Cloudflare's own tables
+//           (sqlite_, d1_, _cf_; the two migrations tables go into the manifest instead)
 //   APPEND  tables whose rows are only ever inserted (a test reads every statement of server/ that
 //           writes them): copied as increments, only the rows past the mark (backup_marks: the
 //           highest rowid copied and that row's JSON then). A mark whose row is gone or not the same
@@ -80,12 +81,18 @@ export const PARTS_MAX = 250;
 export const KEEP_GOOD = 8;
 export const KEEP_BAD_DAYS = 30;
 
-export const SKIP = Object.freeze(['match_results', 'ip_days', 'admin_sessions', 'admin_fails', 'admin_locks', 'admin_users']);
+// REPORT A PLAYER's reports, stored checks and day counters are left out: no copy keeps a report's
+// words and lines past its 90 days (../README.txt REPORTS KEPT), and their rows never crowd the
+// run's bytes. A restore loses only that moderation history; the bans (player_bans, match_actions)
+// are copied, so they survive it.
+export const SKIP = Object.freeze([
+  'match_results', 'ip_days', 'admin_sessions', 'admin_fails', 'admin_locks', 'admin_users', 'reports', 'report_checks', 'report_days',
+]);
 export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
 export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);
 export const FULL = Object.freeze([
   'accounts', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'restores', 'config', 'match_paid', 'match_seats',
-  'downloads', 'match_trust', 'match_actions', 'match_breaker', 'reports', 'report_checks', 'report_days', 'player_bans',
+  'downloads', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
 ]);
 export const MONEY = Object.freeze([
   'accounts', 'ledger', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'pay_events', 'gifts', 'gift_backs', 'restores',

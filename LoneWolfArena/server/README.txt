@@ -492,7 +492,8 @@ the admin panel's REPORTS page, admin/src/reports.js)
   KEPT: a report 90 days (one still waiting after 30 days is closed: its reporter reads CLOSED), a
   stored check 90 days, the day counters 7 days (the cron's run in the first 5 minutes of each
   hour, at most 100 rows a statement); the bans given on the REPORTS page for good (the account's
-  history). A report writes at most 8 rows; the day's cap keeps them far below the daily writes.
+  history). The weekly backup (wa-backup) copies the bans but no report, check or day counter, so
+  no copy keeps a report's words and lines past its 90 days (backup/README.txt WHAT IS COPIED). A report writes at most 8 rows; the day's cap keeps them far below the daily writes.
   DEPLOY (only on the owner's go):
     1. The migration 0014_reports.sql: npx wrangler d1 migrations apply wolf-arena --remote. New
        tables only: the running wa-api and wa-admin never read them.
@@ -694,6 +695,8 @@ PRIVACY
     answer); it keeps retained messages only as long as SERVER.txt THE RELAY says.
   - A crash report (wa-diag) has no account id, name or IP: the phone scrubs it and the server
     scrubs it again; its daily caps keep only a keyed hash (DIAG_IP_KEY) of the address and the
-    IST day (diag/README.txt PRIVACY). REPORT A PLAYER never tells a player who reported him.
+    IST day (diag/README.txt PRIVACY). REPORT A PLAYER never tells a player who reported him; a
+    report (its words and the chat lines its reporter copied) is deleted after 90 days and is in no
+    backup copy.
   - The download site keeps nothing about who opens it or downloads: no IP, no user agent, no
     cookie, no analytics; its counter is a number per build and per day (DOWNLOAD SITE above).

@@ -326,9 +326,11 @@ const BAN_SQL = `INSERT INTO match_actions (report, account, at, reason, level, 
     AND NOT EXISTS (SELECT 1 FROM match_breaker WHERE reason = 'AIM' AND until > ?6)
   ON CONFLICT (report) DO NOTHING`;
 // the target's seen cheat reports that wait (this one too) -> 'action', only once the ban is written
+// (by this batch: its at; after a restore the reports, which no backup copies, start again at id 1,
+// and an old ban with the same key holds the new one back: the reports then wait for the owner)
 const ACTION_SQL = `UPDATE reports SET state = 'action', why = '', decider = 'auto', decided = ?6, shown = ?7
   WHERE target = ?2 AND reason = 'cheat' AND state IN ('open', 'owner') AND seen <> ''
-    AND EXISTS (SELECT 1 FROM match_actions WHERE report = 'rc:' || (SELECT id FROM reports WHERE ${MINE}) || ':' || ?2)
+    AND EXISTS (SELECT 1 FROM match_actions WHERE report = 'rc:' || (SELECT id FROM reports WHERE ${MINE}) || ':' || ?2 AND at = ?6)
   RETURNING id`;
 // (a clear decides this report only: the others of the target wait as they are)
 
