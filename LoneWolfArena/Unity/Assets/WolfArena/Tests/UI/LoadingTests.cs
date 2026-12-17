@@ -468,6 +468,57 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheFinishedBootStartsTheShaderWarmUpOnceButNotForAnAutomatedRunOrAHold()
+        {
+            int starts = 0;
+            Action was = Loading.StartShaderWarmup;
+            Loading.StartShaderWarmup = () => starts++;
+            try
+            {
+                // the app (loading.gd _finish_boot: Game.autotest == "", not hold_for_test): once, as the boot finishes
+                var view = Boot(null);                      // (made as an automated run: no studio mark to wait for)
+                IntroSting.AutomatedRun = false;
+                for (int k = 0; k < 120; k++)
+                {
+                    view.Process(1.0 / 60.0);
+                    if (!view.Done)
+                        Assert.That(starts, Is.EqualTo(0), "not before the files are in");
+                }
+                Assert.That(view.Done, Is.True);
+                Assert.That(starts, Is.EqualTo(1), "the warm-up under the root, once");
+                // an automated run: none
+                IntroSting.AutomatedRun = true;
+                view = Boot(null);
+                for (int k = 0; k < 120; k++)
+                    view.Process(1.0 / 60.0);
+                Assert.That(view.Done, Is.True);
+                Assert.That(starts, Is.EqualTo(1), "Game.autotest: no warm-up");
+                // a test that holds the screen: none
+                view = Boot(null);
+                IntroSting.AutomatedRun = false;
+                Loading.HoldForTest = true;
+                for (int k = 0; k < 120; k++)
+                    view.Process(1.0 / 60.0);
+                Assert.That(view.Done, Is.True);
+                Assert.That(starts, Is.EqualTo(1), "hold_for_test: no warm-up");
+            }
+            finally
+            {
+                Loading.StartShaderWarmup = was;
+            }
+        }
+
+        [Test]
+        public void TheDefaultWarmUpStartsNothingOutsidePlay()
+        {
+            int before = UnityEngine.Object.FindObjectsByType<WolfArena.Game.World.ShaderWarmup>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None).Length;
+            Loading.StartShaderWarmup();
+            Assert.That(UnityEngine.Object.FindObjectsByType<WolfArena.Game.World.ShaderWarmup>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None).Length, Is.EqualTo(before), "the Editor's edit mode runs none of its frames");
+        }
+
+        [Test]
         public void WhileTheMarkPlaysTheScreenWaitsButTheLoadsRun()
         {
             var loads = new FakeBootLoads { Goal = 1.0 };

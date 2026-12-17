@@ -255,6 +255,35 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void TheArenaWarmsUpItsEffectsOnceAfterTheAmbienceStarts()
+        {
+            // arena.gd _ready: Audio.play_ambience("match_ambience", -16.0), then Effects.warm_up(self), then the minimap
+            var saved = Arena.WarmUpEffects;
+            var warmed = new List<Component>();
+            try
+            {
+                Arena.WarmUpEffects = ctx =>
+                {
+                    warmed.Add(ctx);
+                    audio.Calls.Add("WarmUp");
+                };
+                var arena = NewArena();
+                Assert.That(warmed, Is.EqualTo(new Component[] { arena }), "once, in the arena's own scene");
+                Assert.That(audio.Calls, Is.EqualTo(new[] { "StopMusic", "PlayAmbience match_ambience -16", "WarmUp" }),
+                    "after the ambience starts");
+            }
+            finally
+            {
+                Arena.WarmUpEffects = saved;
+            }
+
+            // the game's own warm-up makes nothing in the Editor's edit mode (nothing draws there; tests count their effects)
+            NewArena();
+            Assert.That(Object.FindObjectsByType<Camera>(FindObjectsSortMode.None).Count(c => c.name == "WarmUpCamera"),
+                Is.Zero, "no warm-up camera outside play");
+        }
+
+        [Test]
         public void ThePrepAndTheFightAreMarkedInTheLogOnceARun()
         {
             // arena.gd's progress marks go through Game.mark: "[LoneWolf] <what>" once a run (the emulator test reads them)
