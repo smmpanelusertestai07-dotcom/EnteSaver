@@ -22,7 +22,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   Godot page cases leave out). Later lanes call ReportHooks.Open from a player card ("card"), a chat line ("chat", with that
   player's last lines) and a HISTORY row ("history"); the searches that show MatchSearch's ban call
   BanNotice.Show once they are merged.
-  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now).
+  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's "Reporting a player" says what a
+  report sends and the server keeps (Scripts/UI/Screens/Login/Login.cs PrivacySections, owner decision (d) of 17 Dec:
+  a draft for the owner's approval; Tests/UI/LoginTests.cs).
   Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
   ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs.
 NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
@@ -34,6 +36,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
   Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
   so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
-  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). Tests: Tests/Server/DiagReportTests.cs,
+  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's "Crash reports"
+  says what a report holds, the scrub, the caps and the service's keeping (Login.PrivacySections: owner decision (d)
+  of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
