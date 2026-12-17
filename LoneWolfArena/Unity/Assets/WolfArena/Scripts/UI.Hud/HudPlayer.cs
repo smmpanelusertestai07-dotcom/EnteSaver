@@ -178,8 +178,10 @@ namespace WolfArena.UI.Hud
 
         public void ToggleAds() => Call(M.ToggleAds, c => c.ToggleAds());
         public void DoJump() => Call(M.DoJump, c => c.DoJump());
-        public void ToggleCrouch() => Call(M.ToggleCrouch, c => c.ToggleCrouch());
-        public void ToggleProne() => Call(M.ToggleProne, c => c.ToggleProne());
+        /// toggle_crouch() / toggle_prone(): false when the body has no room for the new stance (a member still to come:
+        /// true, nothing to tell).
+        public bool ToggleCrouch() => Read(M.ToggleCrouch, c => c.ToggleCrouch(), true);
+        public bool ToggleProne() => Read(M.ToggleProne, c => c.ToggleProne(), true);
         public void DoReload() => Call(M.DoReload, c => c.DoReload());
 
         public void SelectWeapon(int index)

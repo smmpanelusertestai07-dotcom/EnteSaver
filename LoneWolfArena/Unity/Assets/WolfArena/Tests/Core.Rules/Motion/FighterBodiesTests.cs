@@ -335,6 +335,48 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ANudgeForRoomMovesTheFeetAndTheDrawnBodyStaysWhereItWas()
+        {
+            // a wall's face 0.6 m ahead (+X): lying there the head pad (0.37 + 0.28 m ahead) would be 0.05 m in it
+            MotionWorld world = Floor();
+            world.AddBox(new GVec3(1.1f, 1.5f, 0f), new GVec3(0.5f, 1.5f, 2f), 0f);
+            FighterMotionState s = Fighter(world, 0f, 0f, -Math.PI / 2.0);            // faces +X
+            GVec3 feet = s.Position;
+            Assert.That(FighterMotion.ToggleProne(ref s, world), Is.True);
+            Assert.That(s.ProneYaw, Is.EqualTo(-Math.PI / 2.0).Within(1e-9), "lying the way it faced: a nudge, no turn");
+            Assert.That(s.Position.x - feet.x, Is.EqualTo(-0.051f).Within(0.0015f), "back off the wall by the depth + FIT_SLOP / 2");
+            Assert.That(s.Nudged.x, Is.EqualTo(s.Position.x - feet.x), "_nudged(by): its owner's drawn tick goes with it");
+            Assert.That(s.EaseOff.x, Is.EqualTo(feet.x - s.Position.x).Within(1e-6f), "drawn where it was (_ease_off)");
+            Assert.That(s.EaseT, Is.EqualTo(0.0));
+            Assert.That(Depth(world, s), Is.LessThanOrEqualTo(FighterBodies.FIT_SLOP));
+            s = FighterMotion.Step(s, world);
+            Assert.That(s.Nudged, Is.EqualTo(default(GVec3)), "a tick's nudges are that tick's own");
+            Assert.That(s.EaseOff.x, Is.Not.EqualTo(0f), "the drawn offset eases out in the frames (DrawOffsets), not the tick");
+        }
+
+        [Test]
+        public void ABotsTickTurnsItsDrawnBodyTheWayItLies()
+        {
+            MotionWorld world = Floor();
+            FighterMotionState bot = Fighter(world, 0f, 0f);
+            bot.BodyFacesLie = true;
+            Assert.That(FighterMotion.ToggleProne(ref bot, world), Is.True);
+            bot.AimYaw = 1.0;
+            bot = FighterMotion.Step(bot, world);
+            Assert.That(bot.ProneYaw, Is.EqualTo(FighterBodies.PRONE_TURN_RATE * FighterMotion.Dt).Within(1e-9), "turning over at its pace");
+            Assert.That(bot.BodyTurn, Is.EqualTo(GMath.Wrapf(bot.ProneYaw - bot.AimYaw, -Math.PI, Math.PI)), "drawn the way it lies");
+            FighterMotionState player = Fighter(world, 3f, 0f);
+            Assert.That(FighterMotion.ToggleProne(ref player, world), Is.True);
+            player.BodyTurn = 0.25;
+            player.AimYaw = 1.0;
+            player = FighterMotion.Step(player, world);
+            Assert.That(player.BodyTurn, Is.EqualTo(0.25), "the player's body_turn is its frames' (player.gd _update_body_turn)");
+            Assert.That(FighterMotion.ToggleProne(ref bot, world), Is.True);
+            bot = FighterMotion.Step(bot, world);
+            Assert.That(bot.BodyTurn, Is.EqualTo(0.0), "on its feet a bot's body faces its aim");
+        }
+
+        [Test]
         public void TheRosterGivesIdsAgainOnlyOnceFreed()
         {
             var roster = new BodyRoster();

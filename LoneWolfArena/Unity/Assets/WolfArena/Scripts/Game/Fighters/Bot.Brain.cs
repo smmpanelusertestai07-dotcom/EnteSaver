@@ -647,8 +647,16 @@ namespace WolfArena.Game
             return BotRules.FacePoint(EyeG(), point, P.Turn, speedMult, delta, ref motion.AimYaw, ref AimPitch);
         }
 
-        /// <summary>set_stance(s): false when it may not change (eliminated, knocked, no head room).</summary>
-        public bool TakeStance(MotionStance s) => FighterMotion.SetStance(ref motion, s, world);
+        /// <summary>
+        /// set_stance(s): false when it may not change (eliminated, knocked, no room for the new body); a nudge for room
+        /// moves the bot at once (FollowNudge).
+        /// </summary>
+        public bool TakeStance(MotionStance s)
+        {
+            bool taken = FighterMotion.SetStance(ref motion, s, world);
+            FollowNudge();
+            return taken;
+        }
 
         /// <summary>set_crouch(on): crouch, or stand.</summary>
         public void Crouch(bool on) => TakeStance(on ? MotionStance.Crouch : MotionStance.Stand);

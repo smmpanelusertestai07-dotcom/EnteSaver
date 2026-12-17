@@ -518,20 +518,30 @@ namespace WolfArena.Game.Online
                 Press(MatchButtons.Jump);
         }
 
-        /// toggle_crouch(): stand from a crouch, else crouch (from prone too).
-        public void ToggleCrouch()
+        /// toggle_crouch(): stand from a crouch, else crouch (from prone too). Always true here: the match server's
+        /// body rules take or refuse the stance (its state says which).
+        public bool ToggleCrouch()
         {
             if (!On)
-                return;
+                return true;
             AskStance((MatchStance)Session.Wish.Stance == MatchStance.Crouch ? MatchStance.Stand : MatchStance.Crouch);
+            return true;
         }
 
-        /// toggle_prone(): stand from prone, else go prone.
-        public void ToggleProne()
+        /// toggle_prone(): stand from prone, else go prone (true: the match server decides, as toggle_crouch).
+        public bool ToggleProne()
         {
             if (!On)
-                return;
+                return true;
             AskStance((MatchStance)Session.Wish.Stance == MatchStance.Prone ? MatchStance.Stand : MatchStance.Prone);
+            return true;
+        }
+
+        /// stance_refused: not told here (the match server's refusal comes in its state).
+        public event Action<int> StanceRefused
+        {
+            add { }
+            remove { }
         }
 
         // set_stance(s): refused out and knocked; a stance other than standing ends the sprint

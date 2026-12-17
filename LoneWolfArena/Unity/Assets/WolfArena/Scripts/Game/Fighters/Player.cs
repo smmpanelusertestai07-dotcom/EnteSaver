@@ -97,7 +97,6 @@ namespace WolfArena.Game
         Vector2 free;                  // _free: the free look's camera yaw / pitch offset (radians)
         bool airLook;                  // _air_look: the look stroke going on is a jump's free look
         bool freeAir;                  // _free_air: _free comes from a jump's free look (not the eye button)
-        double bodyTurn;               // fighter.gd body_turn: the drawn body's yaw off the aim (radians)
         double turnAim = double.PositiveInfinity;      // _turn_aim: aim_yaw when body_turn was last updated
         double sinceAim = 99.0;        // _since_aim: s since the body last had to face the crosshair (facing_mode)
         MeshRenderer bodyRenderer;     // the capsule's, without the character model
@@ -178,6 +177,7 @@ namespace WolfArena.Game
             player.Rig = new PlayerCamera(camera);
             player.InitCombat();
             player.ShowStance();
+            player.JoinBodies();
             return player;
         }
 
@@ -190,6 +190,7 @@ namespace WolfArena.Game
         public void ResetForRound(Vector3 pos, double yaw)
         {
             FighterMotion.ResetForRound(ref motion, GodotSpace.ToGodot(pos), yaw, world);
+            ResetDrawnTilt();
             ResetCombat();
             AimPitch = 0.0;
             firing = false;
@@ -252,14 +253,20 @@ namespace WolfArena.Game
             }
             // the take-off (a jump from the floor standing calls model.on_jump()), after _think, the weapon and the heal
             bool takeOff = CharacterLocomotion.TakesOff(motion);
+            motion.ProneGoalYaw = ProneGoalYaw();   // (fighter.gd _turn_prone asks it after _think)
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            GVec3 by = motion.Nudged;
+            if (by.x != 0f || by.y != 0f || by.z != 0f)
+                tickFrom += GodotSpace.ToUnity(by);  // player.gd _nudged: the jump's stand-up moved the body for room
+            motion.Nudged = default;
             tickTo = transform.localPosition;
             ticked = true;
+            TellStanceRefused();                    // stance_refused.emit(STAND): the HUD says NO ROOM
             Landing();                              // fighter.gd: if _was_air and now_floor: _land()
             if (motion.Alive)
                 TurnToAim();
-            PlaceHitZones(bodyTurn);
+            PlaceHitZones(motion.BodyTurn);
             if (model != null && alive)
             {
                 if (takeOff)
@@ -273,17 +280,19 @@ namespace WolfArena.Game
 
         /// <summary>
         /// fighter.gd _set_model_aim(): the model's aim along the aim; a body turned off it (body_turn) points its gun
-        /// the way it faces, and the chest's bend after the pitch fades out with the turn.
+        /// the way it faces, and the chest's bend after the pitch fades out with the turn. Lying, the chest and the gun
+        /// turn toward the aim as far as PRONE_FIRE_CONE (prone_twist): within that, the gun is along the aim.
         /// </summary>
         void SetModelAim()
         {
-            if (Math.Abs(bodyTurn) <= 0.01)
+            double off = motion.BodyTurn + ProneTwist();
+            if (Math.Abs(off) <= 0.01)
             {
                 model.SetAim((float)AimPitch, CharacterModel.AimForward(AimYaw, AimPitch));
                 return;
             }
-            double pitch = AimPitch * Math.Max(Math.Cos(bodyTurn), 0.0);
-            model.SetAim((float)pitch, CharacterModel.AimForward(DrawnYaw(), pitch));
+            double pitch = AimPitch * Math.Max(Math.Cos(off), 0.0);
+            model.SetAim((float)pitch, CharacterModel.AimForward(AimYaw + off, pitch));
         }
 
         // After the frame's ticks and Updates, as Godot's _process comes after its input events and its physics tick.
@@ -313,6 +322,10 @@ namespace WolfArena.Game
             }
             if (motion.Alive)
                 TurnToAim();
+            // model.position = drawn_position() before super._process eases the nudge's offset on (_draw_offsets); the
+            // camera follows the drawn place after it
+            Vector3 bodyAt = DrawnPosition(fraction);
+            DrawOffsets(delta);
             UpdateBodyTurn(delta);
             UpdateItemPreview();
             if (motion.Alive)
@@ -320,8 +333,8 @@ namespace WolfArena.Game
             ShowStance();
             Vector3 drawn = DrawnPosition(fraction);
             // model.position: at the drawn feet (the capsule: its centre half the stance's height up)
-            Body.position = model != null ? drawn : drawn + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
-            PlaceHitZones(bodyTurn);
+            Body.position = model != null ? bodyAt : bodyAt + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
+            PlaceHitZones(motion.BodyTurn);
             // player.gd _process: the climb, its sideways part and the kick ease back; the view takes them with the
             // shake (the global randf(), as Godot's), the zoom the gun's sight.
             recoil.Ease(Weapon().SinceShot, delta);
@@ -337,7 +350,7 @@ namespace WolfArena.Game
             // own body near the camera (GeometryInstance3D.transparency 0.75) is not ported: the game's Compatibility
             // renderer ignores it (a Forward+ feature), so the Godot game draws the body opaque.
             Vector3 head = model != null ? model.BonePosition("head") + model.HeadUp() * HEAD_LIFT
-                : drawn + (HeadPosition() - transform.position);
+                : bodyAt + (HeadPosition() - transform.position);
             bool gone = Rig.UpdateFade(head, motion.Alive);
             if (model != null)
                 model.SetVisible(!gone);
@@ -347,11 +360,12 @@ namespace WolfArena.Game
 
         /// <summary>
         /// drawn_position() in world space: between the last tick's start and end at `fraction` of the way, or where the
-        /// body is when no tick ran since it was placed or it was moved outside a tick (a new round's spawn).
+        /// body is when no tick ran since it was placed or it was moved outside a tick (a new round's spawn); plus the
+        /// offset a stance change's nudge for room left, easing out (Fighter._ease_off: FighterMotionState.EaseOff).
         /// </summary>
         public Vector3 DrawnPosition(float fraction)
         {
-            Vector3 local = DrawnPosition(ticked, tickFrom, tickTo, transform.localPosition, fraction);
+            Vector3 local = DrawnPosition(ticked, tickFrom, tickTo, transform.localPosition, fraction) + GodotSpace.ToUnity(motion.EaseOff);
             Transform parent = transform.parent;
             return parent == null ? local : parent.TransformPoint(local);
         }
@@ -394,10 +408,10 @@ namespace WolfArena.Game
         /// fighter.gd body_turn: the drawn body's yaw off the aim (radians, within -PI..PI; the capsule turns by it): it
         /// faces where it runs, or keeps its facing while it stands and the camera goes round (UpdateBodyTurn).
         /// </summary>
-        public double BodyTurn => bodyTurn;
+        public double BodyTurn => motion.BodyTurn;
 
         /// <summary>fighter.gd drawn_yaw(): the yaw the body is drawn at, aim_yaw + body_turn (Godot radians, a GDScript float).</summary>
-        public double DrawnYaw() => AimYaw + bodyTurn;
+        public double DrawnYaw() => AimYaw + motion.BodyTurn;
 
         /// <summary>
         /// player.gd facing_mode(): how the drawn body faces now: "aim", "run" or "hold"; "" once eliminated (the fall
@@ -426,20 +440,22 @@ namespace WolfArena.Game
 
         /// <summary>
         /// player.gd face_aim(): the body faces the aim again at once (firing, aiming, an item in hand, a new round):
-        /// body_turn 0 and, alive, the body turned to the aim now (an aim turned since the last tick). The model's aim and
-        /// gun (set_aim, place_gun) come with the character model and the guns.
+        /// body_turn 0 and, alive, the body turned to the aim now (an aim turned since the last tick). Lying, it turns over
+        /// to the aim at its own pace instead (FighterBodies.TurnProne: only as far as it fits): the drawn body stays the
+        /// way it lies, its chest and gun turned toward the aim as far as PRONE_FIRE_CONE (prone_twist).
         /// </summary>
         public void FaceAim()
         {
-            bodyTurn = 0.0;
+            motion.BodyTurn = motion.Stance == MotionStance.Prone && motion.Alive
+                ? GMath.Wrapf(motion.ProneYaw - AimYaw, -Math.PI, Math.PI) : 0.0;
             turnAim = AimYaw;
             if (motion.Alive)
                 TurnToAim();
-            Body.localRotation = Quaternion.identity;        // model.rotation.y = 0.0
+            Body.localRotation = DrawnBodyRotation(motion.BodyTurn);     // model.rotation.y = body_turn
             if (model != null)
             {
-                model.Twist = 0.0;
-                model.SetAim((float)AimPitch, CharacterModel.AimForward(AimYaw, AimPitch));
+                model.Twist = ProneTwist();
+                SetModelAim();
                 model.PlaceGun();    // (a shot this frame leaves from the muzzle on the crosshair)
             }
         }
@@ -460,25 +476,33 @@ namespace WolfArena.Game
             turnAim = AimYaw;
             string mode = FacingMode();
             sinceAim = mode != "" && ActsAlongAim() ? 0.0 : sinceAim + delta;
-            if (mode == "hold")
+            bool lying = motion.Stance == MotionStance.Prone && motion.Alive;
+            if (lying)
             {
-                bodyTurn = GMath.Wrapf(bodyTurn - d, -Math.PI, Math.PI);
+                // Lying, the body faces the way it lies (FighterBodies.TurnProne turns it in the tick, after the facing).
+                motion.BodyTurn = GMath.Wrapf(motion.ProneYaw - AimYaw, -Math.PI, Math.PI);
+            }
+            else if (mode == "hold")
+            {
+                motion.BodyTurn = GMath.Wrapf(motion.BodyTurn - d, -Math.PI, Math.PI);
             }
             else if (mode != "")              // (eliminated: the fall plays where the body faced, no turn)
             {
                 double goal = mode == "run" ? RunTurn() : 0.0;
-                double step = GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI) * (1.0 - Math.Exp(-BODY_TURN_RATE * delta));
+                double step = GMath.Wrapf(goal - motion.BodyTurn, -Math.PI, Math.PI) * (1.0 - Math.Exp(-BODY_TURN_RATE * delta));
                 double most = BODY_TURN_MAX * delta;
-                bodyTurn = GMath.Wrapf(bodyTurn + GMath.Clampf(step, -most, most), -Math.PI, Math.PI);
-                if (Math.Abs(GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI)) < 0.003)
-                    bodyTurn = goal;
+                motion.BodyTurn = GMath.Wrapf(motion.BodyTurn + GMath.Clampf(step, -most, most), -Math.PI, Math.PI);
+                if (Math.Abs(GMath.Wrapf(goal - motion.BodyTurn, -Math.PI, Math.PI)) < 0.003)
+                    motion.BodyTurn = goal;
             }
-            Body.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);     // model.rotation.y = body_turn
+            Body.localRotation = DrawnBodyRotation(motion.BodyTurn);     // model.rotation.y = body_turn (with the drawn lean)
             if (model != null)
             {
                 // The held body looks where the camera looks (the head and a little of the chest), up to HEAD_FOLLOW;
                 // with the camera round at its face it looks ahead again. Running it looks where it runs.
-                double want = mode == "hold" && Math.Abs(bodyTurn) < 1.9 ? GMath.Clampf(-bodyTurn, -HEAD_FOLLOW, HEAD_FOLLOW) : 0.0;
+                double want = mode == "hold" && Math.Abs(motion.BodyTurn) < 1.9 ? GMath.Clampf(-motion.BodyTurn, -HEAD_FOLLOW, HEAD_FOLLOW) : 0.0;
+                if (lying)
+                    want = ProneTwist();      // lying: the chest toward the aim, as far as it turns (the gun with it)
                 model.Twist = GMath.Lerp(model.Twist, want, 1.0 - Math.Exp(-6.0 * delta));
             }
         }
@@ -773,11 +797,48 @@ namespace WolfArena.Game
         /// <summary>player.gd do_jump(): the next tick on the floor jumps (from a crouch or prone it stands up).</summary>
         public void DoJump() => FighterMotion.DoJump(ref motion);
 
-        /// <summary>player.gd toggle_crouch(): stand from a crouch, else crouch (from prone too).</summary>
-        public void ToggleCrouch() => FighterMotion.ToggleCrouch(ref motion, world);
+        /// <summary>
+        /// player.gd toggle_crouch(): stand from a crouch, else crouch (from prone too); false when the body has no room
+        /// for the new stance (Fighter.set_stance): the HUD says so. A nudge for room moves the body at once.
+        /// </summary>
+        public bool ToggleCrouch()
+        {
+            bool done = FighterMotion.ToggleCrouch(ref motion, world);
+            FollowNudge();
+            return done;
+        }
 
-        /// <summary>player.gd toggle_prone(): stand from prone, else go prone.</summary>
-        public void ToggleProne() => FighterMotion.ToggleProne(ref motion, world);
+        /// <summary>player.gd toggle_prone(): stand from prone, else go prone; false when the body has no room for it.</summary>
+        public bool ToggleProne()
+        {
+            bool done = FighterMotion.ToggleProne(ref motion, world);
+            FollowNudge();
+            return done;
+        }
+
+        /// <summary>
+        /// player.gd _prone_goal_yaw(): lying, the body turns over (at PRONE_TURN_RATE, as far as it fits) to where it
+        /// would face on its feet: the crosshair ("aim"), where it crawls ("run"), or it stays ("hold").
+        /// </summary>
+        public double ProneGoalYaw()
+        {
+            switch (FacingMode())
+            {
+                case "aim":
+                    return AimYaw;
+                case "run":
+                    return GMath.Wrapf(AimYaw + RunTurn(), -Math.PI, Math.PI);
+            }
+            return motion.ProneYaw;
+        }
+
+        /// <summary>player.gd _nudged(by): a nudge for room within a tick: the tick's start goes with it (the drawn body is
+        /// eased over by the nudge's offset, not drawn there twice).</summary>
+        protected override void Nudged(Vector3 by)
+        {
+            if (ticked)
+                tickFrom += by;
+        }
 
         public bool Alive => motion.Alive;
         public int Stance => (int)motion.Stance;
@@ -1090,6 +1151,8 @@ namespace WolfArena.Game
                 StartReload();
                 return;
             }
+            if (!ProneFacesAim())
+                return;                 // lying turned away: the body turns over to the aim first (a drag waits)
             SyncRig();
             ShotRay(out Vector3 start, out Vector3 line);
             Vector3 fwd = MagnetDir(start, line);
@@ -1259,6 +1322,7 @@ namespace WolfArena.Game
             motion.Position = GodotSpace.ToGodot(pos);
             motion.Velocity = default;
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            PublishBody();
         }
     }
 }

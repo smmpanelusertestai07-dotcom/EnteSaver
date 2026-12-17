@@ -52,6 +52,7 @@ namespace WolfArena.Game
     public abstract partial class FighterBase : MonoBehaviour, IHudFighterView
     {
         protected FighterMotionState motion;
+        Vector2 tiltDrawn;              // fighter.gd _tilt_drawn: a lying body's drawn lean (x about its x, y about its z)
         protected MotionWorld world;
 
         /// <summary>aim_pitch: Godot radians, up positive (a GDScript float: a double).</summary>
@@ -233,13 +234,101 @@ namespace WolfArena.Game
         {
             if (!group.Contains(this))
                 group.Add(this);
+            if (world != null && motion.BodiesOn && motion.BodyId == 0)
+                JoinBodies();           // (back in the tree: a body again)
         }
 
         protected virtual void OnDisable()
         {
             group.Remove(this);
             StopHealSound();            // (Godot's loop goes with the scene that frees the fighter)
+            if (world != null && motion.BodyId != 0)
+            {
+                world.Bodies.Remove(motion.BodyId);   // (out of the tree: fighter.gd _other_bodies is_inside_tree())
+                motion.BodyId = 0;
+            }
         }
+
+        /// <summary>
+        /// fighter.gd setup_fighter's body (collision_layer LAYER_BODY, bodies_on): this fighter takes a body among the
+        /// world's (BodyRoster) and keeps its rules (FighterBodies): it never stays inside another fighter, the map or a
+        /// wall, and a stance change needs room. The player and the bots run here; the other phone's fighters do not.
+        /// </summary>
+        protected void JoinBodies()
+        {
+            motion.BodyId = world.Bodies.Add();
+            motion.BodiesOn = true;
+            world.Bodies.Publish(motion);
+        }
+
+        /// <summary>The body's state as the others meet it, after a change outside a tick (a placement, a death).</summary>
+        protected void PublishBody()
+        {
+            if (world != null)
+                world.Bodies.Publish(motion);
+        }
+
+        /// <summary>fighter.gd prone_faces_aim(): lying, a shot goes only once the lying body is within PRONE_FIRE_CONE of the aim.</summary>
+        public bool ProneFacesAim() => FighterBodies.ProneFacesAim(motion);
+
+        /// <summary>
+        /// fighter.gd prone_twist(): lying, how far the chest and the gun turn off the drawn lying body (body_turn off the
+        /// aim) toward the aim: all the way within PRONE_FIRE_CONE, as far as that beyond it; none on its feet.
+        /// </summary>
+        public double ProneTwist() => motion.Stance == MotionStance.Prone && motion.Alive
+            ? GMath.Clampf(-motion.BodyTurn, -FighterBodies.PRONE_FIRE_CONE, FighterBodies.PRONE_FIRE_CONE) : 0.0;
+
+        /// <summary>fighter.gd stance_refused(stance): a jump from a crouch or prone found no room to stand up (the HUD: NO ROOM).</summary>
+        public event Action<int> StanceRefused;
+
+        /// <summary>The tick's stance_refused.emit(Stance.STAND): FighterMotion.Step found no room for the jump's stand-up.</summary>
+        protected void TellStanceRefused()
+        {
+            if (motion.StanceRefused)
+                StanceRefused?.Invoke((int)MotionStance.Stand);
+        }
+
+        /// <summary>
+        /// fighter.gd set_stance's move for room (global_position = to) outside the fighter's own tick (a button, a knock,
+        /// a revive, the brain): the node goes with the body at once, and _nudged(by) (the player's drawn tick follows).
+        /// </summary>
+        protected void FollowNudge()
+        {
+            GVec3 by = motion.Nudged;
+            if (by.x == 0f && by.y == 0f && by.z == 0f)
+                return;
+            motion.Nudged = default;
+            transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            Nudged(GodotSpace.ToUnity(by));
+        }
+
+        /// <summary>fighter.gd _nudged(_by): a stance change moved the body by `by` for room (Unity space; Player: its tick's start goes with it).</summary>
+        protected virtual void Nudged(Vector3 by)
+        {
+        }
+
+        /// <summary>
+        /// fighter.gd _draw_offsets(delta), each frame: the offset a nudge for room left (FighterMotionState.EaseOff) eases
+        /// out (FighterBodies.DrawOffsets), and the drawn lean of a body lying on a slope follows its lean (8/s).
+        /// </summary>
+        protected void DrawOffsets(float delta)
+        {
+            FighterBodies.DrawOffsets(ref motion, delta);
+            var want = motion.Stance == MotionStance.Prone ? new Vector2(motion.ProneTilt.x, motion.ProneTilt.z) : Vector2.zero;
+            if (want.x != tiltDrawn.x || want.y != tiltDrawn.y)
+                tiltDrawn = Vector2.Distance(tiltDrawn, want) > 0.001f
+                    ? Vector2.LerpUnclamped(tiltDrawn, want, (float)(1.0 - Math.Exp(-8.0 * delta))) : want;
+        }
+
+        /// <summary>
+        /// The drawn body's turn: model.rotation = Vector3(_tilt_drawn.x, body_turn, _tilt_drawn.y) (Godot's YXZ: the
+        /// turn, then the lean) in Unity's space, whose mirrored z turns the yaw and the pitch the other way.
+        /// </summary>
+        protected Quaternion DrawnBodyRotation(double turn) =>
+            Quaternion.Euler(-tiltDrawn.x * Mathf.Rad2Deg, GodotSpace.YawToUnityDeg((float)turn), tiltDrawn.y * Mathf.Rad2Deg);
+
+        /// <summary>reset_for_round: _tilt_drawn = Vector2.ZERO (the drawn body upright again).</summary>
+        protected void ResetDrawnTilt() => tiltDrawn = Vector2.zero;
 
         /// <summary>current: the kit's index in hand.</summary>
         public int Current => current;
@@ -448,6 +537,7 @@ namespace WolfArena.Game
             motion.Ads = false;
             motion.Sprinting = false;
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
+            PublishBody();                  // (nothing collides with it any more: off LAYER_BODY)
             SetHitZones(false);
             DieKnock();                     // (knock_hp, the revives: nothing reads knocked in between)
             motion.Knocked = false;

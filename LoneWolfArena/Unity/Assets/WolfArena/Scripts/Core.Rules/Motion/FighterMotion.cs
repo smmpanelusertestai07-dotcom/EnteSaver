@@ -59,12 +59,13 @@ namespace WolfArena.Core.Rules.Motion
         public double ProneYaw;         // prone_yaw: the yaw the lying body faces (world)
         public GVec3 ProneTilt;         // _prone_tilt: its lean on a slope (x and z in the lying body's frame)
         public GVec3 FloorN;            // _floor_n: the floor's normal under it, smoothed (the lean follows it)
-        public double BodyTurn;         // body_turn: the drawn body's yaw off the aim (set by its owner)
+        public double BodyTurn;         // body_turn: the drawn body's yaw off the aim (its owner's; a bot's: BodyFacesLie)
+        public bool BodyFacesLie;       // `not is_player`: the tick sets BodyTurn (the aim; lying, the way it lies): a bot's
         public double ProneGoalYaw;     // _prone_goal_yaw(): what the lying body turns to (NaN: the aim, a bot's)
         public GVec3 EaseOff;           // _ease_off: where the drawn body is off the body after a nudge for room
         public GVec3 EaseFrom;          // _ease_from
         public double EaseT;            // _ease_t (1: eased)
-        public GVec3 Nudged;            // _nudged(by): the stance changes' moves for room since its owner last took them
+        public GVec3 Nudged;            // _nudged(by): this tick's moves for room (a stance change outside a tick: its own)
         public bool StanceRefused;      // stance_refused: this tick's jump found no room to stand up
     }
 
@@ -347,6 +348,7 @@ namespace WolfArena.Core.Rules.Motion
             s.Landed = false; // CATCH-UP guns
             s.LandDrop = 0.0; // CATCH-UP guns
             s.StanceRefused = false;
+            s.Nudged = default;
             V3 velocity = V3.From(s.Velocity); // CATCH-UP guns
             if (!s.Alive) // CATCH-UP guns
             {
@@ -365,6 +367,9 @@ namespace WolfArena.Core.Rules.Motion
             // lying, the body turns toward its goal as far as it fits (fighter.gd _turn_prone)
             if (s.Stance == Stance.Prone)
                 FighterBodies.TurnProne(ref s, world, Dt);
+            // fighter.gd `if not is_player`: a bot's body faces its aim; lying, the way it lies (the player's: its frames)
+            if (s.BodyFacesLie)
+                s.BodyTurn = s.Stance == Stance.Prone ? GMath.Wrapf(s.ProneYaw - s.AimYaw, -Math.PI, Math.PI) : 0.0;
             // rotation.y = aim_yaw; flat = Basis(Vector3.UP, aim_yaw): the engine takes the angle as a float
             float yaw = (float)s.AimYaw; // CATCH-UP guns
             float cos = MathF.Cos(yaw), sin = MathF.Sin(yaw); // CATCH-UP guns
