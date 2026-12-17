@@ -1,0 +1,100 @@
+THE DEVICE LAB: WHAT TO LOOK FOR (lane sp-mobile; the script is settings_lab.sh beside this file)
+
+Run it on a phone (or a cloud phone of this game) with the Unity test APK installed:
+    settings_lab.sh <adb serial> -o <results folder>
+Each step gets a folder <NN>_<step>/ with the screenshots (numbered in the order taken), game.txt (the game's
+lines, Unity's errors and exceptions), logcat.txt (the whole log of the step), crash.txt (Android's crash buffer)
+and, on Android 11+, exit-info.txt (why Android ended the game's process, newest first). summary.txt has one line
+per step: crash=yes|no, whether the game still runs at the end, how many Unity errors, and the step's notes.
+
+EVERY STEP FAILS when: crash=yes; an ANR; a "Unity" error or exception in game.txt that is not there in the
+baseline step; a black, frozen or half-drawn screenshot; the game in portrait; a control under the camera hole;
+exit-info.txt naming a crash or an ANR for this step's time. A step that says SKIPPED tells what to do by hand.
+
+THE GAME'S OWN LOG LINES (game.txt) the steps below expect, exactly as written (each change is logged once):
+    WolfArena: phone app paused
+    WolfArena: phone app resumed after <s> s (monotonic <s> s, wall <s> s)
+    WolfArena: phone focus lost | WolfArena: phone focus back
+    WolfArena: phone network <before> -> <now>        (wifi|mobile|none, validated|not-validated, captive-portal,
+                                                       metered, data-saver)
+    WolfArena: phone battery saver on|off
+    WolfArena: phone thermal <before> -> <now>        WolfArena: phone too hot: graphics <LEVEL>
+    WolfArena: phone memory low: unused assets freed
+    WolfArena: phone screen kept on | WolfArena: phone screen sleeps as the phone's setting (a menu left alone)
+    WolfArena: phone storage: ...                     WolfArena: phone audio device changed
+    WolfArena: phone call: game sound paused | WolfArena: phone call over: game sound back
+    [Phone] <what> failed: <type>                     (an Android call the phone refused: at most 5, never a crash)
+THE PLAYER'S LINES (a plate at the top of the screen for 4 s, as the lobby's notices):
+    YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.     (in a menu, when the internet goes)
+    BACK ONLINE                                                          (in a menu, when it comes back)
+    THIS WI-FI NEEDS A SIGN-IN - OPEN IT IN THE PHONE'S WI-FI SETTINGS   (a Wi-Fi that holds a sign-in page)
+    THE PHONE IS HOT - GRAPHICS LOWERED TO <LEVEL>                       (any screen)
+    PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE            (any screen)
+
+THE STEPS
+baseline              The game starts to its first screen (login or lobby) in landscape, filling the screen, no
+                      control under the camera hole. Every other step is compared with this one.
+background_resume     The game goes to the background for -b seconds (default 120) and comes back: the same screen
+                      as before, sound back, "app paused" then "app resumed after ~120 s"; no second start (no boot
+                      screen), nothing done twice (no double popup, no double reward, no second sound).
+doze                  As background_resume with the phone forced into Doze: back to the same screen; the network
+                      line may show BACK ONLINE in a menu; no crash.
+battery_saver         The game starts and plays as in the baseline; "battery saver on" in game.txt.
+data_saver            The game starts; online parts may be slower; no crash; the network line ends "data-saver"
+                      on a metered network.
+airplane              Online first; airplane on: in a menu YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET
+                      STILL WORK. and "network ... -> none"; off again: BACK ONLINE. The game never freezes.
+wifi_off_on           Wi-Fi off: either "network wifi ... -> mobile ..." (no line for the player: still online) or
+                      YOU ARE OFFLINE; Wi-Fi back: "-> wifi ..." (and BACK ONLINE if it was offline).
+font_scale            Font size 1.3 set while the game runs: summary says "same process" (Android must not restart
+                      the game); the game's texts do not change size (they follow the game's own sizes); then a
+                      new start under it looks like the baseline.
+display_size          Display size about 1.15x set while the game runs: "same process"; the screen redrawn whole at
+                      the new size, nothing cut off; a new start under it looks right too.
+dark_mode             Dark theme switched while the game runs: "same process"; the game looks the same.
+german_locale         (Android 13+) the game's language set to German while it runs: "same process"; the game stays
+                      in English, numbers keep their dots (1.5, not 1,5); a new start under it the same.
+rotation              Auto-rotate off: the game stays in landscape for user_rotation 1 and 3 (the other way up is
+                      fine) and when portrait is asked (portrait_asked must still show the game in landscape).
+mic_revoked           The microphone permission taken away (and "don't ask again" on Android 11+): the game starts
+                      as the baseline; turning voice on by hand shows MICROPHONE NOT ALLOWED - ALLOW IT FOR WOLF
+                      ARENA IN ANDROID SETTINGS (or the voice lane's message with a button to the app's settings),
+                      voice stays off, everything else works. Android ends the running game when a permission is
+                      taken away: that is Android's, not a crash (exit-info: "permission change").
+background_restriction  Background use restricted (and the "restricted" app bucket on Android 11+): the game starts,
+                      goes to the background for 60 s and comes back to the same screen, no crash.
+dont_keep_activities  "Don't keep activities": after Home and back, the game starts again from its boot screen (Unity
+                      cannot keep a destroyed screen) and the player's settings and profile are as before; no crash
+                      dialog. If it comes back without a new start, the setting did not take: turn Developer
+                      options > Don't keep activities on by hand and repeat.
+low_memory            Two memory warnings: one "memory low: unused assets freed" (the second within 30 s frees
+                      nothing); no stall longer than a moment, no crash.
+heat                  (Android 10+) thermal status SEVERE: after 5 to 10 s THE PHONE IS HOT - GRAPHICS LOWERED TO
+                      <one level below the one set> and "too hot: graphics <LEVEL>"; SETTINGS shows that level with
+                      AUTO off. Set GRAPHICS back by hand after the run.
+menu_idle (-L only)   A menu left alone: "screen kept on" at first; after 5 minutes without a touch "screen sleeps as
+                      the phone's setting (a menu left alone)", and the phone's power line reads Asleep or Dozing.
+                      In a match, its loading or the boot the screen never sleeps (play a match by hand to see it).
+
+BY HAND (adb cannot do these on an ordinary phone)
+  - A phone call (or an alarm) during a match: the game's sound stops while it rings and during the call, the voice
+    microphone stops, an offline match opens its pause menu, an online one lets go of the controls; after the call
+    the sound comes back; "call: game sound paused" and "call over: game sound back" in the log.
+  - Another app's music: the game does not stop it (it never takes the audio focus); both can be heard.
+  - Wired or Bluetooth headset in and out during the lobby music and during a voice chat: "audio device changed";
+    the music goes on in the new device; the voice chat's microphone opens again on the headset (no echo, no stuck
+    microphone).
+  - Silent mode, Do Not Disturb and vibration off in the phone's sound settings: no crash; vibration follows the
+    game's own setting where Android allows it.
+  - Split screen: Android says the game does not support it (resizeableActivity false); on a tablet or an unfolded
+    foldable the game shows letterboxed, never squeezed.
+  - Gesture navigation and 3-button navigation: the back gesture and the back button do what the game's back does
+    (a popup closes, a screen goes back, the lobby asks before leaving); no system bar over the HUD.
+  - A Wi-Fi with a sign-in page (a hotel, a station): THIS WI-FI NEEDS A SIGN-IN - OPEN IT IN THE PHONE'S WI-FI
+    SETTINGS in a menu.
+  - The phone's storage nearly full (under 32 MB free): PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE at
+    the start and after a failed save; the saves are never broken (the game starts with the last good save).
+  - The phone's time set back or forward by hours, another time zone, 12-hour and 24-hour clock: timers in a match
+    run right, rewards follow the server's time, "app resumed after" counts the real time away.
+  - Clear cache, then clear storage, in Settings > Apps > the game: the game starts clean both times (after clear
+    storage: a new player), no crash.
