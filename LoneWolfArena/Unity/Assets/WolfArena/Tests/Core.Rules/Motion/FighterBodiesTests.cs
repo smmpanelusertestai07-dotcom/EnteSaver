@@ -232,18 +232,73 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
-        public void AKnockInATightSpotFallsOutAsFarAsItMust()
+        public void AKnockInACornerLiesTurnedWhereItFits()
         {
-            // a wall ahead and one to the right: the lying body fits only moved out of the corner (FORCE_REACH)
+            // a wall ahead and one to the right: the lying body fits turned off its facing, with a nudge (stance_plan)
             MotionWorld world = Floor();
             world.AddBox(new GVec3(0f, 1.5f, -1.2f), new GVec3(3f, 1.5f, 0.5f), 0f);   // z = -0.7 face
             world.AddBox(new GVec3(1.2f, 1.5f, 0f), new GVec3(0.5f, 1.5f, 3f), 0f);    // x = 0.7 face
             world.AddBox(new GVec3(0f, 1.5f, 1.6f), new GVec3(3f, 1.5f, 0.5f), 0f);    // z = 1.1 face: no room behind
             world.AddBox(new GVec3(-1.6f, 1.5f, 0f), new GVec3(0.5f, 1.5f, 3f), 0f);   // x = -1.1 face
             FighterMotionState s = Fighter(world, 0f, 0f);
-            bool fits = FighterMotion.SetStance(ref s, Stance.Prone, world, true, true);
-            Assert.That(fits, Is.True);
+            GVec3 before = s.Position;
+            Assert.That(FighterMotion.SetStance(ref s, Stance.Prone, world, true, true), Is.True);
             Assert.That(s.Stance, Is.EqualTo(Stance.Prone));
+            Assert.That(Depth(world, s), Is.LessThanOrEqualTo(FighterBodies.FIT_SLOP), "no part of it in a wall");
+            double moved = Math.Sqrt(Math.Pow(s.Position.x - before.x, 2) + Math.Pow(s.Position.z - before.z, 2));
+            Assert.That(moved, Is.LessThanOrEqualTo(FighterBodies.NUDGE_MAX + 1e-6), "an ordinary nudge");
+            Assert.That(Math.Abs(s.ProneYaw), Is.EqualTo(Math.PI / 4.0).Within(1e-6), "lying turned 45 degrees off its facing");
+        }
+
+        [Test]
+        public void AKnockInADeadEndFallsOutAsFarAsItMust()
+        {
+            // a dead end 1 m wide (Goldens/Body knock_dead_end): no turn of the lying body fits within NUDGE_MAX (lying
+            // along it the legs are 0.71 m into the end wall, turned round the head 0.15 m), so PRONE is refused; a knock
+            // lies down all the same, moved out along a clear way as far as it must (FORCE_REACH: within 0.25 m)
+            MotionWorld world = Floor();
+            world.AddBox(new GVec3(-1f, 1.5f, 0f), new GVec3(0.5f, 1.5f, 1.5f), 0f);   // x = -0.5 face
+            world.AddBox(new GVec3(1f, 1.5f, 0f), new GVec3(0.5f, 1.5f, 1.5f), 0f);    // x = 0.5 face
+            world.AddBox(new GVec3(0f, 1.5f, 1f), new GVec3(1.5f, 1.5f, 0.5f), 0f);    // the end: z = 0.5 face
+            FighterMotionState s = Fighter(world, 0f, 0f, 0.0);                       // faces the open way (-Z)
+            GVec3 before = s.Position;
+            Assert.That(FighterMotion.ToggleProne(ref s, world), Is.False, "NO ROOM within NUDGE_MAX");
+            Assert.That(s.Stance, Is.EqualTo(Stance.Stand));
+            Assert.That(s.Position, Is.EqualTo(before), "nothing moved");
+            for (int i = 0; i < FighterBodies.ProneTurns.Length; i++)
+            {
+                double yaw = GMath.Wrapf(FighterBodies.ProneTurns[i], -Math.PI, Math.PI);
+                Assert.That(FighterBodies.RoomDepth(world, s, Stance.Prone, V3.From(before), yaw, V3.Zero), Is.GreaterThan(FighterBodies.NUDGE_MAX),
+                    "lying " + yaw + " rad where it stands: deeper in a wall than a nudge takes it out");
+            }
+            Assert.That(FighterMotion.SetStance(ref s, Stance.Prone, world, true, true), Is.True, "a knock");
+            Assert.That(s.Stance, Is.EqualTo(Stance.Prone));
+            Assert.That(Depth(world, s), Is.LessThanOrEqualTo(FighterBodies.FIT_SLOP), "where it fits: no part of it in a wall");
+            double moved = Math.Sqrt(Math.Pow(s.Position.x - before.x, 2) + Math.Pow(s.Position.z - before.z, 2));
+            Assert.That(moved, Is.GreaterThan(FighterBodies.NUDGE_MAX), "farther than a nudge: FORCE_REACH");
+            Assert.That(moved, Is.LessThanOrEqualTo(FighterBodies.ForceReach[0] + 1e-6), "as near as it can: the first reach");
+            Assert.That(s.Position.z, Is.LessThan(before.z), "out of the end, toward the open way");
+            Assert.That(Math.Abs(s.ProneYaw), Is.EqualTo(Math.PI).Within(1e-6), "turned round: its legs to the open way");
+            Assert.That(FighterBodies.WayClear(world, V3.From(before), V3.From(s.Position), Stance.Stand, Stance.Prone), Is.True,
+                "nothing of the map in between");
+            Assert.That(s.EaseOff.x, Is.EqualTo(before.x - s.Position.x).Within(1e-6f), "the drawn body eases over");
+            Assert.That(s.EaseOff.z, Is.EqualTo(before.z - s.Position.z).Within(1e-6f));
+        }
+
+        [Test]
+        public void AKnockBoxedInOnEverySideLiesWhereItIs()
+        {
+            MotionWorld world = Floor();
+            world.AddBox(new GVec3(-1f, 1.5f, 0f), new GVec3(0.5f, 1.5f, 1.5f), 0f);
+            world.AddBox(new GVec3(1f, 1.5f, 0f), new GVec3(0.5f, 1.5f, 1.5f), 0f);
+            world.AddBox(new GVec3(0f, 1.5f, 1f), new GVec3(1.5f, 1.5f, 0.5f), 0f);
+            world.AddBox(new GVec3(0f, 1.5f, -1f), new GVec3(1.5f, 1.5f, 0.5f), 0f);
+            FighterMotionState s = Fighter(world, 0f, 0f, 0.0);
+            GVec3 before = s.Position;
+            Assert.That(FighterMotion.SetStance(ref s, Stance.Prone, world, true, true), Is.True, "a knock lies down anyway");
+            Assert.That(s.Stance, Is.EqualTo(Stance.Prone));
+            Assert.That(s.Position, Is.EqualTo(before), "no room within FORCE_REACH: where it is, as it faced");
+            Assert.That(s.ProneYaw, Is.EqualTo(0.0));
         }
 
         [Test]
@@ -374,6 +429,167 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(FighterMotion.ToggleProne(ref bot, world), Is.True);
             bot = FighterMotion.Step(bot, world);
             Assert.That(bot.BodyTurn, Is.EqualTo(0.0), "on its feet a bot's body faces its aim");
+        }
+
+        // ------------------------------------------------------------------ what others ask of the bodies
+
+        static FighterMotionState Lying(MotionWorld world, float x, float z, double yaw)
+        {
+            FighterMotionState s = Fighter(world, x, z, yaw);
+            Assert.That(FighterMotion.SetStance(ref s, Stance.Prone, world, true), Is.True);
+            return s;
+        }
+
+        static GVec3 Along(double yaw) => new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
+
+        [Test]
+        public void AQuickWallStandsPastTheThrowersOwnLyingLegs()
+        {
+            // fighter.gd shield_spot (96693997): lying along yaw 0 with the aim back over the legs, the wall stands past
+            // the legs' pad (0.93 m behind the feet, r 0.28: its middle (THICK + 0.06) / 2 + 0.28 + 0.05 m clear of it)
+            MotionWorld world = Floor();
+            FighterMotionState s = Fighter(world, 0f, 0f, 0.0);
+            Assert.That(FighterBodies.WallLeast(world, s, Along(Math.PI)), Is.EqualTo(0.9), "on its feet: 0.9 m (its capsule is at its feet)");
+            world.Bodies.Remove(s.BodyId);                                          // (the same fighter, lying where it stood)
+            s = Lying(world, 0f, 0f, 0.0);
+            double reach = (ShieldWallBoxes.THICK + 0.06) * 0.5 + FighterBodies.PRONE_PAD_R + 0.05;
+            double bend = ShieldWallBoxes.BEND * (1.0 - Math.Cos(0.03 / ShieldWallBoxes.BEND));      // the legs 0.03 m to the side
+            Assert.That(FighterBodies.WallLeast(world, s, Along(Math.PI)), Is.EqualTo(0.93 + bend + reach).Within(1e-6),
+                "straight back over the legs: 1.44 m");
+            Assert.That(FighterBodies.WallLeast(world, s, Along(0.0)), Is.EqualTo(0.9), "ahead, over the head: 0.9 m");
+            double least = FighterBodies.WallLeast(world, s, Along(Math.PI * 0.75));
+            Assert.That(least, Is.GreaterThan(1.1).And.LessThan(1.44), "back at a slant: past the legs' pad as it lies across the way");
+            double dist = 1.2;
+            Assert.That(FighterBodies.WallClearOfBodies(world, s, Along(Math.PI), 1.44, ref dist), Is.True, "nobody else about");
+            Assert.That(dist, Is.EqualTo(1.2));
+        }
+
+        [Test]
+        public void AQuickWallIsNeverPutInsideAnotherFighter()
+        {
+            // fighter.gd shield_spot (214088be): nearer, in front of a fighter in the way (any team); none so close that the
+            // wall would stand in their body
+            MotionWorld world = Floor();
+            FighterMotionState me = Fighter(world, 0f, 0f, 0.0);
+            FighterMotionState other = Fighter(world, 0f, -1.8f);                     // 1.8 m ahead (-Z)
+            double reach = (ShieldWallBoxes.THICK + 0.06) * 0.5 + FighterMotion.STAND_RADIUS + 0.05;
+            double dist = 2.2;
+            Assert.That(FighterBodies.WallClearOfBodies(world, me, Along(0.0), 0.9, ref dist), Is.True);
+            Assert.That(dist, Is.EqualTo(1.8 - reach).Within(1e-5), "its middle in front of the other's body");
+            dist = 1.0;
+            Assert.That(FighterBodies.WallClearOfBodies(world, me, Along(0.0), 0.9, ref dist), Is.True);
+            Assert.That(dist, Is.EqualTo(1.0), "already short of it: as it was");
+            other.Position = new GVec3(0f, 0f, -1.2f);
+            world.Bodies.Publish(other);
+            dist = 2.2;
+            Assert.That(FighterBodies.WallClearOfBodies(world, me, Along(0.0), 0.9, ref dist), Is.False, "1.2 m ahead: no room for a wall");
+            other.Position = new GVec3(2.5f, 0f, -1.2f);                              // off past the wall's end
+            world.Bodies.Publish(other);
+            dist = 2.2;
+            Assert.That(FighterBodies.WallClearOfBodies(world, me, Along(0.0), 0.9, ref dist), Is.True);
+            Assert.That(dist, Is.EqualTo(2.2), "off to the side of the wall");
+            other.Position = new GVec3(0f, 2.6f, -1.5f);                              // on a ledge above the wall's top
+            world.Bodies.Publish(other);
+            dist = 2.2;
+            Assert.That(FighterBodies.WallClearOfBodies(world, me, Along(0.0), 0.9, ref dist), Is.True);
+            Assert.That(dist, Is.EqualTo(2.2), "above the wall: no matter");
+            other.Position = new GVec3(0f, 0f, -1.5f);
+            other.Alive = false;
+            world.Bodies.Publish(other);
+            Assert.That(FighterBodies.WallClearOfBodies(world, me, Along(0.0), 0.9, ref dist), Is.True, "the dead are no bodies");
+            Assert.That(dist, Is.EqualTo(2.2));
+        }
+
+        [Test]
+        public void ABotsWayIsBlockedByAnotherFightersBodyNotItsOwn()
+        {
+            // bot.gd _blocked (214088be): LAYER_BODY | LAYER_PUPPET, its own body left out; a 1.3 m ray 0.6 m up
+            MotionWorld world = Floor();
+            FighterMotionState bot = Fighter(world, 0f, 0f);
+            FighterMotionState other = Fighter(world, 0f, -1.5f);
+            var from = new GVec3(0f, 0.6f, 0f);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, from + new GVec3(0f, 0f, -1.3f)), Is.True,
+                "the other's capsule 1.14 m off");
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, from + new GVec3(0f, 0f, 1.3f)), Is.False,
+                "nothing that way: its own body left out");
+            var back = new GVec3(0f, 0.6f, -1.5f);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, other.BodyId, back, back + new GVec3(0f, 0f, 1.3f)), Is.True,
+                "the other's way to the bot: the bot's body (a team mate's too)");
+            other.Position = new GVec3(0f, 0f, -1.7f);
+            world.Bodies.Publish(other);
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, from + new GVec3(0f, 0f, -1.3f)), Is.False,
+                "1.34 m off: past the reach");
+            world.Bodies.Remove(other.BodyId);
+            other = Lying(world, 0f, -2.3f, 0.0);                                    // its legs toward the bot
+            Assert.That(FighterBodies.SegmentMeetsBodies(world, bot.BodyId, from, from + new GVec3(0f, 0f, -1.3f)), Is.False,
+                "the lying legs' pads (0.3 m up, r 0.28) are under the ray");
+        }
+
+        [Test]
+        public void ABotStopsToReviveNearEnoughOnTheFloorAndWithinRange()
+        {
+            // bot.gd _team_errand (b5f1a20c): flat within REVIVE_RANGE - 0.3, 3-D within REVIVE_RANGE
+            var down = new GVec3(0f, 0f, 0f);
+            Assert.That(FighterBodies.NearEnoughToRevive(new GVec3(1.65f, 0f, 0f), down), Is.True, "1.65 m on the flat");
+            Assert.That(FighterBodies.NearEnoughToRevive(new GVec3(1.75f, 0f, 0f), down), Is.False, "1.75 m on the flat");
+            Assert.That(FighterBodies.NearEnoughToRevive(new GVec3(1.6f, -0.6f, 0f), down), Is.True, "1.6 m on the floor, 1.71 m in 3-D");
+            Assert.That(FighterBodies.NearEnoughToRevive(new GVec3(1.5f, -1.4f, 0f), down), Is.False, "1.5 m on the floor, 2.05 m in 3-D");
+        }
+
+        [TestCase(15.0)]
+        [TestCase(20.0)]
+        public void ABotComingUpASlopeIsHeldOffByAKnockedMatesLegsWithinReach(double degrees)
+        {
+            // tests/collide_check.gd "revive" (b5f1a20c): a mate knocked down on a slope, lying up it (its legs down the
+            // slope), and a bot below walking straight at it. The legs hold the bot off farther than REVIVE_RANGE - 0.4 in
+            // 3-D (the old stop, which it never reached); it stops to revive once near enough on the floor and in range.
+            MotionWorld world = Floor();
+            double a = degrees * Math.PI / 180.0;
+            float c = (float)Math.Cos(a), sn = (float)Math.Sin(a);
+            // a slope rising toward -z from about z = -1 (0.777 m up at z = -3.9), as the check's
+            world.AddBox(new GVec3(0f, (float)(0.777 - 0.2 * c), (float)(-3.9 - 0.2 * sn)), new GVec3(1.5f, 0.2f, 3.2f),
+                new GVec3(1f, 0f, 0f), new GVec3(0f, c, sn), new GVec3(0f, -sn, c));
+            FighterMotionState mate = FighterMotion.Spawn(new GVec3(0f, 0.85f, -3.4f), 0.0, world);
+            mate.BodyId = world.Bodies.Add();
+            mate.BodiesOn = true;
+            world.Bodies.Publish(mate);
+            FighterMotionState bot = Fighter(world, 0f, 0.5f, 0.0);
+            for (int t = 0; t < 20; t++)
+                mate = FighterMotion.Step(mate, world);
+            Assert.That(FighterMotion.SetStance(ref mate, Stance.Prone, world, true, true), Is.True, "knocked: down where it is");
+            mate.Knocked = true;
+            for (int t = 0; t < 30; t++)
+                mate = FighterMotion.Step(mate, world);
+            int still = 0;
+            double nearest = double.PositiveInfinity;
+            for (int t = 0; t < 240; t++)
+            {
+                bool stop = FighterBodies.NearEnoughToRevive(bot.Position, mate.Position);
+                GVec3 to = mate.Position - bot.Position;
+                bot.AimYaw = Math.Atan2(-to.x, -to.z);
+                bot.MoveDir = stop ? GVec2.ZERO : new GVec2(0f, 1f);
+                still = stop ? still + 1 : 0;
+                bot = FighterMotion.Step(bot, world);
+                mate = FighterMotion.Step(mate, world);
+                nearest = Math.Min(nearest, bot.Position.DistanceTo(mate.Position));
+                Assert.That(Depth(world, bot), Is.LessThanOrEqualTo(0.01), "tick " + t + ": the bot never in the mate's body");
+            }
+            Assert.That(still, Is.GreaterThanOrEqualTo(30), "it stands still to revive");
+            Assert.That(bot.Position.DistanceTo(mate.Position), Is.LessThanOrEqualTo(Core.Rules.Combat.FighterRules.REVIVE_RANGE));
+
+            // walking on regardless (the old stop, 3-D within REVIVE_RANGE - 0.4): the legs hold it off short of that
+            for (int t = 0; t < 240; t++)
+            {
+                GVec3 to = mate.Position - bot.Position;
+                bot.AimYaw = Math.Atan2(-to.x, -to.z);
+                bot.MoveDir = new GVec2(0f, 1f);
+                bot = FighterMotion.Step(bot, world);
+                mate = FighterMotion.Step(mate, world);
+                nearest = Math.Min(nearest, bot.Position.DistanceTo(mate.Position));
+            }
+            Assert.That(nearest, Is.GreaterThan(Core.Rules.Combat.FighterRules.REVIVE_RANGE - 0.4),
+                "held off by the legs farther than the old stop in 3-D");
+            Assert.That(FighterBodies.NearEnoughToRevive(bot.Position, mate.Position), Is.True, "where it is held: near enough");
         }
 
         [Test]

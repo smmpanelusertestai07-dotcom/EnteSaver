@@ -135,7 +135,34 @@ namespace WolfArena.Game.Tests
             Box(new GVec3(-1f, 1f, 0f), new Vector3(0.2f, 2f, 2f), Layers.Shield);
             Assert.That(b.Blocked(new GVec3(1f, 0f, 0f)), Is.True, "a shield wall 0.9 m ahead (LAYER_SHIELD)");
             Box(new GVec3(-3f, 1f, 0f), new Vector3(0.2f, 2f, 2f), Layers.Body);
-            Assert.That(b.Blocked(new GVec3(-1f, 0f, 0f)), Is.False, "a body is no snag");
+            Assert.That(b.Blocked(new GVec3(-1f, 0f, 0f)), Is.True, "LAYER_BODY is in its mask too (bot.gd _blocked, 214088be)");
+        }
+
+        [Test]
+        public void AnotherFightersBodyWithinItsReachIsInTheWayToo()
+        {
+            // bot.gd _blocked (214088be, lane sp-body): bots walk round other fighters, team mates too; no fighter has a
+            // collider here, so the bodies are the motion world's (FighterBodies.SegmentMeetsBodies)
+            Player p = arena.Player;
+            Bot b = arena.Bot;
+            b.Place(W(new GVec3(-2f, 0f, 0f)));
+            p.Place(W(new GVec3(-2f, 0f, -1.5f)));       // its capsule (r 0.36) 1.14 m off along -Z
+            Physics.SyncTransforms();
+            Assert.That(b.Blocked(new GVec3(0f, 0f, -1f)), Is.True, "the player's body 1.14 m off that way");
+            Assert.That(b.Blocked(new GVec3(0f, 0f, 1f)), Is.False, "nothing the other way");
+            Assert.That(b.Blocked(new GVec3(1f, 0f, -0.2f)), Is.False, "nor past its side");
+            p.Place(W(new GVec3(-2f, 0f, -1.7f)));       // 1.34 m off: past the 1.3 m
+            Assert.That(b.Blocked(new GVec3(0f, 0f, -1f)), Is.False, "past its reach");
+            // lying with the legs toward the bot: the legs' pad (0.93 m behind the feet, r 0.28, its middle 0.3 m up) is
+            // under the knee-high ray, the lying capsule at the feet (r 0.32) is not
+            p.Place(W(new GVec3(-2f, 0f, -2.3f)));
+            p.AimYaw = 0.0;                              // facing -Z: the legs toward +Z, the bot
+            for (int t = 0; t < 5; t++)
+                p.Tick();
+            Assert.That(p.ToggleProne(), Is.True);
+            Assert.That(b.Blocked(new GVec3(0f, 0f, -1f)), Is.False, "the lying legs 1.1 m off are under the ray");
+            p.Place(W(new GVec3(-2f, 0f, -1.5f)));
+            Assert.That(b.Blocked(new GVec3(0f, 0f, -1f)), Is.True, "the lying capsule's round top (r 0.32) within reach");
         }
 
         // --- _engage ----------------------------------------------------------------------------------------------
@@ -378,9 +405,42 @@ namespace WolfArena.Game.Tests
 
             b = BotAhead((float)(FighterRules.REVIVE_RANGE - 0.5));
             Assert.That(b.RunTeamErrand(Dt, false), Is.True);
-            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "within REVIVE_RANGE - 0.4: it stands");
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "within REVIVE_RANGE - 0.3 on the floor: it stands");
             Assert.That(b.Motion.Sprinting, Is.False);
             Assert.That(team.Revives, Is.EqualTo(new[] { b.name + " revives " + p.name }), "and the team arena's revive starts");
+        }
+
+        [Test]
+        public void TheBotRevivesAMateLyingUpASlopeFromWhereItsLegsHoldItOff()
+        {
+            // bot.gd _team_errand (b5f1a20c, lane sp-body): near enough on the floor (REVIVE_RANGE - 0.3) and within the
+            // revive's range in 3-D (REVIVE_RANGE): a mate knocked down up a slope or stairs holds the bot off with its
+            // lying legs farther than REVIVE_RANGE - 0.4 in 3-D, where the bot used to press into the legs for good
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            var team = new Mates(b, p);
+            b.JoinTeam(team);
+            team.Down.Add(p);
+            GVec3 at = G(p.transform.position);
+            // the bot 1.62 m off on the floor and 0.6 m below: 1.73 m in 3-D
+            b.Place(W(at + new GVec3(1.62f, -0.6f, 0f)));
+            Physics.SyncTransforms();
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+            Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "it stands to revive (3-D 1.73 m: past the old 1.6 m)");
+            Assert.That(team.Revives, Has.Count.EqualTo(1));
+            // 1.75 m off on the floor: it walks on
+            team.Revives.Clear();
+            b.Place(W(at + new GVec3(1.75f, 0f, 0f)));
+            Physics.SyncTransforms();
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+            Assert.That(b.Motion.MoveDir.Length(), Is.GreaterThan(0.5f), "past REVIVE_RANGE - 0.3 on the floor: on its way");
+            Assert.That(team.Revives, Is.Empty);
+            // 1.5 m off on the floor but 1.4 m below: 2.05 m in 3-D, past the revive's range
+            b.Place(W(at + new GVec3(1.5f, -1.4f, 0f)));
+            Physics.SyncTransforms();
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+            Assert.That(b.Motion.MoveDir.Length(), Is.GreaterThan(0.5f), "out of REVIVE_RANGE in 3-D: on its way");
+            Assert.That(team.Revives, Is.Empty);
         }
 
         [Test]

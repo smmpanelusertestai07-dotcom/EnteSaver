@@ -677,9 +677,14 @@ namespace WolfArena.Game
         public void SetGrenades(int n) => grenades.SetValue(n);
 
         /// <summary>
-        /// shield_spot(toward, dist): where a wall put down toward `toward` (flattened; zero: ahead, the body's facing)
-        /// stands, `dist` m ahead or nearer when the map or a wall is in the way (0.7 m short of it, at least 0.9 m), and
-        /// its facing; false without a direction. Unity space.
+        /// fighter.gd shield_spot(toward, dist) (integ/fix-godot 09a26717: 96693997, 214088be; lane sp-body): where a wall
+        /// put down toward `toward` (flattened; zero: ahead, the body's facing) stands, `dist` m ahead or nearer when the
+        /// map or a wall is in the way (0.7 m short of it, at least 0.9 m), and its facing. Never on the thrower's own
+        /// lying body (the aim may point back over its legs: the lying body turns slower than the aim): past its pads as
+        /// far as what is in the way lets it (FighterBodies.WallLeast); never inside a fighter of any team: nearer, in
+        /// front of one in the way (FighterBodies.WallClearOfBodies). False without a direction, or with no room past
+        /// the own pads or a fighter so close in front that the wall would stand in their body: no wall (and no charge
+        /// spent). Unity space.
         /// </summary>
         public bool ShieldSpot(Vector3 toward, float dist, out Vector3 position, out Vector3 forward)
         {
@@ -689,14 +694,24 @@ namespace WolfArena.Game
             if (fwd.magnitude < 0.1f)
                 return false;
             fwd = fwd.normalized;
+            Transform parent = transform.parent;
+            GVec3 fwdG = GodotSpace.ToGodot(parent != null ? parent.InverseTransformDirection(fwd) : fwd);   // the arena's own
+            // the thrower's own pads (its capsule is at its feet, nearer than any spot)
+            double least = world != null ? FighterBodies.WallLeast(world, motion, fwdG) : 0.9;
+            double d = Math.Max(dist, least);
             Vector3 at = transform.position;
-            if (Trace(at + Vector3.up * 1.0f, fwd, dist + 0.6f, SightMask, out RaycastHit res))
+            if (Trace(at + Vector3.up * 1.0f, fwd, (float)(d + 0.6), SightMask, out RaycastHit res))
             {
                 Vector3 hit = res.point - at;
                 hit.y = 0f;
-                dist = (float)GMath.Clampf(hit.magnitude - 0.7, 0.9, dist);
+                d = GMath.Clampf(hit.magnitude - 0.7, 0.9, d);
             }
-            position = at + fwd * dist;
+            if (d < least)
+                return false;
+            // never inside a fighter (any team): nearer, in front of one in the way
+            if (world != null && !FighterBodies.WallClearOfBodies(world, motion, fwdG, least, ref d))
+                return false;
+            position = at + fwd * (float)d;
             forward = fwd;
             return true;
         }
@@ -1044,6 +1059,10 @@ namespace WolfArena.Game
             double stanceLock = thinkLock >= 0.0 ? thinkLock : motion.StanceLock;
             if (!w.CanFire() || motion.Healing || !motion.Alive || stanceLock > 0.0 || HoldFire || RoundOver || motion.Knocked
                 || motion.Reviving)
+                return false;
+            // fighter.gd perform_shot (8246fdb1, for the player and the bots): lying, no shot until the lying body has
+            // turned to within PRONE_FIRE_CONE of the aim (a turn the map or a fighter blocks: none)
+            if (!ProneFacesAim())
                 return false;
             if (motion.Sprinting)
                 motion.Sprinting = false;

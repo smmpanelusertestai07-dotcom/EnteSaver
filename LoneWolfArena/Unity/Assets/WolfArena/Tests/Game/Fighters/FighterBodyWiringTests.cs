@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -162,6 +163,154 @@ namespace WolfArena.Game.Tests
             Assert.That(Math.Abs(GMath.Wrapf(p.Motion.ProneYaw - p.AimYaw, -Math.PI, Math.PI)),
                 Is.LessThanOrEqualTo(FighterBodies.PRONE_FIRE_CONE + 1e-9));
             Assert.That(Math.Abs(p.ProneTwist()), Is.LessThanOrEqualTo(FighterBodies.PRONE_FIRE_CONE), "the chest turns as far as the cone");
+        }
+
+        // tests/collide_check.gd _lie_down: the walls gone, the player standing at `at` (Godot space) facing `yaw`, then
+        // lying down there (the stance's lock run out); true when it lies
+        bool LieDown(Player p, GVec3 at, double yaw)
+        {
+            foreach (ShieldWall w in ShieldWall.InPlay.ToArray())
+                Object.DestroyImmediate(w.gameObject);
+            if (p.Stance == (int)Stance.Prone)
+                p.ToggleProne();
+            p.Place(GodotSpace.ToUnity(at));
+            p.AimYaw = yaw;
+            p.AimPitch = 0.0;
+            for (int t = 0; t < 10; t++)
+                p.Tick();
+            bool down = p.ToggleProne();
+            for (int t = 0; t < 40; t++)
+                p.Tick();
+            return down && p.Stance == (int)Stance.Prone;
+        }
+
+        static GVec3 Along(double yaw) => new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
+
+        [TestCase(-0.9, 1.0)]
+        [TestCase(-0.6, 1.0)]
+        [TestCase(-0.3, 1.0)]
+        [TestCase(-0.9, 0.75)]
+        [TestCase(-0.6, 0.75)]
+        [TestCase(-0.3, 0.75)]
+        public void AQuickWallNeverLandsOnTheThrowersOwnLyingLegs(double pitch, double back)
+        {
+            // tests/collide_check.gd "wall" (fighter.gd shield_spot, 96693997): lying along yaw 0, the aim swung back over
+            // the legs (the lying body turns at PRONE_TURN_RATE, slower than the aim), looking down: QUICK WALL stands past
+            // the legs, along the aim, and the player is never in it nor moved by it
+            Player p = arena.Player;
+            p.HoldFire = false;
+            arena.Bot.Place(GodotSpace.ToUnity(new GVec3(15f, 0f, 10f)));    // the dummy out of the way
+            Assert.That(LieDown(p, new GVec3(0f, 0f, 5f), 0.0), Is.True, "lying in the open hall");
+            p.SetShields(3);
+            double aim = Math.PI * back;
+            GVec3 before = p.Motion.Position;
+            p.AimYaw = aim;
+            p.AimPitch = pitch;
+            double least = FighterBodies.WallLeast(arena.World, p.Motion, Along(aim));
+            if (back == 1.0)
+                Assert.That(least, Is.GreaterThan(p.WallDistance()), "straight back, looking down: it would land on the legs");
+            int walls = ShieldWall.InPlay.Count;
+            Assert.That(p.QuickWall(), Is.True);
+            Assert.That(ShieldWall.InPlay.Count, Is.EqualTo(walls + 1));
+            ShieldWall wall = ShieldWall.InPlay[ShieldWall.InPlay.Count - 1];
+            for (int t = 0; t < 30; t++)
+                p.Tick();
+            GVec3 put = GodotSpace.ToGodot(wall.transform.position) - before;
+            double outAlong = put.x * Along(aim).x + put.z * Along(aim).z;
+            Assert.That(outAlong, Is.EqualTo(Math.Max(p.WallDistance(), least)).Within(1e-4),
+                "along the aim, wall_distance() out or past the legs' pad (the open hall: nothing in the way)");
+            Assert.That(outAlong, Is.GreaterThan(0.9));
+            GVec3 moved = p.Motion.Position - before;
+            Assert.That(Math.Sqrt(moved.x * moved.x + moved.z * moved.z), Is.LessThan(0.002), "the player never moved by it");
+            Assert.That(p.Shields, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void WithTheLyingLegsToAWallThereIsNoRoomForAQuickWall()
+        {
+            // tests/collide_check.gd "wall": the hall's north wall (its face at z -14.92) 1.3 m behind the feet: the legs
+            // reach 1.21 m, no room past them: no wall, none spent, nothing moved
+            Player p = arena.Player;
+            p.HoldFire = false;
+            arena.Bot.Place(GodotSpace.ToUnity(new GVec3(15f, 0f, 10f)));
+            Assert.That(LieDown(p, new GVec3(-3f, 0f, -14.92f + 1.3f), Math.PI), Is.True, "lying, the legs to the wall");
+            p.SetShields(3);
+            GVec3 start = p.Motion.Position;
+            p.AimYaw = 0.0;                                   // back at the wall, over the legs
+            p.AimPitch = -0.6;
+            int walls = ShieldWall.InPlay.Count;
+            Assert.That(p.ShieldSpot(p.AimForward(), (float)p.WallDistance(), out _, out _), Is.False, "no ghost either");
+            Assert.That(p.QuickWall(), Is.False);
+            Assert.That(ShieldWall.InPlay.Count, Is.EqualTo(walls), "no wall");
+            Assert.That(p.Shields, Is.EqualTo(3), "none spent");
+            for (int t = 0; t < 10; t++)
+                p.Tick();
+            GVec3 went = p.Motion.Position - start;
+            Assert.That(Math.Sqrt(went.x * went.x + went.z * went.z), Is.LessThan(0.002), "nothing moved");
+        }
+
+        [Test]
+        public void AQuickWallStopsInFrontOfAFighterAndIsNeverPutInsideOne()
+        {
+            // fighter.gd shield_spot (214088be): never inside a fighter of any team: nearer, in front of one in the way;
+            // none when one is so close that the wall would stand in their body (the charge kept)
+            Player p = arena.Player;
+            Bot b = arena.Bot;
+            p.HoldFire = false;
+            b.Frozen = true;
+            p.Place(GodotSpace.ToUnity(new GVec3(0f, 0f, 5f)));
+            p.AimYaw = 0.0;                                   // facing -Z
+            p.AimPitch = 0.0;                                 // wall_distance 2.2 m
+            b.Place(GodotSpace.ToUnity(new GVec3(0f, 0f, 3.2f)));      // the dummy standing 1.8 m ahead
+            Settle(p, b);
+            p.SetShields(3);
+            Assert.That(p.ShieldSpot(p.AimForward(), (float)p.WallDistance(), out Vector3 spot, out _), Is.True);
+            double reach = (ShieldWallBoxes.THICK + 0.06) * 0.5 + FighterMotion.STAND_RADIUS + 0.05;
+            double gap = p.Motion.Position.z - b.Motion.Position.z;
+            Assert.That(GodotSpace.ToGodot(spot).z, Is.EqualTo(p.Motion.Position.z - (gap - reach)).Within(1e-3),
+                "its middle in front of the dummy's body, not 2.2 m out in it");
+            Assert.That(p.QuickWall(), Is.True);
+            Assert.That(p.Shields, Is.EqualTo(2));
+            for (int t = 0; t < 10; t++)
+            {
+                p.Tick();
+                b.Tick();
+            }
+            Assert.That(Math.Abs(b.Motion.Position.z - 3.2f), Is.LessThan(0.002), "the dummy never shoved by it");
+            foreach (ShieldWall w in ShieldWall.InPlay.ToArray())
+                Object.DestroyImmediate(w.gameObject);
+            b.Place(GodotSpace.ToUnity(new GVec3(0f, 0f, 3.8f)));      // 1.2 m ahead: no room for a wall
+            Settle(p, b);
+            Assert.That(p.QuickWall(), Is.False, "no wall");
+            Assert.That(p.Shields, Is.EqualTo(2), "none spent");
+        }
+
+        [Test]
+        public void ALyingBotShootsOnlyWithItsLyingBodyWithinTheConeOfItsAim()
+        {
+            // fighter.gd perform_shot (8246fdb1, the player's and the bots'): a bot's burst (Bot.Fight) goes through it
+            Bot b = arena.Bot;
+            b.Frozen = true;
+            b.HoldFire = false;
+            b.SetLoadout(Core.Rules.Combat.Weapons.DEFAULT_PICK);
+            b.Place(map.SpawnA + Vector3.right * 6f);
+            for (int t = 0; t < 10; t++)
+                b.Tick();
+            Assert.That(b.TakeStance(Stance.Prone), Is.True);
+            for (int t = 0; t < 60; t++)
+                b.Tick();                                     // the stance's lock runs out; it lies along its aim
+            double lie = b.Motion.ProneYaw;
+            b.AimYaw = GMath.Wrapf(lie + 1.5, -Math.PI, Math.PI);   // the aim swung 1.5 rad off; the lying body not yet
+            Assert.That(b.ProneFacesAim(), Is.False);
+            var w = b.Weapon();
+            w.Cooldown = 0.0;
+            int ammo = w.Ammo;
+            Assert.That(b.PerformShot(b.EyePosition(), b.AimForward()), Is.False, "no shot 1.5 rad off the lying body");
+            Assert.That(w.Ammo, Is.EqualTo(ammo), "no round gone");
+            b.AimYaw = GMath.Wrapf(lie + FighterBodies.PRONE_FIRE_CONE - 0.05, -Math.PI, Math.PI);
+            Assert.That(b.ProneFacesAim(), Is.True);
+            Assert.That(b.PerformShot(b.EyePosition(), b.AimForward()), Is.True, "within PRONE_FIRE_CONE: the shot goes");
+            Assert.That(w.Ammo, Is.EqualTo(ammo - 1));
         }
 
         [Test]

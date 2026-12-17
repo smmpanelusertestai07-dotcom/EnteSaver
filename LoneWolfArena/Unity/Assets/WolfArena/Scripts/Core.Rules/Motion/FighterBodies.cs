@@ -912,5 +912,106 @@ namespace WolfArena.Core.Rules.Motion
             V3 from = V3.From(s.EaseFrom);
             s.EaseOff = (from * (float)(1.0 - smooth)).ToG();
         }
+
+        // ------------------------------------------------------------------ the bodies others ask about
+
+        /// <summary>
+        /// bot.gd _team_errand's stop to revive (Godot b5f1a20c): a bot with its feet at `me` stands still to revive a
+        /// mate knocked down at `down` (feet, Godot space) once it is near enough on the floor (the lying legs hold it off
+        /// up to 1.62 m away there, 1.57 m on the flat, and farther in 3-D on a slope or stairs: within REVIVE_RANGE -
+        /// 0.3) and within the revive's range (3-D, REVIVE_RANGE).
+        /// </summary>
+        public static bool NearEnoughToRevive(GVec3 me, GVec3 down)
+        {
+            float dx = down.x - me.x, dz = down.z - me.z;
+            double flat = MathF.Sqrt(dx * dx + dz * dz);          // Vector2(...).length()
+            double full = me.DistanceTo(down);
+            return flat <= Combat.FighterRules.REVIVE_RANGE - 0.3 && full <= Combat.FighterRules.REVIVE_RANGE;
+        }
+
+        /// <summary>
+        /// fighter.gd shield_spot's least (Godot 96693997): the nearest a wall put down from body `s` along `fwd` (flat,
+        /// unit) may stand: 0.9 m, and past the thrower's own pads (lying, the aim may point back over its legs: the lying
+        /// body turns slower than the aim; its capsule is at its feet, nearer than any spot). ShieldWallBoxes.PartAlong.
+        /// </summary>
+        public static double WallLeast(MotionWorld world, in FighterMotionState s, GVec3 fwd)
+        {
+            V3 f = V3.From(fwd);
+            var right = new V3(-f.z, 0f, f.x);
+            V3 at = V3.From(s.Position);
+            PartList own = world.Scratch.Probe;
+            Parts(s.Stance, at, s.ProneYaw, V3.From(s.ProneTilt), own);
+            double least = 0.9;
+            for (int k = 1; k < own.Count; k++)
+            {
+                if (ShieldWallBoxes.PartAlong(own.A[k], own.B[k], own.R[k], at, f, right, out double along, out double reach))
+                    least = Math.Max(least, along + reach);
+            }
+            return least;
+        }
+
+        /// <summary>
+        /// fighter.gd shield_spot's fighters (Godot 214088be: a quick wall is never put inside a fighter): a wall put down
+        /// from body `s` `dist` m out along `fwd` (flat, unit; `least`: WallLeast, after the map's trace) comes nearer, in
+        /// front of any fighter in the way (any team: alive, not itself; a part above the wall's top or under the feet is
+        /// none); false when one is so close in front that no wall fits past `least`: then there is no wall.
+        /// </summary>
+        public static bool WallClearOfBodies(MotionWorld world, in FighterMotionState s, GVec3 fwd, double least, ref double dist)
+        {
+            V3 f = V3.From(fwd);
+            var right = new V3(-f.z, 0f, f.x);
+            V3 at = V3.From(s.Position);
+            BodyRoster roster = world.Bodies;
+            PartList theirs = world.Scratch.Theirs;
+            for (int id = 1; id < roster.Top; id++)
+            {
+                BodyEntry e = roster.Entries[id];
+                if (!IsOther(e, s.BodyId))
+                    continue;
+                PartsOf(e, theirs);
+                for (int i = 0; i < theirs.Count; i++)
+                {
+                    V3 a = theirs.A[i], b = theirs.B[i];
+                    double r = theirs.R[i];
+                    if (Math.Min(a.y, b.y) - r > at.y + (double)ShieldWallBoxes.SIZE.y || Math.Max(a.y, b.y) + r < at.y)
+                        continue;
+                    if (!ShieldWallBoxes.PartAlong(a, b, r, at, f, right, out double along, out double reach))
+                        continue;
+                    if (along - reach > dist || along + reach < least)
+                        continue;
+                    if (along - reach < least)
+                        return false;
+                    dist = along - reach;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// bot.gd _blocked's fighters (Godot 214088be: its ray's mask has LAYER_BODY and LAYER_PUPPET, its own body left
+        /// out: bots walk round other fighters, team mates too): whether the segment from `from` to `to` (Godot space)
+        /// meets another fighter's body as it is now (its capsule; lying, its pads too). No fighter has a collider here:
+        /// their bodies are the world's roster.
+        /// </summary>
+        public static bool SegmentMeetsBodies(MotionWorld world, int selfId, GVec3 from, GVec3 to)
+        {
+            V3 p = V3.From(from), q = V3.From(to);
+            BodyRoster roster = world.Bodies;
+            PartList theirs = world.Scratch.Theirs;
+            for (int id = 1; id < roster.Top; id++)
+            {
+                BodyEntry e = roster.Entries[id];
+                if (!IsOther(e, selfId))
+                    continue;
+                PartsOf(e, theirs);
+                for (int i = 0; i < theirs.Count; i++)
+                {
+                    ClosestPoints(p, q, theirs.A[i], theirs.B[i], out V3 onRay, out V3 onPart);
+                    if ((onRay - onPart).Length() <= theirs.R[i])
+                        return true;
+                }
+            }
+            return false;
+        }
     }
 }
