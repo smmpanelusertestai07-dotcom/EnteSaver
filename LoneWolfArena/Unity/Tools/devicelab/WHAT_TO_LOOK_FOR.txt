@@ -31,8 +31,9 @@ THE PLAYER'S LINES show in the login and the lobby only, one at a time, each for
 slides in at the top centre, stays 4 s and fades). In the lobby it is one of the lobby's own notices (its text, and
 smaller on the right its caption, with the lobby's other notices and under its asks; a tap closes it); in the login
 (or a lobby whose notices are not up within a second) a plate of the same look that takes no touch. A line that
-comes in a match, its loading or the boot waits for the next login or lobby, and the network's line says only how
-the network is THEN (one that went and came back during the match says nothing). Nothing ever covers a match's HUD.
+comes in a match, its loading or the boot waits for the next login or lobby, and so does one that comes after START
+was pressed (the match card over the lobby); the network's line says only how the network is THEN (one that went
+and came back during the match says nothing). Nothing ever covers a match's HUD or START's match card.
     YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.     (the internet went, or the game started
                                                                           without it)
     BACK ONLINE                                                          (it came back)
