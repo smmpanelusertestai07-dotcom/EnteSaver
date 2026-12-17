@@ -95,6 +95,34 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AndroidBackOverProfile_ClosesIt_AndThenAsksBeforeQuitting()
+        {
+            // lobby.gd _notification: "elif profile_ui.layer: profile_ui.close()" (the audit's F19: back over PROFILE asked
+            // to quit), through the hooks App's SocialIntegration sets (LobbyHooks.ProfileOpen / CloseProfile)
+            LobbyHooks.ProfileOpen = SocialOnLobby.ProfileOpen;
+            LobbyHooks.CloseProfile = SocialOnLobby.CloseProfile;
+            Assert.That(SocialOnLobby.ProfileOpen(view), Is.False, "no social screens: no PROFILE layer");
+            kit.Env.Env.ShowLobby = null;
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            int quits = 0;
+            view.QuitGame = () => quits++;
+            view.OpenProfile();
+            Assert.That(social.Profile.Layer, Is.Not.Null);
+            Assert.That(view.ProfileOpen(), Is.True);
+            Assert.That(SocialOnLobby.ProfileOpen(new Lobby()), Is.False, "another lobby has no PROFILE open");
+            view.GoBack();
+            Assert.That(social.Profile.Layer, Is.Null, "back closes PROFILE");
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True, "the lobby's controls come back");
+            Assert.That(view.Dialogs.Modal, Is.Null, "nothing asked");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "then back asks before quitting");
+            Assert.That(quits, Is.EqualTo(0));
+            view.Dialogs.Modal.Q<UiButton>("QuitCancel").EmitPressed();
+            SocialOnLobby.CloseProfile(view);       // (nothing open: nothing happens)
+            Assert.That(view.Dialogs.Modal, Is.Null);
+        }
+
+        [Test]
         public void PlayWithoutInternet_OpensNothingWhileItIsHidden()
         {
             // lobby_friends.gd open("local") from the social screens (SocialEnv.OpenOther): in Godot the stand-in page

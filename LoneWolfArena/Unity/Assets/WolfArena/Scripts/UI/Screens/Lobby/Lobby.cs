@@ -186,6 +186,7 @@ namespace WolfArena.UI
         void BuildSearchLayer()
         {
             SearchLayer = new VisualElement { name = "SearchLayer", pickingMode = PickingMode.Ignore };
+            UiLayout.MarkCanvasLayer(SearchLayer);      // (Godot's CanvasLayer: no Control over SETTINGS: SettingsPanel.Covered)
             UiKit.FullRect(SearchLayer);
             Add(SearchLayer);
             searchHolder = new VisualElement { name = "SearchHolder", pickingMode = PickingMode.Ignore };
@@ -1068,6 +1069,8 @@ namespace WolfArena.UI
                 Dialogs.Back();
             else if (Dialogs.SizeBox != null)
                 Dialogs.CloseSizeBox();
+            else if (ProfileOpen())
+                LobbyHooks.CloseProfile(this);      // profile_ui.close()
             else if (Wardrobe.IsOpenOn(this))
                 Wardrobe.Find(this).Close();        // _close_wardrobe
             else if (SearchKind().Length != 0 && Search != null && Search.OnCancel != null)
@@ -1075,6 +1078,10 @@ namespace WolfArena.UI
             else
                 Dialogs.ConfirmQuit();
         }
+
+        /// <summary>lobby.gd's `profile_ui.layer`: PROFILE (the social lane's page, LobbyHooks.ProfileOpen) is open over
+        /// this lobby.</summary>
+        public bool ProfileOpen() => LobbyHooks.ProfileOpen != null && LobbyHooks.CloseProfile != null && LobbyHooks.ProfileOpen(this);
 
         /// <summary>True until the first frame ran (tests).</summary>
         public bool BeforeFirstFrame => firstFrame;

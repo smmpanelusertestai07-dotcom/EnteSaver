@@ -2593,6 +2593,16 @@ namespace WolfArena.UI.Tests
             UiLayout.SetVisible(popup, false);
             Assert.That(p.Covered(), Is.False, "a hidden one does not cover it");
             popup.RemoveFromHierarchy();
+            // a Godot CanvasLayer kept as a later child (the lobby's SearchLayer) is no Control on top of it
+            var layer = new VisualElement { name = "SearchLayer" };
+            UiLayout.MarkCanvasLayer(layer);
+            lobby.Add(layer);
+            Assert.That(UiLayout.IsCanvasLayer(layer) && !UiLayout.IsCanvasLayer(popup), Is.True);
+            Assert.That(p.Covered(), Is.False, "a canvas layer covers no panel");
+            lobby.Add(popup);
+            Assert.That(p.Covered(), Is.True, "a popup still does, the layer before or after it");
+            popup.RemoveFromHierarchy();
+            layer.RemoveFromHierarchy();
             // a task that must not be left halfway (DELETE MY DATA)
             p.Busy = true;
             p.GoBack();

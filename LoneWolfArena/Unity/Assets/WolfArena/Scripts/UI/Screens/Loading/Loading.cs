@@ -193,6 +193,7 @@ namespace WolfArena.UI
         public static Loading StartMatch(VisualElement host, Vector2 viewport)
         {
             var l = new Loading { Mode = "match", name = "MatchLoading" };
+            UiLayout.MarkCanvasLayer(l);        // (Godot: a CanvasLayer of its own, layer 100, on `host`)
             host.Add(l);
             l.Ready(null, viewport);
             return l;

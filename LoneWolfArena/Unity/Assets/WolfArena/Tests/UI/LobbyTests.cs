@@ -1258,6 +1258,75 @@ namespace WolfArena.UI.Tests
             Button(view.Dialogs.Modal, "QuitConfirm").EmitPressed();
             Assert.That(quits, Is.EqualTo(1), "no server, no cloud: QUIT quits at once");
         }
+
+        [Test]
+        public void BackOverProfileClosesItBeforeItAsksToQuit()
+        {
+            // lobby.gd _notification: "elif profile_ui.layer: profile_ui.close()", after a popup and the size box, before
+            // the wardrobe and the quit question (the audit's F19: back over PROFILE asked to quit)
+            var view = Make();
+            bool open = true;
+            int closes = 0;
+            LobbyHooks.ProfileOpen = l =>
+            {
+                Assert.That(l, Is.SameAs(view));
+                return open;
+            };
+            LobbyHooks.CloseProfile = l =>
+            {
+                Assert.That(l, Is.SameAs(view));
+                closes++;
+                open = false;
+            };
+            int quits = 0;
+            view.QuitGame = () => quits++;
+            Assert.That(view.ProfileOpen(), Is.True);
+            view.GoBack();
+            Assert.That(closes, Is.EqualTo(1), "back closes PROFILE");
+            Assert.That(view.Dialogs.Modal, Is.Null, "and asks nothing");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "then it asks before quitting");
+            Assert.That(closes, Is.EqualTo(1));
+            Button(view.Dialogs.Modal, "QuitCancel").EmitPressed();
+
+            // a popup over PROFILE takes the back first (dialogs.back()), PROFILE stays
+            open = true;
+            view.GoBack();
+            Assert.That(closes, Is.EqualTo(2));
+            open = true;
+            view.Dialogs.ConfirmQuit();
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "back closes the popup");
+            Assert.That(closes, Is.EqualTo(2), "PROFILE under it stays");
+            Assert.That(quits, Is.EqualTo(0));
+
+            // only one of the two hooks set (no social screens): no PROFILE to close
+            LobbyHooks.CloseProfile = null;
+            Assert.That(view.ProfileOpen(), Is.False);
+        }
+
+        [Test]
+        public void BackOverTheLobbysSettingsClosesThePanelNotTheGame()
+        {
+            // The search layer (Godot's CanvasLayer over the lobby's UI) stays the lobby's last child, over SETTINGS; it is
+            // no popup on top of the panel (settings_panel.gd covered(): a later sibling that is a Control), so back
+            // closes the panel (the audit's F19: it asked to quit).
+            var view = Make();
+            int quits = 0;
+            view.QuitGame = () => quits++;
+            view.SettingsButton.EmitPressed();
+            var sp = view.FindSettings();
+            Assert.That(sp, Is.Not.Null);
+            view.Process(1.0 / 60.0);               // (KeepLayersOnTop: the search layer back on top)
+            Assert.That(view.IndexOf(view.SearchLayer), Is.GreaterThan(view.IndexOf(sp)), "the search layer is over the panel");
+            Assert.That(sp.Covered(), Is.False, "the search layer covers no panel");
+            view.GoBack();
+            Assert.That(view.FindSettings(), Is.Null, "back closes SETTINGS");
+            Assert.That(view.Dialogs.Modal, Is.Null, "and asks nothing");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "then it asks before quitting");
+            Assert.That(quits, Is.EqualTo(0));
+        }
     }
 
     /// <summary>

@@ -110,6 +110,13 @@ namespace WolfArena.UI
         /// <summary>lobby_profile.gd open: PROFILE.</summary>
         public static Action<Lobby> OpenProfile;
 
+        /// <summary>lobby.gd's `profile_ui.layer`: whether PROFILE is open over the lobby (Android back closes it before
+        /// the wardrobe and the quit question: Lobby.GoBack). Set with CloseProfile by the social screens' integration.</summary>
+        public static Func<Lobby, bool> ProfileOpen;
+
+        /// <summary>lobby.gd's `profile_ui.close()` for Android back: PROFILE closes, the lobby comes back.</summary>
+        public static Action<Lobby> CloseProfile;
+
         /// <summary>The help's content (how_to_play.gd HowToPlay.page() for "", mode_help.gd ModeHelp.new(m) for a
         /// mode), which the lobby puts in its HOW TO PLAY page or its mode's help popup.</summary>
         public static Func<string, VisualElement> HelpContent;
@@ -147,6 +154,8 @@ namespace WolfArena.UI
             BackInLobby = null;
             OpenWardrobe = null;
             OpenProfile = null;
+            ProfileOpen = null;
+            CloseProfile = null;
             HelpContent = null;
             Online = null;
             BareLobby = null;

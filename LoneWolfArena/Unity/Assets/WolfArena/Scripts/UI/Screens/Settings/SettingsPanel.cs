@@ -1911,13 +1911,19 @@ namespace WolfArena.UI
         }
 
         /// <summary>covered: "True while a visible Control was put on top of this panel (a later sibling: the lobby's
-        /// popup for a challenge or a friend request that came in meanwhile)."</summary>
+        /// popup for a challenge or a friend request that came in meanwhile)." A later sibling that stands for a Godot
+        /// CanvasLayer (UiLayout.IsCanvasLayer: the lobby's SearchLayer, always on top there) is no Control, as in
+        /// Godot (`get_child(i) as Control` is null): without that, Android back over the lobby's SETTINGS asked to
+        /// quit instead of closing the panel.</summary>
         public bool Covered()
         {
             var p = hierarchy.parent;
             if (p == null) return false;
             for (int i = p.hierarchy.IndexOf(this) + 1; i < p.hierarchy.childCount; i++)
-                if (UiLayout.IsVisible(p.hierarchy[i])) return true;
+            {
+                VisualElement c = p.hierarchy[i];
+                if (UiLayout.IsVisible(c) && !UiLayout.IsCanvasLayer(c)) return true;
+            }
             return false;
         }
     }
