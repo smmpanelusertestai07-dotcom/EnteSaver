@@ -366,10 +366,7 @@ func _on_net_event(kind: String, data: Array) -> void:
 				var pos := _net_vec(data, 0)
 				var yaw := float(data[3]) if (data[3] is float or data[3] is int) else NAN
 				if is_finite(yaw) and _remote_spawn_allowed("wall", pos):
-					var wall := ShieldWall.new()
-					add_child(wall)
-					wall.global_position = pos
-					wall.look_at(pos + Vector3(-sin(yaw), 0, -cos(yaw)), Vector3.UP)
+					_net_wall_at(pos, yaw)
 		"rend":
 			# The host's word on this round: [round, winner (1 the host, -1 this phone, 0 a draw),
 			# host's score, this phone's score, timed out, headshot, killer (1 / -1 / 0)].
@@ -667,6 +664,19 @@ func _remote_spawn_allowed(kind: String, pos: Vector3) -> bool:
 		return false
 	_net_spawns[kind] = int(_net_spawns.get(kind, 0)) + 1
 	return true
+
+
+## The other phone's wall ([x, y, z] and its yaw): where that phone put it down, or as near as
+## stands clear of the fighters run here (ShieldWall.clear_spot), else none (still one of its walls).
+func _net_wall_at(pos: Vector3, yaw: float) -> void:
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var at := ShieldWall.clear_spot(pos, fwd, get_tree().get_nodes_in_group("fighters"), get_world_3d().direct_space_state)
+	if not at.is_finite():
+		return
+	var wall := ShieldWall.new()
+	add_child(wall)
+	wall.global_position = at
+	wall.look_at(at + fwd, Vector3.UP)
 
 
 ## The walls ("wall") or frags ("grenade") one player may use in a round: the round's starting

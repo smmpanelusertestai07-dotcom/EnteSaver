@@ -1091,15 +1091,10 @@ func shield_spot(toward := Vector3.ZERO, dist := 2.0) -> Array:
 
 ## A body part ([a, b, radius]) against a wall put down from here along fwd: [how far along fwd it
 ## is (the wall's face at its side bends toward the one who puts it down: ShieldWall.BEND), how
-## near the wall's middle may come to it]; empty when it is off to the side of the wall.
+## near the wall's middle may come to it]; empty when it is off to the side of the wall
+## (ShieldWall.part_along).
 func _wall_along(part: Array, fwd: Vector3, right: Vector3) -> Array:
-	var r := float(part[2])
-	var rel := ((part[0] as Vector3) + (part[1] as Vector3)) * 0.5 - global_position
-	var side := rel.dot(right)
-	if absf(side) > ShieldWall.SIZE.x * 0.5 + 0.05 + r:
-		return []
-	var bend := ShieldWall.BEND * (1.0 - cos(clampf(side, -2.0, 2.0) / ShieldWall.BEND))
-	return [rel.dot(fwd) + bend, (ShieldWall.THICK + 0.06) * 0.5 + r + 0.05]
+	return ShieldWall.part_along(part, global_position, fwd, right)
 
 
 func deploy_shield(toward := Vector3.ZERO, dist := 2.0) -> bool:

@@ -18,6 +18,10 @@ extends Node
 ## - lying, the aim swung back over the own legs (the lying body turns slower than the aim), QUICK
 ##   WALL: it stands past the legs and the player is never in it nor moved by it; with the stage's
 ##   wall too near behind the legs for one, none (and none spent);
+## - the other phone's QUICK WALL arriving on the player (on the map: standing, lying across and
+##   along its way, and with the one who put it down right behind the spot): it stands clear of the
+##   player, moved at most ShieldWall.SHIFT_MAX along its way (toward the one who put it down where
+##   it can, never into that one's fighter), or there is none; the player is never in it nor moved;
 ## - lying, the aim swung back over the own legs and the trigger held: no shot until the lying body
 ##   has turned to within Fighter.PRONE_FIRE_CONE of the aim, the gun turned toward it as far as
 ##   that; then every shot with the gun along the aim, its muzzle out in front; with two fighters at
@@ -111,6 +115,7 @@ var _last_drawn := Vector3.INF
 var _crossed := ""
 var _trail := {}                 # fighter -> its last few ticks (shown with an overlap)
 var _only: PackedStringArray     # LW_COLLIDE_ONLY="spots squad": only those parts (all when empty)
+var _home := Vector3.ZERO        # the player's spawn on the map (FIGHT's start): the other phone's walls land on the map only
 
 
 ## A bot whose AI is its team errand alone (it comes to revive a knocked teammate in `allies`),
@@ -166,6 +171,7 @@ func run(autotest: Node) -> int:
 		return _done()
 	p.invulnerable = true
 	dummy.invulnerable = true
+	_home = p.global_position
 	_expect(dummy.frozen, "the training dummy stands still (frozen)")
 	_only = OS.get_environment("LW_COLLIDE_ONLY").split(" ", false)
 	_build_stage()
@@ -183,6 +189,8 @@ func run(autotest: Node) -> int:
 		await _knocked_in_corners()
 	if _part("wall"):
 		await _own_wall()
+	if _part("netwall"):
+		await _remote_wall()
 	if _part("fire"):
 		await _prone_fire()
 	if _part("revive"):
@@ -721,6 +729,83 @@ func _own_wall() -> void:
 	var went := start.distance_to(p.global_position)
 	_end(down and not put and walls == 0 and p.shields == 3 and went < 0.002,
 		", lying %s, a wall %s (%d), %d left, the player moved %.4f m" % [str(down), str(put), walls, p.shields, went])
+
+
+## The other phone's QUICK WALL arrives where this phone's player is now (that phone put it down
+## clear of the player as it drew it, a trip and more late, and the player came into the spot
+## since): on the map, between the spawn and the dummy, put down from the dummy's side, its middle
+## 0.1 m past the player's feet (ShieldWall.clear_spot). Standing, and lying across its way: it
+## moves toward the one who put it down (the player stays behind it, as that phone has it). Lying
+## along its way, legs toward the one who put it down (further than ShieldWall.SHIFT_MAX clears),
+## and standing with the one who put it down (its fighter as drawn here) right behind the spot: it
+## moves away, behind the player, never into that fighter. Lying along its way with its middle 0.3
+## m nearer (no room within SHIFT_MAX either way): no wall. Never moved more than SHIFT_MAX; the
+## player never in it nor moved by it.
+func _remote_wall() -> void:
+	var toward := dummy.global_position - _home
+	toward.y = 0.0
+	var spot := _home + toward.normalized() * 4.0
+	var fwd := -toward.normalized()          # from the one who put it down (the dummy's side) to the player
+	var yaw := atan2(-fwd.x, -fwd.z)
+	var across := atan2(-fwd.z, fwd.x)       # lying across the wall's way
+	# [what, stance, facing, the wall's middle along fwd from the player's feet, the way it moves (-1
+	#  toward the one who put it down, 1 away, 0 no wall), that one's fighter along fwd from the
+	#  wall's middle (NAN: none)]
+	for c: Array in [["standing", STAND, yaw, 0.1, -1, NAN], ["lying across its way", PRONE, across, 0.1, -1, NAN],
+			["lying along its way", PRONE, yaw, 0.1, 1, NAN], ["lying along its way, 0.3 m nearer", PRONE, yaw, -0.3, 0, NAN],
+			["standing, the one who put it down right behind the spot", STAND, yaw, 0.1, 1, -0.9]]:
+		for n in arena.get_children():
+			if n is ShieldWall:
+				n.queue_free()
+		await _tick(1)
+		_place(p, spot, float(c[2]))
+		var put := spot + fwd * float(c[3])
+		var pup: TickPuppet = null
+		if not is_nan(float(c[5])):
+			pup = _tick_puppet("THROWER", Vector3.ZERO, 100)
+			pup.global_position = put + fwd * float(c[5])     # before its first tick: it stays there
+			pup.aim_yaw = yaw
+		await _tick(10)
+		if int(c[1]) == PRONE:
+			p.toggle_prone()
+			await _tick(40)
+		arena.set("_net_spawns", {})
+		arena.set("_net_buckets", {})            # (its rate goes by the wall clock: this check runs faster)
+		var before := p.global_position
+		_begin("the other phone's quick wall arriving on the player %s" % String(c[0]))
+		arena.call("_on_net_event", "wall", [put.x, put.y, put.z, yaw])
+		var wall: ShieldWall = null
+		for n in arena.get_children():
+			if n is ShieldWall and not n.is_queued_for_deletion():
+				wall = n
+		await _run(30, [p])
+		var moved := before.distance_to(p.global_position)
+		var shift := (wall.global_position - put).dot(fwd) if wall != null else 0.0
+		var lying := int(p.stance) == int(c[1])
+		var way := int(c[4])
+		var ok := lying and moved < 0.002 and (wall == null) == (way == 0)
+		if wall != null:
+			ok = ok and shift * float(way) > 0.0 and absf(shift) <= ShieldWall.SHIFT_MAX + 0.001
+		var clear := 0.0
+		if pup != null and wall != null:
+			# the other's fighter behind the wall, out of it (its middle box: its body's radius and the
+			# box's half thickness)
+			clear = (wall.global_position - pup.global_position).dot(fwd) - (ShieldWall.THICK + 0.06) * 0.5 - Fighter.BODY_RADIUS
+			ok = ok and clear > 0.0
+		_end(ok, ", %s, %s, the player moved %.4f m%s" % [
+			"in that stance" if lying else "NOT in that stance",
+			"no wall" if wall == null else "a wall moved %.2f m %s the one who put it down" % [absf(shift), "toward" if shift < 0.0 else "away from"],
+			moved, (", %.2f m clear of that one's fighter" % clear) if pup != null else ""])
+		if pup != null:
+			pup.queue_free()
+		if int(p.stance) != STAND:
+			p.set_stance(STAND, true, true)
+	for n in arena.get_children():
+		if n is ShieldWall:
+			n.queue_free()
+	arena.set("_net_spawns", {})
+	arena.set("_net_buckets", {})
+	await _tick(3)
 
 
 # ---------------------------------------------------------------- firing lying

@@ -505,6 +505,15 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   on the phones alone it would take holding back every first step toward a near opponent until
   its phone has seen it (a trip and the margin), which the game does not do. The room needs none
   of this.
+- The same online, a wall from the other phone: that phone put it down clear of the fighters as it
+  drew them, a trip and more late, so one run here may stand in the spot by then (the wall would
+  shove it out, or stand in its lying body). Then it moves along its way, the least way toward the
+  one who put it down first (the fighter stays behind it, as that phone has it), else the least way
+  away, at most 1 m (ShieldWall.SHIFT_MAX), into no fighter (the other phone's as drawn here too)
+  and its middle across nothing of the map; else there is none on this phone (it still counts as
+  one of that player's walls): arena.gd _net_wall_at, ShieldWall.clear_spot. tests/collide_check.gd:
+  standing, lying across and along its way, and with the one who put it down right behind the
+  spot. The room needs none of this either: it puts each wall where every body is.
 - FighterMotion (Unity) must do the same around its step (bodies.js initBody, fitStance, moveBody),
   the others' bodies where the phone draws them, and smooth the room's pushes it could not know.
 
