@@ -467,6 +467,7 @@ namespace WolfArena.UI
             {
                 layer = new VisualElement { name = "NoticeLayer", pickingMode = PickingMode.Ignore };
                 UiKit.FullRect(layer);
+                UiLayout.MarkCanvasLayer(layer);    // (lobby_net.gd toast: a CanvasLayer, layer 20: it covers no SETTINGS)
                 host.Add(layer);
             }
             layer.BringToFront();

@@ -123,6 +123,59 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal, Is.Null);
         }
 
+        [Test]
+        public void AndroidBackOverSettings_ClosesIt_WhileANoticeAndAnAskStandOverIt()
+        {
+            // lobby_net.gd toast and ask_toast put their notices on the lobby's NoticeLayer (a CanvasLayer, layer 20) and
+            // AskLayer (layer 21); settings_panel.gd covered() counts only a later sibling that is a Control, so back over
+            // SETTINGS still closes the panel while a chat line, a friend request, a GROUP CODE ask or +N COINS ADDED shows
+            // (and after it went: the full-screen layers stay). Before, the layers covered the panel and back asked to quit
+            // (the audit's F19).
+            kit.Env.Env.ShowLobby = null;
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            int quits = 0;
+            view.QuitGame = () => quits++;
+            view.SettingsButton.EmitPressed();
+            var sp = view.FindSettings();
+            Assert.That(sp, Is.Not.Null, "SETTINGS is open");
+            int taps = 0, accepts = 0, declines = 0;
+            social.Toast("ZORA: GG", "CHAT", () => taps++);
+            social.Group.AskToast("ZORA WANTS TO JOIN", 30.0, () => accepts++, () => declines++);
+            view.Process(1.0 / 60.0);
+            social.Process(1.0 / 60.0);
+            VisualElement notices = UiKit.Child(view, "NoticeLayer"), asks = UiKit.Child(view, "AskLayer");
+            Assert.That(notices, Is.Not.Null, "the notice's layer");
+            Assert.That(asks, Is.Not.Null, "the ask's layer");
+            Assert.That(view.IndexOf(notices), Is.GreaterThan(view.IndexOf(sp)), "the notice is over the panel");
+            Assert.That(view.IndexOf(asks), Is.GreaterThan(view.IndexOf(sp)), "and the ask");
+            Assert.That(UiLayout.IsCanvasLayer(notices) && UiLayout.IsCanvasLayer(asks), Is.True, "both stand for Godot's CanvasLayers");
+            Assert.That(sp.Covered(), Is.False, "neither covers the panel");
+            view.GoBack();
+            Assert.That(view.FindSettings(), Is.Null, "back closes SETTINGS");
+            Assert.That(view.Dialogs.Modal, Is.Null, "and asks nothing");
+            Assert.That(quits + taps + accepts + declines, Is.EqualTo(0), "the notice and the ask are left as they are");
+            Assert.That(view.Q<UiButton>("LobbyToast"), Is.Not.Null);
+            Assert.That(view.Q("AskToast"), Is.Not.Null);
+
+            // the notice and the ask gone, their full-screen layers stay on the lobby: SETTINGS opened again (under them
+            // or over them) is still closed by back
+            social.ToastSlot.Drop();
+            view.Q<UiButton>("AskDecline").EmitPressed();
+            Assert.That(declines, Is.EqualTo(1));
+            view.SettingsButton.EmitPressed();
+            sp = view.FindSettings();
+            Assert.That(sp, Is.Not.Null);
+            social.Toast("+50 COINS ADDED", "COINS", () => { });     // (BringToFront: the layer over the panel again)
+            Assert.That(view.IndexOf(UiKit.Child(view, "NoticeLayer")), Is.GreaterThan(view.IndexOf(sp)));
+            view.GoBack();
+            Assert.That(view.FindSettings(), Is.Null, "back closes SETTINGS again");
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "with nothing open, back asks before quitting");
+            Assert.That(quits, Is.EqualTo(0));
+            view.Dialogs.Modal.Q<UiButton>("QuitCancel").EmitPressed();
+        }
+
         /// <summary>DeviceRestore as the lobby reaches it (Game.cloud_service().restore: Cloud.Restore): only its notice
         /// matters here.</summary>
         sealed class FakeRestore : IRestoreLink
