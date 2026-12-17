@@ -15,7 +15,9 @@
 // a gap of FighterMotion's, held under its own bound until closed). The prediction steps by the room's weapon numbers
 // here (the file's "weapons", which the room steps by): where Core.Rules' Weapons (weapons.gd, which the phone steps
 // by: the HELLO's NUMBERS) has others, the test says so (TheRoomsWeaponNumbersAreTheGames), as the room's must be the
-// game's.
+// game's. Where the room's own weapons in the file's "plain" are its YOUR STATE's ("timed": the kit index, the cooldown
+// and the reload to the ms, the magazine, the med kit), the prediction's must be too (sp-net round 2: the holstered
+// weapon's cooldown, combat.js startReload's gate, useMedkit's cancelReload; the "kit" run).
 // [Category("Golden")]: it reads the goldens.
 using System;
 using System.Collections.Generic;
@@ -81,6 +83,22 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(t.Crouched, Is.GreaterThan(100), t.ToString());
         }
 
+        /// "kit": a room of the sniper alone, its fight scripted for the weapon's timers (predict_vectors.mjs kitScript):
+        /// the sniper drawn back on the cooldown it was put away with (not on its equip), RELOAD, a med kit stopping that
+        /// reload, FIRE stopping the med kit, and with the magazine empty no reload while a med kit goes on: the weapon in
+        /// hand (its cooldown and reload to the ms, its magazine) and the med kit are the room's YOUR STATE's.
+        [Test]
+        public void AKitPhonePredictsItsGunsTimersItsReloadAndItsMedKitAsTheRoomDoes()
+        {
+            Tally t = Check("kit");
+            Assert.That(t.Pairs, Is.GreaterThan(1200), t.ToString());
+            Assert.That(t.Timed, Is.GreaterThan(1200), t.ToString());
+            Assert.That(t.Shots, Is.GreaterThanOrEqualTo(7), t.ToString());
+            Assert.That(t.Side, Is.GreaterThan(3), t.ToString());
+            Assert.That(t.Reloading, Is.GreaterThan(20), t.ToString());
+            Assert.That(t.Healing, Is.GreaterThan(100), t.ToString());
+        }
+
         /// The room's weapon numbers (the file's) against the game's (Core.Rules Weapons, which the phone steps by): the
         /// differences are written out, for the server's tables must follow weapons.gd (NUMBERS_V is the same on both).
         [Test]
@@ -121,16 +139,16 @@ namespace WolfArena.Net.Protocol.Tests.Match
         sealed class Tally
         {
             public int Pairs, OnRoom, Pushed, Bitwise, Open, Parted, Moved, Air, Crouched, Prone, Sprinting, Side, Shots,
-                Reloading;
+                Reloading, Healing, Timed;
             public double WorstOpenPlace, WorstOpenSpeed, WorstWallPlace, WorstWallSpeed;
 
             public override string ToString() => string.Format(CultureInfo.InvariantCulture,
                 "{0} pairs ({1} on the room's next YOUR STATE, {2} pushed, {3} to the bit); {4} in the open, worst {5:G3} m " +
                 "and {6:G3} m/s; {7} touching a wall or a ceiling, {8} of them parted by over 1 mm or 1 cm/s, worst {9:G3} m " +
                 "and {10:G3} m/s; moving {11}, in the air {12}, crouched {13}, prone {14}, sprinting {15}, side arm {16}, " +
-                "shots {17}, reloading {18}",
+                "shots {17}, reloading {18}, a med kit on {19}; the weapon's timers on the room's {20}",
                 Pairs, OnRoom, Pushed, Bitwise, Open, WorstOpenPlace, WorstOpenSpeed, Pairs - Open, Parted, WorstWallPlace,
-                WorstWallSpeed, Moved, Air, Crouched, Prone, Sprinting, Side, Shots, Reloading);
+                WorstWallSpeed, Moved, Air, Crouched, Prone, Sprinting, Side, Shots, Reloading, Healing, Timed);
         }
 
         // every pair of run `name` (the file's head); at a wall within `wallMost`, and the floor and the stance there
@@ -167,6 +185,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 int k = (int)MatchVectors.L(pair[0]);
                 bool pushed = MatchVectors.L(pair[1]) == 1;
                 bool touched = MatchVectors.L(pair[2]) == 1;
+                bool timed = MatchVectors.L(pair[3]) == 1;
                 List<object> a = MatchVectors.Arr(snaps[k - 1]), b = MatchVectors.Arr(snaps[k]);
                 uint ackA = (uint)MatchVectors.L(a[2]), ackB = (uint)MatchVectors.L(b[2]);
                 // the phone sent every tick up to the second's ack_seq, then reads the first snapshot
@@ -182,7 +201,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Assert.That(p.Seq, Is.EqualTo(ackB), name + " pair " + k);
                 // the room's own step without the body rules: as the file has it, else the room's next YOUR STATE
                 double[] want = new double[9];
-                bool onRoom = pair.Count == 3;
+                bool onRoom = pair.Count == 4;
                 bool open = !touched && p.WallSteps == walls;
                 if (onRoom)
                 {
@@ -193,7 +212,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 }
                 else
                 {
-                    for (int j = 0; j < 9; j++) want[j] = MatchVectors.D(pair[3 + j]);
+                    for (int j = 0; j < 9; j++) want[j] = MatchVectors.D(pair[4 + j]);
                 }
                 ref readonly FighterMotionState s = ref p.State;
                 double[] got = {
@@ -229,6 +248,22 @@ namespace WolfArena.Net.Protocol.Tests.Match
                         MatchVectors.L(b[0]), ackA, ackB, open ? "" : ", at a wall", Show(got), Show(want), place, speed));
                 // what the pair holds
                 MatchSelf before = SelfOf(a, fields), after = SelfOf(b, fields);
+                if (timed)
+                {
+                    // the weapon in hand and the med kit as the room's next YOUR STATE has them
+                    t.Timed++;
+                    int mag = after.Hand == MatchKit.Gun ? after.GunMag : after.Hand == MatchKit.Side ? after.SideMag : -1;
+                    int reload = p.Reloading ? MatchQuant.Ms16(p.ReloadLeft) : 0;
+                    if ((p.Hand != (byte)after.Hand || MatchQuant.Ms16(p.Cooldown) != MatchQuant.Ms16(after.CooldownS) ||
+                         reload != MatchQuant.Ms16(after.ReloadS) || p.Mag != mag || p.Healing != after.Healing) &&
+                        wrong.Count < 6)
+                        wrong.Add(string.Format(CultureInfo.InvariantCulture,
+                            "{0} pair {1} (tick {2}, acks {3}..{4}): the weapon {5} cooldown {6} ms reload {7} ms mag {8} " +
+                            "med kit {9}; the room's {10} {11} ms {12} ms {13} {14}", name, k, MatchVectors.L(b[0]), ackA,
+                            ackB, p.Hand, MatchQuant.Ms16(p.Cooldown), reload, p.Mag, p.Healing, (byte)after.Hand,
+                            MatchQuant.Ms16(after.CooldownS), MatchQuant.Ms16(after.ReloadS), mag, after.Healing));
+                }
+                if (after.Healing) t.Healing++;
                 if (Math.Sqrt(after.Vx * after.Vx + after.Vz * after.Vz) > 0.5) t.Moved++;
                 if (!after.OnFloor) t.Air++;
                 if (after.Stance == MatchStance.Crouch) t.Crouched++;
@@ -276,7 +311,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Flags = (byte)L("flags"),
                 StanceLock = (ushort)L("stanceLock"),
                 SinceShot = (ushort)L("sinceShot"),
-                Hp = 2000,
+                Hp = (ushort)(at.ContainsKey("hp") ? L("hp") : 2000),
+                Medkits = (byte)(at.ContainsKey("medkits") ? L("medkits") : 0),
                 Hand = (byte)L("hand"),
                 Gun = (byte)L("gun"),
                 GunMag = (byte)L("gunMag"),

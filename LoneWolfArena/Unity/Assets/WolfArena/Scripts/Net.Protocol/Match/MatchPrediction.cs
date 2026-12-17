@@ -9,8 +9,8 @@
 // and the 11 after it).
 //
 // WHAT IT KEEPS. The input ticks the phone sent, by seq (the last Kept: more than ever wait for the room), each with what
-// its step made of the timers (the stance lock, the weapon's cooldown and reload, the hand) and of the way a lying body
-// lies; and the newest YOUR STATE with its ack_seq and phase (the base). YOUR STATE carries all of the room's movement
+// its step made of the timers (the stance lock, the weapon's cooldown and reload, the hand, the cooldowns of the two
+// weapons put away, which the room keeps as they were) and of the way a lying body lies; and the newest YOUR STATE with its ack_seq and phase (the base). YOUR STATE carries all of the room's movement
 // state but the way a lying body lies, and its timers in whole ms: the phone keeps its own exact timers while they
 // agree with YOUR STATE's to the ms, and takes YOUR STATE's when they do not (the design), and its own body yaw. A seq
 // given again (MatchInputPacker's early rebase) or one never given (a tick the room then repeats: its held buttons,
@@ -32,8 +32,12 @@
 // (Tests/Net.Protocol/Match/MatchPredictionGoldenTests.cs).
 //
 // THE WEAPONS' NUMBERS (what the weapon in hand does to the run and the trigger: move_mult, fire_move, equip, interval,
-// the magazine and the reload) are weapons.gd's as Core.Rules has them (Weapons, NUMBERS_V), the numbers HELLO tells
-// the room the phone was built with: the room refuses another NUMBERS (KICK BAD_NUMBERS), so they are its own. A room
+// the magazine and the reload) are weapons.gd's as Core.Rules has them (Weapons), the game's own. HELLO tells the room
+// their version (NUMBERS_V) and the room refuses another version (KICK BAD_NUMBERS), but the version does not prove the
+// tables: the room's (server gen/weapons.js) are made from weapons.gd and may lag behind it under the same NUMBERS_V
+// (MatchPredictionGoldenTests.TheRoomsWeaponNumbersAreTheGames writes out each weapon whose numbers differ). With a gun
+// whose numbers differ the prediction parts from the room (its run, the timing of its shots, its magazine) and each
+// snapshot corrects it, smoothed (MatchOwnFighter): the room's tables must follow weapons.gd (the integrator's). A room
 // of other numbers (a test's, the golden's) gives its own with SetNumbers.
 //
 // Zero allocations per tick and per snapshot: numbers, and arrays made once.
@@ -100,6 +104,7 @@ namespace WolfArena.Net.Protocol.Match
         readonly double[] reloadAt = new double[Kept];
         readonly bool[] reloadingAt = new bool[Kept];
         readonly byte[] handAt = new byte[Kept];
+        readonly double[] coolOfAt = new double[Kept * 3];  // the three weapons' cooldowns, by kit index
         readonly double[] bodyYawAt = new double[Kept];
         bool anySent;
         uint newest;
@@ -162,6 +167,14 @@ namespace WolfArena.Net.Protocol.Match
         public ref readonly FighterMotionState State => ref m;
         /// The way the lying body lies (radians, Godot's yaw), as the prediction turned it.
         public double BodyYaw => bodyYaw;
+        /// The weapon in hand after Seq as the prediction has it (combat.js WeaponState): its kit index (MatchKit), its
+        /// cooldown and reload left (s), whether it reloads, its magazine (-1: none); and whether a med kit goes on.
+        public byte Hand => hand;
+        public double Cooldown => cooldown;
+        public bool Reloading => reloading;
+        public double ReloadLeft => reloadLeft;
+        public int Mag => Infinite ? -1 : magOf[hand];
+        public bool Healing => m.Healing;
         /// The newest input tick sent (Sent), and whether any was.
         public bool AnySent => anySent;
         public uint NewestSeq => newest;
@@ -317,7 +330,18 @@ namespace WolfArena.Net.Protocol.Match
             reserveOf[(int)MatchKit.Gun] = me.GunReserve;
             reserveOf[(int)MatchKit.Side] = me.SideReserve;
             reserveOf[(int)MatchKit.Fists] = 0;
-            coolOf[0] = coolOf[1] = coolOf[2] = 0;
+            // the weapons put away keep their cooldowns (combat.js: only the one in hand ticks, rules.js _fighterStep's
+            // w.tick; switchWeapon draws one at max(its cooldown, its equip)): as this phone's step left them after the
+            // ack's tick; none at a new round's place (combat.js resetForRound's setLoadout sets every weapon) or without
+            // that tick's step
+            if (made && !me.MovedByRoom)
+            {
+                int c = i * 3;
+                coolOf[0] = coolOfAt[c];
+                coolOf[1] = coolOfAt[c + 1];
+                coolOf[2] = coolOfAt[c + 2];
+            }
+            else coolOf[0] = coolOf[1] = coolOf[2] = 0;
             Hold(me.Hand <= MatchKit.Side ? (byte)me.Hand : (byte)MatchKit.Fists);
             cooldown = own && Ms(coolAt[i]) == Ms(me.CooldownS) ? coolAt[i] : me.CooldownS;
             reloading = me.Reloading;
@@ -386,6 +410,11 @@ namespace WolfArena.Net.Protocol.Match
                 reloadingAt[i] = reloading;
                 handAt[i] = hand;
                 bodyYawAt[i] = bodyYaw;
+                int c = i * 3;
+                coolOfAt[c] = coolOf[0];
+                coolOfAt[c + 1] = coolOf[1];
+                coolOfAt[c + 2] = coolOf[2];
+                coolOfAt[c + hand] = cooldown;
             }
         }
 
@@ -421,7 +450,7 @@ namespace WolfArena.Net.Protocol.Match
             m.Ads = (bt & MatchButtons.Ads) != 0 && !m.Healing && !m.Reviving && !def.Melee;
             FighterMotion.SetSprint(ref m, (bt & MatchButtons.Sprint) != 0 && !fire, fire);
             if ((bt & MatchButtons.Jump) != 0) FighterMotion.DoJump(ref m);
-            if ((bt & MatchButtons.Reload) != 0 && !m.Healing) StartReload();
+            if ((bt & MatchButtons.Reload) != 0) StartReload();
             if ((bt & MatchButtons.Heal) != 0) UseMedkit();
         }
 
@@ -461,7 +490,8 @@ namespace WolfArena.Net.Protocol.Match
             m.FireMove = def.FireMove;
         }
 
-        // combat.js useMedkit: a med kit starts (sprint and the sight off), or the one going on stops
+        // combat.js useMedkit: a med kit starts (sprint and the sight off, the reload of the weapon in hand stopped:
+        // f.weapon().cancelReload()), or the one going on stops
         void UseMedkit()
         {
             if (m.Healing)
@@ -473,14 +503,18 @@ namespace WolfArena.Net.Protocol.Match
             m.Healing = true;
             m.Sprinting = false;
             m.Ads = false;
+            reloading = false;
         }
 
         // weapon_state.gd, the timers and the magazine of the weapon in hand
         bool Infinite => def.Mag < 0;
         bool CanFire => !reloading && cooldown <= 0 && (Infinite || magOf[hand] > 0);
 
+        // combat.js startReload (the RELOAD button's, the empty magazine's): never while a med kit goes on, down or dead;
+        // then weapon_state.gd start_reload
         void StartReload()
         {
+            if (m.Healing || !m.Alive || m.Knocked) return;
             int reserve = reserveOf[hand];
             if (Infinite || reloading || magOf[hand] >= def.Mag || reserve == 0) return;
             reloading = true;
