@@ -3,8 +3,10 @@
 // (pause, focus, low memory, a new audio device, a new scene) and asks Android (AndroidPhone) every second or few for the
 // network, a phone call and the heat, and feeds PhoneLife, which tells every listener once. What the game does about
 // them by itself, here:
-//  - the screen: never sleeps in a match, its loading or the boot; in a menu while the player touched it lately or a
-//    part of the game holds it (Core's ScreenAwake; the Godot game keeps it on always: Bootstrap.ScreenSleepTimeout);
+//  - the screen: never sleeps in a match, its loading or the boot; in a menu while the player touched it lately, the
+//    lobby waits for others (a search, a room, a group, START's loading: Lobby.BusyForInvites, asked once a second) or
+//    a part of the game holds it (Core's ScreenAwake; a hold's end counts as a touch; the Godot game keeps it on
+//    always: Bootstrap.ScreenSleepTimeout);
 //  - a phone call ringing or on: the game's sound pauses (AudioListener.pause), the voice chat's microphone stops as in
 //    the background (NetVoice: APPLICATION_PAUSED), and a match does what it does when the app goes to the background
 //    (Arena.AppPaused: offline the pause menu; online the controls let go and the match runs on); all back after it;
@@ -54,6 +56,11 @@ namespace WolfArena.App
         /// <summary>Tests: a finger or a key is down this frame (the old Input: both input systems are on).</summary>
         public static Func<bool> Touching = () => Input.touchCount > 0 || Input.anyKeyDown;
 
+        /// <summary>Tests: the lobby waits for others without a touch (asked once a second in the Lobby scene).</summary>
+        public static Func<bool> LobbyWaits = () => Current != null && Current.LobbyBusy();
+
+        static readonly object LobbyHold = new object();     // the hold the lobby's waits take (KeepScreenOn)
+
         readonly HashSet<object> holds = new HashSet<object>();
         readonly HeatSteps heat = new HeatSteps();
         readonly MemoryTrim trim = new MemoryTrim();
@@ -68,6 +75,8 @@ namespace WolfArena.App
         bool listening;
         bool powerSave;
         bool callPaused;          // the sound and the voice were paused for a call
+        bool lobbyWaited;         // LobbyHold is taken
+        LobbyEntry lobby;         // the Lobby scene's entry, found once per scene
 
         public PhoneLife Life { get; private set; }
         public IPhoneCalls Calls { get; private set; }
@@ -198,6 +207,12 @@ namespace WolfArena.App
         {
             SceneName = name ?? "";
             lastTouch = now;              // a new screen counts as the player's
+            lobby = null;
+            if (lobbyWaited && SceneName != SceneNames.Lobby)
+            {
+                lobbyWaited = false;
+                holds.Remove(LobbyHold);
+            }
             ApplyScreen(ScreenAwake.KeepOn(SceneName, 0.0, holds.Count));
         }
 
@@ -235,6 +250,13 @@ namespace WolfArena.App
                 Life.SetCall(PhoneCall.IsCall(Calls.AudioMode()));
                 if (callPaused)
                     KeepCallQuiet();
+                bool waits = SceneName == SceneNames.Lobby && LobbyWaits();
+                if (waits != lobbyWaited)
+                {
+                    lobbyWaited = waits;
+                    Say(waits ? "the lobby waits for others: screen held on" : "the lobby waits no more");
+                    KeepScreenOn(LobbyHold, waits);
+                }
             }
             heatT -= dt;
             if (heatT <= 0.0)
@@ -390,6 +412,16 @@ namespace WolfArena.App
 
         void OnThermalChanged(int before, int now_) => Say("thermal " + before + " -> " + now_);
 
+        /// <summary>The lobby waits for others (Lobby.BusyForInvites: a room hosted, joined or open, a group, a search,
+        /// a match, START's loading); false before its screen is built.</summary>
+        bool LobbyBusy()
+        {
+            if (lobby == null)
+                lobby = FindAnyObjectByType<LobbyEntry>();
+            WolfArena.UI.Lobby view = lobby != null ? lobby.View : null;
+            return view != null && view.StartButton != null && view.BusyForInvites();
+        }
+
         void OnMemoryLow()
         {
             if (!trim.Ask(now))
@@ -407,8 +439,8 @@ namespace WolfArena.App
                 return;
             if (on)
                 holds.Add(who);
-            else
-                holds.Remove(who);
+            else if (holds.Remove(who))
+                lastTouch = now;          // the wait's end shows the player something new: as a new screen
             bool keep = ScreenAwake.KeepOn(SceneName, now - lastTouch, holds.Count);
             if (keep != ScreenKeptOn)
                 ApplyScreen(keep);

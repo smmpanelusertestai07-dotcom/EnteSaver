@@ -50,7 +50,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   Scripts/App/Mobile/PhoneHost.cs (Unity's pause, focus, low memory, audio device and scene messages; asks Android
   for the network every 2 s, a call every 1 s, the heat and battery saver every 5 s; what the game does: the screen
   never sleeps in a match, its loading or the boot, and a menu left alone 5 minutes sleeps as the phone's setting
-  unless a part holds it; a call silences the game (AudioListener.pause), pauses the voice chat's microphone as the
+  unless the lobby waits for others (Lobby.BusyForInvites: a search, a room, a group, START's loading) or a part
+  holds it; the lobby's open SETTINGS panel writes the settings as the app goes to the background; a call silences the game (AudioListener.pause), pauses the voice chat's microphone as the
   background does, and a match does what it does when the app goes to the background; a new audio device restarts
   the looping music and ambience (Audio.RouteChanged) and a running microphone; a hot phone lowers the graphics
   one step as SETTINGS does, AUTO off, with a line for the player; memory warnings free unused assets at most every

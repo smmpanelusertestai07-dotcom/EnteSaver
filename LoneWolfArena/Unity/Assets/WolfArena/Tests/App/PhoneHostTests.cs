@@ -59,7 +59,9 @@ namespace WolfArena.App.Tests
         TestClock clock;
         PhoneHost host;
         bool touch;
+        bool waiting;
         Func<bool> touching;
+        Func<bool> lobbyWaits;
         Func<NetworkReachability> reachability;
         string folder;
         readonly List<string> lines = new List<string>();
@@ -71,8 +73,11 @@ namespace WolfArena.App.Tests
             Services.Reset();
             touching = PhoneHost.Touching;
             reachability = PhoneHost.Reachability;
+            lobbyWaits = PhoneHost.LobbyWaits;
             touch = false;
+            waiting = false;
             PhoneHost.Touching = () => touch;
+            PhoneHost.LobbyWaits = () => waiting;
             PhoneHost.Reachability = () => NetworkReachability.ReachableViaLocalAreaNetwork;
             AudioListener.pause = false;
             phone = new TestPhone();
@@ -89,6 +94,7 @@ namespace WolfArena.App.Tests
             PhoneHost.ResetForTests();
             PhoneHost.Touching = touching;
             PhoneHost.Reachability = reachability;
+            PhoneHost.LobbyWaits = lobbyWaits;
             AudioListener.pause = false;
             Services.Reset();
             if (folder != null)
@@ -133,9 +139,39 @@ namespace WolfArena.App.Tests
             host.Step(ScreenAwake.MENU_IDLE_S * 2.0);
             Assert.That(host.ScreenKeptOn, Is.True, "a search waits: the screen stays on");
             host.KeepScreenOn(search, false);
-            Assert.That(host.ScreenKeptOn, Is.False, "let go after the menu was left alone");
+            Assert.That(host.ScreenKeptOn, Is.True, "let go: the wait's end shows something new, as a new screen");
+            host.Step(ScreenAwake.MENU_IDLE_S + 1.0);
+            Assert.That(host.ScreenKeptOn, Is.False, "then left alone: the phone's own timeout");
             host.KeepScreenOn(search, false);
-            Assert.That(host.ScreenKeptOn, Is.False);
+            Assert.That(host.ScreenKeptOn, Is.False, "a second let-go changes nothing");
+        }
+
+        [Test]
+        public void TheLobbyWaitingForOthersHoldsTheScreenOn()
+        {
+            host.EnterScene(SceneNames.Lobby);
+            waiting = true;                         // a search, a room, a group, START's loading
+            host.Step(PhoneHost.CALL_CHECK_S);
+            host.Step(ScreenAwake.MENU_IDLE_S * 2.0);
+            Assert.That(host.ScreenKeptOn, Is.True, "the lobby waits for others: the screen stays on");
+            Assert.That(Said("the lobby waits for others: screen held on"), Is.EqualTo(1));
+
+            waiting = false;
+            host.Step(PhoneHost.CALL_CHECK_S);
+            Assert.That(Said("the lobby waits no more"), Is.EqualTo(1));
+            Assert.That(host.ScreenKeptOn, Is.True, "the wait's end counts as a touch");
+            host.Step(ScreenAwake.MENU_IDLE_S + 1.0);
+            Assert.That(host.ScreenKeptOn, Is.False, "then left alone");
+
+            waiting = true;
+            host.Step(PhoneHost.CALL_CHECK_S);
+            Assert.That(host.ScreenKeptOn, Is.True, "a new wait");
+            host.EnterScene(SceneNames.Arena);      // the match found: the wait goes with the lobby
+            host.EnterScene(SceneNames.Lobby);
+            waiting = false;
+            host.Step(ScreenAwake.MENU_IDLE_S + 1.0);
+            Assert.That(host.ScreenKeptOn, Is.False, "back in the lobby, no wait and no touch: no hold left over");
+            Assert.That(Said("the lobby waits no more"), Is.EqualTo(1), "the scene change let go without a line");
         }
 
         [Test]
