@@ -572,6 +572,11 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
       ...). It also refuses some harmless lines ("weapon balance", "map pool", "faster entry"): say
       them another way. Write the notes about the game (modes, guns, maps, outfits, fixes), never
       about its paid parts.
+      First, before it asks or stores anything, it checks the APK's signer: apksigner verify
+      --print-certs (on PATH, else the newest build-tools of ANDROID_HOME, ANDROID_SDK_ROOT or
+      ~/Android/Sdk; without apksigner keytool -printcert -jarfile, v1 signatures only) must name
+      the page's SIGNING CERTIFICATE SHA-256 (dl/src/page.js SIGNING_CERT_SHA256): another
+      certificate, none, or no tool to read it is refused, with the expected and the found value.
       It shows what the site offers now, then the build and its notes exactly as the page will
       show them, and asks: type yes (anything else, or no answer, changes nothing; to script it,
       echo yes | dl/tools/pack.sh ..., once you have read the lines). A version names one APK for
@@ -596,6 +601,7 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   for the integrator's own test phones (their installer fetches an address itself), beside the
   players' build and never in its place: the page, the link and the counter stay as they are.
     dl/tools/pack.sh --test <the APK> [hours]    (the environment of a publish; it asks nothing)
+      checks no signer (the link serves no page; a test build may carry another key) and
       stores the APK (its parts checked as a publish's) with a new key, all with a KV expiration of
       those hours (6 when not given, at most 48), replacing the test before it. Its stdout is the
       link alone: t/<key>/<name>, the path after /<TOKEN>/, or the whole link when WA_DL_URL (the
