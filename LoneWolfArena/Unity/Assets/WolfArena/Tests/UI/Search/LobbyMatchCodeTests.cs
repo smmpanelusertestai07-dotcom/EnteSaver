@@ -1,13 +1,14 @@
 // unity/sp-start, tests only: Assets/WolfArena/Tests/UI/Search/LobbyMatchCodeTests.cs (EditMode, WolfArena.UI.Tests).
-// UI/Screens/Search/LobbyOnline.Codes.cs on a fake ticket desk (TicketDesk) and lobby (FakeLobby): the challenge this
-// phone sent, accepted, starts the challenger's room on the match server (RoomTickets.Challenge: "new", the other
-// player named for the notices), or is called off with DUEL CANCELLED when it cannot start here; a match's code heard
-// asks for this phone's place once (a challenge's and a DUEL's other side on team 1, a group member on its own team)
-// and its seat loads the online match; one that cannot be asked for is a notice; a code for another Cloud, kind or a
-// phone with no lobby asks nothing. The player who accepted unable to take the code (ChallengeLeft): the challenge's
-// room stops with arena.gd's OPPONENT LEFT notice. Only the lobby group's own seats (its DUO / SQUAD search, its DUEL,
-// its own match) are the group's match (GroupSeat: PLAY AGAIN TOGETHER), never a grouped player's 1 vs 1 with someone
-// else. The Cloud's side (the code on the wire, the challenge held, taken, refused) is Net.Protocol's
+// UI/Screens/Search/LobbyOnline.Codes.cs on a fake ticket desk (TicketDesk) and lobby (FakeLobby), its Cloud offline:
+// the challenge this phone sent, accepted, starts the challenger's room on the match server (RoomTickets.Challenge:
+// "new", the other player named for the notices), or ends with DUEL CANCELLED here when it cannot start; a match's code
+// heard asks for this phone's place once (a challenge's and a DUEL's other side on team 1, a group member on its own
+// team) and its seat loads the online match; one that cannot be asked for is a notice; a code for another Cloud, kind
+// or a phone with no lobby asks nothing; the other phone of a challenge gone before its match began (ChallengeLeft) is
+// arena.gd's OPPONENT LEFT. Only the lobby group's own seats (its DUO / SQUAD search, its DUEL, its own match) are the
+// group's match (GroupSeat: PLAY AGAIN TOGETHER), never a grouped player's 1 vs 1 with someone else. The challenge held
+// on two online phones (the code on the wire only while held, CANCEL and BLOCK, the hold let go, the code taken or
+// refused, a room that cannot start) is LobbyChallengeHeldTests'; the Cloud's side alone is Net.Protocol's
 // CloudMatchCodeTests. Nothing here talks to a network.
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -145,27 +146,22 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheOtherPhoneUnableToTakeTheCodeStopsTheChallengesRoomWithANotice()
+        public void TheOtherPhoneGoneBeforeTheMatchIsOpponentLeft_OnlyForThisLobbysCloudAndRoom()
         {
             online.Attach(lobby);
-            Assert.That(online.ChallengeTaken(cloud, "b", "NIGHTFOX"), Is.EqualTo(""));
-            RoomAnswer("333333");
-            online.Process(0.016);
-            Assert.That(online.RoomBusy(), Is.True, "the challenge's room waits for the other phone");
-            string room = cloud.ChallengeRoomName();        // (the challenge's match room: none on a Cloud offline)
-            Assert.That(online.ChallengeLeft(new Cloud(null, null, null, null, null, null), room, "NIGHTFOX"), Is.EqualTo(""),
+            Assert.That(online.ChallengeLeft(new Cloud(null, null, null, null, null, null), "r1", "LEADA"), Is.EqualTo(""),
                 "another Cloud's is nothing of this lobby's");
-            Assert.That(online.ChallengeLeft(cloud, room + "x", "NIGHTFOX"), Is.EqualTo(""), "another challenge's room");
-            Assert.That(online.RoomBusy(), Is.True);
-            Assert.That(desk.Leaves, Is.EqualTo(0));
-            Assert.That(online.ChallengeLeft(cloud, room, "NIGHTFOX"), Is.EqualTo(LobbyOnline.LEFT_BEFORE));
-            Assert.That(online.RoomBusy(), Is.False, "its room ticket stops");
-            Assert.That(desk.Leaves, Is.EqualTo(1), "out of the match server's room ({leave: true})");
+            Assert.That(online.ChallengeLeft(cloud, "", "LEADA"), Is.EqualTo(""), "no room: no challenge");
+            Assert.That(lobby.Dialogs.Modal, Is.Null);
+            // (the phone that accepted: the challenger's lobby could not start the room; no ticket here yet)
+            Assert.That(online.ChallengeLeft(cloud, "r1", "LEADA"), Is.EqualTo(LobbyOnline.LEFT_BEFORE));
             Assert.That(lobby.Texts(), Does.Contain(OnlineEnd.OPPONENT_LEFT), "arena.gd's words for a 1 vs 1 that never began");
             Assert.That(Notice(), Is.EqualTo("The other player left before the match began. Nothing was counted."));
-            online.Process(1.5);
-            Assert.That(desk.Searches, Is.EqualTo(2), "nothing asked again (the room's \"new\" and one ask with its code)");
-            Assert.That(lobby.Loads, Is.Empty);
+            Assert.That(desk.Asks, Is.Empty);
+            lobby.Dialogs.CloseModal();
+            lobby.StartDisabled = true;         // (a match loading here: no notice over it)
+            Assert.That(online.ChallengeLeft(cloud, "r1", "LEADA"), Is.EqualTo(LobbyOnline.LEFT_BEFORE));
+            Assert.That(lobby.Dialogs.Modal, Is.Null);
         }
 
         // ------------------------------------------------------------------------------------- a code heard

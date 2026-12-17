@@ -5,39 +5,135 @@
 // hears it (CodeRelay.CodeHeard), whose wait ends once its lobby takes it; a challenge held for its room ticket stays
 // the challenger's one challenge (WAITING FOR ..., no other challenge, no timeout) until the ticket ends, then ends
 // quietly once its code went; CANCEL meanwhile ends it (the lobby then stops its ticket); a code the other lobby cannot
-// take tells the challenger at once ("bye": CodeRelay.ChallengeLeft); a challenge whose room could not start is called
-// off at once; the group leader's code for its own match and its DUEL reaches the members in the group's room, never a
-// member's. The test plays each phone's lobby where the lobby answers (LobbyOnline: HoldChallenge, TakeChallengeCode,
-// RefuseChallengeCode, LeaveChallengeRoom).
+// take tells the challenger at once ("bye": CodeRelay.ChallengeLeft); a room the challenger's lobby cannot start tells
+// the one who accepted at once the same way (OPPONENT LEFT there, never DUEL CANCELLED); a challenge whose room could
+// not start is called off at once; the group leader's code for its own match and its DUEL reaches the members in the
+// group's room, never a member's. The test plays each phone's lobby where the lobby answers (LobbyOnline: HoldChallenge,
+// TakeChallengeCode, RefuseChallengeCode, RefuseChallengeRoom, LeaveChallengeRoom); the UI's LobbyChallengeHeldTests
+// play the lobbies themselves on these phones (ChallengePhones, through this assembly's InternalsVisibleTo).
+using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Tests.Relay;
 using WolfArena.Save;
+using static WolfArena.Net.Protocol.Tests.Social.ChallengePhones;
+
+// (the UI's two-phone lobby tests, Tests/UI/Search/LobbyChallengeHeldTests.cs, play ChallengePhones on MemRelay)
+[assembly: InternalsVisibleTo("WolfArena.UI.Tests")]
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    /// Phones of an online challenge on MemRelay (CloudMatchCodeTests; the UI's LobbyChallengeHeldTests): the social
+    /// lane's links as the App sets them, phones that list each other, and what the tests read of a Cloud that its
+    /// public face does not show (cloud.gd's _room, _accept_ms, _outgoing's "took").
+    internal static class ChallengePhones
+    {
+        internal static readonly string R = Cloud.ROOT;
+
+        /// Before a test: the social lane's links on a test link (NetRooms, NetGroup, NetChat, NetMatch), nothing carried
+        /// over, nobody hearing CodeRelay, key texts strict.
+        internal static void Fresh()
+        {
+            CarryOver.ResetForTests();
+            CodeRelay.ResetForTests();
+            Cloud.KeyTextsStrict = true;
+            var link = new TestSocialLink();
+            NetRooms.Link = link;
+            NetGroup.Link = link;
+            NetChat.Link = link;
+            NetMatch.Link = link;
+        }
+
+        /// After it: the links and CodeRelay's listeners let go.
+        internal static void Forget()
+        {
+            CodeRelay.ResetForTests();
+            NetRooms.Link = null;
+            NetGroup.Link = null;
+            NetChat.Link = null;
+            NetMatch.Link = null;
+            CarryOver.ResetForTests();
+            Cloud.KeyTextsStrict = true;
+        }
+
+        /// Two phones online that list each other (their names, outfits and keys, as presence lists them): A "LEADA",
+        /// B "JOINB".
+        internal static (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) TwoPhones()
+        {
+            var r = new MemRelay();
+            MemRelay.Phone a = r.Add("A", 1, "LEADA");
+            MemRelay.Phone b = r.Add("B", 2, "JOINB");
+            r.Online();
+            a.C.Peers[b.Id] = new GDict { { "name", "JOINB" }, { "bundle", "default" }, { "pk", b.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
+            b.C.Peers[a.Id] = new GDict { { "name", "LEADA" }, { "bundle", "default" }, { "pk", a.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
+            return (r, a, b);
+        }
+
+        /// A third phone C, online, that A and B list too.
+        internal static MemRelay.Phone Third(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
+        {
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            c.C.StartLobby();
+            c.Ws.State = WsState.Open;
+            r.Until(() => c.C.Connected, 0.016, 60);
+            r.Run(0.5);
+            foreach (MemRelay.Phone p in new[] { a, b })
+            {
+                p.C.Peers[c.Id] = new GDict { { "name", "THIRDC" }, { "bundle", "default" }, { "pk", c.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
+                c.C.Peers[p.Id] = new GDict { { "name", p.Game.Profile["name"] }, { "bundle", "default" }, { "pk", p.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
+            }
+            return c;
+        }
+
+        /// A challenges B (DUEL 1 VS 1) and B's popup shows it; B has not answered yet.
+        internal static void Challenge(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
+        {
+            string shown = "";
+            Action<string> show = who => shown = who;
+            b.C.Invited += show;
+            Assert.That(a.C.Invite(b.Id), Is.True, "the challenge goes out");
+            r.Until(() => shown != "", 0.016, 200);
+            b.C.Invited -= show;
+            Assert.That(shown, Is.EqualTo("LEADA"));
+        }
+
+        /// The "can" messages `p` sent to `to`'s inbox.
+        internal static int Cans(MemRelay.Phone p, MemRelay.Phone to)
+        {
+            int n = 0;
+            foreach (GDict d in p.SaidOn(R + "/u/" + to.Id))
+                if (GV.Str(d.Get("t", "")) == "can")
+                    n++;
+            return n;
+        }
+
+        /// The packets `p` sent in the match room `room` (sealed: a code, a "bye").
+        internal static int RoomPackets(MemRelay.Phone p, string room) => p.SaidOn(R + "/r/" + room).Count;
+
+        /// cloud.gd _room: the challenge's match room this Cloud is in ("" none).
+        internal static string RoomOf(Cloud c) => c.Room;
+
+        /// cloud.gd _accept_ms: when this Cloud accepted a challenge whose match it waits for (0 none).
+        internal static long AcceptMsOf(Cloud c) => c.AcceptMs;
+
+        /// _outgoing's "took": the challenge this Cloud sent was accepted ("acc").
+        internal static bool Took(Cloud c) => GV.Truthy(c.Outgoing.Get("took", false));
+    }
+
     public class CloudMatchCodeTests
     {
-        static readonly string R = Cloud.ROOT;
-        TestSocialLink link;
         readonly List<(Cloud c, string id, string name)> taken = new List<(Cloud, string, string)>();
         readonly List<(Cloud c, string kind, string code, string from)> heard = new List<(Cloud, string, string, string)>();
         readonly List<(Cloud c, string room, string name)> left = new List<(Cloud, string, string)>();
         string answer = "take";             // the lobby of the phone that hears a challenge's code: "take", "refuse" or ""
 
         [SetUp]
-        public void Fresh()
+        public void SetUp()
         {
             Services.Reset();
-            CarryOver.ResetForTests();
-            CodeRelay.ResetForTests();
-            Cloud.KeyTextsStrict = true;
-            link = new TestSocialLink();
-            NetRooms.Link = link;
-            NetGroup.Link = link;
-            NetChat.Link = link;
-            NetMatch.Link = link;
+            ChallengePhones.Fresh();
             taken.Clear();
             heard.Clear();
             left.Clear();
@@ -57,54 +153,16 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         [TearDown]
-        public void Forget()
+        public void TearDown()
         {
-            CodeRelay.ResetForTests();
-            NetRooms.Link = null;
-            NetGroup.Link = null;
-            NetChat.Link = null;
-            NetMatch.Link = null;
+            ChallengePhones.Forget();
             Services.Reset();
-            CarryOver.ResetForTests();
-            Cloud.KeyTextsStrict = true;
-        }
-
-        /// Two phones online that list each other (their names, outfits and keys, as presence lists them).
-        static (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) TwoPhones()
-        {
-            var r = new MemRelay();
-            MemRelay.Phone a = r.Add("A", 1, "LEADA");
-            MemRelay.Phone b = r.Add("B", 2, "JOINB");
-            r.Online();
-            a.C.Peers[b.Id] = new GDict { { "name", "JOINB" }, { "bundle", "default" }, { "pk", b.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
-            b.C.Peers[a.Id] = new GDict { { "name", "LEADA" }, { "bundle", "default" }, { "pk", a.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
-            return (r, a, b);
-        }
-
-        /// A third phone C, online, that A and B list too.
-        static MemRelay.Phone Third(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
-        {
-            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
-            c.C.StartLobby();
-            c.Ws.State = WsState.Open;
-            r.Until(() => c.C.Connected, 0.016, 60);
-            r.Run(0.5);
-            foreach (MemRelay.Phone p in new[] { a, b })
-            {
-                p.C.Peers[c.Id] = new GDict { { "name", "THIRDC" }, { "bundle", "default" }, { "pk", c.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
-                c.C.Peers[p.Id] = new GDict { { "name", p.Game.Profile["name"] }, { "bundle", "default" }, { "pk", p.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
-            }
-            return c;
         }
 
         /// A challenges B, B's popup shows it and B accepts: A's lobby hears it.
         void Accepted(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
         {
-            string shown = "";
-            b.C.Invited += who => shown = who;
-            Assert.That(a.C.Invite(b.Id), Is.True, "the challenge goes out");
-            r.Until(() => shown != "", 0.016, 200);
-            Assert.That(shown, Is.EqualTo("LEADA"));
+            Challenge(r, a, b);
             r.Run(2.0);
             b.C.Answer(true);
             r.Until(() => taken.Count > 0, 0.016, 200);
@@ -118,16 +176,6 @@ namespace WolfArena.Net.Protocol.Tests.Social
             string room = a.C.ChallengeRoomName();
             Assert.That(a.C.HoldsChallenge(room), Is.True);
             return room;
-        }
-
-        /// The "can" messages `p` sent to `to`'s inbox.
-        static int Cans(MemRelay.Phone p, MemRelay.Phone to)
-        {
-            int n = 0;
-            foreach (GDict d in p.SaidOn(R + "/u/" + to.Id))
-                if (GV.Str(d.Get("t", "")) == "can")
-                    n++;
-            return n;
         }
 
         // ---------------------------------------------------------------- an accepted challenge
@@ -310,6 +358,60 @@ namespace WolfArena.Net.Protocol.Tests.Social
             // A "bye" from anyone but the one who accepted, or once the challenge is over, is nothing.
             a.C.OnMatchRoomCode(new byte[64]);
             Assert.That(left.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ARoomTheChallengersLobbyCannotStart_TellsTheOneWhoAcceptedAtOnce()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            var failed = new List<string>();
+            b.C.InviteFailed += who => failed.Add(who);
+            Accepted(r, a, b);
+            string room = a.C.ChallengeRoomName();
+            Assert.That(b.C.AcceptMs, Is.GreaterThan(0L), "B waits in the challenge's match room");
+
+            // A's lobby cannot start the room (a match loading there): end_session("left")'s "bye", A's challenge over.
+            a.C.RefuseChallengeRoom();
+            Assert.That(a.C.Outgoing.IsEmpty(), Is.True, "_outgoing = {}");
+            Assert.That(a.C.ChallengeRoomName(), Is.EqualTo(""), "_leave_room()");
+            Assert.That(a.C.HoldsChallenge(room), Is.False);
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(""));
+            r.Until(() => left.Count > 0, 0.016, 100);
+            Assert.That(left.Count, Is.EqualTo(1));
+            Assert.That(left[0].c, Is.SameAs(b.C), "the one who accepted hears it (its lobby: OPPONENT LEFT)");
+            Assert.That(left[0].room, Is.EqualTo(room));
+            Assert.That(left[0].name, Is.EqualTo("LEADA"));
+            Assert.That(b.C.Room, Is.EqualTo(""), "B's wait is over, the match room left");
+            Assert.That(b.C.AcceptMs, Is.EqualTo(0L));
+            Assert.That(b.Filters, Does.Not.Contain(R + "/r/" + room));
+            r.Run(30.0, 0.1);                               // (past JOIN_TIMEOUT_MS)
+            Assert.That(failed, Is.Empty, "never DUEL CANCELLED on B");
+            Assert.That(Cans(a, b), Is.EqualTo(0), "no \"can\"");
+            Assert.That(heard, Is.Empty);
+            Assert.That(left.Count, Is.EqualTo(1), "once");
+            Assert.That(RoomPackets(a, room), Is.EqualTo(1), "one \"bye\"");
+            foreach ((string topic, byte[] payload, bool _) in a.Said)
+            {
+                if (topic == R + "/r/" + room)
+                    Assert.That(GStr.FromUtf8(payload), Does.Not.Contain("bye"), "sealed: the relay sees no word of it");
+            }
+        }
+
+        [Test]
+        public void RefuseChallengeRoom_BeforeTheAcc_CallsTheChallengeOff()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            int gone = 0;
+            b.C.InviteCancelled += () => gone++;
+            Challenge(r, a, b);
+            string room = a.C.ChallengeRoomName();
+            Assert.That(room, Is.Not.Empty, "the challenger's phone is in its room from the challenge on");
+            a.C.RefuseChallengeRoom();                      // (no "acc" yet: no accepted room to refuse)
+            Assert.That(a.C.Outgoing.IsEmpty(), Is.True);
+            r.Until(() => gone > 0, 0.016, 100);
+            Assert.That(Cans(a, b), Is.EqualTo(1), "cancel_invite's \"can\": B's challenge popup goes");
+            Assert.That(RoomPackets(a, room), Is.EqualTo(0), "no \"bye\"");
+            Assert.That(left, Is.Empty);
         }
 
         [Test]

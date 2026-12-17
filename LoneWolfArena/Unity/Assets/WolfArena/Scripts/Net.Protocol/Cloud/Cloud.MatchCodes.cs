@@ -10,11 +10,15 @@
 //                           keys), again every CodeRelay.AGAIN_S while the room waits (as "join" went every second). The
 //                           challenge stays the challenger's (_outgoing, "held": WAITING FOR ..., CANCEL, no other
 //                           challenge, no INVITE_TIMEOUT_MS) until its room ticket ends, as Godot kept _outgoing until
-//                           "joined" started the match. The phone that accepted hears the code (CodeRelay.CodeHeard) and
-//                           its lobby takes it (TakeChallengeCode: the wait over, the room left; it asks for its place,
-//                           RoomTickets.Join on team 1) or cannot (RefuseChallengeCode: a match loading there, as
-//                           lobby_friends.gd _on_net_session refused with end_session("left")): the challenger then hears
-//                           "bye" in the room at once (CodeRelay.ChallengeLeft: its room ticket stops, OPPONENT LEFT).
+//                           "joined" started the match. A challenger's lobby that cannot start the room
+//                           (RefuseChallengeRoom: a match loading there, as lobby_friends.gd _on_net_session refused the
+//                           session with end_session("left")) says "bye" in the room: the one who accepted, still
+//                           waiting there, leaves it and its lobby says OPPONENT LEFT (CodeRelay.ChallengeLeft), as
+//                           arena.gd did when the session ended before the 1 vs 1 began. The phone that accepted hears
+//                           the code (CodeRelay.CodeHeard) and its lobby takes it (TakeChallengeCode: the wait over, the
+//                           room left; it asks for its place, RoomTickets.Join on team 1) or cannot (RefuseChallengeCode:
+//                           a match loading there, _on_net_session's refusal again): the challenger then hears "bye" in
+//                           the room at once (CodeRelay.ChallengeLeft: its room ticket stops, OPPONENT LEFT).
 //   the group's own match   _group_launch_with's "gstart" (the relay match room's name and keys, to the members). Here
 //   and the group's DUEL    the code of the leader's room on the match server goes in the group's room as GROUP_KIND
 //                           (_group_send: the group's keys, the leader's signature where the group signs); each member
@@ -48,9 +52,11 @@ namespace WolfArena.Net.Protocol
         /// Cloud.RefuseChallengeCode (nobody answers: the phone that accepted gives up after JOIN_TIMEOUT_MS, DUEL
         /// CANCELLED there).
         public static event Action<Cloud, string, string, string> CodeHeard;
-        /// The player who accepted this phone's challenge could not take its code (its "bye" in the match room): the
-        /// Cloud, the challenge's match room, that player's name. The challenge is over here already (_outgoing empty,
-        /// the room left): the lobby stops the room ticket it held for it.
+        /// The other phone of a challenge left before its match began (its sealed "bye" in the challenge's match room):
+        /// the Cloud, the challenge's match room, that player's name. On the challenger's phone the player who accepted
+        /// could not take the code (Cloud.RefuseChallengeCode); on the phone that accepted the challenger's lobby could
+        /// not start the room (Cloud.RefuseChallengeRoom). The challenge is over here already (_outgoing empty, the
+        /// room left): the lobby stops a room ticket it held for it and says OPPONENT LEFT.
         public static event Action<Cloud, string, string> ChallengeLeft;
 
         public static void TellTaken(Cloud c, string id, string name) => ChallengeTaken?.Invoke(c, id, name);
@@ -111,6 +117,27 @@ namespace WolfArena.Net.Protocol
         {
             if (Room != "" && GV.Truthy(Outgoing.Get("took")) && GV.Str(Outgoing.Get("room", "")) == Room)
                 Outgoing["held"] = true;
+        }
+
+        /// The lobby cannot start the room of this phone's accepted challenge (LobbyOnline.ChallengeTaken: no lobby, a
+        /// match loading there or START greyed, another room starting, no match server): lobby_friends.gd
+        /// _on_net_session refused the session that "joined" had started with end_session("left"), whose "bye" (sealed
+        /// in the match room) the one who accepted hears at once (its lobby says arena.gd's OPPONENT LEFT:
+        /// CodeRelay.ChallengeLeft there), and whose _outgoing = {}, session_team = {} and _leave_room() end the
+        /// challenge here. No "can" goes (that would read DUEL CANCELLED there). A challenge whose room is not its
+        /// accepted one (no "acc" yet, a Lan's room) is called off as before (cancel_invite).
+        public void RefuseChallengeRoom()
+        {
+            if (InSession || RoomTransport != null || Room == "" || !GV.Truthy(Outgoing.Get("took"))
+                || GV.Str(Outgoing.Get("room", "")) != Room)
+            {
+                CancelInvite();
+                return;
+            }
+            Publish(ROOT + "/r/" + Room, RoomPacket(new GDict { { "k", "ev" }, { "e", "bye" }, { "d", new List<object>() } }));
+            Outgoing = new GDict();
+            SessionTeam = new GDict();
+            LeaveRoom();
         }
 
         /// Whether the challenge whose match room is `room` is still this phone's: its room not left, not called off
@@ -191,7 +218,10 @@ namespace WolfArena.Net.Protocol
         /// from the other phone only, each counter once:
         ///   the phone that accepted, waiting  the challenger's code (never from a player blocked meanwhile): its lobby
         ///                                     hears it (CodeRelay.CodeHeard) and answers (TakeChallengeCode,
-        ///                                     RefuseChallengeCode)
+        ///                                     RefuseChallengeCode); "bye" from the challenger, whose lobby could not
+        ///                                     start the room (RefuseChallengeRoom): the wait is over and the room
+        ///                                     left with no DUEL CANCELLED, the lobby told (CodeRelay.ChallengeLeft:
+        ///                                     OPPONENT LEFT, as _on_room's "bye" ended the session the 1 vs 1 loaded)
         ///   the challenger, its "acc" heard   "bye" from the one who accepted (RefuseChallengeCode): the challenge is
         ///                                     over (no "can": they left), the room left, the lobby told
         ///                                     (CodeRelay.ChallengeLeft)
@@ -212,18 +242,19 @@ namespace WolfArena.Net.Protocol
             TheirSeq = n;
             string kind = GV.Str(d.Get("k", ""));
             string who = GV.Str(Opponent.Get("name", "PLAYER"));
-            if (!waits)
+            if (kind == "ev" && GV.Str(d.Get("e", "")) == "bye")
             {
-                if (kind != "ev" || GV.Str(d.Get("e", "")) != "bye")
-                    return;
                 string room = Room;
-                Outgoing = new GDict();
-                SessionTeam = new GDict();
+                if (!waits)
+                {
+                    Outgoing = new GDict();
+                    SessionTeam = new GDict();
+                }
                 LeaveRoom();
                 CodeRelay.TellLeft(this, room, who);
                 return;
             }
-            if (kind != CodeRelay.ROOM_KIND || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
+            if (!waits || kind != CodeRelay.ROOM_KIND || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
                 || (game != null && game.IsBlocked(opp)))
                 return;
             CodeRelay.TellHeard(this, "challenge", code, who);

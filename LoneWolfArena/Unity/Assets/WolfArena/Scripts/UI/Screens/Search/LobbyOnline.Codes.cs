@@ -10,7 +10,9 @@
 //                           went, else called off: the other phone hears it at once, DUEL CANCELLED there). Called off
 //                           here meanwhile (CANCEL, BLOCK: no longer Cloud.HoldsChallenge), its ticket stops; the other
 //                           phone unable to take the code (ChallengeLeft), its ticket stops with arena.gd's OPPONENT LEFT
-//                           notice. A challenge that cannot start here is called off with the reason as its notice.
+//                           notice. A challenge that cannot start here is refused as _on_net_session refused its session
+//                           (Cloud.RefuseChallengeRoom: "bye", so the other phone says OPPONENT LEFT, ChallengeLeft
+//                           there), and this lobby's notice says why when it is up.
 //   the group's DUEL and    the leader's room's code goes to the members in the group's room, the same way.
 //   its own match
 //   a code heard            CodeHeard: RoomTickets.Join with it (a challenge's and a DUEL's other side on team 1, a
@@ -29,7 +31,8 @@ namespace WolfArena.UI
     public sealed partial class LobbyOnline
     {
         /// arena.gd's words when the other phone left before the match began (its session ended while the 1 vs 1 loaded):
-        /// the challenger's notice, under OnlineEnd.OPPONENT_LEFT, when the player who accepted could not take the code.
+        /// the notice under OnlineEnd.OPPONENT_LEFT on either phone of a challenge whose other side could not go on (the
+        /// one who accepted could not take the code, or the challenger's lobby could not start the room).
         public const string LEFT_BEFORE = "The other player left before the match began. Nothing was counted.";
 
         double codeT;
@@ -38,9 +41,10 @@ namespace WolfArena.UI
         string heldRoom = "";            // the match room of the challenge whose room ticket runs
 
         /// CodeRelay.ChallengeTaken: the player this phone challenged accepted. Its room on the match server starts
-        /// (StartChallenge); when it cannot (no lobby here or a match loading on it, as _on_net_session refused a 1 vs 1
-        /// then; a match starting; the server closed) the challenge is called off and the notice says why. "" when it
-        /// goes.
+        /// (StartChallenge); when it cannot (no lobby here or a match loading on it, as lobby_friends.gd _on_net_session
+        /// refused a 1 vs 1 then; a match starting; the server closed) the challenge ends as that refusal ended its
+        /// session (Cloud.RefuseChallengeRoom: end_session("left")'s "bye", so the one who accepted reads arena.gd's
+        /// OPPONENT LEFT, not DUEL CANCELLED) and this lobby's notice says why. "" when it goes.
         public string ChallengeTaken(Cloud c, string id, string name)
         {
             if (c == null || !ReferenceEquals(c, cloudOf()))
@@ -53,7 +57,7 @@ namespace WolfArena.UI
                 c.HoldChallenge();
                 return "";
             }
-            c.CancelInvite();
+            c.RefuseChallengeRoom();
             ISearchLobby l = lobby;
             if (l != null && l.Dialogs != null && !l.StartDisabled)
                 l.Dialogs.Notice(RoomTickets.DUEL_CANCELLED, why);
@@ -98,20 +102,28 @@ namespace WolfArena.UI
             return why;
         }
 
-        /// CodeRelay.ChallengeLeft: the player who accepted this phone's challenge could not take its code (its lobby
-        /// busy: the "bye" of Cloud.RefuseChallengeCode). The challenge is over on the Cloud already; its room ticket
-        /// stops and the notice says it as arena.gd did when the session ended before the 1 vs 1 began (OPPONENT LEFT,
-        /// LEFT_BEFORE). "" when it was not this lobby's challenge, else the notice's text.
+        /// CodeRelay.ChallengeLeft: the other phone of a challenge left before its match began, its "bye" in the
+        /// challenge's match room `matchRoom`: on the challenger's phone the player who accepted could not take the code
+        /// (Cloud.RefuseChallengeCode: the room ticket held for that room stops), on the phone that accepted the
+        /// challenger's lobby could not start the room (Cloud.RefuseChallengeRoom: no ticket here yet). The challenge
+        /// is over on the Cloud already; the notice says it as arena.gd did when the session ended before the 1 vs 1
+        /// began (OPPONENT LEFT, LEFT_BEFORE). "" when it was not this lobby's challenge (another Cloud, another room
+        /// than the one held), else the notice's text.
         public string ChallengeLeft(Cloud c, string matchRoom, string name)
         {
-            if (c == null || !ReferenceEquals(c, cloudOf()) || !string.Equals(matchRoom ?? "", heldRoom, StringComparison.Ordinal))
+            if (c == null || !ReferenceEquals(c, cloudOf()) || string.IsNullOrEmpty(matchRoom))
                 return "";
-            heldRoom = "";
-            RoomTicket t = room;
-            if (t != null && t.Running && t.Owner && string.Equals(t.Kind, "challenge", StringComparison.Ordinal))
+            if (heldRoom.Length != 0)
             {
-                t.Stop();
-                ForgetRoom();
+                if (!string.Equals(matchRoom, heldRoom, StringComparison.Ordinal))
+                    return "";
+                heldRoom = "";
+                RoomTicket t = room;
+                if (t != null && t.Running && t.Owner && string.Equals(t.Kind, "challenge", StringComparison.Ordinal))
+                {
+                    t.Stop();
+                    ForgetRoom();
+                }
             }
             ISearchLobby l = lobby;
             if (l != null && l.Dialogs != null && !l.StartDisabled)
