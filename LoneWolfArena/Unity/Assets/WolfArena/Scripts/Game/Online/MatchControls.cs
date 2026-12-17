@@ -3,8 +3,8 @@
 // controls call, and the state it shows), with IKitView and IHudPlayerView (the HUD looks them up on the controls), over
 // MatchSession.Wish (what the INPUT carries: the stick, the look, the held buttons, the hand and the stance), its presses
 // (MatchSession.Press) and YOUR STATE (MatchView.Me: the fighter as the room has it). It takes over from OnlineControls,
-// the stand-in that reads the fingers until a HUD binds these (NetarenaHooks). Nothing is predicted: the room moves,
-// fires, reloads and heals the fighter, and these only ask as player.gd's input asks its own fighter.
+// the stand-in that reads the fingers until a HUD binds these (NetarenaHooks). The room moves, fires, reloads and heals
+// the fighter, and these only ask as player.gd's input asks its own fighter.
 // player.gd's input rules on main, as the room hears them (design/MATCH_SERVER.txt INPUT; rules.js _input):
 //   - the stick (move_dir) and the look (add_look: LOOK.curve's stroke, the sight's sensitivity, FIRE's drag at
 //     sens_fire, the run's free look of run modes TAP and DRAG) go into Wish every frame they move; the eye button's free
@@ -24,8 +24,8 @@
 //   - a new round's reset (MatchSession.RoundReset), a knock and the end of the fighter drop what player.gd drops then.
 // The recoil the phone keeps (RECOIL_KEEP of each kick of its own shots, OnlineGuns) goes into Wish's pitch when the
 // room tells the shot (OwnShot): the room counts that share as the phone's (the drag headshot's flick, AIM ASSIST).
-// TODO(combat): the aim assist (its friction, the drag regions, ASSIST and the red crosshair's magnetism) comes with the
-// combat lane's player port; CrosshairOnTarget here is the camera's ray on an enemy's body.
+// The aim assist (the red crosshair, the friction and the drag regions, the tracking and the pull, the first shot's wait,
+// the drag headshot's ASSIST under the room's flick rule) is MatchControls.Assist.cs.
 // The HUD's events: HitLanded (HIT, the player's own hits) and Damaged (HURT) are told by OnlineArenaView. Pressed (a
 // press as it goes to the session) and the state reads are the tests' too. Off while its switch (OnlineControls's
 // enabled: the tests' hand on Wish) is off, and deaf while the pause menu is open. Allocates nothing per frame.
@@ -40,7 +40,7 @@ namespace WolfArena.Game.Online
 {
     /// The player's controls in an online match (see the file's head).
     [DefaultExecutionOrder(-100)]
-    public sealed class MatchControls : MonoBehaviour, IPlayerControls, IKitView, IHudPlayerView
+    public sealed partial class MatchControls : MonoBehaviour, IPlayerControls, IKitView, IHudPlayerView
     {
         /// Ticks past the tick an ask of hand or stance reached the room after which the wish follows YOUR STATE again.
         public const long ASK_TICKS = 12;
@@ -175,7 +175,7 @@ namespace WolfArena.Game.Online
         }
 
         /// One frame of `delta` seconds (Update's; the tests may call it): what YOUR STATE changed, the asks of hand and
-        /// stance, the held buttons into Wish, the free look's way back, the crosshair on a target.
+        /// stance, the free look's way back, the aim assist (MatchControls.Assist.cs), the held buttons into Wish.
         public void Step(float delta)
         {
             if (Session == null)
@@ -227,9 +227,9 @@ namespace WolfArena.Game.Online
                 }
             }
             EaseFreeLook(delta);
-            SetHeld(ref w, MatchButtons.Fire, firing);
+            ThinkAssist(delta);
+            SetHeld(ref w, MatchButtons.Fire, firing && shotWait < 0.0);
             SetHeld(ref w, MatchButtons.Ads, ads || adsUntilTap);
-            onTarget = AimOnEnemy();
         }
 
         // The hand and the stance follow YOUR STATE once no ask waits (the room took it, refused it or changed it since).
@@ -281,6 +281,7 @@ namespace WolfArena.Game.Online
             wasAlive = true;
             wasKnocked = false;
             kitAtDeath = new GDict();
+            ResetAssist();
         }
 
         // knocked or eliminated: the item away, FIRE let go, the sight down
@@ -292,6 +293,7 @@ namespace WolfArena.Game.Online
             adsUntilTap = false;
             ads = false;
             freeLook = false;
+            ResetAssist();
         }
 
         static void SetHeld(ref MatchInputSample w, ushort button, bool on)
@@ -311,7 +313,8 @@ namespace WolfArena.Game.Online
         // ------------------------------------------------------------------ the room's shots and hits (OnlineArenaView)
 
         /// The room told a shot of the player's own (SHOT, Mine) with weapon index `weapon`: the time of it (the HUD's noise
-        /// cue), player.gd _apply_recoil's share of the kick kept in the aim, and the bolt action's scope down.
+        /// cue), player.gd _apply_recoil's share of the kick kept in the aim (not while the assist holds a target), the
+        /// flick it spends when it was asked as a drag headshot, and the bolt action's scope down.
         public void OwnShot(int weapon, double nowS)
         {
             lastShotTime = nowS;
@@ -329,8 +332,11 @@ namespace WolfArena.Game.Online
             else if (st == MatchStance.Prone)
                 k *= 0.6;
             double kick = d.RecoilV * (1.0 + d.RecoilRamp * Math.Min(burst, 14)) * k;
-            Session.Wish.Pitch = GMath.Clampf(Session.Wish.Pitch + kick * OnlineGuns.RECOIL_KEEP * Deg,
-                PlayerCamera.PITCH_MIN * Deg, PlayerCamera.PITCH_MAX * Deg);
+            FlickKick(kick * OnlineGuns.RECOIL_KEEP);   // (the room's flick rule takes the kept part out of a rise)
+            if (!AssistEngaged())               // (the assist holding a target keeps it in the hold instead)
+                Session.Wish.Pitch = GMath.Clampf(Session.Wish.Pitch + kick * OnlineGuns.RECOIL_KEEP * Deg,
+                    PlayerCamera.PITCH_MIN * Deg, PlayerCamera.PITCH_MAX * Deg);
+            ShotSpends();                       // a shot asked as a drag headshot spends the flick
             if (d.Scope == "sniper" && ads && !scopeHold && !adsUntilTap)
                 ads = false;            // bolt action: the scope drops after each shot
         }
@@ -371,7 +377,7 @@ namespace WolfArena.Game.Online
         /// add_look on the screen (the drag and Screen.height in the same pixels).
         public void AddLook(Vector2 relPx, bool fromFireButton = false) => AddLook(relPx, fromFireButton, Screen.height);
 
-        /// player.gd add_look() without the aim assist: a drag of `rel` pixels (y down) on a view `viewHeight` high.
+        /// player.gd add_look(): a drag of `rel` pixels (y down) on a view `viewHeight` high (on a target, the assist's turn).
         public void AddLook(Vector2 rel, bool fromFireButton, float viewHeight)
         {
             if (!On || !Alive)
@@ -392,7 +398,7 @@ namespace WolfArena.Game.Online
             if (fromFireButton)
                 degPerPx *= Math.Max(Player.Setting("sens_fire", Player.SENS_FIRE_DEFAULT), 1.0) / 100.0;
             double rate = StrokeRate(fromFireButton ? 1 : 0, rel / vh);
-            Player.Look(ref Session.Wish.Yaw, ref Session.Wish.Pitch, rel, degPerPx, rate);
+            AssistedLook(rel, degPerPx, rate, vh);
         }
 
         /// look_deg_per_px(): the hip's or the sight's sensitivity, and through a sight the zoom.
@@ -451,6 +457,11 @@ namespace WolfArena.Game.Online
                 SetHeld(ref Session.Wish, MatchButtons.Revive, false);     // firing cancels a revive
             bool was = firing;
             firing = on && Alive && !Knocked;
+            bool tap = false;
+            if (firing && !was)
+                PressWaits();                   // the hold afresh; the first shot may wait for the drag (Assist)
+            else if (!firing && was)
+                tap = ReleaseWaiting();         // released while it waited
             OnlineGun d = Gun;
             if (firing && !was && !d.Melee && !d.Infinite && Ammo <= 0)
                 Play("dry_click", -6.0);        // an empty magazine: the click (the room reloads)
@@ -486,9 +497,11 @@ namespace WolfArena.Game.Online
                     adsUntilTap = true;         // (the scope comes down once the tap went)
                 }
             }
-            if (firing && !was)
+            if (firing && !was && shotWait < 0.0)
                 Press(MatchButtons.Fire);       // a quick tap still fires
-            SetHeld(ref Session.Wish, MatchButtons.Fire, firing);
+            else if (tap)
+                FireOnce();                     // (the first shot waited: the tap fires it)
+            SetHeld(ref Session.Wish, MatchButtons.Fire, firing && shotWait < 0.0);
             SetHeld(ref Session.Wish, MatchButtons.Ads, ads || adsUntilTap);
         }
 
@@ -667,11 +680,6 @@ namespace WolfArena.Game.Online
         }
 
         int ItemCount(string item) => item == "wall" ? Shields : Grenades;
-
-        /// forget_aim_hold(): the aim assist's hold (TODO(combat)); nothing to forget here.
-        public void ForgetAimHold()
-        {
-        }
 
         /// start_free_look(): the eye button down (not while firing).
         public void StartFreeLook()
@@ -1008,58 +1016,6 @@ namespace WolfArena.Game.Online
         {
             Vector3 e = GodotEye(Me);
             return GodotSpace.ToUnity(new GVec3(e.x, e.y, e.z));
-        }
-
-        // The camera's centre ray on an enemy's body within the gun's reach, nothing of the map before it (player.gd's
-        // crosshair_on_target without the assist's hit zones: the room's fighters are capsules here).
-        bool AimOnEnemy()
-        {
-            Camera cam = ViewCamera;
-            MatchClient client = Session != null ? Session.Client : null;
-            if (cam == null || client == null || !Alive)
-                return false;
-            OnlineGun d = Gun;
-            float reach = d.Melee ? 2f : 200f;
-            Vector3 o = cam.transform.position, dir = cam.transform.forward;
-            MatchOthers others = client.Others;
-            MatchView v = client.View;
-            float best = float.PositiveInfinity;
-            for (int i = 0; i < others.Count; i++)
-            {
-                ref readonly MatchShownFighter f = ref others[i];
-                if (f.Dead || (v.TeamMode && v.IsMate(f.Slot)))
-                    continue;
-                MatchSession.Body(f.Stance, out float radius, out float height);
-                Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
-                float t = RayCapsule(o, dir, feet + Vector3.up * radius, feet + Vector3.up * (height - radius), radius);
-                if (t >= 0f && t < best && t <= reach)
-                    best = t;
-            }
-            if (float.IsPositiveInfinity(best))
-                return false;
-            return !Physics.Raycast(o, dir, best, Layers.CamMask, QueryTriggerInteraction.Ignore);
-        }
-
-        // The distance along a unit ray to a vertical capsule (the segment a..b, radius r), -1 when it misses.
-        static float RayCapsule(Vector3 o, Vector3 d, Vector3 a, Vector3 b, float r)
-        {
-            // the closest approach of the ray to the segment, then the sphere there
-            Vector3 ab = b - a, ao = o - a;
-            float abab = Vector3.Dot(ab, ab), abd = Vector3.Dot(ab, d), abao = Vector3.Dot(ab, ao);
-            float denom = abab - abd * abd;
-            float t = denom > 1e-6f ? (abd * abao - abab * Vector3.Dot(d, ao)) / denom : 0f;
-            if (t < 0f)
-                t = 0f;
-            float s = abab > 1e-6f ? Mathf.Clamp01((abao + abd * t) / abab) : 0f;
-            Vector3 c = a + ab * s;
-            Vector3 oc = o - c;
-            float bq = Vector3.Dot(oc, d);
-            float cq = Vector3.Dot(oc, oc) - r * r;
-            float disc = bq * bq - cq;
-            if (disc < 0f)
-                return -1f;
-            float hit = -bq - Mathf.Sqrt(disc);
-            return hit >= 0f ? hit : (cq <= 0f ? 0f : -1f);
         }
     }
 }
