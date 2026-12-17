@@ -20,7 +20,8 @@ namespace WolfArena.App
     /// the player's controls (OnlineControls, until the HUD's), and the third-person camera behind the player's own
     /// fighter at the arena camera's numbers (PlayerCamera: the eyes' height, the shoulder, the distance, the hip FOV;
     /// without its sweeps against the map), over the map's sky. The map's spawn barriers stand while the room's round is
-    /// in its PREP (the room's own barriers then). BACK (Escape) leaves the match (OnlineMatch.Leave). Once the match is
+    /// in its PREP (the room's own barriers then). BACK (Escape) is NetarenaHooks.Back: the pause menu in the match (its
+    /// QUIT MATCH asks first), out of the search before it (OnlineMatch.Quit). Once the match is
     /// over (the room ended it, a KICK, the line lost, or no seat) the scene goes back after OVER_S: game.gd's
     /// team_match cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TRAINING GROUND), through
     /// the app's ISceneFlow (none registered, as in the PlayMode tests: the scene stays).
@@ -98,7 +99,7 @@ namespace WolfArena.App
             if (Match == null)
                 return;
             if (Input.GetKeyDown(KeyCode.Escape))
-                Match.Leave();
+                NetarenaHooks.Back(Match, arena);       // arena.gd _notification: the pause menu (out before the match)
             MatchClient client = Match.Session.Client;
             bool prep = client != null && client.View.HasRound && client.View.Phase == MatchPhase.Prep;
             if (prep != barriers)

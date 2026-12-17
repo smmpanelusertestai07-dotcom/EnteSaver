@@ -20,9 +20,11 @@
 // seats as the match's PlayerIdOf; the way out leaves it first (arena.gd leave_session). The fighters' bodies
 // (OnlineFighters: the chars lane's CharacterModel for every fighter, the player's own too, in the ROSTER's outfits; the
 // victory pose; MatchSession's capsules only without the character's GLB) go on the match too.
-// Android back (Escape) over the results is theirs (OnlineScreens: results_screen.gd's back, page 2 to page 1, then the
-// lobby). Not here: during the match it still leaves the match from TeamArenaNetEntry.Update (the online lane's line),
-// where arena.gd _notification opens the pause menu: OnlineArenaView.GoBack is the one to call (the integrator's change).
+// Android back (Escape) on the match's scene is Back (TeamArenaNetEntry.Update calls it): arena.gd _notification's
+// NOTIFICATION_WM_GO_BACK_REQUEST, the pause menu in the match (OnlineArenaView.GoBack; an open one takes it itself, and
+// its QUIT MATCH asks first: PauseMenu), also while the line is lost and the way back is open; out before the match (the
+// search, the socket under way); nothing once it is over for good, where the results take it (OnlineScreens:
+// results_screen.gd's back, page 2 to page 1, then the lobby) and the scene goes back on its own.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -50,6 +52,49 @@ namespace WolfArena.App
         /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
         /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
         /// muted once a HUD drives the player. Returns the match's view (null without a match).
+        /// What Android back does on the match's scene (BackOf).
+        public enum BackWay : byte
+        {
+            Nothing = 0,
+            Pause = 1,          // the pause menu (OnlineArenaView.GoBack)
+            Leave = 2,          // out of the match (OnlineMatch.Quit)
+        }
+
+        /// Back's rule (the file's head): in the match (Playing; Over while the line is lost and the way back is open)
+        /// the pause menu, or out when there is none to open; before it (the search, the socket under way) out; nothing
+        /// before it began or once it is over for good.
+        public static BackWay BackOf(OnlineMatchState state, bool overForGood, bool hasPause)
+        {
+            switch (state)
+            {
+                case OnlineMatchState.Searching:
+                case OnlineMatchState.Joining:
+                    return BackWay.Leave;
+                case OnlineMatchState.Playing:
+                    return hasPause ? BackWay.Pause : BackWay.Leave;
+                case OnlineMatchState.Over:
+                    return overForGood ? BackWay.Nothing : hasPause ? BackWay.Pause : BackWay.Leave;
+                default:
+                    return BackWay.Nothing;
+            }
+        }
+
+        /// Android back (Escape) on the scene of `match`, whose view (Attach's) is `arena`: BackOf's way.
+        public static void Back(OnlineMatch match, OnlineArenaView arena)
+        {
+            if (match == null)
+                return;
+            switch (BackOf(match.State, match.OverForGood, arena != null && arena.Screens != null))
+            {
+                case BackWay.Pause:
+                    arena.GoBack();
+                    break;
+                case BackWay.Leave:
+                    match.Quit();
+                    break;
+            }
+        }
+
         public static OnlineArenaView Attach(Component entry, OnlineMatch match, OnlineControls stand, Camera view, IMapBuilder map)
         {
             if (entry == null || match == null)
@@ -257,8 +302,8 @@ namespace WolfArena.App
 
         void Update()
         {
-            // results_screen.gd's back (NOTIFICATION_WM_GO_BACK_REQUEST) while the results are open: the scene's entry has
-            // its own Escape for the match (OnlineMatch.Leave), which does nothing more once the match is over
+            // results_screen.gd's back (NOTIFICATION_WM_GO_BACK_REQUEST) while the results are open: the scene's entry's
+            // Escape (NetarenaHooks.Back) does nothing once the match is over for good
             if (results != null && Input.GetKeyDown(KeyCode.Escape))
                 results.GoBack();
             Process(Time.unscaledDeltaTime);

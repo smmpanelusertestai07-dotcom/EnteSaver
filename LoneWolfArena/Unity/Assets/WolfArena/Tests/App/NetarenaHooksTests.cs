@@ -80,6 +80,32 @@ namespace WolfArena.App.Tests
 
         OnlineArenaView Attach() => NetarenaHooks.Attach(entryGo.transform, match, stand, null, null);
 
+        [Test]
+        public void AndroidBackOpensThePauseMenuInTheMatchAndLeavesOnlyBeforeIt()
+        {
+            // arena.gd _notification: in the match the pause menu (its QUIT MATCH asks first), also while the line is lost
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Playing, false, true), Is.EqualTo(NetarenaHooks.BackWay.Pause));
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Over, false, true), Is.EqualTo(NetarenaHooks.BackWay.Pause),
+                "the line lost, the way back open: RECONNECTING... under the menu");
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Playing, false, false), Is.EqualTo(NetarenaHooks.BackWay.Leave),
+                "no pause menu to open: out");
+            // before the match: out of the search; over for good: the results' own back, the scene goes back by itself
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Searching, false, true), Is.EqualTo(NetarenaHooks.BackWay.Leave));
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Joining, false, true), Is.EqualTo(NetarenaHooks.BackWay.Leave));
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Over, true, true), Is.EqualTo(NetarenaHooks.BackWay.Nothing));
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Failed, true, true), Is.EqualTo(NetarenaHooks.BackWay.Nothing));
+            Assert.That(NetarenaHooks.BackOf(OnlineMatchState.Idle, false, true), Is.EqualTo(NetarenaHooks.BackWay.Nothing));
+
+            // the match still searching for a seat: back leaves it
+            OnlineArenaView arena = Attach();
+            Assert.That(arena.Screens, Is.Not.Null, "the pause menu's screens are there");
+            NetarenaHooks.Back(match, arena);
+            Assert.That(match.Left, Is.True);
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over));
+            NetarenaHooks.Back(match, arena);
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Over), "nothing more once it is over");
+        }
+
         // the session's client and view (no socket: not a match url), the view bound to it, the room's tick the test's
         MatchView Joined(OnlineArenaView arena)
         {
