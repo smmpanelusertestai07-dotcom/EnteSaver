@@ -1,0 +1,131 @@
+// The mobile lane: the rules of Scripts/Core/Mobile/PhonePolicy.cs (the screen's sleep, a phone call, the heat's steps,
+// freeing memory, the network's lines, the retry schedule). Runs under dotnet too.
+using NUnit.Framework;
+
+namespace WolfArena.Core.Tests
+{
+    public class PhonePolicyTests
+    {
+        [Test]
+        public void TheScreenStaysOnInMatchesAndWhileTheMenusAreTouched()
+        {
+            foreach (string scene in new[] { SceneNames.Bootstrap, SceneNames.Loading, SceneNames.Arena, SceneNames.TeamArena,
+                         SceneNames.TeamArenaNet, null, "Unknown" })
+                Assert.That(ScreenAwake.KeepOn(scene, 3600.0, 0), Is.True, "always on in " + (scene ?? "null"));
+            foreach (string menu in new[] { SceneNames.Login, SceneNames.Lobby, SceneNames.HudEditor })
+            {
+                Assert.That(ScreenAwake.KeepOn(menu, 0.0, 0), Is.True);
+                Assert.That(ScreenAwake.KeepOn(menu, ScreenAwake.MENU_IDLE_S - 0.1, 0), Is.True);
+                Assert.That(ScreenAwake.KeepOn(menu, ScreenAwake.MENU_IDLE_S, 0), Is.False, "the phone's own timeout in " + menu);
+                Assert.That(ScreenAwake.KeepOn(menu, 3600.0, 1), Is.True, "a hold keeps it on");
+            }
+        }
+
+        [TestCase(0, false)]
+        [TestCase(1, true)]
+        [TestCase(2, true)]
+        [TestCase(3, false)]
+        [TestCase(4, true)]
+        [TestCase(5, true)]
+        [TestCase(6, false)]
+        [TestCase(-2, false)]
+        public void APhoneCallIsTheTelephonesModes(int mode, bool call) =>
+            Assert.That(PhoneCall.IsCall(mode), Is.EqualTo(call));
+
+        [Test]
+        public void TheHeatStepsDownOnceAfterAHoldThenWaits()
+        {
+            var heat = new HeatSteps();
+            Assert.That(heat.Check(1.0, HeatSteps.SEVERE, 2), Is.EqualTo(-1), "the first hot reading starts the hold");
+            Assert.That(heat.Check(4.0, HeatSteps.SEVERE, 2), Is.EqualTo(-1), "4 s hot");
+            Assert.That(heat.Check(1.0, HeatSteps.SEVERE + 1, 2), Is.EqualTo(1), "5 s hot: HIGH to MEDIUM");
+            Assert.That(heat.Check(60.0, HeatSteps.SEVERE, 1), Is.EqualTo(-1), "the next step waits");
+            Assert.That(heat.Check(60.0, HeatSteps.SEVERE, 1), Is.EqualTo(0), "120 s later: LOW");
+            Assert.That(heat.Check(300.0, HeatSteps.SEVERE, 0), Is.EqualTo(-1), "never below LOW");
+            Assert.That(heat.Steps, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void CoolingDownStartsTheHoldAgainAndNeverStepsUp()
+        {
+            var heat = new HeatSteps();
+            Assert.That(heat.Check(4.0, HeatSteps.SEVERE, 3), Is.EqualTo(-1));
+            Assert.That(heat.Check(4.0, HeatSteps.SEVERE, 3), Is.EqualTo(-1), "4 s hot");
+            Assert.That(heat.Check(1.0, HeatSteps.SEVERE - 1, 3), Is.EqualTo(-1), "moderate: the hold starts again");
+            Assert.That(heat.Check(1.0, HeatSteps.SEVERE, 3), Is.EqualTo(-1), "hot again: a new hold");
+            Assert.That(heat.Check(4.0, HeatSteps.SEVERE, 3), Is.EqualTo(-1));
+            Assert.That(heat.Check(1.0, HeatSteps.SEVERE, 3), Is.EqualTo(2), "EXTREME to HIGH");
+            Assert.That(heat.Check(500.0, 0, 2), Is.EqualTo(-1), "cool: nothing goes back up by itself");
+            Assert.That(heat.Check(double.NaN, HeatSteps.SEVERE, 5), Is.EqualTo(-1), "a bad time counts as none");
+            Assert.That(heat.Check(double.PositiveInfinity, HeatSteps.SEVERE, 2), Is.EqualTo(-1), "an endless time counts as none");
+        }
+
+        [Test]
+        public void TheFirstHotReadingNeverStepsWhateverTimeCameBeforeIt()
+        {
+            var heat = new HeatSteps();
+            Assert.That(heat.Check(3600.0, HeatSteps.SEVERE + 2, 3), Is.EqualTo(-1), "an hour since the last reading");
+            Assert.That(heat.Check(HeatSteps.HOT_HOLD_S, HeatSteps.SEVERE, 3), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AfterTheBackgroundTheHoldStartsAgain()
+        {
+            var heat = new HeatSteps();
+            Assert.That(heat.Check(1.0, HeatSteps.SEVERE, 3), Is.EqualTo(-1));
+            Assert.That(heat.Check(3.0, HeatSteps.SEVERE, 3), Is.EqualTo(-1), "3 s hot, then the app went away");
+            heat.Forget();
+            Assert.That(heat.Check(HeatSteps.HOT_HOLD_S, HeatSteps.SEVERE, 3), Is.EqualTo(-1), "the first reading after it");
+            Assert.That(heat.Check(HeatSteps.HOT_HOLD_S, HeatSteps.SEVERE, 3), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void MemoryIsFreedAtMostOnceInTheGap()
+        {
+            var trim = new MemoryTrim();
+            Assert.That(trim.Ask(0.0), Is.True);
+            Assert.That(trim.Ask(10.0), Is.False);
+            Assert.That(trim.Ask(MemoryTrim.GAP_S - 0.01), Is.False);
+            Assert.That(trim.Ask(MemoryTrim.GAP_S), Is.True);
+        }
+
+        [Test]
+        public void ThePlayerReadsALineOnlyWhenTheInternetCameOrWent()
+        {
+            NetSample wifi = NetSample.Up(NetKind.Wifi), mobile = NetSample.Up(NetKind.Mobile);
+            Assert.That(NetNotes.For(wifi, NetSample.Offline), Is.EqualTo("YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."));
+            Assert.That(NetNotes.For(NetSample.Offline, mobile), Is.EqualTo(NetNotes.BACK));
+            Assert.That(NetNotes.For(wifi, mobile), Is.Null, "Wi-Fi to mobile data stays online");
+            var saver = mobile;
+            saver.DataSaver = true;
+            saver.Metered = true;
+            Assert.That(NetNotes.For(mobile, saver), Is.Null);
+            var portal = new NetSample { Kind = NetKind.Wifi, CaptivePortal = true };
+            Assert.That(NetNotes.For(mobile, portal), Is.EqualTo(NetNotes.SIGN_IN));
+            Assert.That(NetNotes.For(portal, portal), Is.Null);
+            Assert.That(NetNotes.For(portal, wifi), Is.EqualTo(NetNotes.BACK), "signed in");
+            var notValidated = new NetSample { Kind = NetKind.Wifi };
+            Assert.That(NetNotes.For(wifi, notValidated), Is.Null, "Android's own check failing alone says nothing");
+        }
+
+        [Test]
+        public void TheRetriesWaitLongerUpToTheCap()
+        {
+            var b = new Backoff();
+            Assert.That(b.Fail(), Is.EqualTo(1.0));
+            Assert.That(b.Fail(), Is.EqualTo(2.0));
+            Assert.That(b.Fail(), Is.EqualTo(4.0));
+            Assert.That(b.Fail(), Is.EqualTo(8.0));
+            Assert.That(b.Fail(), Is.EqualTo(16.0));
+            Assert.That(b.Fail(), Is.EqualTo(30.0));
+            for (int i = 0; i < 100; i++)
+                Assert.That(b.Fail(), Is.EqualTo(30.0), "capped, and no overflow after many");
+            Assert.That(b.Fail(1.0), Is.EqualTo(37.5), "a quarter more at most");
+            Assert.That(b.Fail(7.0), Is.EqualTo(37.5));
+            Assert.That(b.Fail(double.NaN), Is.EqualTo(30.0));
+            b.Reset();
+            Assert.That(b.Failures, Is.EqualTo(0));
+            Assert.That(b.Fail(0.5), Is.EqualTo(1.125));
+        }
+    }
+}
