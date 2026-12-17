@@ -53,7 +53,9 @@ listed here. If a part needs something new from the core, add it in its own file
   (this phone lost the relay, or was away about as long as the other waits: `Cloud.AWAY_MS`) is a
   LEFT as with QUIT MATCH. Either way a match whose first fight had not begun counts nowhere; those
   go back to the lobby, which shows `Game.match_notice` ([title, text]) once. What the other
-  phone's events may make here is capped (`spawn_cap(kind)`: its walls and frags per round).
+  phone's events may make here is capped (`spawn_cap(kind)`: its walls and frags per round); its
+  wall stands where it was put down, or as near as stands clear of the fighters run here
+  (`ShieldWall.clear_spot`: at most `ShieldWall.SHIFT_MAX` along its way), else there is none here.
 - Online the HOST decides every round: each phone reports its own player's death ("died":
   [headshot, cause, round], cause `Arena.death_cause()`: "gun" / "frag" (the other's kill: the
   only kill credit), "zone", "fall", "self" (its own frag), "left"); the host decides `DEATH_SETTLE_S` after the first

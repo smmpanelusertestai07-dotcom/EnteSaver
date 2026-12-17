@@ -18,6 +18,11 @@ extends Node
 ## - lying, the aim swung back over the own legs (the lying body turns slower than the aim), QUICK
 ##   WALL: it stands past the legs and the player is never in it nor moved by it; with the stage's
 ##   wall too near behind the legs for one, none (and none spent);
+## - the other phone's QUICK WALL arriving on the player (on the map: standing, lying across and
+##   along its way, and with the one who put it down or another wall right behind the spot): it
+##   stands clear of the player, moved at most ShieldWall.SHIFT_MAX along its way (toward the one who
+##   put it down where it can, never into that one's fighter nor across another wall), or there is
+##   none; the player is never in it nor moved;
 ## - lying, the aim swung back over the own legs and the trigger held: no shot until the lying body
 ##   has turned to within Fighter.PRONE_FIRE_CONE of the aim, the gun turned toward it as far as
 ##   that; then every shot with the gun along the aim, its muzzle out in front; with two fighters at
@@ -28,17 +33,25 @@ extends Node
 ##   put where its states say), standing, crouched and prone, head on and off centre, and into the
 ##   dummy lying prone: no overlap after any tick, never through (head on it stops on its side);
 ##   bots walk into each other head on, off centre, four into one spot, one crawling: the same;
+##   and the TRAINING SQUAD's pile-up (one sliding along a second as a third runs into it from
+##   behind, squeezed between the two; the last tick of a run that failed, replayed and played on,
+##   heading five ways, walking and sprinting) and its step down (one stepping down the first stair
+##   into one running at it, the way back over the stair's edge: another failed run's last tick, on
+##   the stage, heading nine ways): the same;
 ## - the other phone's fighter's states come into the standing player and stop inside it: the
 ##   player is eased out (at most Fighter.SOFT_PUSH a tick: a light push, no jerk) to no overlap,
 ##   on its own side;
+## - the other phone's fighter lying down on the slope (down, up and across it): it leans with the
+##   slope as on its phone, its pads never in the slope, within PAD_OFF of its phone's;
 ## - online, two phones in one (the other phone's fighter run by the same code on a copy of the
-##   stage, each phone drawing the other from its states, 20 a second, 0 / 100 / 250 ms on the way):
+##   stage, each phone drawing the other from its states, 20 a second, 0 to 1000 ms on the way):
 ##   the two run and sprint head on at each other: they stop where they really touch, never pass
 ##   through each other on either phone, neither comes deeper than SHOW_MAX into the other (really,
 ##   or as drawn on either phone), they end up within MEET_MAX of touching, and the player is
 ##   never pushed back harder than a light push; with the trip up to 250 ms longer than the phones
 ##   take it to be (their guess of it is all they have: half the round trip, and one way may take
-##   longer than the other), the same with SHOW_OFF_MAX;
+##   longer than the other), the same with SHOW_OFF_MAX; from rest a step apart, both at once (a
+##   blind start: neither sees the other move before they meet), 100 ms on the way: never through;
 ## - TRAINING SQUAD's bots playing on their own (4 v 4, everyone invulnerable) for SQUAD_S: no
 ##   living fighter overlaps the map, a wall or another by PEN_MAX after any tick.
 ## Prints "COLLIDE CHECK DONE bad=N" and exits with N.
@@ -51,6 +64,7 @@ const POP_MAX := 0.05            # m a tick the drawn body may move without the 
 const SQUAD_S := 20.0
 const SHOW_MAX := 0.12           # m: online, the deepest the other phone's fighter may be drawn into one
 const MEET_MAX := 0.15           # m: online, how far apart two that ran into each other may stop
+const PAD_OFF := 0.03            # m: online, how far the other phone's fighter's lying pads may be from its phone's
 const SHOW_OFF_MAX := 0.2        # m: the same as SHOW_MAX with the trip up to 250 ms longer than the phones take it to be
 const SOLID := Fighter.MASK_ROOM | Fighter.LAYER_BODY | Fighter.LAYER_PUPPET
 ## The stage: beside the map (whose floor ends long before), on a floor of its own.
@@ -110,6 +124,7 @@ var _last_drawn := Vector3.INF
 var _crossed := ""
 var _trail := {}                 # fighter -> its last few ticks (shown with an overlap)
 var _only: PackedStringArray     # LW_COLLIDE_ONLY="spots squad": only those parts (all when empty)
+var _home := Vector3.ZERO        # the player's spawn on the map (FIGHT's start): the other phone's walls land on the map only
 
 
 ## A bot whose AI is its team errand alone (it comes to revive a knocked teammate in `allies`),
@@ -165,6 +180,7 @@ func run(autotest: Node) -> int:
 		return _done()
 	p.invulnerable = true
 	dummy.invulnerable = true
+	_home = p.global_position
 	_expect(dummy.frozen, "the training dummy stands still (frozen)")
 	_only = OS.get_environment("LW_COLLIDE_ONLY").split(" ", false)
 	_build_stage()
@@ -182,6 +198,8 @@ func run(autotest: Node) -> int:
 		await _knocked_in_corners()
 	if _part("wall"):
 		await _own_wall()
+	if _part("netwall"):
+		await _remote_wall()
 	if _part("fire"):
 		await _prone_fire()
 	if _part("revive"):
@@ -192,8 +210,11 @@ func run(autotest: Node) -> int:
 		await _walk_into_bodies()
 	if _part("bots"):
 		await _bots_into_each_other()
+		await _pile_up()
+		await _step_down()
 	if _part("puppet"):
 		await _puppet_comes_in()
+		await _puppet_on_slope()
 	if _part("p2p"):
 		await _two_phones()
 	if _part("squad"):
@@ -722,6 +743,93 @@ func _own_wall() -> void:
 		", lying %s, a wall %s (%d), %d left, the player moved %.4f m" % [str(down), str(put), walls, p.shields, went])
 
 
+## The other phone's QUICK WALL arrives where this phone's player is now (that phone put it down
+## clear of the player as it drew it, a trip and more late, and the player came into the spot
+## since): on the map, between the spawn and the dummy, put down from the dummy's side, its middle
+## 0.1 m past the player's feet (ShieldWall.clear_spot). Standing, and lying across its way: it
+## moves toward the one who put it down (the player stays behind it, as that phone has it). Lying
+## along its way, legs toward the one who put it down (further than ShieldWall.SHIFT_MAX clears),
+## and standing with the one who put it down (its fighter as drawn here) right behind the spot: it
+## moves away, behind the player, never into that fighter. Standing with another wall right behind
+## the spot (between it and the one who put it down): its middle crosses no wall nor anything of the
+## map, so it moves away. Lying along its way with its middle 0.3 m nearer (no room within SHIFT_MAX
+## either way): no wall. Never moved more than SHIFT_MAX; the player never in it nor moved by it.
+func _remote_wall() -> void:
+	var toward := dummy.global_position - _home
+	toward.y = 0.0
+	var spot := _home + toward.normalized() * 4.0
+	var fwd := -toward.normalized()          # from the one who put it down (the dummy's side) to the player
+	var yaw := atan2(-fwd.x, -fwd.z)
+	var across := atan2(-fwd.z, fwd.x)       # lying across the wall's way
+	# [what, stance, facing, the wall's middle along fwd from the player's feet, the way it moves (-1
+	#  toward the one who put it down, 1 away, 0 no wall), that one's fighter along fwd from the
+	#  wall's middle (NAN: none), another wall's middle along fwd from the wall's middle (NAN: none;
+	#  0.06 m clear of the player)]
+	for c: Array in [["standing", STAND, yaw, 0.1, -1, NAN, NAN], ["lying across its way", PRONE, across, 0.1, -1, NAN, NAN],
+			["lying along its way", PRONE, yaw, 0.1, 1, NAN, NAN], ["lying along its way, 0.3 m nearer", PRONE, yaw, -0.3, 0, NAN, NAN],
+			["standing, the one who put it down right behind the spot", STAND, yaw, 0.1, 1, -0.9, NAN],
+			["standing, another wall right behind the spot", STAND, yaw, 0.1, 1, NAN, -0.7]]:
+		for n in arena.get_children():
+			if n is ShieldWall:
+				n.queue_free()
+		await _tick(1)
+		_place(p, spot, float(c[2]))
+		var put := spot + fwd * float(c[3])
+		var pup: TickPuppet = null
+		if not is_nan(float(c[5])):
+			pup = _tick_puppet("THROWER", Vector3.ZERO, 100)
+			pup.global_position = put + fwd * float(c[5])     # before its first tick: it stays there
+			pup.aim_yaw = yaw
+		var behind: ShieldWall = null
+		if not is_nan(float(c[6])):
+			behind = ShieldWall.new()
+			arena.add_child(behind)
+			var behind_at := put + fwd * float(c[6])
+			behind.global_position = behind_at
+			behind.look_at(behind_at + fwd, Vector3.UP)
+		await _tick(10)
+		if int(c[1]) == PRONE:
+			p.toggle_prone()
+			await _tick(40)
+		arena.set("_net_spawns", {})
+		arena.set("_net_buckets", {})            # (its rate goes by the wall clock: this check runs faster)
+		var before := p.global_position
+		_begin("the other phone's quick wall arriving on the player %s" % String(c[0]))
+		arena.call("_on_net_event", "wall", [put.x, put.y, put.z, yaw])
+		var wall: ShieldWall = null
+		for n in arena.get_children():
+			if n is ShieldWall and n != behind and not n.is_queued_for_deletion():
+				wall = n
+		await _run(30, [p])
+		var moved := before.distance_to(p.global_position)
+		var shift := (wall.global_position - put).dot(fwd) if wall != null else 0.0
+		var lying := int(p.stance) == int(c[1])
+		var way := int(c[4])
+		var ok := lying and moved < 0.002 and (wall == null) == (way == 0)
+		if wall != null:
+			ok = ok and shift * float(way) > 0.0 and absf(shift) <= ShieldWall.SHIFT_MAX + 0.001
+		var clear := 0.0
+		if pup != null and wall != null:
+			# the other's fighter behind the wall, out of it (its middle box: its body's radius and the
+			# box's half thickness)
+			clear = (wall.global_position - pup.global_position).dot(fwd) - (ShieldWall.THICK + 0.06) * 0.5 - Fighter.BODY_RADIUS
+			ok = ok and clear > 0.0
+		_end(ok, ", %s, %s, the player moved %.4f m%s" % [
+			"in that stance" if lying else "NOT in that stance",
+			"no wall" if wall == null else "a wall moved %.2f m %s the one who put it down" % [absf(shift), "toward" if shift < 0.0 else "away from"],
+			moved, (", %.2f m clear of that one's fighter" % clear) if pup != null else ""])
+		if pup != null:
+			pup.queue_free()
+		if int(p.stance) != STAND:
+			p.set_stance(STAND, true, true)
+	for n in arena.get_children():
+		if n is ShieldWall:
+			n.queue_free()
+	arena.set("_net_spawns", {})
+	arena.set("_net_buckets", {})
+	await _tick(3)
+
+
 # ---------------------------------------------------------------- firing lying
 
 ## Lying along 0, the aim swung back over the legs (PI) and the trigger held: no shot while the
@@ -944,6 +1052,61 @@ func _bots_into_each_other() -> void:
 	await _tick(3)
 
 
+## The TRAINING SQUAD's pile-up, from a run that failed (GHOST 1.85 cm inside REX): its last tick
+## replayed, each bot where it was and as fast, in the same order in the tree (REX moves before
+## GHOST, so the engine has REX a tick behind when GHOST moves), then played on. VIPER runs into
+## GHOST, GHOST slides along VIPER, REX runs into GHOST from behind, RAPTOR is beside them: GHOST is
+## squeezed between REX and VIPER, heading five ways, walking and sprinting.
+func _pile_up() -> void:
+	var c := Vector3(30, 0, 8)
+	_begin("the TRAINING SQUAD's pile-up: one sliding along a second as a third runs into it from behind")
+	for turn: float in [-45.0, -30.0, -15.0, 0.0, 15.0]:
+		for sprint: bool in [false, true]:
+			var viper := _walker("VIPER", c)
+			var rex := _walker("REX", c + Vector3(-0.07, 0, -1.438))
+			var raptor := _walker("RAPTOR", c + Vector3(0.694, 0, -0.2))
+			var ghost := _walker("GHOST", c + Vector3(0.158, 0, -0.702))
+			await _tick(4)
+			# (the tick's start: the velocities of the tick before, each heading on as it was)
+			viper.velocity = Vector3(-0.69, 0, -2.03)
+			rex.velocity = Vector3(-0.44, 0, 4.63)
+			ghost.velocity = Vector3(-3.52, 0, -0.79)
+			viper.goal = viper.global_position + Vector3(0, 0, -5)
+			rex.goal = rex.global_position + Vector3(-0.095, 0, 0.995) * 5.0
+			raptor.goal = raptor.global_position + Vector3(-0.28, 0, -0.96) * 5.0
+			ghost.goal = ghost.global_position + Vector3(-0.82, 0, 0.57).rotated(Vector3.UP, deg_to_rad(turn)) * 5.0
+			ghost.sprinting = sprint
+			await _run(30, [viper, rex, raptor, ghost])
+			for f: Fighter in [viper, rex, raptor, ghost]:
+				f.queue_free()
+			await _tick(3)
+	_end()
+
+
+## The TRAINING SQUAD's step down, from a run that failed (KAI 4.37 cm inside RAPTOR): RAPTOR stepped
+## down off the open container's floor (0.12 m) into KAI running at it (KAI moved first: the engine
+## had it a tick behind). Its last tick on the stage, turned (the container's +x is the stage's +z):
+## RAPTOR resting on the edge of the first stair (0.1 m), KAI on the floor ahead, each heading three
+## ways. The way out of KAI and the way back both cross the stair's edge: a straight sweep back
+## clips it (Fighter._put_back).
+func _step_down() -> void:
+	_begin("the TRAINING SQUAD's step down: one stepping down the first stair into one running at it")
+	for kai_turn: float in [-20.0, 0.0, 20.0]:
+		for raptor_turn: float in [-20.0, 0.0, 20.0]:
+			var kai := _walker("KAI", Vector3(30.252, 0, -0.146))
+			var raptor := _walker("RAPTOR", Vector3(30.0, 0.095, -0.94))
+			await _tick(4)
+			kai.velocity = Vector3(-2.83, 0, -4.72)
+			raptor.velocity = Vector3(0.85, 0, 4.76)
+			kai.goal = kai.global_position + kai.velocity.normalized().rotated(Vector3.UP, deg_to_rad(kai_turn)) * 5.0
+			raptor.goal = raptor.global_position + raptor.velocity.normalized().rotated(Vector3.UP, deg_to_rad(raptor_turn)) * 5.0
+			await _run(20, [kai, raptor])
+			kai.queue_free()
+			raptor.queue_free()
+			await _tick(3)
+	_end()
+
+
 ## The other phone's fighter's states come into the standing player and stop inside it (its phone
 ## saw this one late): the player is eased out, a little each tick, on its own side.
 func _puppet_comes_in() -> void:
@@ -983,33 +1146,88 @@ func _puppet_comes_in() -> void:
 	await _tick(3)
 
 
+## The other phone's fighter lying down on the slope, facing down it (its legs up it), up it and
+## across it: its states are a fighter's run here there (standing, then lying; that one gone
+## first). It leans with the slope as on its phone (Fighter._update_lean; its phone sends no lean:
+## RemoteFighter._lean_on_floor) from the tick it lies down: its pads never in the slope (they are
+## what the fighters run here keep clear of), at the end within PAD_OFF of where they lay there.
+func _puppet_on_slope() -> void:
+	for c: Array in [["facing down it", PI], ["facing up it", 0.0], ["across it", PI / 2.0]]:
+		var w := _walker("ITS PHONE", Vector3(70.0, 0.85, -3.9), float(c[1]))
+		await _tick(30)
+		var standing := RemoteFighter.pack(w)
+		w.set_stance(PRONE)
+		await _tick(90)
+		var lying := RemoteFighter.pack(w)
+		var tilt := w._prone_tilt
+		var there: Array = w.parts()
+		var lay := int(w.stance) == PRONE
+		w.queue_free()
+		await _tick(2)
+		var pup := _tick_puppet("ITS FIGHTER HERE", Vector3.ZERO, 100)
+		pup.global_position = Vector3(standing[0], standing[1], standing[2])   # before its first tick
+		var feed := func(i: int, st: PackedFloat32Array) -> void:
+			if i % 3 == 0:
+				pup.apply_state(st, int(float(Engine.get_physics_frames()) * 1000.0 / 60.0))
+		for i in 40:
+			await get_tree().physics_frame
+			feed.call(i, standing)
+		_begin("the other phone's fighter lying down on the slope %s" % String(c[0]))
+		for i in 90:
+			await get_tree().physics_frame
+			feed.call(i, lying)
+			_measure([pup])
+		var here: Array = pup.parts()
+		var off := 0.0
+		for k in mini(here.size(), there.size()):
+			off = maxf(off, ((here[k][0] as Vector3) - (there[k][0] as Vector3)).length())
+		_end(lay and int(pup.stance) == PRONE and here.size() == there.size() and off < PAD_OFF,
+			", lying %s here and %s there, leaning (%.3f, %.3f) here and (%.3f, %.3f) there, its pads %.3f m off" % [
+				str(int(pup.stance) == PRONE), str(lay), pup._prone_tilt.x, pup._prone_tilt.z, tilt.x, tilt.z, off])
+		pup.queue_free()
+		await _tick(3)
+
+
 ## Online (P2P): each phone runs its own fighter and draws the other's from the states it sends (20
 ## a second, `lat` ms on the way, drawn NetSmoother.DELAY_MS later still). Two phones in one: this
 ## phone's player on the stage at z 14, the other phone's player (a bot there, run by the same
 ## Fighter code) on a copy of the stage 10 m over, each phone with a RemoteFighter of the other fed
 ## its states (TickPuppet). They run, then sprint, head on at each other: with the trip as the phones
-## take it to be, and up to 250 ms longer (one way may take longer than the other: 400 ms here and
-## 100 there is a round trip of 500, taken to be 250 each way).
+## take it to be (up to 750 ms from 10 m apart; 1 s, the longest arena.ahead_trip takes, from 20 m
+## apart), and up to 250 ms longer (one way may take longer than the other: 400 ms here and 100 there
+## is a round trip of 500, taken to be 250 each way); and from rest a step apart, both at once.
 func _two_phones() -> void:
 	for sprint: bool in [false, true]:
-		for lat: int in [0, 100, 250]:
+		for lat: int in [0, 100, 250, 500, 750]:
 			await _head_on(lat, sprint, lat)
+		# The longest trip arena.ahead_trip takes (AHEAD_TRIP_MAX_S, half a measured round trip of 2 s),
+		# from far enough apart that each phone sees the other start before they meet (from 10 m they
+		# would not: a blind start). Its newest state carried on that long and the margin must fit in
+		# NetSmoother.AHEAD_MAX_MS: with 900 ms there they went 0.71 m deep sprinting, through.
+		await _head_on(1000, sprint, 1000, -1, 20.0)
 		# [ms on the way to this phone, the phones take it to be, ms on the way to the other]
 		for c: Array in [[250, 150, 250], [280, 150, 280], [300, 150, 300], [350, 150, 350], [400, 150, 400],
 				[400, 250, 400], [400, 250, 100]]:
 			await _head_on(c[0], sprint, c[1], c[2])
+		# From rest a step apart, both at once: neither sees the other move before they meet (only
+		# where each stood), so each holds back from the other only there: never through at 100 ms
+		# on the way, however deep (see design/MATCH_SERVER.txt for longer trips).
+		for apart: float in [1.6, 3.0]:
+			await _head_on(100, sprint, 100, -1, apart)
 
 
 ## `lat`: the ms the other's states take to this phone (`lat_b`: the player's to the other; -1: the
 ## same); `trip`: the ms the phones take it to be (RemoteFighter.trip_ms: in a match, half the
-## measured round trip).
-func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1) -> void:
+## measured round trip); `apart`: how far apart they start (m; under 5: from rest a step apart, a
+## blind start, where only never through is required).
+func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := 10.0) -> void:
 	if lat_b < 0:
 		lat_b = lat
+	var blind := apart0 < 5.0
 	var gap := Vector3(0, 0, -10)            # the other phone's copy of the stage
 	_place(p, O + Vector3(30, 0, 14), -PI / 2.0)
-	var other := _walker("OTHER PLAYER", Vector3(40, 0, 14) + gap, PI / 2.0)
-	var pup_b := _tick_puppet("OTHER PLAYER HERE", Vector3(40, 0, 14), trip)         # this phone's of the other
+	var other := _walker("OTHER PLAYER", Vector3(30.0 + apart0, 0, 14) + gap, PI / 2.0)
+	var pup_b := _tick_puppet("OTHER PLAYER HERE", Vector3(30.0 + apart0, 0, 14), trip)         # this phone's of the other
 	var pup_a := _tick_puppet("THE PLAYER THERE", Vector3(30, 0, 14) + gap, trip)    # the other phone's of the player
 	var mail: Array = []                     # [arrives, sent (ms on the ticks' clock), puppet, state]
 	var post := func(i: int) -> void:
@@ -1034,8 +1252,9 @@ func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1) -> void:
 	await _tick(int(float(maxi(lat, lat_b)) / 1000.0 * 60.0) + 15)
 	var same := trip == lat and lat_b == lat
 	var way := ("%d ms on the way" % lat) if lat_b == lat else ("%d ms on the way here, %d there" % [lat, lat_b])
-	_begin("online, %s%s: the player and the other phone's player %s head on at each other" % [
-		way, "" if same else " (the phones take it to be %d)" % trip, "sprinting" if sprint else "running"])
+	var start := (", from rest %.1f m apart" % apart0) if blind else ((", from %.0f m apart" % apart0) if apart0 != 10.0 else "")
+	_begin("online, %s%s%s: the player and the other phone's player %s head on at each other" % [
+		way, "" if same else " (the phones take it to be %d)" % trip, start, "sprinting" if sprint else "running"])
 	var worst := [0.0, 0.0, 0.0, INF, 0.0]   # [deepest really, drawn here, drawn there; the least x apart of the three; the biggest step back]
 	var last_x := [p.global_position.x]
 	var drive := func(i: int) -> void:
@@ -1059,7 +1278,7 @@ func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1) -> void:
 	var apart := Vector2(other.global_position.x - p.global_position.x, other.global_position.z - gap.z - p.global_position.z).length()
 	# (the trip longer than taken: each phone holds its fighter back from where the other's states,
 	# that much older than it thinks, have the other; they meet a little deeper, never through)
-	var most := SHOW_MAX if same else SHOW_OFF_MAX
+	var most := INF if blind else (SHOW_MAX if same else SHOW_OFF_MAX)
 	_end(float(worst[3]) > 0.0 and float(worst[0]) <= most and float(worst[1]) <= most and float(worst[2]) <= most
 			and apart <= 0.72 + MEET_MAX and float(worst[4]) <= Fighter.SOFT_PUSH + 0.005,
 		", deepest really %.3f m, drawn on this phone %.3f m, on the other %.3f m; at least %.2f m apart along the way (never through); pushed back at most %.3f m a tick; %.2f m apart at the end" % [

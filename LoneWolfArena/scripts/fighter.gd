@@ -1091,15 +1091,10 @@ func shield_spot(toward := Vector3.ZERO, dist := 2.0) -> Array:
 
 ## A body part ([a, b, radius]) against a wall put down from here along fwd: [how far along fwd it
 ## is (the wall's face at its side bends toward the one who puts it down: ShieldWall.BEND), how
-## near the wall's middle may come to it]; empty when it is off to the side of the wall.
+## near the wall's middle may come to it]; empty when it is off to the side of the wall
+## (ShieldWall.part_along).
 func _wall_along(part: Array, fwd: Vector3, right: Vector3) -> Array:
-	var r := float(part[2])
-	var rel := ((part[0] as Vector3) + (part[1] as Vector3)) * 0.5 - global_position
-	var side := rel.dot(right)
-	if absf(side) > ShieldWall.SIZE.x * 0.5 + 0.05 + r:
-		return []
-	var bend := ShieldWall.BEND * (1.0 - cos(clampf(side, -2.0, 2.0) / ShieldWall.BEND))
-	return [rel.dot(fwd) + bend, (ShieldWall.THICK + 0.06) * 0.5 + r + 0.05]
+	return ShieldWall.part_along(part, global_position, fwd, right)
 
 
 func deploy_shield(toward := Vector3.ZERO, dist := 2.0) -> bool:
@@ -1586,7 +1581,8 @@ func _update_lean(delta: float) -> void:
 ## (the depth beyond the one it had where it started, with the other where it is now) is taken
 ## back at once: against the other's side flat (a body is a wall: nobody climbs it; it slides
 ## along, never through), on top of it or under it along the way out; where a third body or the
-## map blocks that, back along its own move as far as that frees it (the velocity along it goes).
+## map blocks that, back along its own move as far as that frees it (the velocity along it goes;
+## where the sweep back is stopped short by the map, _put_back).
 ## The other phone's fighter is drawn a little in the past: it is kept out of also where its phone
 ## has it now (_ahead_of), which only holds a move back, never pushes (two players running at each
 ## other stop where they really touch or a little short of it, not where one is drawn; held back so,
@@ -1595,7 +1591,8 @@ func _update_lean(delta: float) -> void:
 ## tick, at most SOFT_PUSH (a light push), to the side (off a head too), never toward the far side
 ## of the first touch (_touch_side): one that came in deeper than its middle is never pushed
 ## through, and no move of its own goes that way while they touch. The velocity into the other
-## goes. The match server does the same (bodies.js keepApart: it has every body where it is).
+## goes. Its own moves are swept against the map and the walls alone (_apart_move). The match
+## server does the same (bodies.js keepApart: it has every body where it is).
 func _keep_apart(from: Vector3) -> void:
 	var near := _near_bodies(from)
 	if near.is_empty():
@@ -1691,7 +1688,7 @@ func _keep_apart(from: Vector3) -> void:
 			push.y = 0.0                 # (the floor holds it: the push to the side stays)
 		if push.length() < 0.0001:
 			break
-		move_and_collide(push)
+		_apart_move(push)
 	_touch_side = sides
 	if not touched:
 		return
@@ -1707,12 +1704,52 @@ func _keep_apart(from: Vector3) -> void:
 				hi = t
 			else:
 				lo = t
-		move_and_collide(from + way * lo - global_position)
+		var to := from + way * lo
+		_apart_move(to - global_position)
+		if global_position.distance_to(to) > 0.001:
+			_put_back(from, way, lo, solids, was, through)
 		if way.length() > 0.000001:
 			var u := way.normalized()
 			var along := velocity.dot(u)
 			if along > 0.0:
 				velocity -= u * along
+
+
+## The way back (to `lo` of the move `way` from `from`) stopped short by the map: a straight sweep
+## back can clip what the move went over or round (the edge of a floor it stepped down from into
+## another, a corner it slid past). The body is put there, else nearer where it started (3/4, 1/2
+## and 1/4 of that, then the start): the first spot where it fits the map no worse than where it is
+## (or within FIT_SLOP), the move's overlaps are gone and nothing of the map is in between
+## (_way_clear). None: it stays.
+func _put_back(from: Vector3, way: Vector3, lo: float, solids: Array, was: Array[float], through: Array[bool]) -> void:
+	var here := _map_depth(global_position)
+	for k in 5:
+		var at := from + way * (lo * (1.0 - k * 0.25))
+		if _map_depth(at) <= maxf(FIT_SLOP, here) and _made_at(at, solids, was, through) <= FIT_SLOP \
+				and _way_clear(global_position, at, stance):
+			global_position = at
+			return
+
+
+## The deepest overlap (m) of this body with its feet at `pos` with the map and the walls alone.
+func _map_depth(pos: Vector3) -> float:
+	var deepest := 0.0
+	for c: Array in _overlaps(stance, pos, prone_yaw, _prone_tilt, false, false):
+		deepest = maxf(deepest, float(c[1]))
+	return deepest
+
+
+## One of _keep_apart's own moves (`by`), swept against the map and the walls alone: the fighters
+## are its business, worked out where they are now. The engine has them where the last physics step
+## left them (a tick behind one that moved since), and one this body touches stops at once any move
+## with the least part toward it: squeezed between two (sliding along one as a third ran into it
+## from behind), the way out of the one it was pushed into was stopped by the other, and so was the
+## way back, which left it inside (the TRAINING SQUAD's pile-up, tests/collide_check.gd).
+func _apart_move(by: Vector3) -> void:
+	var mask := collision_mask
+	collision_mask = MASK_ROOM
+	move_and_collide(by)
+	collision_mask = mask
 
 
 ## Where this body (its feet at `from`) meets fighter f in a standoff (f's feet; INF: none), see

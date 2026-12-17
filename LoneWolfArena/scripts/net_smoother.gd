@@ -20,9 +20,9 @@ const MAX_SPEED := 15.0            # m/s: faster than any fighter runs, so a car
 ## early (a little short of it: Fighter._keep_apart's standoff then meets it halfway), and still in
 ## time where its states took up to about that much longer than taken.
 const AHEAD_MARGIN_MS := 250.0
-## ahead: the newest state carried on at most this long (a trip of 0.5 s, the longest arena._one_way
+## ahead: the newest state carried on at most this long (a trip of 1 s, the longest arena.ahead_trip
 ## takes, plus AHEAD_MARGIN_MS, plus a few states lost on the way)
-const AHEAD_MAX_MS := 900.0
+const AHEAD_MAX_MS := 1400.0
 const AHEAD_SPEED := 7.0           # m/s: ahead's carry (no fighter runs faster on the flat)
 
 var _samples: Array = []           # [{t (ms, the sender's clock), pos, yaw, pitch, turn}], oldest first

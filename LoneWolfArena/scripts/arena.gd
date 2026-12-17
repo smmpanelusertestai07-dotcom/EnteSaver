@@ -366,10 +366,7 @@ func _on_net_event(kind: String, data: Array) -> void:
 				var pos := _net_vec(data, 0)
 				var yaw := float(data[3]) if (data[3] is float or data[3] is int) else NAN
 				if is_finite(yaw) and _remote_spawn_allowed("wall", pos):
-					var wall := ShieldWall.new()
-					add_child(wall)
-					wall.global_position = pos
-					wall.look_at(pos + Vector3(-sin(yaw), 0, -cos(yaw)), Vector3.UP)
+					_net_wall_at(pos, yaw)
 		"rend":
 			# The host's word on this round: [round, winner (1 the host, -1 this phone, 0 a draw),
 			# host's score, this phone's score, timed out, headshot, killer (1 / -1 / 0)].
@@ -667,6 +664,19 @@ func _remote_spawn_allowed(kind: String, pos: Vector3) -> bool:
 		return false
 	_net_spawns[kind] = int(_net_spawns.get(kind, 0)) + 1
 	return true
+
+
+## The other phone's wall ([x, y, z] and its yaw): where that phone put it down, or as near as
+## stands clear of the fighters run here (ShieldWall.clear_spot), else none (still one of its walls).
+func _net_wall_at(pos: Vector3, yaw: float) -> void:
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var at := ShieldWall.clear_spot(pos, fwd, get_tree().get_nodes_in_group("fighters"), get_world_3d().direct_space_state)
+	if not at.is_finite():
+		return
+	var wall := ShieldWall.new()
+	add_child(wall)
+	wall.global_position = at
+	wall.look_at(at + fwd, Vector3.UP)
 
 
 ## The walls ("wall") or frags ("grenade") one player may use in a round: the round's starting
@@ -1531,17 +1541,26 @@ func _one_way() -> float:
 
 
 ## The trip the other phone's states are taken to take (s) for where its fighter is now
-## (RemoteFighter.ahead_motion: the fighters run here hold back from it), which errs long: _one_way
-## once the round trip to that phone is measured, before that at least AHEAD_TRIP_S (this phone's
-## own round trip to the relay says nothing of the other phone's link). NetSmoother.ahead adds its
-## margin on top.
+## (RemoteFighter.ahead_motion: the fighters run here hold back from it), which errs long: half the
+## round trip to that phone once it is measured, as long as it is up to AHEAD_TRIP_MAX_S (not
+## _one_way's 0.5 s: a trip taken shorter than it is lets two players pass through each other);
+## before that as _one_way has it, at least AHEAD_TRIP_S (this phone's own round trip to the relay
+## says nothing of the other phone's link). NetSmoother.ahead adds its margin on top.
 const AHEAD_TRIP_S := 0.3
+const AHEAD_TRIP_MAX_S := 1.0
 
 
 func ahead_trip() -> float:
-	if int(Game.session.peer_rtt) > 0:
-		return _one_way()
-	return maxf(_one_way(), AHEAD_TRIP_S)
+	return ahead_trip_for(int(Game.session.peer_rtt), int(Game.session.relay_rtt))
+
+
+## ahead_trip from the round trips (ms; <= 0: not measured): the other phone's (the room ping), this
+## phone's to the relay.
+static func ahead_trip_for(peer_rtt: int, relay_rtt: int) -> float:
+	if peer_rtt > 0:
+		return clampf(float(peer_rtt) / 2000.0, 0.0, AHEAD_TRIP_MAX_S)
+	var one_way := clampf(float(relay_rtt) / 1000.0, 0.0, AHEAD_TRIP_MAX_S) if relay_rtt > 0 else 0.15
+	return maxf(one_way, AHEAD_TRIP_S)
 
 
 ## The guest's prep starts when the host's "begin" / "round" arrives, the one-way trip late: it is

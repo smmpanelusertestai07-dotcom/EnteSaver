@@ -39,8 +39,8 @@ var _hit_sent_at := -99.0
 const RESYNC_S := 0.8
 var _smooth := NetSmoother.new()
 ## The trip its states take to this phone (ms) beyond what the smoother's clock offset holds: half
-## the round trip to that phone, at least 0.3 s before that is measured (arena.ahead_trip); < 0: ask
-## the arena then (none: 0). For ahead (NetSmoother.ahead adds its margin).
+## the round trip to that phone (up to 1 s), at least 0.3 s before that is measured
+## (arena.ahead_trip); < 0: ask the arena then (none: 0). For ahead (NetSmoother.ahead adds its margin).
 var trip_ms := -1.0
 var _ahead := []           # its newest state and how to carry it on (NetSmoother.ahead), empty: none
 ## Its player is AWAY (Cloud.peer_away_changed: no link, the app in the background): it stands
@@ -251,6 +251,7 @@ func _physics_process(delta: float) -> void:
 	rotation.y = aim_yaw
 	model.rotation.y = body_turn
 	prone_yaw = wrapf(aim_yaw + body_turn, -PI, PI)      # (lying, its pads lie the way it is drawn)
+	_lean_on_floor(delta)
 	_pose_pads()
 	var w := weapon()
 	w.tick(delta)
@@ -262,6 +263,22 @@ func _physics_process(delta: float) -> void:
 	# Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its
 	# footprints on the minimap: the other phone sends no steps, they follow its movement here.
 	_footsteps(delta, _net_floor)
+
+
+## Lying on a slope it leans with it as its phone has it (Fighter._update_lean): its pads lie on the
+## floor, not in it nor above it (the fighters run here keep clear of them), and its drawn body
+## leans so. Its phone sends no lean: the floor's normal comes from a short ray down at its feet
+## (on the floor as its state says), and it takes the lean wherever its states put it (no room
+## check: it is put where they say).
+func _lean_on_floor(delta: float) -> void:
+	var n := Vector3.UP
+	if _net_floor:
+		var hit := trace(global_position + Vector3.UP * 0.4, Vector3.DOWN, 0.8, LAYER_WORLD)
+		if not hit.is_empty() and (hit.normal as Vector3).y > 0.1:
+			n = hit.normal
+	_floor_n = _floor_n.lerp(n, 1.0 - exp(-12.0 * delta)).normalized()
+	if stance == Stance.PRONE:
+		_prone_tilt = _prone_tilt.move_toward(_tilt_for(prone_yaw, _floor_n), 2.0 * delta)
 
 
 ## Hits from this phone's player (DUO / SQUAD: from any fighter running here, never a teammate) are

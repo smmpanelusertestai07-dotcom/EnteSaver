@@ -11,6 +11,7 @@ const BEND := 5.0                     # m: radius of the curve around the throwe
 const THICK := 0.3                    # m: slab thickness
 const LUMP := 0.045                   # m: height of the foam lumps on the faces
 const FORM_TIME := 0.28               # s: the foam rises and sets
+const SHIFT_MAX := 1.0               # m: the most a wall from the other phone moves to stand clear (clear_spot)
 
 var hp := MAX_HP
 var _life := LIFETIME
@@ -53,6 +54,81 @@ func _ready() -> void:
 func _announce() -> void:
 	Effects.shield_form(self, global_transform)
 	Audio.play_at("shield_deploy", global_position, 0.0)
+
+
+## A body part ([a, b, radius]) against a wall facing `fwd` (flat, unit: away from the one who puts
+## it down; right: fwd turned to its right) with its middle on the line along fwd through `origin`:
+## [how far along fwd from origin it is (the wall's face at its side bends toward the one who puts
+## it down: BEND), how near the wall's middle may come to it along fwd]; empty when it is off to the
+## side of the wall.
+static func part_along(part: Array, origin: Vector3, fwd: Vector3, right: Vector3) -> Array:
+	var r := float(part[2])
+	var rel := ((part[0] as Vector3) + (part[1] as Vector3)) * 0.5 - origin
+	var side := rel.dot(right)
+	if absf(side) > SIZE.x * 0.5 + 0.05 + r:
+		return []
+	var bend := BEND * (1.0 - cos(clampf(side, -2.0, 2.0) / BEND))
+	return [rel.dot(fwd) + bend, (THICK + 0.06) * 0.5 + r + 0.05]
+
+
+## Where a wall the other phone put down at `pos` facing `fwd` (flat, unit) stands on this phone.
+## That phone put it clear of the fighters as it drew them, a trip and more late: one run here may
+## have moved into the spot since, and the wall would shove it out (or stand in its lying body).
+## Where it was unless it stands in a fighter run here (not _placed_by_net); else moved along fwd,
+## the least way toward the one who put it down first (the fighter stays behind it, as that phone
+## has it), then the least away, at most SHIFT_MAX, clear of every fighter in `fighters` (the other
+## phone's as drawn here too: never onto or past the one who put it down), its middle across
+## nothing of the map or another wall; Vector3.INF where there is no such spot (no wall here: the
+## other phone's count of walls still takes it).
+static func clear_spot(pos: Vector3, fwd: Vector3, fighters: Array, space: PhysicsDirectSpaceState3D) -> Vector3:
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	var spans: Array = []            # [from, to]: the moves along fwd that leave the wall in a body
+	var stuck := false
+	for n in fighters:
+		if not is_instance_valid(n):
+			continue
+		var f := n as Fighter
+		if f == null or not f.alive or f.collision_layer == 0 or not f.is_inside_tree():
+			continue
+		for part: Array in f.parts():
+			var a: Vector3 = part[0]
+			var b: Vector3 = part[1]
+			var r := float(part[2])
+			if minf(a.y, b.y) - r > pos.y + SIZE.y or maxf(a.y, b.y) + r < pos.y:
+				continue
+			var at := part_along(part, pos, fwd, right)
+			if at.is_empty():
+				continue
+			var along: float = at[0]
+			var reach: float = at[1]
+			spans.append([along - reach, along + reach])
+			if absf(along) < reach and not f._placed_by_net():
+				stuck = true
+	if not stuck:
+		return pos
+	var tries: Array = []
+	for span: Array in spans:
+		for s: float in span:
+			if s != 0.0 and absf(s) <= SHIFT_MAX:
+				tries.append(s)
+	tries.sort_custom(func(x: float, y: float) -> bool:
+		return (x < 0.0 and y > 0.0) or ((x < 0.0) == (y < 0.0) and absf(x) < absf(y)))
+	for s: float in tries:
+		var clear := true
+		for span: Array in spans:
+			if float(span[0]) < s and s < float(span[1]):
+				clear = false
+				break
+		if not clear:
+			continue
+		if space != null:
+			var from := pos + Vector3.UP * 1.0
+			var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (s + signf(s) * (THICK * 0.5 + 0.05)),
+				Fighter.LAYER_WORLD | Fighter.LAYER_SHIELD)
+			if not space.intersect_ray(q).is_empty():
+				continue
+		return pos + fwd * s
+	return Vector3.INF
 
 
 ## The wall's mesh in its own space: base on y = 0, the middle of the curve at the origin, the
