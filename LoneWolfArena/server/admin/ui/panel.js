@@ -2050,7 +2050,8 @@
       oneStep: true,
       key: `block:${a.id}`,
       // (the API refuses a blocked account at once; the relay drops a game already online at its
-      // hourly check; games 1.13.0 and older play online through other servers)
+      // re-check, within about 5 minutes, and at the latest at its hourly run; games 1.13.0 and
+      // older play online through other servers)
       top: [
         playerChip(a),
         h(

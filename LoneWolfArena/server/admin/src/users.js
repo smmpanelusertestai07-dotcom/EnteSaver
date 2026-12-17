@@ -246,8 +246,9 @@ export async function coins(cx) {
 }
 
 // POST user/block {id, reason, confirm, op}: closes the account (closed = 1, blocked = 1): the API
-// answers it 403 "blocked", the relay refuses its login (its sockets close and its retained messages
-// go at the relay's next hourly alarm), restore and recovery do not serve it. Its coins stay.
+// answers it 403 "blocked", the relay refuses its login (its open sockets close within about 5
+// minutes, at the relay's re-check, and its retained messages go at the next hourly retention run),
+// restore and recovery do not serve it. Its coins stay.
 export async function block(cx) {
   const b = cx.body;
   const id = idOf(b.id);

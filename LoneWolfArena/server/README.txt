@@ -442,8 +442,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   set, blocked 0) can be neither blocked nor opened, so RESTORE COINS keeps its meaning. A blocked
   account gets 403 "blocked" from the API at once (not "closed", which the game reads as "coins
   moved to another phone" and then stops calling for good); the relay refuses its logins at once,
-  and its relay connections already open close (and its retained messages go) at the relay's next
-  hourly alarm; restore, recovery and gifts to it are refused. Its coins, recovery code and restore
+  its relay connections already open close within about 5 minutes (the relay's re-check of the
+  signed-in accounts), and its retained messages go at the relay's next hourly retention run;
+  restore, recovery and gifts to it are refused. Its coins, recovery code and restore
   copy are kept for an UNBLOCK. DELETE removes the account row (after the panel's checks), so the
   phone can start again as a new player; the ledger, orders and withdrawals stay for the books.
   DELETE is refused while the player is blocked (the phone would be back at once as a new player,
@@ -654,6 +655,9 @@ LIMITS TO KEEP IN MIND (free plan)
   - The cron settles at most 5 due challenges a run; requests settle the ones they touch anyway.
   - wa-relay: one Durable Object for every phone (WebSocket Hibernation), at most 2000 sockets; its
     hourly alarm reads the retained messages by key ranges and checks accounts 400 ids a query.
+    While sockets are signed in, the alarm also comes every 5 minutes to read their accounts again
+    (the same query, 400 ids each: at most 288 runs a day, each reading one D1 row per signed-in
+    account; 2000 of them all day: about 576,000 rows read a day, 5 queries a run).
   - Each smoke run makes 2 new accounts; one IP may make 20 a day (429 "accounts" after that).
   - wa-admin's calls count against the same 100,000 a day (a page is one or two calls). BONUS TO
     ALL is one batch of a few statements, whatever the number of players.

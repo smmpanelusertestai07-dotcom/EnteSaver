@@ -115,8 +115,9 @@ test('words that are true: MAINTENANCE closes the coin parts, never the game (fr
 });
 
 test('words that are true: BLOCK refuses coin actions at once and online play within an hour; UNBLOCK lets the game back within 10 minutes', () => {
-  // The API refuses a blocked account at once. The relay refuses its new logins at once, but closes
-  // the connections it already has only at its hourly alarm (relay/src/hub.js PRUNE_EVERY). A
+  // The API refuses a blocked account at once. The relay refuses its new logins at once, and closes
+  // the connections it already has at its re-check (relay/src/hub.js RECHECK_EVERY, 5 minutes), at
+  // the latest at its hourly alarm (PRUNE_EVERY): the panel promises within an hour. A
   // blocked game asks again every BLOCKED_RETRY_S while its lobby shows, and when it starts
   // (scripts/server_api.gd). Games 1.13.0 and older play online through other servers: a block
   // refuses only their coin actions (said where the block is made). And a blocked phone still plays
