@@ -2,8 +2,13 @@
 // Cloud.MatchCodes.cs as two phones play it through a relay in memory (MemRelay, as CloudGroupCodeTests): an online
 // challenge accepted tells the challenger's lobby (CodeRelay.ChallengeTaken) and its wait starts again; the match
 // server room's code goes in the challenge's own match room, sealed with its keys, and only the phone that accepted
-// hears it (CodeRelay.CodeHeard), whose wait ends there; a challenge whose room could not start is called off at once;
-// the group leader's code for its own match and its DUEL reaches the members in the group's room, never a member's.
+// hears it (CodeRelay.CodeHeard), whose wait ends once its lobby takes it; a challenge held for its room ticket stays
+// the challenger's one challenge (WAITING FOR ..., no other challenge, no timeout) until the ticket ends, then ends
+// quietly once its code went; CANCEL meanwhile ends it (the lobby then stops its ticket); a code the other lobby cannot
+// take tells the challenger at once ("bye": CodeRelay.ChallengeLeft); a challenge whose room could not start is called
+// off at once; the group leader's code for its own match and its DUEL reaches the members in the group's room, never a
+// member's. The test plays each phone's lobby where the lobby answers (LobbyOnline: HoldChallenge, TakeChallengeCode,
+// RefuseChallengeCode, LeaveChallengeRoom).
 using System.Collections.Generic;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -18,6 +23,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         TestSocialLink link;
         readonly List<(Cloud c, string id, string name)> taken = new List<(Cloud, string, string)>();
         readonly List<(Cloud c, string kind, string code, string from)> heard = new List<(Cloud, string, string, string)>();
+        readonly List<(Cloud c, string room, string name)> left = new List<(Cloud, string, string)>();
+        string answer = "take";             // the lobby of the phone that hears a challenge's code: "take", "refuse" or ""
 
         [SetUp]
         public void Fresh()
@@ -33,8 +40,20 @@ namespace WolfArena.Net.Protocol.Tests.Social
             NetMatch.Link = link;
             taken.Clear();
             heard.Clear();
+            left.Clear();
+            answer = "take";
             CodeRelay.ChallengeTaken += (c, id, name) => taken.Add((c, id, name));
-            CodeRelay.CodeHeard += (c, kind, code, from) => heard.Add((c, kind, code, from));
+            CodeRelay.CodeHeard += (c, kind, code, from) =>
+            {
+                heard.Add((c, kind, code, from));
+                if (kind != "challenge")
+                    return;
+                if (answer == "take")
+                    c.TakeChallengeCode();          // (LobbyOnline.CodeHeard: its room ticket asks with the code)
+                else if (answer == "refuse")
+                    c.RefuseChallengeCode();        // (no lobby there, or a match loading on it)
+            };
+            CodeRelay.ChallengeLeft += (c, room, name) => left.Add((c, room, name));
         }
 
         [TearDown]
@@ -62,6 +81,22 @@ namespace WolfArena.Net.Protocol.Tests.Social
             return (r, a, b);
         }
 
+        /// A third phone C, online, that A and B list too.
+        static MemRelay.Phone Third(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
+        {
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            c.C.StartLobby();
+            c.Ws.State = WsState.Open;
+            r.Until(() => c.C.Connected, 0.016, 60);
+            r.Run(0.5);
+            foreach (MemRelay.Phone p in new[] { a, b })
+            {
+                p.C.Peers[c.Id] = new GDict { { "name", "THIRDC" }, { "bundle", "default" }, { "pk", c.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
+                c.C.Peers[p.Id] = new GDict { { "name", p.Game.Profile["name"] }, { "bundle", "default" }, { "pk", p.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
+            }
+            return c;
+        }
+
         /// A challenges B, B's popup shows it and B accepts: A's lobby hears it.
         void Accepted(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
         {
@@ -73,6 +108,26 @@ namespace WolfArena.Net.Protocol.Tests.Social
             r.Run(2.0);
             b.C.Answer(true);
             r.Until(() => taken.Count > 0, 0.016, 200);
+        }
+
+        /// Accepted, and A's lobby holds the challenge for the room ticket it started (LobbyOnline.ChallengeTaken).
+        string Held(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
+        {
+            Accepted(r, a, b);
+            a.C.HoldChallenge();
+            string room = a.C.ChallengeRoomName();
+            Assert.That(a.C.HoldsChallenge(room), Is.True);
+            return room;
+        }
+
+        /// The "can" messages `p` sent to `to`'s inbox.
+        static int Cans(MemRelay.Phone p, MemRelay.Phone to)
+        {
+            int n = 0;
+            foreach (GDict d in p.SaidOn(R + "/u/" + to.Id))
+                if (GV.Str(d.Get("t", "")) == "can")
+                    n++;
+            return n;
         }
 
         // ---------------------------------------------------------------- an accepted challenge
@@ -99,8 +154,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.AcceptMs, Is.GreaterThan(0L), "B waits for its match");
 
             // The challenger's room on the match server has its code: it goes in the match room, sealed.
+            a.C.HoldChallenge();
             Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.True);
-            Assert.That(a.C.Outgoing.IsEmpty(), Is.True, "the challenge's wait is over, as the room's joined ended it");
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(b.Id), "the challenge waits on until its room ticket ends");
             Assert.That(a.C.ChallengeRoomName(), Is.EqualTo(room), "the room is held while the code may go again");
             r.Until(() => heard.Count > 0, 0.016, 100);
             Assert.That(heard.Count, Is.EqualTo(1));
@@ -108,7 +164,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(heard[0].kind, Is.EqualTo("challenge"));
             Assert.That(heard[0].code, Is.EqualTo("123456"));
             Assert.That(heard[0].from, Is.EqualTo("LEADA"));
-            Assert.That(b.C.Room, Is.EqualTo(""), "B left the match room: its wait is over");
+            Assert.That(b.C.Room, Is.EqualTo(""), "B's lobby took it: its wait is over, the match room left");
             Assert.That(b.C.AcceptMs, Is.EqualTo(0L));
             Assert.That(b.Filters, Does.Not.Contain(R + "/r/" + room));
             foreach ((string topic, byte[] payload, bool _) in a.Said)
@@ -126,13 +182,137 @@ namespace WolfArena.Net.Protocol.Tests.Social
             r.Run(40.0, 0.1);
             Assert.That(declined, Is.Empty, "never DECLINED");
             Assert.That(failed, Is.Empty, "never DUEL CANCELLED");
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(b.Id), "held: no INVITE_TIMEOUT_MS while its room ticket runs");
 
-            // The room ticket ended: the challenger lets the match room go.
+            // The room ticket ended: the challenger lets the challenge and its match room go, calling nothing off.
             a.C.LeaveChallengeRoom(room);
             Assert.That(a.C.ChallengeRoomName(), Is.EqualTo(""));
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(""));
             r.Run(0.5);
             Assert.That(a.Filters, Does.Not.Contain(R + "/r/" + room));
+            Assert.That(Cans(a, b), Is.EqualTo(0), "its code went: no \"can\"");
             Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.False, "no room: nothing to send in");
+            Assert.That(failed, Is.Empty);
+        }
+
+        [Test]
+        public void AHeldChallengeStaysTheChallengersOneChallengeUntilItsRoomTicketEnds()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            MemRelay.Phone c = Third(r, a, b);
+            var answered = new List<(bool, string)>();
+            a.C.InviteAnswered += (yes, who) => answered.Add((yes, who));
+            string room = Held(r, a, b);
+            Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.True);
+            r.Until(() => heard.Count > 0, 0.016, 100);
+
+            // While the room ticket runs (the other phone asks for its seat with the code): WAITING FOR JOINB... and its
+            // CANCEL stay on A's lists, and no other challenge or invite goes out, however long the ticket takes.
+            for (int i = 0; i < 6; i++)
+            {
+                Assert.That(a.C.WaitingForId(), Is.EqualTo(b.Id));
+                Assert.That(a.C.WaitingFor(), Is.EqualTo("JOINB"));
+                Assert.That(a.C.Invite(c.Id), Is.False, "no second challenge while the first one's match starts");
+                Assert.That(a.C.Invite(b.Id), Is.False);
+                Assert.That(a.C.TeamInvite(c.Id, 2, true), Is.False);
+                Assert.That(a.C.HoldsChallenge(room), Is.True);
+                r.Run(10.0, 0.1);
+            }
+            Assert.That(answered, Is.Empty, "no INVITE_TIMEOUT_MS: the ticket has its own ends");
+            Assert.That(c.C.Incoming.IsEmpty(), Is.True, "C was never challenged");
+
+            // The ticket ended: the challenge is over and the next one may go.
+            a.C.LeaveChallengeRoom(room);
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(""));
+            Assert.That(a.C.HoldsChallenge(room), Is.False);
+            Assert.That(a.C.Invite(c.Id), Is.True, "free again");
+        }
+
+        [Test]
+        public void CancelWhileHeld_EndsTheChallenge_AndTheOtherPhoneStillWaitingHearsItAtOnce()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            var failed = new List<string>();
+            b.C.InviteFailed += who => failed.Add(who);
+            string room = Held(r, a, b);
+
+            // CANCEL before the code went (the room's "new" not answered yet): B, still in the match room, hears it.
+            a.C.CancelInvite();
+            Assert.That(a.C.HoldsChallenge(room), Is.False, "the lobby stops its room ticket on this");
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(""));
+            r.Until(() => failed.Count > 0, 0.016, 100);
+            Assert.That(failed, Is.EqualTo(new[] { "LEADA" }), "DUEL CANCELLED on B");
+            Assert.That(b.C.Room, Is.EqualTo(""));
+
+            // CANCEL after B took the code: A's challenge ends; B, out of the room already, learns it as A's room goes
+            // (its room ticket's end: DUEL CANCELLED there, LobbyOnline).
+            taken.Clear();
+            heard.Clear();
+            r.Run(1.0);
+            room = Held(r, a, b);
+            Assert.That(a.C.SendMatchCode("challenge", "654321"), Is.True);
+            r.Until(() => heard.Count > 0, 0.016, 100);
+            Assert.That(b.C.Room, Is.EqualTo(""), "B took the code");
+            a.C.CancelInvite();
+            Assert.That(a.C.HoldsChallenge(room), Is.False);
+            Assert.That(a.C.ChallengeRoomName(), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void ACodeTheOtherLobbyCannotTake_TellsTheChallengerAtOnce()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            var failed = new List<string>();
+            b.C.InviteFailed += who => failed.Add(who);
+            var answered = new List<(bool, string)>();
+            a.C.InviteAnswered += (yes, who) => answered.Add((yes, who));
+            answer = "refuse";                              // (B's lobby is loading another match)
+            string room = Held(r, a, b);
+            Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.True);
+            r.Until(() => left.Count > 0, 0.016, 100);
+
+            Assert.That(heard.Count, Is.EqualTo(1), "B heard the code once");
+            Assert.That(b.C.Room, Is.EqualTo(""), "B left the match room");
+            Assert.That(b.C.AcceptMs, Is.EqualTo(0L));
+            Assert.That(left.Count, Is.EqualTo(1));
+            Assert.That(left[0].c, Is.SameAs(a.C), "the challenger hears it");
+            Assert.That(left[0].room, Is.EqualTo(room), "the challenge's room: the lobby stops that room's ticket");
+            Assert.That(left[0].name, Is.EqualTo("JOINB"));
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(""), "A's challenge is over");
+            Assert.That(a.C.HoldsChallenge(room), Is.False);
+            Assert.That(a.C.ChallengeRoomName(), Is.EqualTo(""));
+            r.Run(30.0, 0.1);
+            Assert.That(Cans(a, b), Is.EqualTo(0), "B left: no \"can\"");
+            Assert.That(failed, Is.Empty, "B's own match goes on: no DUEL CANCELLED there");
+            Assert.That(answered, Is.Empty, "not DECLINED: A's lobby says OPPONENT LEFT");
+            foreach ((string topic, byte[] payload, bool _) in b.Said)
+            {
+                if (topic == R + "/r/" + room)
+                    Assert.That(GStr.FromUtf8(payload), Does.Not.Contain("bye"), "sealed: the relay sees no word of it");
+            }
+
+            // A "bye" from anyone but the one who accepted, or once the challenge is over, is nothing.
+            a.C.OnMatchRoomCode(new byte[64]);
+            Assert.That(left.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ACodeNobodyAnswers_TheOneWhoAcceptedGivesUpAfterJoinTimeout()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            var failed = new List<string>();
+            b.C.InviteFailed += who => failed.Add(who);
+            answer = "";                                    // (no lobby side on B: nothing answers the code)
+            Held(r, a, b);
+            Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.True);
+            r.Until(() => heard.Count > 0, 0.016, 100);
+            Assert.That(b.C.AcceptMs, Is.GreaterThan(0L), "B waits on: its lobby has not taken the code");
+            Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.True, "again (AGAIN_S)");
+            r.Until(() => heard.Count > 1, 0.016, 100);
+            Assert.That(heard[1].code, Is.EqualTo("123456"), "heard again: the lobby asks once a code (LobbyOnline)");
+            r.Until(() => failed.Count > 0, 0.1, 200);
+            Assert.That(failed, Is.EqualTo(new[] { "LEADA" }), "JOIN_TIMEOUT_MS: DUEL CANCELLED on B");
+            Assert.That(b.C.Room, Is.EqualTo(""));
         }
 
         [Test]
@@ -183,11 +363,22 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(heard.Count, Is.EqualTo(1));
             Assert.That(heard[0].code, Is.EqualTo("444444"));
             b.C.OnMatchRoomCode(b.C.Seal(new GDict { { "k", CodeRelay.ROOM_KIND }, { "code", "555555" } }, a.Id, 11, aes, mac));
-            Assert.That(heard.Count, Is.EqualTo(1), "the wait is over: no second code");
+            Assert.That(heard.Count, Is.EqualTo(1), "taken: the wait is over, no second code");
 
-            // The challenger's own phone never takes a code (it waits for no answer of its own).
+            // The challenger's own phone never takes a code (it waits for no answer of its own), and only B's sealed
+            // "bye" ends its challenge.
             a.C.OnMatchRoomCode(a.C.Seal(new GDict { { "k", CodeRelay.ROOM_KIND }, { "code", "666666" } }, b.Id, 1, a.C.Aes, a.C.Mac));
             Assert.That(heard.Count, Is.EqualTo(1));
+            a.C.OnMatchRoomCode(a.C.Seal(new GDict { { "k", "ev" }, { "e", "bye" } }, "someone", 2, a.C.Aes, a.C.Mac));
+            a.C.OnMatchRoomCode(a.C.Seal(new GDict { { "k", "ev" }, { "e", "bye" } }, b.Id, 3, new byte[32], a.C.Mac));
+            a.C.OnMatchRoomCode(a.C.Seal(new GDict { { "k", "ev" }, { "e", "hi" } }, b.Id, 4, a.C.Aes, a.C.Mac));
+            Assert.That(left, Is.Empty);
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(b.Id));
+            a.C.OnMatchRoomCode(a.C.Seal(new GDict { { "k", "ev" }, { "e", "bye" } }, b.Id, 4, a.C.Aes, a.C.Mac));
+            Assert.That(left, Is.Empty, "a counter once");
+            a.C.OnMatchRoomCode(a.C.Seal(new GDict { { "k", "ev" }, { "e", "bye" } }, b.Id, 5, a.C.Aes, a.C.Mac));
+            Assert.That(left.Count, Is.EqualTo(1), "B's bye: the challenge is over");
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(""));
         }
 
         [Test]
@@ -203,6 +394,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.False, "offline: it goes again later");
             a.C.Connected = true;
             Assert.That(a.C.Outgoing.IsEmpty(), Is.False, "nothing went: the challenge still waits");
+            Assert.That(a.C.Outgoing.Get("sent"), Is.Null, "no code went: its end calls it off (LeaveChallengeRoom)");
+            // The lobby answers on the phone that accepted only: nothing on the challenger's.
+            a.C.TakeChallengeCode();
+            a.C.RefuseChallengeCode();
+            Assert.That(a.C.ChallengeRoomName(), Is.Not.Empty);
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(b.Id));
         }
 
         [Test]

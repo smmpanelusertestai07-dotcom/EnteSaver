@@ -14,8 +14,9 @@
 // it: lobby_friends.gd on_lobby_ready's _connect_net (cloud.group_changed.connect(lobby.on_group_changed);
 // lobby.on_group_changed.call_deferred()).
 // A match made with known players (unity/sp-start, Net.Protocol Cloud.MatchCodes.cs): the Cloud's CodeRelay says an
-// online challenge of this phone's was accepted (the search side makes its room: LobbyOnline.ChallengeTaken) and that a
-// match's room code came for this phone (it asks for its place: LobbyOnline.CodeHeard).
+// online challenge of this phone's was accepted (the search side makes its room: LobbyOnline.ChallengeTaken), that a
+// match's room code came for this phone (it asks for its place: LobbyOnline.CodeHeard) and that the player who accepted
+// this phone's challenge could not take its code (its room ticket stops: LobbyOnline.ChallengeLeft).
 // PLAY AGAIN TOGETHER after a group's match (Game/Online/OnlineRematch.cs: GroupNow, a lobby group): the group goes back
 // to its lobby, and the next lobby served presses its leader's START again (AgainTogether); a member's lobby follows the
 // leader's search or takes its room's code as ever (results_screen.gd team_again_offered: the group stays together in
@@ -43,6 +44,7 @@ namespace WolfArena.App
         static readonly EventCallback<DetachFromPanelEvent> detached = OnDetached;
         static readonly Action<Cloud, string, string> taken = OnChallengeTaken;
         static readonly Action<Cloud, string, string, string> codeHeard = OnCodeHeard;
+        static readonly Action<Cloud, string, string> challengeLeft = OnChallengeLeft;
 
         static Lobby waiting;           // a lobby in its Ready (BackInLobby): served once its controls are built
         static Lobby served;            // the lobby served, hearing the Cloud's group_changed
@@ -72,6 +74,8 @@ namespace WolfArena.App
             CodeRelay.ChallengeTaken += taken;
             CodeRelay.CodeHeard -= codeHeard;
             CodeRelay.CodeHeard += codeHeard;
+            CodeRelay.ChallengeLeft -= challengeLeft;
+            CodeRelay.ChallengeLeft += challengeLeft;
             OnlineRematch.GroupNow = InLobbyGroup;
             again = false;
         }
@@ -86,6 +90,8 @@ namespace WolfArena.App
         static void OnChallengeTaken(Cloud c, string id, string name) => Online?.ChallengeTaken(c, id, name);
 
         static void OnCodeHeard(Cloud c, string kind, string code, string from) => Online?.CodeHeard(c, kind, code, from);
+
+        static void OnChallengeLeft(Cloud c, string room, string name) => Online?.ChallengeLeft(c, room, name);
 
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Pump.Add(step);
 
@@ -183,6 +189,7 @@ namespace WolfArena.App
             LobbyHooks.BackInLobby -= OnBackInLobby;
             CodeRelay.ChallengeTaken -= taken;
             CodeRelay.CodeHeard -= codeHeard;
+            CodeRelay.ChallengeLeft -= challengeLeft;
             OnlineRematch.GroupNow = null;
             again = false;
             if (ReferenceEquals(LobbyHooks.Online, Online))

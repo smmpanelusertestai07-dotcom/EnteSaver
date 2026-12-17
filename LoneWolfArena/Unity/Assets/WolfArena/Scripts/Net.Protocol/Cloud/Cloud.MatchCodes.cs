@@ -7,9 +7,14 @@
 //                           (CodeRelay.ChallengeTaken: Cloud.Lobby.cs), its search side makes the room
 //                           (RoomTickets.Challenge) and the room's code goes to the one who accepted in the challenge's
 //                           own match room (ROOT/r/<room>, sealed as _room_packet seals: only these two phones hold its
-//                           keys), again every CodeRelay.AGAIN_S while the room waits (as "join" went every second); that
-//                           phone's wait ends (the room left) and it asks for its place with the code
-//                           (CodeRelay.CodeHeard: RoomTickets.Join, on team 1).
+//                           keys), again every CodeRelay.AGAIN_S while the room waits (as "join" went every second). The
+//                           challenge stays the challenger's (_outgoing, "held": WAITING FOR ..., CANCEL, no other
+//                           challenge, no INVITE_TIMEOUT_MS) until its room ticket ends, as Godot kept _outgoing until
+//                           "joined" started the match. The phone that accepted hears the code (CodeRelay.CodeHeard) and
+//                           its lobby takes it (TakeChallengeCode: the wait over, the room left; it asks for its place,
+//                           RoomTickets.Join on team 1) or cannot (RefuseChallengeCode: a match loading there, as
+//                           lobby_friends.gd _on_net_session refused with end_session("left")): the challenger then hears
+//                           "bye" in the room at once (CodeRelay.ChallengeLeft: its room ticket stops, OPPONENT LEFT).
 //   the group's own match   _group_launch_with's "gstart" (the relay match room's name and keys, to the members). Here
 //   and the group's DUEL    the code of the leader's room on the match server goes in the group's room as GROUP_KIND
 //                           (_group_send: the group's keys, the leader's signature where the group signs); each member
@@ -20,6 +25,7 @@
 // Cloud.cs's contract stays whole: no signal, const or var that cloud.gd lacks (CloudFieldsTests); the events and kinds
 // are CodeRelay's. The online Cloud's match room still carries nothing else (Cloud.MatchRoom.cs: a Lan's room does).
 using System;
+using System.Collections.Generic;
 using WolfArena.Core;
 
 namespace WolfArena.Net.Protocol
@@ -38,12 +44,20 @@ namespace WolfArena.Net.Protocol
         /// An online challenge this phone sent was accepted ("acc"): the Cloud, the player's id, its name.
         public static event Action<Cloud, string, string> ChallengeTaken;
         /// A match's code came for this phone: the Cloud, the kind ("challenge", "duel", "group"), the code, the name of
-        /// the player whose phone sent it.
+        /// the player whose phone sent it. A challenge's code waits for the lobby's answer: Cloud.TakeChallengeCode or
+        /// Cloud.RefuseChallengeCode (nobody answers: the phone that accepted gives up after JOIN_TIMEOUT_MS, DUEL
+        /// CANCELLED there).
         public static event Action<Cloud, string, string, string> CodeHeard;
+        /// The player who accepted this phone's challenge could not take its code (its "bye" in the match room): the
+        /// Cloud, the challenge's match room, that player's name. The challenge is over here already (_outgoing empty,
+        /// the room left): the lobby stops the room ticket it held for it.
+        public static event Action<Cloud, string, string> ChallengeLeft;
 
         public static void TellTaken(Cloud c, string id, string name) => ChallengeTaken?.Invoke(c, id, name);
 
         public static void TellHeard(Cloud c, string kind, string code, string from) => CodeHeard?.Invoke(c, kind, code, from);
+
+        public static void TellLeft(Cloud c, string room, string name) => ChallengeLeft?.Invoke(c, room, name);
 
         /// Whether a room ticket of `kind` has its code sent here: an accepted challenge, the group's DUEL, its own match.
         public static bool Carries(string kind) =>
@@ -66,6 +80,7 @@ namespace WolfArena.Net.Protocol
         {
             ChallengeTaken = null;
             CodeHeard = null;
+            ChallengeLeft = null;
         }
     }
 
@@ -86,10 +101,27 @@ namespace WolfArena.Net.Protocol
         /// The match room of this phone's challenge ("" none): the lobby's search side holds it while its room waits.
         public string ChallengeRoomName() => Room;
 
+        /// The lobby's room ticket for this phone's accepted challenge started (LobbyOnline.ChallengeTaken): the challenge
+        /// stays this phone's one challenge until that ticket ends (LeaveChallengeRoom), as _outgoing stayed until the
+        /// room's "joined": WAITING FOR ... and its CANCEL go on showing (WaitingFor, WaitingForId), no other challenge
+        /// or invite goes out (Invite, TeamInvite: _outgoing is not empty), and INVITE_TIMEOUT_MS does not end it
+        /// (TickInvites; the ticket ends by itself). Outgoing "held".
+        public void HoldChallenge()
+        {
+            if (Room != "" && GV.Truthy(Outgoing.Get("took")) && GV.Str(Outgoing.Get("room", "")) == Room)
+                Outgoing["held"] = true;
+        }
+
+        /// Whether the challenge whose match room is `room` is still this phone's: its room not left, not called off
+        /// (CANCEL, BLOCK: cancel_invite; the other phone's "bye").
+        public bool HoldsChallenge(string room) =>
+            !string.IsNullOrEmpty(room) && Room == room && GV.Str(Outgoing.Get("room", "")) == room;
+
         /// The code of the match server's room this phone made for `kind` goes to its other phones: an accepted
-        /// challenge's in its match room (the challenge's wait then over, as the room's "joined" ended it: _on_room),
-        /// the group's own match's and the group's DUEL's in the group's room (its leader only; never a custom room's).
-        /// False when it did not go out (offline, not this phone's to send, no such room).
+        /// challenge's in its match room (the challenge stays held: Outgoing "sent", the code that went, so its end
+        /// calls nothing off: LeaveChallengeRoom), the group's own match's and the group's DUEL's in the group's room
+        /// (its leader only; never a custom room's). False when it did not go out (offline, not this phone's to send,
+        /// no such room).
         public bool SendMatchCode(string kind, string code)
         {
             if (!CodeRelay.IsCode(code) || !Connected || RoomTransport != null)
@@ -100,7 +132,7 @@ namespace WolfArena.Net.Protocol
                     return false;
                 Publish(ROOT + "/r/" + Room, RoomPacket(new GDict { { "k", CodeRelay.ROOM_KIND }, { "code", code } }));
                 if (GV.Str(Outgoing.Get("room", "")) == Room)
-                    Outgoing = new GDict();
+                    Outgoing["sent"] = code;
                 return true;
             }
             if ((string.Equals(kind, "group", StringComparison.Ordinal) || string.Equals(kind, "duel", StringComparison.Ordinal))
@@ -112,26 +144,62 @@ namespace WolfArena.Net.Protocol
             return false;
         }
 
-        /// The room ticket of the challenge whose match room is `room` ended (seated, or given up): outside a match that
-        /// room is left; a challenge whose code never went out is called off (_cancel_invite: the other phone hears it at
-        /// once, DUEL CANCELLED there).
+        /// The room ticket of the challenge whose match room is `room` ended (seated, given up, stopped): outside a match
+        /// the challenge is over and its room left. One whose code went out ends quietly (the other phone's ticket ends
+        /// with the room's: no "can"); one whose code never went is called off (cancel_invite: the other phone, still
+        /// waiting in the room, hears it at once: DUEL CANCELLED there).
         public void LeaveChallengeRoom(string room)
         {
             if (string.IsNullOrEmpty(room) || Room != room || InSession || AcceptMs > 0)
                 return;
-            if (GV.Str(Outgoing.Get("room", "")) == room)
-                CancelInvite();
+            if (GV.Str(Outgoing.Get("room", "")) != room)
+                LeaveRoom();
+            else if (Outgoing.Get("sent") is string)
+            {
+                Outgoing = new GDict();
+                SessionTeam = new GDict();
+                LeaveRoom();
+            }
             else
+                CancelInvite();
+        }
+
+        /// The lobby asks for its place with the challenge's code (LobbyOnline.CodeHeard: RoomTickets.Join): the wait of
+        /// the phone that accepted is over and the match room left (no DUEL CANCELLED after JOIN_TIMEOUT_MS: the room
+        /// ticket says it if the match does not start). Nothing without a challenge accepted here waiting.
+        public void TakeChallengeCode()
+        {
+            if (AcceptMs > 0 && !InSession && RoomTransport == null)
                 LeaveRoom();
         }
 
-        /// A packet in the challenge's match room on the online Cloud (Cloud.Mqtt.cs; the rest of _on_room is a Lan's):
-        /// the challenger's code, for the phone that accepted and waits, from the challenger only, each counter once, never
-        /// from a player blocked meanwhile. The wait ends here (the room left: no DUEL CANCELLED after JOIN_TIMEOUT_MS) and
-        /// the lobby hears the code.
+        /// The lobby cannot take the challenge's code now (no lobby, or a match loading there: lobby_friends.gd
+        /// _on_net_session's refusals): the challenger hears it in the match room at once ("bye", sealed, as
+        /// end_session("left") told the other phone: its room ticket stops, OPPONENT LEFT there), and this phone leaves
+        /// the room with no DUEL CANCELLED of its own (its other match goes on). Nothing without a challenge accepted
+        /// here waiting.
+        public void RefuseChallengeCode()
+        {
+            if (AcceptMs <= 0 || InSession || RoomTransport != null || Room == "")
+                return;
+            Publish(ROOT + "/r/" + Room, RoomPacket(new GDict { { "k", "ev" }, { "e", "bye" }, { "d", new List<object>() } }));
+            LeaveRoom();
+        }
+
+        /// A packet in the challenge's match room on the online Cloud (Cloud.Mqtt.cs; the rest of _on_room is a Lan's),
+        /// from the other phone only, each counter once:
+        ///   the phone that accepted, waiting  the challenger's code (never from a player blocked meanwhile): its lobby
+        ///                                     hears it (CodeRelay.CodeHeard) and answers (TakeChallengeCode,
+        ///                                     RefuseChallengeCode)
+        ///   the challenger, its "acc" heard   "bye" from the one who accepted (RefuseChallengeCode): the challenge is
+        ///                                     over (no "can": they left), the room left, the lobby told
+        ///                                     (CodeRelay.ChallengeLeft)
         internal void OnMatchRoomCode(byte[] payload)
         {
-            if (AcceptMs <= 0 || InSession || RoomTransport != null)
+            if (InSession || RoomTransport != null)
+                return;
+            bool waits = AcceptMs > 0;
+            if (!waits && !(GV.Truthy(Outgoing.Get("took")) && GV.Str(Outgoing.Get("room", "")) == Room))
                 return;
             GDict d = Unseal(payload, Aes, Mac);
             if (d.IsEmpty())
@@ -141,11 +209,22 @@ namespace WolfArena.Net.Protocol
             if (opp == "" || GV.Str(d.Get("f", "")) != opp || n <= TheirSeq)
                 return;
             TheirSeq = n;
-            if (GV.Str(d.Get("k", "")) != CodeRelay.ROOM_KIND || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
+            string kind = GV.Str(d.Get("k", ""));
+            string who = GV.Str(Opponent.Get("name", "PLAYER"));
+            if (!waits)
+            {
+                if (kind != "ev" || GV.Str(d.Get("e", "")) != "bye")
+                    return;
+                string room = Room;
+                Outgoing = new GDict();
+                SessionTeam = new GDict();
+                LeaveRoom();
+                CodeRelay.TellLeft(this, room, who);
+                return;
+            }
+            if (kind != CodeRelay.ROOM_KIND || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
                 || (game != null && game.IsBlocked(opp)))
                 return;
-            string who = GV.Str(Opponent.Get("name", "PLAYER"));
-            LeaveRoom();
             CodeRelay.TellHeard(this, "challenge", code, who);
         }
 

@@ -2,25 +2,36 @@
 // The matches made with known players reach their match on the match server (New in Unity, no Godot source: what the
 // Godot room handshake and lobby_friends.gd _on_net_session did; Net.Protocol Cloud.MatchCodes.cs's head says what goes
 // on the wire). App/MatchmakeHooks.cs hands the Cloud's CodeRelay events to LobbyOnline:
-//   an accepted challenge   ChallengeTaken: the challenger's room (RoomTickets.Challenge: the other player on team 1).
-//                           Its code goes to the one who accepted (Cloud.SendMatchCode, in the challenge's own match
-//                           room), again every CodeRelay.AGAIN_S while the room waits; once the room's ticket ends the
-//                           challenge's room is left, or the challenge called off when its code never went out (the
-//                           other phone hears it at once: DUEL CANCELLED there). A challenge that cannot start here is
-//                           called off with the reason as its notice.
+//   an accepted challenge   ChallengeTaken: the challenger's room (RoomTickets.Challenge: the other player on team 1),
+//                           the challenge held for it (Cloud.HoldChallenge: WAITING FOR ... and CANCEL stay, no other
+//                           challenge, no timeout). Its code goes to the one who accepted (Cloud.SendMatchCode, in the
+//                           challenge's own match room), again every CodeRelay.AGAIN_S while the room waits; once the
+//                           room's ticket ends the challenge is let go (Cloud.LeaveChallengeRoom: quietly once its code
+//                           went, else called off: the other phone hears it at once, DUEL CANCELLED there). Called off
+//                           here meanwhile (CANCEL, BLOCK: no longer Cloud.HoldsChallenge), its ticket stops; the other
+//                           phone unable to take the code (ChallengeLeft), its ticket stops with arena.gd's OPPONENT LEFT
+//                           notice. A challenge that cannot start here is called off with the reason as its notice.
 //   the group's DUEL and    the leader's room's code goes to the members in the group's room, the same way.
 //   its own match
 //   a code heard            CodeHeard: RoomTickets.Join with it (a challenge's and a DUEL's other side on team 1, a
-//                           group member on its own team), once a code; one that cannot be asked for is a notice.
+//                           group member on its own team), once a code; one that cannot be asked for is a notice. A
+//                           challenge's code is answered (Cloud.TakeChallengeCode once asked for; RefuseChallengeCode
+//                           when it cannot be: the challenger hears it at once, as _on_net_session's
+//                           end_session("left")).
 // A custom room's code is the rooms lane's (RoomTickets' TODO(social)).
 using System;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 
 namespace WolfArena.UI
 {
     public sealed partial class LobbyOnline
     {
+        /// arena.gd's words when the other phone left before the match began (its session ended while the 1 vs 1 loaded):
+        /// the challenger's notice, under OnlineEnd.OPPONENT_LEFT, when the player who accepted could not take the code.
+        public const string LEFT_BEFORE = "The other player left before the match began. Nothing was counted.";
+
         double codeT;
         string codeSent = "";            // the code the running room ticket sends (again every AGAIN_S)
         string codeTaken = "";           // the code this phone last asked with (the owner sends it again: AGAIN_S)
@@ -39,6 +50,7 @@ namespace WolfArena.UI
             if (why.Length == 0)
             {
                 heldRoom = c.ChallengeRoomName();
+                c.HoldChallenge();
                 return "";
             }
             c.CancelInvite();
@@ -51,18 +63,32 @@ namespace WolfArena.UI
         /// CodeRelay.CodeHeard: a match's code for this phone (`kind` "challenge", "duel" or "group", `from` the name of
         /// the player whose phone sent it): this phone asks for its place (RoomTickets.Join), once a code. Not with no
         /// lobby here or a match loading on it, nor a 1 vs 1 while START is greyed (_on_net_session's refusals: the seat
-        /// would be given back). "" when it asks (or had asked), else why not (a notice when the lobby is up).
+        /// would be given back). A challenge's code is answered: taken once asked for (the wait over), else refused (the
+        /// challenger hears it at once, as end_session("left") told it). "" when it asks (or had asked), else why not (a
+        /// notice when the lobby is up).
         public string CodeHeard(Cloud c, string kind, string code, string from)
         {
             if (c == null || !ReferenceEquals(c, cloudOf()) || !CodeRelay.Carries(kind))
                 return "";
             if (string.Equals(code, codeTaken, StringComparison.Ordinal))
                 return "";
+            bool challenge = string.Equals(kind, "challenge", StringComparison.Ordinal);
             bool group = string.Equals(kind, "group", StringComparison.Ordinal);
             if (lobby == null || matchLoading || (lobby.StartDisabled && !group))
+            {
+                if (challenge)
+                    c.RefuseChallengeCode();
                 return RoomTickets.NOT_READY;
+            }
             codeTaken = code ?? "";
             string why = JoinRoom(kind, code, group ? -1 : 1, string.IsNullOrEmpty(from) ? RoomTickets.OTHER_PLAYER : from);
+            if (challenge)
+            {
+                if (why.Length == 0)
+                    c.TakeChallengeCode();
+                else
+                    c.RefuseChallengeCode();
+            }
             ISearchLobby l = lobby;
             if (why.Length != 0 && l.Dialogs != null && !l.StartDisabled)
             {
@@ -72,12 +98,42 @@ namespace WolfArena.UI
             return why;
         }
 
-        /// Every frame, after the room ticket's: the code of this phone's room for an accepted challenge, the group's
-        /// DUEL or its own match goes out at once and every AGAIN_S while the room waits for its players; the challenge's
-        /// match room is let go once its ticket ended. Allocates nothing on a frame that sends nothing.
+        /// CodeRelay.ChallengeLeft: the player who accepted this phone's challenge could not take its code (its lobby
+        /// busy: the "bye" of Cloud.RefuseChallengeCode). The challenge is over on the Cloud already; its room ticket
+        /// stops and the notice says it as arena.gd did when the session ended before the 1 vs 1 began (OPPONENT LEFT,
+        /// LEFT_BEFORE). "" when it was not this lobby's challenge, else the notice's text.
+        public string ChallengeLeft(Cloud c, string matchRoom, string name)
+        {
+            if (c == null || !ReferenceEquals(c, cloudOf()) || !string.Equals(matchRoom ?? "", heldRoom, StringComparison.Ordinal))
+                return "";
+            heldRoom = "";
+            RoomTicket t = room;
+            if (t != null && t.Running && t.Owner && string.Equals(t.Kind, "challenge", StringComparison.Ordinal))
+            {
+                t.Stop();
+                ForgetRoom();
+            }
+            ISearchLobby l = lobby;
+            if (l != null && l.Dialogs != null && !l.StartDisabled)
+                l.Dialogs.Notice(OnlineEnd.OPPONENT_LEFT, LEFT_BEFORE);
+            return LEFT_BEFORE;
+        }
+
+        /// Every frame, after the room ticket's: a challenge called off here while its room ticket runs (CANCEL, BLOCK:
+        /// the Cloud no longer holds it) stops that ticket; the code of this phone's room for an accepted challenge, the
+        /// group's DUEL or its own match goes out at once and every AGAIN_S while the room waits for its players; the
+        /// challenge is let go once its ticket ended. Allocates nothing on a frame that sends nothing.
         void ProcessCodes(Cloud c, double delta)
         {
             RoomTicket t = room;
+            if (heldRoom.Length != 0 && c != null && t != null && t.Running && t.Owner
+                && string.Equals(t.Kind, "challenge", StringComparison.Ordinal) && !c.HoldsChallenge(heldRoom))
+            {
+                heldRoom = "";                              // (called off: the other phone heard "can", or hears its
+                t.Stop();                                   // ticket end as the room goes: DUEL CANCELLED there)
+                ForgetRoom();
+                t = null;
+            }
             bool waits = c != null && t != null && t.Running && t.Owner && !t.Starting && t.Code.Length != 0 && CodeRelay.Carries(t.Kind);
             if (waits)
             {
@@ -87,7 +143,7 @@ namespace WolfArena.UI
                     codeSent = t.Code;
                     codeT = CodeRelay.AGAIN_S;
                     bool mine = !string.Equals(t.Kind, "challenge", StringComparison.Ordinal)
-                        || (heldRoom.Length != 0 && string.Equals(c.ChallengeRoomName(), heldRoom, StringComparison.Ordinal));
+                        || (heldRoom.Length != 0 && c.HoldsChallenge(heldRoom));
                     if (mine)
                         c.SendMatchCode(t.Kind, t.Code);     // (offline: it goes again after AGAIN_S)
                 }
