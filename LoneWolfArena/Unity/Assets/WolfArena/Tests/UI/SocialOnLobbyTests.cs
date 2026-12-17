@@ -178,7 +178,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>DeviceRestore as the lobby reaches it (Game.cloud_service().restore: Cloud.Restore): only its notice
         /// matters here.</summary>
-        sealed class FakeRestore : IRestoreLink
+        sealed class FakeRestore : IRestoreLink, IRestoreNotice
         {
             public bool Notice { get; set; }
             public bool Enabled() => true;

@@ -261,6 +261,9 @@ namespace WolfArena.Server.Tests
             DeviceRestore b = w.Run();
             Assert.That(w.Phone.Start(b, w.Game) && b.Answer == "found" && b.Restored && b.Notice && w.Phone.MyId != id && w.Phone.ProgressBacks == 1, Is.True,
                 "a fresh install finds its copy: a new player ID, WELCOME BACK to say");
+            IRestoreLink link = b;
+            Assert.That(link is IRestoreNotice said && said.Notice, Is.True,
+                "the login and the lobby read the notice through Cloud.Restore (Core's IRestoreNotice beside IRestoreLink)");
             Assert.That(GV.Str(w.Game.Profile["name"]) == "WOLFIE" && GV.Int(w.Game.Profile["xp"]) == 3000 && GV.Int(w.Game.Profile["wins"]) == 3
                 && GV.Str(w.Game.Profile["banner"]) == "hive" && GV.Truthy(w.Game.Profile["guest_ok"]), Is.True,
                 "the new profile has the copy's name, look and counts");

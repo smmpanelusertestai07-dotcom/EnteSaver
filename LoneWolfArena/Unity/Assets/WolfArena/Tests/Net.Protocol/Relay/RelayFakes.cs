@@ -176,7 +176,6 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public void Forget(ICloudLink cloud, Action<bool> done) => Calls.Add("forget");
         public void SendOwed() => Calls.Add("send_owed");
         public List<string> GoneIds() => new List<string>();
-        public bool Notice { get; set; }
     }
 
     /// The scene on screen (get_tree().current_scene), and the lobby loads asked for (Game.goto_lobby).

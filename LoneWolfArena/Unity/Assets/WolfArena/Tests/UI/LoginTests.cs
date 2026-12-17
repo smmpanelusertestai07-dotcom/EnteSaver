@@ -40,7 +40,7 @@ namespace WolfArena.UI.Tests
         GameState game;
 
         /// <summary>DeviceRestore as the login sees it (IRestoreLink.Enabled: the build keeps a restore copy).</summary>
-        sealed class FakeRestore : IRestoreLink
+        sealed class FakeRestore : IRestoreLink, IRestoreNotice
         {
             public bool On;
 

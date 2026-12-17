@@ -9,7 +9,7 @@
 // InviteAnswered. With SocialEnv.GameCloud / CloudService it also runs lobby_friends.gd's rooms part (LobbyRooms: a
 // PUBLIC room's card every frame, the live room list while a page with the meta "rooms_live" is open, both let go
 // at the exit), and says WELCOME BACK once when this phone's progress came back from its restore copy
-// (_say_welcome_back: the Cloud's restore, IRestoreLink.Notice).
+// (_say_welcome_back: the Cloud's restore, IRestoreNotice.Notice).
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -97,9 +97,10 @@ namespace WolfArena.UI
                 welcomeDue = true;
         }
 
-        /// <summary>Game.cloud_service().restore: the game's DeviceRestore (Core's IRestoreLink, Cloud.Restore) through
-        /// SocialEnv.CloudService; null without one (no Cloud, or none given to it yet).</summary>
-        IRestoreLink Restore() => Env.CloudService?.Invoke()?.Restore;
+        /// <summary>Game.cloud_service().restore: the game's DeviceRestore (Cloud.Restore, its notice: Core's
+        /// IRestoreNotice) through SocialEnv.CloudService; null without one (no Cloud, none given to it yet, or a restore
+        /// with no notice).</summary>
+        IRestoreNotice Restore() => Env.CloudService?.Invoke()?.Restore as IRestoreNotice;
 
         /// <summary>lobby_friends.gd _say_welcome_back: "WELCOME BACK, once and quietly (a toast): this phone's progress
         /// came back from its restore copy after the login was gone (DeviceRestore; the login says it itself when it was
@@ -107,7 +108,7 @@ namespace WolfArena.UI
         /// Exit did not; the integration runs Process only while its lobby is on its panel); a tap only closes it.</summary>
         public void SayWelcomeBack()
         {
-            IRestoreLink back = Restore();
+            IRestoreNotice back = Restore();
             if (back == null || !back.Notice || !ready)
                 return;
             back.Notice = false;

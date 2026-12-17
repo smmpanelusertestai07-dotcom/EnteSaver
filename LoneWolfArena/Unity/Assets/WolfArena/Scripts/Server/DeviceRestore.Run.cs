@@ -46,7 +46,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Server
 {
-    public sealed partial class DeviceRestore : IRestoreLink
+    public sealed partial class DeviceRestore : IRestoreLink, IRestoreNotice
     {
         /// The state file's keys in _fresh_state's order (_state_for takes each one the file holds with its type).
         static readonly string[] StateKeys = { "id", "install", "was", "shared", "at", "sum", "took", "took_at", "keep_at" };

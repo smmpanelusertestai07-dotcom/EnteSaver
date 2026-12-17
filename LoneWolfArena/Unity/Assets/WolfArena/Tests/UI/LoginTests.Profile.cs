@@ -597,7 +597,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>
         /// login.gd _update_id reads `Game.cloud and Game.cloud.restore.notice` itself: the app's Cloud's restore (the
-        /// DeviceRestore RegisterNet gives it: IRestoreLink.Notice) says that progress came back, and _welcome_back sets
+        /// DeviceRestore RegisterNet gives it: IRestoreNotice.Notice) says that progress came back, and _welcome_back sets
         /// it false, so the lobby does not say it again (lobby_friends.gd _say_welcome_back). Before, the login's hooks
         /// were false for good: the restored name and look were never put back and CONFIRM wrote the typed ones over
         /// them.

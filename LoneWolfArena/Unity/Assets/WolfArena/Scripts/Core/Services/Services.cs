@@ -248,8 +248,15 @@ namespace WolfArena.Core
         void Forget(ICloudLink cloud, Action<bool> done);
         void SendOwed();
         List<string> GoneIds();
-        /// device_restore.gd `notice`: WELCOME BACK still to be said, once: by the login's profile step (login.gd
-        /// _welcome_back) or by the lobby (lobby_friends.gd _say_welcome_back), whichever says it sets it false.
+    }
+
+    /// device_restore.gd `notice`: WELCOME BACK still to be said, once: by the login's profile step (login.gd
+    /// _welcome_back) or by the lobby (lobby_friends.gd _say_welcome_back), whichever says it sets it false.
+    /// Implemented by WolfArena.Server.DeviceRestore beside IRestoreLink; an interface of its own (as IShareSheet beside
+    /// IPlatform), so an IRestoreLink that has no notice (a test's stand-in) needs no change: the readers ask
+    /// `restore as IRestoreNotice`.
+    public interface IRestoreNotice
+    {
         bool Notice { get; set; }
     }
 

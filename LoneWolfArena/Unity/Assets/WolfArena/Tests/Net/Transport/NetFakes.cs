@@ -126,7 +126,6 @@ namespace WolfArena.Net.Tests
         public void Forget(ICloudLink cloud, Action<bool> done) => done?.Invoke(false);
         public void SendOwed() { }
         public List<string> GoneIds() => new List<string>();
-        public bool Notice { get; set; }
     }
 
     /// <summary>IHttp that never answers (a ServerApi made for a test sends nothing anywhere).</summary>

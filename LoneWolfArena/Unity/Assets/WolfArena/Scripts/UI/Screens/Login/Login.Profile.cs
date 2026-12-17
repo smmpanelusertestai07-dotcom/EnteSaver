@@ -19,7 +19,7 @@ namespace WolfArena.UI
     /// GameState (the profile, clean_name, random_name, level, save_profile), Cloud (prepare_identity and my_id:
     /// Game.cloud_service(), which RegisterNet registers), IRestoreLink (restore.enabled()), ISceneFlow (goto_lobby)
     /// and IAudio; DeviceRestore's notice (Game.cloud.restore.notice: progress that came back while this step is open)
-    /// is RestoreNotice and ClearRestoreNotice, the Cloud's restore (Cloud.Restore: IRestoreLink.Notice) unless a test
+    /// is RestoreNotice and ClearRestoreNotice, the Cloud's restore (Cloud.Restore: IRestoreNotice.Notice) unless a test
     /// sets them.
     /// </summary>
     public sealed partial class Login
@@ -52,7 +52,7 @@ namespace WolfArena.UI
         /// <summary>Game.cloud.restore.notice = false: _welcome_back said it (the lobby does not say it again).</summary>
         public Action ClearRestoreNotice = () =>
         {
-            IRestoreLink back = CloudRestore();
+            IRestoreNotice back = CloudRestore();
             if (back != null)
                 back.Notice = false;
         };
@@ -112,9 +112,9 @@ namespace WolfArena.UI
         /// (then no key is made here and the player ID stays CREATING).</summary>
         static Cloud CloudService() => Services.TryGet<Cloud>(out var c) ? c : null;
 
-        /// <summary>Game.cloud.restore: the app's Cloud's DeviceRestore (Core's IRestoreLink, Cloud.Restore); null with
-        /// no Cloud or before RegisterNet gave it one.</summary>
-        static IRestoreLink CloudRestore() => CloudService()?.Restore;
+        /// <summary>Game.cloud.restore's notice: the app's Cloud's DeviceRestore (Cloud.Restore, Core's IRestoreNotice);
+        /// null with no Cloud, before RegisterNet gave it one, or with a restore that has no notice.</summary>
+        static IRestoreNotice CloudRestore() => CloudService()?.Restore as IRestoreNotice;
 
         // ---------------------------------------------------------------- shared helpers
 
