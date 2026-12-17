@@ -3,8 +3,8 @@
 from outside the Unity registry, forbidden packages at any depth (the NavMesh passes, Unity AI does not),
 packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers, the release
 build's keys file in any folder of a worktree, a shell script's unchecked mktemp, a version that differs from
-the Godot game's and the culture rule (C# that reads, writes, cases, compares or sorts by the phone's language
-or by .NET's own tables). Tools/dotnet_test.sh runs them (a second, no Unity).
+the Godot game's, the culture rule (C# that reads, writes, cases, compares or sorts by the phone's language
+or by .NET's own tables) and the release build's hardening (settings, link.xml, manifest values, addresses). Tools/dotnet_test.sh runs them (a second, no Unity).
 
     python3 Tools/test_check_project.py
 """
@@ -514,6 +514,172 @@ class CultureScan(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         self.assertTrue(found[0].startswith(os.path.join("Assets", "WolfArena", "Scripts", "Game", "Bad.cs") + ":3: "),
                         found[0])
+
+
+SETTINGS_OK = """PlayerSettings:
+  stripEngineCode: 1
+  scriptingBackend:
+    Android: 1
+  il2cppCompilerConfiguration: {}
+  il2cppCodeGeneration:
+    Android: 1
+  il2cppStacktraceInformation: {}
+  managedStrippingLevel: {}
+  insecureHttpOption: 0
+"""
+
+
+class ReleaseSettings(unittest.TestCase):
+    """ProjectSettings' part of the release build's hardening (the sp-secure lane)."""
+
+    def test_the_projects_settings_pass(self):
+        self.assertEqual(cp.release_settings_problems(SETTINGS_OK), [])
+
+    def test_http_allowed_or_engine_code_kept_fails(self):
+        found = cp.release_settings_problems(SETTINGS_OK.replace("insecureHttpOption: 0", "insecureHttpOption: 2")
+                                             .replace("stripEngineCode: 1", "stripEngineCode: 0"))
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("insecureHttpOption", found[0])
+        self.assertIn("stripEngineCode", found[1])
+
+    def test_mono_fails(self):
+        found = cp.release_settings_problems(SETTINGS_OK.replace("scriptingBackend:\n    Android: 1", "scriptingBackend:\n    Android: 0"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("IL2CPP", found[0])
+
+    def test_file_names_in_stack_traces_or_a_debug_compiler_fail(self):
+        # Unity's Il2CppCompilerConfiguration: Debug = 0, Release = 1, Master = 2.
+        found = cp.release_settings_problems(SETTINGS_OK.replace("il2cppStacktraceInformation: {}", "il2cppStacktraceInformation:\n    Android: 1")
+                                             .replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration: {Android: 0}"))
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("il2cppStacktraceInformation", found[0])
+        self.assertIn("il2cppCompilerConfiguration", found[1])
+        self.assertIn("Android: 0 (Debug", found[1])
+
+    def test_a_debug_compiler_in_a_block_map_fails(self):
+        found = cp.release_settings_problems(SETTINGS_OK.replace("il2cppCompilerConfiguration: {}",
+                                                                 "il2cppCompilerConfiguration:\n    Android: 0\n    Standalone: 2"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("il2cppCompilerConfiguration", found[0])
+
+    def test_release_and_master_compilers_pass(self):
+        for value in ("1", "2"):
+            for text in (SETTINGS_OK.replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration: {Android: %s}" % value),
+                         SETTINGS_OK.replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration:\n    Android: %s" % value)):
+                self.assertEqual(cp.release_settings_problems(text), [], value)
+
+    def test_a_debug_compiler_for_another_platform_passes(self):
+        text = SETTINGS_OK.replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration: {Standalone: 0}")
+        self.assertEqual(cp.release_settings_problems(text), [])
+
+    def test_master_and_method_only_pass(self):
+        text = SETTINGS_OK.replace("il2cppStacktraceInformation: {}", "il2cppStacktraceInformation:\n    Android: 0\n    Standalone: 1") \
+            .replace("il2cppCompilerConfiguration: {}", "il2cppCompilerConfiguration:\n    Android: 2")
+        self.assertEqual(cp.release_settings_problems(text), [])
+
+    def test_a_platform_value_is_read_from_its_own_map(self):
+        text = "  a:\n    iPhone: 1\n  b:\n    Android: 3\n  c: {}\n  d: {Standalone: 1, Android: 4}\n"
+        self.assertIsNone(cp.platform_value(text, "a"))
+        self.assertEqual(cp.platform_value(text, "b"), "3")
+        self.assertIsNone(cp.platform_value(text, "c"))
+        self.assertEqual(cp.platform_value(text, "d"), "4")
+        self.assertIsNone(cp.platform_value(text, "e"))
+
+    def test_this_worktree_passes(self):
+        path = os.path.join(cp.ROOT, "ProjectSettings", "ProjectSettings.asset")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                self.assertEqual(cp.release_settings_problems(f.read()), [])
+
+
+class Hardening(unittest.TestCase):
+    """link.xml for JsonUtility's classes, the manifest values, the addresses and the hardening's files (sp-secure)."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="wa-check-test-")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, rel, text):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    LINK = """<linker>
+  <assembly fullname="WolfArena.Net"><type fullname="WolfArena.Net.StatusResult/Answer" preserve="all"/></assembly>
+  <assembly fullname="WolfArena.Game"><type fullname="WolfArena.Game.World.Boxes" preserve="fields"/></assembly>
+</linker>
+"""
+
+    def test_a_json_class_needs_its_link_xml_line(self):
+        self.write("Assets/WolfArena/link.xml", self.LINK)
+        self.write("Assets/WolfArena/Scripts/Net/StatusProbe.cs", "class S { void M() { var a = JsonUtility.FromJson<Answer>(b); } }\n")
+        self.write("Assets/WolfArena/Scripts/Game/Map.cs",
+                   "class M {\n  // JsonUtility.FromJson<InAComment>(x)\n  void N() { var d = JsonUtility.FromJson< World.Boxes >(t); }\n}\n")
+        self.write("Assets/WolfArena/Scripts/Editor/Tool.cs", "class T { void M() { JsonUtility.FromJson<EditorOnly>(x); } }\n")
+        found = cp.json_types_problems(self.root)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith(os.path.join("Assets", "WolfArena", "Scripts", "Game", "Map.cs") + ":3: "), found)
+        self.assertIn("World.Boxes", found[0])
+
+    def test_a_link_xml_that_does_not_parse_fails(self):
+        self.write("Assets/Plugins/link.xml", "<linker><assembly></linker>")
+        found = cp.json_types_problems(self.root)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("not valid XML", found[0])
+
+    def test_manifest_values_that_undo_the_hardening_fail(self):
+        self.write("Assets/Plugins/Android/AndroidManifest.xml",
+                   '<manifest>\n<!-- never android:debuggable="true" -->\n<application android:usesCleartextTraffic="true"\n'
+                   ' android:allowBackup="true" android:debuggable="true" />\n</manifest>\n')
+        self.write("Assets/Plugins/Android/res/xml/network.xml",
+                   '<network-security-config><base-config cleartextTrafficPermitted="true"><trust-anchors>\n'
+                   '<certificates src="user" /></trust-anchors></base-config></network-security-config>\n')
+        self.write("Assets/WolfArena/Scripts/Editor/Step.cs",
+                   '// android:debuggable="true" in a comment\nclass S { const string X = "<application android:debuggable=\\"true\\">"; }\n')
+        self.write("Assets/WolfArena/Tests/Editor/StepTests.cs", 'class T { const string X = "android:debuggable=\\"true\\""; }\n')
+        found = cp.manifest_value_problems(self.root)
+        where = sorted(line.split(": ")[0] for line in found)
+        self.assertEqual(where, sorted([
+            os.path.join("Assets", "Plugins", "Android", "AndroidManifest.xml") + ":3",
+            os.path.join("Assets", "Plugins", "Android", "AndroidManifest.xml") + ":4",
+            os.path.join("Assets", "Plugins", "Android", "AndroidManifest.xml") + ":4",
+            os.path.join("Assets", "Plugins", "Android", "res", "xml", "network.xml") + ":1",
+            os.path.join("Assets", "Plugins", "Android", "res", "xml", "network.xml") + ":2",
+            os.path.join("Assets", "WolfArena", "Scripts", "Editor", "Step.cs") + ":2",
+        ]), found)
+
+    def test_plain_addresses_only_to_this_machine(self):
+        self.write("Assets/WolfArena/Scripts/Server/Config.cs", "\n".join([
+            'const string Live = "https://wa-api.example.com";',
+            'const string Dead = "http://127.0.0.1:9";',
+            'const string Mock = "ws://localhost:47865/relay";',
+            'const string V6 = "http://[::1]:8080";',
+            'const string Ns = "http://schemas.android.com/apk/res/android";',
+            'bool Plain(string u) => u.StartsWith("http://", StringComparison.Ordinal);',
+            '/// a doc comment may say "http://example.com"',
+            'const string Bad = "http://wa-api.example.com/v1";',
+            'string Sock(string h) => $"ws://{h}/relay";',
+        ]) + "\n")
+        found = cp.url_problems(self.root)
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(found[0].startswith(os.path.join("Assets", "WolfArena", "Scripts", "Server", "Config.cs") + ":8: "), found)
+        self.assertTrue(found[1].startswith(os.path.join("Assets", "WolfArena", "Scripts", "Server", "Config.cs") + ":9: "), found)
+
+    def test_the_hardenings_files_must_be_there(self):
+        self.write("Assets/WolfArena/Scripts/Editor/BuildTools.cs", "class B { void M() { /* ReleaseHardening.Prepare( */ } }\n")
+        found = cp.hardening_problems(self.root)
+        self.assertEqual(len(found), 3, found)
+        self.write("Assets/WolfArena/Scripts/Editor/SecurityManifestSetup.cs", "class S {}\n")
+        self.write("Assets/WolfArena/Scripts/Editor/ReleaseHardening.cs", "class R {}\n")
+        self.write("Assets/WolfArena/Scripts/Editor/BuildTools.cs", "class B { void M() { what = ReleaseHardening.Prepare(h, d, f, g); } }\n")
+        self.assertEqual(cp.hardening_problems(self.root), [])
+
+    def test_this_worktree_passes(self):
+        for check in (cp.json_types_problems, cp.manifest_value_problems, cp.url_problems, cp.hardening_problems):
+            self.assertEqual(check(cp.ROOT), [], check.__name__)
 
 
 if __name__ == "__main__":

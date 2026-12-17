@@ -71,3 +71,40 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   _draw_speaking's rows of a GROUP voice (voice_buttons.gd channel_players' "group" branch: the group's members
   while no match session is open) wait for the HUD's link (IHudNetLink, the hud lane's contract) to carry the
   group's members; HudNet.ChannelPlayers lists only a match session's players.
+NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android build (the sp-secure lane)
+  Scripts/Editor/SecurityManifestSetup.cs (Unity's post-generate step after AndroidManifestSetup and LanManifestSetup:
+  no file of the game in a backup or a device-to-device transfer, res/xml rule files for Android 6 to 11 and 12 up, the
+  Unity half of PLAN S09; usesCleartextTraffic="false" and a network security config with no cleartext and the
+  system's certificate authorities only; android:exported="false" for every component without an intent filter, and a
+  build stop for any other exported one but a launcher or a permission-guarded one; no debuggable manifest outside a
+  development build). Tests: Tests/Editor/SecurityManifestSetupTests.cs.
+  Scripts/Editor/ReleaseHardening.cs with BuildTools.BuildApk (every release build, and a test APK with WA_HARDEN=1:
+  managed stripping High, IL2CPP Master, method-only stack traces, no script debugging, profiler or deep profiling, the
+  WA_HARDENED define; the settings put back after the build; never a development, fast or goldens build) and the
+  JsonUtility types High stripping must keep (Assets/WolfArena/link.xml). Tests: Tests/Editor/ReleaseHardeningTests.cs,
+  LinkXmlTests.cs.
+  Scripts/Server/Diag/LogScrub.cs and Scripts/App/Platform/ReleaseLog.cs (a release build's log: print lines only in the
+  crash report's ring, never in logcat; warnings, errors and exceptions scrubbed of names, e-mails, UPI ids, IPs, URL
+  queries, app paths, codes, ids, tokens and long numbers before logcat; an exception's whole InnerException chain is
+  scrubbed in the text Unity makes of it, its stack texts' lines that are not frames too (Java's own "class: message"
+  and "Caused by:" lines at the head of an AndroidJavaException's: LogScrub.StackText), and its crash report keeps the
+  original type: DiagReport.TypeOf skips LogScrub.WrapperPrefix; DiagReport.FramesOf takes no exception's own line for a
+  frame: DiagReport.ExceptionLine). Tests: Tests/Server/LogScrubTests.cs (dotnet), Tests/App/ReleaseLogTests.cs
+  (PlayMode).
+  Tools/check_project.py's release checks (ProjectSettings' release values, the JsonUtility types in link.xml, no
+  debuggable, backup, cleartext or user-CA value in the game's XML and C#, no http:// or ws:// URL but loopback, the
+  hardening's files in place). Tests: Tools/test_check_project.py.
+  Scripts/Save/SealedFileStore.cs and Scripts/App/Platform/AndroidSecretCipher.cs (on a phone the secret files go
+  through a layer that seals them at rest with an AES-256-GCM key made in Android's key store, which never leaves it;
+  the switch SEAL_SECRETS is off until the key store passes its tests on real phones; a sealed file is read open
+  whatever the switch says; one that cannot be opened is read as it is, so the carry-over rules keep it;
+  CarryOver.EraseSnapshot reaches the files folder's store under the layer). Tests: Tests/Save/SealedFileStoreTests.cs
+  (dotnet), Tests/App/SealedGameFilesTests.cs (PlayMode).
+  Scripts/Server/Diag/IntegritySignals.cs, Scripts/App/Platform/IntegrityStart.cs and MatchSearch's "integrity" (a
+  release build sends its phone's signals with each match ticket ask for the server to weigh for that match, never with
+  the hello: the signing certificate's state, a debugger, a tracer, su or Magisk, test keys, a hook framework's library;
+  nothing on the phone acts on them; the Editor, the tests and test builds send none; the switch
+  IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Notice's words for them, IntegrityReport.NOTICE,
+  which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
+  sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
+  TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
