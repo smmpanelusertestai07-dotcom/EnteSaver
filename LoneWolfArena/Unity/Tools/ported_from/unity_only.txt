@@ -41,3 +41,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
+NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android build (the sp-secure lane)
+  Scripts/Editor/SecurityManifestSetup.cs (Unity's post-generate step after AndroidManifestSetup and LanManifestSetup:
+  no file of the game in a backup or a device-to-device transfer, res/xml rule files for Android 6 to 11 and 12 up, the
+  Unity half of PLAN S09; usesCleartextTraffic="false" and a network security config with no cleartext and the
+  system's certificate authorities only; android:exported="false" for every component without an intent filter, and a
+  build stop for any other exported one but a launcher or a permission-guarded one; no debuggable manifest outside a
+  development build). Tests: Tests/Editor/SecurityManifestSetupTests.cs.
