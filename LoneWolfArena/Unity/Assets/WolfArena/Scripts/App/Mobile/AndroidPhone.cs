@@ -1,5 +1,6 @@
 // The mobile lane (sp-mobile): Assets/WolfArena/Scripts/App/Mobile/AndroidPhone.cs. The Android services PhoneHost asks
-// (ConnectivityManager, PowerManager, AudioManager, SystemClock, the app's page in the settings), through Unity's JNI
+// (ConnectivityManager, PowerManager, AudioManager, SystemClock, the files folder's free space, the app's page in the
+// settings), through Unity's JNI
 // helpers; asked every second or few, never per frame. Every call is guarded: a missing service, an old Android or a
 // refused call answers "nothing to say" and is logged once, so no phone and no setting can crash the game through here.
 // Off a phone (the Editor, tests) it answers as a phone with nothing to say. Tests: Tests/App/PhoneHostTests.cs gives
@@ -36,6 +37,10 @@ namespace WolfArena.App
 
         /// <summary>Activity.shouldShowRequestPermissionRationale(permission) (Android 6+); false elsewhere.</summary>
         bool ShouldExplain(string permission);
+
+        /// <summary>The bytes the game may still write in its files folder (getFilesDir().getUsableSpace()); -1 where it
+        /// cannot tell.</summary>
+        long FreeBytes();
     }
 
     /// <summary>Android's answers through JNI (see the file's head).</summary>
@@ -248,6 +253,23 @@ namespace WolfArena.App
                 return false;
             }
         }
+
+        public long FreeBytes()
+        {
+            try
+            {
+                AndroidJavaObject context = Context();
+                if (context == null)
+                    return -1;
+                using (AndroidJavaObject dir = context.Call<AndroidJavaObject>("getFilesDir"))
+                    return dir != null ? dir.Call<long>("getUsableSpace") : -1;
+            }
+            catch (Exception e)
+            {
+                Failed("getUsableSpace", e);
+                return -1;
+            }
+        }
 #else
         // ---------------------------------------------------------------- not on a phone: nothing to say
 
@@ -258,6 +280,7 @@ namespace WolfArena.App
         public bool PowerSave() => false;
         public bool OpenAppSettings() => false;
         public bool ShouldExplain(string permission) => false;
+        public long FreeBytes() => -1;
 #endif
     }
 }

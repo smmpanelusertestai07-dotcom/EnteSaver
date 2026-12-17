@@ -54,9 +54,11 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   background does, and a match does what it does when the app goes to the background; a new audio device restarts
   the looping music and ambience (Audio.RouteChanged) and a running microphone; a hot phone lowers the graphics
   one step as SETTINGS does, AUTO off, with a line for the player; memory warnings free unused assets at most every
-  30 s; the menus show a line when the internet went, came back or a Wi-Fi needs a sign-in; every change is one
-  "WolfArena: phone ..." log line), AndroidPhone.cs (JNI: ConnectivityManager, AudioManager.getMode,
-  PowerManager thermal status and power save, SystemClock.elapsedRealtime, the app's settings page,
+  30 s; the menus show a line when the internet went, came back or a Wi-Fi needs a sign-in; a save that failed, a
+  start or a resume with under 32 MB free shows PHONE STORAGE FULL (Core's DiskWatch; FileStore.WriteFailed, and
+  FileStore's writes reach the storage before their rename); every change is one "WolfArena: phone ..." log line),
+  AndroidPhone.cs (JNI: ConnectivityManager, AudioManager.getMode, PowerManager thermal status and power save,
+  SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
   shouldShowRequestPermissionRationale; each call guarded), PhoneNotice.cs (the line, as the lobby's notice looks,
   above every scene, never taking a touch). Scripts/App/RegisterMobile.cs (AppRoot's step after the platform's:
   Services IPhoneLife and IPhoneControls). Scripts/Editor/MobileManifestSetup.cs (the activity handles colorMode,
@@ -65,6 +67,6 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   Called by: AppRoot.Start (RegisterMobile). Lane sp-net's reconnect listens to IPhoneLife (NetChanged, CameBack);
   lane sp-voice's microphone flow calls IPhoneControls.OpenAppSettings and ShouldExplain; a search, a room or a LAN
   host that waits in a menu calls IPhoneControls.KeepScreenOn.
-  Tests: Tests/Core/Mobile/PhoneLifeTests.cs, PhonePolicyTests.cs (dotnet); Tests/App/PhoneHostTests.cs
-  (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs (EditMode). The device lab's script
-  changes the phone's settings one by one on a real phone: Tools/devicelab/.
+  Tests: Tests/Core/Mobile/PhoneLifeTests.cs, PhonePolicyTests.cs (dotnet); Tests/App/PhoneHostTests.cs,
+  FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs (EditMode). The
+  device lab's script changes the phone's settings one by one on a real phone: Tools/devicelab/.

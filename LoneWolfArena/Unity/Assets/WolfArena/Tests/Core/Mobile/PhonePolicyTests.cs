@@ -80,6 +80,17 @@ namespace WolfArena.Core.Tests
         }
 
         [Test]
+        public void AFullPhoneIsToldAtMostOnceInTheGap()
+        {
+            var disk = new DiskWatch();
+            Assert.That(disk.Check(0.0, -1), Is.Null, "the space is not known");
+            Assert.That(disk.Check(0.0, DiskWatch.LOW_BYTES), Is.Null, "space enough");
+            Assert.That(disk.Check(1.0, 4096), Is.EqualTo(DiskWatch.FULL_NOTE));
+            Assert.That(disk.Check(2.0, 0), Is.Null, "once in the gap");
+            Assert.That(disk.Check(1.0 + DiskWatch.GAP_S, 0), Is.EqualTo(DiskWatch.FULL_NOTE));
+        }
+
+        [Test]
         public void MemoryIsFreedAtMostOnceInTheGap()
         {
             var trim = new MemoryTrim();

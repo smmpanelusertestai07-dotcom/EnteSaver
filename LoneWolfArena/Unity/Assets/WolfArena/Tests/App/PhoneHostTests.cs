@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.App;
@@ -22,6 +23,7 @@ namespace WolfArena.App.Tests
             public int Mode;
             public int Thermal;
             public bool Saver;
+            public long Free = -1;
             public int SettingsOpened;
             public readonly List<string> Asked = new List<string>();
 
@@ -30,6 +32,7 @@ namespace WolfArena.App.Tests
             public int AudioMode() => Mode;
             public int ThermalStatus() => Thermal;
             public bool PowerSave() => Saver;
+            public long FreeBytes() => Free;
 
             public bool OpenAppSettings()
             {
@@ -208,6 +211,36 @@ namespace WolfArena.App.Tests
             host.Step(0.01);
             Assert.That(host.Life.Net.Online, Is.False, "asked on the first frame back, not 2 s later");
             Assert.That(Said("app resumed after 90.0 s (monotonic 2.0 s, wall 0.0 s)"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AFullPhoneIsToldWhenASaveFailsAndAtAResume()
+        {
+            phone.Free = 1L << 30;
+            host.Step(0.1);
+            Assert.That(host.LastNote, Is.Null, "the start's look: space enough");
+
+            folder = PlatformTestKit.NewFolder();
+            var files = new FileStore(folder, new TestLines());
+            Directory.CreateDirectory(Path.Combine(folder, "settings.json" + FileStore.WRITING));   // the write throws
+            phone.Free = 1024;
+            Assert.That(files.WriteText("user://settings.json", "{}"), Is.False);
+            host.Step(0.1);
+            Assert.That(host.LastNote, Is.EqualTo(DiskWatch.FULL_NOTE));
+            Assert.That(PhoneNotice.Shown, Is.EqualTo(DiskWatch.FULL_NOTE));
+            Assert.That(Said("storage: a save could not be written (user://settings.json); 0.0 MB free"), Is.EqualTo(1));
+
+            Assert.That(files.WriteText("user://settings.json", "{}"), Is.False);
+            host.Step(0.1);
+            Assert.That(Said("storage: a save could not be written (user://settings.json); 0.0 MB free"), Is.EqualTo(2));
+            Assert.That(lines.FindAll(l => l.StartsWith("WolfArena: phone storage", StringComparison.Ordinal)).Count,
+                Is.EqualTo(2), "the line once in DiskWatch's gap");
+
+            host.Step(DiskWatch.GAP_S);
+            host.Life.SetPaused(true);
+            host.Life.SetPaused(false);
+            host.Step(0.1);
+            Assert.That(Said("storage: 0.0 MB free"), Is.EqualTo(1), "a resume looks again");
         }
 
         [Test]

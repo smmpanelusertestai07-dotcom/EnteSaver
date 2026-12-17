@@ -13,6 +13,8 @@
 //  - the phone too hot: the graphics level one step down with a line for the player (Core's HeatSteps; the level as
 //    SETTINGS sets it: lane sp-fixnow's AUTO stops, as a pick in SETTINGS stops it);
 //  - memory low: the unused assets let go and the garbage collected, at most every 30 s (Core's MemoryTrim);
+//  - the storage full: a line for the player when a save failed (FileStore.WriteFailed), or at the start or a resume,
+//    while the files folder has less than 32 MB free (Core's DiskWatch; the saves themselves stay whole);
 //  - the network: a line in the menus when the internet went or came back, or a sign-in page holds the Wi-Fi (Core's
 //    NetNotes); every change in the log. The online match's reconnect is lane sp-net's: it listens to IPhoneLife.
 // Every change goes to the log as one "WolfArena: phone ..." line (the device lab's script collects them:
@@ -20,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using WolfArena.Core;
@@ -53,6 +56,11 @@ namespace WolfArena.App
         readonly HashSet<object> holds = new HashSet<object>();
         readonly HeatSteps heat = new HeatSteps();
         readonly MemoryTrim trim = new MemoryTrim();
+        readonly DiskWatch disk = new DiskWatch();
+        int writeFailures;        // FileStore.WriteFailed (any thread) ...
+        int seenFailures;         // ... and how many of them Step has looked at
+        string failedPath;
+        bool diskAsk = true;      // look at the free space on the next frame (the start, a resume)
         double now;
         double lastTouch;
         double netT, callT, heatT;
@@ -125,6 +133,7 @@ namespace WolfArena.App
             Life.AudioRouteChanged += OnAudioRouteChanged;
             Life.ThermalChanged += OnThermalChanged;
             Life.LowMemory += OnMemoryLow;
+            FileStore.WriteFailed += OnWriteFailed;
         }
 
         void Unlisten()
@@ -142,6 +151,7 @@ namespace WolfArena.App
             Life.AudioRouteChanged -= OnAudioRouteChanged;
             Life.ThermalChanged -= OnThermalChanged;
             Life.LowMemory -= OnMemoryLow;
+            FileStore.WriteFailed -= OnWriteFailed;
         }
 
         void OnDestroy()
@@ -174,6 +184,13 @@ namespace WolfArena.App
         }
 
         void OnSceneChanged(Scene from, Scene to) => EnterScene(to.name);
+
+        // FileStore's thread: only counted here, looked at by the next frame.
+        void OnWriteFailed(string userPath)
+        {
+            failedPath = userPath;
+            Interlocked.Increment(ref writeFailures);
+        }
 
         /// <summary>The scene `name` is the active one now (SceneManager.activeSceneChanged; tests call it directly).</summary>
         public void EnterScene(string name)
@@ -222,6 +239,18 @@ namespace WolfArena.App
                 heatT = HEAT_CHECK_S;
                 CheckHeat(HEAT_CHECK_S);
             }
+            int failures = Volatile.Read(ref writeFailures);
+            if (failures != seenFailures)
+            {
+                seenFailures = failures;
+                diskAsk = false;
+                CheckDisk("a save could not be written (" + failedPath + ")");
+            }
+            else if (diskAsk)
+            {
+                diskAsk = false;
+                CheckDisk(null);
+            }
             PhoneNotice.Step(dt);
         }
 
@@ -267,6 +296,21 @@ namespace WolfArena.App
 
         // ---------------------------------------------------------------- what the game does
 
+        /// <summary>The free space now; the player's line when it is too little (`why`: a failed save, said in the log).</summary>
+        void CheckDisk(string why)
+        {
+            long free = Calls.FreeBytes();
+            string space = free < 0 ? "free space not known" : Mb(free) + " MB free";
+            if (why != null)
+                Say("storage: " + why + "; " + space);
+            string line = disk.Check(now, free);
+            if (line == null)
+                return;
+            if (why == null)
+                Say("storage: " + space);
+            Note(line);
+        }
+
         void OnWentAway()
         {
             Say("app paused");
@@ -281,6 +325,7 @@ namespace WolfArena.App
             callT = 0.0;
             heatT = 0.0;
             heat.Forget();
+            diskAsk = true;
         }
 
         void OnNetChanged(NetSample before, NetSample now_)
@@ -372,5 +417,7 @@ namespace WolfArena.App
         void Say(string what) => Debug.Log("WolfArena: phone " + what);
 
         static string Seconds(long ms) => (ms / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
+
+        static string Mb(long bytes) => (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
     }
 }

@@ -112,6 +112,31 @@ namespace WolfArena.Core
     }
 
     /// <summary>
+    /// The phone's storage full. The Godot game says nothing then, and its saves stay whole (game.gd write_json's .tmp
+    /// and .bak, ported in GameState.WriteJson); here the player also reads why nothing is saved: when a save failed,
+    /// or the game started or came back, while the space the game may use is under LOW_BYTES, FULL_NOTE, at most once
+    /// in GAP_S.
+    /// </summary>
+    public sealed class DiskWatch
+    {
+        public const long LOW_BYTES = 32L * 1024 * 1024;
+        public const double GAP_S = 300.0;
+        /// <summary>The player's line (Unity-only text).</summary>
+        public const string FULL_NOTE = "PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE";
+
+        double last = double.NegativeInfinity;
+
+        /// <summary>The space free now (`freeBytes`; below 0: not known) at `now` seconds: the line to show, or null.</summary>
+        public string Check(double now, long freeBytes)
+        {
+            if (freeBytes < 0 || freeBytes >= LOW_BYTES || now - last < GAP_S)
+                return null;
+            last = now;
+            return FULL_NOTE;
+        }
+    }
+
+    /// <summary>
     /// Freeing memory when Android asks (onTrimMemory: Unity's Application.lowMemory comes often on a 3 GB phone): the
     /// unused assets are let go and the garbage collected at most once in GAP_S, so the frames that follow a warning
     /// stay smooth.
