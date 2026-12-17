@@ -43,7 +43,7 @@ extends Node
 ## - the other phone's fighter lying down on the slope (down, up and across it): it leans with the
 ##   slope as on its phone, its pads never in the slope, within PAD_OFF of its phone's;
 ## - online, two phones in one (the other phone's fighter run by the same code on a copy of the
-##   stage, each phone drawing the other from its states, 20 a second, 0 to 750 ms on the way):
+##   stage, each phone drawing the other from its states, 20 a second, 0 to 1000 ms on the way):
 ##   the two run and sprint head on at each other: they stop where they really touch, never pass
 ##   through each other on either phone, neither comes deeper than SHOW_MAX into the other (really,
 ##   or as drawn on either phone), they end up within MEET_MAX of touching, and the player is
@@ -1182,13 +1182,18 @@ func _puppet_on_slope() -> void:
 ## phone's player on the stage at z 14, the other phone's player (a bot there, run by the same
 ## Fighter code) on a copy of the stage 10 m over, each phone with a RemoteFighter of the other fed
 ## its states (TickPuppet). They run, then sprint, head on at each other: with the trip as the phones
-## take it to be (up to 750 ms: arena.ahead_trip takes half the measured round trip up to 1 s), and
-## up to 250 ms longer (one way may take longer than the other: 400 ms here and 100 there is a round
-## trip of 500, taken to be 250 each way); and from rest a step apart, both at once.
+## take it to be (up to 750 ms from 10 m apart; 1 s, the longest arena.ahead_trip takes, from 20 m
+## apart), and up to 250 ms longer (one way may take longer than the other: 400 ms here and 100 there
+## is a round trip of 500, taken to be 250 each way); and from rest a step apart, both at once.
 func _two_phones() -> void:
 	for sprint: bool in [false, true]:
 		for lat: int in [0, 100, 250, 500, 750]:
 			await _head_on(lat, sprint, lat)
+		# The longest trip arena.ahead_trip takes (AHEAD_TRIP_MAX_S, half a measured round trip of 2 s),
+		# from far enough apart that each phone sees the other start before they meet (from 10 m they
+		# would not: a blind start). Its newest state carried on that long and the margin must fit in
+		# NetSmoother.AHEAD_MAX_MS: with 900 ms there they went 0.71 m deep sprinting, through.
+		await _head_on(1000, sprint, 1000, -1, 20.0)
 		# [ms on the way to this phone, the phones take it to be, ms on the way to the other]
 		for c: Array in [[250, 150, 250], [280, 150, 280], [300, 150, 300], [350, 150, 350], [400, 150, 400],
 				[400, 250, 400], [400, 250, 100]]:
@@ -1236,9 +1241,9 @@ func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := 10.0) ->
 	await _tick(int(float(maxi(lat, lat_b)) / 1000.0 * 60.0) + 15)
 	var same := trip == lat and lat_b == lat
 	var way := ("%d ms on the way" % lat) if lat_b == lat else ("%d ms on the way here, %d there" % [lat, lat_b])
+	var start := (", from rest %.1f m apart" % apart0) if blind else ((", from %.0f m apart" % apart0) if apart0 != 10.0 else "")
 	_begin("online, %s%s%s: the player and the other phone's player %s head on at each other" % [
-		way, "" if same else " (the phones take it to be %d)" % trip, (", from rest %.1f m apart" % apart0) if blind else "",
-		"sprinting" if sprint else "running"])
+		way, "" if same else " (the phones take it to be %d)" % trip, start, "sprinting" if sprint else "running"])
 	var worst := [0.0, 0.0, 0.0, INF, 0.0]   # [deepest really, drawn here, drawn there; the least x apart of the three; the biggest step back]
 	var last_x := [p.global_position.x]
 	var drive := func(i: int) -> void:
