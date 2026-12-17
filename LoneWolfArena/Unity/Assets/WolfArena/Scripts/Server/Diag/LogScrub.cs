@@ -19,6 +19,13 @@ namespace WolfArena.Server
         /// <summary>What a log line is written as when its text cannot be scrubbed (it is never written as it was).</summary>
         public const string Withheld = "(a log line withheld: it could not be scrubbed)";
 
+        /// <summary>
+        /// How Unity's condition text starts for an exception App's ReleaseLog rewrote (its ScrubbedException, whose message
+        /// is the original innermost exception's "Type: Message", scrubbed): "ScrubbedException: KeyNotFoundException: ...".
+        /// The crash report skips it (Unwrapped, DiagReport.TypeOf), so it keeps the original's type.
+        /// </summary>
+        public const string WrapperPrefix = "ScrubbedException: ";
+
         static readonly object[] NoArgs = new object[0];
 
         /// <summary>
@@ -79,6 +86,17 @@ namespace WolfArena.Server
             {
                 return Withheld;
             }
+        }
+
+        /// <summary>
+        /// Unity's condition text of a logged exception without ReleaseLog's wrapper (WrapperPrefix): the original's
+        /// "Type: Message". Any other text as it is; null is "".
+        /// </summary>
+        public static string Unwrapped(string condition)
+        {
+            if (condition == null)
+                return "";
+            return condition.StartsWith(WrapperPrefix, StringComparison.Ordinal) ? condition.Substring(WrapperPrefix.Length) : condition;
         }
 
         /// <summary>

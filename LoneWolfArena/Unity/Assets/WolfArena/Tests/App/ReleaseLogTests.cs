@@ -11,8 +11,10 @@ namespace WolfArena.App.Tests
     /// <summary>
     /// ReleaseLog (the sp-secure lane), the release build's handler on Unity's log, in front of a fake handler on a logger of
     /// its own (never Debug.unityLogger: the Editor's log stays as it is): print lines go to the crash log's ring only,
-    /// warnings and errors are scrubbed, an exception with personal data in its message is rewritten with the same frames,
-    /// and the names are read on the main thread only. The rules themselves: Tests/Server/LogScrubTests.cs.
+    /// warnings and errors are scrubbed, an exception with personal data in its message or an inner exception's is
+    /// rewritten with the same frames (checked through Unity's own text of a logged exception, StackTraceUtility, and the
+    /// crash report's type), and the names are read on the main thread only. The rules themselves:
+    /// Tests/Server/LogScrubTests.cs.
     /// </summary>
     public class ReleaseLogTests
     {
@@ -100,6 +102,90 @@ namespace WolfArena.App.Tests
             Assert.That(scrubbed.OriginalType, Is.EqualTo("KeyNotFoundException"));
             Assert.That(scrubbed.StackTrace, Is.EqualTo(personal.StackTrace).And.Contain(nameof(Thrown)));
         }
+
+        [Test]
+        public void AnInnerExceptionsPersonalDataIsScrubbedToo()
+        {
+            Exception cause = Thrown(new InvalidOperationException("connect to 203.0.113.7 failed"));
+            Exception outer = Thrown(new AggregateException(cause));
+            Assert.That(StackTraceUtility.ExtractStringFromException(outer), Does.Contain("203.0.113.7"),
+                "as it is, Unity's text of the exception prints the inner message");
+
+            logger.LogException(outer);
+            var scrubbed = seen.Exceptions[0] as ScrubbedException;
+            Assert.That(scrubbed, Is.Not.Null, "the outer message is clean, the inner one is not");
+            Assert.That(scrubbed.InnerException, Is.Null, "Unity would print an inner exception's message as it is");
+            Assert.That(scrubbed.OriginalType, Is.EqualTo("InvalidOperationException"));
+            Assert.That(scrubbed.Message, Is.EqualTo("InvalidOperationException: connect to <ip> failed"));
+
+            string unity = StackTraceUtility.ExtractStringFromException(scrubbed);
+            Assert.That(unity, Does.Not.Contain("203.0.113.7"));
+            string condition = unity.Substring(0, unity.IndexOf('\n'));
+            Assert.That(condition, Is.EqualTo(LogScrub.WrapperPrefix + "InvalidOperationException: connect to <ip> failed"));
+            Assert.That(DiagReport.TypeOf(condition), Is.EqualTo("InvalidOperationException"),
+                "the crash report keeps the original type, as it does for the exception logged as it is");
+            Assert.That(DiagReport.TypeOf(condition), Is.EqualTo(DiagReport.TypeOf(StackTraceUtility.ExtractStringFromException(outer))));
+            Assert.That(scrubbed.StackTrace, Is.EqualTo(cause.StackTrace + "\nRethrow as AggregateException: " + Scrub(outer.Message)
+                                                        + "\n" + outer.StackTrace),
+                "the frames as Unity gives them: the innermost first, a Rethrow line before the outer one's");
+            Assert.That(scrubbed.StackTrace, Does.Contain(nameof(Thrown)));
+        }
+
+        [Test]
+        public void EveryMessageOfAChainIsScrubbedInUnitysOrder()
+        {
+            Exception deepest = Thrown(new KeyNotFoundException("no friend Ravi Kumar"));
+            Exception middle = Thrown(new InvalidOperationException("sync for ravi.k@example.com", deepest));
+            Exception top = Thrown(new System.Reflection.TargetInvocationException(middle));
+            logger.LogException(top);
+            var scrubbed = (ScrubbedException)seen.Exceptions[0];
+            Assert.That(scrubbed.Message, Is.EqualTo("KeyNotFoundException: no friend <name>"));
+            string unity = StackTraceUtility.ExtractStringFromException(scrubbed);
+            Assert.That(unity, Does.Not.Contain("Ravi").And.Not.Contain("ravi.k@example.com"));
+            int rethrowMiddle = unity.IndexOf("Rethrow as InvalidOperationException: sync for <email>", StringComparison.Ordinal);
+            int rethrowTop = unity.IndexOf("Rethrow as TargetInvocationException: ", StringComparison.Ordinal);
+            Assert.That(rethrowMiddle, Is.GreaterThan(0));
+            Assert.That(rethrowTop, Is.GreaterThan(rethrowMiddle), "the outermost exception last, as Unity writes it");
+            Assert.That(DiagReport.TypeOf(unity.Substring(0, unity.IndexOf('\n'))), Is.EqualTo("KeyNotFoundException"));
+        }
+
+        [Test]
+        public void AChainWithoutPersonalDataGoesAsItIs()
+        {
+            Exception outer = Thrown(new AggregateException(Thrown(new InvalidOperationException("the queue is empty"))));
+            logger.LogException(outer);
+            Assert.That(seen.Exceptions[0], Is.SameAs(outer));
+            Assert.That(ScrubbedException.Of(outer, names), Is.Null);
+            Assert.That(ScrubbedException.Of(null, names), Is.Null);
+        }
+
+        [Test]
+        public void AChainLongerThanItReadsIsAlwaysRewrittenWithoutItsDeeperExceptions()
+        {
+            Exception e = new InvalidOperationException("deepest 203.0.113.7");
+            for (int i = 0; i < ScrubbedException.ChainMax; i++)
+                e = new InvalidOperationException("level " + i.ToString(System.Globalization.CultureInfo.InvariantCulture), e);
+            var scrubbed = ScrubbedException.Of(e, names);
+            Assert.That(scrubbed, Is.Not.Null, "an unread deeper message could carry anything");
+            Assert.That(StackTraceUtility.ExtractStringFromException(scrubbed), Does.Not.Contain("deepest"));
+            Assert.That(scrubbed.Message, Is.EqualTo("InvalidOperationException: level 0"));
+        }
+
+        [Test]
+        public void AMessageThatCannotBeReadIsWithheld()
+        {
+            var scrubbed = ScrubbedException.Of(new Unreadable(), names);
+            Assert.That(scrubbed, Is.Not.Null);
+            Assert.That(scrubbed.Message, Is.EqualTo(nameof(Unreadable) + ": " + LogScrub.Withheld));
+            Assert.That(scrubbed.OriginalType, Is.EqualTo(nameof(Unreadable)));
+        }
+
+        sealed class Unreadable : Exception
+        {
+            public override string Message => throw new InvalidOperationException("no message");
+        }
+
+        string Scrub(string message) => LogScrub.ExceptionMessage(message, names) ?? message;
 
         static Exception Thrown(Exception e)
         {

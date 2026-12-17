@@ -55,8 +55,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   LinkXmlTests.cs.
   Scripts/Server/Diag/LogScrub.cs and Scripts/App/Platform/ReleaseLog.cs (a release build's log: print lines only in the
   crash report's ring, never in logcat; warnings, errors and exceptions scrubbed of names, e-mails, UPI ids, IPs, URL
-  queries, app paths, codes, ids, tokens and long numbers before logcat). Tests: Tests/Server/LogScrubTests.cs
-  (dotnet), Tests/App/ReleaseLogTests.cs (PlayMode).
+  queries, app paths, codes, ids, tokens and long numbers before logcat; an exception's whole InnerException chain is
+  scrubbed in the text Unity makes of it, and its crash report keeps the original type: DiagReport.TypeOf skips
+  LogScrub.WrapperPrefix). Tests: Tests/Server/LogScrubTests.cs (dotnet), Tests/App/ReleaseLogTests.cs (PlayMode).
   Tools/check_project.py's release checks (ProjectSettings' release values, the JsonUtility types in link.xml, no
   debuggable, backup, cleartext or user-CA value in the game's XML and C#, no http:// or ws:// URL but loopback, the
   hardening's files in place). Tests: Tools/test_check_project.py.

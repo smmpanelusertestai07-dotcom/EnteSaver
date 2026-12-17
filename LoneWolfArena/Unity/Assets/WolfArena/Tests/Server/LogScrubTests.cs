@@ -89,5 +89,30 @@ namespace WolfArena.Server.Tests
             Assert.That(LogScrub.ExceptionMessage("", null), Is.Null);
             Assert.That(LogScrub.ExceptionMessage(null, null), Is.Null);
         }
+
+        [Test]
+        public void ARewrittenExceptionsCrashReportKeepsTheOriginalType()
+        {
+            // Unity's condition text of an exception App's ReleaseLog rewrote (its ScrubbedException, message "Type: Message").
+            const string condition = "ScrubbedException: KeyNotFoundException: The given key '<ip>' was not present in the dictionary.";
+            Assert.That(condition.StartsWith(LogScrub.WrapperPrefix, StringComparison.Ordinal), Is.True);
+            Assert.That(LogScrub.Unwrapped(condition), Is.EqualTo("KeyNotFoundException: The given key '<ip>' was not present in the dictionary."));
+            Assert.That(DiagReport.TypeOf(condition), Is.EqualTo("KeyNotFoundException"));
+            Assert.That(DiagReport.TypeOf("ScrubbedException: InvalidOperationException"), Is.EqualTo("InvalidOperationException"),
+                "an original without a message");
+            Assert.That(DiagReport.TypeOf("System.InvalidOperationException: Collection was modified"), Is.EqualTo("System.InvalidOperationException"),
+                "any other condition as before");
+            Assert.That(LogScrub.Unwrapped("NullReferenceException: x"), Is.EqualTo("NullReferenceException: x"));
+            Assert.That(LogScrub.Unwrapped(null), Is.EqualTo(""));
+            Assert.That(DiagReport.TypeOf(null), Is.EqualTo("Exception"));
+
+            var device = new DiagDevice { Os = "Android 13", Api = 33, Model = "Pixel 7", Gfx = "Vulkan", Mem = 7800, Scene = "Lobby" };
+            DiagReport wrapped = DiagReport.ForException(condition, "  at Ns.Friends.Find () [0x00000] in <00000000000000000000000000000000>:0",
+                new string[0], device, 1, null);
+            DiagReport plain = DiagReport.ForException("KeyNotFoundException: The given key 'x' was not present in the dictionary.",
+                "  at Ns.Friends.Find () [0x00000] in <00000000000000000000000000000000>:0", new string[0], device, 1, null);
+            Assert.That(wrapped.Type, Is.EqualTo("KeyNotFoundException"));
+            Assert.That(wrapped.Hash, Is.EqualTo(plain.Hash), "the same bug groups as one on the server, rewritten or not");
+        }
     }
 }

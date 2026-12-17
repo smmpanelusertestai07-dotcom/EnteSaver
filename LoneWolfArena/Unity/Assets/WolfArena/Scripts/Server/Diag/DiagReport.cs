@@ -142,10 +142,12 @@ namespace WolfArena.Server
 
         /// The exception's type in Unity's condition text ("NullReferenceException: Object reference not set ..."): the
         /// words before the first ':' when they name a type (letters, digits and _ . ` + < > [ ] ,), else "Exception".
-        /// The message after it is never a type: it goes to the log with the condition's line.
+        /// The message after it is never a type: it goes to the log with the condition's line. A release build's
+        /// rewritten exception ("ScrubbedException: KeyNotFoundException: ...", App's ReleaseLog) gives the original's
+        /// type (LogScrub.Unwrapped), so its reports group with that type's.
         public static string TypeOf(string condition)
         {
-            string c = condition ?? "";
+            string c = LogScrub.Unwrapped(condition);
             int colon = c.IndexOf(':');
             string head = (colon >= 0 ? c.Substring(0, colon) : c).Trim();
             return Rx.TypeName.IsMatch(head) ? head : "Exception";
