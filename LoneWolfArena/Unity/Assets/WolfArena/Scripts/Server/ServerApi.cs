@@ -441,6 +441,11 @@ namespace WolfArena.Server
             body["pk"] = cloud != null ? cloud.PublicKeyPem() : "";
             body["name"] = who != "" ? who : "PLAYER";
             body["ver"] = GStr.Left(BuildInfo.Version, (int)VER_MAX);
+            // sp-secure (not in server_api.gd): a release build's integrity signals for the server to weigh; none in
+            // the Editor, the tests and test builds, whose hello stays the Godot game's (Diag/IntegritySignals.cs)
+            string integrity = IntegrityReport.Text();
+            if (integrity != "")
+                body["integrity"] = integrity;
             return body;
         }
     }
