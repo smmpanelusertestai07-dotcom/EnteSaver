@@ -127,3 +127,10 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   ReleaseModeTests.cs and ProjectSetupTests.cs (EditMode), Dotnet/WolfArena.PlayerBuild.Tests (a test APK's
   LiveWrites is false), Dotnet/WolfArena.ReleaseBuild.Tests (the release's is true), Tools/test_build_apk.sh,
   test_uwrun.sh, test_release_fence.sh and test_check_project.py.
+  THE UPDATE OVER THE GODOT GAME, its home-screen icons: every Godot release (Godot 4.7.2's Android template) is
+  started by the activity-alias com.godot.game.GodotAppLauncher (action MAIN, categories DEFAULT and LAUNCHER) over its
+  activity com.godot.game.GodotApp, and an icon on the home screen holds that alias's component.
+  Scripts/Editor/LauncherAliasSetup.cs (Unity's post-generate step, callbackOrder 1, before SecurityManifestSetup): the
+  launcher filter of Unity's activity moves to an alias of that name over it, declared right after it, with the Godot
+  alias's categories; the activity is then not exported. Tools/build_apk.sh launcher_problem: the APK's one launcher
+  entry is that alias. Tests: Tests/Editor/LauncherAliasSetupTests.cs (EditMode), Tools/test_build_apk.sh.

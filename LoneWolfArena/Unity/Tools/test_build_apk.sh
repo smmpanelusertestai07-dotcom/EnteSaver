@@ -116,6 +116,21 @@ expect 0 "the debug APK carries Unity's debug key" check_signature "$APK" ""
 expect fail "the debug APK is not the release key" check_signature "$APK" "$FP"
 expect 0 "the debug APK passes the APK checks" check_apk "$APK" com.lonewolf.arena.unity
 expect fail "the APK check wants the expected package" check_apk "$APK" com.lonewolf.arena
+# [sp-release] The update keeps the Godot game's home-screen icons (LauncherAliasSetup): the one launcher entry is its
+# alias, read from the manifest's tree as aapt prints it (changed here as a manifest without the step would be).
+"$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > "$WORK/tree.txt"
+expect 0 "the APK's one launcher entry is the Godot game's alias" launcher_problem "$WORK/tree.txt"
+said "  ... over Unity's activity" "launcher entry: com.godot.game.GodotAppLauncher -> com.unity3d.player.UnityPlayerGameActivity"
+sed 's/"com\.godot\.game\.GodotAppLauncher"/"com.example.OtherLauncher"/g' "$WORK/tree.txt" > "$WORK/tree_name.txt"
+expect fail "  ... a launcher of another name is refused" launcher_problem "$WORK/tree_name.txt"
+said "  ... saying which" "activity-alias com.example.OtherLauncher"
+sed 's/android:exported(0x01010010)=(type 0x12)0xffffffff/android:exported(0x01010010)=(type 0x12)0x0/' "$WORK/tree.txt" > "$WORK/tree_hidden.txt"
+expect fail "  ... an alias that is not exported is refused" launcher_problem "$WORK/tree_hidden.txt"
+grep -v '"android.intent.category.DEFAULT"' "$WORK/tree.txt" > "$WORK/tree_nodefault.txt"
+expect fail "  ... and one without the Godot alias's category DEFAULT" launcher_problem "$WORK/tree_nodefault.txt"
+sed 's/targetActivity(0x01010202)="[^"]*" (Raw: "[^"]*")/targetActivity(0x01010202)="com.example.Later" (Raw: "com.example.Later")/' \
+  "$WORK/tree.txt" > "$WORK/tree_target.txt"
+expect fail "  ... and one whose target is not an activity declared before it" launcher_problem "$WORK/tree_target.txt"
 expect 0 "every part of the APK is named in Licences.txt" check_contents "$APK" "$LICENCES" "$WORK"
 grep -v "In the APK: kotlin\.\* kotlinx\.coroutines\.\*" "$LICENCES" > "$WORK/no_kotlin.txt"
 expect fail "a Java library missing from Licences.txt fails the build" check_contents "$APK" "$WORK/no_kotlin.txt" "$WORK"

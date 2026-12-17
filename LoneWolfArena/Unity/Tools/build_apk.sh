@@ -330,6 +330,71 @@ check_apk() {  # <apk> <expected package>
     || { say "ERROR: the APK allows app backup (AndroidManifestSetup must set allowBackup false)"; return 1; }
   grep -qE "android:installLocation\([^)]*\)=\(type 0x10\)0x0\$" <<< "$manifest" \
     || { say "ERROR: the APK's install location is not auto (ProjectSetup)"; return 1; }
+  launcher_problem <(printf '%s\n' "$manifest") || return 1
+}
+
+# [sp-release] The update over the Godot game keeps its home-screen icons (LauncherAliasSetup): the manifest's one
+# launcher entry (action MAIN, category LAUNCHER) is the activity-alias com.godot.game.GodotAppLauncher of every
+# Godot release, exported, with the Godot alias's categories (DEFAULT and LAUNCHER), over an activity declared before
+# it (Android wants the alias's target first). aapt's badging lists no launchable-activity for an alias, so this
+# reads the manifest's tree (aapt dump xmltree).
+launcher_problem() {  # <file: aapt dump xmltree of AndroidManifest.xml>
+  python3 -I - "$1" <<'PY'
+import re, sys
+
+ALIAS = "com.godot.game.GodotAppLauncher"
+MAIN, DEFAULT, LAUNCHER = "android.intent.action.MAIN", "android.intent.category.DEFAULT", "android.intent.category.LAUNCHER"
+TRUE = "(type 0x12)0xffffffff"
+root = {"name": "", "attrs": {}, "children": [], "indent": -1}
+stack = [root]
+with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
+    for line in f:
+        text = line.rstrip("\n").lstrip(" ")
+        indent = len(line.rstrip("\n")) - len(text)
+        element = re.match(r"E: (\S+) \(line=\d+\)$", text)
+        attribute = re.match(r"A: android:([A-Za-z]+)\(0x[0-9a-f]+\)=(.*)$", text)
+        if not element and not attribute:
+            continue
+        while stack[-1]["indent"] >= indent:
+            stack.pop()
+        if element:
+            node = {"name": element.group(1), "attrs": {}, "children": [], "indent": indent}
+            stack[-1]["children"].append(node)
+            stack.append(node)
+        else:
+            quoted = re.match(r'"([^"]*)"', attribute.group(2))
+            stack[-1]["attrs"][attribute.group(1)] = quoted.group(1) if quoted else attribute.group(2)
+
+def fail(why):
+    sys.exit("build_apk: ERROR: the APK's launcher entry: " + why + " (the Godot game's icons open " + ALIAS
+             + ": LauncherAliasSetup)")
+
+def names(node, tag):
+    return {c["attrs"].get("name") for c in node["children"] if c["name"] == tag}
+
+apps = [a for m in root["children"] if m["name"] == "manifest" for a in m["children"] if a["name"] == "application"]
+if len(apps) != 1:
+    fail("the manifest has %d application elements" % len(apps))
+components = [c for c in apps[0]["children"] if c["name"] in ("activity", "activity-alias", "service", "receiver", "provider")]
+launchers = []
+for c in components:
+    filters = [f for f in c["children"] if f["name"] == "intent-filter" and MAIN in names(f, "action") and LAUNCHER in names(f, "category")]
+    if filters:
+        launchers.append((c, filters[0]))
+found = ["%s %s" % (c["name"], c["attrs"].get("name")) for c, _ in launchers]
+if found != ["activity-alias " + ALIAS]:
+    fail("the launcher entries are [%s], not the one activity-alias %s" % (", ".join(found), ALIAS))
+alias, launcher_filter = launchers[0]
+if alias["attrs"].get("exported") != TRUE:
+    fail("the alias is not exported")
+if DEFAULT not in names(launcher_filter, "category"):
+    fail("its intent filter lacks the category DEFAULT of the Godot alias")
+target = alias["attrs"].get("targetActivity", "")
+before = [c["attrs"].get("name") for c in components[:components.index(alias)] if c["name"] == "activity"]
+if target not in before:
+    fail("its target activity '%s' is not an activity declared before it" % target)
+print("launcher entry: %s -> %s" % (ALIAS, target))
+PY
 }
 
 # Every Java class (from the APK's dex files) and every native library must belong to a part that
