@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -349,6 +350,37 @@ namespace WolfArena.UI.Tests
             Assert.That(s.StartGoing, Is.False);
             view.OpenRoomPage();
             Assert.That(Shown(view).Q<UiButton>("RoomStart").Disabled, Is.False);
+        }
+
+        [Test]
+        public void TheMatchServersNoToTheRoomsTicketReachesThePageThroughRoomTicketsEnded()
+        {
+            InMyRoom();
+            var view = Make();
+            view.OpenFriends("room");
+            RoomsScreen s = Shown(view);
+            UiButton start = s.Q<UiButton>("RoomStart");
+            start.EmitPressed();
+            Assert.That(s.StartGoing, Is.True);
+            // The START's ticket on the online lane's side (RoomsHooks.TicketStart: LobbyOnline's), which the match
+            // server turns down: RoomTickets.Ended, which RoomsHost.Hook listens to.
+            var desk = new TicketDesk();
+            var cloud = new Cloud(null, null, null, null, null, null) { MyId = "a", Status = "online", RoomCode = "777777" };
+            cloud.Group = new GDict
+            {
+                ["gid"] = "g1", ["leader"] = "a", ["size"] = 2L, ["members"] = new List<object>
+                {
+                    new GDict { ["id"] = "a", ["name"] = "NEO WOLF 7", ["team"] = 0L, ["slot"] = 0L },
+                    new GDict { ["id"] = "b", ["name"] = "PLAYER B", ["team"] = 1L, ["slot"] = 2L },
+                },
+            };
+            var online = new LobbyOnline(desk.NewSearch, () => cloud);
+            online.Attach(new FakeLobby());
+            Assert.That(online.TicketStart(), Is.EqualTo(""), "a real ticket");
+            desk.Answer(new ServerReply { Ok = false, Err = "sides" });
+            Assert.That(s.StartGoing, Is.False, "the match server said no: START back");
+            Assert.That(start.Disabled, Is.False);
+            Assert.That(start.text, Is.EqualTo("START"));
         }
 
         // ------------------------------------------------------------------ back from a match
