@@ -88,11 +88,12 @@ namespace WolfArena.Net.Protocol
     {
         /// "acc" for this phone's challenge (Cloud.Lobby.cs, after Godot's own work): on the online Cloud a 1 vs 1
         /// challenge's match is the match server's, so its wait starts again (the code needs the time the room handshake
-        /// had: _tick_invites) and the lobby hears it. A Lan's room (RoomTransport), a team invite and a QUICK MATCH
-        /// challenge go on as in Godot.
+        /// had: _tick_invites) and the lobby hears it, once: an "acc" again for a challenge the lobby holds (a relay's
+        /// replay) starts no second room. A Lan's room (RoomTransport), a team invite and a QUICK MATCH challenge go on
+        /// as in Godot.
         internal void ChallengeTakenOnline(string from)
         {
-            if (RoomTransport != null || !SessionTeam.IsEmpty() || GV.Truthy(Outgoing.Get("quick")))
+            if (RoomTransport != null || !SessionTeam.IsEmpty() || GV.Truthy(Outgoing.Get("quick")) || GV.Truthy(Outgoing.Get("held")))
                 return;
             Outgoing["t"] = clock.TicksMs;
             CodeRelay.TellTaken(this, from, GV.Str(Outgoing.Get("name", "")));

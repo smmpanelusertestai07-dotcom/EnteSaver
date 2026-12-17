@@ -221,6 +221,22 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(answered, Is.Empty, "no INVITE_TIMEOUT_MS: the ticket has its own ends");
             Assert.That(c.C.Incoming.IsEmpty(), Is.True, "C was never challenged");
 
+            // B's "acc" handed to A again (a relay's replay) starts nothing new: the lobby holds the challenge already.
+            int replayed = 0;
+            foreach ((string topic, byte[] payload, bool _) in b.Said)
+            {
+                if (topic == R + "/u/" + a.Id && GV.Str((GodotJson.ParseString(GStr.FromUtf8(payload)) as GDict ?? new GDict()).Get("t", "")) == "acc")
+                {
+                    a.Ws.Arrive(RelayLimits.Publish(topic, payload));
+                    replayed++;
+                }
+            }
+            Assert.That(replayed, Is.EqualTo(1));
+            r.Run(1.0);
+            Assert.That(taken.Count, Is.EqualTo(1), "no second ChallengeTaken: the lobby's room ticket would start again");
+            Assert.That(a.C.HoldsChallenge(room), Is.True);
+            Assert.That(a.C.WaitingForId(), Is.EqualTo(b.Id));
+
             // The ticket ended: the challenge is over and the next one may go.
             a.C.LeaveChallengeRoom(room);
             Assert.That(a.C.WaitingForId(), Is.EqualTo(""));
