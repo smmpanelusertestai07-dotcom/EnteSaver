@@ -2653,7 +2653,7 @@
     room_pass: {
       title: 'ROOM PASS',
       type: 'flag',
-      what: 'Links to Cloudflare match rooms carry a pass. Turn it on only once wa-match takes it.',
+      what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
       old: SERVER_SIDE,
     },
   };

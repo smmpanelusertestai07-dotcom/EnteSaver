@@ -3,11 +3,15 @@
 # (MatchmakerObject), created near India ("apac", a best-effort hint given when an object is first
 # reached). The D1 binding is the game's database, as wa-relay has it (this Worker has no
 # migrations of its own: the results go to wa-api, design RESULTS).
+# DEPLOY only on the owner's go, and before the wa-api that binds it (MATCH): README.txt MATCH
+# SERVER has the order, the keys and the checks. While the runtime setting room_pass is off (the
+# default) this host takes a room id without its pass too (src/cf/room_do.js roomOf), so neither
+# order of the two deploys refuses a seat; room_pass goes on once both are deployed.
 # Secrets, set with `wrangler secret put`, never in a file: MATCH_TICKET_KEY (tickets) and
 # MATCH_SERVER_KEY_CF (this host's own key: the signed requests between wa-api and this Worker and
-# the room passes in the phones' urls; src/host/sign.js), the same as wa-api's. The Node host has a
-# key of its own (MATCH_SERVER_KEY_NODE); until wa-api signs with a key per host, a host without
-# its own key uses the shared MATCH_SERVER_KEY.
+# the room passes in the phones' urls; src/host/sign.js), each the same as wa-api's. The Node host
+# has a key of its own (MATCH_SERVER_KEY_NODE); a host without its own key, and wa-api for that
+# host, use the shared MATCH_SERVER_KEY.
 # Rooms of up to 8 players only: one object has a soft limit of 1,000 requests a second and a
 # 100-player room gets about 1,650 messages a second (design COST AND THE FREE PLAN); BR rooms go to
 # the Node host until a measured test on the deployed host says otherwise.

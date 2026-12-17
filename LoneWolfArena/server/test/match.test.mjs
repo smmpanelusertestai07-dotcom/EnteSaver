@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { handle, makeRoomObject } from '../match/src/cf/room_do.js';
+import { handle, makeRoomObject, PASS_TTL } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { C as CT, KICK, MODE, PROTO, S, encodeClient } from '../match/src/core/codec.js';
 import { Base as CfBase, FakeCtx, FakeSocket } from '../match/test/cf_fakes.mjs';
@@ -1050,6 +1050,40 @@ test('node-host urls never carry a pass', async () => {
     const next = await quickSeat(both.env, 'NEXT');
     assert.equal(next.url, `wss://wa-match.test/v1/match/${next.room}_${passOf(SERVER_KEY, next.room)}`);
   });
+  clock.set(T0);
+});
+
+test('room_pass and the Cloudflare host agree in any order: every seat\'s url reaches its room on the real Worker, the setting unset, off, on and off again', async () => {
+  // wa-match's Worker (handle) and its matchmaker, as deployed, over the game's database (its D1
+  // binding: the host reads room_pass itself); the rooms' objects stand in, answering a socket with
+  // their name
+  const made = [];
+  const host = { MATCH_SERVER_KEY_CF: CF_KEY };
+  host.ROOM = {
+    idFromName: (name) => ({ name }),
+    get: (id) => ({ make: async (config) => (made.push(config), true), fetch: async () => `the room ${id.name}` }),
+  };
+  const mm = new (makeMatchmakerObject(Base))({}, host);
+  host.MM = { idFromName: (name) => ({ name }), get: () => mm };
+  const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_CF: CF_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: { fetch: (req) => handle(req, host) } });
+  host.DB = env.DB;
+  const socket = async (url) => {
+    const res = await handle(new Request(url.replace(/^wss:/, 'https:'), { headers: { upgrade: 'websocket' } }), host);
+    return typeof res === 'string' ? res : res.status;
+  };
+  const before = [];
+  for (const [step, v] of [['unset', undefined], ['off', false], ['on', true], ['off again', false]]) {
+    if (v !== undefined) setCfg(env, 'room_pass', v);
+    clock.add(PASS_TTL); // the host's copy of the setting is read again
+    const seat = await quickSeat(env, `RP${before.length}`);
+    assert.equal(seat.url, `wss://wa-match.test/v1/match/${seat.room}${v === true ? `_${passOf(CF_KEY, seat.room)}` : ''}`, step);
+    assert.equal(await socket(seat.url), `the room ${seat.room}`, `${step}: the seat's url reaches its room`);
+    assert.equal(await socket(`wss://wa-match.test/v1/match/${seat.room}`), v === true ? 404 : `the room ${seat.room}`, `${step}: the room id alone`);
+    // the urls handed out before: one with its pass always gets in, one without only while off
+    for (const b of before) assert.equal(await socket(b.url), v === true && !b.passed ? 404 : `the room ${b.room}`, `${step}: ${b.url}`);
+    before.push({ url: seat.url, room: seat.room, passed: v === true });
+  }
+  assert.deepEqual(made.map((c) => c.id), before.map((b) => b.room), 'each room made on its host first');
   clock.set(T0);
 });
 

@@ -70,7 +70,8 @@ FILES
                              the previous one), tools/make_site.py (the pictures, from the game's
                              own screenshots), tools/check_local.mjs (an optional check in workerd)
   match/                     Worker "wa-match": the referee of online matches, one Durable Object
-                             per room, and its Node host (design/MATCH_SERVER.txt)
+                             per room, and its Node host (MATCH SERVER below; design/
+                             MATCH_SERVER.txt)
   diag/                      Worker "wa-diag": the Unity game's crash reports, POST /v1/diag, on a
                              D1 database of its own (diag/README.txt)
   backup/                    Worker "wa-backup": the weekly copy of the money database (which it
@@ -191,6 +192,8 @@ RUN LOCALLY (nothing here touches the deployed Workers or their database)
 
 DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.
+  wa-match (MATCH SERVER below) is deployed only on the owner's go, and before the wa-api that
+  binds it.
   1. The database exists already (database_id in the wrangler.toml files). Only when starting over:
        npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
        relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml, dl/wrangler.toml,
@@ -644,6 +647,54 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   words over the hero stay readable on any picture (design/SERVER.txt WEB LOOK). Then npm test
   (dl/test/page.test.mjs: every file used, the page well under 1.5 MB, src/assets.js current, the
   style sheet true to WEB LOOK).
+
+MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
+  The referee of online matches: wa-match on Cloudflare (rooms of up to 8 players, a Durable Object
+  each, and the matchmaker) and the Node host on a machine of its own (BR rooms; MATCH_SERVER.txt
+  HOSTS AND STORAGE). Not deployed yet, and deployed only on the owner's go: until wa-api has a host
+  (the binding MATCH with MATCH_CF_URL, or MATCH_NODE_URL), POST /v1/match/ticket answers 503
+  "match_off" and the game plays as it does today.
+
+  THE KEYS (Worker secrets, npx wrangler secret put <NAME>; never in a file, [vars] or a chat; each
+  at least 32 characters):
+    MATCH_TICKET_KEY        on wa-api and on each host, the same value (wa-api signs the tickets,
+                            the hosts check them)
+    MATCH_SERVER_KEY_CF     on wa-api and on wa-match, the same value (the signed requests between
+                            them, and the room passes)
+    MATCH_SERVER_KEY_NODE   on wa-api and in the Node host's environment, the same value
+  A host without its own key, and wa-api for that host, use the one shared MATCH_SERVER_KEY
+  instead, the same on both sides; once a host's own key is set, the shared one is never read for
+  it (one rule for both sides: match/src/host/sign.js hostKey).
+
+  THE ROOM PASS (the runtime setting room_pass, off by default: SETTINGS > ROOM PASS in the admin
+  panel). On: wa-api writes each Cloudflare room's pass into the room's url,
+  /v1/match/<room id>_<pass>, and wa-match refuses a url without the pass of its room (404, no
+  Durable Object named). Off: wa-api's urls carry the room id alone, and wa-match takes those as
+  well as urls with a pass. wa-match reads the setting itself from the game's database (at most
+  once every 30 s; when it cannot read it and knows no value yet, it asks for the pass). So wa-api
+  and wa-match can be deployed in either order: with room_pass off every url works, and a url with
+  its pass always does.
+
+  DEPLOY (the order: the database, wa-match, wa-api, then room_pass on)
+    1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.
+    2. In match/: npx wrangler secret put MATCH_TICKET_KEY, then MATCH_SERVER_KEY_CF (paste each
+       when asked); npx wrangler deploy. Its service binding API names wa-api, which is there.
+       CHECK: npx wrangler secret list (in match/) names both keys; any path but a room's answers
+       404. Once the code has written a log line, open one of its log events in Workers Logs (the
+       dashboard: Workers & Pages, wa-match, Logs) and confirm it carries no request url, headers or
+       IP; if it does, turn [observability] off in match/wrangler.toml (enabled = false) and deploy
+       again.
+    3. wa-api: the same keys in server/ (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF; and
+       MATCH_SERVER_KEY_NODE once there is a Node host); in wrangler.toml a service binding MATCH to
+       the service wa-match, and MATCH_CF_URL (wa-match's https address) in [vars]; then npx
+       wrangler deploy. wa-match comes first, so that the binding has a Worker to name.
+    4. With both deployed and no match running, room_pass on (SETTINGS > ROOM PASS). wa-api and
+       wa-match each follow it within about 30 s: in that time a join may fail once (the phone asks
+       again).
+    The Node host: its one command, its keys and its address (MATCH_NODE_URL in wa-api's [vars]):
+    MATCH_SERVER.txt HOSTS AND STORAGE.
+    THE WAY BACK: room_pass off is always safe (wa-match takes both forms of url then). wa-api
+    deployed again without MATCH and MATCH_CF_URL hands out no seat on wa-match.
 
 LIMITS TO KEEP IN MIND (free plan)
   - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is
