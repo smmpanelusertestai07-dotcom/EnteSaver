@@ -98,10 +98,10 @@ namespace WolfArena.Game.Online
                 knockHp = knocked ? (float)me.KnockHp : 0f;
                 revivingBit = me.ReviveS > 0.0 && !knocked && me.Partner != MatchProtocol.None;
                 feet = GodotSpace.ToUnity(new GVec3((float)own.X, (float)own.Y, (float)own.Z));
-                velocity = GodotSpace.ToUnity(new GVec3((float)me.Vx, (float)me.Vy, (float)me.Vz));
+                velocity = GodotSpace.ToUnity(new GVec3((float)own.Vx, (float)own.Vy, (float)own.Vz));
                 yaw = (float)session.Wish.Yaw;
                 pitch = (float)session.Wish.Pitch;
-                stance = me.Stance;
+                stance = own.Stance;            // as drawn (the prediction's, with the place)
                 healing = me.Healing;
                 healLeft = (float)me.HealS;
                 return;

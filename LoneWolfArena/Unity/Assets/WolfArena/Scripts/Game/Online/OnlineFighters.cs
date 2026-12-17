@@ -463,11 +463,12 @@ namespace WolfArena.Game.Online
             // the hand in YOUR STATE's kit: the round's gun (none yet: the fists, await_pick), the fists, the sidearm
             Hands(p, m, OwnWeapon(in me), me.Knocked, feet, OWN_DRAW_DB);
 
-            // the floor: the take-off (on_jump and its sound), the landing's sound
-            bool onFloor = me.OnFloor;
+            // the floor: the take-off (on_jump and its sound), the landing's sound; the movement as drawn
+            // (MatchOwnFighter's: the prediction's, else YOUR STATE's)
+            bool onFloor = own.OnFloor;
             if (onFloor && !p.Floor)
                 PlayAt("land", feet, LAND_DB);
-            else if (p.Floor && !onFloor && me.Vy > 0)
+            else if (p.Floor && !onFloor && own.Vy > 0)
             {
                 m.OnJump();
                 PlayAt("jump", feet, JUMP_DB);
@@ -500,9 +501,9 @@ namespace WolfArena.Game.Online
             UpdateBodyTurn(delta, aimYaw, me.Knocked, victory, m);
             double drawnYaw = aimYaw + bodyTurn;
             p.Place.SetPositionAndRotation(feet, Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)drawnYaw), 0f));
-            OwnSteps(in me, feet, delta);
-            Gait?.Invoke(m, me.Sprinting, me.Ads);
-            m.UpdateLocomotion(LocalVelocity(me.Vx, me.Vz, drawnYaw), (int)me.Stance, onFloor, delta);
+            OwnSteps(own, feet, delta);
+            Gait?.Invoke(m, own.Sprinting, own.Ads);
+            m.UpdateLocomotion(LocalVelocity(own.Vx, own.Vz, drawnYaw), (int)own.Stance, onFloor, delta);
             OwnAim(m, aimYaw, aimPitch);
 
             // arena.gd _conclude: the match won, the victory pose (once)
@@ -616,8 +617,8 @@ namespace WolfArena.Game.Online
             m.SetAim((float)pitch, AimForward(aimYaw + bodyTurn, pitch));
         }
 
-        // fighter.gd _footsteps for the player's own fighter (YOUR STATE's speed): soft, never shown to anyone
-        void OwnSteps(in MatchSelf me, Vector3 feet, float delta)
+        // fighter.gd _footsteps for the player's own fighter (its speed as drawn): soft, never shown to anyone
+        void OwnSteps(MatchOwnFighter me, Vector3 feet, float delta)
         {
             if (!me.OnFloor)
                 return;
