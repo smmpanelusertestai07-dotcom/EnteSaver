@@ -4,8 +4,9 @@
 //  - the scene's round phase is read from the scene's IArenaView (Godot: get_parent().get("phase"));
 //  - Godot's tree pause stops _process; the Unity game pauses with Time.timeScale = 0, so Update sits those frames out;
 //  - the CPU and GPU time of a frame come from Unity's FrameTimingManager (Godot: the viewport's measured render time and
-//    the process and physics times); where it tells nothing (its player setting off, a driver without GPU timers) the
-//    busy time is 0, as Godot's where the driver does not tell, and AUTO then never steps a level up;
+//    the process and physics times; ProjectSetup turns its player setting on); where it tells nothing (the setting off,
+//    a driver without GPU timers) the busy time is 0, as Godot's where the driver does not tell, and AUTO then never
+//    steps a level up;
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
