@@ -25,8 +25,8 @@ import worker from '../src/index.js';
 import { hostKey, roomPass } from '../src/match.js';
 import { DUE_ROOMS_SQL, dueParams } from '../src/settle.js';
 import {
-  D1Shim, MIGRATION_FILES, MIN, SEC, T0, audit, challenge, clock, coins, get, makeEnv, makeKeys, migrationSql, players, post, q, q1,
-  setCfg, startWith, sweep,
+  D1Shim, MIGRATION_FILES, MIN, SEC, T0, audit, challenge, clock, coins, get, hello, makeEnv, makeKeys, migrationSql, players, post, q,
+  q1, setCfg, startWith, sweep,
 } from './helpers.mjs';
 
 before(async () => {
@@ -150,6 +150,43 @@ test('the ask checked: bad fields, no host, a host that cannot be reached, anoth
   const wrong = setup({ MATCH_SERVER_KEY: 'another-server-key-0123456789abcdef' }).env;
   const [x] = await players(wrong, 1);
   assert.deepEqual((await ask(wrong, x, { mode: MODE.SOLO })).body.err, 'match_off');
+});
+
+test('a seat goes by the ask\'s protocol and gun numbers, never by the version a phone said at hello (Godot 1.14.1 and Unity both say code 32)', async () => {
+  const { env, cf } = setup();
+  const ps = await players(env, 10);
+  const [a, b, c, d, e, f, g, h, i, j] = ps;
+  // what each phone says at hello (accounts.ver): Godot's code or name, Unity's name or test code
+  const vers = [32, '1.14.1', '1.14.1-unity.3', 1000003, 31, '1.13.0', 32, '1.14.1-unity.3', 32, 32];
+  for (const [k, p] of ps.entries()) assert.equal((await hello(env, p, { ver: vers[k] })).status, 200);
+  assert.deepEqual([q1(env, 'SELECT ver FROM accounts WHERE id = ?', a.id).ver, q1(env, 'SELECT ver FROM accounts WHERE id = ?', c.id).ver], ['32', '1.14.1-unity.3']);
+  // one ask a second (the queue's order is the order they came in)
+  const askLater = (p, body) => (clock.add(1000), ask(env, p, body));
+  // the same protocol and numbers: they meet, whatever they said (1 v 1, and a DUO group with two strangers)
+  assert.equal((await askLater(a, { mode: MODE.SOLO })).body.wait, true);
+  assert.ok((await askLater(b, { mode: MODE.SOLO })).body.room);
+  assert.deepEqual(cf.made[0].players.map((p) => p.account), [a.id, b.id]);
+  const duo = [c.id, d.id];
+  assert.equal((await askLater(c, { mode: MODE.DUO, group: duo })).body.wait, true);
+  assert.equal((await askLater(d, { mode: MODE.DUO, group: duo })).body.wait, true);
+  assert.equal((await askLater(e, { mode: MODE.DUO })).body.wait, true);
+  assert.ok((await askLater(f, { mode: MODE.DUO })).body.room);
+  const teams = Object.fromEntries(cf.made[1].players.map((p) => [p.account, p.team]));
+  assert.deepEqual(teams, { [c.id]: 0, [d.id]: 0, [e.id]: 1, [f.id]: 1 }, 'the group one team, the strangers the other');
+  // another numbers or protocol: 409 "version", whatever the phone said at hello (g said 32)
+  for (const body of [{ numbers: NUMBERS_V - 1 }, { numbers: NUMBERS_V + 1 }, { proto: PROTO + 1 }]) {
+    const r = await askLater(g, { mode: MODE.SOLO, ...body });
+    assert.deepEqual([r.status, r.body.err], [409, 'version'], JSON.stringify(body));
+  }
+  // a group with a member of other numbers is never made: its other member waits, and two strangers
+  // who come for a DUO do not play with half a group
+  const mixed = [h.id, i.id];
+  assert.equal((await askLater(h, { mode: MODE.DUO, group: mixed })).body.wait, true);
+  assert.equal((await askLater(i, { mode: MODE.DUO, group: mixed, numbers: NUMBERS_V - 1 })).status, 409);
+  assert.equal((await askLater(g, { mode: MODE.DUO })).body.wait, true);
+  assert.equal((await askLater(j, { mode: MODE.DUO })).body.wait, true);
+  assert.equal(cf.made.length, 2, 'no room with half a group');
+  clock.set(T0);
 });
 
 test('blocks and DUEL CHALLENGES FROM at the ticket: the fields checked (bad ones 400); none sent: the ask is as before', async () => {

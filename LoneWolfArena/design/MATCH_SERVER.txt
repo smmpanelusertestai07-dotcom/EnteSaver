@@ -781,6 +781,9 @@ MATCHMAKING
   answer; a fresh ticket for a reconnect); an ask with another q is a new search and gives the
   seat up; leave leaves the queue, the custom room and the seat.
 - Only phones of the server's own protocol and numbers get a room (others: "version": update).
+  Nothing else about the phone's build counts: not the version it said at hello (accounts.ver),
+  and never a versionCode (Godot 1.14.1 and the Unity builds both say 32). A group with a member of
+  other numbers is never made: that member gets "version", the others wait until they leave.
 - QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
   member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
   filled from the oldest on (a group too big for the room left on a side waits for the next room).
