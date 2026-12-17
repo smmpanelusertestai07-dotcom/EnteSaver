@@ -269,6 +269,7 @@ namespace WolfArena.App.Tests
             Services.Register(game);
             flow = new WatchedFlow();
             Services.Register<ISceneFlow>(flow);
+            UiServices.Register();          // the game's fonts (AppRoot's UI step): the results over the match need them
             OnlineEnd.MatchNotice = new List<object>();
             hud = new NetarenaHooksTests.MatchHud();
             NetarenaHooks.NewHud = _ => hud;
