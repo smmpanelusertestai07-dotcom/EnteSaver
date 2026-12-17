@@ -1631,9 +1631,11 @@ namespace WolfArena.UI
             h.AddChild(meter);
             h.AddChild(b);
             // [sp-voice, Unity only] the speaking indicator the others see on this player while the test runs (a faint
-            // mic while silent): the same threshold, buzz and rings as in the lobby and the match
+            // mic while silent): the same threshold, buzz and rings as in the lobby and the match. Marked new in Unity:
+            // no node of Godot's (the Godot page cases leave it out)
             var talk = new TalkIndicator(NetVoice.ME, 44f) { name = "MicTalk", Idle = true };
             UiLayout.SetSizeFlagsVertical(talk, UiLayout.SIZE_SHRINK_CENTER);
+            UiLayout.SetMeta(talk, MyReports.NEW_IN_UNITY, true);
             h.AddChild(talk);
             return h;
         }
