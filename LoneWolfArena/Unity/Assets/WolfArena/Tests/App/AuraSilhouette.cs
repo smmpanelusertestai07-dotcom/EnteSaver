@@ -6,13 +6,14 @@
 // quad as the aura's shader places it (LobbyAura.LAYERS' AuraFlames: in the camera's frame at his distance) and, for the
 // bake (run), filled into a mask SS times the fire's texture (make_aura.FIRE_W x FIRE_H, 255 inside). The static
 // functions are the tests' too (AuraSilhouetteTests: bundle_unit._aura_outline).
-// Unity: the model draws what he wears with one skinned renderer (CharacterModel.BodyRenderer: NIGHT ALPHA's own body,
-// as the game shows it and as Godot's bake saw it), so his posed triangles are its baked mesh (BakeMesh, four bones a
-// vertex as Godot skins them) instead of Godot's skinning by hand. A pose is anim.seek(t, true)'s: the clip at t on the
-// AnimationPlayer's layer, the graph evaluated, the clips' toes as Godot imports them (FixToes), no skeleton modifier
-// (Godot puts the pose from before its modifiers back after each update, and the bake reads that one). The bake writes no
-// file: the art is the Godot game's, and Goldens/Wardrobe/aura_stance.png is the mask Godot's bake wrote for it, which
-// AuraSilhouetteTests holds this one against.
+// Unity: the model draws what he wears with one skinned renderer (CharacterModel.BodyRenderer: with the bodies off, as
+// AuraSilhouetteTests measure him, NIGHT ALPHA's pieces of character.glb, as Godot's bake saw him), so his posed
+// triangles are its baked mesh (BakeMesh, four bones a vertex as Godot skins them) instead of Godot's skinning by hand.
+// A pose is anim.seek(t, true)'s: the clip at t on the AnimationPlayer's layer, the graph evaluated, the clips' toes as
+// Godot imports them (FixToes), no skeleton modifier (Godot puts the pose from before its modifiers back after each
+// update, and the bake reads that one). The bake writes no file: the art is the Godot game's, and
+// Goldens/Wardrobe/aura_stance.png is the mask Godot's bake wrote for it, which AuraSilhouetteTests holds this one
+// against.
 using System;
 using System.Collections.Generic;
 using UnityEngine;

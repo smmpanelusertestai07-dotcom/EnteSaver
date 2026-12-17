@@ -286,9 +286,9 @@ namespace WolfArena.Game
 
         /// <summary>
         /// apply_bundle(): wears a bundle: its own body (bundle_body.gd, BundleBody.key_of: NIGHT ALPHA and the three
-        /// bodies after it) when it has one that loads, else its outfit of character.glb (every body mesh on and every
-        /// outfit mesh off, then the bundle's meshes on and the body parts it encloses off; a bundle without an entry in
-        /// the manifest wears ROOKIE's).
+        /// bodies after it; none while BodiesEnabled is false) when it has one that loads, else its outfit of
+        /// character.glb (every body mesh on and every outfit mesh off, then the bundle's meshes on and the body parts it
+        /// encloses off; a bundle without an entry in the manifest wears ROOKIE's).
         /// </summary>
         public void ApplyBundle(string bundleId)
         {
@@ -296,7 +296,7 @@ namespace WolfArena.Game
             Bundle = bundleId;
             if (body == null)
                 return;
-            string key = CharacterBundles.Body(bundleId);
+            string key = BodyOf(bundleId);
             if ((key.Length > 0 || bodyLook != null) && WearBody(key))
                 return;
             glow = GlowWanted();                        // (_apply_skins: _glow)

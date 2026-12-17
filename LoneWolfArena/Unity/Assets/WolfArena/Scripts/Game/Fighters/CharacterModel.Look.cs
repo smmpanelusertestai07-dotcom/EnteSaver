@@ -10,10 +10,11 @@
 // surfaces (outline_mesh_ok, opaque) are drawn again with the one shared outline material (CharacterOutline.shader,
 // its colour the setting outline_color). The glow (set_glow: graphics MEDIUM and up) lights a body's glow map, loaded
 // the first time it is lit.
-// Not ported: the wolf's skins (_apply_skins: only reached when NIGHT ALPHA's body cannot load, and BundleBody.enabled
-// is never false in the game); a body's far LOD bias (FAR_LOD_BIAS: the levels of detail Godot's import makes, which
-// Unity's import of the GLB does not have); the see-through of player.gd _update_fade (GeometryInstance3D.transparency,
-// which the game's Compatibility renderer ignores: the Godot game draws its own body opaque).
+// Not ported: the wolf's skins (_apply_skins: his textures on his pieces of character.glb, only worn when NIGHT ALPHA's
+// body cannot load or while BodiesEnabled is false, which only the tests do); a body's far LOD bias (FAR_LOD_BIAS: the
+// levels of detail Godot's import makes, which Unity's import of the GLB does not have); the see-through of player.gd
+// _update_fade (GeometryInstance3D.transparency, which the game's Compatibility renderer ignores: the Godot game draws
+// its own body opaque).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -41,6 +42,18 @@ namespace WolfArena.Game
         public const string BodyPrefix = "Char_";
         /// <summary>BundleBody.DIR: the bodies, their maps and their manifest (Resources).</summary>
         public const string BodyDir = "Art/character/meshy/";
+
+        /// <summary>
+        /// BundleBody.enabled: false, every outfit wears its pieces of character.glb, one with a body of its own
+        /// too (the tests' switch: tests/bundle_unit.gd measures NIGHT ALPHA so, tests/perf_bodies.gd plays TODAY
+        /// so; the game never turns it off). A model takes it at its next ApplyBundle.
+        /// </summary>
+        public static bool BodiesEnabled { get; set; } = true;
+
+        /// <summary>BundleBody.key_of: the body an outfit wears ("" = none: its pieces of character.glb; also while
+        /// BodiesEnabled is false).</summary>
+        public static string BodyOf(string bundleId) => BodiesEnabled ? CharacterBundles.Body(bundleId) : "";
+
         public const string SurfaceShader = "Character";
         public const string OutlineShader = "CharacterOutline";
 

@@ -124,15 +124,10 @@ namespace WolfArena.Tour.Tests
         // ------------------------------------------------------------------ the outfits
 
         /// <summary>
-        /// BundleBody.enabled = on: the outfits with a body of their own wear it (off: their pieces of the character).
-        /// Main's outfits always wear their bodies (the chars lane left the switch out: the game never turns it off), so
-        /// "on" is how they are. TODO(integration): "off" waits for the switch, which no lane's plan brings.
+        /// BundleBody.enabled = on: the outfits with a body of their own wear it (off: their pieces of the character):
+        /// CharacterModel.BodiesEnabled (the integration pass's; a model takes it at its next ApplyBundle).
         /// </summary>
-        public static void SetBodiesEnabled(bool on)
-        {
-            if (!on)
-                throw NoLane("BundleBody.enabled = false (the outfits' bodies off)");
-        }
+        public static void SetBodiesEnabled(bool on) => CharacterModel.BodiesEnabled = on;
 
         /// <summary>BundleBody.bot_bundles(level): the outfits the bots of a match started on graphics `level` wear
         /// (CharacterBundles.BotBundlesFor).</summary>
@@ -141,9 +136,9 @@ namespace WolfArena.Tour.Tests
         /// <summary>BundleBody.BOT_BODIES_FROM: the graphics level from which a bot may wear a body.</summary>
         public static long BotBodiesFrom() => CharacterBundles.BOT_BODIES_FROM;
 
-        /// <summary>BundleBody.key_of(bundle): the body an outfit has ("": none); the bodies are always on in main
-        /// (SetBodiesEnabled), so the outfit's own (CharacterBundles.Body).</summary>
-        public static string KeyOf(string bundle) => CharacterBundles.Body(bundle);
+        /// <summary>BundleBody.key_of(bundle): the body an outfit has ("": none; none either while the bodies are off,
+        /// SetBodiesEnabled): CharacterModel.BodyOf.</summary>
+        public static string KeyOf(string bundle) => CharacterModel.BodyOf(bundle);
 
         /// <summary>f.model.bundle: the outfit the fighter wears.</summary>
         public static string ModelBundle(IFighterView f) => Model(f).Bundle;
@@ -178,9 +173,5 @@ namespace WolfArena.Tour.Tests
         static NotSupportedException Missing(string lane, string what) =>
             new NotSupportedException("WolfArena: " + what + " comes with the " + lane + " lane (TODO(" + lane
                 + ") in Tests/Tour/MatchGaps.cs)");
-
-        static NotSupportedException NoLane(string what) =>
-            new NotSupportedException("WolfArena: " + what + " is in no lane's plan; the integration pass decides"
-                + " (TODO(integration) in Tests/Tour/MatchGaps.cs)");
     }
 }

@@ -9,9 +9,9 @@
 // fail when STAND TALL, the outfit, the lobby's camera or where the shader puts the quad change in Unity apart from
 // the art Godot made (Godot bakes the silhouette again and makes the aura's textures: tests/aura_silhouette.gd,
 // tools/media/make_aura.py; the art comes over as it is).
-// Godot measures with bundle bodies off (bundle_unit runs with BundleBody.enabled false: NIGHT ALPHA in character.glb's
-// outfit); Unity has no such switch (a bundle with a body always wears it), so this measures the body the lobby shows,
-// the one Godot's bake drew the outline round.
+// Measured as Godot's bundle_unit measures it, with the outfits' bodies off (BundleBody.enabled false:
+// CharacterModel.BodiesEnabled): NIGHT ALPHA in his pieces of character.glb, the outfit Godot's bake drew the outline
+// round (aura_stance.png is cc4f139's, from before the outfits had bodies of their own, f706aaf).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,6 +32,7 @@ namespace WolfArena.App.Tests
         [SetUp]
         public void SetUp()
         {
+            CharacterModel.BodiesEnabled = false;       // bundle_unit's run: BundleBody.enabled = false
             parent = new GameObject("AuraSilhouetteTests");
         }
 
@@ -39,6 +40,7 @@ namespace WolfArena.App.Tests
         public void TearDown()
         {
             Object.DestroyImmediate(parent);
+            CharacterModel.BodiesEnabled = true;
         }
 
         /// <summary>A PNG's channel (0 red, 1 green, 2 blue; a grey picture's one value for each), the top row first as
