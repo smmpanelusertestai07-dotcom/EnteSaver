@@ -60,7 +60,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   Game/Contracts/HudTeamContracts.cs ITeamVoiceIds and Game/Online/OnlineTeamView.cs (OnlineArenaView: whose voice
   each fighter of the team list is, the ids the talk heard on the seats, since a fighter's PlayerId is ""). Visual
   only: nothing in it asks the phone to vibrate. A muted or blocked player never shows it; shape and motion carry
-  it, not colour alone (the calm look keeps Godot's lit bars still); its tests check that a frame of it allocates
+  it, not colour alone (the calm look keeps Godot's lit bars still, the match HUD's speaking rows too, also while a
+  row is listed before its voice plays); its tests check that a frame of it allocates
   nothing (the team list's too, with this phone and a teammate talking).
   Tests: Tests/Core.Rules/Net/TalkPulseTests.cs, Tests/Net.Protocol/Relay/NetVoiceTalkTests.cs (dotnet);
   Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs

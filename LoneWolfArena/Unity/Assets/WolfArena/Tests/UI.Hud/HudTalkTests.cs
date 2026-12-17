@@ -42,6 +42,9 @@ namespace WolfArena.UI.Hud.Tests
         {
             public readonly Dictionary<string, double> Level = new Dictionary<string, double>(StringComparer.Ordinal);
             public readonly HashSet<string> Muted = new HashSet<string>(StringComparer.Ordinal);
+            /// Players whose phrase has begun but plays no frame yet (NetVoice holds a talker's first frame until
+            /// START_FRAMES are queued): speaking already, no level yet.
+            public readonly HashSet<string> Queued = new HashSet<string>(StringComparer.Ordinal);
             public bool Held;
 
             public bool PttHeld { get; set; }
@@ -53,7 +56,7 @@ namespace WolfArena.UI.Hud.Tests
             public void SetMicMode(int m) { }
             public void SetSpeakerMode(int m) { }
             public void SetPushToTalk(bool on) { }
-            public bool Speaking(string id) => TalkLevel(id) >= TalkPulse.THRESHOLD;
+            public bool Speaking(string id) => TalkLevel(id) >= TalkPulse.THRESHOLD || Queued.Contains(id) && !Muted.Contains(id);
             public double TalkLevel(string id) => !Muted.Contains(id) && Level.TryGetValue(id, out double l) ? l : 0.0;
             public bool TalkHeld => Held;
             public bool MutedHere(string id) => Muted.Contains(id);
@@ -113,10 +116,13 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         /// The online HUD of a squad match: this phone "me", a mate "m2" (Ann) and an enemy "e1" (Zed) on the voice.
-        HudNet OnlineHud()
+        HudNet OnlineHud() => OnlineHud(null);
+
+        /// The same, its voice `levels` (a voice with the levels, IVoiceLevels) when given.
+        HudNet OnlineHud(IHudVoice levels)
         {
             voice = new FakeVoice(game);
-            link = new FakeNetLink { VoiceNow = voice, Multi = true };
+            link = new FakeNetLink { VoiceNow = voice, VoiceWithLevels = levels, Multi = true };
             link.Roster.Add(new GDict { ["id"] = "me", ["name"] = "Me", ["team"] = 0L });
             link.Roster.Add(new GDict { ["id"] = "m2", ["name"] = "Ann", ["team"] = 0L });
             link.Roster.Add(new GDict { ["id"] = "e1", ["name"] = "Zed", ["team"] = 1L });
@@ -139,6 +145,15 @@ namespace WolfArena.UI.Hud.Tests
         /// clocks).
         static string Indicators(RecordingCanvas rc) =>
             string.Join("|", rc.Calls.Where(c => c.Op == "draw_arc" || c.Op == "draw_set_transform").Select(c => c.ToString()));
+
+        /// The speaking rows' sound bars as drawn (hud_net.gd _draw_speaking's: 3 px wide, in the accent colour; nothing
+        /// else of the online HUD draws such a rect).
+        static List<Rect> Bars(RecordingCanvas rc) =>
+            rc.Calls.Where(c => c.Op == "draw_rect" && (Color)c["color"] == UiKit.ACCENT && Mathf.Approximately(((Rect)c["rect"]).width, 3f))
+                .Select(c => (Rect)c["rect"]).ToList();
+
+        static string Texts(RecordingCanvas rc) =>
+            string.Join("|", rc.Calls.Where(c => c.Op == "draw_string").Select(c => (string)c["text"]));
 
         static void Run(HudNet net, double seconds)
         {
@@ -194,13 +209,77 @@ namespace WolfArena.UI.Hud.Tests
             voice.Talking.Add(HudNetRules.ME);
             voice.Talking.Add("m2");
             Run(net, 0.2);
-            string first = Indicators(Drawn(net.DrawOn));
+            RecordingCanvas rc = Drawn(net.DrawOn);
+            string first = Indicators(rc);
+            List<Rect> bars = Bars(rc);
             Assert.That(first, Is.Not.Empty, "(they show)");
+            Assert.That(bars.Count, Is.EqualTo(6), "(the rows of YOU and Ann: three bars each)");
             for (int i = 0; i < 30; i++)
             {
                 net.Tick(FRAME);
-                Assert.That(Indicators(Drawn(net.DrawOn)), Is.EqualTo(first), "the animation scale at 0: the same picture every frame (a steady ring, nothing shaken)");
+                RecordingCanvas now = Drawn(net.DrawOn);
+                Assert.That(Indicators(now), Is.EqualTo(first), "the animation scale at 0: the same picture every frame (a steady ring, nothing shaken)");
+                Assert.That(Bars(now), Is.EqualTo(bars), "the rows' bars stand still too");
             }
+        }
+
+        /// A row is listed while its player speaks (a frame came within SPEAKING_MS), and that starts before the voice
+        /// plays here: NetVoice holds a phrase's first frame until START_FRAMES are queued, so the level is still 0 (as in
+        /// a pause under the threshold) and no pulse shows. Calm (Android's animation scale 0): the row's bars stand at
+        /// Godot's lit height (11, 16, 11) from its first frame, before the voice plays as after; never hud_net.gd's bars
+        /// stepping with the clock.
+        [Test]
+        public void CalmHoldsTheRowsBarsStillBeforeTheVoicePlays()
+        {
+            CalmMotion.Forced = true;
+            var lv = new LevelVoice();
+            HudNet net = OnlineHud(lv);
+            lv.Queued.Add("m2");
+            Run(net, 0.1);
+            Assert.That(net.TalkOf("m2")?.Active ?? false, Is.False, "(listed, nothing plays yet: no pulse)");
+            RecordingCanvas rc = Drawn(net.DrawOn);
+            Assert.That(Texts(rc), Does.Contain("Ann"), "(Ann's row is listed)");
+            List<Rect> bars = Bars(rc);
+            Assert.That(bars.Select(b => b.height), Is.EqualTo(new[] { 11f, 16f, 11f }), "Godot's lit bars");
+            for (int i = 0; i < 30; i++)
+            {
+                net.Tick(FRAME);
+                Assert.That(Bars(Drawn(net.DrawOn)), Is.EqualTo(bars), "the same bars every frame while nothing plays");
+            }
+            lv.Level["m2"] = 0.6;
+            Run(net, 0.1);
+            Assert.That(net.TalkOf("m2").Active, Is.True, "(the voice plays)");
+            RecordingCanvas playing = Drawn(net.DrawOn);
+            Assert.That(Count(playing, "draw_arc"), Is.GreaterThan(Count(rc, "draw_arc")), "(a steady ring joins the bars)");
+            string ring = Indicators(playing);
+            for (int i = 0; i < 30; i++)
+            {
+                net.Tick(FRAME);
+                RecordingCanvas now = Drawn(net.DrawOn);
+                Assert.That(Bars(now), Is.EqualTo(bars), "the same bars once the voice plays");
+                Assert.That(Indicators(now), Is.EqualTo(ring), "and the ring stands still");
+            }
+        }
+
+        /// Not calm: a row listed before its voice plays keeps hud_net.gd _draw_speaking's bars as ported, stepping with
+        /// the clock (6, 10 and 14 px high, eight steps a second).
+        [Test]
+        public void NotCalmAQueuedRowsBarsStepAsGodots()
+        {
+            var lv = new LevelVoice();
+            HudNet net = OnlineHud(lv);
+            lv.Queued.Add("m2");
+            var firstBar = new HashSet<float>();
+            for (int i = 0; i < 30; i++)
+            {
+                net.Tick(FRAME);
+                List<Rect> bars = Bars(Drawn(net.DrawOn));
+                Assert.That(bars.Count, Is.EqualTo(3), "(Ann's row)");
+                foreach (Rect b in bars)
+                    Assert.That(new[] { 6f, 10f, 14f }, Does.Contain(b.height), "Godot's heights");
+                firstBar.Add(bars[0].height);
+            }
+            Assert.That(firstBar.Count, Is.GreaterThan(1), "they step with the clock");
         }
 
         /// A squad's team list on the HUD: this phone's fighter P0 and its teammate P1, whose fighter carries no player id

@@ -1080,7 +1080,10 @@ namespace WolfArena.UI.Hud
                 float w = (float)TextW(who, 14, "bold") + 34f;
                 ci.DrawRect(new Rect(low.x - R, y - SPEAK_ROW * 0.5f, w, SPEAK_ROW), new Color(0f, 0f, 0f, 0.45f));
                 // [sp-voice, Unity only] the row's speaking indicator: its mark and name buzz with the voice, a sound ring
-                // round the mark, the bars as loud as the voice (calm: Godot's bars standing still, a steady ring)
+                // round the mark, the bars as loud as the voice. Calm (Android's animation scale 0): the bars stand at
+                // Godot's lit height whenever the row shows, also while the row is listed before the voice plays (NetVoice
+                // holds a phrase's first frame until START_FRAMES are queued) and in pauses under the threshold, where
+                // hud_net.gd _draw_speaking's bars would step with the clock; a steady ring while the voice plays.
                 TalkPulse tp = pulses.Showing(speakingIds[n]);
                 var buzz = Vector2.zero;
                 float k = 1f;
@@ -1093,7 +1096,7 @@ namespace WolfArena.UI.Hud
                 }
                 for (int i = 0; i < 3; i++)
                 {
-                    float h = tp != null && calm ? 6f + 5f * (i % 2 + 1) : 6f + 4f * ((i + beat) % 3);
+                    float h = calm ? 6f + 5f * (i % 2 + 1) : 6f + 4f * ((i + beat) % 3);
                     h = Mathf.Max(h * k, 4f);
                     ci.DrawRect(new Rect(low.x - R + 6f + i * 5f + buzz.x, y - h * 0.5f + buzz.y, 3f, h), UiKit.ACCENT);
                 }
