@@ -3,8 +3,9 @@
 // rings and the element it is given (a name, a picture) buzzes with it, lightly, settling 0.3 s after the voice stops; a
 // player muted here (or blocked) shows the muted speaker and never buzzes; Android's animation scale 0 keeps everything
 // still with a steady ring; a voice that only says who speaks still shows it. SpeakingMark keeps Godot's bars while
-// silent and buzzes while the player talks; the voice pill's own mic buzzes with this phone's voice. Nothing asks the
-// phone to vibrate, and a frame of any of them allocates nothing (QuietFrame).
+// silent and buzzes while the player talks; the room page's own seat shows this phone's voice; the voice pill's own mic
+// buzzes with this phone's voice. Nothing asks the phone to vibrate, and a frame of any of them allocates nothing
+// (QuietFrame).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -320,6 +321,73 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 20; i++)
                 mark.Tick(FRAME);
             Assert.That(mark.Pulse.Active, Is.False, "settled");
+        }
+
+        [Test]
+        public void SpeakingMarkStandsStillWhenCalm()
+        {
+            CalmMotion.Forced = true;
+            var mark = new SpeakingMark(MATE);
+            var size = new Vector2(18f, 30f);
+            string first = null;
+            for (int i = 0; i < 60; i++)
+            {
+                voice.Level[MATE] = i % 2 == 0 ? 0.25 : 0.05;
+                mark.Tick(FRAME);
+                var rc = new RecordingCanvas { Size = size };
+                mark.Paint(rc, size);
+                string now = string.Join("|", rc.Calls.Select(c => c.ToString()));
+                first ??= now;
+                Assert.That(now, Is.EqualTo(first), "the animation scale at 0: the same picture whatever the level");
+            }
+            var godot = new RecordingCanvas { Size = size };
+            SpeakingMark.Draw(godot, size, true);
+            var calm = new RecordingCanvas { Size = size };
+            mark.Paint(calm, size);
+            Assert.That(calm.Calls.Where(c => c.Op == "draw_rect").Select(c => ((Rect)c["rect"]).height),
+                Is.EqualTo(godot.Calls.Where(c => c.Op == "draw_rect").Select(c => ((Rect)c["rect"]).height)),
+                "Godot's lit bars, standing still");
+            Assert.That(Count(calm, "draw_arc"), Is.EqualTo(1), "in one steady ring");
+        }
+
+        [Test]
+        public void MyOwnSeatShowsMyVoice()
+        {
+            using (var fonts = new UiFonts())               // a seat's labels use the game's fonts (as the app has them)
+            {
+                Services.Register<IUiFonts>(fonts);
+                OwnSeat();
+            }
+        }
+
+        void OwnSeat()
+        {
+            const string myAccount = "00112233445566778899aabbccddeeff";
+            PlayerBanner mine = PlayerBanner.Make(new GDict { ["name"] = "ME", ["style"] = "seat", ["id"] = myAccount, ["me"] = true }, 0f, 56f);
+            PlayerBanner theirs = PlayerBanner.Make(new GDict { ["name"] = "ANN", ["style"] = "seat", ["id"] = MATE }, 0f, 56f);
+            SpeakingMark own = mine.Q<SpeakingMark>(), other = theirs.Q<SpeakingMark>();
+            Assert.That(own.Id, Is.EqualTo(NetVoice.ME), "this phone's seat: its own voice (its frames never come back to it)");
+            Assert.That(other.Id, Is.EqualTo(MATE), "another player's seat: theirs");
+            voice.Level[myAccount] = 0.2;                   // (nothing is ever heard under this phone's account id)
+            for (int i = 0; i < 10; i++)
+                own.Tick(FRAME);
+            Assert.That(own.Pulse.Active, Is.False);
+            voice.Level[NetVoice.ME] = 0.12;                // the microphone captures and sends
+            for (int i = 0; i < 10; i++)
+            {
+                own.Tick(FRAME);
+                other.Tick(FRAME);
+            }
+            Assert.That(own.Pulse.Active, Is.True, "my seat buzzes while my voice goes out");
+            Assert.That(other.Pulse.Active, Is.False, "not the others' seats");
+            var rc = new RecordingCanvas { Size = new Vector2(18f, 30f) };
+            own.Paint(rc, rc.Size);
+            Assert.That(Count(rc, "draw_arc"), Is.GreaterThanOrEqualTo(1), "a sound ring");
+            voice.Level[NetVoice.ME] = 0.0;
+            voice.Held = true;                              // PUSH TO TALK's TALK held
+            for (int i = 0; i < 30; i++)
+                own.Tick(FRAME);
+            Assert.That(own.Pulse.Active, Is.True, "TALK held: it shows even in silence");
         }
 
         [Test]

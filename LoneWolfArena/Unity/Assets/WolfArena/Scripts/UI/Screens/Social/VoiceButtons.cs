@@ -766,11 +766,18 @@ namespace WolfArena.UI
                 Draw(ci, size, drawnOn);
                 return;
             }
-            bool calm = CalmMotion.Calm;
+            DrawBuzzing(ci, size, pulse, CalmMotion.Calm);
+        }
+
+        /// <summary>[sp-voice, Unity only] The mark `size` big while its player talks (`pulse` showing): Godot's lit bars
+        /// buzzing in a sound ring, as tall as the voice is loud; `calm` (Android's animation scale 0): Godot's lit bars
+        /// standing still in a steady ring, whatever the level. The match HUD's voice popup rows draw it too (HudNet).</summary>
+        public static void DrawBuzzing(ICanvas2D ci, Vector2 size, TalkPulse pulse, bool calm)
+        {
             Vector2 c = size * 0.5f;
             TalkLook.Rings(ci, c, 9f, pulse, calm, UiKit.ACCENT);
             TalkLook.BeginShake(ci, c, pulse, calm);
-            float k = 0.55f + 0.45f * (float)pulse.Strength;
+            float k = calm ? 1f : 0.55f + 0.45f * (float)pulse.Strength;
             for (int i = 0; i < 3; i++)
             {
                 float h = Mathf.Max((6f + 5f * (i % 2 + 1)) * k, 4f);
