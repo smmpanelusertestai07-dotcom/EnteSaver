@@ -1646,7 +1646,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                     {
                         Assert.That(r.C.Ws, Is.Null, "the try failed");
                         Assert.That(r.C.Status, Is.EqualTo("offline"));
-                        Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET"));
+                        Assert.That(r.C.OfflineLine(), Is.EqualTo(CloudConnectionGoldenTests.OwnerChange15Dec("NO INTERNET: RETRYING... OR TAP PLAY WITHOUT INTERNET")),
+                            "Godot's line as this game says it while PLAY WITHOUT INTERNET is hidden (OWNER CHANGE 15 Dec)");
+                        Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"));
                     }
                 }
                 Assert.That(r.Net.Made.Count, Is.GreaterThan(5), "it kept trying, as with no internet");
