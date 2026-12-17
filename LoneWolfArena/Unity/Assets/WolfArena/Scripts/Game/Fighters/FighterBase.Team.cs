@@ -88,9 +88,14 @@ namespace WolfArena.Game
             if (weapons.Count > 0)
                 Weapon().CancelReload();
             if (world != null)
-                FighterMotion.SetStance(ref motion, MotionStance.Prone, world, true);
+            {
+                FighterMotion.SetStance(ref motion, MotionStance.Prone, world, true, true);  // (down where it fits best, wherever it is)
+                FollowNudge();
+            }
             else
+            {
                 motion.Stance = MotionStance.Prone;
+            }
             motion.Knocked = true;
             KnockHp = TeamRules.KNOCK_HP;
             KnockedBy = by != this ? by : null;
@@ -152,6 +157,7 @@ namespace WolfArena.Game
             LastHitCause = "";
             if (world != null && !FighterMotion.SetStance(ref motion, MotionStance.Stand, world, true))
                 FighterMotion.SetStance(ref motion, MotionStance.Crouch, world, true);
+            FollowNudge();
             Revived?.Invoke(this, by);
         }
 

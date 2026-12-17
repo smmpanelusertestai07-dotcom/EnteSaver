@@ -1,0 +1,758 @@
+{
+	"pin": "09a2671",
+	"branch": "integ/fix-godot",
+	"godot": "4.7.2-stable (official)",
+	"space": "godot (right-handed, -Z forward, Y up, radians)",
+	"physics_engine": "DEFAULT: GodotPhysics3D",
+	"constants": {
+		"BODY_RADIUS": 0.36,
+		"PRONE_RADIUS": 0.32,
+		"PRONE_PAD_R": 0.28,
+		"PRONE_PADS": [
+			[0.25, 0.30000001192092896, -0.3700000047683716],
+			[-0.019999999552965164, 0.30000001192092896, 0.4399999976158142],
+			[0.029999999329447746, 0.30000001192092896, 0.9300000071525574]
+		],
+		"PRONE_TURNS": [0.0, 0.7853981633974483, -0.7853981633974483, 1.5707963267948966, -1.5707963267948966, 2.356194490192345, -2.356194490192345, 3.141592653589793],
+		"PRONE_TURN_RATE": 3.5,
+		"FIT_SLOP": 0.002,
+		"NUDGE_MAX": 0.09,
+		"FORCE_REACH": [0.25, 0.5, 1.0, 1.5],
+		"SOFT_PUSH": 0.04,
+		"NEAR": 3.2,
+		"EASE_S": 0.25,
+		"TILT_MIN": 0.0785,
+		"STAND_HEIGHT": 1.8,
+		"CROUCH_HEIGHT": 1.25,
+		"PRONE_HEIGHT": 0.7,
+		"LAYER_WORLD": 1,
+		"LAYER_BODY": 2,
+		"MASK_ROOM": 9
+	},
+	"box_note": "boxes: center and size in metres (world), yaw about +Y (radians); on LAYER_WORLD; the floor is a box whose top is y = 0",
+	"floor": {
+		"center": [0.0, -1.0, 0.0],
+		"size": [400.0, 2.0, 400.0],
+		"yaw": 0.0
+	},
+	"source": "scripts/fighter.gd stance_plan(s, most) (_lie_facing, _tilt_for, _find_room, _overlaps, _way_clear) and set_stance(s, instant, force) (the head-room ray, FORCE_REACH, the nudge and its ease)",
+	"case_note": "me: the asking fighter (feet, stance 0 STAND 1 CROUCH 2 PRONE, aim_yaw, body_turn, prone_yaw, tilt = _prone_tilt, floor_n = _floor_n); others: the fighters round it (feet, stance, prone_yaw; tilt zero), still; ask: [\"plan\", stance, most] or [\"set\", stance, instant, force]; plan: {pos, yaw, tilt} or {} (no room); set: {ok, feet, stance, prone_yaw, tilt, ease_off} after it",
+	"cases": [
+		{
+			"name": "prone_open",
+			"boxes": [],
+			"me": {
+				"feet": [-60.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.4,
+				"body_turn": 0.0,
+				"prone_yaw": 0.4,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-60.0, 0.0, -60.0],
+				"yaw": 0.4,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_wall_right",
+			"boxes": [
+				{
+					"center": [-49.02000045776367, 1.5, -60.0],
+					"size": [1.0, 3.0, 4.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [-50.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-50.05099868774414, 0.0, -60.0],
+				"yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_wall_ahead",
+			"boxes": [
+				{
+					"center": [-40.0, 1.5, -61.04999923706055],
+					"size": [4.0, 3.0, 1.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [-40.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-40.0, 0.0, -60.0],
+				"yaw": -0.7853981633974483,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_crate_behind",
+			"boxes": [
+				{
+					"center": [-30.0, 0.6000000238418579, -58.5],
+					"size": [1.2000000476837158, 1.2000000476837158, 1.2000000476837158],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [-30.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-29.998321533203125, 0.0, -60.005615234375],
+				"yaw": 0.7853981633974483,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_crate_turned",
+			"boxes": [
+				{
+					"center": [-20.399999618530273, 0.6000000238418579, -58.70000076293945],
+					"size": [1.2000000476837158, 1.2000000476837158, 1.2000000476837158],
+					"yaw": 0.5
+				}
+			],
+			"me": {
+				"feet": [-20.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.7,
+				"body_turn": 0.0,
+				"prone_yaw": 0.7,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-20.0, 0.0, -60.0],
+				"yaw": 0.7,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_beside_standing",
+			"boxes": [],
+			"me": {
+				"feet": [-10.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [
+				{
+					"feet": [-9.25, 0.0, -60.0],
+					"stance": 0,
+					"prone_yaw": 0.0
+				}
+			],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-10.013002395629883, 0.0, -60.009620666503906],
+				"yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_beside_prone",
+			"boxes": [],
+			"me": {
+				"feet": [0.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [
+				{
+					"feet": [0.699999988079071, 0.0, -60.0],
+					"stance": 2,
+					"prone_yaw": 0.0
+				}
+			],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-0.013971423730254173, 0.0, -60.0114860534668],
+				"yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_across_lying",
+			"boxes": [],
+			"me": {
+				"feet": [10.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [
+				{
+					"feet": [10.600000381469727, 0.0, -59.0],
+					"stance": 2,
+					"prone_yaw": -1.5707963267948966
+				}
+			],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [10.0, 0.0, -60.0],
+				"yaw": 1.5707963267948966,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_corner",
+			"boxes": [
+				{
+					"center": [20.950000762939453, 1.5, -60.0],
+					"size": [1.0, 3.0, 4.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [20.0, 1.5, -61.099998474121094],
+					"size": [4.0, 3.0, 1.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [20.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {}
+		},
+		{
+			"name": "prone_corridor_across",
+			"boxes": [
+				{
+					"center": [30.0, 1.5, -61.0],
+					"size": [6.0, 3.0, 1.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [30.0, 1.5, -59.0],
+					"size": [6.0, 3.0, 1.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [30.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [30.0, 0.0, -59.96900177001953],
+				"yaw": 1.5707963267948966,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_crate_and_fighter",
+			"boxes": [
+				{
+					"center": [39.04999923706055, 0.6000000238418579, -59.79999923706055],
+					"size": [1.2000000476837158, 1.2000000476837158, 1.2000000476837158],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [40.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [
+				{
+					"feet": [40.720001220703125, 0.0, -59.70000076293945],
+					"stance": 0,
+					"prone_yaw": 1.0
+				}
+			],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [40.0, 0.0, -60.0],
+				"yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_dead_end",
+			"boxes": [
+				{
+					"center": [49.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [51.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [50.0, 1.5, -59.0],
+					"size": [3.0, 3.0, 1.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [50.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {}
+		},
+		{
+			"name": "knock_dead_end",
+			"boxes": [
+				{
+					"center": [59.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [61.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [60.0, 1.5, -59.0],
+					"size": [3.0, 3.0, 1.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [60.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["set", 2, true, true],
+			"set": {
+				"ok": true,
+				"feet": [60.03099822998047, 0.0, -60.150997161865234],
+				"stance": 2,
+				"prone_yaw": -3.141592653589793,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [-0.03099822998046875, 0.0, 0.15099716186523438]
+			}
+		},
+		{
+			"name": "knock_boxed_in",
+			"boxes": [
+				{
+					"center": [69.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [71.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [70.0, 1.5, -59.0],
+					"size": [3.0, 3.0, 1.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [70.0, 1.5, -61.0],
+					"size": [3.0, 3.0, 1.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [70.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["set", 2, true, true],
+			"set": {
+				"ok": true,
+				"feet": [70.0, 0.0, -60.0],
+				"stance": 2,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_boxed_in",
+			"boxes": [
+				{
+					"center": [79.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [81.0, 1.5, -60.0],
+					"size": [1.0, 3.0, 3.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [80.0, 1.5, -59.0],
+					"size": [3.0, 3.0, 1.0],
+					"yaw": 0.0
+				},
+				{
+					"center": [80.0, 1.5, -61.0],
+					"size": [3.0, 3.0, 1.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [80.0, 0.0, -60.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["set", 2, false, false],
+			"set": {
+				"ok": false,
+				"feet": [80.0, 0.0, -60.0],
+				"stance": 0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "stand_under_roof",
+			"boxes": [
+				{
+					"center": [-60.0, 1.5499999523162842, -45.0],
+					"size": [3.0, 0.30000001192092896, 3.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [-60.0, 0.0, -45.0],
+				"stance": 1,
+				"aim_yaw": 0.3,
+				"body_turn": 0.0,
+				"prone_yaw": 0.3,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["set", 0, false, false],
+			"set": {
+				"ok": false,
+				"feet": [-60.0, 0.0, -45.0],
+				"stance": 1,
+				"prone_yaw": 0.3,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "stand_plan_under_roof",
+			"boxes": [
+				{
+					"center": [-50.0, 1.5499999523162842, -45.0],
+					"size": [3.0, 0.30000001192092896, 3.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [-50.0, 0.0, -45.0],
+				"stance": 1,
+				"aim_yaw": 0.3,
+				"body_turn": 0.0,
+				"prone_yaw": 0.3,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 0, 0.09],
+			"plan": {}
+		},
+		{
+			"name": "crouch_under_low_roof",
+			"boxes": [
+				{
+					"center": [-40.0, 1.149999976158142, -45.0],
+					"size": [4.0, 0.30000001192092896, 4.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [-40.0, 0.0, -45.0],
+				"stance": 2,
+				"aim_yaw": -0.8,
+				"body_turn": 0.0,
+				"prone_yaw": -0.8,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["set", 1, false, false],
+			"set": {
+				"ok": false,
+				"feet": [-40.0, 0.0, -45.0],
+				"stance": 2,
+				"prone_yaw": -0.8,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "stand_beside_fighter",
+			"boxes": [],
+			"me": {
+				"feet": [-30.0, 0.0, -45.0],
+				"stance": 1,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [
+				{
+					"feet": [-30.0, 0.0, -45.70000076293945],
+					"stance": 0,
+					"prone_yaw": 0.0
+				}
+			],
+			"ask": ["set", 0, false, false],
+			"set": {
+				"ok": true,
+				"feet": [-30.0, 0.0, -44.979000091552734],
+				"stance": 0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [0.0, 0.0, -0.020999908447265625]
+			}
+		},
+		{
+			"name": "stand_from_prone_by_wall",
+			"boxes": [
+				{
+					"center": [-20.899999618530273, 1.5, -45.0],
+					"size": [1.0, 3.0, 4.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [-20.0, 0.0, -45.0],
+				"stance": 2,
+				"aim_yaw": 1.2,
+				"body_turn": 0.0,
+				"prone_yaw": 1.2,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["set", 0, false, false],
+			"set": {
+				"ok": true,
+				"feet": [-20.0, 0.0, -45.0],
+				"stance": 0,
+				"prone_yaw": 1.2,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_body_turned",
+			"boxes": [],
+			"me": {
+				"feet": [-10.0, 0.0, -45.0],
+				"stance": 0,
+				"aim_yaw": 2.9,
+				"body_turn": 0.6,
+				"prone_yaw": 2.9,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [-10.0, 0.0, -45.0],
+				"yaw": -2.7831853071795862,
+				"tilt": [0.0, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_slope",
+			"boxes": [],
+			"me": {
+				"feet": [0.0, 0.5, -45.0],
+				"stance": 0,
+				"aim_yaw": 0.5,
+				"body_turn": 0.0,
+				"prone_yaw": 0.5,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.25261548161506653, 0.9599388241767883, -0.12125542759895325]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [0.0, 0.5, -45.0],
+				"yaw": 0.5,
+				"tilt": [0.01531088538467884, 0.0, -0.28361067175865173]
+			}
+		},
+		{
+			"name": "prone_slope_wall",
+			"boxes": [
+				{
+					"center": [10.979999542236328, 1.5, -45.0],
+					"size": [1.0, 3.0, 4.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [10.0, 0.5, -45.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [-0.30113136768341064, 0.9535826444625854, 0.0]
+			},
+			"others": [],
+			"ask": ["plan", 2, 0.09],
+			"plan": {
+				"pos": [10.0, 0.5, -45.0],
+				"yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.3058788776397705]
+			}
+		},
+		{
+			"name": "prone_set_wall_right",
+			"boxes": [
+				{
+					"center": [20.979999542236328, 1.5, -45.0],
+					"size": [1.0, 3.0, 4.0],
+					"yaw": 0.0
+				}
+			],
+			"me": {
+				"feet": [20.0, 0.0, -45.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [],
+			"ask": ["set", 2, false, false],
+			"set": {
+				"ok": true,
+				"feet": [19.948999404907227, 0.0, -45.0],
+				"stance": 2,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"ease_off": [0.05100059509277344, 0.0, 0.0]
+			}
+		},
+		{
+			"name": "prone_in_a_crowd",
+			"boxes": [],
+			"me": {
+				"feet": [30.0, 0.0, -45.0],
+				"stance": 0,
+				"aim_yaw": 0.0,
+				"body_turn": 0.0,
+				"prone_yaw": 0.0,
+				"tilt": [0.0, 0.0, 0.0],
+				"floor_n": [0.0, 1.0, 0.0]
+			},
+			"others": [
+				{
+					"feet": [30.0, 0.0, -45.75],
+					"stance": 0,
+					"prone_yaw": 0.0
+				},
+				{
+					"feet": [30.0, 0.0, -44.25],
+					"stance": 0,
+					"prone_yaw": 0.0
+				},
+				{
+					"feet": [30.75, 0.0, -45.0],
+					"stance": 0,
+					"prone_yaw": 0.0
+				}
+			],
+			"ask": ["plan", 2, 0.09],
+			"plan": {}
+		}
+	]
+}
