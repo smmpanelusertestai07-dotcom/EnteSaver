@@ -3,7 +3,9 @@
 // registered ServerApi) and the relay's rooms (RoomsHooks.Link: social's SocialRooms.Link over the game's Cloud, NetHost.CloudService;
 // SocialIntegration sets the same one when it comes first). A lobby whose controls are built (LobbyHooks.BackInLobby, then App's Pump)
 // goes back to the room its match came from (cloud.gd room_resume: lobby_friends.gd on_lobby_ready) and has RoomsHost.Process run
-// every frame while it is on its panel; it leaving its panel lets its screen go.
+// every frame while it is on its panel; it leaving its panel lets its screen go. COINS' PAID CUSTOM (CoinsPage.OpenPaidCustom) opens
+// the lobby's CUSTOM ROOM list on its PAID CUSTOM tab, and its DIAMONDS hint shows only while the paid rooms do (W03:
+// CoinsPage.PaidCustomShown, RoomsHooks.PaidShown).
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Net;
@@ -27,9 +29,26 @@ namespace WolfArena.App
             LobbyHooks.OpenRooms = Open;
             LobbyHooks.BackInLobby -= OnBackInLobby;
             LobbyHooks.BackInLobby += OnBackInLobby;
+            CoinsPage.OpenPaidCustom = OpenPaidCustom;
+            CoinsPage.PaidCustomShown = PaidCustomShown;
             RoomsHost.Hook();
             Pump.Add(Step);
         }
+
+        /// <summary>COINS' PAID CUSTOM (lobby_coins.gd _win_hint: lobby.friends.rooms_paid = true, open("rooms")): the CUSTOM ROOM list
+        /// of the lobby in view on its PAID CUSTOM tab (RoomsHost.OpenPaid; the free list while the paid rooms are hidden).</summary>
+        static void OpenPaidCustom()
+        {
+            Lobby l = lobby ?? waiting;
+            if (l == null)
+                return;
+            MakeSides();
+            RoomsHost.OpenPaid(l);
+        }
+
+        /// <summary>W03 (hidden, not greyed): COINS' DIAMONDS hint and its PAID CUSTOM show only while the paid rooms do
+        /// (RoomsHooks.PaidShown of the game's server; none registered: hidden).</summary>
+        static bool PaidCustomShown() => Services.TryGet(out ServerApi api) && RoomsHooks.PaidShown(api);
 
         /// <summary>LobbyHooks.OpenRooms: the room screens, their two sides made first when nobody made them yet.</summary>
         static void Open(Lobby l, string kind)
@@ -98,6 +117,8 @@ namespace WolfArena.App
             waiting = null;
             lobby = null;
             LobbyHooks.BackInLobby -= OnBackInLobby;
+            CoinsPage.OpenPaidCustom = null;
+            CoinsPage.PaidCustomShown = null;
             Pump.Remove(Step);
             RoomsHost.ResetForTests();
         }
