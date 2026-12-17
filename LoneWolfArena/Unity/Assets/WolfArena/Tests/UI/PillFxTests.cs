@@ -469,12 +469,17 @@ namespace WolfArena.UI.Tests
         public void ARunningBurstAndShineAllocateNothing()
         {
             var canvas = new NullCanvas();
-            clock.Ms = 4500 + 200;                  // the coin's shine on
-            coinFx.Burst(12);
-            gemFx.Burst(3);
-            coinFx.Draw(canvas);
-            gemFx.Draw(canvas);
-            Assert.That(() =>
+            // (every window from the same start: QuietFrame measures the frames again while another thread's allocation
+            // shows)
+            void Begin()
+            {
+                clock.Ms = 4500 + 200;              // the coin's shine on
+                coinFx.Burst(12);
+                gemFx.Burst(3);
+                coinFx.Draw(canvas);
+                gemFx.Draw(canvas);
+            }
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 20; i++)
                 {
@@ -483,7 +488,7 @@ namespace WolfArena.UI.Tests
                     coinFx.Draw(canvas);
                     gemFx.Draw(canvas);
                 }
-            }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not));
+            }, "a running burst and shine", Begin);
         }
 
         /// <summary>draw_coin_burst's p, as the GDScript writes it (in doubles).</summary>

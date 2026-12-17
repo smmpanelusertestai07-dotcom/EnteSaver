@@ -71,8 +71,7 @@ namespace WolfArena.UI.Tests
             UiMesh.TurnClockwise(mesh.Points, mesh.Indices);
             Assert.That(CounterClockwise(mesh), Is.EqualTo(0), "every triangle clockwise once Paint's step ran");
             Assert.That(mesh.Indices.ToArray(), Is.EqualTo(want), "the same order as PaintOrder");
-            Assert.That(() => UiMesh.TurnClockwise(mesh.Points, mesh.Indices),
-                UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "a repaint allocates nothing");
+            QuietFrame.AllocatesNothing(() => UiMesh.TurnClockwise(mesh.Points, mesh.Indices), "a repaint");
             Assert.That(mesh.Indices.ToArray(), Is.EqualTo(want), "a clockwise mesh stays as it is");
         }
 
