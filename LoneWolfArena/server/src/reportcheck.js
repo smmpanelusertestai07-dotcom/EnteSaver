@@ -19,8 +19,12 @@
 //   min_events {r, s, h, a}, pool {R, S, H, A: [a, b]}
 //                   per kind, the events a pooled flag needs and the share [a, b] of them; never
 //                   looser than one match's flag (anticheat.js FLAG: smaller values are raised to it)
-//   ban_points      strong points of the pooled flags at or above: the verdict is a ban
-//   clear_points    points of the pooled flags at or below: the verdict is clear
+//   ban_points      strong points of the pooled flags at or above: the verdict is a ban. R and S
+//                   are the strong flags, 3 points each: 3 bans on one of them, 6 only on both
+//                   (more than 6 would never ban: refused, as anything over 0 to 6)
+//   clear_points    points of the pooled flags (R and S 3 each, H and A 1 each: 8 at most) at or
+//                   below: the verdict is clear; below ban_points and below 8 (else refused: a
+//                   value that clears a pool a ban needs, or every pool, is a mistake)
 //   leave {last_n, min, clear_max}
 //                   QUITTING: his last last_n refereed matches, at least min of them, left at most
 //                   clear_max times: clear (never a ban)
@@ -36,6 +40,9 @@ export const POOL_ROWS = 2000;   // ... over the newest 2,000 match rows of that
 const DAY = 24 * 3600 * 1000;
 
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const ALL = { R: 1, S: 1, H: 1, A: 1 };
+const STRONG_MAX = strongOf(ALL);   // 6: both strong flags
+const POINTS_MAX = pointsOf(ALL);   // 8: every flag
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const obj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const KINDS = ['R', 'S', 'H', 'A'];
@@ -59,12 +66,14 @@ function checked(j) {
     field(k, int(j[k], lo, hi));
     r[k] = j[k];
   }
-  for (const [k, lo, hi] of [['min_age_h', 0, 8760], ['rep_min', 0, 1], ['recheck_h', 0, 720], ['clear_points', 0, 100], ['reveal_h', 0, 720]]) {
+  for (const [k, lo, hi] of [['min_age_h', 0, 8760], ['rep_min', 0, 1], ['recheck_h', 0, 720], ['reveal_h', 0, 720]]) {
     field(k, num(j[k], lo, hi));
     r[k] = j[k];
   }
-  field('ban_points', num(j.ban_points, 0, 100) && j.ban_points > 0);
+  field('ban_points', num(j.ban_points, 0, STRONG_MAX) && j.ban_points > 0);
   r.ban_points = j.ban_points;
+  field('clear_points', num(j.clear_points, 0, POINTS_MAX) && j.clear_points < Math.min(j.ban_points, POINTS_MAX));
+  r.clear_points = j.clear_points;
   const p = j.rep_prior;
   field('rep_prior', Array.isArray(p) && p.length === 2 && num(p[0], 0, 1000) && num(p[1], 0, 1000) && p[0] + p[1] > 0);
   r.rep_prior = [p[0], p[1]];
