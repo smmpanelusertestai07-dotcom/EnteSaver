@@ -25,7 +25,12 @@
 // - QUIT MATCH while the line is lost: the way back closed, {leave: true}, no more sockets, LEFT recorded once;
 // - the entry's back (OnlineMatch.Leave) and no seat at all: Done told at once (TeamArenaNetEntry's way back);
 // - the match's talk (OnlineTalk, over a stand-in for the Cloud's relay match room: TODO(lan)): its room keyed by the
-//   seat's server room from the WELCOME, kept through the way back of a lost line, left on the way back to the lobby.
+//   seat's server room from the WELCOME, kept through the way back of a lost line, left on the way back to the lobby;
+// - sp-net, the seat's file (OnlineMatch.Resume.cs, on the game's files in memory): kept while the way back is open, gone
+//   once it closes (the room's 30 s, or the fresh ticket refused too: cloud.gd end_session's clear_resume), so the next
+//   start's lobby (MatchRejoin.Begin) offers nothing and records no second LEFT; gone with QUIT MATCH's LEFT and with the
+//   decided match's record (cloud.gd match_recorded: the app closed at the END rejoins nothing, no LEFT on top); a match
+//   not counted keeps it until the way out.
 // Nothing here leaves the machine: the sockets are the test's, the asks never leave it.
 using System;
 using System.Collections;
@@ -393,6 +398,143 @@ namespace WolfArena.App.Tests
             Assert.That(net.Peers.Count, Is.EqualTo(sockets), "no more sockets");
             Assert.That(done, Is.EqualTo(0), "Done never told: the scene is the app's to leave");
             Assert.That(History().Count, Is.EqualTo(1), "once");
+        }
+
+        // ------------------------------------------------------------------ sp-net: the seat's file (OnlineMatch.Resume.cs)
+
+        const long FileT0 = 5000000L;   // the seat file's clock (unix ms) at the test's 0
+
+        // the app's own way: the match keeps its seat on the game's files (Services' IFileStore), on the test's clock
+        NetarenaHooksTests.MemoryStore SeatFiles()
+        {
+            var files = new NetarenaHooksTests.MemoryStore();
+            Services.Register<IFileStore>(files);
+            match.UnixMs = () => FileT0 + (long)now;
+            return files;
+        }
+
+        // the next start's lobby (NetarenaRejoin.Begin: MatchRejoin.Begin over MatchResume.Offer) `afterMs` from now: what
+        // it offers (null: nothing), its asks into `lobbyAsks`
+        MatchRejoin NextLobby(NetarenaHooksTests.MemoryStore files, long afterMs, List<GDict> lobbyAsks) =>
+            MatchRejoin.Begin(files, game, new MatchSearch((body, reply) => lobbyAsks.Add(body)), FileT0 + (long)now + afterMs,
+                MatchProtocol.Numbers);
+
+        [Test]
+        public void TheWayBackClosedTakesTheSeatsFileSoTheNextLobbyRecordsNoSecondLeft()
+        {
+            NetarenaHooksTests.MemoryStore files = SeatFiles();
+            ScriptedPeer first = InRoundOnesFight();
+            Assert.That(files.Exists(MatchResume.PATH), Is.True, "the seat on disk as it came");
+            Assert.That(MatchResume.Load(files).Counted, Is.True, "noted counted at round 1's fight (cloud.gd note_match)");
+            net.RefuseNew = true;                   // the line stays down (a lift, a tunnel)
+            Close(first, 1006);
+            Run(29000);
+            Assert.That(match.Rejoining, Is.True);
+            Assert.That(files.Exists(MatchResume.PATH), Is.True, "kept while the way back is open: a restart may still take it");
+            Run(1500);
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost), "not back within 30 s");
+            Assert.That(History().Count, Is.EqualTo(1), "LEFT (record_left)");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "the way back closed: the file goes (cloud.gd end_session)");
+            Run(2700);
+            Assert.That(end.WentBack, Is.True, "back to the lobby: NetarenaHooks' way out, OnlineMatch.Quit");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+
+            var lobbyAsks = new List<GDict>();
+            Assert.That(NextLobby(files, 3000, lobbyAsks), Is.Null, "the lobby has no seat to offer");
+            Assert.That(lobbyAsks, Is.Empty, "nothing asked");
+            Assert.That(History().Count, Is.EqualTo(1), "the match's LEFT once, never a second time from the file");
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"));
+        }
+
+        [Test]
+        public void AWayBackGivenUpEarlyTakesTheSeatsFileSoTheLobbyOffersNoMatchThatEnded()
+        {
+            NetarenaHooksTests.MemoryStore files = SeatFiles();
+            ScriptedPeer first = InRoundOnesFight();
+            Close(first, 1006);
+            Frame();
+            ScriptedPeer second = net.Last;
+            second.Open();
+            Frame();
+            Close(second, Kick(MatchKick.TicketUsed));
+            Frame();
+            Seat(FreshTicket, 1);
+            Run(1000);
+            ScriptedPeer third = net.Last;
+            third.Open();
+            Frame();
+            Close(third, Kick(MatchKick.TicketUsed));
+            Frame();
+            Assert.That(match.OverForGood, Is.True, "the fresh ticket refused too: the way back given up, seconds after the line");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "the file goes with it");
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost));
+            Assert.That(History().Count, Is.EqualTo(1), "LEFT");
+
+            // the app closed on CONNECTION LOST and opened again well within the room's 30 s
+            var lobbyAsks = new List<GDict>();
+            Assert.That(NextLobby(files, 1000, lobbyAsks), Is.Null, "no REJOINING MATCH... for a match that ended on screen");
+            Assert.That(lobbyAsks, Is.Empty);
+            Assert.That(History().Count, Is.EqualTo(1), "never recorded again");
+        }
+
+        [Test]
+        public void TheRecordTakesTheSeatsFileAtOnceAsMatchRecordedDoes()
+        {
+            // the decided match: the app sent to the background in the frame its RESULT came, before the match's own frame
+            NetarenaHooksTests.MemoryStore files = SeatFiles();
+            ScriptedPeer p = InRoundOnesFight();
+            Round(p, MatchPhase.End, 1, 1200, 1800, 600, winner: 0, score0: 5);
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Result;
+                m.Result.Winner = 0;
+                m.Result.Reason = (byte)ResultReason.RoundsWon;
+                m.Result.Tick = 1200;
+            });
+            now += StepMs;
+            match.Session.Step(now);                // (the session reads the RESULT; the match's frame comes later)
+            Assert.That(match.Session.Client.View.HasEnded, Is.True);
+            Assert.That(files.Exists(MatchResume.PATH), Is.True, "not yet");
+            arena.AppPaused();                      // (_notification APPLICATION_PAUSED at the END: _record_decided)
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("won"));
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "_record_decided: the session file goes with it");
+            var lobbyAsks = new List<GDict>();
+            Assert.That(NextLobby(files, 2000, lobbyAsks), Is.Null, "the app killed there and opened again: nothing to rejoin");
+            Assert.That(History().Count, Is.EqualTo(1), "no LEFT on top of the result");
+            Assert.That(lobbyAsks, Is.Empty);
+        }
+
+        [Test]
+        public void QuitMatchsLeftTakesTheSeatsFileWithItsRecord()
+        {
+            NetarenaHooksTests.MemoryStore files = SeatFiles();
+            InRoundOnesFight();
+            Assert.That(files.Exists(MatchResume.PATH), Is.True);
+            arena.RecordLeft();                     // QUIT MATCH: the record first (PauseMenu), then out
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "arena.gd record_left: the session file goes with the record");
+            match.Quit();
+            Assert.That(match.Left, Is.True);
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+        }
+
+        [Test]
+        public void AMatchNotCountedKeepsItsFileUntilTheWayOut()
+        {
+            NetarenaHooksTests.MemoryStore files = SeatFiles();
+            Seat();
+            Frame();
+            ScriptedPeer p = net.Last;
+            Join(p, MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.Counted, Is.False, "the LOBBY: nothing counted yet");
+            Assert.That(files.Exists(MatchResume.PATH), Is.True);
+            arena.RecordLeft();
+            Assert.That(History().Count, Is.EqualTo(0), "record_left: nothing for a match not counted");
+            Assert.That(files.Exists(MatchResume.PATH), Is.True, "nor its match_recorded");
+            match.Quit();
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "the way out: out for good");
         }
 
         // ------------------------------------------------------------------ the room's KICKs
