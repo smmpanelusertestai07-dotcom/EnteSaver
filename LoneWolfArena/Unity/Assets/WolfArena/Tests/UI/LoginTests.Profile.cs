@@ -150,7 +150,46 @@ namespace WolfArena.UI.Tests
             Assert.That(view.childCount, Is.EqualTo(Golden.I(t["children"])), key + ": the screen's children");
             Assert.That((bool)t["fade_last"], Is.True);
             Assert.That(view[view.childCount - 1], Is.SameAs(view.Fade), key + ": the Fade last");
-            ScreenTree.AssertNode(view.ProfileStep, WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key);
+            ScreenTree.AssertNode(view.ProfileStep, WithTheOutfitsAfterThePin(WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key), key);
+        }
+
+        /// <summary>
+        /// The golden step with the picture grid this game's data makes: each outfit after the pin (OutfitsAfterThePin,
+        /// Goldens/Save/wardrobe_save.json's Game.avatar_ids()) adds its portrait's tile after the pin's fifteen, a tile
+        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, the grid keeps its three rows.
+        /// </summary>
+        static Dictionary<string, object> WithTheOutfitsAfterThePin(Dictionary<string, object> step, string what)
+        {
+            var grid = NodeNamed(step, "Avatars");
+            Assert.That(grid, Is.Not.Null, what + ": the picture grid");
+            int columns = Golden.I(Golden.Obj(grid["props"])["columns"]);
+            var tiles = Golden.List(grid["children"]);
+            Assert.That(tiles.Count, Is.EqualTo(15), what + ": the pin's pictures");
+            var wolf = tiles.Find(n => (string)Golden.Obj(n)["name"] == "Avatar_wolf");
+            Assert.That(wolf, Is.Not.Null, what + ": an outfit's tile");
+            foreach (string id in OutfitsAfterThePin)
+            {
+                var tile = (Dictionary<string, object>)Copy(wolf);
+                tile["name"] = "Avatar_" + id;
+                tiles.Add(tile);
+            }
+            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns), what + ": as many rows");
+            return step;
+        }
+
+        static Dictionary<string, object> NodeNamed(Dictionary<string, object> node, string name)
+        {
+            if (node.TryGetValue("name", out object n) && n as string == name)
+                return node;
+            if (!node.TryGetValue("children", out object children))
+                return null;
+            foreach (object c in Golden.List(children))
+            {
+                var found = NodeNamed(Golden.Obj(c), name);
+                if (found != null)
+                    return found;
+            }
+            return null;
         }
 
         /// <summary>

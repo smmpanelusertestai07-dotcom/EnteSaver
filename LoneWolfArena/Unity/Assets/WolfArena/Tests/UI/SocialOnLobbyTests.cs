@@ -170,7 +170,7 @@ namespace WolfArena.UI.Tests
             Assert.That(toast.Q<Label>("ToastText").text, Is.EqualTo("WELCOME BACK"));
             Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
             Assert.That(back.Notice, Is.False, "restore.notice = false: once");
-            Assert.That(GameMarks.Marked("welcome back"), Is.True);
+            Assert.That(GameMarks.Marked("welcome back"), Is.EqualTo(Guard.MarksLogged()), "Game.mark(\"welcome back\") where marks are logged");
             Assert.That(view.Dialogs.Modal, Is.Null, "no popup to close");
             toast.EmitPressed();
             Assert.That(Toast(), Is.Null, "a tap only closes it");

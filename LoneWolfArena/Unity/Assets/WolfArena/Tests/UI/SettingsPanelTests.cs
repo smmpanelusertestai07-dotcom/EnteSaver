@@ -2599,6 +2599,7 @@ namespace WolfArena.UI.Tests
             lobby.Add(layer);
             Assert.That(UiLayout.IsCanvasLayer(layer) && !UiLayout.IsCanvasLayer(popup), Is.True);
             Assert.That(p.Covered(), Is.False, "a canvas layer covers no panel");
+            UiLayout.SetVisible(popup, true);
             lobby.Add(popup);
             Assert.That(p.Covered(), Is.True, "a popup still does, the layer before or after it");
             popup.RemoveFromHierarchy();
