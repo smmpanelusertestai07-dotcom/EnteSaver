@@ -504,7 +504,7 @@ namespace WolfArena.UI.Tests
         {
             restore.On = restoreOn;
             var view = Make(CanvasOf(key));
-            AssertScreen(view, WithThePortsGuestGlyph(Golden.Obj(Golden.Obj(L()["guest"])[key]), key), key);
+            AssertScreen(view, WithThePortsVersion(WithThePortsGuestGlyph(Golden.Obj(Golden.Obj(L()["guest"])[key]), key), key), key);
             Assert.That(view.Q<Label>("GuestNote").text, Is.EqualTo(restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE));
             var music = Golden.List(Golden.Obj(L()["music"])[key]);
             Assert.That(audio.Music, Is.EqualTo(new List<(string, double)> { ((string)music[0], Golden.Num(music[1])) }),
@@ -536,6 +536,22 @@ namespace WolfArena.UI.Tests
             glyph["offset_left"] = (double)x0;
             glyph["offset_right"] = (double)(x0 + 46f);
             caption["offset_left"] = (double)(x0 + 60f);
+            return copy;
+        }
+
+        /// <summary>The golden screen with the version this game is. The login golden is the pin 19eeff1's, where the
+        /// Godot game was 1.14.0: its Version label says "v1.14.0". Owner decision (c), 17 Dec 2026: this game is the
+        /// Godot game's 1.14.1 (BuildInfo.Version: TheNoticesFactsAreTheGames), and the label shows it as _build_guest
+        /// shows Godot's ("v" and the version).</summary>
+        static Dictionary<string, object> WithThePortsVersion(Dictionary<string, object> screen, string what)
+        {
+            var copy = (Dictionary<string, object>)Copy(screen);
+            var version = Find(copy, "Version");
+            Assert.That(version, Is.Not.Null, what + ": Godot's Version label");
+            var props = Golden.Obj(version["props"]);
+            string pinned = (string)Golden.Obj(L()["context"])["application/config/version"];
+            Assert.That((string)props["text"], Is.EqualTo("v" + pinned), what + ": Godot's label, \"v\" and the version at the pin");
+            props["text"] = "v" + BuildInfo.Version;
             return copy;
         }
 
