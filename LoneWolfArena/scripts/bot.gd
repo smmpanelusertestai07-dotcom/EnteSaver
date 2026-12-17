@@ -625,14 +625,17 @@ func _set_move_world(dir: Vector3) -> void:
 	move_dir = Vector2(local.x, -local.z)
 
 
+## Something solid within 1.3 m that way at knee height: the map, a wall or another fighter (a
+## teammate too: bots walk round each other, not into them).
 func _blocked(dir: Vector3) -> bool:
 	var d := dir
 	d.y = 0.0
 	if d.length() < 0.1:
 		return false
 	d = d.normalized()
-	var res := trace(global_position + Vector3.UP * 0.6, d, 1.3, LAYER_WORLD | LAYER_SHIELD)
-	return not res.is_empty()
+	var from := global_position + Vector3.UP * 0.6
+	var q := PhysicsRayQueryParameters3D.create(from, from + d * 1.3, LAYER_WORLD | LAYER_SHIELD | LAYER_BODY | LAYER_PUPPET, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## Sets a detour point about 2.5 m to the side of the way the bot was trying to go (the side
@@ -720,7 +723,10 @@ func _team_errand(delta: float, may_follow: bool) -> bool:
 					down = a
 					down_d = d
 		if down != null:
-			if down_d <= Fighter.REVIVE_RANGE - 0.4:
+			# near enough on the floor (its lying legs hold the bot off up to 1.62 m away there, 1.57 on
+			# the flat, and on a slope or stairs farther than that in 3-D), and within the revive's range
+			var flat := Vector2(down.global_position.x - global_position.x, down.global_position.z - global_position.z).length()
+			if flat <= Fighter.REVIVE_RANGE - 0.3 and down_d <= Fighter.REVIVE_RANGE:
 				move_dir = Vector2.ZERO
 				sprinting = false
 				_face_point(down.global_position + Vector3.UP * 0.3, delta, 0.8)

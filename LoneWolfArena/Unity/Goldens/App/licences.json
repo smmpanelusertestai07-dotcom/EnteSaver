@@ -1,5 +1,5 @@
 {
-	"pin": "b2353d6",
+	"pin": "2e3ed58",
 	"made_by": "LoneWolfArena/Unity/Goldens/App/make_licences.gd",
 	"godot": "4.7.2-stable (official)",
 	"what": "the licence notice's own lines and headings, as scripts/licences.gd prints them (Licences.text())",
@@ -14,5 +14,6 @@
 	"engine": "ENGINE - made with Godot Engine (godotengine.org).",
 	"components": "GODOT THIRD-PARTY COMPONENTS",
 	"android": "ANDROID LIBRARIES - the AndroidX (Jetpack) libraries, the Kotlin standard library with the JetBrains annotations, and Guava's ListenableFuture, all included by Godot's Android export template: Apache License 2.0 (text below).",
-	"licence_texts": "LICENCE TEXTS"
+	"licence_texts": "LICENCE TEXTS",
+	"ca": "CA CERTIFICATES - certs/ca-bundle.crt, the certificate authorities the game trusts for its secure connections: Mozilla's list as Godot Engine 4.7.2 ships it (Mozilla Contributors), Mozilla Public License 2.0 (text below)."
 }

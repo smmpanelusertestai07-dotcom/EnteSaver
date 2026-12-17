@@ -10,6 +10,11 @@
 // SHA-256 with a constant salt, in this public repository, that wa-api stored before could be
 // undone that way; such rows match nothing now and the cron deletes them within 2 days).
 //
+// ONE NETWORK, ONE COUNT. What is hashed is netOf(ip): an IPv4 address as it is, an IPv6 address
+// by its first 64 bits (one line, home or phone, gets a whole /64 of addresses), an IPv4-mapped
+// IPv6 address as its IPv4. wa-diag counts its senders by the same netOf (diag/src/diag.js
+// addressOf): the one IPv6 /64 helper of the Workers.
+//
 // NO KEY, NO COUNT. Without a usable IP_KEY (not set, or not 32 bytes in base64) ipDayHash throws,
 // so the calls that count per IP fail closed: a NEW account's hello and restore find answer 500
 // "server", and the log says why (never with the IP). Every other call works as before, the hello
@@ -25,6 +30,42 @@ const LABEL = 'wolf-arena/ip-day/v2';
 const KEY_RE = /^[A-Za-z0-9+/_-]{43}=?$/;
 
 let cached = null; // {text, key, why}: the key imported from that IP_KEY text (one per isolate)
+
+const V4_RE = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const GROUP_RE = /^[0-9a-f]{1,4}$/;
+
+// The 8 groups (numbers) of an IPv6 address in lower case without a zone id, or null.
+function groupsOf(text) {
+  let s = text;
+  const last = s.lastIndexOf(':');
+  const end = s.slice(last + 1);
+  if (end.includes('.')) {
+    // the last 32 bits written as an IPv4 address (::ffff:203.0.113.7)
+    if (!V4_RE.test(end)) return null;
+    const b = end.split('.').map(Number);
+    s = `${s.slice(0, last + 1)}${((b[0] << 8) | b[1]).toString(16)}:${((b[2] << 8) | b[3]).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] === '' ? [] : halves[0].split(':');
+  const tail = halves.length === 2 && halves[1] !== '' ? halves[1].split(':') : [];
+  const n = head.length + tail.length;
+  if (![...head, ...tail].every((g) => GROUP_RE.test(g)) || (halves.length === 2 ? n > 7 : n !== 8)) return null;
+  return [...head, ...Array(8 - n).fill('0'), ...tail].map((g) => parseInt(g, 16));
+}
+
+// The part of an IP that is counted. IPv4: the address as it is. IPv6 (trimmed, any case, a zone id
+// "%..." ignored): its first 4 groups in their short form and "::/64"; one that maps an IPv4
+// address (::ffff:a.b.c.d) is that IPv4 address. Anything else (an address that does not parse,
+// the "none" of a call without one) is kept as it is: its own count.
+export function netOf(ip) {
+  if (typeof ip !== 'string' || !ip.includes(':')) return ip;
+  const s = ip.trim().toLowerCase();
+  const g = groupsOf(s.includes('%') ? s.slice(0, s.indexOf('%')) : s);
+  if (!g) return ip;
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`;
+  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+}
 
 // The HMAC key of env.IP_KEY, or why there is none.
 async function keyOf(env) {
@@ -44,11 +85,11 @@ async function keyOf(env) {
   return cached;
 }
 
-// h for ip, counter `use` and the IST day of the moment ms: 64 hex. Throws without a usable IP_KEY
-// (the message names the secret and what it stops, never the IP).
+// h for ip (its netOf), counter `use` and the IST day of the moment ms: 64 hex. Throws without a
+// usable IP_KEY (the message names the secret and what it stops, never the IP).
 export async function ipDayHash(env, use, ip, ms) {
   if (!IP_USES.includes(use)) throw new Error(`ipDayHash: no such counter "${use}"`);
   const { key, why } = await keyOf(env);
   if (!key) throw new Error(`${why}: new accounts and restore look-ups are refused until it is (npx wrangler secret put IP_KEY; README DEPLOY)`);
-  return toHex(await crypto.subtle.sign('HMAC', key, utf8(`${LABEL}|${use}|${istDate(ms)}|${ip}`)));
+  return toHex(await crypto.subtle.sign('HMAC', key, utf8(`${LABEL}|${use}|${istDate(ms)}|${netOf(ip)}`)));
 }

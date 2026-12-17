@@ -268,6 +268,83 @@ namespace WolfArena.Save.Tests
         }
 
         [Test]
+        public void OnlyADebugOrQaBuildLogsTheResults()
+        {
+            // guard.gd logs_marks = OS.has_feature("debug") or OS.has_feature("qa"): the Editor and every test build
+            // ("debug": not the real game's package), never a player's release build.
+            Assert.That(Guard.LogsMarksOf(null), Is.False, "no platform: nothing to go by");
+            var phone = new FakePlatform { OsName = "Android" };
+            Assert.That(Guard.LogsMarksOf(phone), Is.False);
+            phone.Features.Add("template_release");
+            phone.Features.Add("release");
+            Assert.That(Guard.LogsMarksOf(phone), Is.False, "a player's release build");
+            foreach (string tag in new[] { "debug", "qa" })
+            {
+                var build = new FakePlatform { OsName = "Android" };
+                build.Features.Add(tag);
+                Assert.That(Guard.LogsMarksOf(build), Is.True, tag);
+            }
+            Assert.That(new Guard(TestId, "dev", null).LogsMarks, Is.False,
+                "the game's Guard fails closed: quiet until DataStart sets it from the platform");
+            Assert.That(new Guard(TestId, "dev", null, null, new RecordingLog()).LogsMarks, Is.True,
+                "the tests' and tools' Guard logs, as it always did");
+        }
+
+        [Test]
+        public void AQuietGuardFlagsAndTellsTheListenersButLogsNothing()
+        {
+            // A release build: the same detections, the same flags and signals; only the log lines are gone.
+            var log = new RecordingLog();
+            var guard = new Guard(TestId, "dev", new[] { Repeat("0123456789abcdef", 4) }, new FakeClock(), log) { LogsMarks = false };
+            var heard = new List<string>();
+            guard.Tampered += heard.Add;
+            guard.Flag("memory");
+            guard.Flag("memory");
+            Assert.That(guard.Flags, Is.EqualTo(new[] { "memory" }));
+            Assert.That(heard, Is.EqualTo(new[] { "memory" }));
+
+            var phone = new FakePlatform { OsName = "Android", SigningAnswer = "mismatch" };
+            guard.CheckSignature(phone);
+            Assert.That(guard.SignatureState, Is.EqualTo("mismatch"));
+            Assert.That(guard.Flags, Is.EqualTo(new[] { "memory", "signature" }), "a mismatch counts the same");
+            Assert.That(heard, Is.EqualTo(new[] { "memory", "signature" }));
+            phone.Features.Add("template_release");
+            var unlisted = new Guard(TestId, "dev", null, new FakeClock(), log) { LogsMarks = false };
+            unlisted.CheckSignature(phone);
+            Assert.That(unlisted.Flags, Is.EqualTo(new[] { "signature" }), "a release build without the list");
+            Assert.That(log.Lines, Is.Empty, "no integrity line in the log");
+
+            guard.LogsMarks = true;
+            guard.Flag("speed");
+            Assert.That(log.Lines, Is.EqualTo(new[] {
+                "warn: [Guard] integrity check failed: speed", "print: [LoneWolf] integrity flag: speed" }));
+        }
+
+        [Test]
+        public void MarksLoggedFollowsTheRegisteredGuardThenThePlatform()
+        {
+            Services.Reset();
+            try
+            {
+                Assert.That(Guard.MarksLogged(), Is.True, "no platform, no Guard: a test or a tool");
+                var phone = new FakePlatform { OsName = "Android" };
+                Services.Register<IPlatform>(phone);
+                Assert.That(Guard.MarksLogged(), Is.False, "before the Guard: the platform's rule (a release build here)");
+                phone.Features.Add("qa");
+                Assert.That(Guard.MarksLogged(), Is.True);
+                var guard = new Guard(TestId, "dev", null);
+                Services.Register(guard);
+                Assert.That(Guard.MarksLogged(), Is.False, "the registered Guard decides");
+                guard.LogsMarks = true;
+                Assert.That(Guard.MarksLogged(), Is.True);
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
+        [Test]
         public void GuardCheck_AFlagFromBeforeTheMatchIsThereWhenTheMatchStarts()
         {
             // tests/guard_check.gd: a detection raised before the match (a speed hack switched on in the lobby) must
@@ -374,7 +451,8 @@ namespace WolfArena.Save.Tests
             Services.Reset();
             try
             {
-                var guard = new Guard(TestId, "dev", null);
+                // (LogsMarks as DataStart sets it in a debug or QA build, so that its lines can be read here.)
+                var guard = new Guard(TestId, "dev", null) { LogsMarks = true };
                 Assert.DoesNotThrow(() => guard.Process(0.016), "no clock yet: nothing to judge");
                 var clock = new FakeClock { TicksUs = 9000000000, UnixTime = 1780000000.0 };    // the phone up 2.5 h
                 var log = new RecordingLog();
@@ -394,7 +472,7 @@ namespace WolfArena.Save.Tests
                     "warn: [Guard] integrity check failed: speed", "print: [LoneWolf] integrity flag: speed" }));
 
                 // A Guard made with the services there: the same.
-                var later = new Guard(TestId, "dev", null);
+                var later = new Guard(TestId, "dev", null) { LogsMarks = true };
                 for (int i = 0; i < 2; i++)
                 {
                     clock.Advance(6.0, 3.0);

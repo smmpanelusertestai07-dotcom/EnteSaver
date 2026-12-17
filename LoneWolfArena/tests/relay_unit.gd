@@ -207,7 +207,9 @@ func _start_order(key: CryptoKey) -> void:
 	_check(not Cloud.login_ready(false, Cloud.HELLO_WAIT_MS - 1, false), "no answer to the hello yet: the relay waits")
 	_check(Cloud.login_ready(false, Cloud.HELLO_WAIT_MS, false), "... HELLO_WAIT_MS at most (an account from an earlier run gets in)")
 	_check(Cloud.login_ready(false, 0, true), "a test relay: at once")
-	_check(Cloud.relay_url() == Cloud.RELAY_URL or OS.get_environment("LW_MQTT_URL") != "", "the relay is RELAY_URL unless a check names its own")
+	var named := OS.get_environment("LW_MQTT_URL")
+	_check(Cloud.relay_url() == (named if named != "" else Cloud.DEAD_RELAY_URL),
+		"a run that is not an exported build: the relay a check names, else the dead local one")
 	var c := Spy.new()
 	c._use_key(key)
 	c._want_lobby = true

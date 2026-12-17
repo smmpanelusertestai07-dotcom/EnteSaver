@@ -549,10 +549,7 @@ func _on_net_event(kind: String, data: Array) -> void:
 				var pos := _net_vec(data, 1)
 				var yaw := float(data[4]) if _num_ok(data[4]) else NAN
 				if is_finite(yaw) and _spawn_ok("wall", f, pos):
-					var wall := ShieldWall.new()
-					add_child(wall)
-					wall.global_position = pos
-					wall.look_at(pos + Vector3(-sin(yaw), 0, -cos(yaw)), Vector3.UP)
+					_net_wall_at(pos, yaw)
 		"hit":
 			_on_hit(data)
 		"dn":

@@ -15,6 +15,8 @@ extends Node
 ## git-ignored and ships compiled inside the APK, never as a plain file. Offline, someone who
 ## digs through the APK can still recover them: this raises the bar, it is not a lock.
 ## A detection ends the running match without XP ("INTEGRITY CHECK FAILED").
+## The results go to the log (with the game's progress markers, Game.mark) only in the builds that
+## log them (logs_marks): debug builds and the emulator test's build, never a player's.
 
 signal tampered(reason: String)
 
@@ -27,6 +29,11 @@ const CERT_INPUT_SHA256 := 1        # android.content.pm.PackageManager.CERT_INP
 
 var flags: PackedStringArray = []
 var signature_state := "unchecked"
+## Whether the integrity results (flag, the APK signature) and the game's progress markers
+## (Game.mark, mark_ui) go to the log: in debug builds (the editor, every test run) and in the
+## emulator test's build (the custom feature "qa" of the one export preset the CI exports), never in
+## a player's release build. A flag counts the same either way.
+var logs_marks := OS.has_feature("debug") or OS.has_feature("qa")
 
 var _salt := 0
 var _mask_state := 0
@@ -73,8 +80,9 @@ func flag(reason: String) -> void:
 	if reason in flags:
 		return
 	flags.append(reason)
-	push_warning("[Guard] integrity check failed: " + reason)
-	print("[LoneWolf] integrity flag: ", reason)
+	if logs_marks:
+		push_warning("[Guard] integrity check failed: " + reason)
+		print("[LoneWolf] integrity flag: ", reason)
 	tampered.emit(reason)
 
 
@@ -167,7 +175,7 @@ func verify_dict(data: Dictionary) -> Dictionary:
 
 func _check_signature() -> void:
 	signature_state = _signature_state()
-	if OS.get_name() == "Android":
+	if OS.get_name() == "Android" and logs_marks:
 		print("[LoneWolf] signature ", signature_state)
 	if signature_state.begins_with("mismatch"):
 		flag("signature")

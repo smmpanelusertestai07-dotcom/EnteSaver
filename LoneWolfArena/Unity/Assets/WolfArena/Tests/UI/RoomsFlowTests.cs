@@ -528,5 +528,28 @@ namespace WolfArena.UI.Tests
             flow.Start(_ => { });
             Assert.That(link.Calls, Is.EqualTo(new[] { "start" }));
         }
+
+        [Test]
+        public void Start_Refused_After_The_Paid_Start_Gives_START_Back_And_Tries_Again_Without_A_Second_Start()
+        {
+            // G1, the paid guard: /start took the roster but the room's start was refused: START comes back (the room page's
+            // OnStart enables it on starting(false)); the challenge is started now (ServerApi.RoomPaid: none), so START again
+            // goes straight to the room start, whose match ServerApi.MatchStarting then binds
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
+            server.PaidNow = new GDict { ["fee"] = 20L };
+            link.StartAnswer = "A PLAYER IS JOINING";
+            var states = new List<bool>();
+            flow.Start(states.Add);
+            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }));
+            Assert.That(states, Is.EqualTo(new[] { true, false }), "STARTING, then START again");
+            Assert.That(view.Log, Does.Contain("notice:CANNOT START:A PLAYER IS JOINING"));
+            server.RoomPaidNow = new GDict();
+            link.StartAnswer = "";
+            states.Clear();
+            flow.Start(states.Add);
+            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }), "no second /start");
+            Assert.That(link.Calls, Is.EqualTo(new[] { "start", "start" }));
+            Assert.That(states, Is.EqualTo(new[] { true }));
+        }
     }
 }

@@ -1,0 +1,690 @@
+// netarena lane, tests only: Assets/WolfArena/Tests/Game.Online/MatchControlsTests.cs, assembly
+// WolfArena.Game.Online.Tests (PlayMode). MatchControls, the HUD's controls in an online match, on a session with no room
+// (MatchSession's Step and Draw do nothing without one, so a press reaches only the controls' Pressed), with YOUR STATE
+// as each case gives it (StateOverride) and a new install's settings (no GameState: hold_fire_scope and wall_quick on,
+// run mode MIXED, the sensitivities' defaults). Each case is player.gd's input rule as the room hears it: the stick and
+// the controls' switch, FIRE's hold and tap, the empty magazine's click, the sniper's hold to scope and the bolt action,
+// the sight's refusals, the stance and the hand asked until the room took them, the pick's fists, a grenade held on FIRE
+// and thrown on its release, QUICK WALL, the heal's start and stop, a knock and the end, the kept share of the kick, the
+// look and the free look, the revive let go by FIRE, the kit, the reload and heal rings, current_spread, the state before
+// YOUR STATE, and the HUD's per-frame calls allocating nothing. A new round's reset needs a room: not here.
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools.Constraints;
+using WolfArena.Core;
+using WolfArena.Net.Protocol.Match;
+using Is = UnityEngine.TestTools.Constraints.Is;
+
+namespace WolfArena.Game.Online.Tests
+{
+    public class MatchControlsTests
+    {
+        const double Deg = System.Math.PI / 180.0;
+        const float Frame = 1f / 60f;
+        const float ViewHeight = 1080f;
+
+        MatchSession session;
+        MatchControls controls;
+        HeardSounds audio;
+        readonly List<ushort> presses = new List<ushort>();
+
+        [SetUp]
+        public void TheControlsOnASessionWithNoRoom()
+        {
+            Services.Reset();      // no GameState: a new install's settings
+            audio = new HeardSounds();
+            Services.Register<IAudio>(audio);
+            var go = new GameObject("Match controls (test)");
+            session = go.AddComponent<MatchSession>();
+            session.enabled = false;
+            controls = go.AddComponent<MatchControls>();
+            controls.Session = session;
+            presses.Clear();
+            controls.Pressed += presses.Add;
+        }
+
+        [TearDown]
+        public void NothingLeft()
+        {
+            if (session != null) Object.DestroyImmediate(session.gameObject);
+            Services.Reset();
+        }
+
+        // YOUR STATE of a fighter up on the floor: kit gun `gun` (a weapon index), `hand` in hand, `stance`, full HP, the
+        // M4A1's magazine and reserve, the sidearm's, nobody to revive, no shot for long
+        static MatchSelf Up(byte gun = 0, MatchKit hand = MatchKit.Gun, MatchStance stance = MatchStance.Stand) => new MatchSelf
+        {
+            Flags = MeFlags.Alive | MeFlags.OnFloor,
+            Hp = 200.0,
+            Gun = gun,
+            Hand = hand,
+            Stance = stance,
+            GunMag = 30,
+            GunReserve = 120,
+            SideMag = 17,
+            SideReserve = 34,
+            Partner = MatchProtocol.None,
+            SinceShotS = double.NaN,
+        };
+
+        // the room says `me`; a frame goes by (the hand and the stance follow YOUR STATE when no ask waits)
+        void Have(MatchSelf me)
+        {
+            controls.StateOverride = me;
+            controls.Step(Frame);
+        }
+
+        bool Held(ushort button) => (session.Wish.Held & button) != 0;
+
+        // ------------------------------------------------------------------ the stick and the switch
+
+        [Test]
+        public void TheStickGoesIntoTheWishOnlyWhileTheControlsAreOn()
+        {
+            Have(Up());
+            Assert.That(controls.On, Is.True);
+            controls.MoveDir = new Vector2(0.5f, -1f);
+            Assert.That(session.Wish.MoveX, Is.EqualTo(0.5).Within(1e-9));
+            Assert.That(session.Wish.MoveY, Is.EqualTo(-1.0).Within(1e-9));
+            Assert.That(controls.MoveDir.x, Is.EqualTo(0.5f).Within(1e-6));
+
+            controls.Deaf = true;               // the pause menu is open
+            Assert.That(controls.On, Is.False);
+            controls.MoveDir = Vector2.one;
+            controls.SetSprint(true);
+            Assert.That(session.Wish.MoveX, Is.EqualTo(0.5).Within(1e-9), "deaf: nothing taken");
+            Assert.That(controls.Sprinting, Is.False);
+            controls.Deaf = false;
+
+            var hand = session.gameObject.AddComponent<OnlineControls>();
+            hand.enabled = false;               // the tests' hand on Wish: the switch is off
+            controls.Switch = hand;
+            Assert.That(controls.On, Is.False);
+            controls.MoveDir = Vector2.one;
+            Assert.That(session.Wish.MoveX, Is.EqualTo(0.5).Within(1e-9), "switched off: nothing taken");
+            controls.Switch = null;
+            Assert.That(controls.On, Is.True);
+
+            controls.Session = null;
+            Assert.That(controls.On, Is.False, "no match");
+            Assert.That(controls.MoveDir, Is.EqualTo(Vector2.zero));
+        }
+
+        // ------------------------------------------------------------------ FIRE
+
+        [Test]
+        public void FireHeldIsTheFireBitAndANewPressAlsoATap()
+        {
+            Have(Up());                         // the M4A1 in hand, 30 in the magazine
+            controls.SetSprint(true);
+            Assert.That(controls.Sprinting, Is.True);
+            controls.SetFiring(true);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "a quick tap still fires");
+            Assert.That(Held(MatchButtons.Fire), Is.True);
+            Assert.That(controls.Firing, Is.True);
+            Assert.That(controls.Sprinting, Is.False, "firing ends the sprint");
+            controls.SetSprint(true);
+            Assert.That(controls.Sprinting, Is.False, "and there is none while firing");
+
+            controls.SetFiring(true);
+            controls.Step(Frame);
+            Assert.That(presses.Count, Is.EqualTo(1), "held: no new tap");
+            Assert.That(Held(MatchButtons.Fire), Is.True);
+
+            controls.SetFiring(false);
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+            Assert.That(controls.Firing, Is.False);
+            Assert.That(presses.Count, Is.EqualTo(1), "a gun's release fires nothing");
+            Assert.That(audio.Calls, Is.Empty, "a full magazine: no click");
+        }
+
+        [Test]
+        public void AnEmptyMagazineClicksAndAKnockedOrOutFighterFiresNothing()
+        {
+            MatchSelf me = Up();
+            me.GunMag = 0;
+            Have(me);
+            controls.SetFiring(true);
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "Play dry_click -6" }));
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "the room reloads: the press goes all the same");
+            controls.SetFiring(false);
+
+            Have(Up(hand: MatchKit.Fists));
+            controls.SetFiring(true);
+            controls.SetFiring(false);
+            Assert.That(audio.Calls.Count, Is.EqualTo(1), "the fists never click");
+            Assert.That(presses.Count, Is.EqualTo(2));
+
+            presses.Clear();
+            me = Up();
+            me.Flags |= MeFlags.Knocked;
+            Have(me);
+            controls.SetFiring(true);
+            Assert.That(controls.Firing, Is.False, "knocked");
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+            controls.SetFiring(false);
+
+            me.Flags = MeFlags.OnFloor;         // out
+            Have(me);
+            controls.SetFiring(true);
+            Assert.That(controls.Firing, Is.False, "out");
+            Assert.That(presses, Is.Empty);
+        }
+
+        [Test]
+        public void TheSnipersHoldRaisesTheScopeAndItsReleaseFires()
+        {
+            Have(Up(gun: 5));                   // the FALCON SR; hold_fire_scope is on at a new install
+            controls.SetFiring(true);
+            Assert.That(presses, Is.Empty, "the press raises the scope");
+            Assert.That(controls.Ads, Is.True);
+            Assert.That(controls.IsScoped(), Is.True);
+            Assert.That(Held(MatchButtons.Ads), Is.True);
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+
+            controls.SetFiring(false);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "the release fires once");
+            Assert.That(Held(MatchButtons.Ads), Is.True, "the sight stays up until the tap went");
+            controls.Step(Frame);               // no room: no tap waits
+            Assert.That(controls.Ads, Is.False, "then the scope comes down");
+            Assert.That(Held(MatchButtons.Ads), Is.False);
+
+            presses.Clear();
+            controls.SetFiring(true);
+            controls.CancelInput();
+            Assert.That(controls.Ads, Is.False, "cancel_input: a held scope closes");
+            Assert.That(Held(MatchButtons.Ads), Is.False);
+            controls.SetFiring(false);
+            Assert.That(presses, Is.Empty, "and its release fires nothing");
+
+            controls.ToggleAds();
+            Assert.That(controls.Ads, Is.True);
+            controls.OwnShot(5, 1.0);
+            Assert.That(controls.Ads, Is.False, "the bolt action: the scope drops after a shot through it");
+        }
+
+        // ------------------------------------------------------------------ the sight
+
+        [Test]
+        public void TheSightIsRefusedWithTheFistsAndWhileHealingAndEndsTheSprint()
+        {
+            Have(Up(hand: MatchKit.Fists));
+            controls.ToggleAds();
+            Assert.That(controls.Ads, Is.False, "the fists have no sight");
+            Assert.That(audio.Calls, Is.Empty);
+
+            Have(Up());
+            controls.SetSprint(true);
+            controls.ToggleAds();
+            Assert.That(controls.Ads, Is.True);
+            Assert.That(Held(MatchButtons.Ads), Is.True);
+            Assert.That(controls.Sprinting, Is.False, "the sight ends the sprint");
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "Play ui_select -10" }));
+            controls.SetSprint(true);
+            Assert.That(controls.Sprinting, Is.False, "and there is none while aiming");
+
+            MatchSelf healing = Up();
+            healing.Medkits = 1;
+            healing.HealS = 3.0;
+            Have(healing);
+            Assert.That(controls.Ads, Is.False, "start_heal: the sight comes down");
+            Assert.That(Held(MatchButtons.Ads), Is.False);
+            controls.ToggleAds();
+            Assert.That(controls.Ads, Is.False, "and stays down while healing");
+            controls.SetSprint(true);
+            Assert.That(controls.Sprinting, Is.False, "no sprint while healing");
+        }
+
+        // ------------------------------------------------------------------ the stance and the hand
+
+        [Test]
+        public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()
+        {
+            Have(Up());
+            controls.ToggleCrouch();
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
+            Have(Up());                         // the room has not taken it yet
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch), "the ask waits");
+            Have(Up(stance: MatchStance.Crouch));
+            Have(Up());                         // a jump from the crouch stood the fighter up
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Stand), "the wish follows YOUR STATE again");
+            controls.ToggleCrouch();
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch), "so the next ask is a change");
+
+            controls.ToggleProne();
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Prone), "from a crouch too");
+            controls.ToggleProne();
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Stand));
+
+            controls.SetSprint(true);
+            Assert.That(controls.Sprinting, Is.True);
+            controls.ToggleCrouch();
+            Assert.That(controls.Sprinting, Is.False, "a crouch ends the sprint");
+            controls.SetSprint(true);
+            Assert.That(controls.Sprinting, Is.False, "and there is none crouched");
+        }
+
+        [Test]
+        public void TheHandAskedWaitsForTheRoomAndThePickAllowsOnlyTheFists()
+        {
+            Have(Up(gun: 6));                   // the AK47 in hand
+            Assert.That(controls.Gun.Id, Is.EqualTo("ak"));
+            controls.ToggleAds();
+            controls.SelectWeapon(OnlineGuns.SIDE);
+            Assert.That(controls.Current, Is.EqualTo(OnlineGuns.SIDE));
+            Assert.That(controls.Gun.Id, Is.EqualTo("sidearm"));
+            Assert.That(controls.Ads, Is.False, "a switch lowers the sight");
+            Assert.That(Held(MatchButtons.Ads), Is.False);
+
+            Have(Up(gun: 6));                   // the room has not taken it yet
+            Assert.That(controls.Current, Is.EqualTo(OnlineGuns.SIDE), "the ask waits");
+            Have(Up(gun: 6, hand: MatchKit.Side));
+            Have(Up(gun: 6));                   // the room put the gun back in hand since
+            Assert.That(controls.Current, Is.EqualTo(OnlineGuns.GUN), "the hand follows YOUR STATE again");
+
+            MatchSelf picking = Up(gun: MatchProtocol.None, hand: MatchKit.Fists);
+            picking.Flags |= MeFlags.AwaitingPick;
+            Have(picking);
+            Assert.That(controls.AwaitingPick, Is.True);
+            controls.SelectWeapon(OnlineGuns.GUN);
+            controls.SelectWeapon(OnlineGuns.SIDE);
+            Assert.That(controls.Current, Is.EqualTo(OnlineGuns.FISTS), "can_draw: only the fists while the pick is awaited");
+            Assert.That(controls.WeaponId(OnlineGuns.GUN), Is.EqualTo(""), "no gun yet");
+            Assert.That(controls.WeaponId(OnlineGuns.FISTS), Is.EqualTo("fists"));
+            Assert.That(controls.WeaponId(OnlineGuns.SIDE), Is.EqualTo("sidearm"));
+            Assert.That(controls.Gun.Id, Is.EqualTo("fists"));
+        }
+
+        // ------------------------------------------------------------------ the items, the heal, the presses
+
+        [Test]
+        public void AGrenadeInHandIsHeldOnFireAndThrownOnItsRelease()
+        {
+            MatchSelf me = Up();
+            me.Frags = 1;
+            Have(me);
+            controls.UseGrenade();
+            Assert.That(controls.ReadyItem, Is.EqualTo("grenade"));
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "Play ui_select -10" }));
+            controls.SetFiring(true);
+            Assert.That(controls.ItemHeld, Is.True);
+            Assert.That(presses, Is.Empty, "FIRE holds it");
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+            controls.SetFiring(false);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Throw }), "its release throws it");
+            Assert.That(controls.ReadyItem, Is.EqualTo(""));
+            Assert.That(controls.ItemHeld, Is.False);
+
+            controls.UseGrenade();
+            controls.UseGrenade();
+            Assert.That(controls.ReadyItem, Is.EqualTo(""), "the same again puts it away");
+
+            me.ThrowS = 0.4;
+            Have(me);
+            controls.UseGrenade();
+            Assert.That(controls.ReadyItem, Is.EqualTo(""), "not while a throw is on its way");
+
+            me.ThrowS = 0.0;
+            Have(me);
+            controls.UseGrenade();
+            Assert.That(controls.ReadyItem, Is.EqualTo("grenade"));
+            me.Frags = 0;
+            Have(me);
+            Assert.That(controls.ReadyItem, Is.EqualTo(""), "none left: it goes away");
+            controls.UseGrenade();
+            Assert.That(controls.ReadyItem, Is.EqualTo(""), "and none is taken");
+        }
+
+        [Test]
+        public void QuickWallTheHealReloadAndJumpArePresses()
+        {
+            MatchSelf me = Up();
+            me.Walls = 1;
+            me.Medkits = 1;
+            me.Hp = 150.0;
+            Have(me);
+            controls.UseShield();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Wall }), "QUICK WALL (on at a new install): one tap puts it down");
+            Assert.That(controls.ReadyItem, Is.EqualTo(""));
+
+            controls.ToggleAds();
+            controls.UseMedkit();
+            Assert.That(controls.Ads, Is.False, "start_heal: the sight comes down");
+            controls.DoReload();
+            controls.DoJump();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Wall, MatchButtons.Heal, MatchButtons.Reload, MatchButtons.Jump }));
+
+            presses.Clear();
+            me.Hp = 200.0;
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.Empty, "full HP: nothing to heal");
+            me.HealS = 2.0;
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "a heal going on: HEAL stops it");
+
+            presses.Clear();
+            me.HealS = 0.0;
+            me.Walls = 0;
+            Have(me);
+            controls.UseShield();
+            Assert.That(presses, Is.Empty, "no wall left");
+            me.Walls = 1;
+            me.Flags |= MeFlags.HoldFire;
+            Have(me);
+            controls.UseShield();
+            Assert.That(presses, Is.Empty, "the PREP holds fire and the items");
+        }
+
+        [Test]
+        public void KnockedTheControlsTakeOnlyTheStickAndTheLook()
+        {
+            MatchSelf me = Up();
+            me.Flags |= MeFlags.Knocked;
+            me.Walls = 1;
+            me.Frags = 1;
+            me.Medkits = 1;
+            me.Hp = 100.0;
+            Have(me);
+            controls.DoJump();
+            controls.ToggleCrouch();
+            controls.ToggleProne();
+            controls.SelectWeapon(OnlineGuns.SIDE);
+            controls.UseShield();
+            controls.UseGrenade();
+            controls.UseMedkit();
+            controls.ToggleAds();
+            controls.SetFiring(true);
+            controls.SetReviving(true);
+            Assert.That(presses, Is.Empty);
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Stand));
+            Assert.That(controls.Current, Is.EqualTo(OnlineGuns.GUN));
+            Assert.That(controls.ReadyItem, Is.EqualTo(""));
+            Assert.That(controls.Ads, Is.False);
+            Assert.That((int)session.Wish.Held, Is.EqualTo(0));
+
+            controls.MoveDir = new Vector2(0f, 1f);
+            Assert.That(session.Wish.MoveY, Is.EqualTo(1.0).Within(1e-9), "the crawl");
+            controls.LookBegin(false, true);
+            controls.AddLook(new Vector2(108f, 0f), false, ViewHeight);
+            Assert.That(session.Wish.Yaw, Is.Not.EqualTo(0.0), "and the look");
+        }
+
+        [Test]
+        public void AKnockLetsFireGoAndTheEndKeepsTheKitAtDeath()
+        {
+            MatchSelf me = Up();
+            me.Walls = 2;
+            me.Frags = 1;
+            me.Medkits = 3;
+            Have(me);
+            Assert.That(controls.KitAtDeath.Count, Is.EqualTo(0), "{} before");
+            controls.SetFiring(true);
+            MatchSelf knocked = me;
+            knocked.Flags |= MeFlags.Knocked;
+            Have(knocked);
+            Assert.That(controls.Knocked, Is.True);
+            Assert.That(controls.Firing, Is.False, "knock(): FIRE let go");
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+
+            Have(me);                           // revived
+            controls.UseGrenade();
+            Assert.That(controls.ReadyItem, Is.EqualTo("grenade"));
+            MatchSelf gone = me;
+            gone.Flags = MeFlags.OnFloor;
+            gone.Walls = 0;
+            gone.Frags = 0;
+            gone.Medkits = 0;
+            Have(gone);
+            Assert.That(controls.Alive, Is.False);
+            Assert.That(controls.ReadyItem, Is.EqualTo(""), "the item away");
+            Assert.That(controls.KitAtDeath["walls"], Is.EqualTo(2L), "what was carried when the player went out");
+            Assert.That(controls.KitAtDeath["frags"], Is.EqualTo(1L));
+            Assert.That(controls.KitAtDeath["medkits"], Is.EqualTo(3L));
+        }
+
+        // ------------------------------------------------------------------ the kick and the look
+
+        [Test]
+        public void TheOwnShotsKeepTheirShareOfTheKickInTheAim()
+        {
+            Have(Up());                         // the M4A1: 0.55 degrees a shot, 0.03 of it more each shot of a burst
+            controls.OwnShot(0, 10.0);
+            double first = 0.55 * (1.0 + 0.03 * 1) * OnlineGuns.RECOIL_KEEP * Deg;
+            Assert.That(session.Wish.Pitch, Is.EqualTo(first).Within(1e-12));
+            Assert.That(controls.LastShotTime, Is.EqualTo(10.0));
+            controls.OwnShot(0, 10.1);          // within 0.3 s: the burst's second
+            double second = 0.55 * (1.0 + 0.03 * 2) * OnlineGuns.RECOIL_KEEP * Deg;
+            Assert.That(session.Wish.Pitch, Is.EqualTo(first + second).Within(1e-12));
+            controls.OwnShot(0, 11.0);          // after a pause: a new burst
+            Assert.That(session.Wish.Pitch, Is.EqualTo(first + second + first).Within(1e-12));
+
+            Have(Up(stance: MatchStance.Crouch));
+            controls.ToggleAds();
+            session.Wish.Pitch = 0.0;
+            controls.OwnShot(0, 20.0);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(0.55 * 1.03 * 0.8 * 0.75 * OnlineGuns.RECOIL_KEEP * Deg).Within(1e-12),
+                "the sight and the crouch steady it");
+
+            session.Wish.Pitch = PlayerCamera.PITCH_MAX * Deg;
+            controls.OwnShot(0, 30.0);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(PlayerCamera.PITCH_MAX * Deg).Within(1e-12), "kept to PITCH_MAX");
+
+            session.Wish.Pitch = 0.0;
+            controls.OwnShot(OnlineGuns.FistsIndex, 40.0);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(0.0), "the fists kick nothing");
+            Assert.That(controls.LastShotTime, Is.EqualTo(40.0), "but the shot is the player's own");
+        }
+
+        [Test]
+        public void TheLookTurnsTheAimAndTheFreeLookOnlyTheCamera()
+        {
+            Have(Up());
+            double degPerPx = Player.LookDegPerPx(ViewHeight, 65.0);       // a new install's General sensitivity
+            controls.LookBegin(false, true);    // a plain stroke: the full rate all along
+            controls.AddLook(new Vector2(108f, 54f), false, ViewHeight);
+            Assert.That(session.Wish.Yaw, Is.EqualTo(-108.0 * degPerPx * Deg).Within(1e-9));
+            Assert.That(session.Wish.Pitch, Is.EqualTo(-54.0 * degPerPx * Player.LOOK_PITCH * Deg).Within(1e-9));
+
+            double yaw = session.Wish.Yaw;
+            controls.Deaf = true;
+            controls.AddLook(new Vector2(108f, 0f), false, ViewHeight);
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "deaf: no look");
+            controls.Deaf = false;
+
+            controls.StartFreeLook();
+            controls.AddFreeLook(new Vector2(-108f, 0f), ViewHeight);       // sens_freelook: 65 at a new install too
+            Assert.That(controls.FreeYaw, Is.EqualTo((float)(108.0 * degPerPx * Deg)).Within(1e-5), "the eye button's drag");
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "turns only the camera");
+            Assert.That(controls.IsFreeLooking(), Is.True);
+            controls.EndFreeLook();
+            float off = controls.FreeYaw;
+            controls.Step(0.1f);
+            Assert.That(controls.FreeYaw, Is.EqualTo(off * Mathf.Exp(-1.2f)).Within(1e-4), "then eases back");
+
+            controls.SetFiring(true);
+            Assert.That(controls.FreeYaw, Is.EqualTo(0f), "a shot goes where the aim is: the camera snaps back first");
+            Assert.That(controls.IsFreeLooking(), Is.False);
+            controls.StartFreeLook();
+            Assert.That(controls.IsFreeLooking(), Is.False, "no free look while firing");
+
+            session.Wish.Yaw = 0.0;
+            session.Wish.Pitch = 0.0;
+            controls.AddLook(new Vector2(216f, 0f), true, ViewHeight);       // FIRE's drag: its own stroke on LOOK.curve
+            Assert.That(session.Wish.Yaw,
+                Is.EqualTo(-Player.LOOK_YAW * Player.SensGain(65.0) * Player.LookTravel(0.2) * Deg).Within(1e-6));
+            controls.SetFiring(false);
+
+            controls.LookBegin(false, true);
+            controls.AddLook(new Vector2(0f, -100000f), false, ViewHeight);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(PlayerCamera.PITCH_MAX * Deg).Within(1e-9), "kept to PITCH_MAX");
+
+            MatchSelf gone = Up();
+            gone.Flags = MeFlags.OnFloor;
+            Have(gone);
+            yaw = session.Wish.Yaw;
+            controls.AddLook(new Vector2(108f, 0f), false, ViewHeight);
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "out: no look");
+        }
+
+        [Test]
+        public void TheReviveIsHeldAndFireLetsItGo()
+        {
+            Have(Up());
+            controls.SetReviving(true);
+            Assert.That(Held(MatchButtons.Revive), Is.True);
+            MatchSelf reviving = Up();
+            reviving.ReviveS = 2.0;
+            reviving.Partner = 1;
+            Have(reviving);
+            Assert.That(Held(MatchButtons.Revive), Is.True, "held while the HUD's REVIVE is");
+            controls.SetFiring(true);
+            Assert.That(Held(MatchButtons.Revive), Is.False, "a press of FIRE ends it");
+            controls.SetFiring(false);
+            controls.SetReviving(true);
+            controls.SetReviving(false);
+            Assert.That(Held(MatchButtons.Revive), Is.False);
+        }
+
+        // ------------------------------------------------------------------ what the HUD reads
+
+        [Test]
+        public void TheKitIsYourStateAndTheRoomsEndlessReserveShowsAsTheArenas999()
+        {
+            MatchSelf me = Up();
+            me.GunMag = 12;
+            me.GunReserve = -1;
+            me.SideMag = 5;
+            me.SideReserve = 34;
+            Have(me);
+            Assert.That(controls.KitSize, Is.EqualTo(3));
+            Assert.That(controls.AmmoOf(OnlineGuns.GUN), Is.EqualTo(12));
+            Assert.That(controls.ReserveOf(OnlineGuns.GUN), Is.EqualTo(999));
+            Assert.That(controls.AmmoOf(OnlineGuns.FISTS), Is.EqualTo(-1));
+            Assert.That(controls.ReserveOf(OnlineGuns.FISTS), Is.EqualTo(-1));
+            Assert.That(controls.AmmoOf(OnlineGuns.SIDE), Is.EqualTo(5));
+            Assert.That(controls.ReserveOf(OnlineGuns.SIDE), Is.EqualTo(34));
+            Assert.That(controls.Ammo, Is.EqualTo(12));
+            Assert.That(controls.Mag, Is.EqualTo(30), "the M4A1's magazine");
+            Assert.That(controls.Reserve, Is.EqualTo(999));
+            Assert.That(controls.Infinite, Is.False);
+            Assert.That(controls.WeaponId(OnlineGuns.GUN), Is.EqualTo("ar"));
+
+            me.GunMag = 40;
+            Have(me);
+            Assert.That(controls.Mag, Is.EqualTo(40), "a magazine the room holds bigger shows whole");
+
+            Have(Up(hand: MatchKit.Fists));
+            Assert.That(controls.Infinite, Is.True);
+            Assert.That(controls.Mag, Is.EqualTo(-1));
+            Assert.That(controls.Ammo, Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void TheReloadAndHealRingsFollowTheRoomsTimers()
+        {
+            MatchSelf me = Up();
+            me.ReloadS = 2.0;
+            Have(me);
+            Assert.That(controls.Reloading, Is.True);
+            Assert.That(controls.ReloadProgress(), Is.EqualTo(0f).Within(1e-6));
+            me.ReloadS = 0.5;
+            Have(me);
+            Assert.That(controls.ReloadProgress(), Is.EqualTo(0.75f).Within(1e-6), "1 - left / the most left seen");
+            me.ReloadS = 0.0;
+            Have(me);
+            Assert.That(controls.ReloadProgress(), Is.EqualTo(0f));
+            me.ReloadS = 1.25;
+            controls.StateOverride = me;        // first seen part way, no frame yet: the gun's own 2.5 s
+            Assert.That(controls.ReloadProgress(), Is.EqualTo(0.5f).Within(1e-6));
+
+            me.ReloadS = 0.0;
+            me.HealS = 1.0;
+            Have(me);
+            Assert.That(controls.Healing, Is.True);
+            Assert.That(controls.HealProgress(), Is.EqualTo(0.75f).Within(1e-6), "HEAL_TIME 4 s, 1 s left");
+        }
+
+        [Test]
+        public void TheSpreadIsCurrentSpreadsWithTheRoomsBloom()
+        {
+            MatchSelf me = Up();                // the M4A1 standing still on the floor, no shot for long
+            Have(me);
+            Assert.That(controls.CurrentSpread(), Is.EqualTo(1.1f * 0.5f).Within(1e-5), "a first bullet after a pause: half");
+            me.SinceShotS = 0.1;
+            me.Vx = 4.6;
+            me.BloomDeg = 0.5;
+            Have(me);
+            Assert.That(controls.CurrentSpread(), Is.EqualTo(1.1f + 1.1f + 0.5f).Within(1e-5), "the run's whole move share");
+            me.Flags = MeFlags.Alive;           // in the air
+            Have(me);
+            Assert.That(controls.CurrentSpread(), Is.EqualTo(1.1f + 1.1f + 4f + 0.5f).Within(1e-5));
+            me.Stance = MatchStance.Crouch;
+            Have(me);
+            Assert.That(controls.CurrentSpread(), Is.EqualTo((1.1f + 1.1f + 4f) * 0.75f + 0.5f).Within(1e-5));
+            me = Up();
+            me.SinceShotS = 0.1;
+            Have(me);
+            controls.ToggleAds();
+            Assert.That(controls.CurrentSpread(), Is.EqualTo(0.25f).Within(1e-5), "through the sight");
+        }
+
+        [Test]
+        public void BeforeYourStateTheFighterIsUpWithTheFistsAndTheArenasHp()
+        {
+            Assert.That(controls.HasMe, Is.False);
+            Assert.That(controls.Alive, Is.True);
+            Assert.That(controls.Knocked, Is.False);
+            Assert.That(controls.Hp, Is.EqualTo(200f));
+            Assert.That(controls.Gun.Id, Is.EqualTo("fists"), "no gun before the room gives one");
+            Assert.That(controls.WeaponId(OnlineGuns.GUN), Is.EqualTo(""));
+            Assert.That(controls.Medkits, Is.EqualTo(0));
+            Assert.That(controls.KitAtDeath.Count, Is.EqualTo(0));
+            Assert.That(controls.GrenadeArc(), Is.Empty);
+            Assert.That(controls.SpectatingNow(), Is.Null);
+            Assert.That(controls.CrosshairOnTarget, Is.False);
+        }
+
+        [Test]
+        public void AFrameAndTheHudsPerFrameCallsAllocateNothing()
+        {
+            Have(Up());
+            controls.LookBegin(false, false);
+            for (int i = 0; i < 2; i++)
+            {
+                controls.MoveDir = new Vector2(0.3f, 0.9f);
+                controls.SetSprint(true);
+                controls.AddLook(new Vector2(3f, -2f), false, ViewHeight);
+                controls.Step(Frame);
+            }
+            Assert.That(() =>
+            {
+                controls.MoveDir = new Vector2(0.3f, 0.9f);
+                controls.SetSprint(true);
+                controls.AddLook(new Vector2(3f, -2f), false, ViewHeight);
+                controls.Step(Frame);
+            }, Is.Not.AllocatingGCMemory());
+        }
+
+        /// autoload/audio.gd as the controls call it: "Play name db".
+        sealed class HeardSounds : IAudio
+        {
+            public readonly List<string> Calls = new List<string>();
+
+            public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0) =>
+                Calls.Add("Play " + soundName + " " + volumeDb.ToString(CultureInfo.InvariantCulture));
+
+            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0) =>
+                Calls.Add("PlayAt " + soundName + " " + volumeDb.ToString(CultureInfo.InvariantCulture));
+
+            public void PlayMusic(string soundName, double volumeDb = -3.0) { }
+            public void StopMusic() { }
+            public void DuckMusic(double db) { }
+            public void PlayAmbience(string soundName, double volumeDb = -10.0) { }
+            public void StopAmbience() { }
+        }
+    }
+}

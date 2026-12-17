@@ -2,10 +2,11 @@ extends Node
 ## Screenshot tour of the lobby's own windows (made-up players; the online service is pointed at a
 ## local port nobody listens on and held still, so no relay is reached):
 ##   tools/qa/capture.sh <out_dir> 1280x720 script:res://tests/shots_lobby.gd
-## The game's server is out of reach too: lwrun, capture.sh and run_checks.sh point LW_SERVER_URL at
-## a closed local port, and the tour stops at once with one FAIL when it is not a local one (a bare
-## run talks to the live server: it makes an account there, and the server's answers come in the
-## middle of the tour), but for the one scenario that fakes its answers (ServerApi.transport).
+## The game's server is out of reach too: a run with no LW_SERVER_URL has a closed local port
+## (ServerApi.DEAD_BASE_URL; lwrun, capture.sh and run_checks.sh name one too), and the tour stops at
+## once with one FAIL when it is not a local one (LW_SERVER_URL pointed at the live server: it makes an
+## account there, and the server's answers come in the middle of the tour), but for the one scenario
+## that fakes its answers (ServerApi.transport).
 ## The lobby, the FRIENDS page on each tab (friends, requests, players, custom room, no internet,
 ## and the empty friends list), a player in a group tapping a room (LEAVE YOUR GROUP? first, once,
 ## also with the game's server answering, whose look-up of the room goes out at once) and creating

@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, entry TEXT NOT NULL) WIT
 
 export class NodeStore {
   /**
-   * file: the SQLite file (':memory:' for tests); post, key: the outbox's way to wa-api and
-   * MATCH_SERVER_KEY; now: the clock (ms); log(line).
+   * file: the SQLite file (':memory:' for tests); post, key: the outbox's way to wa-api and this
+   * host's key (MATCH_SERVER_KEY_NODE); now: the clock (ms); log(line).
    */
   constructor({ file, post, key, now = () => Date.now(), log = () => {} }) {
     this.db = new DatabaseSync(file);

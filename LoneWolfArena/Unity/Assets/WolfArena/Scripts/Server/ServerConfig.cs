@@ -9,8 +9,17 @@ namespace WolfArena.Server
     /// </summary>
     public static class ServerConfig
     {
-        /// <summary>server_api.gd BASE_URL (ServerApi.BASE_URL is the same).</summary>
+        /// <summary>server_api.gd BASE_URL (ServerApi.BASE_URL is the same): every player build's server.</summary>
         public const string BaseUrl = "https://wa-api.wolfarena.workers.dev";
+
+        /// <summary>
+        /// The server of a run that is not a player build (the Unity Editor, dotnet: PlayerBuild) when LW_SERVER_URL
+        /// names none: the discard port of this machine, where nothing listens, so each call fails at once as with
+        /// no internet ("net") and nothing leaves the machine by accident (the owner's rule: local tests never touch
+        /// the live servers; tools/qa/run_checks.sh gives the Godot checks the same address). A run meant for a
+        /// server names it in LW_SERVER_URL: a test server on this machine, or the live one, on purpose.
+        /// </summary>
+        public const string DeadUrl = "http://127.0.0.1:9";
 
         /// <summary>One call's time limit (server_api.gd HTTP_TIMEOUT_S).</summary>
         public const double HttpTimeoutS = 8.0;
@@ -24,7 +33,8 @@ namespace WolfArena.Server
         /// build: no file in git sets it true; the switch-over's release turns it on) the live server gets nothing
         /// but GET /v1/status: every other call of ServerApi's queue (every POST, the restore calls, the signed
         /// GETs) is answered "net" at once and never sent (MaySend), as when the server cannot be reached. A test
-        /// server (LW_SERVER_URL: the mock, wrangler dev --local) gets every call.
+        /// server (LW_SERVER_URL: the mock, wrangler dev --local; without one, outside a player build, DeadUrl, where
+        /// every call fails) gets every call.
         /// </summary>
         public const bool LiveWrites = false;
 
@@ -112,9 +122,28 @@ namespace WolfArena.Server
         }
 
         /// <summary>
+        /// Whether this run is a player build (an APK: Godot's "template" feature, an exported game), which talks to
+        /// BaseUrl and never reads LW_SERVER_URL. The Unity Editor (its EditMode and PlayMode tests, uwrun's shots)
+        /// and dotnet (the engine-free tests) are not. The defines say which, as EnvUrl reads them (UNITY_EDITOR;
+        /// dotnet has no UNITY_5_3_OR_NEWER): this assembly is engine-free, so not UnityEngine's Application.isEditor,
+        /// which agrees with them in every Unity run.
+        /// </summary>
+        public static bool PlayerBuild
+        {
+            get
+            {
+#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
+                return false;
+#else
+                return true;
+#endif
+            }
+        }
+
+        /// <summary>
         /// The environment's LW_SERVER_URL (tests, a local server), read only where Godot reads it: never in an
         /// exported game (Godot's "template" feature; here any player build), so a phone always talks to
-        /// BASE_URL. In the Unity Editor and under dotnet it is read.
+        /// BASE_URL. In the Unity Editor and under dotnet it is read (and without it they talk to DeadUrl).
         /// </summary>
         public static string EnvUrl()
         {
@@ -126,13 +155,60 @@ namespace WolfArena.Server
         }
 
         /// <summary>
-        /// server_api.gd base_url() for the environment's value `env` ("" none): BASE_URL, or `env`, without one
-        /// trailing "/" (String.trim_suffix drops it once).
+        /// server_api.gd base_url() for the environment's value `env` ("" none) in a player build or not: a player
+        /// build talks to BaseUrl whatever `env` is (it never reads the environment: EnvUrl); any other run to `env`,
+        /// and without one to DeadUrl, never to the live server by accident; without one trailing "/"
+        /// (String.trim_suffix drops it once). ServerApi.BaseUrl() passes EnvUrl() and PlayerBuild.
         /// </summary>
-        public static string BaseUrlFrom(string env)
+        public static string BaseUrlFrom(string env, bool playerBuild)
         {
-            string url = string.IsNullOrEmpty(env) ? BaseUrl : env;
+            string url = playerBuild ? BaseUrl : string.IsNullOrEmpty(env) ? DeadUrl : env;
             return url.EndsWith("/", StringComparison.Ordinal) ? url.Substring(0, url.Length - 1) : url;
+        }
+
+        /// <summary>
+        /// wa-diag, the server of the Unity game's crash reports (not in Godot: Tools/ported_from/unity_only.txt).
+        /// </summary>
+        public const string DiagUrl = "https://wa-diag.wolfarena.workers.dev";
+
+        /// <summary>wa-diag's call for one crash report: POST, unsigned, the report's JSON (DiagReport.ToJson).</summary>
+        public const string DiagPath = "/v1/diag";
+
+        /// <summary>
+        /// Where this run sends crash reports: a player build (PlayerBuild) to DiagUrl, and it never reads the
+        /// environment; the Unity Editor and dotnet only to the environment's LW_DIAG_URL (a test server: the mock,
+        /// wrangler dev --local), as BaseUrlFrom's runs read LW_SERVER_URL, and without one nowhere (""): never to the
+        /// live wa-diag by accident. DiagTargetFrom(the variable, PlayerBuild): PlayerBuild holds the defines.
+        /// </summary>
+        public static string DiagTarget()
+        {
+            bool player = PlayerBuild;
+            return DiagTargetFrom(player ? "" : Environment.GetEnvironmentVariable("LW_DIAG_URL") ?? "", player);
+        }
+
+        /// <summary>
+        /// DiagTarget for the environment's value `env` ("" none): a player build DiagUrl whatever `env` is (it never
+        /// reads the environment); any other run `env` without one trailing "/", or "" (send nothing) without one.
+        /// </summary>
+        public static string DiagTargetFrom(string env, bool playerBuild)
+        {
+            if (playerBuild)
+                return DiagUrl;
+            string url = env ?? "";
+            return url.EndsWith("/", StringComparison.Ordinal) ? url.Substring(0, url.Length - 1) : url;
+        }
+
+        /// <summary>
+        /// LiveWrites' gate for crash reports, as MaySend's for wa-api: a report leaves this build for `target`
+        /// (DiagTarget) only while LiveWrites is on (the live wa-diag gets player reports from the switch-over's
+        /// release on) or when `target` is a test server; never for "".
+        /// </summary>
+        public static bool MayDiag(string target)
+        {
+            bool live = LiveWrites;
+            if (string.IsNullOrEmpty(target))
+                return false;
+            return live || IsTestServer(target);
         }
 
         /// <summary>

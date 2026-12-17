@@ -11,8 +11,8 @@ namespace WolfArena.Core
     /// </summary>
     public static class BuildInfo
     {
-        public const string Version = "1.14.0";
-        public const int VersionCode = 31;
+        public const string Version = "1.14.1";
+        public const int VersionCode = 32;
 
         /// <summary>
         /// The Unity test app (com.lonewolf.arena.unity, a separate app until the switch-over) numbers its

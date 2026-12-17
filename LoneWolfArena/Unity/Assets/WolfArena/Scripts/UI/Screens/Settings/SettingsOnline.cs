@@ -27,8 +27,12 @@ namespace WolfArena.UI
     /// section and "Direct connection"): the port has no direct path, so the switch would change nothing and its note
     /// would promise what the game never does. direct_connect stays a setting as Godot's (GameState reads, checks and
     /// saves it with the others, and RESET still puts TAB_KEYS[4]'s eight back), so an old save keeps its choice and
-    /// nothing reads it. The Privacy Notice's DIRECT CONNECTION part waits for the owner's word (OWNER_2240_SERVER). The
+    /// nothing reads it. The Privacy Notice has no DIRECT CONNECTION part (owner decision (d), 17 Dec 2026:
+    /// Login.PrivacySections, its words a draft for the owner's approval; OWNER_2240_SERVER). The
     /// hint and the CHAT notes speak of chat and voice, which stay end-to-end.
+    /// Not in Godot (Tools/ported_from/unity_only.txt, OWNER CHANGE 15 Dec): after Godot's rows the tab has CRASH REPORTS
+    /// (SettingsCrash: Send crash reports OFF / ON), the crash reporter's own choice, not one of TAB_KEYS[4], and it ends
+    /// with REPORTS (MyReports.AddSettingsRows: My reports, its rows marked MyReports.NEW_IN_UNITY).
     /// </summary>
     public static class SettingsOnline
     {
@@ -44,7 +48,8 @@ namespace WolfArena.UI
         /// <summary>build(panel): the tab's rows into the panel's body, top to bottom: CHAT (Chat in matches, Friends chat:
         /// OFF / FRIENDS ONLY, "Toggle_friend_chat"), PROFILE (Show my career), WHO CAN REACH YOU (Duel challenges from:
         /// EVERYONE / FRIENDS ONLY / NOBODY, "Toggle_challenges_from"; Friend requests; Paid challenge invites;
-        /// Vibration out of a match), then the hint (no CONNECTION: the owner's rule above).</summary>
+        /// Vibration out of a match), CRASH REPORTS (SettingsCrash.Build: Send crash reports), REPORTS
+        /// (MyReports.AddSettingsRows: My reports), then the hint (no CONNECTION: the owner's rule above).</summary>
         public static void Build(SettingsPanel panel)
         {
             var body = panel.Body;
@@ -70,6 +75,8 @@ namespace WolfArena.UI
                 "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"));
             body.AddChild(panel.Plate("Vibration out of a match", panel.Toggle("vibration"),
                 "A buzz when a duel challenge or a friend request comes in while you are in the lobby"));
+            SettingsCrash.Build(panel);
+            MyReports.AddSettingsRows(panel);       // REPORTS: My reports (new in Unity: Report/MyReports.cs)
             panel.Hint.text = HINT;
         }
     }

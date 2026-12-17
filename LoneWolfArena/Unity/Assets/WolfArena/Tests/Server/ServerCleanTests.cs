@@ -5,7 +5,7 @@ namespace WolfArena.Server.Tests
 {
     /// <summary>
     /// The runtime settings' cleaning against Godot's own (Goldens/Server/clean.json, make_server.gd at the pin
-    /// 19eeff1): default_cfg, then clean_cfg, clean_int, clean_amounts, clean_packs, clean_text and clean_url on odd
+    /// 2e3ed58): default_cfg, then clean_cfg, clean_int, clean_amounts, clean_packs, clean_text and clean_url on odd
     /// inputs (JSON text as an answer brings it; "ints": its whole numbers as the game's own literals). An output
     /// that is not a String is compared as JSON.stringify's text (sorted keys; an int and a float stay apart).
     /// </summary>

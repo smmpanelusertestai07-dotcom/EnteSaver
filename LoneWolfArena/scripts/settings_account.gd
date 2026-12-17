@@ -8,16 +8,18 @@ extends RefCounted
 ##  - along the bottom, as links in the hint's place: DELETE MY DATA on the left (in a match a note
 ##    instead: it belongs to the lobby), the TERMS OF USE and the PRIVACY NOTICE on the right
 ##    (Login's own texts, as pages over the panel: SettingsPanel.open_doc).
-## DELETE MY DATA asks twice, then shows a screen that waits (back and the X do nothing, the panel
-## is `busy`): the restore stops (no save of this account goes out any more) and the game's server
-## is asked to delete this phone's restore copy (DeviceRestore.forget, signed with the key before it
-## goes and kept to be sent again later while the server does not confirm it), and a relay still
-## connecting is waited for (RELAY_WAIT_S at most for both, with challenges and friend requests shut
-## off meanwhile), forget_everything() asks the relay to delete what this phone left there and resets
-## the game's memory, and FLUSH_S later erase_files() deletes the saves, the key, the chats and the
-## caches. A notice says what was done; its OK goes to the guest login.
+## DELETE MY DATA asks twice (the first time, with coins or diamonds on the game's server, saying
+## that they stay there and come back only with the recovery code, and offering SAVE RECOVERY CODE
+## while that code is still kept on this phone), then shows a screen that waits (back and the X do
+## nothing, the panel is `busy`): the restore stops (no save of this account goes out any more) and
+## the game's server is asked to delete this phone's restore copy (DeviceRestore.forget, signed with
+## the key before it goes and kept to be sent again later while the server does not confirm it), and
+## a relay still connecting is waited for (RELAY_WAIT_S at most for both, with challenges and friend
+## requests shut off meanwhile), forget_everything() asks the relay to delete what this phone left
+## there and resets the game's memory, and FLUSH_S later erase_files() deletes the saves, the key,
+## the chats and the caches. A notice says what was done; its OK goes to the guest login.
 ## Node names: PlayerIdValue, CopyId, ClearCache, AccountLinks, DeleteData, DeleteNote, TermsLink,
-## PrivacyLink, Erasing (EraseText, EraseOk).
+## PrivacyLink, DeleteMoney, SaveRecovery, DeleteRecoveryCode, Erasing (EraseText, EraseOk).
 
 const RELAY_WAIT_S := 6.0
 const FLUSH_S := 1.2
@@ -28,6 +30,14 @@ const DELETE_TEXT := ("Delete everything Wolf Arena keeps on this phone: your pr
 	+ "the relay to delete your player card and the friend requests and messages waiting there, and the game's "
 	+ "server the copy that would bring your progress back after a reinstall.")
 const SURE_TEXT := "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login."
+## What DELETE MY DATA says about the money (money_note), and SAVE RECOVERY CODE's text (show_code).
+const MONEY_TEXT := "Coins and diamonds stay on the game's server. Only your recovery code brings them back (RESTORE COINS)."
+const MONEY_HAVE := "Coins and diamonds stay on the game's server (you have %s). Only your recovery code brings them back (RESTORE COINS)."
+const MONEY_SAVE := "Save the code first."
+const MONEY_NO_CODE := "Make sure you have it written down."
+const MONEY_WITHDRAW := "You can also withdraw your diamonds first (COINS, WITHDRAW)."
+const CODE_TEXT := ("Write this code down. RESTORE COINS on a new phone or after a reinstall takes it and brings your "
+	+ "coins and diamonds back. It is never sent anywhere.")
 
 
 static func build(panel: SettingsPanel) -> void:
@@ -106,12 +116,83 @@ static func link(text: String, node_name: String, open: Callable) -> Button:
 
 # ---------------------------------------------------------------- DELETE MY DATA
 
-## DELETE MY DATA asks twice (the second time naming the player ID), then deletes (run_delete).
+## DELETE MY DATA asks twice (the second time naming the player ID), then deletes (run_delete). The
+## first question says what becomes of the money (DeleteMoney: money_now) and, while this account's
+## recovery code is still kept on this phone, offers SAVE RECOVERY CODE (SaveRecovery: show_code)
+## before DELETE.
 static func ask_delete(panel: SettingsPanel) -> void:
-	panel._ask("DELETE MY DATA", DELETE_TEXT, "DELETE", func() -> void:
+	var me := String(Game.cloud.my_id) if Game.cloud else ""
+	var code := ServerApi.kept_recovery(me, Server.recovery_path)
+	var col := panel.ask("DELETE MY DATA", DELETE_TEXT, "DELETE", func() -> void:
 		var id := String(Game.cloud.my_id) if Game.cloud else ""
 		var who := ("Your player ID %s" % Cloud.friend_code(id)) if id != "" else "Your profile"
 		panel._ask("ARE YOU SURE?", SURE_TEXT % who, "DELETE FOREVER", func() -> void: run_delete(panel), true), true)
+	var note := money_now(code != "")
+	if note == "" or col == null:
+		return
+	var row := col.get_child(col.get_child_count() - 1) as HBoxContainer     # the popup's buttons' row
+	var l := UI.label(note, 17, UI.ACCENT, "bold")
+	l.name = "DeleteMoney"
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(540, 0)
+	col.add_child(l)
+	if row:
+		col.move_child(l, row.get_index())               # above the buttons' row
+	if code != "" and row:
+		var save := UI.button("SAVE RECOVERY CODE", 18, "primary", Vector2(250, 50))
+		save.name = "SaveRecovery"
+		save.pressed.connect(func() -> void: show_code(panel, code))
+		row.add_child(save)
+		row.move_child(save, 1)                          # CANCEL, SAVE RECOVERY CODE, DELETE
+
+
+## SAVE RECOVERY CODE (DELETE MY DATA's first question): the recovery code kept on this phone, big
+## (DeleteRecoveryCode), to write down; I SAVED IT asks DELETE MY DATA again, CANCEL closes it. The
+## code stays kept (the COINS page shows it until its own I SAVED IT; DELETE drops it).
+static func show_code(panel: SettingsPanel, code: String) -> void:
+	var col := panel.ask("RECOVERY CODE", CODE_TEXT, "I SAVED IT", ask_delete.bind(panel))
+	if col == null:
+		return
+	var row := col.get_child(col.get_child_count() - 1) as HBoxContainer
+	var l := UI.label(code, 34, UI.TEXT, "number")
+	l.name = "DeleteRecoveryCode"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(l)
+	if row:
+		col.move_child(l, row.get_index())               # above the buttons' row
+
+
+## DELETE MY DATA's word on the money now (money_note over the game's server's wallets): none when
+## this phone has no player ID or the server holds no account for it (Server.full), or a restore
+## moved its coins to another phone (Server.closed, not blocked); with the wallets not known, coins
+## and diamonds in general. WITHDRAW first only while it is open and the account is not blocked.
+static func money_now(code_kept: bool) -> String:
+	if Game.cloud == null or Game.cloud.my_id == "" or Server.full or (Server.closed and not Server.account_blocked):
+		return ""
+	return money_note(Server.wallets_known(), Server.deposit_coins, Server.win_coins, code_kept,
+		Server.closed_why("withdraw") == "" and not Server.closed)
+
+
+## What DELETE MY DATA says about coins (the DEPOSIT wallet) and diamonds (WINNING), "" when the
+## wallets are known and both empty: they stay on the game's server and only the recovery code
+## (RESTORE COINS) brings them back; then save the code first (`code_kept`: still on this phone) or
+## make sure it is written down; and, with diamonds while WITHDRAW is open, that they can be
+## withdrawn first. `known`: the wallets are known (else no numbers).
+static func money_note(known: bool, coins: int, diamonds: int, code_kept: bool, can_withdraw := false) -> String:
+	if known and coins <= 0 and diamonds <= 0:
+		return ""
+	var out := MONEY_TEXT
+	if known:
+		var have := PackedStringArray()
+		if coins > 0:
+			have.append("%d %s" % [coins, "coin" if coins == 1 else "coins"])
+		if diamonds > 0:
+			have.append("%d %s" % [diamonds, "diamond" if diamonds == 1 else "diamonds"])
+		out = MONEY_HAVE % " and ".join(have)
+	out += " " + (MONEY_SAVE if code_kept else MONEY_NO_CODE)
+	if known and diamonds > 0 and can_withdraw:
+		out += " " + MONEY_WITHDRAW
+	return out
 
 
 ## The deletion behind its waiting screen, then the notice whose OK opens the guest login.

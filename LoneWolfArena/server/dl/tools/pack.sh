@@ -50,7 +50,14 @@
 #                          a minute to show a new value (seen on 5 Dec 2026 with a 20 MiB part)
 #   WA_DL_URL              optional, for --test: the site's address with its token, to print the
 #                          whole test link
-# Needs bash, curl, node (as wrangler does), split and sha256sum.
+# Needs bash, curl, node (as wrangler does), split and sha256sum; to publish, apksigner or keytool.
+#
+# THE SIGNER (publish only, before anything is asked or stored): the APK must be signed with the
+# release key whose certificate SHA-256 the page shows (dl/src/page.js SIGNING_CERT_SHA256). Read
+# with apksigner verify --print-certs (on PATH, else the newest build-tools of ANDROID_HOME,
+# ANDROID_SDK_ROOT or ~/Android/Sdk), else keytool -printcert -jarfile (v1 signatures only); another
+# certificate, none, or no tool to read it: refused, nothing changed. --test skips it (its link
+# serves no page).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -177,6 +184,34 @@ store_parts() {
   done
 }
 
+# The APK's signer certificate against the page's (THE SIGNER above); dies on anything else.
+check_signer() {
+  local want tool="" d found
+  want="$(sed -n "s/^export const SIGNING_CERT_SHA256 = '\([0-9a-f]\{64\}\)';\$/\1/p" "$DL/src/page.js")"
+  [[ "$want" =~ ^[0-9a-f]{64}$ ]] || die "cannot read SIGNING_CERT_SHA256 in dl/src/page.js: nothing is changed"
+  tool="$(command -v apksigner || true)"
+  if [ -z "$tool" ]; then
+    for d in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "${HOME:-}/Android/Sdk"; do
+      [ -n "$d" ] || continue
+      tool="$(ls -1d "$d"/build-tools/*/apksigner 2> /dev/null | sort -V | tail -n 1 || true)"
+      [ -n "$tool" ] && break
+    done
+  fi
+  if [ -n "$tool" ]; then
+    "$tool" verify --print-certs "$APK" > "$WORK/signer" 2> "$WORK/signer.err" \
+      || die "apksigner does not verify $APK: $(head -c 300 "$WORK/signer.err" | tr -s '\n' ' ')(nothing is changed)"
+    found="$(sed -n 's/^Signer.* certificate SHA-256 digest: \([0-9a-f]\{64\}\)[[:space:]]*$/\1/p' "$WORK/signer" | sort -u)"
+  elif command -v keytool > /dev/null; then
+    keytool -printcert -jarfile "$APK" > "$WORK/signer" 2>&1 || true
+    found="$(sed -n 's/^[[:space:]]*SHA256: \([0-9A-Fa-f:]\{95\}\)[[:space:]]*$/\1/p' "$WORK/signer" | tr -d ':' | tr 'A-F' 'a-f' | sort -u)"
+  else
+    die "needs apksigner (Android build-tools) or keytool to check the APK's signer: nothing is changed"
+  fi
+  [ -n "$found" ] || die "$APK: no signer certificate found (expected SHA-256 $want, dl/src/page.js SIGNING_CERT_SHA256): nothing is changed"
+  [ "$found" = "$want" ] || die "$APK is signed with another certificate: found SHA-256 $(echo $found), expected $want (dl/src/page.js SIGNING_CERT_SHA256): nothing is changed"
+  echo "pack.sh: signed with the release certificate (SHA-256 $want)"
+}
+
 case "$MODE" in
 show)
   read_manifest
@@ -206,6 +241,7 @@ publish)
   [ -f "$APK" ] || die "no file $APK"
   [ -f "$NOTES" ] || die "no notes file $NOTES (the what-is-new lines; an empty file for none)"
   [ "$(head -c 4 "$APK" | od -An -tx1 | tr -d ' \n')" = 504b0304 ] || die "$APK is not an APK (no zip header)"
+  check_signer
   SIZE="$(stat -c %s "$APK")"
   SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
   ID="${SHA:0:12}"

@@ -11,11 +11,16 @@ namespace WolfArena.Server.Tests
     /// <summary>
     /// Every const of scripts/server_api.gd at the pin (Goldens/Server/consts.json: JSON.stringify's text of each,
     /// so 8.0 is a float and 8 an int) is ServerApi's const of the same UPPER_SNAKE name with the same value, and
-    /// ServerApi has no other.
+    /// ServerApi has no other but the Unity game's own (UNITY_ONLY).
     /// </summary>
     public class ServerConstsTests
     {
         static readonly Regex UpperSnake = new Regex("^[A-Z][A-Z0-9_]*$");
+
+        /// The consts ServerApi has that the Godot game never had: each one an owner's change with its block in
+        /// Tools/ported_from/unity_only.txt (no Godot source, so no golden). REPORT A PLAYER and MY REPORTS (OWNER
+        /// CHANGE 15 Dec): ServerApi.Report.cs's two paths.
+        static readonly string[] UNITY_ONLY = { "REPORTS_SEND_PATH", "REPORTS_PATH" };
 
         [Test]
         public void EveryConstIsGodots()
@@ -27,6 +32,11 @@ namespace WolfArena.Server.Tests
                 if (UpperSnake.IsMatch(f.Name) && (f.IsLiteral || f.IsInitOnly))
                     mine[f.Name] = f.GetValue(null);
             }
+            foreach (string name in UNITY_ONLY)
+            {
+                Assert.That(mine.ContainsKey(name), Is.True, name + ": a Unity-only const ServerApi has (else take it off UNITY_ONLY)");
+                Assert.That(golden.ContainsKey(name), Is.False, name + ": Godot has it now, so it is no longer Unity's own: compare it");
+            }
             var missing = new List<string>();
             foreach (string name in golden.Keys)
             {
@@ -36,22 +46,37 @@ namespace WolfArena.Server.Tests
             var extra = new List<string>();
             foreach (string name in mine.Keys)
             {
-                if (!golden.ContainsKey(name))
+                if (!golden.ContainsKey(name) && Array.IndexOf(UNITY_ONLY, name) < 0)
                     extra.Add(name);
             }
             Assert.That(missing, Is.Empty, "Godot's consts ServerApi lacks");
-            Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have");
-            Assert.That(golden.Count, Is.EqualTo(95));
+            Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have (a Unity-only one goes on UNITY_ONLY with its block in unity_only.txt)");
+            Assert.That(golden.Count, Is.EqualTo(97), "server_api.gd's consts at the pin 2e3ed58 (1.14.1 added DEAD_BASE_URL and UPDATE_HOSTS)");
             foreach (var kv in golden)
+            {
+                if (NOT_AS_GODOT.TryGetValue(kv.Key, out var change))
+                {
+                    Assert.That(Golden.Str(kv.Value), Is.EqualTo(GodotText(change.godot)), kv.Key + ": Godot's, at the pin");
+                    Assert.That(mine[kv.Key], Is.EqualTo(change.ours), kv.Key + ": not as Godot on purpose");
+                    continue;
+                }
                 Assert.That(GodotText(mine[kv.Key]), Is.EqualTo(Golden.Str(kv.Value)), kv.Key);
+            }
         }
+
+        /// The consts that are not Godot's on purpose: [Godot's value, this game's]. OWNER CHANGE 15 Dec: PLAY WITHOUT
+        /// INTERNET is hidden in this game (UI's LobbyRules.LAN_SHOWN), so no text promises it: TRAINING instead.
+        static readonly Dictionary<string, (string godot, string ours)> NOT_AS_GODOT = new Dictionary<string, (string godot, string ours)>(StringComparer.Ordinal)
+        {
+            ["UPDATE_OFFLINE"] = ("PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.", "TRAINING STILL WORKS."),
+        };
 
         [Test]
         public void VersionCodeIsTheGodotGamesAndTheVersionNameIsBuildInfos()
         {
-            // tests/server_unit.gd _version: VERSION_CODE is export_presets.cfg's version/code (31 at the pin; so
-            // is BuildInfo.VersionCode, core's copy of both numbers), and hello says the version name
-            Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(31));
+            // tests/server_unit.gd _version: VERSION_CODE is export_presets.cfg's version/code (32 at the pin 2e3ed58,
+            // 1.14.1; so is BuildInfo.VersionCode, core's copy of both numbers), and hello says the version name
+            Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(32));
             Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(WolfArena.Core.BuildInfo.VersionCode));
             Assert.That(Golden.Str(Golden.Load("signing.json")["version_name"]), Is.EqualTo(WolfArena.Core.BuildInfo.Version));
         }

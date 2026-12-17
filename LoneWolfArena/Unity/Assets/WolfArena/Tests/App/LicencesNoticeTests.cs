@@ -227,13 +227,15 @@ namespace WolfArena.App.Tests
         /// under it, and the LICENCE TEXTS heading. Where the Unity game ships other parts than Godot's, its notice names
         /// them in their place: the engine line names Unity, the components are the game's (Godot's code is one of them,
         /// so its heading has no GODOT), and the Android libraries that Godot's line names together are entries of their
-        /// own, each with its licence.
+        /// own, each with its licence. Godot's CA CERTIFICATES line (1.14.1: the game trusts only its own CA list,
+        /// certs/ca-bundle.crt) has no counterpart: the Unity game ships no CA list, as it trusts the phone's own
+        /// certificate authorities (the gap: Tools/ported_from/core.txt, project.godot).
         /// </summary>
         [Test]
         public void TheNoticesOwnLinesAreLicencesGds()
         {
             var g = (GDict)PlatformTestKit.Golden("App", "licences.json");
-            Assert.That((string)g["pin"], Is.EqualTo("b2353d6"), "licences.json is main b2353d6's (make it again with "
+            Assert.That((string)g["pin"], Is.EqualTo("2e3ed58"), "licences.json is the pin 2e3ed58's (make it again with "
                 + "Goldens/App/make_licences.gd when the pin moves past a change to scripts/licences.gd)");
             Assert.That(Licences.GAME, Is.EqualTo((string)g["game"]), "the game's own line");
             Assert.That(Licences.CHARACTER, Is.EqualTo((string)g["character"]));
@@ -243,6 +245,8 @@ namespace WolfArena.App.Tests
             string text = Licences.Text();
             Assert.That(text.StartsWith((string)g["game"] + "\n\n" + (string)g["character"] + "\n\n" + (string)g["fonts"] + "\n"
                 + (string)g["font_licence"] + "\n\n", StringComparison.Ordinal), Is.True, "the notice begins as Godot's");
+            Assert.That((string)g["ca"], Does.StartWith("CA CERTIFICATES - certs/ca-bundle.crt"), "Godot's CA list line (1.14.1)");
+            Assert.That(text, Does.Not.Contain("CA CERTIFICATES"), "not as Godot on purpose: this game ships no CA list");
             Assert.That((string)g["engine"], Does.StartWith("ENGINE - "), "Godot's engine line");
             Assert.That(Licences.ENGINE, Is.EqualTo("ENGINE - Made with Unity."), "the Unity game's engine, in that line's place");
             Assert.That((string)g["components"], Is.EqualTo("GODOT " + Licences.COMPONENTS), "the components' heading");

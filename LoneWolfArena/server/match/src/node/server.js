@@ -4,8 +4,11 @@
 // room's save and the outbox of its reports in one SQLite file (store.js).
 //
 //   GET  /v1/match/<room id>  a WebSocket upgrade: that room's socket (a room this host does not
-//                             have: KICK ROOM_CLOSED, as on Cloudflare); without one: 426
-//   POST /v1/mm               wa-api's ask (signed with MATCH_SERVER_KEY: host/sign.js)
+//                             have: KICK ROOM_CLOSED, as on Cloudflare); without one: 426. The
+//                             room id alone: an unknown one costs this host nothing (the
+//                             Cloudflare host wants the room pass, host/sign.js)
+//   POST /v1/mm               wa-api's ask (signed with this host's key MATCH_SERVER_KEY_NODE:
+//                             host/sign.js)
 //   anything else             404
 //
 // Tickets are checked with MATCH_TICKET_KEY (host/ticket.js); with no key every ticket is refused.
@@ -18,7 +21,7 @@ import { BlockList, isIP } from 'node:net';
 import { MatchRoom } from '../core/room.js';
 import { S, KICK, encodeServer } from '../core/codec.js';
 import { KEY_MIN, ticketAdmit } from '../host/ticket.js';
-import { checkSigned } from '../host/sign.js';
+import { HOST_KEY, SHARED_KEY, checkSigned, hostKey } from '../host/sign.js';
 import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
 import { OUTBOX } from '../host/report.js';
 import { NodeStore } from './store.js';
@@ -152,8 +155,8 @@ const pathOf = (url) => {
 };
 
 /**
- * The host. ticketKey, serverKey: MATCH_TICKET_KEY and MATCH_SERVER_KEY; store: a NodeStore; now:
- * the clock (ms); log(line); limits: NODE's numbers; ws: the sockets' (ws.js WS).
+ * The host. ticketKey, serverKey: MATCH_TICKET_KEY and this host's MATCH_SERVER_KEY_NODE; store: a
+ * NodeStore; now: the clock (ms); log(line); limits: NODE's numbers; ws: the sockets' (ws.js WS).
  */
 export class NodeHost {
   constructor({ ticketKey, serverKey, store, now = () => Date.now(), log = (line) => console.error(line), limits = NODE, ws = WS }) {
@@ -346,8 +349,10 @@ const LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/;
  * The host's settings from its environment: PORT (8080), MATCH_HOST (the address it listens on:
  * 127.0.0.1, the reverse proxy in front), MATCH_DB (the SQLite file: match.db), MATCH_API_URL
  * (wa-api's https address; http only to this machine, for tests), and the secrets
- * MATCH_TICKET_KEY and MATCH_SERVER_KEY. Throws on a value that cannot be right; warnings for what
- * is missing (the host runs, refusing what needs it, as the Cloudflare host does).
+ * MATCH_TICKET_KEY and MATCH_SERVER_KEY_NODE (this host's own; until wa-api signs with a key per
+ * host, the shared MATCH_SERVER_KEY when it is not set: sign.js hostKey). Throws on a value that
+ * cannot be right; warnings for what is missing (the host runs, refusing what needs it, as the
+ * Cloudflare host does).
  */
 export function configOf(env) {
   const port = env.PORT === undefined || env.PORT === '' ? 8080 : Number(env.PORT);
@@ -358,10 +363,12 @@ export function configOf(env) {
   if (!raw) warnings.push('no MATCH_API_URL: the reports wait in the file until it is set');
   const short = (k) => typeof k !== 'string' || k.length < KEY_MIN;
   if (short(env.MATCH_TICKET_KEY)) warnings.push(`no MATCH_TICKET_KEY (${KEY_MIN} characters at least): every ticket is refused`);
-  if (short(env.MATCH_SERVER_KEY)) warnings.push(`no MATCH_SERVER_KEY (${KEY_MIN} characters at least): no ask is taken and no report goes`);
+  const serverKey = hostKey(env, 'node');
+  if (short(serverKey)) warnings.push(`no ${HOST_KEY.node} (${KEY_MIN} characters at least): no ask is taken and no report goes`);
+  else if (serverKey !== env[HOST_KEY.node]) warnings.push(`no ${HOST_KEY.node}: the shared ${SHARED_KEY} signs (give this host its own key)`);
   return {
     port, host: env.MATCH_HOST || '127.0.0.1', db: env.MATCH_DB || 'match.db', api: raw || null,
-    ticketKey: env.MATCH_TICKET_KEY, serverKey: env.MATCH_SERVER_KEY, warnings,
+    ticketKey: env.MATCH_TICKET_KEY, serverKey, warnings,
   };
 }
 

@@ -68,6 +68,16 @@ namespace WolfArena.Core.Crypto
             return block;
         }
 
+        /// <summary>Not mbedtls's: the DigestInfo that ends a SignatureBlock of `hash` (10 bytes of DER around the OID
+        /// and the digest): what a keeper that pads with EMSA-PKCS1-v1_5 itself signs (CryptoKey.Held).</summary>
+        internal static byte[] DigestInfo(byte[] block, HashType hash)
+        {
+            int size = 10 + Oid(hash).Length + DigestSize(hash);
+            var info = new byte[size];
+            Buffer.BlockCopy(block, block.Length - size, info, 0, size);
+            return info;
+        }
+
         /// <summary>mbedtls_rsa_public: input ^ e mod n, as many bytes as the modulus; null unless the input has
         /// that many bytes and is below n.</summary>
         internal static byte[] PublicOp(RsaKeyData key, byte[] input)

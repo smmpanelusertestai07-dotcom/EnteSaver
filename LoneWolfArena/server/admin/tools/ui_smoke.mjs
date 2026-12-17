@@ -14,8 +14,11 @@
 // (a search, an order, a player with a fortune), ADD coins (too many first), BLOCK (a wrong name
 // first), UNBLOCK, DELETE, a moved account, the transactions (a filter, a reference, the coin
 // orders), a page that does not load, FORCE REFUND, settings (the notice, a switch, a refused
-// value, MAINTENANCE on and RESET TO DEFAULT), a password change and the audit log. Then every
-// page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG OUT EVERYWHERE. It
+// value, MAINTENANCE on and RESET TO DEFAULT), REPORTS (NO VIOLATION; a player in a paid room
+// with reports, his words and copied chat lines like an attack, refereed matches and a check in
+// shadow: BAN, a note first, then LIFT that tells his reporters), a password change and the audit
+// log. Then every page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG OUT
+// EVERYWHERE. It
 // fails on any script error, CSP report, dialog (an attack that ran), request to another site,
 // page wider than the screen, target smaller than 44 px (a link inside a line too, and its tap
 // area not cut by a box or another link), big number split or wider than its card, UPI id broken
@@ -41,6 +44,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { MIN, Player, challenge, dropCfg, give, hello, makeKeys, post, q, q1, setCfg, startWith } from '../../test/helpers.mjs';
 import { PASSWORD, SECRET, addAdmin, admin, adminEnv } from '../test/helpers.mjs';
+import { addMatch, measures } from '../../test/report_helpers.mjs';
 
 const PROJECT = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 const XSS = '<img src=x onerror=alert(1)>';
@@ -163,6 +167,26 @@ async function seed(env) {
   q(env, "INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal) SELECT id, ?, ?, ?, 'recover_in', ?, ?, coins FROM accounts WHERE id = ?", o.coins, o.paid_coins, o.win_coins, old.id, now, fresh.id);
   q(env, "INSERT INTO ledger (pid, d, pd, w, kind, ref, at, bal) VALUES (?, ?, ?, ?, 'recover_out', ?, ?, 0)", old.id, -o.coins, -o.paid_coins, -o.win_coins, fresh.id, now);
   q(env, 'UPDATE accounts SET coins = 0, paid_coins = 0, win_coins = 0, closed = 1, closed_at = ?, moved_to = ? WHERE id = ?', now, fresh.id, old.id);
+  // REPORTS (README REPORTS), sent through the game's API: Vikram, in the running paid room, with
+  // refereed matches, reported by three players (one from the chat: his words and the lines he
+  // copied like an attack); the player named like an attack, for his name. No REPORT_RULES here:
+  // every report waits for the owner; Vikram's check is stored as one made in shadow.
+  for (let i = 0; i < 6; i++) {
+    const m = measures({ r: [9, 1], s: [14, 2], h: [20, i < 2 ? 19 : 6], a: [4, 1] });
+    addMatch(env, `q-${randomBytes(12).toString('hex')}`, [[vikram, m, { left: i === 5 }], [sneha]], now - (i + 1) * 60 * MIN);
+  }
+  for (const [from, to, body] of [
+    [ravi, vikram, { reason: 'cheat', ctx: 'match', words: 'Every shot a headshot from across the map' }],
+    [priya, vikram, { reason: 'cheat', ctx: 'room', ctx_id: running }],
+    [neha, vikram, { reason: 'abuse_chat', ctx: 'chat', words: XSS, lines: [`${XSS} you all`, 'gg ez'] }],
+    [arjun, xss, { reason: 'name', ctx: 'card' }],
+  ]) {
+    const r = await post(env, from, '/v1/reports/send', { target: to.id, ...body });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  q(env, "UPDATE reports SET why = 'shadow' WHERE target = ? AND reason = 'cheat'", vikram.id);
+  const pool = { matches: 6, r: [54, 6], s: [84, 12], h: [120, 62], a: [24, 6], left: 1, flags: { R: 0, S: 0, H: 1, A: 0 }, since: 0 };
+  q(env, 'INSERT INTO report_checks (target, at, verdict, matches, detail) VALUES (?, ?, ?, ?, ?)', vikram.id, now, 'ban', 6, JSON.stringify(pool));
   return { ravi, priya, arjun, xss, sneha, gone, old, fresh, vikram, neha, rich, stuck, running, early: 52 - 1 };
 }
 
@@ -759,6 +783,58 @@ async function phone(browser, base, origin, env, d, out) {
   await toast(page, 'MAINTENANCE is back to its default.');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'maintenance'"), null);
 
+  // REPORTS (MORE): the reported players; NO VIOLATION for the one named like an attack; Vikram's
+  // page (a paid room, his words and copied lines as text, the check in shadow, his matches), BAN
+  // (a note first), then LIFT that tells his reporters
+  await page.locator('nav.tabbar').getByRole('button', { name: 'MORE' }).click();
+  await sheet(page, 'MORE').getByRole('link', { name: /REPORTS/ }).click();
+  await title(page, 'REPORTS');
+  await page.locator('a.row').filter({ hasText: 'Vikram' }).getByText('3 WAITING', { exact: true }).waitFor();
+  await check(page, tag, out, '21-reports');
+  await page.locator('a.row').filter({ hasText: 'OFFENSIVE NAME' }).click();
+  await title(page, 'REPORT');
+  await page.getByRole('heading', { level: 2, name: XSS, exact: true }).waitFor();
+  await page.getByRole('button', { name: 'NO VIOLATION', exact: true }).click();
+  s = sheet(page, 'NO VIOLATION');
+  await check(page, tag, out, '22-report-clear', false);
+  await s.getByRole('button', { name: 'YES, NO VIOLATION' }).click();
+  await toast(page, '1 report reads NO VIOLATION FOUND now.');
+  assert.deepEqual(q(env, 'SELECT state, decider FROM reports WHERE target = ?', d.xss.id), [{ state: 'clear', decider: 'owner' }]);
+  await page.goto(`${base}#/report/${d.vikram.id}`);
+  await page.getByRole('heading', { level: 2, name: 'Vikram', exact: true }).waitFor();
+  await page.getByText(`“${XSS}”`, { exact: true }).waitFor();
+  await page.getByText(`${XSS} you all`, { exact: true }).waitFor();
+  await page.getByText('WOULD BAN', { exact: true }).waitFor();
+  await page.getByText('IN A PAID ROOM NOW', { exact: false }).first().waitFor();
+  await check(page, tag, out, '23-report');
+  await page.getByRole('tab', { name: /MATCHES/ }).click();
+  await page.getByText('THEIR NEWEST REFEREED MATCHES').waitFor();
+  await check(page, tag, out, '23-report-matches');
+  await page.getByRole('button', { name: 'BAN', exact: true }).click();
+  s = sheet(page, 'BAN FROM ONLINE MATCHES');
+  await s.getByRole('button', { name: 'REVIEW' }).click();
+  await s.getByText('Write a note: why you ban them.').waitFor();
+  await s.getByLabel(/NOTE/).fill(`Headshots in every match ${XSS}`);
+  await s.getByRole('button', { name: 'REVIEW' }).click();
+  await s.getByRole('button', { name: 'YES, BAN' }).waitFor();
+  await check(page, tag, out, '24-ban-review', false);
+  await s.getByRole('button', { name: 'YES, BAN' }).click();
+  await toast(page, '3 reports read ACTION TAKEN now.');
+  const ban = q1(env, 'SELECT id, reason, note, lifted FROM player_bans WHERE account = ?', d.vikram.id);
+  assert.deepEqual([ban.reason, ban.note, ban.lifted], ['cheat', `Headshots in every match ${XSS}`, 0]);
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM reports WHERE target = ? AND state = 'action'", d.vikram.id).n, 3);
+  await page.getByRole('tab', { name: /BANS/ }).click();
+  await page.getByText('HOLDS NOW', { exact: true }).waitFor();
+  await check(page, tag, out, '25-report-banned');
+  await page.getByRole('button', { name: 'LIFT', exact: true }).click();
+  s = sheet(page, 'LIFT THIS BAN');
+  await s.getByRole('switch', { name: /TELL THE REPORTERS/ }).check();
+  await check(page, tag, out, '26-lift', false);
+  await s.getByRole('button', { name: 'YES, LIFT' }).click();
+  await toast(page, 'Lifted. 3 reports read NO VIOLATION FOUND now.');
+  assert.equal(q1(env, 'SELECT lifted FROM player_bans WHERE id = ?', ban.id).lifted, 1);
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM reports WHERE target = ? AND state = 'clear'", d.vikram.id).n, 3);
+
   // ADMIN: a new password; the audit log
   await page.goto(`${base}#/admin`);
   await title(page, 'ADMIN');
@@ -775,6 +851,10 @@ async function phone(browser, base, origin, env, d, out) {
   await page.getByLabel('ACTION').selectOption('block');
   await page.waitForURL(/action=block/);
   await page.getByText('Reason: Abusive chat').waitFor();
+  await page.getByLabel('ACTION').selectOption('reports_ban');
+  await page.waitForURL(/action=reports_ban/);
+  await page.locator('.logrow').filter({ hasText: 'For CHEATING OR HACKS' }).waitFor();
+  await check(page, tag, out, '22-log-ban');
   await ctx.close();
 }
 
@@ -794,6 +874,8 @@ async function wider(browser, size, base, origin, d, out) {
     ['09-settings', '#/settings', 'SETTINGS'],
     ['10-admin', '#/admin', 'ADMIN'],
     ['11-log', '#/log', 'AUDIT LOG'],
+    ['13-reports', '#/reports?view=all', 'REPORTS'],
+    ['14-report', `#/report/${d.vikram.id}`, 'REPORT'],
   ]) {
     await page.goto(`${base}${hash}`);
     await title(page, head);

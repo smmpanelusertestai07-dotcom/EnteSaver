@@ -115,8 +115,8 @@ namespace WolfArena.Game
         /// arena.gd on_gunshot(shooter): a gun went off (the fighter's Gunshot, perform_shot's arena.on_gunshot(self)).
         /// Every bot but the shooter hears it where the shooter stands (hear at loudness 1.0: within its level's hearing it
         /// learns where to look); another's shot shows on this phone's HUD (hud.reveal for 2.5 s, hud.shot_heard: the
-        /// minimap's fading mark where it fired, out of sight). TODO(duelnet): RemoteFighter's shots come here too
-        /// (remote_fighter.gd calls on_gunshot).
+        /// minimap's fading mark where it fired, out of sight). The other phone's fighter's shots come here too
+        /// (remote_fighter.gd calls on_gunshot: RemoteFighter's Gunshot, in the arena's Bot slot online).
         /// </summary>
         public void OnGunshot(FighterBase shooter)
         {

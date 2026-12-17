@@ -3,8 +3,10 @@
 // topic rules, retained messages, fan-out, and the retention alarm.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { serialize } from 'node:v8';
 import {
   CLOCK_SLACK,
+  CONNECT_PART,
   CONNECT_WAIT,
   KEEP_MAX,
   MAX_CONNS,
@@ -16,10 +18,13 @@ import {
   MAX_SUBS,
   PRUNE_EVERY,
   RATE_PER_S,
+  RECHECK_EVERY,
 } from '../src/hub.js';
-import { ROOT } from '../src/mqtt.js';
+import { ROOT, TOPIC_MAX } from '../src/mqtt.js';
 import { MIN, Player, SEC, T0, clock, makeEnv, makeKeys, players, q, setCfg } from '../../test/helpers.mjs';
-import { Client, DISCONNECT, FakeCtx, PINGREQ, connectPacket, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket } from './fakes.mjs';
+import {
+  ATTACHMENT_MAX, Client, DISCONNECT, FakeCtx, PINGREQ, connectPacket, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket,
+} from './fakes.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -147,6 +152,41 @@ describe('limits', () => {
     assert.equal(flood.closed, true);
   });
 
+  test(`a message without a whole packet counts as one toward the ${RATE_PER_S} a second, signed in or not; before sign-in more than ${CONNECT_PART} bytes of a packet not yet whole close the socket`, async () => {
+    const { ps, hub } = await setup(2);
+    const bytes = (b) => [...b].map((x) => Uint8Array.of(x));
+    // signed in: a publish sent a byte a message
+    const a = await online(hub, ps[0]);
+    clock.add(SEC);
+    const card = publish(R('lobby'), 'x'.repeat(2 * RATE_PER_S));
+    await a.send(...bytes(card.subarray(0, RATE_PER_S)));
+    assert.equal(a.closed, false);
+    await a.send(...bytes(card.subarray(RATE_PER_S, RATE_PER_S + 1)));
+    assert.equal(a.closed, true, 'one more message in the same second');
+    // not signed in: the same with a CONNECT
+    const login = connectPacket(ps[1].id, relayPass(ps[1]));
+    assert.ok(login.length > RATE_PER_S && login.length < 512, `a CONNECT is ${login.length} bytes`);
+    const b = new Client(hub);
+    await b.send(...bytes(login.subarray(0, RATE_PER_S)));
+    assert.equal(b.closed, false);
+    await b.send(...bytes(login.subarray(RATE_PER_S, RATE_PER_S + 1)));
+    assert.equal(b.closed, true);
+    // the game's way (each packet whole in one message) and a CONNECT in a few parts still sign in
+    const c = new Client(hub);
+    await c.send(login.subarray(0, 100), login.subarray(100, 300), login.subarray(300));
+    assert.deepEqual(c.take(), CONNACK_OK);
+    // not signed in: a packet that claims to be long closes the socket past CONNECT_PART bytes
+    const long = (n) => Uint8Array.from([0x10, 0xa0, 0x1f, ...new Uint8Array(n - 3)]); // CONNECT of 4000 bytes, n of them sent
+    const d = new Client(hub);
+    await d.send(long(CONNECT_PART));
+    assert.equal(d.closed, false);
+    await d.send(Uint8Array.of(0));
+    assert.equal(d.closed, true);
+    const e = new Client(hub);
+    await e.send(long(CONNECT_PART + 1));
+    assert.equal(e.closed, true);
+  });
+
   test(`${MAX_SUBS} subscriptions at most; a payload over ${MAX_PAYLOAD} bytes closes the socket`, async () => {
     const { ps, hub } = await setup(2);
     const a = await online(hub, ps[0]);
@@ -160,6 +200,15 @@ describe('limits', () => {
     assert.equal(b.closed, false);
     await b.send(publish(R('lobby'), 'x'.repeat(MAX_PAYLOAD + 1)));
     assert.equal(b.closed, true);
+    // the most a socket's attachment holds, MAX_SUBS filters of TOPIC_MAX characters of a script
+    // the runtime keeps in two bytes a character, still fits what it keeps of one (ATTACHMENT_MAX):
+    // the socket stays open, and with a budget's count added (save: u, ud) it still fits
+    const c = await online(hub, ps[0]);
+    const wide = (i) => R(`g/${String.fromCharCode(0x4e00 + i)}`).padEnd(TOPIC_MAX, '\u4e8c');
+    for (let i = 0; i < MAX_SUBS; i++) await c.send(subscribePacket(i + 1, wide(i)));
+    assert.deepEqual([c.closed, c.take().length, c.ws.att.subs.length, c.ws.att.subs[0].length], [false, MAX_SUBS, MAX_SUBS, TOPIC_MAX]);
+    const most = serialize({ ...c.ws.att, u: 2 ** 31 - 1, ud: 2 ** 31 - 1 }).length;
+    assert.ok(most > 16000 && most <= ATTACHMENT_MAX, `the largest attachment: ${most} bytes`);
   });
 
   test(`at most ${MAX_CONNS} sockets: then sockets that never signed in within ${CONNECT_WAIT / SEC} s make room, else 503`, async () => {
@@ -356,7 +405,7 @@ describe('retention (the alarm)', () => {
     await hub.alarm();
     assert.deepEqual(stored(hub).sort(), [`fm/${a.id}/${b.id}`, `fr/${b.id}/${a.id}`, `p/${b.id}`].sort());
     assert.deepEqual([sb.closed, scOld.closed, idle.closed], [false, true, true]);
-    assert.equal(ctx.alarm, now + PRUNE_EVERY);
+    assert.equal(ctx.alarm, now + RECHECK_EVERY, 'a socket is signed in: the re-check comes first');
     // the default keeps chat lines 24 h
     setCfg(env, 'chat_keep_h', 24);
     clock.set(now + 21 * HOUR); // the line is 22 h 59 min old
@@ -376,9 +425,10 @@ describe('retention (the alarm)', () => {
     env.DB.prepare = () => {
       throw new Error('D1 down');
     };
+    clock.set(T0 + PRUNE_EVERY);
     await hub.alarm();
     assert.deepEqual(stored(hub).sort(), [`p/${'e'.repeat(32)}`, `p/${ps[0].id}`].sort());
-    assert.equal(hub.ctx.alarm, T0 + PRUNE_EVERY);
+    assert.equal(hub.ctx.alarm, T0 + 2 * PRUNE_EVERY);
   });
 
   test('a hub that wakes with its alarm set keeps it', async () => {
@@ -387,5 +437,72 @@ describe('retention (the alarm)', () => {
     ctx.alarm = T0 + 5 * MIN;
     await makeHubFor(env, ctx);
     assert.equal(ctx.alarm, T0 + 5 * MIN);
+  });
+});
+
+describe('the re-check (the alarm between two retention runs)', () => {
+  // The statements the database is given from now on.
+  function d1Log(env) {
+    const prepare = env.DB.prepare.bind(env.DB);
+    const seen = [];
+    env.DB.prepare = (sql) => {
+      seen.push(sql);
+      return prepare(sql);
+    };
+    return seen;
+  }
+
+  test(`while sockets are signed in the alarm comes every ${RECHECK_EVERY / MIN} min: the sockets of an account closed or blocked meanwhile are closed, with one read`, async () => {
+    const { env, ps, hub } = await setup(3);
+    const [a, b, c] = ps;
+    const ctx = hub.ctx;
+    assert.equal(ctx.alarm, T0 + PRUNE_EVERY, 'nobody signed in: the retention run');
+    const sa = await online(hub, a);
+    assert.equal(ctx.alarm, T0 + RECHECK_EVERY, 'a socket signed in: the re-check comes first');
+    clock.add(MIN);
+    const sa2 = await online(hub, a);
+    const sb = await online(hub, b);
+    const sc = await online(hub, c);
+    assert.equal(ctx.alarm, T0 + RECHECK_EVERY, 'more sockets do not move it');
+    await sa.send(publish(R(`p/${a.id}`), 'card', true));
+    clock.set(T0 - CONNECT_WAIT);
+    const idle = new Client(hub); // never signs in
+    q(env, 'UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?', a.id); // the admin panel's BLOCK
+    const seen = d1Log(env);
+    clock.set(T0 + RECHECK_EVERY);
+    await hub.alarm();
+    assert.deepEqual([sa.closed, sa2.closed, sb.closed, sc.closed, idle.closed], [true, true, false, false, true]);
+    assert.deepEqual(seen, ['SELECT id FROM accounts WHERE closed = 0 AND id IN (SELECT value FROM json_each(?1))']);
+    assert.deepEqual(stored(hub), [`p/${a.id}`], 'its retained messages wait for the retention run');
+    assert.equal(ctx.alarm, T0 + 2 * RECHECK_EVERY);
+    // a hub evicted in between knows when the retention run is due
+    const hub2 = await makeHubFor(env, ctx);
+    q(env, 'DELETE FROM accounts WHERE id = ?', c.id);
+    clock.set(T0 + 2 * RECHECK_EVERY);
+    await hub2.alarm();
+    assert.deepEqual([sb.closed, sc.closed], [false, true]);
+    assert.deepEqual(stored(hub2), [`p/${a.id}`]);
+    // the retention run comes when due; the last socket gone, the alarm waits for the next one
+    clock.set(T0 + PRUNE_EVERY);
+    await hub2.alarm();
+    assert.deepEqual(stored(hub2), []);
+    assert.equal(ctx.alarm, T0 + PRUNE_EVERY + RECHECK_EVERY);
+    await hub2.webSocketClose(sb.ws);
+    clock.set(T0 + PRUNE_EVERY + RECHECK_EVERY);
+    await hub2.alarm();
+    assert.equal(ctx.alarm, T0 + 2 * PRUNE_EVERY);
+  });
+
+  test('the database not answering: the re-check closes nothing and comes again', async () => {
+    const { env, ps, hub } = await setup(1);
+    const s = await online(hub, ps[0]);
+    q(env, 'UPDATE accounts SET closed = 1 WHERE id = ?', ps[0].id);
+    env.DB.prepare = () => {
+      throw new Error('D1 down');
+    };
+    clock.set(T0 + RECHECK_EVERY);
+    await hub.alarm();
+    assert.equal(s.closed, false);
+    assert.equal(hub.ctx.alarm, T0 + 2 * RECHECK_EVERY);
   });
 });

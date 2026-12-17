@@ -33,6 +33,13 @@
 #                          once, ACCOUNT, DELETE MY DATA with the server out of reach
 #   tests/anim_check.gd    every clip merged, toe fix, swap timing, flinch limit, grenade release
 #   tests/bot_check.gd     grenade arc accuracy, the bot survives the closing zone
+#   tests/collide_check.gd bodies never end up inside the map, a prop or each other (under 1 cm), never
+#                          through: lying down, crouching, standing up (stand, prone, stand), jumping
+#                          and sliding along next to a wall, a corner, a doorway, stairs, a crate and
+#                          a shelf; on and next to another fighter; knocked down at a wall and in a
+#                          tight corner (it falls out of it, never through); the player walking and
+#                          crawling into the dummy, a bot and the other phone's fighter, which comes
+#                          into it too (a light push); bots into each other; a TRAINING SQUAD on its own
 #   tests/flow_soak.gd     several matches in one process: no leaks, corpses stay on the floor
 #   tests/rounds_check.gd  a match over rounds: resets, alternating gun pick, the final result,
 #                          HISTORY and CAREER after it; a match left with QUIT MATCH is LEFT
@@ -83,13 +90,16 @@ LOGS="$(mktemp -d)"
 export XDG_DATA_HOME="$LOGS/userdata"
 # Matches are first to 5 rounds; the checks play one-round matches unless they test the rounds.
 export LW_ROUNDS_TO_WIN=1
-# No check talks to the game's live relay. The lobby goes online by itself, so without this every
-# step would join the real topics and count whatever anyone publishes there at that moment. The
-# online steps start tests/mqtt_mock.gd (the relay's rules) and point LW_MQTT_URL at it; every
-# other step gets this closed local port: its connection fails at once and it plays offline.
+# No check talks to the game's live relay. The lobby goes online by itself (on the live relay it
+# would join the real topics and count whatever anyone publishes there at that moment); a run that
+# is not an exported build and names no relay gets a closed local port by itself
+# (Cloud.DEAD_RELAY_URL), and the steps name it all the same. The online steps start
+# tests/mqtt_mock.gd (the relay's rules) and point LW_MQTT_URL at it; every other step gets this
+# closed local port: its connection fails at once and it plays offline.
 export LW_MQTT_URL=ws://127.0.0.1:9
-# The same for the game's own server (scripts/server_api.gd): a closed local port, so the lobby's
-# hello and polls fail at once and the coins read "--" (tests/server_unit.gd fakes its answers).
+# The same for the game's own server (scripts/server_api.gd, ServerApi.DEAD_BASE_URL): a closed
+# local port, so the lobby's hello and polls fail at once and the coins read "--"
+# (tests/server_unit.gd fakes its answers).
 export LW_SERVER_URL=http://127.0.0.1:9
 fail=0
 step() { # step <name> <command...>
@@ -138,6 +148,9 @@ if [ "${1:-}" != "quick" ]; then
   step restore godot --headless --path . -- --autotest=script:res://tests/shots_restore.gd
   step anim godot --headless --path . -- --autotest=script:res://tests/anim_check.gd
   step bot godot --headless --path . -- --autotest=script:res://tests/bot_check.gd
+  # (its clocks are the physics ticks: --fixed-fps runs them as fast as the machine goes, not 60 a second
+  # of wall clock as headless Godot does without it, a quarter of the time with the same results)
+  step collide godot --headless --fixed-fps 60 --path . -- --autotest=script:res://tests/collide_check.gd
   step soak env LW_ROUNDS=4 godot --headless --path . -- --autotest=script:res://tests/flow_soak.gd
   step rounds env LW_ROUNDS_TO_WIN=2 godot --headless --path . -- --autotest=script:res://tests/rounds_check.gd
   step guard godot --headless --path . -- --autotest=script:res://tests/guard_check.gd

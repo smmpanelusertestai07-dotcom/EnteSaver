@@ -702,12 +702,12 @@ namespace WolfArena.UI.Tests
             online.Process(0.0);
             RoomAnswer(CODE, true, 0, 1);
             online.Process(0.0);
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 online.Process(0.016);
                 online.SearchKind();
                 online.DuelWaiting();
-            }, Is.Not.AllocatingGCMemory());
+            }, "a room ticket's frame");
         }
     }
 }

@@ -72,7 +72,9 @@ var map_rect := Rect2(-22, -16, 44, 32)   # world XZ area shown by the minimap
 var minimap_texture: Texture2D
 var obstacles: Array[Rect2] = []
 var cover_points: Array[Vector3] = []
+## The navigation map once it holds this arena's baked mesh (_on_nav_map_changed); RID() before.
 var nav_map := RID()
+var _dummy_early := Vector3.INF     # where the target dummy was placed before the nav was ready
 var env: WorldEnvironment
 var sun: DirectionalLight3D
 var ui_layer: CanvasLayer
@@ -198,6 +200,11 @@ func _ready() -> void:
 	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause_layer)
 	map.nav.bake_finished.connect(_on_nav_baked)
+	# The engine's async region build drops a mesh that comes while the region's first build still
+	# runs (a bake on a thread that ends one physics tick after the region joined the map): the map
+	# then never holds it, and the bots find no path for the whole match. This region (a few hundred
+	# polygons) is built at once instead.
+	NavigationServer3D.region_set_use_async_iterations(map.nav.get_rid(), false)
 	map.nav.bake_navigation_mesh(true)
 	apply_graphics()
 	Game.settings_changed.connect(apply_graphics)
@@ -359,10 +366,7 @@ func _on_net_event(kind: String, data: Array) -> void:
 				var pos := _net_vec(data, 0)
 				var yaw := float(data[3]) if (data[3] is float or data[3] is int) else NAN
 				if is_finite(yaw) and _remote_spawn_allowed("wall", pos):
-					var wall := ShieldWall.new()
-					add_child(wall)
-					wall.global_position = pos
-					wall.look_at(pos + Vector3(-sin(yaw), 0, -cos(yaw)), Vector3.UP)
+					_net_wall_at(pos, yaw)
 		"rend":
 			# The host's word on this round: [round, winner (1 the host, -1 this phone, 0 a draw),
 			# host's score, this phone's score, timed out, headshot, killer (1 / -1 / 0)].
@@ -662,6 +666,19 @@ func _remote_spawn_allowed(kind: String, pos: Vector3) -> bool:
 	return true
 
 
+## The other phone's wall ([x, y, z] and its yaw): where that phone put it down, or as near as
+## stands clear of the fighters run here (ShieldWall.clear_spot), else none (still one of its walls).
+func _net_wall_at(pos: Vector3, yaw: float) -> void:
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var at := ShieldWall.clear_spot(pos, fwd, get_tree().get_nodes_in_group("fighters"), get_world_3d().direct_space_state)
+	if not at.is_finite():
+		return
+	var wall := ShieldWall.new()
+	add_child(wall)
+	wall.global_position = at
+	wall.look_at(at + fwd, Vector3.UP)
+
+
 ## The walls ("wall") or frags ("grenade") one player may use in a round: the round's starting
 ## items, or a custom room's unlimited ones up to ROOM_SPAWN_CAP (this phone's player keeps to the
 ## same number, see _apply_room_rules, so both phones show the same walls).
@@ -813,9 +830,34 @@ func _spawn_fighters() -> void:
 		_outside[f] = 0.0
 
 
+## The navigation mesh is baked (on a thread since _ready). The navigation map takes it only with
+## one of its next iterations, a few physics ticks later, and answers every query with (0, 0, 0)
+## until then: the nav is ready once the map holds this arena's mesh (_on_nav_map_changed).
 func _on_nav_baked() -> void:
-	nav_map = map.nav.get_navigation_map()
+	if not NavigationServer3D.map_changed.is_connected(_on_nav_map_changed):
+		NavigationServer3D.map_changed.connect(_on_nav_map_changed)
+	_on_nav_map_changed(map.nav.get_navigation_map())
+
+
+## A navigation map has a new iteration: once this arena's map holds its baked mesh (the polygon
+## closest to the spawn is this region's), nav_map is set and the nav is ready (_nav_ready).
+func _on_nav_map_changed(m: RID) -> void:
+	if nav_map.is_valid() or m != map.nav.get_navigation_map() or NavigationServer3D.map_get_iteration_id(m) == 0 \
+			or not NavigationServer3D.region_owns_point(map.nav.get_rid(), map.spawn_a):
+		return
+	NavigationServer3D.map_changed.disconnect(_on_nav_map_changed)
+	nav_map = m
+	_nav_ready()
+
+
+## The bots find their way from now on; a target dummy that a fight placed before (on the spawn's
+## floor in sight, without the mesh's word on room to stand) and that still stands there is placed
+## again by the full rule.
+func _nav_ready() -> void:
 	bot.nav_ready = true
+	if practice and phase == Phase.FIGHT and _dummy_early != Vector3.INF and bot.global_position.distance_to(_dummy_early) < 0.1:
+		_place_dummy()
+	_dummy_early = Vector3.INF
 
 
 func random_nav_point() -> Vector3:
@@ -827,9 +869,13 @@ func random_nav_point() -> Vector3:
 	return zone_center + Vector3(_rng.randf_range(-8, 8), 0, _rng.randf_range(-8, 8))
 
 
+## The closest point to `p` on the navigation mesh; `p` itself before the nav is ready (nav_map) or
+## when the map answers (0, 0, 0), as a map without the mesh does.
 func closest_nav_point(p: Vector3) -> Vector3:
 	if nav_map.is_valid():
-		return NavigationServer3D.map_get_closest_point(nav_map, p)
+		var at := NavigationServer3D.map_get_closest_point(nav_map, p)
+		if at != Vector3.ZERO:
+			return at
 	return p
 
 
@@ -1199,6 +1245,7 @@ func _place_dummy() -> void:
 	bot.velocity = Vector3.ZERO
 	var d := player.global_position - bot.global_position
 	bot.aim_yaw = atan2(-d.x, -d.z)
+	_dummy_early = Vector3.INF if nav_map.is_valid() else bot.global_position     # (_nav_ready places it again)
 
 
 ## The target dummy's distance from the player's spawn (m, in the order tried) and the angles
@@ -1491,6 +1538,29 @@ func _one_way() -> float:
 	if int(Game.session.relay_rtt) > 0:
 		return clampf(float(Game.session.relay_rtt) / 1000.0, 0.0, 0.5)
 	return 0.15
+
+
+## The trip the other phone's states are taken to take (s) for where its fighter is now
+## (RemoteFighter.ahead_motion: the fighters run here hold back from it), which errs long: half the
+## round trip to that phone once it is measured, as long as it is up to AHEAD_TRIP_MAX_S (not
+## _one_way's 0.5 s: a trip taken shorter than it is lets two players pass through each other);
+## before that as _one_way has it, at least AHEAD_TRIP_S (this phone's own round trip to the relay
+## says nothing of the other phone's link). NetSmoother.ahead adds its margin on top.
+const AHEAD_TRIP_S := 0.3
+const AHEAD_TRIP_MAX_S := 1.0
+
+
+func ahead_trip() -> float:
+	return ahead_trip_for(int(Game.session.peer_rtt), int(Game.session.relay_rtt))
+
+
+## ahead_trip from the round trips (ms; <= 0: not measured): the other phone's (the room ping), this
+## phone's to the relay.
+static func ahead_trip_for(peer_rtt: int, relay_rtt: int) -> float:
+	if peer_rtt > 0:
+		return clampf(float(peer_rtt) / 2000.0, 0.0, AHEAD_TRIP_MAX_S)
+	var one_way := clampf(float(relay_rtt) / 1000.0, 0.0, AHEAD_TRIP_MAX_S) if relay_rtt > 0 else 0.15
+	return maxf(one_way, AHEAD_TRIP_S)
 
 
 ## The guest's prep starts when the host's "begin" / "round" arrives, the one-way trip late: it is

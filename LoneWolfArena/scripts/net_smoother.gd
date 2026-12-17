@@ -14,6 +14,16 @@ const EXTRAP_MS := 150.0
 const MAX_SAMPLES := 24
 const RELAX := 0.005
 const MAX_SPEED := 15.0            # m/s: faster than any fighter runs, so a carried-on jump is capped
+## ahead errs on the safe side: the newest state is taken to be AHEAD_MARGIN_MS older than the trip
+## as measured says (half the round trip: one way may take longer than the other, and the round trip
+## may not be measured yet). The fighters run here are held back from the other's fighter that much
+## early (a little short of it: Fighter._keep_apart's standoff then meets it halfway), and still in
+## time where its states took up to about that much longer than taken.
+const AHEAD_MARGIN_MS := 250.0
+## ahead: the newest state carried on at most this long (a trip of 1 s, the longest arena.ahead_trip
+## takes, plus AHEAD_MARGIN_MS, plus a few states lost on the way)
+const AHEAD_MAX_MS := 1400.0
+const AHEAD_SPEED := 7.0           # m/s: ahead's carry (no fighter runs faster on the flat)
 
 var _samples: Array = []           # [{t (ms, the sender's clock), pos, yaw, pitch, turn}], oldest first
 var _offset := INF                 # this phone's clock minus the sender's (quickest packet)
@@ -90,3 +100,25 @@ func sample(now: float) -> Dictionary:
 			return {"pos": (a.pos as Vector3).lerp(b.pos, k), "yaw": lerp_angle(float(a.yaw), float(b.yaw), k),
 				"pitch": lerpf(float(a.pitch), float(b.pitch), k), "turn": lerp_angle(float(a.turn), float(b.turn), k)}
 	return {"pos": last.pos, "yaw": float(last.yaw), "pitch": float(last.pitch), "turn": float(last.turn)}
+
+
+## Where its phone has the fighter now (sample draws it DELAY_MS and the trip late), as the newest
+## state and how to carry it on: {"pos": that state's, "vel": the last movement (m/s, flat, at most
+## AHEAD_SPEED), "age": how old it is on the sender's clock plus `trip_ms` (the trip here, which the
+## clock offset does not hold) plus AHEAD_MARGIN_MS, in s, at most AHEAD_MAX_MS}; {} before the
+## first state. (A state that came late counts as late by its own clock: only the quickest trip,
+## which the offset holds, is a guess.)
+func ahead(now: float, trip_ms: float) -> Dictionary:
+	if _samples.is_empty():
+		return {}
+	var last: Dictionary = _samples[_samples.size() - 1]
+	var vel := Vector3.ZERO
+	if _samples.size() >= 2:
+		var prev: Dictionary = _samples[_samples.size() - 2]
+		var dt := float(last.t) - float(prev.t)
+		if dt > 1.0:
+			vel = ((last.pos as Vector3) - (prev.pos as Vector3)) / dt * 1000.0
+			vel.y = 0.0
+			vel = vel.limit_length(AHEAD_SPEED)
+	var age := clampf(now - offset() - float(last.t) + trip_ms + AHEAD_MARGIN_MS, 0.0, AHEAD_MAX_MS) / 1000.0
+	return {"pos": last.pos, "vel": vel, "age": age}

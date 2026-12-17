@@ -43,6 +43,15 @@ namespace WolfArena.Server.Tests
         /// <summary>A golden file's bytes (a file as Godot wrote it: "files/server_recovery.json").</summary>
         public static byte[] Bytes(string file) => File.ReadAllBytes(Path.Combine(Root(), "Server", file));
 
+        /// <summary>The files make_server.gd writes. It made them again at the pin 2e3ed58 (the game's 1.14.1:
+        /// VERSION_CODE 32, UPDATE_HOSTS, the feature direct_strangers, the dead base URL without LW_SERVER_URL).
+        /// The other makers' files are still the pin 19eeff1's.</summary>
+        static readonly HashSet<string> AT_1_14_1 = new HashSet<string>(StringComparer.Ordinal)
+            { "signing.json", "texts.json", "clean.json", "consts.json", "files.json" };
+
+        /// <summary>The pin a golden file was made at.</summary>
+        public static string PinOf(string file) => AT_1_14_1.Contains(file) ? "2e3ed58" : "19eeff1";
+
         /// <summary>A golden file's top object (read once per test run).</summary>
         public static Dictionary<string, object> Load(string file)
         {
@@ -52,11 +61,16 @@ namespace WolfArena.Server.Tests
                 Cache[file] = data;
             }
             var top = (Dictionary<string, object>)data;
-            Assert.That(top["pin"], Is.EqualTo("19eeff1"), file + " names the pin");
+            Assert.That(top["pin"], Is.EqualTo(PinOf(file)), file + " names the pin");
             return top;
         }
 
         public static List<object> List(string file, string key) => (List<object>)Load(file)[key];
+
+        /// <summary>files.json "orders" "keep_order_at": the clock (unix ms) at which Godot kept its BUY COINS order
+        /// `i` (0 the first, 1 the second): make_server.gd takes the clock of its run, so they change with each run of
+        /// it, and the tests read them here.</summary>
+        public static long OrderAt(int i) => Long(((List<object>)Obj(Load("files.json")["orders"])["keep_order_at"])[i]);
 
         public static Dictionary<string, object> Obj(object v) => (Dictionary<string, object>)v;
 

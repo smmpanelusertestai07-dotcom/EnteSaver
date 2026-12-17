@@ -31,8 +31,10 @@ extends RefCounted
 ##   defaults else), asked when the lobby shows and every CFG_REFRESH_S while it does (CFG_MAINT_S
 ##   in a maintenance, CFG_RETRY_S after no answer), a 503 "maintenance" / 403 "off" answer taken at
 ##   once and the settings asked again soon, UPDATE NEEDED against VERSION_CODE (the same as
-##   export_presets.cfg's version/code), the server's account limit in SERVER IS FULL; withdrawals
-##   closed while the server sells a coin for less than a diamond pays out;
+##   export_presets.cfg's version/code) with a link to the download site only (UPDATE_HOSTS), the
+##   switch of the direct path with players who are not friends, the server's account limit in
+##   SERVER IS FULL; withdrawals closed while the server sells a coin for less than a diamond pays
+##   out;
 ## - the welcome bonus: a ledger's "bonus" row due once per account and row, then kept as shown;
 ##   never once it went back (RESTORE COINS's bonus_back, a take-back row: one per player), and
 ##   COINS RESTORED says it went back;
@@ -224,7 +226,7 @@ func _base_path() -> void:
 		OS.set_environment("LW_SERVER_URL", was)
 	else:
 		OS.unset_environment("LW_SERVER_URL")
-	_check(ServerApi.base_url() == (was.trim_suffix("/") if was != "" else ServerApi.BASE_URL), "server: the base URL back")
+	_check(ServerApi.base_url() == (was.trim_suffix("/") if was != "" else ServerApi.DEAD_BASE_URL), "server: the base URL back")
 	api.free()
 
 
@@ -964,25 +966,40 @@ func _cfg_clean() -> void:
 	_check(ServerApi.clean_cfg(null) == d and ServerApi.clean_cfg("x") == d and ServerApi.clean_cfg({}) == d and ServerApi.clean_cfg([1]) == d,
 		"cfg: nothing (an old server) or not a Dictionary: the built-in defaults")
 	_check(d.fees == ServerApi.FEES and d.packs == ServerApi.PACKS and d.withdraw_amounts == [100]
-		and d.features == {"buy": true, "paid": true, "withdraw": true, "gift": true} and d.notice == "" and d.maintenance == ""
+		and d.features == {"buy": true, "paid": true, "withdraw": true, "gift": true, "direct_strangers": true} and d.notice == "" and d.maintenance == ""
 		and int(d.min_version_code) == 0 and d.update_url == "" and int(d.signup_bonus) == 10 and d.gift_amounts == [1, 5, 10]
 		and int(d.gift_daily_max) == 50 and int(d.max_accounts) == 100 and int(d.chat_keep_h) == 24,
 		"cfg: the defaults (withdraw 100 only, a welcome bonus of 10, gifts of 1, 5, 10 up to 50 a day, everything on)")
 	var good := {"fees": [50, 10, 10, 25], "packs": [{"id": "p_1", "coins": 120, "inr": "12.50"}, {"id": "big-2", "coins": 1000, "inr": 99}],
 		"withdraw_amounts": [200, 100], "features": {"buy": false, "gift": false}, "notice": "  Double prizes\ttonight!\n  ",
-		"maintenance": "", "min_version_code": 31, "update_url": "https://example.com/wolf-arena", "chat_keep_h": 48, "max_accounts": 250,
+		"maintenance": "", "min_version_code": 31, "update_url": "https://wa-dl.wolfarena.workers.dev/wolf-arena", "chat_keep_h": 48, "max_accounts": 250,
 		"signup_bonus": 0, "gift_amounts": [5, 1], "gift_daily_max": 20, "something_new": {"a": 1}}
 	var c := ServerApi.clean_cfg(good)
 	_check(c.fees == [10, 25, 50] and c.withdraw_amounts == [100, 200] and c.gift_amounts == [1, 5], "cfg: number lists kept once each, in rising order")
 	_check(c.packs == [{"id": "p_1", "coins": 120, "inr": 12.5}, {"id": "big-2", "coins": 1000, "inr": 99.0}], "cfg: the packs taken, the price a number")
-	_check(c.features == {"buy": false, "paid": true, "withdraw": true, "gift": false}, "cfg: a part not said stays on")
-	_check(c.notice == "Double prizes tonight!" and int(c.min_version_code) == 31 and c.update_url == "https://example.com/wolf-arena"
+	_check(c.features == {"buy": false, "paid": true, "withdraw": true, "gift": false, "direct_strangers": true}, "cfg: a part not said stays on")
+	_check(c.notice == "Double prizes tonight!" and int(c.min_version_code) == 31 and c.update_url == "https://wa-dl.wolfarena.workers.dev/wolf-arena"
 		and int(c.chat_keep_h) == 48 and int(c.max_accounts) == 250 and int(c.signup_bonus) == 0 and int(c.gift_daily_max) == 20
 		and not c.has("something_new") and c.keys().size() == d.keys().size(), "cfg: texts on one line, numbers in range kept, keys this build does not know left out")
 	var bad := {"fees": [5, "10"], "packs": [{"id": "UPPER", "coins": 10, "inr": 1}], "withdraw_amounts": [0], "features": {"buy": "no", "paid": 0},
 		"notice": 42, "maintenance": ["x"], "min_version_code": "31", "update_url": "http://example.com", "chat_keep_h": 0,
 		"max_accounts": -1, "signup_bonus": 2.5, "gift_amounts": [1, 2, 3, 4, 5, 6, 7, 8, 9], "gift_daily_max": 1e12}
 	_check(ServerApi.clean_cfg(bad) == d, "cfg: a wrong type, a number out of range or a list too long: that key's default")
+	# The game's own switch in cfg.features: a free match's direct path with players who are not
+	# friends (Cloud.direct_peer_ok). Only false switches it off; not said, or not a bool: on.
+	_check(not bool(ServerApi.clean_cfg({"features": {"direct_strangers": false}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"direct_strangers": true}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"direct_strangers": "false"}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"direct_strangers": 0}}).features.direct_strangers)
+		and bool(ServerApi.clean_cfg({"features": {"buy": false}}).features.direct_strangers),
+		"cfg: features.direct_strangers: false switches it off; true, not said or not a bool: on")
+	var sw := _api()
+	_check(sw.direct_strangers(), "cfg: the direct path with players who are not friends is on by default (no settings yet)")
+	sw.set_cfg(ServerApi.clean_cfg({"features": {"direct_strangers": false, "buy": true}}))
+	_check(not sw.direct_strangers() and sw.feature("buy") and sw.closed_why("buy") == "", "cfg: switched off by the server, nothing else changes")
+	sw.set_cfg(ServerApi.clean_cfg({}))
+	_check(sw.direct_strangers(), "cfg: a server that does not say it: on (as before 1.14.1)")
+	sw.free()
 	_check(ServerApi.clean_amounts([1, 2.0, 3], 10, 8) == [1, 2, 3] and ServerApi.clean_amounts([1, 2.5], 10, 8).is_empty()
 		and ServerApi.clean_amounts([11], 10, 8).is_empty() and ServerApi.clean_amounts([], 10, 8).is_empty() and ServerApi.clean_amounts(null, 10, 8).is_empty()
 		and ServerApi.clean_amounts([1, null], 10, 8).is_empty() and ServerApi.clean_amounts([true], 10, 8).is_empty(), "cfg: a list of whole numbers in range, else none")
@@ -997,10 +1014,25 @@ func _cfg_clean() -> void:
 	var long := "N".repeat(ServerApi.CFG_TEXT_MAX + 40)
 	_check(ServerApi.clean_text(long, ServerApi.CFG_TEXT_MAX).length() == ServerApi.CFG_TEXT_MAX and ServerApi.clean_text("a\u0001b c", 20) == "a b c"
 		and ServerApi.clean_text(null, 20) == "", "cfg: a text kept printable, on one line, at most CFG_TEXT_MAX")
-	_check(ServerApi.clean_url("https://example.com/x?a=1") == "https://example.com/x?a=1" and ServerApi.clean_url("http://example.com") == ""
-		and ServerApi.clean_url("javascript:alert(1)") == "" and ServerApi.clean_url("https://a@example.com") == "" and ServerApi.clean_url("https://localhost/x") == ""
-		and ServerApi.clean_url("https://example.com/a b") == "" and ServerApi.clean_url("https://" + "x".repeat(400) + ".com") == "" and ServerApi.clean_url(5) == "",
-		"cfg: the update link: only an https:// address with nothing odd in it")
+	var dl := "https://" + String(ServerApi.UPDATE_HOSTS[0])
+	_check(ServerApi.UPDATE_HOSTS == ["wa-dl.wolfarena.workers.dev"], "cfg: the update link's one host is the game's download site")
+	var kept := [dl + "/TOKEN_-9/WolfArena-1.14.1.apk", dl + "/", dl, dl + "?v=32", dl + "#new", dl + "/x?a=1"]
+	var wrong := []
+	for u: String in kept:
+		if ServerApi.clean_url(u) != u:
+			wrong.append(u)
+	_check(wrong.is_empty(), "cfg: the update link on the download site is kept as sent (%s)" % ", ".join(wrong))
+	var dropped := ["https://example.com/x?a=1", "http://example.com", "javascript:alert(1)", "https://a@example.com", "https://localhost/x",
+		"https://example.com/a b", "https://" + "x".repeat(400) + ".com", "http://" + dl.substr(8) + "/", dl + ".example.com/", "https://x" + dl.substr(8) + "/",
+		"https://example.com/" + dl.substr(8), "https://example.com?" + dl.substr(8), dl + ":8443/x", dl + ":443/", "https://me@" + dl.substr(8) + "/",
+		dl + "@example.com/", dl + "\\@example.com/", dl.to_upper() + "/", "https://" + dl.substr(8).to_upper() + "/", dl + "./", dl + "/a b",
+		dl + "/\"x\"", dl + "/\u00e9", dl + "/" + "x".repeat(400),
+		"https://", "https:///x", "", " " + dl + "/"]
+	for u: String in dropped:
+		if ServerApi.clean_url(u) != "":
+			wrong.append(u)
+	_check(wrong.is_empty() and ServerApi.clean_url(5) == "" and ServerApi.clean_url(null) == "",
+		"cfg: any other update link is dropped: another host, a look-alike, a port, a user name, odd characters (%s)" % ", ".join(wrong))
 	_check(ServerApi.clean_int(31.0, 0, 100, -1) == 31 and ServerApi.clean_int(31.5, 0, 100, -1) == -1 and ServerApi.clean_int("31", 0, 100, -1) == -1
 		and ServerApi.clean_int(101, 0, 100, -1) == -1 and ServerApi.clean_int(true, 0, 100, -1) == -1, "cfg: a whole number in range, else the default")
 
@@ -1204,8 +1236,10 @@ func _version() -> void:
 	_check(not api.update_needed() and api.update_url() == "", "cfg: no minimum version: no update needed")
 	api.set_cfg(ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE}))
 	_check(not api.update_needed(), "cfg: this very version: no update needed")
+	api.set_cfg(ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://wa-dl.wolfarena.workers.dev/get"}))
+	_check(api.update_needed() and api.update_url() == "https://wa-dl.wolfarena.workers.dev/get", "cfg: a newer one asked: UPDATE NEEDED, with its link")
 	api.set_cfg(ServerApi.clean_cfg({"min_version_code": ServerApi.VERSION_CODE + 1, "update_url": "https://example.com/get"}))
-	_check(api.update_needed() and api.update_url() == "https://example.com/get", "cfg: a newer one asked: UPDATE NEEDED, with its link")
+	_check(api.update_needed() and api.update_url() == "", "cfg: a link to another site: UPDATE NEEDED without a link")
 	api.set_cfg(ServerApi.clean_cfg({"max_accounts": 250}))
 	_check(api.full_text().contains("250 PLAYERS MAX") and api.full_text().contains("ASKS AGAIN THE NEXT TIME IT STARTS") and not api.full_text().contains("OWNER")
 		and ServerApi.SERVER_FULL_FMT % ServerApi.MAX_ACCOUNTS == ServerApi.SERVER_FULL_TEXT, "cfg: SERVER IS FULL says the server's own limit")

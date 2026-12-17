@@ -62,7 +62,23 @@ test("GET shows the webhook is live; other paths 404", async () => {
   assert.equal(put.status, 405);
 });
 
-test("without a secret: a call is kept, marked unverified", async () => {
+test("without PAY_WEBHOOK_SECRET another gateway's call is 404 and not stored", async () => {
+  const API = fakeApi();
+  const cashfree = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "wa_order_3", order_tags: { player: PLAYER } } } });
+  const calls = [
+    () => post(razorpayBody, { "x-razorpay-signature": createHmac("sha256", "any").update(razorpayBody).digest("hex"), "x-razorpay-event-id": "evt_3" }),
+    () => post(razorpayBody, { "x-razorpay-signature": "" }),
+    () => post(cashfree, { "x-webhook-signature": createHmac("sha256", "any").update("1" + cashfree).digest("base64"), "x-webhook-timestamp": "1" }),
+  ];
+  for (const env of [{ DB: d1() }, { DB: d1(), API }]) {
+    for (const call of calls) {
+      const r = await worker.fetch(call(), env);
+      assert.deepEqual([r.status, await r.json()], [404, { ok: false, err: "path" }]);
+    }
+    assert.equal(env.DB.rows().length, 0, "nothing kept");
+  }
+  assert.equal(API.seen.length, 0, "nor sent on");
+  // a call without their headers, while wa-pay has no API binding, is still kept marked unverified
   const env = { DB: d1() };
   const r = await worker.fetch(post(JSON.stringify({ event: "ping" })), env);
   assert.equal(r.status, 200);
@@ -140,7 +156,13 @@ test("Cashfree: timestamp + body signature, amount in rupees kept in paise", asy
 
 test("an unverified copy never blocks the signed event with the same id", async () => {
   const db = d1();
-  await worker.fetch(post(razorpayBody, { "x-razorpay-signature": "forged", "x-razorpay-event-id": "evt_9" }), { DB: db });
+  // (a forged copy is not kept any more without the secret; one an older wa-pay kept stays)
+  const forged = await worker.fetch(post(razorpayBody, { "x-razorpay-signature": "forged", "x-razorpay-event-id": "evt_9" }), { DB: db });
+  assert.equal(forged.status, 404);
+  assert.equal(db.rows().length, 0);
+  await db
+    .prepare("INSERT INTO pay_events (at, gateway, verified, event, event_id, body_sha) VALUES (1, 'razorpay', 0, 'payment.captured', 'evt_9', 'x')")
+    .run();
   const sig = createHmac("sha256", "s").update(razorpayBody).digest("hex");
   const r = await worker.fetch(post(razorpayBody, { "x-razorpay-signature": sig, "x-razorpay-event-id": "evt_9" }), {
     DB: db,
@@ -165,7 +187,8 @@ function fakeApi(answer = () => new Response("OK", { status: 200 })) {
   return {
     seen,
     async fetch(req) {
-      seen.push({ url: req.url, method: req.method, type: req.headers.get("content-type") || "", body: await req.text() });
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      seen.push({ url: req.url, method: req.method, type: req.headers.get("content-type") || "", body: new TextDecoder().decode(bytes), bytes });
       return answer(req);
     },
   };
@@ -222,4 +245,151 @@ test("Razorpay and Cashfree calls are recorded here, never sent on to wa-api", a
   assert.equal((await worker.fetch(post(body, { "x-webhook-signature": cf, "x-webhook-timestamp": ts }), env)).status, 200);
   assert.deepEqual(env.DB.rows().map((x) => [x.gateway, x.verified]), [["razorpay", 1], ["cashfree", 1]]);
   assert.equal(API.seen.length, 0);
+});
+
+// ---- the size of a TranzUPI call
+
+const WEBHOOK_MAX = 8192;
+
+test("a TranzUPI call over 8192 bytes is 413 and not forwarded", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API };
+  const big = "order_id=WA0123456789ABCDEF01234567&verify_key=k&pad=" + "x".repeat(WEBHOOK_MAX);
+  // too big by its Content-Length, or by what it sends (no length given)
+  for (const r of [post(big, { "content-type": "application/x-www-form-urlencoded", "content-length": String(big.length) }), post(big)]) {
+    const res = await worker.fetch(r, env);
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { ok: false, err: "big" });
+  }
+  assert.equal(API.seen.length, 0, "nothing went on");
+  assert.equal(env.DB.rows().length, 0, "nothing recorded here");
+});
+
+test("a TranzUPI call is forwarded with the same bytes", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API };
+  // any bytes (not UTF-8 text either), up to exactly the limit
+  const odd = Uint8Array.from({ length: 300 }, (_, i) => (i * 37 + 11) % 256);
+  const full = new TextEncoder().encode("order_id=WA0123456789ABCDEF01234567&pad=" + "y".repeat(WEBHOOK_MAX - 40));
+  assert.equal(full.length, WEBHOOK_MAX);
+  for (const body of [odd, full]) {
+    const res = await worker.fetch(new Request(URL_MAIN, { method: "POST", body, headers: { "content-type": "application/octet-stream", "x-other": "1" } }), env);
+    assert.equal(res.status, 200);
+  }
+  assert.deepEqual(API.seen.map((s) => [s.method, s.type]), [["POST", "application/octet-stream"], ["POST", "application/octet-stream"]]);
+  assert.deepEqual(API.seen[0].bytes, odd);
+  assert.deepEqual(API.seen[1].bytes, full);
+});
+
+test("a multipart call is forwarded with its content-type and boundary", async () => {
+  const seen = [];
+  const API = {
+    async fetch(req) {
+      const type = req.headers.get("content-type");
+      const bytes = new Uint8Array(await req.clone().arrayBuffer());
+      seen.push({ type, bytes, fields: Object.fromEntries(await req.formData()) });
+      return new Response("OK");
+    },
+  };
+  const parts = new FormData();
+  parts.append("order_id", "WA0123456789ABCDEF01234567");
+  parts.append("verify_key", "k");
+  const call = new Request(URL_MAIN, { method: "POST", body: parts });
+  const type = call.headers.get("content-type");
+  assert.match(type, /^multipart\/form-data; boundary=/);
+  const bytes = new Uint8Array(await call.clone().arrayBuffer());
+  assert.equal((await worker.fetch(call, { DB: d1(), API })).status, 200);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].type, type, "the same type and boundary");
+  assert.deepEqual(seen[0].bytes, bytes);
+  assert.deepEqual(seen[0].fields, { order_id: "WA0123456789ABCDEF01234567", verify_key: "k" }, "wa-api reads the same fields");
+});
+
+// ---- the webhook token (TRANZUPI_HOOK_TOKEN, the same value on wa-api)
+
+const TOKEN = "Tk_" + "a1B2-c3D4".repeat(5); // 48 of A-Z a-z 0-9 _ -
+const FORM_TYPE = { "content-type": "application/x-www-form-urlencoded" };
+const FORM_BODY = "order_id=WA0123456789ABCDEF01234567&status=SUCCESS&verify_key=k";
+const at = (path) => "https://wa-pay.example" + path;
+
+test("with TRANZUPI_HOOK_TOKEN only the token path is forwarded, on the same path", async () => {
+  const API = fakeApi();
+  const env = { DB: d1(), API, TRANZUPI_HOOK_TOKEN: TOKEN };
+  for (const p of [`/ntoaa/api/payment-webhook/${TOKEN}`, `/api/payment-webhook/${TOKEN}/`]) {
+    assert.equal((await worker.fetch(post(FORM_BODY, FORM_TYPE, at(p)), env)).status, 200, p);
+  }
+  assert.deepEqual(
+    API.seen.map((s) => [s.url, s.method, s.type, s.body]),
+    [
+      [`https://wa-api/ntoaa/api/payment-webhook/${TOKEN}`, "POST", FORM_TYPE["content-type"], FORM_BODY],
+      [`https://wa-api/api/payment-webhook/${TOKEN}`, "POST", FORM_TYPE["content-type"], FORM_BODY],
+    ],
+  );
+  // a GET there says the address is live; nothing goes on
+  const r = await worker.fetch(new Request(at(`/ntoaa/api/payment-webhook/${TOKEN}`)), env);
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, service: "payment-webhook", use: "POST" }]);
+  assert.equal(API.seen.length, 2);
+  assert.equal(env.DB.rows().length, 0);
+});
+
+test("no token or a wrong token is 404, nothing forwarded", async (t) => {
+  const err = t.mock.method(console, "error", () => {});
+  const API = fakeApi();
+  const env = { DB: d1(), API, TRANZUPI_HOOK_TOKEN: TOKEN };
+  const off = TOKEN.slice(0, -1) + (TOKEN.at(-1) === "a" ? "b" : "a"); // the same length, one character off
+  const paths = [
+    "/ntoaa/api/payment-webhook",
+    "/api/payment-webhook/",
+    `/ntoaa/api/payment-webhook/${off}`,
+    `/api/payment-webhook/${TOKEN.slice(0, -1)}`,
+    `/api/payment-webhook/${TOKEN}x`,
+    `/ntoaa/api/payment-webhook/${TOKEN}/more`,
+    `/ntoaa/api/payment-webhook/${TOKEN.toLowerCase()}`,
+    `/${TOKEN}`,
+    `/ntoaa/api/${TOKEN}`,
+  ];
+  for (const p of paths) {
+    for (const r of [post(FORM_BODY, FORM_TYPE, at(p)), new Request(at(p))]) {
+      const res = await worker.fetch(r, env);
+      assert.deepEqual([res.status, await res.json()], [404, { ok: false, err: "path" }], `${r.method} ${p}`);
+    }
+  }
+  assert.equal(API.seen.length, 0, "nothing went on");
+  assert.equal(env.DB.rows().length, 0, "nothing recorded");
+  assert.equal(err.mock.calls.length, 0, "no log line");
+});
+
+test("without the token the plain paths work as today", async () => {
+  for (const token of [undefined, "", "  "]) {
+    const API = fakeApi();
+    const env = { DB: d1(), API, ...(token === undefined ? {} : { TRANZUPI_HOOK_TOKEN: token }) };
+    for (const p of ["/ntoaa/api/payment-webhook", "/api/payment-webhook/"]) {
+      assert.equal((await worker.fetch(post(FORM_BODY, FORM_TYPE, at(p)), env)).status, 200, p);
+    }
+    assert.deepEqual(API.seen.map((s) => s.url), ["https://wa-api/ntoaa/api/payment-webhook", "https://wa-api/ntoaa/api/payment-webhook"]);
+    const r = await worker.fetch(post(FORM_BODY, FORM_TYPE, at(`/ntoaa/api/payment-webhook/${TOKEN}`)), env);
+    assert.equal(r.status, 404, "a token path is no address without the token");
+    assert.equal(API.seen.length, 2);
+  }
+});
+
+test("a token of the wrong form closes the paths", async (t) => {
+  const err = t.mock.method(console, "error", () => {});
+  const wrong = ["short-token", TOKEN.slice(0, 31), TOKEN + "!", "x".repeat(129), ` ${TOKEN}`, TOKEN.replace("-", ".")];
+  for (const [i, token] of wrong.entries()) {
+    const API = fakeApi();
+    const env = { DB: d1(), API, TRANZUPI_HOOK_TOKEN: token };
+    for (const p of ["/ntoaa/api/payment-webhook", "/api/payment-webhook", `/ntoaa/api/payment-webhook/${encodeURIComponent(token)}`]) {
+      for (const r of [post(FORM_BODY, FORM_TYPE, at(p)), new Request(at(p))]) {
+        const res = await worker.fetch(r, env);
+        assert.deepEqual([res.status, await res.json()], [404, { ok: false, err: "path" }], `${JSON.stringify(token)} ${r.method} ${p}`);
+      }
+    }
+    assert.equal((await worker.fetch(new Request(at("/")), env)).status, 200, "the Worker itself answers");
+    assert.equal(API.seen.length, 0, "nothing went on");
+    assert.equal(err.mock.calls.length, i + 1, "one log line for each isolate (binding)");
+    const line = err.mock.calls[i].arguments.join(" ");
+    assert.match(line, /webhook token has the wrong form/);
+    assert.ok(!line.includes(token.trim()) && !line.includes("/api/"), "never the value or a path");
+  }
 });

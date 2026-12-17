@@ -8,7 +8,7 @@ using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.Game
 {
-    public sealed partial class Bot
+    public partial class Bot
     {
         /// <summary>m: _crawl stops this near the teammate it crawls to.</summary>
         public const double CRAWL_NEAR_M = 1.5;

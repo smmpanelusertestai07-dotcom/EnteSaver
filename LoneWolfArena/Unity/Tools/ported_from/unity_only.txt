@@ -1,0 +1,43 @@
+# What the Unity game has and the Godot game never had (each an owner's change), and where it is: no Godot
+# source to port from, so no pin. No line names a Godot file, so Tools/port_meter.py counts none of it. Each block:
+# the feature, the owner's change it comes from, where it lives, what calls it, its tests. A lane that adds such a
+# part adds its own block here.
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS and the ban notice
+  Scripts/Server/ReportRules.cs (engine-free: the six reasons, the places, the limits, the cleaning, the request's
+  body, the answers' and MY REPORTS' words, the day in India's clock), BanWords.cs (engine-free: the ban's WHY line
+  by reason code, UNTIL <day, 12-hour time> IST or FOR GOOD), ServerApi.Report.cs (SendReport: POST
+  /v1/reports/send; MyReports: GET /v1/reports; signed, through the queue, behind LiveWrites' gate),
+  MatchSearch.BanReason (the 403 "banned" answer's "reason"). Its two paths, ServerApi.REPORTS_SEND_PATH and
+  ServerApi.REPORTS_PATH, are the Unity game's own consts: ServerConstsTests' UNITY_ONLY, which EveryConstIsGodots
+  leaves out of its compare with Goldens/Server/consts.json (and fails once Godot has either).
+  Scripts/UI/Screens/Report/: ReportHooks.cs (ReportHooks.Open(ReportTarget): the one door every place calls;
+  IReportLink over ServerApi and the game's block list), ReportSheet.cs (REPORT <NAME>: one reason, TELL US MORE,
+  a chat report's last lines, ALSO BLOCK, SEND once, the server's answer, MY REPORTS after a report went),
+  MyReports.cs (newest first: name or A PLAYER, reason, day, RECEIVED / ACTION TAKEN / NO VIOLATION FOUND /
+  CLOSED), BanNotice.cs (BanNotice.Show(until, level, reason) and Back()).
+  Places on main: ResultsScreen.Online.cs (REPORT by ADD FRIEND, an online match's other real player; the match's
+  room id from the result's "match_room" when the online match puts it there), RoomsScreen.Room.cs (a seat's
+  player menu: REPORT for every other player, KICK for the host as before), SettingsOnline.cs (REPORTS > My
+  reports > OPEN, after Godot's rows and CRASH REPORTS: marked MyReports.NEW_IN_UNITY, which SettingsPanelTests'
+  Godot page cases leave out). Later lanes call ReportHooks.Open from a player card ("card"), a chat line ("chat", with that
+  player's last lines) and a HISTORY row ("history"); the searches that show MatchSearch's ban call
+  BanNotice.Show once they are merged.
+  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's "Reporting a player" says what a
+  report sends and the server keeps (Scripts/UI/Screens/Login/Login.cs PrivacySections, owner decision (d) of 17 Dec:
+  a draft for the owner's approval; Tests/UI/LoginTests.cs).
+  Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
+  ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs.
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
+  unity/ua: an exception Unity logs, or a previous run Android ended badly (its exit reasons from Android 11 on, else
+  the running marker of a run that died in the foreground), becomes a scrubbed report queued on the phone and sent
+  to the game's own crash endpoint (wa-diag), unsigned, with no account, name or chat, within the day's and the
+  hour's caps and behind ServerConfig.LiveWrites' gate: Scripts/Server/Diag/DiagReport.cs, DiagQueue.cs,
+  DiagPrefs.cs, DiagLog.cs; Scripts/Server/ServerApi.Diag.cs; Scripts/App/Platform/CrashLog.cs (started by
+  Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
+  Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
+  so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
+  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's "Crash reports"
+  says what a report holds, the scrub, the caps and the service's keeping (Login.PrivacySections: owner decision (d)
+  of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
+  DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
+  ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.

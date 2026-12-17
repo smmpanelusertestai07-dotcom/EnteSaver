@@ -15,8 +15,10 @@ namespace WolfArena.UI.Tests
 {
     /// <summary>
     /// The guest login (scripts/login.gd, pin 19eeff1: the first of its two commits) against Goldens/UI/login.json:
-    /// the constants, the Privacy Notice and the Terms of Use word for word with the values they are made from, what
-    /// tests/login_check.gd checks of their texts (and the guard that makes the notice's matches change once the port's
+    /// the constants, the Terms of Use word for word and the Privacy Notice as Godot's but where this game does
+    /// otherwise (owner decision (d), 17 Dec 2026: the match server, the crash reports, REPORT A PLAYER), with the
+    /// values they are made from, what tests/login_check.gd checks of their texts and what the port's own sections
+    /// must say (and the guard that keeps Godot's matches between the phones out of the notice now that the port's
     /// match client is in: TheNoticeChangesWithTheMatchServer), the guest login's tree at two sizes and with the restore copy on,
     /// the music, the Terms of Use and Privacy Notice popups' trees at three sizes and the quit dialog's
     /// (LobbyDialogs.QuitPopup); and what tests/shots_login.gd's guest tour does on the screen: the links open the
@@ -152,7 +154,12 @@ namespace WolfArena.UI.Tests
             var ctx = Golden.Obj(L()["context"]);
             Assert.That(Cloud.RELAY_URL, Is.EqualTo((string)ctx["Cloud.RELAY_URL"]), "the relay the port talks to is Godot's");
             Assert.That(ServerApi.BASE_URL, Is.EqualTo((string)ctx["ServerApi.BASE_URL"]), "the server the port talks to is Godot's");
-            Assert.That(BuildInfo.Version, Is.EqualTo((string)ctx["application/config/version"]));
+            // The login golden is the pin 19eeff1's, where the Godot game was 1.14.0. Owner decision (c), 17 Dec: this
+            // game is the Godot game's 1.14.1 (the pin 2e3ed58). BuildInfo holds it, the login screen shows it, and
+            // check_project.py holds it against project.godot and export_presets.cfg; Goldens/Server/signing.json,
+            // made at 2e3ed58, has it as the version name hello sends (ServerSigningTests).
+            Assert.That((string)ctx["application/config/version"], Is.EqualTo("1.14.0"), "the version at the login golden's pin");
+            Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"), "the Godot game's version since owner decision (c)");
             Assert.That(Cloud.RELAY_KEEP_DAYS, Is.EqualTo(Golden.I(ctx["Cloud.RELAY_KEEP_DAYS"])), "cloud.gd RELAY_KEEP_DAYS (the notice reads the relay lane's)");
             Assert.That(Login.RESTORE_MAX_AGE_MS, Is.EqualTo((long)Golden.Num(ctx["DeviceRestore.MAX_AGE_MS"])), "device_restore.gd MAX_AGE_MS");
             Assert.That(Login.CHAT_HISTORY_MAX, Is.EqualTo(Golden.I(ctx["NetChat.HISTORY_MAX"])), "net_chat.gd HISTORY_MAX");
@@ -179,11 +186,73 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        [Test]
-        public void ThePrivacyNoticeAndTheTermsOfUseAreLoginGdsWordForWord()
+        /// <summary>The port's Privacy Notice's sections, in order (owner decision (d), 17 Dec 2026: the port's online
+        /// matches run on the match server; Login.PrivacySections, DRAFT FOR OWNER APPROVAL): Godot's but
+        /// PRIVACY_LEFT_OUT, in Godot's order, with the port's own sections where they belong.</summary>
+        static readonly string[] PRIVACY_TITLES =
         {
-            AssertSections(Login.PrivacySections(), L()["privacy_sections"], "privacy_sections");
+            "", "Stored only on this phone", "The game's relay", "The game's server: your account and coins",
+            "The game's match server", "Chat and voice are end-to-end encrypted", "Voice chat", "Reporting a player",
+            "Crash reports", "Play without internet", "What the game never does", "Remove everything",
+        };
+
+        /// <summary>Godot's sections the port's notice leaves out: what Godot's says of its matches between the phones
+        /// (end to end; the direct connection and its STUN servers). The port's "Chat and voice are end-to-end
+        /// encrypted" keeps what stays true of the first.</summary>
+        static readonly string[] PRIVACY_LEFT_OUT = { "Matches, chat and voice are end-to-end encrypted", "Direct connection" };
+
+        /// <summary>Godot's sections the port words its own way (each other one Godot has is word for word): the intro
+        /// (the match server, the crash reports), what stays on the phone (no rejoin file; the crash reporter's), the
+        /// relay (no QUICK MATCH search on it), the server (online matches and reports, a paid room's winner from the
+        /// match server, when the phone asks it), what leaves the phone, and what stays on the server after DELETE MY
+        /// DATA.</summary>
+        static readonly string[] PRIVACY_REWORDED =
+        {
+            "", "Stored only on this phone", "The game's relay", "The game's server: your account and coins",
+            "What the game never does", "Remove everything",
+        };
+
+        /// <summary>The golden's [title, text] sections (login.json's privacy_sections or terms_sections).</summary>
+        static List<(string title, string text)> SectionsOf(object gold)
+        {
+            var sections = new List<(string title, string text)>();
+            foreach (var g in Golden.List(gold))
+            {
+                var s = Golden.List(g);
+                sections.Add(((string)s[0], (string)s[1]));
+            }
+            return sections;
+        }
+
+        [Test]
+        public void TheTermsAreLoginGdsWordForWordAndTheNoticeIsGodotsButWhereTheGameDoesOtherwise()
+        {
             AssertSections(Login.TermsSections(), L()["terms_sections"], "terms_sections");
+            var port = Login.PrivacySections();
+            var titles = port.ConvertAll(s => s.title);
+            Assert.That(titles, Is.EqualTo(PRIVACY_TITLES), "the notice's sections");
+            var godot = SectionsOf(L()["privacy_sections"]);
+            var godotTitles = godot.ConvertAll(s => s.title);
+            foreach (var title in PRIVACY_LEFT_OUT)
+                Assert.That(godotTitles, Does.Contain(title), "Godot's notice has \"" + title + "\"");
+            foreach (var title in PRIVACY_REWORDED)
+                Assert.That(godotTitles, Does.Contain(title), "Godot's notice has \"" + title + "\"");
+            foreach (var (title, text) in godot)
+            {
+                int at = titles.IndexOf(title);
+                if (Array.IndexOf(PRIVACY_LEFT_OUT, title) >= 0)
+                {
+                    Assert.That(at, Is.EqualTo(-1), "left out: \"" + title + "\"");
+                    continue;
+                }
+                Assert.That(at, Is.GreaterThanOrEqualTo(0), "Godot's \"" + title + "\" is in the notice");
+                if (Array.IndexOf(PRIVACY_REWORDED, title) >= 0)
+                    Assert.That(port[at].text, Is.Not.EqualTo(text), "the port words \"" + title + "\" its own way");
+                else
+                    Assert.That(port[at].text, Is.EqualTo(text), "Godot's \"" + title + "\" word for word");
+            }
+            var kept = godotTitles.FindAll(t => Array.IndexOf(PRIVACY_LEFT_OUT, t) < 0);
+            Assert.That(titles.FindAll(t => godotTitles.Contains(t)), Is.EqualTo(kept), "Godot's sections in Godot's order");
         }
 
         [Test]
@@ -200,9 +269,11 @@ namespace WolfArena.UI.Tests
         /// every network address written in the game's scripts (the port's runtime scripts: a URL literal; the
         /// Editor's tools ship nothing) is named; what leaves the phone; the relay's retention; the phrases the
         /// notice must keep; the server's host and what its hello carries; the Terms of Use's coins and diamonds
-        /// and the words they never use; no web links. What it checks of the matches between the phones (end to end,
-        /// the direct connection and its STUN servers) holds while the port has no match client: then
-        /// TheNoticeChangesWithTheMatchServer takes over. (Its checks of the player card, the room card, the lobby
+        /// and the words they never use; no web links. What it checks of Godot's matches between the phones (end to
+        /// end, the direct connection and its STUN servers) is not this game's: TheNoticeChangesWithTheMatchServer keeps
+        /// those words out, and this test checks what the port's own sections say instead (owner decision (d): the
+        /// match server, chat and voice on the relay, REPORT A PLAYER, the crash reports; their numbers read from the
+        /// classes that hold them). (Its checks of the player card, the room card, the lobby
         /// announce, the relay's login, the LAN beacon, the relay's KEEP_MAX, a release build's relay URL and
         /// Cloud.forget_me read classes of other lanes: they come with those classes.)
         /// </summary>
@@ -224,20 +295,36 @@ namespace WolfArena.UI.Tests
             string leaves = notice.Substring(from, to - from);
             Assert.That(leaves, Does.Contain("relay").And.Contain("server").And.Contain("your own network"), leaves);
             Assert.That(leaves, Does.Not.Contain("payment service"), leaves);
-            if (MatchClient().Count == 0)
+            Assert.That(leaves, Does.Contain("match server").And.Contain("crash report service"), leaves);
+            // the port's own sections (owner decision (d)), with the numbers the game's classes hold
+            foreach (var what in new[]
             {
-                // Godot's matches between the phones (the port has none of its own yet)
-                Assert.That(leaves, Does.Contain("direct connection"), leaves);
-                foreach (var stun in Login.STUN_HOSTS)
-                    Assert.That(notice, Does.Contain(stun), "the Privacy Notice names the STUN server " + stun);
-                foreach (var what in new[]
-                {
-                    "Matches, chat and voice are end-to-end encrypted", "On unless you turn DIRECT CONNECTION off",
-                    "your opponent's game learns your phone's IP address", "each other player of that match who has it on too",
-                    "Turned off, your phone never sends its address",
-                })
-                    Assert.That(notice, Does.Contain(what), "the Privacy Notice says: " + what);
-            }
+                "Every online match is played on the game's own match server", "your phone sends only what you do",
+                "so matches are not end-to-end encrypted, but nobody else can read them",
+                GStr.Format("a pass that works for %d minutes, which your phone keeps only in memory",
+                    (long)(WolfArena.Net.Protocol.Match.MatchProtocol.TicketMaxLifeS / 60)),
+                "The other players of the match see your name, outfit and team",
+                "The game's server keeps that result with your player ID", "(1 day, then 7 days, then for good)",
+                "they never go through the match server", "no other chat line ever reaches the game's server",
+                GStr.Format("carries that player's last %d lines", (long)ReportRules.LINES_MAX),
+                GStr.Format("the words you add (up to %d characters)", (long)ReportRules.WORDS_MAX),
+                "the reported player is never told who reported them", "The server keeps a report 90 days",
+                "MY REPORTS (Settings, ONLINE) shows your reports of the last 30 days",
+                "Unless you turn " + GStr.ToUpper(SettingsCrash.TITLE) + " off (Settings, ONLINE)",
+                "It has no player ID, name, device ID, chat or location",
+                GStr.Format("at most %d reports a day", (long)DiagQueue.MADE_DAY_MAX),
+                GStr.Format("send within %d days", DiagQueue.AGE_MAX_MS / (24 * 3600 * 1000L)),
+                "Turning SEND CRASH REPORTS off deletes the reports waiting to be sent",
+                "the game's server keeps the results of your online matches",
+                "apart from your online matches and reports (below), keeps nothing else about you",
+                "while you search for or play an online match", "the winner the match server reported",
+                "the reports it sent or got stay on the server too",
+            })
+                Assert.That(notice, Does.Contain(what), "the Privacy Notice says: " + what);
+            // what Godot's says that this game does not do: the relay's QUICK MATCH search, the rejoin file, the phones'
+            // votes on a paid room
+            foreach (var gone in new[] { "the IDs of the other players it saw searching", "rejoin", "the winner their phone reported" })
+                Assert.That(notice, Does.Not.Contain(gone), "the Privacy Notice no longer says: " + gone);
             Assert.That(notice, Does.Contain(GStr.Format("for a limited time (it deletes each once it is %d days old)", Cloud.RELAY_KEEP_DAYS)));
             Assert.That(notice, Does.Contain(GStr.Format("it deletes by itself once it is %d days old, your player card included", Cloud.RELAY_KEEP_DAYS)));
             foreach (var what in new[]
@@ -251,7 +338,7 @@ namespace WolfArena.UI.Tests
                 "No password, no e-mail address or phone number, no ads, no analytics",
                 "Uninstall the game, or clear its data", "The relay only passes messages on", "for a limited time",
                 "friend requests and their answers until the other phone takes them", "your last unread chat message to each friend",
-                "signed in with your player ID", "it does not store it", "both run on Cloudflare",
+                "signed in with your player ID", "it does not store it", "all run on Cloudflare",   // Godot's "both": the port names the match server and the crash report service too
                 "these games never leave the local network", "your name, outfit, player ID and public key", "pairing code",
                 "never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",
                 "asks the relay to delete your player card", "the last chat message to and from each friend",
@@ -297,7 +384,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>login_check _script_hosts for the port: the hosts of the URL literals ("ws://", "wss://", "http://",
-        /// "https://") in the game's runtime scripts (Scripts/, without the Editor's tools).</summary>
+        /// "https://") in the game's runtime scripts (Scripts/, without the Editor's tools), but DeadHosts'.</summary>
         static List<string> ScriptHosts()
         {
             var re = new Regex("\"(?:wss?|https?)://([^/\"]+)");
@@ -314,12 +401,18 @@ namespace WolfArena.UI.Tests
                     int colon = host.IndexOf(':');
                     if (colon >= 0)
                         host = host.Substring(0, colon);
-                    if (!hosts.Contains(host))
+                    if (!hosts.Contains(host) && Array.IndexOf(DeadHosts, host) < 0)
                         hosts.Add(host);
                 }
             }
             return hosts;
         }
+
+        /// <summary>[The port's own.] The hosts of the dead addresses (ServerConfig.DeadUrl, RelayConfig.DeadUrl):
+        /// this machine's own, which a run that is not a player build talks to without LW_SERVER_URL / LW_MQTT_URL (the
+        /// owner's rule: local tests never touch the live servers). A phone's build never asks them, and nothing
+        /// leaves a machine for them: no address of the Privacy Notice.</summary>
+        static readonly string[] DeadHosts = { Login.Host(ServerConfig.DeadUrl), Login.Host(RelayConfig.DeadUrl) };
 
         // ------------------------------------------------------------------ the notice and the match server
 
@@ -407,36 +500,37 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>
-        /// The guard on the Privacy Notice's matches. Godot's notice (word for word the port's) says every match is
-        /// end-to-end encrypted between the phones and describes the direct connection (STUN, the phones' addresses
-        /// swapped). The port's online matches run on the match server instead (the owner's referee,
-        /// OWNER_2240_SERVER), which reads them, and it has no direct connection. ScriptHosts cannot see that change:
-        /// the match server's address comes at run time (the seat's url from wa-api), so no new host appears in the
-        /// scripts. So once the match client is in (MatchClient), this test fails while the notice still says any of
-        /// PEER_TO_PEER: its new words, which also name the match server, need the owner's approval before a build
-        /// with online matches ships (the release steps: PLAN 10; Tools/ported_from/ui.txt, login.gd).
+        /// The guard on the Privacy Notice's matches. Godot's notice says every match is end-to-end encrypted between
+        /// the phones and describes the direct connection (STUN, the phones' addresses swapped). The port's online
+        /// matches run on the match server instead (the owner's referee, OWNER_2240_SERVER), which reads them, and it
+        /// has no direct connection. ScriptHosts cannot see that change: the match server's address comes at run time
+        /// (the seat's url from wa-api), so no new host appears in the scripts. So with the match client in
+        /// (MatchClient), the notice says none of PEER_TO_PEER and has the match server's section (owner decision (d),
+        /// 17 Dec 2026: Login.PrivacySections; its words are a DRAFT FOR OWNER APPROVAL, approved before a build with
+        /// online matches ships: the release steps, PLAN 10; Tools/ported_from/ui.txt, login.gd). The notice speaks of
+        /// the match server whatever the branch has, so a branch without the match client fails here too.
         /// </summary>
         [Test]
         public void TheNoticeChangesWithTheMatchServer()
         {
             var client = MatchClient();
-            var stale = PeerToPeerWords(Joined(Login.PrivacySections()));
-            if (client.Count == 0)
-            {
-                Assert.That(stale, Is.Not.Empty, "no match client: the notice is Godot's, with its matches between the phones");
-                Assert.Pass("no match client in this branch: the notice is Godot's (" + string.Join(", ", stale) + ")");
-            }
+            string notice = Joined(Login.PrivacySections());
+            Assert.That(client, Is.Not.Empty, "the notice speaks of the match server: the port's match client is in");
+            var stale = PeerToPeerWords(notice);
             Assert.That(stale, Is.Empty,
                 "the match client is in (" + string.Join(", ", client) + "): online matches run on the match server, which reads "
-                + "them, and there is no direct connection, but the Privacy Notice still says: " + string.Join(" | ", stale)
-                + ". Its new words, naming the match server, need the owner's approval before a build with online matches ships.");
+                + "them, and there is no direct connection, but the Privacy Notice still says: " + string.Join(" | ", stale));
+            Assert.That(notice, Does.Contain("The game's match server\n"), "the notice has the match server's section");
+            Assert.That(notice, Does.Contain("it reads the whole match, so matches are not end-to-end encrypted"),
+                "and says that the match server reads the matches");
         }
 
         sealed class MatchSocket { }
 
         /// <summary>The guard's own parts: its scan finds the match server's path in a runtime script (not in the
         /// Editor's tools), its class check the match client's classes, and its words Godot's notice's matches between
-        /// the phones (not what stays true: chat and voice end to end).</summary>
+        /// the phones, every one of them in Godot's (login.json's privacy_sections), not what stays true (chat and voice
+        /// end to end).</summary>
         [Test]
         public void TheGuardSeesTheMatchClient()
         {
@@ -460,7 +554,7 @@ namespace WolfArena.UI.Tests
             Assert.That(MatchClassesIn(new[] { typeof(MatchSocket), typeof(Login), typeof(Cloud) }), Is.EqualTo(new[] { typeof(MatchSocket).FullName }));
             var every = new List<string>(PEER_TO_PEER);
             every.AddRange(Login.STUN_HOSTS);
-            Assert.That(PeerToPeerWords(Joined(Login.PrivacySections())), Is.EqualTo(every), "Godot's notice has every one");
+            Assert.That(PeerToPeerWords(Joined(SectionsOf(L()["privacy_sections"]))), Is.EqualTo(every), "Godot's notice has every one");
             Assert.That(PeerToPeerWords("Chat and voice are end-to-end encrypted. Matches run on the game's match server."), Is.Empty,
                 "what stays true is not flagged");
             Assert.That(PeerToPeerWords("turn DIRECT CONNECTION off"), Is.EqualTo(new[] { "direct connection" }));
@@ -493,7 +587,7 @@ namespace WolfArena.UI.Tests
         {
             restore.On = restoreOn;
             var view = Make(CanvasOf(key));
-            AssertScreen(view, WithThePortsGuestGlyph(Golden.Obj(Golden.Obj(L()["guest"])[key]), key), key);
+            AssertScreen(view, WithThePortsVersion(WithThePortsGuestGlyph(Golden.Obj(Golden.Obj(L()["guest"])[key]), key), key), key);
             Assert.That(view.Q<Label>("GuestNote").text, Is.EqualTo(restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE));
             var music = Golden.List(Golden.Obj(L()["music"])[key]);
             Assert.That(audio.Music, Is.EqualTo(new List<(string, double)> { ((string)music[0], Golden.Num(music[1])) }),
@@ -525,6 +619,22 @@ namespace WolfArena.UI.Tests
             glyph["offset_left"] = (double)x0;
             glyph["offset_right"] = (double)(x0 + 46f);
             caption["offset_left"] = (double)(x0 + 60f);
+            return copy;
+        }
+
+        /// <summary>The golden screen with the version this game is. The login golden is the pin 19eeff1's, where the
+        /// Godot game was 1.14.0: its Version label says "v1.14.0". Owner decision (c), 17 Dec 2026: this game is the
+        /// Godot game's 1.14.1 (BuildInfo.Version: TheNoticesFactsAreTheGames), and the label shows it as _build_guest
+        /// shows Godot's ("v" and the version).</summary>
+        static Dictionary<string, object> WithThePortsVersion(Dictionary<string, object> screen, string what)
+        {
+            var copy = (Dictionary<string, object>)Copy(screen);
+            var version = Find(copy, "Version");
+            Assert.That(version, Is.Not.Null, what + ": Godot's Version label");
+            var props = Golden.Obj(version["props"]);
+            string pinned = (string)Golden.Obj(L()["context"])["application/config/version"];
+            Assert.That((string)props["text"], Is.EqualTo("v" + pinned), what + ": Godot's label, \"v\" and the version at the pin");
+            props["text"] = "v" + BuildInfo.Version;
             return copy;
         }
 
@@ -582,8 +692,103 @@ namespace WolfArena.UI.Tests
             link.EmitPressed();
             Assert.That(audio.Played, Is.EqualTo(new List<(string, double)> { ("ui_click", -4.0) }), "a link's tap: ui_click");
             var d = Golden.Obj(Golden.Obj(L()["docs"])[key]);
+            if (key.StartsWith("privacy", StringComparison.Ordinal))
+            {
+                d = (Dictionary<string, object>)Copy(d);
+                d["modal"] = WithThePortsNotice(Golden.Obj(d["modal"]), key);
+            }
             AssertModal(view, d, key);
             Assert.That(view.Modal.Q<UiScroll>("DocScroll"), Is.Not.Null);
+        }
+
+        /// <summary>A golden tree that shows Godot's Privacy Notice in a DocScroll (the login's popup, the settings'
+        /// sheet over the panel: _open_doc's loop and the settings' open_doc's) with the port's sections there instead
+        /// (owner decision (d): Login.PrivacySections), each made from the golden's own nodes as Godot makes them (the
+        /// untitled intro's dim label; a titled one's spacer, header and label), their texts the port's. Made from the
+        /// sections the golden shows it is the golden again: the rewrite changes the texts and nothing else.</summary>
+        internal static Dictionary<string, object> WithThePortsNotice(Dictionary<string, object> tree, string what)
+        {
+            var shown = ShownSections(Column(tree, what), what);
+            Assert.That(Same(WithSections(tree, shown, what), tree), Is.True, what + ": the golden's own sections give it back");
+            return WithSections(tree, Login.PrivacySections(), what);
+        }
+
+        /// <summary>The text column of the tree's DocScroll (its first child), in the tree itself.</summary>
+        static Dictionary<string, object> Column(Dictionary<string, object> tree, string what)
+        {
+            var scroll = Find(tree, "DocScroll");
+            Assert.That(scroll, Is.Not.Null, what + ": Godot's DocScroll");
+            return Golden.Obj(Golden.List(scroll["children"])[0]);
+        }
+
+        /// <summary>The [title, text] sections a DocScroll's column shows: the intro's label, then a spacer, a header and
+        /// a label each (the titles as the headers show them, in capitals).</summary>
+        static List<(string title, string text)> ShownSections(Dictionary<string, object> column, string what)
+        {
+            var kids = Golden.List(column["children"]);
+            Assert.That(kids.Count >= 4 && (kids.Count - 1) % 3 == 0, Is.True, what + ": the intro, then a spacer, a header and a label a section");
+            string TextOf(object node) => (string)Golden.Obj(Golden.Obj(node)["props"])["text"];
+            var shown = new List<(string title, string text)> { ("", TextOf(kids[0])) };
+            for (int i = 1; i < kids.Count; i += 3)
+                shown.Add((TextOf(Golden.List(Golden.Obj(kids[i + 1])["children"])[1]), TextOf(kids[i + 2])));
+            return shown;
+        }
+
+        static Dictionary<string, object> WithSections(Dictionary<string, object> tree, List<(string title, string text)> sections, string what)
+        {
+            var copy = (Dictionary<string, object>)Copy(tree);
+            var column = Column(copy, what);
+            var kids = Golden.List(column["children"]);
+            Dictionary<string, object> intro = Golden.Obj(kids[0]), spacer = Golden.Obj(kids[1]),
+                header = Golden.Obj(kids[2]), label = Golden.Obj(kids[3]);
+            var made = new List<object>();
+            foreach (var (title, text) in sections)
+            {
+                if (title == "")
+                {
+                    made.Add(WithText(intro, text));
+                    continue;
+                }
+                made.Add(Copy(spacer));
+                var h = (Dictionary<string, object>)Copy(header);
+                var hk = Golden.List(h["children"]);
+                hk[1] = WithText(Golden.Obj(hk[1]), GStr.ToUpper(title));
+                made.Add(h);
+                made.Add(WithText(label, text));
+            }
+            column["children"] = made;
+            return copy;
+        }
+
+        static Dictionary<string, object> WithText(Dictionary<string, object> node, string text)
+        {
+            var c = (Dictionary<string, object>)Copy(node);
+            Golden.Obj(c["props"])["text"] = text;
+            return c;
+        }
+
+        /// <summary>Whether two golden values are the same, all the way down.</summary>
+        static bool Same(object a, object b)
+        {
+            switch (a)
+            {
+                case Dictionary<string, object> da:
+                    if (!(b is Dictionary<string, object> db) || da.Count != db.Count)
+                        return false;
+                    foreach (var pair in da)
+                        if (!db.TryGetValue(pair.Key, out var v) || !Same(pair.Value, v))
+                            return false;
+                    return true;
+                case List<object> la:
+                    if (!(b is List<object> lb) || la.Count != lb.Count)
+                        return false;
+                    for (int i = 0; i < la.Count; i++)
+                        if (!Same(la[i], lb[i]))
+                            return false;
+                    return true;
+                default:
+                    return Equals(a, b);
+            }
         }
 
         [Test]
@@ -804,6 +1009,37 @@ namespace WolfArena.UI.Tests
                 Assert.That(log.Lines[0], Does.Match(@"^\[LoneWolf\] ui probe -?\d+ -?\d+$"));
                 GameMarks.MarkUi("loose", new VisualElement(), Vector2.zero);
                 Assert.That(GameMarks.Marked("ui loose"), Is.False, "an element on no panel is not marked");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void AReleaseBuildLeavesNoMarker()
+        {
+            // game.gd mark / mark_ui log only where Guard.logs_marks (a debug or QA build): a player's release build's
+            // Guard is quiet, and then nothing is logged or remembered.
+            var guard = new Guard("0123456789abcdef", "", new List<string>(), clock, log) { LogsMarks = false };
+            Services.Register(guard);
+            var host = new GameObject("LoginQuietMarks");
+            try
+            {
+                var root = UiRoot.Create(host.transform, fonts).rootVisualElement;
+                var e = new VisualElement();
+                root.Add(e);
+                GameMarks.Mark("login ready");
+                GameMarks.MarkUi("probe", e, new Vector2(240f, 42f));
+                Assert.That(log.Lines, Is.Empty);
+                Assert.That(GameMarks.Marked("login ready"), Is.False);
+                Assert.That(GameMarks.Marked("ui probe"), Is.False);
+                guard.LogsMarks = true;                       // a test build's
+                GameMarks.Mark("login ready");
+                GameMarks.MarkUi("probe", e, new Vector2(240f, 42f));
+                Assert.That(log.Lines.Count, Is.EqualTo(2));
+                Assert.That(log.Lines[0], Is.EqualTo("[LoneWolf] login ready"));
+                Assert.That(log.Lines[1], Does.Match(@"^\[LoneWolf\] ui probe -?\d+ -?\d+$"));
             }
             finally
             {

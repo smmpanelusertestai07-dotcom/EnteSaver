@@ -62,8 +62,10 @@ namespace WolfArena.Server.Tests
             StringAssert.Contains("check_wa1: " + requests.Count + " of " + requests.Count + " as expected", output);
         }
 
-        /// Godot's golden requests (signing.json "signed": 15, on the live base URL and on a test server with a path of
-        /// its own), signed again here: ServerApi.SignedHeaders over Core.Crypto (GoldenCloud), sent to BaseUrl() + path.
+        /// Godot's golden requests (signing.json "signed": 15, without LW_SERVER_URL (DEAD_BASE_URL since the pin
+        /// 2e3ed58, the live base URL before: both have the path "") and on a test server with a path of its own),
+        /// signed again here: ServerApi.SignedHeaders over Core.Crypto (GoldenCloud), sent to BaseUrl() + path
+        /// (without LW_SERVER_URL this run's is ServerConfig.DeadUrl: the check reads the path, not the host).
         static void GoldenRequests(List<object> requests)
         {
             var cloud = new GoldenCloud();

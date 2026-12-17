@@ -38,6 +38,11 @@ var _hp_reported := MAX_HP
 var _hit_sent_at := -99.0
 const RESYNC_S := 0.8
 var _smooth := NetSmoother.new()
+## The trip its states take to this phone (ms) beyond what the smoother's clock offset holds: half
+## the round trip to that phone (up to 1 s), at least 0.3 s before that is measured
+## (arena.ahead_trip); < 0: ask the arena then (none: 0). For ahead (NetSmoother.ahead adds its margin).
+var trip_ms := -1.0
+var _ahead := []           # its newest state and how to carry it on (NetSmoother.ahead), empty: none
 ## Its player is AWAY (Cloud.peer_away_changed: no link, the app in the background): it stands
 ## where its last state left it, moves and shoots no more. `decided_here`: this phone decides its HP
 ## meanwhile (1 vs 1: the phone still there; DUO / SQUAD: the host): hits and the zone take it here
@@ -68,6 +73,28 @@ func set_away(on: bool, here: bool) -> void:
 	_net_pos = global_position
 	if not on and alive:
 		hp_cap = hp
+	_ahead = []
+
+
+## Where its phone has it now, to be carried on from (the fighters run here keep out of it there too:
+## Fighter._keep_apart): [its newest state's feet, its movement (m/s, flat), for how long (s)]; still,
+## no movement (the newest state's age tells how soon a step of it would show); empty while away or
+## before its first state.
+func ahead_motion() -> Array:
+	return _ahead
+
+
+## This phone's clock (ms) its states are drawn by (NetSmoother: they carry the other phone's).
+func _clock_ms() -> float:
+	return float(Time.get_ticks_msec())
+
+
+func _trip_ms() -> float:
+	if trip_ms >= 0.0:
+		return trip_ms
+	if Game.session != null and arena != null and arena.has_method("ahead_trip"):
+		return float(arena.call("ahead_trip")) * 1000.0
+	return 0.0
 
 
 ## Whether its states had weapon `index` in hand now or within HELD_GRACE_MS.
@@ -78,10 +105,12 @@ func held_recently(index: int) -> bool:
 ## [x, y, z, yaw, pitch, stance, flags, weapon index, hp, round]; the weapon index is the kit's
 ## (Weapons.GUN, FISTS, SIDE), clamped to the kit on arrival; flags: 1 sprint, 2 ads,
 ## 4 healing, 8 on the floor; DUO / SQUAD only (never in the 1 vs 1): 16 knocked (the hp value is
-## then the knock HP), 32 reviving a teammate; the player's: its body's facing (facing_bits).
+## then the knock HP), 32 reviving a teammate; the player's, and any fighter's lying prone (it lies
+## the way it turned to, not along the aim): its body's facing (facing_bits).
 static func pack(f: Fighter, round_index := 1) -> PackedFloat32Array:
 	var flags := (1 if f.sprinting else 0) | (2 if f.ads else 0) | (4 if f.healing else 0) | (8 if f.is_on_floor() else 0) \
-		| (16 if f.knocked else 0) | (32 if f.reviving != null else 0) | (facing_bits(f.body_turn) if f.is_player else 0)
+		| (16 if f.knocked else 0) | (32 if f.reviving != null else 0) \
+		| (facing_bits(f.body_turn) if f.is_player or f.prone else 0)
 	var at := f.global_position
 	return PackedFloat32Array([at.x, at.y, at.z, f.aim_yaw, f.aim_pitch, float(f.stance), float(flags), float(f.current),
 		f.knock_hp if f.knocked else f.hp, float(round_index)])
@@ -99,8 +128,22 @@ static func facing_from(flags: int) -> float:
 	return wrapf(float((flags >> 7) % FACING_STEPS) * TAU / FACING_STEPS, -PI, PI)
 
 
+## Put where its states say, never moved by physics here: on LAYER_PUPPET, colliding with nothing
+## (the fighters run here keep clear of it themselves: Fighter._keep_apart).
+func setup_fighter(bundle: String, weapon_id := Weapons.DEFAULT_PICK) -> void:
+	super(bundle, weapon_id)
+	collision_layer = LAYER_PUPPET
+	collision_mask = 0
+
+
+func _placed_by_net() -> bool:
+	return true
+
+
 func reset_for_round(pos: Vector3, yaw: float) -> void:
 	super(pos, yaw)
+	collision_layer = LAYER_PUPPET
+	collision_mask = 0
 	_net_pos = pos
 	_net_yaw = yaw
 	_net_pitch = 0.0
@@ -112,6 +155,7 @@ func reset_for_round(pos: Vector3, yaw: float) -> void:
 	hp_cap = -1.0
 	_held_ms.clear()
 	_smooth.clear()
+	_ahead = []
 
 
 ## A state from the other phone; `sent_ms` is its clock when it sent it (-1: an older build).
@@ -123,10 +167,10 @@ func apply_state(s: PackedFloat32Array, sent_ms := -1) -> void:
 			or not is_finite(s[4]):
 		return
 	var flags := int(s[6])
-	_smooth.push(pos, s[3], clampf(s[4], -1.5, 1.5), float(sent_ms), float(Time.get_ticks_msec()), facing_from(flags))
+	_smooth.push(pos, s[3], clampf(s[4], -1.5, 1.5), float(sent_ms), _clock_ms(), facing_from(flags))
 	var st := clampi(int(s[5]), 0, 2)
 	if st != int(stance):
-		set_stance(st as Fighter.Stance, true)
+		set_stance(st as Fighter.Stance, true, true)
 	sprinting = (flags & 1) != 0
 	ads = (flags & 2) != 0
 	var on_floor := (flags & 8) != 0
@@ -169,6 +213,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if away:
 		velocity = Vector3.ZERO          # frozen where it was (its phone sends nothing)
+		_ahead = []
 		model.update_locomotion(Vector2.ZERO, stance, _net_floor, delta)
 		if decided_here and knocked and revived_by == null and knock_hp > 0.0:
 			# Knocked and away, decided here: it bleeds out as a fighter run here does (the referee
@@ -181,7 +226,7 @@ func _physics_process(delta: float) -> void:
 	if _net_pos == Vector3.INF:
 		_net_pos = global_position
 		_net_yaw = aim_yaw
-	var at := _smooth.sample(float(Time.get_ticks_msec()))
+	var at := _smooth.sample(_clock_ms())
 	if not at.is_empty():
 		_net_pos = at.pos
 		_net_yaw = float(at.yaw)
@@ -195,14 +240,19 @@ func _physics_process(delta: float) -> void:
 		# Already smooth (NetSmoother): a quick blend only takes the edge off a correction.
 		global_position = global_position.lerp(_net_pos, 1.0 - exp(-30.0 * delta))
 	velocity = (global_position - prev) / maxf(delta, 0.0001)
+	var ahead := _smooth.ahead(_clock_ms(), _trip_ms())
+	_ahead = [] if ahead.is_empty() else [ahead.pos, ahead.vel, ahead.age]
 	aim_yaw = lerp_angle(aim_yaw, _net_yaw, 1.0 - exp(-30.0 * delta))
 	aim_pitch = lerpf(aim_pitch, _net_pitch, 1.0 - exp(-30.0 * delta))
 	# Its body faces where its phone draws it: where it runs, or still while its camera goes round
 	# (a shot of its own: the aim, for a moment).
-	var turn := 0.0 if _now() - _shot_at < SHOT_FACE_S else _net_turn
+	var turn := 0.0 if _now() - _shot_at < SHOT_FACE_S and not prone else _net_turn
 	body_turn = wrapf(lerp_angle(body_turn, turn, 1.0 - exp(-30.0 * delta)), -PI, PI)
 	rotation.y = aim_yaw
 	model.rotation.y = body_turn
+	prone_yaw = wrapf(aim_yaw + body_turn, -PI, PI)      # (lying, its pads lie the way it is drawn)
+	_lean_on_floor(delta)
+	_pose_pads()
 	var w := weapon()
 	w.tick(delta)
 	var local_v := Basis(Vector3.UP, drawn_yaw()).inverse() * velocity
@@ -213,6 +263,22 @@ func _physics_process(delta: float) -> void:
 	# Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its
 	# footprints on the minimap: the other phone sends no steps, they follow its movement here.
 	_footsteps(delta, _net_floor)
+
+
+## Lying on a slope it leans with it as its phone has it (Fighter._update_lean): its pads lie on the
+## floor, not in it nor above it (the fighters run here keep clear of them), and its drawn body
+## leans so. Its phone sends no lean: the floor's normal comes from a short ray down at its feet
+## (on the floor as its state says), and it takes the lean wherever its states put it (no room
+## check: it is put where they say).
+func _lean_on_floor(delta: float) -> void:
+	var n := Vector3.UP
+	if _net_floor:
+		var hit := trace(global_position + Vector3.UP * 0.4, Vector3.DOWN, 0.8, LAYER_WORLD)
+		if not hit.is_empty() and (hit.normal as Vector3).y > 0.1:
+			n = hit.normal
+	_floor_n = _floor_n.lerp(n, 1.0 - exp(-12.0 * delta)).normalized()
+	if stance == Stance.PRONE:
+		_prone_tilt = _prone_tilt.move_toward(_tilt_for(prone_yaw, _floor_n), 2.0 * delta)
 
 
 ## Hits from this phone's player (DUO / SQUAD: from any fighter running here, never a teammate) are
@@ -249,12 +315,17 @@ func remote_shot(origin: Vector3, dir: Vector3) -> void:
 	dir = dir.normalized()
 	var d := weapon().def
 	_shot_at = _now()
-	if absf(body_turn) > 0.01:
-		body_turn = 0.0                  # (its phone turned it to the crosshair for the shot)
+	if absf(body_turn) > 0.01 and not prone:
+		body_turn = 0.0                  # (its phone turned it to the crosshair for the shot; lying, it turns over slowly)
 		model.rotation.y = 0.0
 		if model.is_inside_tree():
 			model.set_aim(aim_pitch, aim_forward())
 			model.place_gun()
+	elif prone and model.is_inside_tree():
+		# lying, its phone shoots only with the body within Fighter.PRONE_FIRE_CONE of the aim: the
+		# chest and the gun turned to it (Fighter._set_model_aim)
+		_set_model_aim()
+		model.place_gun()
 	var muzzle := model.muzzle_position()
 	model.on_fire()
 	if Weapons.is_melee(d):

@@ -35,6 +35,8 @@ PIECES (server/match/)
     codec.js       protocol v1: encode / decode of every message below.
     world.js       the map's boxes as data: sweeps, rays, line of sight, a grid to find boxes fast.
     motion.js      the movement step (fighter.gd's movement over Godot's move_and_slide).
+    bodies.js      fighters' bodies as solids around that step: room for a stance, the lying
+                   body's pads and turn, never inside another fighter or the map (BODIES).
     combat.js      weapons, shots, hit shapes, lag compensation, damage, armour, items.
     rules.js       rounds, picks, the zone, the team referee (knock, revive), the end of a match.
     room.js        MatchRoom: connections, the tick loop, input queues, snapshots, interest,
@@ -63,13 +65,32 @@ PIECES (server/match/)
 - load/            the load test (LOAD TEST): load.mjs (the command), phones.mjs (the phones),
                    node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
                    workerd).
-- wrangler.toml    the Cloudflare host's config. test/: node --test (npm test in server/ runs it).
+- wrangler.toml    the Cloudflare host's config (no preview addresses; Workers Logs keep what the
+                   code writes, without invocation logs: no request's url, headers or address;
+                   after a deploy one of the code's log events is checked to carry no request
+                   field either, else Workers Logs are turned off for wa-match).
+                   test/: node --test (npm test in server/ runs it).
 
 PROTOCOL V1: GENERAL
-- One WebSocket per player: wss://<wa-match host>/v1/match/<room id>. The room id and the ticket
-  come from wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request
-  that is not a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket
-  (KICK BAD_MESSAGE).
+- One WebSocket per player: wss://<wa-match host>/v1/match/<room id> on the Node host,
+  wss://<wa-match host>/v1/match/<room id>_<pass> on the Cloudflare host while the owner's runtime
+  setting room_pass is on (off: /v1/match/<room id> there too). The url and the ticket come from
+  wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request that is not
+  a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket (KICK
+  BAD_MESSAGE).
+- The room pass (src/host/sign.js): pass = base64url(the first 16 bytes of HMAC-SHA256(
+  MATCH_SERVER_KEY_CF, "WAM1-ROOM\n" room id)), 22 characters without padding, so a room id that
+  carries one is 1 to 41 characters (the whole part stays within the 64). wa-api makes the pass
+  when it answers a seat on the Cloudflare host while room_pass is on (src/match.js). The
+  Cloudflare host checks it before it names a room's object (src/cf/room_do.js roomOf): with
+  room_pass on, a part without the right pass is HTTP 404 and reaches no object; with room_pass off
+  (the default), wa-api's urls carry the room id alone, and the host takes those as well as parts
+  with their pass. The host reads room_pass from the game's database itself (the row of the table
+  config, as wa-api reads it: only true is on), at most once every 30 s per isolate; a read that
+  fails keeps the value known, and with none the pass is asked for (as when on). So wa-api and
+  wa-match deploy in either order (HOSTS AND STORAGE, DEPLOYING). With no key of at least 32
+  characters, every part is a 404 (no room is reached). A phone takes the url as it comes: the
+  part is one name to it.
 - Every message is one frame. Byte 0 is its type. All numbers are little-endian. i8/i16/i32 are
   two's complement, f32 is IEEE 754 single. Every layout is exact: a message whose length is not
   exactly what its layout and counts give is malformed (no trailing bytes, nothing missing).
@@ -335,12 +356,22 @@ PREDICTION AND RECONCILIATION (the phone)
   sends, the same step as the room's (MOVEMENT). On each snapshot it takes YOUR STATE, puts its
   fighter there and steps again every input it sent after ack_seq. A small difference is smoothed
   out on screen over 100 ms; a large one (over 2 m, or "moved by the room") is a cut.
-- YOUR STATE carries all of the room's movement state, so an honest phone is never corrected:
-  test/predict.test.mjs has phones step the room's own code from each YOUR STATE through their own
-  inputs (walking, sprinting, jumps, crouch, prone, ADS, the sidearm, shooting, crates, ramps, the
-  barriers) and land exactly where the next snapshot puts them, every time. Its timers (stance
-  lock, cooldown, reload) come in whole ms: the phone keeps its own exact timers while they agree
-  with YOUR STATE's to the ms, and takes YOUR STATE's when they do not.
+- YOUR STATE carries all of the room's movement state but the way a lying body lies (BODIES: the
+  phone turns its own as the room does), so an honest phone is never corrected, but where its
+  fighter touches another (the room keeps bodies apart, and the phone sees the others about 100 ms
+  in the past, so it cannot know the push exactly: a correction, smoothed). The phone runs the
+  room's body rules around its step as the room does (bodies.js initBody, fitStance as its mover's
+  fit, moveBody), with the others where it last saw them. test/predict.test.mjs has phones step
+  the room's own code from each YOUR STATE through their own inputs (walking, sprinting, jumps,
+  crouch, prone, ADS, the sidearm, shooting, crates, ramps, the barriers) and land exactly where
+  the next snapshot puts them (place, velocity, stance, floor, sprint) every time neither the
+  room's body rules nor the phone's pushed the fighter (bodies.js counts each push), near another
+  fighter too. Where one pushed, the correction is at most what a fighter moves in a tick and a
+  light push (SOFT_PUSH, 4 cm) a tick, never one of the stance: one it saw ahead that has since run
+  on held it back while the room's ran after it (the chase: about 5 cm a tick). In the wander of
+  four phones about one snapshot in thirty is pushed, by 2 cm a tick at most.
+  Its timers (stance lock, cooldown, reload) come in whole ms: the phone keeps its own exact timers
+  while they agree with YOUR STATE's to the ms, and takes YOUR STATE's when they do not.
 - Everything that is not movement (ammo, HP, items, shots that hit) is the room's word: the phone
   may show its own guess at once (the muzzle flash, the tracer, the recoil, the ammo count going
   down) but takes the room's numbers from each snapshot; hit markers and damage come only from HIT.
@@ -348,7 +379,8 @@ PREDICTION AND RECONCILIATION (the phone)
 MOVEMENT (the same step on the room and in FighterMotion)
 - Per player per tick, dt = 1/60 s, in this order (fighter.gd and player.gd at the pin):
   1. the input: hand (switch_weapon), stance (set_stance: a taller stance needs head room, a ray up
-     from the capsule's top - 0.1 m, 0.15 m past the new height, against the map), ADS, SPRINT
+     from the capsule's top - 0.1 m, 0.15 m past the new height, against the map; on the room the
+     new body also needs room among the map, the walls and the fighters: BODIES), ADS, SPRINT
      (set_sprint), JUMP (want_jump), RELOAD, HEAL, WALL, THROW.
   2. stance_lock -= dt; bleeding while knocked; firing (FIRE, COMBAT); the weapon's timers; the heal.
   3. the movement lines of fighter.gd's _physics_process: wish = the stick (limit_length 1) turned
@@ -357,6 +389,8 @@ MOVEMENT (the same step on the room and in FighterMotion)
      toward it by move_toward at 38 m/s^2 on the floor, 9 in the air; on the floor a jump sets
      vy = JUMP_V x rule_jump (or stands up from a crouch / prone); in the air vy -= GRAVITY x dt;
      then move_and_slide; a landing after a drop of more than FALL_SAFE m hurts (drop - 4) x 12.
+     On the room, before it a lying body turns toward the aim as far as it fits, and after it the
+     body is kept out of the other fighters and the map (BODIES).
 - move_speed(): RUN 4.6, SPRINT 5.5 (sprinting and stick y > 0.3), a stick under 0.45 walks at
   WALK 1.85 x deflection / 0.45, CROUCH 1.6, PRONE 0.7, KNOCKED 0.8; x the weapon in hand's
   move_mult, x 0.7 ADS, x the gun's fire_move on a shot's tick and the 11 ticks after it
@@ -369,9 +403,8 @@ MOVEMENT (the same step on the room and in FighterMotion)
   4 passes at 0.4 of the depth, then swept, then its contacts taken with the margin). The body is
   a vertical capsule, feet at the position: standing radius 0.36 height 1.8, crouching 0.36 / 1.25,
   prone 0.32 / 0.7. It collides with the map's boxes (some turned about any axis) and with shield
-  walls. Fighters do not block each other on the room (Godot's bodies do): a phone sees the others
-  about 100 ms in the past and could not predict a block, so its own movement would be corrected
-  every time two players touch.
+  walls. The fighters' bodies are solid to each other too, but around this step, not in it
+  (BODIES): the step stays the engine's own, which the movement vectors below replay.
 - The proof that both agree: the arena lane's Goldens/Arena/motion_vectors.json (made by the
   real Godot game: walk, run, sprint, crouch, prone, jumps, turns, a wall slide, an inside corner,
   a wall's end, a blocked stand-up, steps of 10 .. 25 cm, ledges) and the room's own
@@ -383,21 +416,146 @@ MOVEMENT (the same step on the room and in FighterMotion)
   pallet, by 4 cm), and the test holds each to its limit. The sweep's touch test (Godot's GJK)
   is done in single precision exactly as the engine does it, because its verdict on a near touch
   depends on the last bit. FighterMotion must match the same files the same way; a phone and the
-  room that part at an edge meet again at the next correction.
+  room that part at an edge meet again at the next correction. Both files are the engine's capsule
+  step alone: since bodies are solid, fighter.gd's own movement also has the lying body's pads, a
+  stance's room and the pushes apart (BODIES), so its generators turn those off (Fighter.bodies_on:
+  tools/match/make_match_data.gd does; the arena lane's must when it next makes its runs).
 - The room steps the capsule against the map as DATA (src/core/gen/map_cargo.js: every box collider
   map_builder.gd makes, centre, size and rotation; the spawn barriers apart).
+
+BODIES (fighters solid to each other, never inside the map: src/core/bodies.js as fighter.gd)
+- The owner's rule (10 Dec 2026): players never pass through each other, and no stance change,
+  jump or slide leaves a body inside a wall, a prop or another body. In an online match the room
+  decides; the phone's own fighter does the same, so a touch is a light push and no jerk.
+- A body: its movement capsule (MOVEMENT); lying prone also three pads (balls of 0.28 m) at
+  fighter.gd's PRONE_PADS in the lying body's frame (the head and the arms with the gun, the hips,
+  the legs: the lying body reaches 0.72 m ahead of its feet and 1.24 m behind). The pads clear a
+  flat floor by 2 cm, so on the flat the lying body moves as its capsule alone; a wall, a low
+  ceiling or a fighter stops them (the step moves the capsule alone, so what the move made of a
+  pad's overlap with the map is taken back along the move). They lie along the body yaw: lying
+  down it lies along the aim, and then turns toward the aim at 3.5 rad/s, only as far as its pads
+  fit (never into a wall or a fighter). On a slope steeper than 4.5 degrees the lying body leans
+  with the floor under its capsule (fighter.gd _tilt_for, from the floor normal as YOUR STATE
+  carries it, so the phone leans its own the same), so its pads clear a ramp as they clear the
+  flat. A pad touching the map from above (within 50 degrees of straight up: a stair, a curb, the
+  foot or the crest of a ramp) rests on it: the floor under the lying body is its capsule's, so
+  such a touch neither pushes nor stops it nor counts as inside (a push off a slope would lift the
+  body for the step's snap to pull it straight back down: a creep downhill, tick by tick).
+- Room for a stance (set_stance): where the new body would overlap the map, a wall or a fighter
+  by more than 2 mm it is moved sideways to where it fits, at most 9 cm (all of a tick's stance
+  changes together), never through a wall, and stops there; lying down it may lie turned off the
+  aim by 45, 90, 135 or 180 degrees, the nearest first; with no room the change is refused and
+  nothing moves. A knock lies the body down all the same: with no room within 9 cm (a tight corner)
+  it falls out as far as it must, the nearest of 0.25, 0.5, 1 and 1.5 m first, along a clear way
+  (never through a wall), else where it is.
+- After each fighter's move: what the move made of an overlap with another fighter (the depth
+  past the one it had where it started) is taken back at once, against the other's side flat (a
+  body is a wall: nobody climbs one; it slides along, never through), on top of it or under it
+  along the way out; where a third body or the map blocks that, back along its own move as far
+  as that frees it (in the game, where that sweep back is stopped short by the map, as it is
+  over the edge of a floor the body stepped down from, the body is put at that spot or nearer
+  where it started, where it fits: fighter.gd _put_back, the TRAINING SQUAD's step down in
+  tests/collide_check.gd; the room's bodies.js does not do this yet). What overlap was there
+  before (the other came into it) eases out at half its depth a tick, at most 4 cm, to the side.
+  The velocity into the other goes. Every push apart is swept against the map and the walls
+  alone, the game's too (fighter.gd _apart_move: its engine has the other fighters a tick
+  behind, and one the body touches would stop a push away from another; a body squeezed between
+  two was left inside one, the TRAINING SQUAD's pile-up in tests/collide_check.gd). Then the
+  body is put out of anything of the map or a wall it is in by more than 2 mm (a rounding of the
+  step, a pad brushing what the capsule passed), and the velocity into it goes; never across a
+  wall, and only further out (a pad pressed through a thin wall points out of its far side: it
+  would go through, or back and forth), else it stays. Only the fighters whose bodies can reach
+  it are looked at (a standing body reaches its radius from its feet, a lying one 1.26 m), and
+  with nothing touched nothing more is done.
+- None of it moves a body faster than a sprint: a nudge and the tick's move from a stop stay
+  within one tick of one. A knock with no room at hand is the one fall that may.
+- test/collide.test.mjs (a stage of its own: a wall, a corner, a thin corner, a doorway, stairs, a
+  crate, a shelf): every stance change, jumps and crawling next to each; fighters walking,
+  crouching and crawling into each other head on and off centre, four into one spot, sprinting
+  with jumps; standing on a head, lying down beside a fighter; a knock at a wall and in a tight
+  corner (a thin one too: it falls out of it, never through, then lies still); a quick wall before
+  a fighter; lying still on CARGO's steel ramp (28.6 degrees) facing up, down and across it and
+  knocked down there (it never creeps), crawling onto it head and legs first, up and back down
+  (never in the air), lying across its foot and its crest; crawling under ceilings 0.56 and 0.5 m
+  up (the head stops out of them, the feet stay on the floor): after every tick no overlap of 1 cm,
+  nobody through or over anybody.
+  tests/collide_check.gd checks the same in the game, with the other phone's fighter.
+- A quick wall never lands inside a fighter: before one that stands in the way, none (and none
+  spent) when one is right there. Nor on the thrower's own lying body (the aim may point back over
+  its legs: the lying body turns slower than the aim): past its pads as far as the map lets it,
+  none (and none spent) when it cannot.
+- The hit zones stay where COMBAT puts them, at the aim's yaw, lying too: the solid pads follow
+  the body yaw, which lags the aim while the lying body turns (the snapshot has no body yaw).
+- The body yaw is in no message: protocol v1 is the phones' contract as it stands (YOUR STATE 72
+  bytes, OTHER 14, a longer one refused as MALFORMED), so it waits for a protocol version both
+  sides take. Meanwhile a phone keeps its own lying body's yaw by the same rule from its own
+  inputs (the same turn rate, as far as its pads fit), which a correction does not carry: the two
+  may differ while the body turns, and agree again once it lies along the aim. Another's lying
+  body it takes along its aim. test/predict.test.mjs does both.
+- Where the game's player differs (the room cannot know it; the Unity client follows the room):
+  fighter.gd lies a player down along its drawn facing (where it runs: player.gd facing_mode) and
+  turns its lying body to where it crawls, or holds it there; the room lies it down and turns it
+  along the aim (as the game does a bot). A fighter on another's head stands there in the game
+  (the engine's floor takes bodies too) and can jump from it; the room's step has only the map
+  for a floor: the body is held on the head (pushed out on top) but moves there as in the air,
+  slides off, and cannot jump from it.
+- The game's own online matches have no room (each phone runs its own fighter and draws the
+  other's from its states, a trip and NetSmoother.DELAY_MS late): fighter.gd also keeps out of
+  the other's newest state carried on over the trip (it only holds a move back), and never pushes
+  toward the far side of the first touch. The trip is taken on the safe side: half the measured
+  round trip, up to 1 s (at least 0.3 s before it is measured: arena.gd ahead_trip), plus 250 ms
+  (NetSmoother.AHEAD_MARGIN_MS), as one way may take longer than the other and nothing on a phone
+  tells which. Erring long, two players running at each other stop a little short; once one is
+  seen at rest there, each goes halfway across the gap left and waits for the other
+  (fighter.gd _standoff_with) rather than both stepping in at once, blind.
+  tests/collide_check.gd (two phones in one, running and sprinting head on from 10 m apart, 0 ..
+  750 ms on the way, and 1 s, the longest trip taken, from 20 m apart, where NetSmoother.AHEAD_MAX_MS
+  must hold it and the margin; the trip up to 250 ms longer than taken, 400 ms one way and 100 the
+  other): never through on either phone, at most 0.12 m deep with the trip as taken, at most 0.2 m
+  with it longer (0.11 m measured); from rest 1.6 and 3 m apart, both at once, 100 ms on the way:
+  never through (0.25 m deep). Not a guarantee: they can still pass through each other where neither
+  phone sees the other move before they meet, as each holds back only from where the other last
+  was: two who start toward each other at once from rest a step apart (measured, sprinting: 1.6 m
+  apart from 150 ms on the way, 1.6 to 3 m apart at 250 and 400 ms; from 10 m apart at 1 s), or
+  with a trip more than about 0.35 s longer than taken (before the round trip is measured: 0.3 s
+  taken, so a trip over about 0.6 s). Only a room, with every body where it is, rules that out;
+  on the phones alone it would take holding back every first step toward a near opponent until
+  its phone has seen it (a trip and the margin), which the game does not do. The room needs none
+  of this.
+- The same online, a wall from the other phone: that phone put it down clear of the fighters as it
+  drew them, a trip and more late, so one run here may stand in the spot by then (the wall would
+  shove it out, or stand in its lying body). Then it moves along its way, the least way toward the
+  one who put it down first (the fighter stays behind it, as that phone has it), else the least way
+  away, at most 1 m (ShieldWall.SHIFT_MAX), into no fighter (the other phone's as drawn here too)
+  and its middle across nothing of the map nor another wall; else there is none on this phone (it
+  still counts as one of that player's walls): arena.gd _net_wall_at, ShieldWall.clear_spot.
+  tests/collide_check.gd: standing, lying across and along its way, and with the one who put it
+  down or another wall right behind the spot. The room needs none of this either: it puts each
+  wall where every body is.
+- The same online, the other phone's fighter lying on a slope: no state carries its lean, so it
+  leans here with the floor under it (RemoteFighter._lean_on_floor: the floor's normal from a
+  short ray down at its feet, eased as fighter.gd _update_lean eases it, with no room check: it
+  lies where its states put it), and its pads lie on the slope as on its phone, where the fighters
+  run here keep clear of them. tests/collide_check.gd: lying down on the stage's 15 degree slope
+  facing down, up and across it: its pads never in the slope (they were 0.22 m in it flat) and
+  within 3 cm of its phone's.
+- FighterMotion (Unity) must do the same around its step (bodies.js initBody, fitStance, moveBody),
+  the others' bodies where the phone draws them, and smooth the room's pushes it could not know.
 
 COMBAT (all on the room)
 - Weapons, numbers and rules are weapons.gd's, weapon_state.gd's, fighter.gd's, player.gd's,
   grenade.gd's and shield_wall.gd's, generated into src/core/gen/weapons.js.
 - A shot: when FIRE is held and the weapon in hand can fire (not reloading, cooldown over, no
-  stance_lock, ammo; an empty magazine starts the reload instead). The ray is player.gd's: from the
-  camera's pivot (feet + eye height + 0.02, then CAM_SHOULDER right and CAM_RAISE up in the view's
-  axes, 0.42 / 0.1 with ADS, 0 in a scope, kept out of walls) along the aim plus the room's recoil,
-  starting level with the eye. The room adds the spread (current_spread: hip / ADS, moving, in the
-  air, crouch x 0.75, prone x 0.6, plus the bloom) with its own random numbers, which no phone
-  knows, then traces every pellet against the map, the shield walls and the hit shapes of every
-  enemy (rewound: LAG COMPENSATION) up to the gun's range; the fists reach 2 m.
+  stance_lock, ammo; an empty magazine starts the reload instead); lying, only once the lying body
+  has turned to within 0.6 rad of the aim (PRONE_FIRE_CONE: the gun would point back along the
+  body; a FIRE held meanwhile waits, and with the turn blocked no shot goes). The ray is
+  player.gd's: from the camera's pivot (feet + eye height + 0.02, then CAM_SHOULDER right and
+  CAM_RAISE up in the view's axes, 0.42 / 0.1 with ADS, 0 in a scope, kept out of walls) along the
+  aim plus the room's recoil, starting level with the eye. The room adds the spread
+  (current_spread: hip / ADS, moving, in the air, crouch x 0.75, prone x 0.6, plus the bloom) with
+  its own random numbers, which no phone knows, then traces every pellet against the map, the
+  shield walls and the hit shapes of every enemy (rewound: LAG COMPENSATION) up to the gun's
+  range; the fists reach 2 m.
 - Hit shapes: fighter.gd's hitboxes (a head sphere of 0.12 m and capsules along the bones: neck,
   chest, belly, shoulders, hips, arms, legs, feet) in each stance's pose, taken from the game
   (src/core/gen/hit_shapes.js), turned with the fighter's yaw. Zones: head, body (arms too), limb (legs
@@ -559,7 +717,8 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
-  Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>",
+  Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
+  (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
@@ -731,20 +890,21 @@ HOSTS AND STORAGE (free first)
     seed      a random u32 for the match (spread, the drawn guns); error(e) logs a fault (ROOM
               LIFECYCLE 5); done() when the room has closed.
 - The Cloudflare host (src/cf/, Worker "wa-match"): one Durable Object per room, named by the
-  room id and placed near India (location hint "apac" on the first call), the tick a setTimeout
-  chain, the sockets accepted with the hibernation API as wa-relay's (a running match never
-  hibernates). The matchmaker makes a room by calling its object's make(config) (an RPC call from
-  our own Worker; no public request can); until then a socket for it gets KICK ROOM_CLOSED. For
-  tests, a few small matches a day on the free plan, or the Workers Paid plan (COST AND THE FREE
-  PLAN). Rooms of up to 8 players only, until a measured test on the deployed host says more fit
-  (the local load test fits 50 in one object, not 100: LOAD TEST); BR rooms go to the Node host.
-  Its store (room_do.js):
+  room id (with room_pass on, only once its pass checks: PROTOCOL V1: GENERAL; then no other name
+  reaches or makes an object) and placed near India (location hint "apac" on the first call), the
+  tick a setTimeout chain, the sockets accepted with the hibernation API as wa-relay's (a running
+  match never hibernates). The matchmaker makes a room by calling its object's make(config) (an
+  RPC call from our own Worker; no public request can); until then a socket for it gets KICK
+  ROOM_CLOSED. For tests, a few small matches a day on the free plan, or the Workers Paid plan
+  (COST AND THE FREE PLAN). Rooms of up to 8 players only, until a measured test on the deployed
+  host says more fit (the local load test fits 50 in one object, not 100: LOAD TEST); BR rooms go
+  to the Node host. Its store (room_do.js):
   - the object's own SQLite storage, one small table written only once a room is made (a socket
     for a room id nobody made writes nothing): "room" the save (one row, replaced at each save)
     and "out:<report id>" the outbox. The result and the save's removal are one transaction.
   - its reports go to wa-api through the service binding API (src/host/report.js); wa-api writes
     every table, for both hosts the same way (the Worker keeps the game's D1 binding, as wa-relay,
-    and writes nothing to it).
+    and writes nothing to it; it reads one row there, the runtime setting room_pass).
   - its alarm: while the room runs, never more than 120 s away (set again when it fires), so an
     object that restarted and that nobody came back to still wakes, makes its room again (VOID
     after the 30 s hold) and reports it; then the outbox's next try. A restarted object reads its
@@ -755,7 +915,7 @@ HOSTS AND STORAGE (free first)
 - The Node host (src/node/): one Node.js process holds many rooms, on any Linux VM or container
   with Node.js 22.13 or later (node:http, node:sqlite and an RFC 6455 WebSocket server written on
   node:crypto: no dependency). One command, from server/match/:
-      MATCH_TICKET_KEY=... MATCH_SERVER_KEY=... MATCH_API_URL=https://<wa-api> node src/node/main.js
+      MATCH_TICKET_KEY=... MATCH_SERVER_KEY_NODE=... MATCH_API_URL=https://<wa-api> node src/node/main.js
   (and PORT 8080, MATCH_HOST 127.0.0.1, MATCH_DB match.db, the SQLite file, on a disk that outlives
   the process). The keys are secrets in the environment, never in a file; a key missing is logged
   and then works as on Cloudflare (every ticket refused; no ask taken, no report sent). It listens
@@ -765,8 +925,8 @@ HOSTS AND STORAGE (free first)
   the process makes the room before it answers: MATCHMAKING).
   - its store (store.js): rooms (each running room's last save) and outbox (its reports); the
     result and the save's removal are one transaction. The reports go to wa-api (POST
-    /v1/match/report, signed with MATCH_SERVER_KEY) from the same outbox as the Cloudflare host's,
-    tried again on a timer. At its start it makes every saved room again (resumed or VOID:
+    /v1/match/report, signed with MATCH_SERVER_KEY_NODE) from the same outbox as the Cloudflare
+    host's, tried again on a timer. At its start it makes every saved room again (resumed or VOID:
     PERSISTENCE) and sends what its outbox kept.
   - SIGTERM or SIGINT: every room saved as it is at that moment, every phone told to come back
     (close 1012), the file closed. A new process within 60 s goes on with the round that was going.
@@ -782,12 +942,28 @@ HOSTS AND STORAGE (free first)
   says and cannot tell them apart. The load test runs against both (LOAD TEST).
 - wa-api and the hosts talk in signed HTTPS requests (src/host/sign.js): wa-api asks a host's
   matchmaker (POST /v1/mm) and a host reports to wa-api (POST /v1/match/report). Each carries
-  X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(MATCH_SERVER_KEY, "WAM1\n" method "\n"
+  X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(the host's key, "WAM1\n" method "\n"
   path "\n" ts "\n" the body's SHA-256 in hex)); the receiver takes a time within 60 s of its own
   clock only, and an ask of at most 16 KB. A copy sent again within the 60 s changes nothing: an ask
-  answers the same seat again, a report carries its own id. On Cloudflare a Worker cannot reach
-  another Worker of the same account through its workers.dev address, so wa-api reaches wa-match
-  through a service binding (MATCH) and wa-match reaches wa-api through one (API).
+  answers the same seat again, a report carries its own id. Each host has a key of its own, at
+  least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
+  too) and MATCH_SERVER_KEY_NODE (the Node host's environment); wa-api holds both, signs an ask with
+  that host's key and checks a report with the key of the host it names, so one host's key cannot
+  speak for the other. Until wa-api does so, a host without its own key uses the one key both had
+  before, MATCH_SERVER_KEY (sign.js hostKey); with its own key set, that one is never read. On
+  Cloudflare a Worker cannot reach another Worker of the same account through its workers.dev
+  address, so wa-api reaches wa-match through a service binding (MATCH) and wa-match reaches wa-api
+  through one (API).
+- DEPLOYING (server/README.txt MATCH SERVER has the commands): the database's migrations (0011,
+  0013) first; then wa-match with its keys (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF); then wa-api with
+  the same keys, its binding MATCH and MATCH_CF_URL (wa-match first, so that the binding has a
+  Worker to name); then, with both running and no match going on, the owner turns room_pass on.
+  The room pass does not make the order matter: while room_pass is off (the default) wa-api hands
+  out urls without a pass and wa-match takes them, and wa-match always takes a url with its pass.
+  Each side follows a change of room_pass within about 30 s, so in the minute after one, a join
+  may fail once (the phone asks again): while wa-api's copy of the setting says off and wa-match's
+  still (or already) says on, a url without its pass gets 404. That is so when turning room_pass
+  off again too (wa-api may follow first); once both sides follow it, every url works.
 
 LIMITS (per socket and per room)
 - A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.
@@ -942,6 +1118,9 @@ WHAT AN ATTACKER CAN STILL DO
   its chance; 34 in 300 ms for a 1 v 1 is over 110 a second, where the Node host lets one address
   open 20), kept up for the 30 s a dropped player's slot is held. On Cloudflare nothing limits one
   address: such a stream of requests is a flood of the room's object (its 1,000 a second).
+- While room_pass is off (PROTOCOL V1: GENERAL): open sockets to room ids nobody handed out. Each
+  reaches a Durable Object of that name, which has no room (KICK ROOM_CLOSED, nothing written) but
+  counts against the free plan's requests. With room_pass on, such a name gets 404 and no object.
 
 COST AND THE FREE PLAN (Cloudflare's own pages, read 5 Dec 2026: durable-objects/platform/pricing
 and limits, both modified 13 Nov 2026; workers/platform/pricing)

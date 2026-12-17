@@ -13,10 +13,12 @@ export class HttpError extends Error {
 
 export const bad = () => new HttpError(400, 'bad');
 
+// (HTTPS only from the first answer on, for two years: the admin panel's value)
 const HEADERS = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': 'no-store',
   'x-content-type-options': 'nosniff',
+  'strict-transport-security': 'max-age=63072000; includeSubDomains',
 };
 
 // Every answer carries "now" (server unix ms).

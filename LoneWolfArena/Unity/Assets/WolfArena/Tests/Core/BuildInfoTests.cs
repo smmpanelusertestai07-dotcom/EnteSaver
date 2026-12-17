@@ -10,9 +10,9 @@ namespace WolfArena.Core.Tests
         [Test]
         public void VersionIsTheGodotGamesVersion()
         {
-            // project.godot application/config/version and export_presets.cfg version/code (1.14.0, 31).
-            Assert.That(BuildInfo.Version, Is.EqualTo("1.14.0"));
-            Assert.That(BuildInfo.VersionCode, Is.EqualTo(31));
+            // project.godot application/config/version and export_presets.cfg version/code (1.14.1, 32).
+            Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"));
+            Assert.That(BuildInfo.VersionCode, Is.EqualTo(32));
         }
 
         [Test]
@@ -29,7 +29,7 @@ namespace WolfArena.Core.Tests
             Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(1001));
             Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(1000 + BuildInfo.UnityBuild));
             Assert.That(BuildInfo.UnityVersionCode, Is.GreaterThan(BuildInfo.VersionCode));
-            Assert.That(BuildInfo.UnityVersionName, Is.EqualTo("1.14.0-unity.1"));
+            Assert.That(BuildInfo.UnityVersionName, Is.EqualTo("1.14.1-unity.1"));
             Assert.That(BuildInfo.UnityVersionName,
                 Is.EqualTo(BuildInfo.Version + "-unity." + BuildInfo.UnityBuild.ToString(CultureInfo.InvariantCulture)));
         }

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, FAILED_CHECKS, MISS_WAIT, ORDER_CHECKS, ORDER_GIVE_UP, ORDERS_PER_DAY, ORDERS_WATCHED_FROM, WITHDRAWS_PER_DAY } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
-import { MIN, Player, T0, audit, buyCoins, challenge, clock, fakePay, get, give, hello, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
+import { MIN, Player, T0, audit, bought, buyCoins, challenge, clock, fakePay, get, give, hello, legacyGift, makeKeys, post, q, q1, send, setCfg, wallet } from '../../test/helpers.mjs';
 import { Client, makeHubFor } from '../../relay/test/fakes.mjs';
 import worker from '../../src/index.js';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
@@ -119,7 +119,8 @@ describe('one user', () => {
     const env = freshEnv();
     const a = await player(env, 'Ann');
     const c = await player(env, 'Cid');
-    give(env, a, 80, 150);
+    bought(env, a, 5); // (only coins an account bought can be sent)
+    give(env, a, 75, 150);
     assert.equal((await gift(env, a, c, 5)).status, 200);
     const w = await post(env, a, '/v1/withdraw', { upi: 'ann@ybl', amount: 100 });
     clock.add(MIN);
@@ -147,13 +148,64 @@ describe('one user', () => {
       ['admin', 3, 0, 'Added by admin: sorry for the lag'],
       ['withdraw', 0, -100, 'Withdrawal to ann@ybl (requested)'],
       ['gift', -5, 0, 'Gift to Cid'],
-      ['admin', 80, 150, 'Added by admin: test'],
+      ['admin', 75, 150, 'Added by admin: test'],
+      ['buy', 5, 0, 'Coins bought (UPI ₹?)'],
     ]);
     const other = (await b.get('user', { id: c.id })).body.ledger.list;
     assert.deepEqual(other.map((x) => [x.kind, x.d, x.reason, x.name]), [['gift', 5, 'Gift from Ann', 'Cid']], "the gift on the receiver's page too");
     assert.ok(!JSON.stringify(r.body).includes(BLOB), 'never the restore blob');
     assert.ok(!r.text.includes('BEGIN PUBLIC KEY') && !r.text.includes('"vkey"'), 'never the key or the order secret');
     assert.deepEqual([(await b.get('user', { id: 'f'.repeat(32) })).status, (await b.get('user', { id: 'nope' })).status], [404, 400]);
+    audit(env);
+  });
+
+  test('the GIFTS card: bought, what it may still send, what it can send now (bought coins wait out the hold), sent and got; none for a deleted player', async () => {
+    const env = freshEnv();
+    setCfg(env, 'gift_hold_h', 2);
+    const HOUR = 60 * MIN;
+    const [a, c, d] = [await player(env, 'Ann'), await player(env, 'Cid'), await player(env, 'Dev')];
+    bought(env, a, 30);
+    bought(env, d, 5);
+    give(env, a, 7); // (coins an admin added: never sent as gifts)
+    clock.add(3 * HOUR);
+    assert.equal((await gift(env, a, c, 10)).status, 200);
+    assert.equal((await gift(env, d, a, 5)).status, 200);
+    bought(env, a, 20); // (bought now: held for 2 hours)
+    let b = await loggedIn(env);
+    const card = async (p) => {
+      const r = await b.get('user', { id: p.id });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body.gift;
+    };
+    const game = async (p) => (await get(env, p, '/v1/gift/limits')).body.sendable;
+    const ann = { block_send: false, block_receive: false, bought: 50, may: 40, can_send_now: 20, held: 20, sent: 10, got: 5 };
+    assert.deepEqual(await card(a), ann);
+    assert.equal(await game(a), 20, 'what the game lets it send');
+    assert.deepEqual(await card(c), { block_send: false, block_receive: false, bought: 0, may: 0, can_send_now: 0, held: 0, sent: 0, got: 10 });
+    clock.add(2 * HOUR);
+    b = await loggedIn(env, 'owner', { make: false }); // (the panel's session ended while the clock moved)
+    assert.deepEqual(await card(a), { ...ann, can_send_now: 40, held: 0 });
+    assert.equal(await game(a), 40);
+    // a MINUS leaves what it may send; what it can send now is at most its DEPOSIT (52 - 30)
+    assert.equal((await coinsCall(b, a.id, 'minus', 'deposit', 30, 'a correction')).status, 200);
+    assert.deepEqual(await card(a), { ...ann, can_send_now: 22, held: 0 });
+    assert.equal(await game(a), 22);
+    // nothing while it is blocked
+    assert.equal((await b.post('user/block', { id: a.id, reason: 'a check', confirm: 'Ann', op: newOp() })).status, 200);
+    assert.deepEqual(await card(a), { ...ann, can_send_now: 0, held: 0 });
+    assert.equal((await b.post('user/unblock', { id: a.id, op: newOp() })).status, 200);
+    assert.deepEqual(await card(a), { ...ann, can_send_now: 22, held: 0 });
+    const off = await b.post('user/gift_block', { id: a.id, block_send: true, block_receive: true, reason: 'a check', op: newOp() });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    assert.deepEqual(await card(a), { ...ann, block_send: true, block_receive: true, can_send_now: 0, held: 0 });
+    assert.equal(await game(a), 0);
+    // a gift made before only bought coins could be sent: below 0, nothing to send
+    legacyGift(env, c, d, 3, 'legacy_gift_op_0123456789');
+    assert.deepEqual(await card(c), { block_send: false, block_receive: false, bought: 0, may: -3, can_send_now: 0, held: 0, sent: 3, got: 10 });
+    const del = await b.post('user/delete', { id: c.id, reason: 'asked to', confirm: 'Cid', op: newOp() });
+    assert.equal(del.status, 200, JSON.stringify(del.body));
+    const page = (await b.get('user', { id: c.id })).body;
+    assert.deepEqual([page.account, page.gift], [null, null]);
     audit(env);
   });
 });
@@ -236,7 +288,7 @@ describe('BLOCK and UNBLOCK', () => {
     const a = await player(env, 'Mallory');
     const friend = await player(env, 'Friend');
     give(env, a, 40, 60);
-    give(env, friend, 20);
+    bought(env, friend, 20);
     assert.equal((await post(env, a, '/v1/restore/save', { dev: DEV, blob: BLOB })).status, 200);
     assert.equal(await relayLogin(env, a), 0);
     const b = await loggedIn(env);
@@ -518,14 +570,15 @@ describe('DELETE', () => {
     const env = freshEnv({ signup_bonus: 10, withdraw_min_bought: 0 }); // (no purchase needed for its requests)
     const a = await player(env, 'Gone');
     const friend = await player(env, 'Friend');
-    give(env, a, 20, 250);
+    bought(env, a, 5);
+    give(env, a, 15, 250);
     assert.equal((await gift(env, a, friend, 5)).status, 200);
     const w1 = await post(env, a, '/v1/withdraw', { upi: 'gone@ybl', amount: 100 });
     clock.add(MIN);
     const w2 = await post(env, a, '/v1/withdraw', { upi: 'gone@ybl', amount: 100 });
     assert.equal((await post(env, a, '/v1/restore/save', { dev: DEV, blob: BLOB })).status, 200);
     q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at, utr) VALUES ('WA0000000000000000000000CC', ?, 'c100', 100, '10.00', 'k', 'u', 'paid', ?, ?, ?, 'UTR1')", a.id, T0, T0 + MIN, T0);
-    assert.deepEqual(wallet(env, a), { coins: 75, win_coins: 50, deposit: 25 }, '10 bonus + 20 - 5 deposit; 250 - 200 winning');
+    assert.deepEqual(wallet(env, a), { coins: 75, win_coins: 50, deposit: 25 }, '10 bonus + 5 bought + 15 - 5 deposit; 250 - 200 winning');
     const b = await loggedIn(env);
     clock.add(MIN);
     const op = newOp();
@@ -548,7 +601,7 @@ describe('DELETE', () => {
       written_off: { deposit: 25, winning: 250, paid_coins: 0 },
     });
     assert.deepEqual(q(env, 'SELECT kind FROM ledger WHERE pid = ? ORDER BY n', a.id).map((x) => x.kind), [
-      'bonus', 'admin', 'gift', 'withdraw', 'withdraw', 'withdraw_back', 'withdraw_back', 'writeoff',
+      'bonus', 'buy', 'admin', 'gift', 'withdraw', 'withdraw', 'withdraw_back', 'withdraw_back', 'writeoff',
     ], 'its history stays for the books');
     assert.equal(q(env, 'SELECT COUNT(*) AS n FROM pay_orders WHERE pid = ?', a.id)[0].n, 1, 'and its orders');
     assert.deepEqual((await b.get('withdrawals', { state: 'rejected' })).body.list.map((x) => [x.player, x.bought_inr]), [['deleted', null], ['deleted', null]]);
@@ -823,7 +876,8 @@ test("the phone a DELETE let start again has the day's limits of a new player (g
   try {
     const a = await player(env, 'Again');
     const friend = await player(env, 'Pal');
-    give(env, a, 20, 100 * WITHDRAWS_PER_DAY);
+    bought(env, a, 30); // (only coins an account bought can be sent)
+    give(env, a, 0, 100 * WITHDRAWS_PER_DAY);
     // the old account used up today's limits
     for (let i = 0; i < 2; i++) assert.equal((await gift(env, a, friend, 10)).status, 200);
     assert.deepEqual([(await gift(env, a, friend, 1)).body.err], ['cap']);
@@ -840,7 +894,8 @@ test("the phone a DELETE let start again has the day's limits of a new player (g
     // the same phone, the same day: a new account with the same id; only its own rows count
     const back = await hello(env, a);
     assert.equal(back.body.fresh, true);
-    give(env, a, 30, 100);
+    bought(env, a, 30);
+    give(env, a, 0, 100);
     assert.equal((await gift(env, a, friend, 10)).status, 200, 'the gift cap counts only the new account');
     assert.equal((await gift(env, a, friend, 10)).status, 200);
     const capped = await gift(env, a, friend, 1);
@@ -849,7 +904,7 @@ test("the phone a DELETE let start again has the day's limits of a new player (g
     const order = await post(env, a, '/v1/buy', { pack: 'p10' });
     assert.equal(order.status, 200, JSON.stringify(order.body));
     assert.deepEqual([order.body.coins, order.body.inr], [10, '10.00']);
-    assert.deepEqual(wallet(env, a), { coins: back.body.coins + 10, win_coins: 0, deposit: back.body.coins + 10 }, 'its welcome coins + 30 - 20 gifted; 100 asked for');
+    assert.deepEqual(wallet(env, a), { coins: back.body.coins + 10, win_coins: 0, deposit: back.body.coins + 10 }, 'its welcome coins + 30 bought - 20 gifted; 100 asked for');
     audit(env);
   } finally {
     gw.restore();

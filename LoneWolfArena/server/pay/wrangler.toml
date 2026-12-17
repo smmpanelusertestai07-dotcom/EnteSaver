@@ -4,6 +4,7 @@ name = "wa-pay"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+preview_urls = false
 
 [[d1_databases]]
 binding = "DB"
@@ -12,7 +13,19 @@ database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
 migrations_dir = "migrations"
 migrations_table = "d1_migrations_pay"
 
+# Secrets (npx wrangler secret put <NAME> in pay/; never in this file), both optional (README MONEY
+# V3 STEP 1): TRANZUPI_HOOK_TOKEN (the webhook's address token, the same value as wa-api's) and
+# PAY_WEBHOOK_SECRET (another payment service's webhook secret: without it their calls answer 404).
+
 # TranzUPI's webhook (form posts) goes on to the game API, which owns orders and coins.
 [[services]]
 binding = "API"
 service = "wa-api"
+
+# Workers Logs: what the code writes (never a key, a signature, a UPI ID, a webhook address or an IP).
+# No invocation logs: those would keep every request's URL, headers and IP.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

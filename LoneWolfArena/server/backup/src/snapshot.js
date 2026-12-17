@@ -1,0 +1,363 @@
+// THE WEEKLY BACKUP (README.txt): a copy of the game's money database (binding DB, wolf-arena) in
+// wa-backup's own database (binding BACKUP, wolf-arena-backup). The money database is only read:
+// every statement sent to DB is a SELECT (test/backup.test.mjs proves it through a proxy).
+//
+// WHEN. The cron runs every night at 02:53 IST. A run starts when today (IST) is a Sunday, or when no
+// good run ('ok' or 'partial') is newer than 7 days, and never twice on one IST day (any run of today,
+// even one that failed or was killed while 'started', waits for the next day). The rule and the new
+// run row are one statement, so two crons at the same moment cannot both start one.
+//
+// WHAT. Three lists of the money database's tables (a test reads every CREATE TABLE of
+// server/migrations and server/pay/migrations and fails on a table in no list):
+//   SKIP    not copied: match_results (anti-cheat evidence, rows up to 256 KB, never pruned), ip_days
+//           (keyed IP counts of 2 days), the admin log-ins (made again with admin/tools/make_admin.mjs),
+//           REPORT A PLAYER's reports, stored checks and day counters (kept 90 days at most, words
+//           and lines too: no copy keeps them longer), and SQLite's, D1's and Cloudflare's own tables
+//           (sqlite_, d1_, _cf_; the two migrations tables go into the manifest instead)
+//   APPEND  tables whose rows are only ever inserted (a test reads every statement of server/ that
+//           writes them): copied as increments, only the rows past the mark (backup_marks: the
+//           highest rowid copied and that row's JSON then). A mark whose row is gone or not the same
+//           any more (another database behind DB, one restored from an older run, a column added)
+//           starts the table over from its first row: a new base.
+//   FULL    every other table, a table no list knows yet too: copied whole every run
+// The money tables (MONEY) are copied first.
+//
+// HOW (the D1 limits: a batch is one query and one transaction; a value or row at most 2,000,000
+// bytes; a statement's text at most 100,000 bytes; https://developers.cloudflare.com/d1/platform/limits/):
+//   Q0 BACKUP  one batch: the rule and the run row 'started' (a run killed on the way stays visible),
+//              and the APPEND tables' marks
+//   Q1 DB      the schema (sqlite_master): the tables, their CREATE sql and their indexes
+//   Q2 DB      one batch: each copied table's columns (PRAGMA table_info) and both migrations lists
+//   Q3 DB      one batch: per table the rows this run copies (APPEND: past the mark when its row is
+//              still the same, else all): how many, the highest rowid, their JSON's bytes and the
+//              longest row's
+//   Q3b DB     one batch: per table with rows, the rowid of every `step`-th of them (a window
+//              function), step = clamp(floor(PART_BYTES / the longest row), 1, STEP_MAX): the parts'
+//              bounds, so a part holds `step` rows however sparse the rowids are
+//   Q4 DB      ONE batch, so one read transaction and a consistent copy: per table one statement per
+//              part, each
+//                SELECT json_group_array(json_array("c1", ..., "ck")) ... WHERE rowid BETWEEN ?1 AND ?2
+//              and a last one for the rows past the highest rowid of Q3 (rows added since); per
+//              APPEND table its last row (the new mark). SQLite builds the JSON; the Worker never
+//              parses it, it only hands the strings on.
+//   Q5 BACKUP  one batch: every part, the APPEND marks, the run row 'ok' or 'partial' with its
+//              manifest, and the pruning: the FULL parts of good runs past the newest KEEP_GOOD
+//              (APPEND parts are kept for good: each holds rows no other part has; a good run's row
+//              too: its manifest says which rows its APPEND parts hold), and the rows of runs that
+//              failed, were too big or were killed, after KEEP_BAD_DAYS (they have no parts: parts
+//              are written only in the batch that ends a run 'ok' or 'partial')
+//   Q6 BACKUP  the run's took_ms and the backup database's size after Q5
+// SIZE. Every byte a run copies passes through the Worker inside its CPU time (Free: 10 ms for a
+// cron invocation, and going over ends the whole invocation): BACKUP_MAX_BYTES bounds a run's bytes
+// and PARTS_MAX its statements. The money tables alone over either: 'too_big', nothing kept (HOME
+// red). Only the rest over: 'partial', the money tables kept and the tables left out named in the
+// manifest's skipped_size (HOME amber). A table with a row longer than ROW_MAX cannot be copied at
+// all (the same two outcomes).
+// Any error: 'failed' with the message (never a row of data); the next night tries again.
+
+const DAY = 86400000;
+const IST_OFFSET = 19800000; // UTC+5:30
+export const istDay = (ms) => Math.floor((ms + IST_OFFSET) / DAY);
+export const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
+
+// THE SIZES (public constants).
+//   BACKUP_MAX_BYTES  the JSON bytes one run may copy. Measured: the Worker's side of moving 1 MB of
+//                     rows (the D1 result parsed into strings, the next batch written out again) took
+//                     about 5 ms of CPU on the lane's machine, so about 2 MB fit in 10 ms; this is half
+//                     of that. Each run row keeps its bytes and took_ms (HOME shows them), to set it
+//                     again from what the live runs show.
+//   PART_BYTES        a part's size at most (the longest row times step; a value may be 2,000,000)
+//   ROW_MAX           a row's JSON longer than this cannot be copied
+//   STEP_MAX          rows in one part at most
+//   PARTS_MAX         Q4's statements in one run at most (a table's parts and its last statement):
+//                     one long row among many short ones makes a small step and many parts
+//   KEEP_GOOD         good runs whose FULL parts are kept (8 weeks)
+//   KEEP_BAD_DAYS     days a failed, too big or killed run is kept
+export const BACKUP_MAX_BYTES = 1000000;
+export const PART_BYTES = 900000;
+export const ROW_MAX = 1900000;
+export const STEP_MAX = 5000;
+export const PARTS_MAX = 250;
+export const KEEP_GOOD = 8;
+export const KEEP_BAD_DAYS = 30;
+
+// REPORT A PLAYER's reports, stored checks and day counters are left out: no copy keeps a report's
+// words and lines past its 90 days (../README.txt REPORTS KEPT), and their rows never crowd the
+// run's bytes. A restore loses only that moderation history; the bans (player_bans, match_actions)
+// are copied, so they survive it.
+export const SKIP = Object.freeze([
+  'match_results', 'ip_days', 'admin_sessions', 'admin_fails', 'admin_locks', 'admin_users', 'reports', 'report_checks', 'report_days',
+]);
+export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
+export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);
+export const FULL = Object.freeze([
+  'accounts', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'restores', 'config', 'match_paid', 'match_seats',
+  'downloads', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
+]);
+export const MONEY = Object.freeze([
+  'accounts', 'ledger', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'pay_events', 'gifts', 'gift_backs', 'restores',
+  'config', 'match_paid', 'match_seats',
+]);
+
+// skip, append or full (a table no list knows: full).
+export function kindOf(name) {
+  if (SKIP.includes(name) || SKIP_PREFIXES.some((p) => name.startsWith(p))) return 'skip';
+  return APPEND.includes(name) ? 'append' : 'full';
+}
+
+// A name in a statement: "..." with " doubled.
+export const quoted = (name) => `"${String(name).replaceAll('"', '""')}"`;
+
+// (Q0) today's run, when the rule says so: its number (no row: not today)
+const START =
+  "INSERT INTO backup_runs (day, started, state) SELECT ?1, ?2, 'started' " +
+  'WHERE NOT EXISTS (SELECT 1 FROM backup_runs WHERE day = ?1) ' +
+  "AND (?3 = 1 OR NOT EXISTS (SELECT 1 FROM backup_runs WHERE state IN ('ok', 'partial') AND day > ?4)) " +
+  'RETURNING run';
+const MARKS = 'SELECT tbl, hi, last FROM backup_marks';
+// (Q1) the money database's tables and indexes, in the order they were made
+const SCHEMA = "SELECT type, name, tbl_name AS tbl, sql FROM sqlite_master WHERE type IN ('table', 'index') ORDER BY rowid";
+// (Q2)
+const MIGRATIONS = (table) => `SELECT name FROM ${quoted(table)} ORDER BY id`;
+const COLUMNS = (table) => `PRAGMA table_info(${quoted(table)})`;
+// (Q3) the rows a run copies of a table: those past `after`, which is the mark ?1 when the row at
+// ?1 is still the JSON ?2, else ?3 (every row). A table with no mark: ?1 = ?3 and ?2 NULL.
+const jsonRow = (cols) => `json_array(${cols.map(quoted).join(', ')})`;
+const bytesOf = (cols) => `length(CAST(${jsonRow(cols)} AS BLOB))`;
+const AFTER = (t, cols) => `(SELECT CASE WHEN (SELECT ${jsonRow(cols)} FROM ${quoted(t)} WHERE rowid = ?1) IS ?2 THEN ?1 ELSE ?3 END)`;
+const SIZE = (t, cols) =>
+  `SELECT count(*) AS n, max(rowid) AS hi, coalesce(sum(${bytesOf(cols)}), 0) AS bytes, ` +
+  `coalesce(max(${bytesOf(cols)}), 0) AS longest, ${AFTER(t, cols)} AS after FROM ${quoted(t)} WHERE rowid > ${AFTER(t, cols)}`;
+// (Q3b) the rowid of the 1st, (step+1)th, (2 step+1)th ... row past ?1
+const BOUNDS = (t) =>
+  `SELECT id FROM (SELECT rowid AS id, row_number() OVER (ORDER BY rowid) AS i FROM ${quoted(t)} WHERE rowid > ?1) ` +
+  'WHERE (i - 1) % ?2 = 0 ORDER BY id';
+// (Q4) one part: a rowid range, or (tail) the rows past a rowid, at most ?2 of them
+const ROWID = '"_wa_backup_rowid_"';
+const PART = (t, cols, tail) =>
+  `SELECT json_group_array(${jsonRow(cols)}) AS data, count(*) AS rows, min(${ROWID}) AS lo, max(${ROWID}) AS hi ` +
+  `FROM (SELECT rowid AS ${ROWID}, ${cols.map(quoted).join(', ')} FROM ${quoted(t)} ` +
+  `WHERE ${tail ? 'rowid > ?1 ORDER BY rowid LIMIT ?2' : 'rowid BETWEEN ?1 AND ?2 ORDER BY rowid'})`;
+// (Q4) an APPEND table's last row: its new mark
+const LAST = (t, cols) => `SELECT rowid AS id, ${jsonRow(cols)} AS j FROM ${quoted(t)} ORDER BY rowid DESC LIMIT 1`;
+// (Q5)
+const PUT_PART = 'INSERT INTO backup_parts (run, part, tbl, kind, lo, rows, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)';
+const PUT_MARK = 'INSERT INTO backup_marks (tbl, hi, last) VALUES (?1, ?2, ?3) ON CONFLICT (tbl) DO UPDATE SET hi = excluded.hi, last = excluded.last';
+const END =
+  'UPDATE backup_runs SET state = ?2, tables = ?3, rows = ?4, bytes = ?5, schema_v = ?6, took_ms = ?7, error = ?8, ' +
+  "manifest = ?9 WHERE run = ?1 AND state = 'started'";
+const DROP_OLD_FULL =
+  "DELETE FROM backup_parts WHERE kind = 'full' AND run IN " +
+  "(SELECT run FROM backup_runs WHERE state IN ('ok', 'partial') ORDER BY run DESC LIMIT -1 OFFSET ?1)";
+const DROP_BAD_RUNS = "DELETE FROM backup_runs WHERE state IN ('started', 'failed', 'too_big') AND started < ?1";
+// (Q6)
+const SIZE_AFTER = 'UPDATE backup_runs SET took_ms = ?2, size = ?3 WHERE run = ?1';
+
+// The day's run on BACKUP, if the rule starts one: {run, day, marks} or null.
+export async function startRun(db, now) {
+  const day = istDay(now);
+  const sunday = new Date(day * DAY).getUTCDay() === 0;
+  const [started, marks] = await db.batch([
+    db.prepare(START).bind(dateOf(day), now, sunday ? 1 : 0, dateOf(day - 7)),
+    db.prepare(MARKS),
+  ]);
+  const run = started.results[0]?.run ?? null;
+  if (run === null) return null;
+  return { run, day: dateOf(day), marks: Object.fromEntries(marks.results.map((m) => [m.tbl, { hi: m.hi, last: m.last }])) };
+}
+
+// What a run copies, from sqlite_master's rows: the tables to copy (money first, then the rest in
+// the order they were made) with their kind and CREATE sql, the tables left out, the schema of the
+// copied tables and their indexes, and which migrations tables there are.
+export function planOf(master) {
+  const tables = master.filter((r) => r.type === 'table');
+  const copied = tables.filter((r) => kindOf(r.name) !== 'skip');
+  const money = MONEY.map((n) => copied.find((r) => r.name === n)).filter(Boolean);
+  const rest = copied.filter((r) => !MONEY.includes(r.name));
+  const names = new Set(copied.map((r) => r.name));
+  return {
+    tables: [...money, ...rest].map((r) => ({ name: r.name, kind: kindOf(r.name), sql: r.sql })),
+    skipped: tables.map((r) => r.name).filter((n) => SKIP.includes(n)),
+    schema: master.filter((r) => names.has(r.tbl) && r.sql).map((r) => [r.type, r.name, r.sql]),
+    migrations: tables.some((r) => r.name === 'd1_migrations'),
+    migrationsPay: tables.some((r) => r.name === 'd1_migrations_pay'),
+  };
+}
+
+// The rows of one table a run copies (past `after`), as rowid ranges [lo, hi] from Q3b's bounds
+// (the rowid of every step-th row), the first from right after `after`, the last to Q3's highest
+// rowid; then [highest, null]: the rows added after Q3 (all rows past `after` when Q3 saw none).
+export function rangesOf(bounds, size, after) {
+  const out = [];
+  if (size.n > 0) {
+    const starts = [after + 1, ...bounds.slice(1)];
+    starts.forEach((lo, k) => out.push([lo, k + 1 < starts.length ? starts[k + 1] - 1 : size.hi]));
+  }
+  out.push([size.n > 0 ? size.hi : after, null]);
+  return out;
+}
+
+export const stepOf = (longest) => Math.max(1, Math.min(STEP_MAX, Math.floor(PART_BYTES / Math.max(1, longest))));
+const num = (n) => n.toLocaleString('en-US');
+
+// What one table needs of a run: its JSON's bytes and Q4's statements (its parts and the last one).
+const needOf = (s) => ({ bytes: s.bytes + s.n + 2, parts: Math.ceil(s.n / s.step) + 1 });
+
+// Which tables fit in a run (bytes: max; statements: PARTS_MAX), money first: {copy, skippedSize}
+// or {tooBig: why}. sizes: Q3's {n, bytes, longest} and the step per table.
+export function fitOf(tables, sizes, max = BACKUP_MAX_BYTES) {
+  const copy = [];
+  const skippedSize = [];
+  let bytes = 0;
+  let parts = 0;
+  for (const t of tables) {
+    const s = sizes[t.name];
+    const need = needOf(s);
+    const money = MONEY.includes(t.name);
+    if (s.longest > ROW_MAX) {
+      if (money) return { tooBig: `a row of ${t.name} is ${num(s.longest)} bytes as JSON, over ROW_MAX (${num(ROW_MAX)})` };
+      skippedSize.push(t.name);
+    } else if (bytes + need.bytes > max || parts + need.parts > PARTS_MAX) {
+      if (money) {
+        const all = tables.filter((x) => MONEY.includes(x.name)).map((x) => needOf(sizes[x.name]));
+        const allBytes = all.reduce((a, x) => a + x.bytes, 0);
+        const allParts = all.reduce((a, x) => a + x.parts, 0);
+        return {
+          tooBig: allBytes > max
+            ? `the money tables are ${num(allBytes)} bytes, over BACKUP_MAX_BYTES (${num(max)})`
+            : `the money tables need ${num(allParts)} parts, over PARTS_MAX (${num(PARTS_MAX)})`,
+        };
+      }
+      skippedSize.push(t.name);
+    } else {
+      bytes += need.bytes;
+      parts += need.parts;
+      copy.push(t);
+    }
+  }
+  return { copy, skippedSize };
+}
+
+// A batch of none is no query.
+const batchOf = (db, list) => (list.length ? db.batch(list) : Promise.resolve([]));
+
+// An error as the run keeps it: its message only (never a row of data), at most 300 characters.
+const errorOf = (e) => String(e && e.message ? e.message : e).slice(0, 300);
+
+// The run's end when nothing is copied (failed, too_big), with the pruning of old bad runs.
+async function endBare(env, run, state, error, schemaV, manifest, t0, now) {
+  const db = env.BACKUP;
+  await db.batch([
+    db.prepare(END).bind(run, state, 0, 0, 0, schemaV, Date.now() - t0, error, JSON.stringify(manifest)),
+    db.prepare(DROP_BAD_RUNS).bind(now - KEEP_BAD_DAYS * DAY),
+  ]);
+}
+
+// The backup part of the cron: a run when the rule says so. Answers what happened (for the log).
+export async function backup(env, now, max = BACKUP_MAX_BYTES) {
+  if (!env.DB || !env.BACKUP) return { due: false, why: `the D1 binding ${env.DB ? 'BACKUP' : 'DB'} is missing` };
+  const t0 = Date.now();
+  const started = await startRun(env.BACKUP, now);
+  if (!started) return { due: false };
+  const { run, marks } = started;
+  let schemaV = '';
+  let manifest = {};
+  try {
+    const DB = env.DB;
+    // Q1, Q2: the schema, the columns, the migrations
+    const plan = planOf((await DB.prepare(SCHEMA).all()).results);
+    if (!plan.tables.some((t) => t.name === 'accounts')) throw new Error('the money database has no accounts table: is DB bound to wolf-arena?');
+    const migTables = [plan.migrations && 'd1_migrations', plan.migrationsPay && 'd1_migrations_pay'].filter(Boolean);
+    const got = await DB.batch([...plan.tables.map((t) => DB.prepare(COLUMNS(t.name))), ...migTables.map((t) => DB.prepare(MIGRATIONS(t)))]);
+    const cols = Object.fromEntries(plan.tables.map((t, i) => [t.name, got[i].results.map((c) => c.name)]));
+    const migs = got.slice(plan.tables.length).map((r) => r.results.map((x) => x.name));
+    const migrations = plan.migrations ? migs.shift() : [];
+    const migrationsPay = plan.migrationsPay ? migs.shift() : [];
+    schemaV = [migrations.at(-1) ?? '', migrationsPay.at(-1) ?? ''].join(' ').trim();
+    manifest = { tables: {}, skipped: plan.skipped, skipped_size: [], migrations, migrations_pay: migrationsPay, schema: plan.schema };
+
+    // Q3: what each table holds to copy: the rows past `after` (an APPEND table's mark when the row
+    // there is still the one copied, else every row: a new base)
+    const NONE = Number.MIN_SAFE_INTEGER;
+    const sized = await batchOf(DB, plan.tables.map((t) => {
+      const m = t.kind === 'append' ? marks[t.name] : undefined;
+      return DB.prepare(SIZE(t.name, cols[t.name])).bind(m ? m.hi : NONE, m ? m.last : null, NONE);
+    }));
+    const after = {};
+    const sizes = Object.fromEntries(plan.tables.map((t, i) => {
+      const r = sized[i].results[0];
+      const longest = Number(r.longest);
+      after[t.name] = Number(r.after);
+      return [t.name, { n: Number(r.n), hi: r.hi, bytes: Number(r.bytes), longest, step: stepOf(longest) }];
+    }));
+    const fit = fitOf(plan.tables, sizes, max);
+    if (fit.tooBig) {
+      await endBare(env, run, 'too_big', fit.tooBig, schemaV, manifest, t0, now);
+      return { due: true, run, state: 'too_big', error: fit.tooBig };
+    }
+
+    // Q3b: the parts' bounds of every table with rows
+    const full = fit.copy.filter((t) => sizes[t.name].n > 0);
+    const bounded = await batchOf(DB, full.map((t) => DB.prepare(BOUNDS(t.name)).bind(after[t.name], sizes[t.name].step)));
+    const bounds = Object.fromEntries(full.map((t, i) => [t.name, bounded[i].results.map((r) => r.id)]));
+
+    // Q4: every part in one read transaction
+    const asks = [];
+    for (const t of fit.copy) {
+      const { step } = sizes[t.name];
+      for (const [lo, hi] of rangesOf(bounds[t.name] ?? [], sizes[t.name], after[t.name])) {
+        asks.push({ t, step, tail: hi === null, st: DB.prepare(PART(t.name, cols[t.name], hi === null)).bind(lo, hi ?? step) });
+      }
+    }
+    const lasts = fit.copy.filter((t) => t.kind === 'append');
+    const read = await batchOf(DB, [...asks.map((a) => a.st), ...lasts.map((t) => DB.prepare(LAST(t.name, cols[t.name])))]);
+
+    // Q5: the parts, the marks, the run's end, the pruning
+    const db = env.BACKUP;
+    const puts = [];
+    let rows = 0;
+    let bytes = 0;
+    asks.forEach((a, i) => {
+      const r = read[i].results[0];
+      const n = Number(r.rows);
+      if (a.tail && n >= a.step) throw new Error(`${a.t.name} grew by ${num(a.step)} or more rows during the run`);
+      const name = a.t.name;
+      const entry = (manifest.tables[name] ??= { kind: a.t.kind, cols: cols[name], rows: 0, bytes: 0 });
+      if (a.t.kind === 'append' && entry.from === undefined) entry.from = entry.to = after[name] === NONE ? 0 : after[name];
+      if (n === 0) return;
+      entry.rows += n;
+      entry.bytes += r.data.length;
+      if (a.t.kind === 'append') entry.to = Math.max(entry.to, r.hi);
+      rows += n;
+      bytes += r.data.length;
+      puts.push(db.prepare(PUT_PART).bind(run, puts.length + 1, name, a.t.kind, r.lo, n, r.data));
+    });
+    manifest.skipped_size = fit.skippedSize;
+    const state = fit.skippedSize.length ? 'partial' : 'ok';
+    const markPuts = lasts.map((t, i) => {
+      const { to } = manifest.tables[t.name];
+      const last = read[asks.length + i].results[0];
+      if (last && last.id !== to) throw new Error(`the last row of ${t.name} is rowid ${last.id}, the copy ends at ${to}`);
+      return db.prepare(PUT_MARK).bind(t.name, to, last ? last.j : '');
+    });
+    const done = await db.batch([
+      ...puts,
+      ...markPuts,
+      db.prepare(END).bind(run, state, fit.copy.length, rows, bytes, schemaV, Date.now() - t0, '', JSON.stringify(manifest)),
+      db.prepare(DROP_OLD_FULL).bind(KEEP_GOOD),
+      db.prepare(DROP_BAD_RUNS).bind(now - KEEP_BAD_DAYS * DAY),
+    ]);
+    // Q6: took_ms with the last write, and the backup database's size after it
+    const size = Number(done.at(-1)?.meta?.size_after ?? 0);
+    await db.prepare(SIZE_AFTER).bind(run, Date.now() - t0, size).run();
+    return { due: true, run, state, rows, bytes, skipped_size: fit.skippedSize };
+  } catch (e) {
+    const error = errorOf(e);
+    try {
+      await endBare(env, run, 'failed', error, schemaV, manifest, t0, now);
+    } catch {
+      // (the run stays 'started': HOME shows the newest run as not finished)
+    }
+    return { due: true, run, state: 'failed', error };
+  }
+}

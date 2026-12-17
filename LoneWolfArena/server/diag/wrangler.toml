@@ -1,0 +1,26 @@
+# Wolf Arena crash reports (see src/index.js and README.txt): the endpoint the Unity game sends its
+# own crash reports to, on a D1 database of its own (wa-diag). It has no binding to the game's money
+# database. No cron: wa-backup's cron deletes old reports through its own DIAG binding.
+# Secrets, set with `npx wrangler secret put <NAME>` and never written in a file: DIAG_IP_KEY (32
+# random bytes in base64, never the same as wa-api's IP_KEY; without it every report is refused with
+# 503) and, optional, DIAG_RULES (JSON: the caps; README.txt CAPS).
+name = "wa-diag"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# (invocation logs keep a request's headers, so its IP address: off)
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
+# database_id: a placeholder until `npx wrangler d1 create wa-diag` gives the real one (README.txt
+# DEPLOY); the same id goes into ../backup/wrangler.toml and ../admin/wrangler.toml.
+[[d1_databases]]
+binding = "DIAG"
+database_name = "wa-diag"
+database_id = "00000000-0000-0000-0000-00000000d1a9"
+migrations_dir = "migrations"

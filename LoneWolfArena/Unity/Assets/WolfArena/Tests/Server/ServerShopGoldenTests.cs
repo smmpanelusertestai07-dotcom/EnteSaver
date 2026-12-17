@@ -250,7 +250,7 @@ namespace WolfArena.Server.Tests
             var files = new MemoryFiles();
             foreach (string name in new[] { "server_last_order.json", "server_last_order.json.bak" })
                 files.Files["user://" + name] = GodotFile(name);
-            var clock = new TestClock { UnixMs = 1796484327699 + 60000 };
+            var clock = new TestClock { UnixMs = Golden.OrderAt(1) + 60000 };
             ServerApi api = Api(files, clock);
             List<object> kept = api.KeptOrders();
             Assert.That(kept.Count == 2 && GV.Str(((GDict)kept[0])["oid"]) == "WA76543210FEDCBA9876543210" && GV.Str(((GDict)kept[1])["state"]) == "paid", Is.True,
@@ -258,8 +258,8 @@ namespace WolfArena.Server.Tests
             Assert.That(api.OpenOrders().Count == 1 && GV.Str(api.LastOrder()["oid"]) == "WA76543210FEDCBA9876543210", Is.True, "one still open, the newest last");
             files.Files.Remove(ServerApi.ORDER_PATH);
             Assert.That(api.OpenOrders().Count, Is.EqualTo(2), "no file: its .bak (both pending)");
-            clock.UnixMs = 1796484327693 + ServerApi.ORDERS_AGE_MS + 1;
-            Assert.That(Golden.Out(api.KeptOrders()), Is.EqualTo("[{\"at\":1796484327699,\"coins\":50,\"inr\":\"50.50\",\"oid\":\"WA76543210FEDCBA9876543210\",\"pack\":\"p50\",\"state\":\"pending\"}]"),
+            clock.UnixMs = Golden.OrderAt(0) + ServerApi.ORDERS_AGE_MS + 1;
+            Assert.That(Golden.Out(api.KeptOrders()), Is.EqualTo("[{\"at\":" + Golden.OrderAt(1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"coins\":50,\"inr\":\"50.50\",\"oid\":\"WA76543210FEDCBA9876543210\",\"pack\":\"p50\",\"state\":\"pending\"}]"),
                 "a day later: the older order gone");
             Assert.That(CarryOver.Lines(), Is.Empty, "nothing quarantined");
         }
