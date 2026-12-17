@@ -121,6 +121,7 @@ namespace WolfArena.Game
         double _ducked_db;
         DbFade musicFade;                 // the one tween on the music's volume (the fade-in, or a duck)
         DbFade ambienceFade;              // play_ambience's tween (a newer one wins, as Godot's later tween does)
+        bool musicWanted, ambienceWanted; // the game asked for them and did not stop them (RouteChanged)
 
         /// <summary>
         /// Where the game hears from: Godot's current Camera3D, here Camera.main unless a scene sets another
@@ -611,6 +612,7 @@ namespace WolfArena.Game
         public void PlayMusic(string soundName, double volumeDb = -3.0)
         {
             var s = Stream(soundName);
+            musicWanted = s != null;
             if (s == null)
             {
                 music.Stop();
@@ -627,7 +629,11 @@ namespace WolfArena.Game
             ApplyMusic();
         }
 
-        public void StopMusic() => music.Stop();
+        public void StopMusic()
+        {
+            musicWanted = false;
+            music.Stop();
+        }
 
         /// <summary>
         /// audio.gd duck_music(): "The music lowered by `db` (negative; 0 brings it back): the lobby's search
@@ -653,6 +659,7 @@ namespace WolfArena.Game
             var s = Stream(soundName);
             if (s == null)
                 return;
+            ambienceWanted = true;
             ambience.clip = s;
             ambience.loop = Looping(soundName);
             ambienceVolumeDb = FADE_FROM_DB;
@@ -661,7 +668,38 @@ namespace WolfArena.Game
             ApplyAmbience();
         }
 
-        public void StopAmbience() => ambience.Stop();
+        public void StopAmbience()
+        {
+            ambienceWanted = false;
+            ambience.Stop();
+        }
+
+        /// <summary>
+        /// Lane sp-mobile (no Godot source: Godot's audio server moves its output to a new device by itself): the
+        /// phone's audio device changed (a headset in or out, Bluetooth on or off: AudioSettings.OnAudioConfigurationChanged
+        /// with a new device; App's PhoneHost calls it). Unity's audio starts again on the new device with its sources
+        /// stopped, so the looping music and ambience the game asked for and did not stop play again, at their volume now
+        /// (a one-shot sound is not repeated). Returns how many went on again.
+        /// </summary>
+        public int RouteChanged()
+        {
+            if (!built)
+                return 0;
+            int again = 0;
+            if (musicWanted && music != null && music.clip != null && music.loop && !IsPlaying(music))
+            {
+                music.Play();
+                ApplyMusic();
+                again++;
+            }
+            if (ambienceWanted && ambience != null && ambience.clip != null && ambience.loop && !IsPlaying(ambience))
+            {
+                ambience.Play();
+                ApplyAmbience();
+                again++;
+            }
+            return again;
+        }
 
         /// <summary>The music player's volume_db now (the fade and the duck in it).</summary>
         public double MusicVolumeDb => musicVolumeDb;
