@@ -5,7 +5,8 @@
 // goes back to the room its match came from (cloud.gd room_resume: lobby_friends.gd on_lobby_ready) and has RoomsHost.Process run
 // every frame while it is on its panel; it leaving its panel lets its screen go. COINS' PAID CUSTOM (CoinsPage.OpenPaidCustom) opens
 // the lobby's CUSTOM ROOM list on its PAID CUSTOM tab, and its DIAMONDS hint shows only while the paid rooms do (W03:
-// CoinsPage.PaidCustomShown, RoomsHooks.PaidShown).
+// CoinsPage.PaidCustomShown, RoomsHooks.PaidShown). G1 where the paid rooms run: each lobby that gets ready ends the paid match
+// and gives the game's server the LAN check (RoomsHooks.BackInLobby with LanHooks.LocalMatch).
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Net;
@@ -19,6 +20,7 @@ namespace WolfArena.App
     {
         static Lobby waiting;           // a lobby in its Ready: its rooms part comes once its controls are built
         static Lobby lobby;             // the lobby in view
+        static readonly System.Func<bool> LocalMatch = LanHooks.LocalMatch;     // game.gd local_match (one delegate)
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void BeforeTheFirstScene() => Install();
@@ -70,6 +72,8 @@ namespace WolfArena.App
 
         static void OnBackInLobby(Lobby l)
         {
+            if (Services.TryGet(out ServerApi api))
+                RoomsHooks.BackInLobby(api, LocalMatch);    // (G1: the match is over; a LAN match is never the paid one)
             waiting = l;
             Pump.Add(Step);                     // (once: Pump.Add keeps one of each)
         }

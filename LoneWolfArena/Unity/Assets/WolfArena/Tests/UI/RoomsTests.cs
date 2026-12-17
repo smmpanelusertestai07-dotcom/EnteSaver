@@ -202,6 +202,35 @@ namespace WolfArena.UI.Tests
             RoomsHooks.EndMatch(null);                                 // (no server: nothing to give back)
         }
 
+        /// <summary>G1 where the paid rooms run: a lobby ready again (App's RoomsIntegration on LobbyHooks.BackInLobby) ends the paid
+        /// match (the phones' votes again, nothing bound: no banner, no report) and gives the server the LAN check, which keeps a
+        /// PLAY WITHOUT INTERNET match from ever being the paid challenge's; a check set before is kept; no server: nothing.</summary>
+        [Test]
+        public void BackInLobby_Ends_The_Paid_Match_And_Gives_The_Server_The_Lan_Check()
+        {
+            RoomsHooks.BackInLobby(null, () => true);                 // (no server: nothing)
+            ServerApi api = PaidHost("t1", "t1", true);
+            Bind(api, true);
+            api.PaidResult = new RefereeResult();
+            Assert.That(api.ResultDue(), Is.True, "its own room's match: its result is due");
+            Assert.That(api.LocalMatch, Is.Null, "no LAN check before a lobby");
+            bool lan = false;
+            Func<bool> lanCheck = () => lan;
+            RoomsHooks.BackInLobby(api, lanCheck);
+            Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>(), "the phones' votes again for the next paid match");
+            Assert.That(api.PaidBound, Is.False, "no match bound to the challenge any more");
+            Assert.That(api.ResultDue(), Is.False, "no banner, no report");
+            Assert.That(api.LocalMatch, Is.SameAs(lanCheck), "game.gd local_match");
+            Bind(api, true);
+            Assert.That(api.PaidMatchNow(), Is.True, "a match bound again (its room's next START)");
+            lan = true;
+            Assert.That(api.PaidMatchNow(), Is.False, "a PLAY WITHOUT INTERNET match is never the paid challenge's");
+            Assert.That(api.ResultDue(), Is.False);
+            Func<bool> other = () => false;
+            RoomsHooks.BackInLobby(api, other);
+            Assert.That(api.LocalMatch, Is.SameAs(lanCheck), "a check set before is kept");
+        }
+
         [Test]
         public void PrizeBanner_Shows_Only_For_The_Paid_Challenges_Own_Match()
         {
