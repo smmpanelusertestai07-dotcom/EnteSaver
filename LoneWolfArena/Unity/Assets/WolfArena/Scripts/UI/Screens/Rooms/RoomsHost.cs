@@ -30,6 +30,7 @@ namespace WolfArena.UI
         static Lobby backWaits;         // _back_to_room: the lobby whose popup in front of the room's page has not closed yet
         static Lobby heardBy;           // _connect_net: the lobby that hears this phone's room (room_changed) while it lives
         static Lobby roomsKindOn;       // lobby_friends.gd _net_kind in ["room", "rooms"]: the lobby whose last LobbyFriends page was CUSTOM ROOM's
+        static Lobby seenOnPanel;       // the lobby Process last saw on its panel (lobby.is_inside_tree(): LobbyUp)
         static IRoomsLink heard;        // ... on this relay side (RoomsHooks.Link: one made later is heard from then on)
         static readonly Action RoomChangedOnLobby = OnRoomChanged;
 
@@ -150,6 +151,7 @@ namespace WolfArena.UI
                 },
                 Shown = () => screen != null && ReferenceEquals(owner, l) && l.Dialogs.Modal != null && screen.parent == l.Dialogs.Modal,
                 Reopen = which => Open(l, which),
+                Alive = () => LobbyUp(l),
                 ConfirmFee = (pc, ok, cancel) => CoinsPopups.ConfirmFee(l.Dialogs, pc, ok, cancel),
                 NotEnough = (need, back) => CoinsPopups.NotEnough(l.Dialogs, need, back),
                 ClosedNotice = back => CoinsPage.ClosedNotice(l.Dialogs, "paid", back),
@@ -165,6 +167,11 @@ namespace WolfArena.UI
             return env;
         }
 
+        /// <summary>lobby_friends.gd's is_instance_valid(lobby) and lobby.is_inside_tree() for the screens of the lobby `l`
+        /// (RoomsEnv.Alive): they are still that lobby's (Leave: on_lobby_exit, which App's step runs the frame after the lobby
+        /// left its panel) and the lobby has not left the panel Process saw it on.</summary>
+        public static bool LobbyUp(Lobby l) => l != null && ReferenceEquals(owner, l) && !(ReferenceEquals(seenOnPanel, l) && l.panel == null);
+
         // ------------------------------------------------------------------------------------------------ every frame
 
         /// <summary>
@@ -178,6 +185,8 @@ namespace WolfArena.UI
             if (l == null)
                 return;
             Listen(l);
+            if (l.panel != null && !ReferenceEquals(seenOnPanel, l))
+                seenOnPanel = l;
             VisualElement m = l.Dialogs.Modal;
             if (m != null && UiLayout.HasMeta(m, "mode_page"))
             {
@@ -360,6 +369,8 @@ namespace WolfArena.UI
                 Unlisten();
             if (l == null || ReferenceEquals(l, roomsKindOn))
                 roomsKindOn = null;
+            if (l == null || ReferenceEquals(l, seenOnPanel))
+                seenOnPanel = null;
             if (l != null && !ReferenceEquals(l, owner) && !ReferenceEquals(l, backWaits))
                 return;
             if (backWaits != null)

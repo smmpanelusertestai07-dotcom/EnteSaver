@@ -383,6 +383,57 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Log, Does.Contain("notenough:0"));
         }
 
+        /// <summary>Review round 3, R3 (lobby_friends.gd _create_paid and _pay_entry: "if not is_instance_valid(lobby) or not
+        /// lobby.is_inside_tree(): return"): the server's answer to a paid room made or an entry fee paid that comes after the
+        /// lobby went (RoomsEnv.Alive false) does nothing: no room opens or is joined, no page, note or notice; the create guard
+        /// is let go.</summary>
+        [Test]
+        public void A_Paid_Answer_After_The_Lobby_Went_Does_Nothing()
+        {
+            bool alive = true;
+            flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => 1000000, PlayerName = () => "ANNA", Alive = () => alive }, view);
+            server.Defer = true;
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            foreach (string err in new[] { "", "bad", "busy" })
+            {
+                // (each its own CREATE ROOM: answered ok, a fee no longer taken (_fee_gone), another no (_paid_error))
+                server.NextCreate = err == "" ? new ServerReply { Ok = true } : new ServerReply { Ok = false, Err = err };
+                flow.Draft.Creating = false;
+                flow.CreateRoom();
+            }
+            Assert.That(server.Calls, Is.EqualTo(new[] { "create:654321:20", "create:654321:20", "create:654321:20" }));
+            Assert.That(server.Pending.Count, Is.EqualTo(3), "(three answers on their way)");
+            Assert.That(flow.Draft.Creating, Is.True);
+            alive = false;                                     // (the lobby went: START of a quick match, the scene unloaded)
+            view.Log.Clear();
+            server.PaidNow = new GDict { ["tid"] = "tNEW" };
+            foreach (Action<ServerReply> answer in server.Pending.ToArray())
+                answer(null);
+            Assert.That(link.Calls, Is.Empty, "no room opens");
+            Assert.That(link.RoomTid, Is.EqualTo(""));
+            Assert.That(view.Log, Is.Empty, "no page, note or notice (no _fee_gone, no _paid_error)");
+            Assert.That(flow.Draft.Creating, Is.False, "the create guard let go");
+
+            alive = true;
+            server.Pending.Clear();
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(server.Calls, Does.Contain("pay:t1"));
+            server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(server.Pending.Count, Is.EqualTo(2));
+            alive = false;
+            view.Log.Clear();
+            foreach (Action<ServerReply> answer in server.Pending.ToArray())
+                answer(null);
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined (the fee comes back by itself)");
+            Assert.That(view.Log, Is.Empty, "no page, note or notice");
+        }
+
         [Test]
         public void A_Look_Up_That_Came_After_The_Player_Went_Elsewhere_Is_Dropped()
         {

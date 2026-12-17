@@ -178,6 +178,10 @@ namespace WolfArena.UI
         /// <summary>lobby_friends.gd open(kind) for a page that is not the lobby's page now (Shown false): the page shown as the
         /// lobby's page again (RoomsHost.Open).</summary>
         public Action<string> Reopen = _ => { };
+        /// <summary>lobby_friends.gd's is_instance_valid(lobby) and lobby.is_inside_tree(): the lobby the page belongs to is still up,
+        /// so a server's answer that comes after it left does nothing (_pay_entry, _create_paid: a fee paid comes back by itself,
+        /// ServerApi.follow_paid). A screen with no lobby: always.</summary>
+        public Func<bool> Alive = () => true;
         /// <summary>LobbyCoins.confirm_fee(lobby, pc, ok, back): the paid card's ENTRY FEE question in the lobby's own frame, in
         /// the page's place: the coins lane's one copy, which follows the wallets (CoinsPopups.ConfirmFee). JOIN FOR n: ok, once
         /// it closed; CANCEL, X and back: cancel.</summary>

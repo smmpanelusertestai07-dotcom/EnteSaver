@@ -172,7 +172,8 @@ namespace WolfArena.UI
             Open("room");
         }
 
-        /// <summary>_pay_entry: the ENTRY FEE asked, then paid (/v1/t/&lt;tid&gt;/join), then `then`.</summary>
+        /// <summary>_pay_entry: the ENTRY FEE asked, then paid (/v1/t/&lt;tid&gt;/join), then `then`; an answer that comes after the
+        /// lobby went does nothing (RoomsEnv.Alive).</summary>
         void PayEntry(GDict pc, Action then, string backTo)
         {
             view.ConfirmFee(pc, () =>
@@ -181,6 +182,8 @@ namespace WolfArena.UI
                 view.Note(RoomTexts.PAYING);
                 server.JoinChallenge(pc, r =>
                 {
+                    if (!env.Alive())
+                        return;               // (the lobby went: a fee paid comes back by itself, ServerApi.follow_paid)
                     if (!r.Ok)
                     {
                         PaidError(r.Err, backTo);
@@ -340,7 +343,8 @@ namespace WolfArena.UI
 
         /// <summary>
         /// _create_paid: the room's ID drawn first, the challenge made on the server with the host's own fee, and only then the
-        /// room opens with that ID carrying the challenge's tid. An answer that is not ok says why and no room opens.
+        /// room opens with that ID carrying the challenge's tid. An answer that is not ok says why and no room opens; an answer
+        /// that comes after the lobby went does nothing (RoomsEnv.Alive).
         /// </summary>
         void CreatePaid(string pin, GDict rules, long fee)
         {
@@ -351,6 +355,8 @@ namespace WolfArena.UI
             server.CreateChallenge(Draft.ChallengeInfo(code, rules, fee), r =>
             {
                 Draft.Creating = false;
+                if (!env.Alive())
+                    return;                     // (the lobby went: no room opens, the fee comes back by itself)
                 if (!r.Ok && r.Err == "bad")
                 {
                     FeeGone();                  // (a fee the server no longer takes: the settings come again soon)

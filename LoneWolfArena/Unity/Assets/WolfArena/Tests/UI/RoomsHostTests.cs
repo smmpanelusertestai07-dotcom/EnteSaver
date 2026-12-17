@@ -1015,6 +1015,53 @@ namespace WolfArena.UI.Tests
             Assert.That(RoomsHost.RoomsKindOn(view), Is.True, "CUSTOM ROOM again");
         }
 
+        /// <summary>Review round 3, R3 (lobby_friends.gd _create_paid and _pay_entry: "if not is_instance_valid(lobby) or not
+        /// lobby.is_inside_tree(): return"): the paid answers of a lobby that left (RoomsHost.Leave: on_lobby_exit) are dropped: a
+        /// paid room made after the player closed the page and the lobby went opens no room on the relay, an entry fee taken
+        /// joins none, and no screen is made again for the dead lobby nor the room heard for it.</summary>
+        [Test]
+        public void ThePaidAnswersOfALobbyThatLeftAreDropped()
+        {
+            var view = Make();
+            CoinsServer();
+            server.Defer = true;
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.CreatePage(true);
+            s.Flow.Draft.SetFee(20);
+            s.Flow.CreateRoom();
+            Assert.That(server.Calls, Does.Contain("create:654321:20"));
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.CREATING_PAID));
+            Assert.That(RoomsHost.LobbyUp(view), Is.True);
+            view.GoBack();                              // (the create form's X: the list)
+            view.GoBack();                              // (the list's X: the lobby)
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            RoomsHost.Leave(view);                      // (START of a quick match: the lobby's scene unloaded)
+            Assert.That(RoomsHost.LobbyUp(view), Is.False);
+            server.PaidNow = new GDict { ["tid"] = "tNEW" };
+            server.Pending[0](null);
+            Assert.That(link.Calls, Has.None.StartsWith("open:"), "no room opens on the relay");
+            Assert.That(link.RoomTid, Is.EqualTo(""));
+            Assert.That(RoomsHost.Screen, Is.Null, "no screen made again for the dead lobby");
+            Assert.That(RoomsHost.HeardBy, Is.Null, "the room not heard for it");
+            Assert.That(view.Dialogs.Modal, Is.Null);
+
+            var next = Make();                          // (the next lobby: an entry fee paid, then it leaves too)
+            server.PaidNow = new GDict();
+            GDict pc = PaidCard("444444", 20);
+            server.Open.Add(pc);
+            next.OpenFriends("rooms");
+            Shown(next).Flow.JoinPaid(pc);
+            next.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(server.Calls, Does.Contain("pay:t444444"));
+            RoomsHost.Leave(next);
+            server.Pending[1](null);
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined (the fee comes back by itself)");
+            Assert.That(RoomsHost.Screen, Is.Null);
+            Assert.That(RoomsHost.HeardBy, Is.Null);
+            Assert.That(next.Q<Label>("NoticeText"), Is.Null, "no notice over it");
+        }
+
         /// <summary>lobby_friends.gd _look_holds: the server's answer about a room tapped (LOOKING AT ROOM...) goes on only while the
         /// page that asked is open: after the page's X it is dropped, so no ENTRY FEE question comes up over the lobby later and
         /// nothing is joined.</summary>
