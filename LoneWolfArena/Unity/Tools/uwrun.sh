@@ -74,9 +74,14 @@
 # slot, for one build: Tools/build_apk.sh --release gives their text on a pipe, file descriptor UW_RELEASE_KEYS_FD,
 # to `uwrun apk <worktree> <out.apk>` (that command only: every other one refuses it; a file is never taken).
 # uwrun reads the pipe at once, before it waits for a slot (the text then waits in its memory only), takes text of
-# exactly that form only, and writes the file into the slot after the mirror, and only when the slot's project
-# builds com.lonewolf.arena (never a test app: a debug-key app with the real secret could sign profiles) and the
-# slot is in no git work tree. The build is never a development build; its log stays in the slot (the lines
+# exactly that form only, and writes the file into the slot after the mirror, and only when the slot's project is
+# the test app's (com.lonewolf.arena.unity, as every project: ProjectSetup.Check) and the slot is in no git work
+# tree. With the keys come the release's Android versionCode and version name (WA_RELEASE_VERSION_CODE and
+# WA_RELEASE_VERSION_NAME, from build_apk.sh's --version-code and --version-name; refused without the keys, by
+# every command): uwrun gives them to that build's Editor alone, and BuildTools' release mode (ReleaseMode: THE
+# ONE RELEASE SWITCH) makes that one build the real game, com.lonewolf.arena, with that version and live writes on;
+# keys without a version build nothing (never a test app with the keys: a debug-key app with the real secret could
+# sign profiles). The build is never a development build; its log stays in the slot (the lines
 # uwrun prints have the keys' values blanked out) and nothing is copied back into the worktree. After the build,
 # however it ends,
 # uwrun wipes the file, its .meta and the build files made from it (Library/ScriptAssemblies, Library/Bee, Temp,
@@ -185,9 +190,15 @@ export DO_NOT_TRACK=1 UNITY_NO_BANNER=1 UNITY_NON_INTERACTIVE=1
 # on (read_release_keys reads and closes it); a keys FILE (UW_RELEASE_KEYS, an older build_apk.sh's) is refused.
 RELEASE_FD="${UW_RELEASE_KEYS_FD:-}"
 OLD_RELEASE_KEYS="${UW_RELEASE_KEYS:-}"
+# (the release's version comes with its keys alone, and reaches that build's Editor alone: BuildTools' ReleaseMode)
+RELEASE_CODE="${WA_RELEASE_VERSION_CODE-}"
+RELEASE_NAME="${WA_RELEASE_VERSION_NAME-}"
+RELEASE_VERSION_GIVEN="${WA_RELEASE_VERSION_CODE+x}${WA_RELEASE_VERSION_NAME+x}"
 unset WA_KEYSTORE WA_KEY_ALIAS WA_KEY_PASS_FILE LW_KEYSTORE LW_KEY_PASS LW_KEY_DIR LW_KEY_ALIAS LW_EXTRA_SIGNERS \
-  LW_SAVE_SECRET UW_RELEASE_KEYS UW_RELEASE_KEYS_FD UW_RUN_SLOT_DIR UW_RUN_TOKEN
+  LW_SAVE_SECRET UW_RELEASE_KEYS UW_RELEASE_KEYS_FD UW_RUN_SLOT_DIR UW_RUN_TOKEN WA_RELEASE_VERSION_CODE \
+  WA_RELEASE_VERSION_NAME
 RELEASE_PACKAGE="com.lonewolf.arena"
+TEST_PACKAGE="com.lonewolf.arena.unity"   # (the package of every project, the release's too: ProjectSetup.AndroidId)
 KEYS_FILE="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"   # (in a slot only, for a release build)
 KEYS_NAME="${KEYS_FILE##*/}"   # (no file of this name, nor its .meta, in a worktree's project: in any folder)
 RELEASE_TEXT=""   # (a release build's keys, read from build_apk.sh's pipe; written only into the slot)
@@ -1541,6 +1552,11 @@ if [ -n "$RELEASE_FD" ] && [ "$CMD" != apk ]; then
   say "UW_RELEASE_KEYS_FD is only for the release APK build (Tools/build_apk.sh --release runs uwrun apk), not uwrun ${CMD:-}"
   exit 2
 fi
+if [ -n "$RELEASE_VERSION_GIVEN" ] && [ -z "$RELEASE_FD" ]; then
+  say "WA_RELEASE_VERSION_CODE / WA_RELEASE_VERSION_NAME come only with the release keys (Tools/build_apk.sh --release"
+  say "  --version-code <n> --version-name <x.y.z>): unset them for uwrun ${CMD:-}"
+  exit 2
+fi
 
 # THE DEAD SERVERS: the game's server and relay of a run that starts an Editor, on this machine only.
 DEAD_SERVER_URL="http://127.0.0.1:9"
@@ -1679,9 +1695,19 @@ PY
       read_release_keys || exit 2
       mapfile -t REDACT < <(printf '%s\n' "$RELEASE_VALUES")
       RELEASE_VALUES=""
+      # (the release's version with the keys, as build_apk.sh checked it against BuildInfo.cs; ReleaseMode checks
+      # it once more: without it the keys would build nothing)
+      if ! [[ "$RELEASE_CODE" =~ ^[1-9][0-9]{0,6}$ ]] \
+        || ! [[ "$RELEASE_NAME" =~ ^(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){1,3}$ ]]; then
+        say "UW_RELEASE_KEYS_FD: the release's version comes with the keys (WA_RELEASE_VERSION_CODE: its Android"
+        say "  versionCode; WA_RELEASE_VERSION_NAME: 2 to 4 numbers; Tools/build_apk.sh --release --version-code <n>"
+        say "  --version-name <x.y.z>): nothing built"
+        exit 2
+      fi
       package="$(project_package "$PROJECT")"
-      if [ "$package" != "$RELEASE_PACKAGE" ]; then
-        say "UW_RELEASE_KEYS_FD: the release keys go only into a build of $RELEASE_PACKAGE; $PROJECT builds '${package:-?}': nothing built"
+      if [ "$package" != "$TEST_PACKAGE" ]; then
+        say "UW_RELEASE_KEYS_FD: the release is built from the test app's project ($TEST_PACKAGE; BuildTools makes that"
+        say "  one build $RELEASE_PACKAGE); $PROJECT builds '${package:-?}': nothing built"
         exit 2
       fi
       KIND=release
@@ -1700,8 +1726,9 @@ PY
     KEPT=""
     if [ -n "$RELEASE_FD" ]; then
       package="$(project_package "$SLOT_DIR")"
-      if [ "$package" != "$RELEASE_PACKAGE" ]; then
-        say "UW_RELEASE_KEYS_FD: the release keys go only into a build of $RELEASE_PACKAGE; slot $SLOT's project builds '${package:-?}': nothing built"
+      if [ "$package" != "$TEST_PACKAGE" ]; then
+        say "UW_RELEASE_KEYS_FD: the release is built from the test app's project ($TEST_PACKAGE); slot $SLOT's project"
+        say "  builds '${package:-?}': nothing built"
         exit 2
       fi
       # (a slot is no git work tree: the keys file there must be out of every repository's reach)
@@ -1716,9 +1743,11 @@ PY
       (umask 077 && printf '%s' "$RELEASE_TEXT" > "$SLOT_DIR/$KEYS_FILE") || fail_setup "could not put the release keys into slot $SLOT"
       RELEASE_TEXT=""
       unset WA_DEVELOPMENT           # (a release is never a development build)
+      # (with the keys in the slot's project, the version makes this build the release: BuildTools' ReleaseMode)
+      export WA_RELEASE_VERSION_CODE="$RELEASE_CODE" WA_RELEASE_VERSION_NAME="$RELEASE_NAME"
       rm -f -- "${PROJECT:?}/Logs/uwrun-apk.log"   # (an earlier build's log copy is not this build's)
       KEPT="none (a release build's log stays in its slot and is wiped with its build files)"
-      say "release build: the keys are in slot $SLOT for this build only (wiped after it); no development build"
+      say "release build of $RELEASE_PACKAGE $RELEASE_NAME (versionCode $RELEASE_CODE): the keys are in slot $SLOT for this build only (wiped after it); no development build"
     fi
     gradle_setup
     # (Gradle's heap: BuildTools sets Unity's setting, which every Editor of the user shares, for every build: never

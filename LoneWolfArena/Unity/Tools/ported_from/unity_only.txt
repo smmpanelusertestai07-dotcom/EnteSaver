@@ -108,3 +108,36 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
   sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
   TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SWITCH (the sp-release lane)
+  The Godot game keeps its release's package and version in export_presets.cfg and builds it as it is; the Unity
+  project always holds the test app, and one switch makes the release: Tools/build_apk.sh --release --version-code
+  <n> --version-name <x.y.z> (the code above every code the game went out with and at most 1000, the name not below
+  the last release's), handed by uwrun to that build's Editor alone with the release keys. Scripts/Editor/ReleaseMode.cs
+  (Decide, Apply, WithDefines, Restore; BuildTools.BuildApk calls it for every build): the release is
+  com.lonewolf.arena with that version and the define WA_LIVE_WRITES (BuildInfo.LiveWritesDefine), every other build
+  the test app com.lonewolf.arena.unity with BuildInfo.UnityVersionName and UnityVersionCode (1000 + UnityBuild),
+  live writes off. Scripts/Server/ServerConfig.cs LiveWrites: true only under that define. Scripts/Core/BuildInfo.cs:
+  GodotReleases (every version/name and version/code the Godot game's export_presets.cfg went out with, from its
+  history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, added after it went out),
+  IssuedTestCodes (every test APK code that went out: 31, 1001), TestCodeBase, UnityBuild, ReleaseCodeProblem,
+  ReleaseNameProblem. The version the game reports to the server stays Version and VersionCode (1.14.1 and 32: owner
+  decision (c), 17 Dec). ProjectSetup.Check: the project's package is the test app's, its code a test build's, no
+  project define holds WA_LIVE_WRITES. Tools/check_project.py release_switch_problems and release_table_problems.
+  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code), Tests/Editor/
+  ReleaseModeTests.cs and ProjectSetupTests.cs (EditMode), Dotnet/WolfArena.PlayerBuild.Tests (a test APK's
+  LiveWrites is false), Dotnet/WolfArena.ReleaseBuild.Tests (the release's is true), Tools/test_build_apk.sh,
+  test_uwrun.sh, test_release_fence.sh and test_check_project.py.
+  THE UPDATE OVER THE GODOT GAME, its home-screen icons: every Godot release (Godot 4.7.2's Android template) is
+  started by the activity-alias com.godot.game.GodotAppLauncher (action MAIN, categories DEFAULT and LAUNCHER) over its
+  activity com.godot.game.GodotApp, and an icon on the home screen holds that alias's component.
+  Scripts/Editor/LauncherAliasSetup.cs (Unity's post-generate step, callbackOrder 1, before SecurityManifestSetup): the
+  launcher filter of Unity's activity moves to an alias of that name over it, declared right after it, with the Godot
+  alias's categories; the activity is then not exported. Tools/build_apk.sh launcher_problem: the APK's one launcher
+  entry is that alias. Tests: Tests/Editor/LauncherAliasSetupTests.cs (EditMode), Tools/test_build_apk.sh.
+  THE UPDATE OVER THE GODOT GAME, a phone's files: Goldens/Update/make_godot_phone.gd runs the Godot game 1.14.1's own
+  code (game.gd save_settings and save_profile with Guard's key for a test device, cloud.gd _make_key, _use_key and its
+  key file, server_api.gd keep_recovery, keep_order and the bonus file) without a network and keeps the user:// it
+  wrote in Goldens/Update/phone/ (the key file as net_identity.key.txt) and what the game read back in phone.json.
+  Tests: Tests/Net.Protocol/GodotPhoneTests.cs (dotnet: every setting, the whole profile with its signature verified,
+  the same player id and public key, no file changed or quarantined) and Tests/Server/GodotPhoneTests.cs (dotnet: the
+  recovery code, the coin order not finished, the bonus shown, for the same account).

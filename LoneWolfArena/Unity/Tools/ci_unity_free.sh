@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Everything of the Unity project that runs without a Unity Editor or a Unity licence, in one command: for the CI
+# (a job of the integrator's .github/workflows/lonewolf-arena.yml on an Ubuntu runner with the .NET 8 SDK and
+# python3; no secret, no key, no network beyond the NuGet packages) and for any machine. The steps, in order, each
+# one run even when an earlier one failed, so one run names every failure:
+#   dotnet_test       Tools/dotnet_test.sh: check_project.py, test_check_project.py, test_githooks.py, then every
+#                     engine-free NUnit test twice (the machine's culture, then de-DE)
+#   test_dotnet_test  Tools/test_dotnet_test.sh: that runner's own test (stand-ins for dotnet and python3)
+#   test_fastcheck    Tools/test_fastcheck.sh: fastcheck.py's test (stand-ins for Unity's compiler and slots)
+#   test_uwrun        Tools/test_uwrun.sh: uwrun.sh's test (stand-ins for the Unity Editor and its CLI)
+#   test_ci_unity_free  Tools/test_ci_unity_free.sh: this script's own test (stand-ins for the steps)
+# Not here, as each needs a Unity build: Tools/test_build_apk.sh (a debug APK, and it makes a throwaway key) and
+# Tools/test_release_fence.sh (a real release build with stand-in keys).
+#
+#   Tools/ci_unity_free.sh                 every step
+#   Tools/ci_unity_free.sh <step>...       only those, in the order given (names as above)
+#
+# Each step may run CI_STEP_TIMEOUT_S seconds (default 1800) before it is stopped and counts as failed.
+# Exit code: 0 every step passed, 1 a step failed (each one named at the end), 2 an unknown step name (nothing ran).
+# Its own test: bash Tools/test_ci_unity_free.sh (stand-ins for the steps), after any change here.
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd -P)"
+STEPS=(dotnet_test test_dotnet_test test_fastcheck test_uwrun test_ci_unity_free)
+TIMEOUT_S="${CI_STEP_TIMEOUT_S:-1800}"
+say() { echo "ci_unity_free: $*"; }
+
+step_command() {  # <step>: the step's command line, one word per line
+  case "$1" in
+    dotnet_test) printf '%s\n' "$here/dotnet_test.sh" ;;
+    test_dotnet_test) printf '%s\n' bash "$here/test_dotnet_test.sh" ;;
+    test_fastcheck) printf '%s\n' bash "$here/test_fastcheck.sh" ;;
+    test_uwrun) printf '%s\n' bash "$here/test_uwrun.sh" ;;
+    test_ci_unity_free) printf '%s\n' bash "$here/test_ci_unity_free.sh" ;;
+    *) return 1 ;;
+  esac
+}
+
+[[ "$TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || { say "CI_STEP_TIMEOUT_S must be a whole number of seconds (not '$TIMEOUT_S')"; exit 2; }
+wanted=("$@")
+[ "${#wanted[@]}" -gt 0 ] || wanted=("${STEPS[@]}")
+for s in "${wanted[@]}"; do
+  step_command "$s" > /dev/null || { say "no step '$s' (the steps: ${STEPS[*]})"; exit 2; }
+done
+
+failed=()
+for s in "${wanted[@]}"; do
+  mapfile -t cmd < <(step_command "$s")
+  say "$s: ${cmd[*]#"$here/"}"
+  start=$SECONDS
+  timeout --kill-after=30 "$TIMEOUT_S" "${cmd[@]}"
+  rc=$?
+  took=$((SECONDS - start))
+  if [ "$rc" = 0 ]; then
+    say "$s: passed (${took}s)"
+  elif [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+    say "$s: FAILED: stopped after ${TIMEOUT_S}s (CI_STEP_TIMEOUT_S)"
+    failed+=("$s (timed out)")
+  else
+    say "$s: FAILED (exit $rc, ${took}s)"
+    failed+=("$s (exit $rc)")
+  fi
+done
+if [ "${#failed[@]}" -gt 0 ]; then
+  say "FAILED: ${failed[*]}"
+  exit 1
+fi
+say "OK: ${#wanted[@]} step(s) passed: ${wanted[*]}"

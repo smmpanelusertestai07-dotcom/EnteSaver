@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace WolfArena.Core
 {
@@ -6,8 +7,11 @@ namespace WolfArena.Core
     /// The game's version, the same numbers as the Godot game: project.godot application/config/version
     /// and the Android version code (export_presets.cfg version/code, scripts/server_api.gd VERSION_CODE:
     /// the number the server's cfg.min_version_code is compared with). They change together with every
-    /// release. The Unity project's Player settings are set from these (WolfArena.EditorTools.ProjectSetup)
-    /// and every build checks that they still match.
+    /// release. Version and VersionCode are what the game REPORTS to the server, in every build (the owner's
+    /// decision (c) of 17 Dec: the Unity game is the Godot game's 1.14.1); the Android versionCode and version
+    /// name an APK carries are separate numbers, stamped into each build by WolfArena.EditorTools.ReleaseMode:
+    /// a test build's UnityVersionCode and UnityVersionName, a release build's the ones Tools/build_apk.sh
+    /// --release is given (ReleaseCodeProblem and ReleaseNameProblem say which it takes).
     /// </summary>
     public static class BuildInfo
     {
@@ -15,28 +19,213 @@ namespace WolfArena.Core
         public const int VersionCode = 32;
 
         /// <summary>
-        /// The Unity test app (com.lonewolf.arena.unity, a separate app until the switch-over) numbers its
-        /// own builds: build n has the version code 1000 + n, above every Godot version code, and the
-        /// version name "&lt;Version&gt;-unity.&lt;n&gt;" (PLAN 4, core STEP 2a). The switch-over build takes the
-        /// Godot game's last version code + 1 or more instead, and VersionCode stays what the server sees.
+        /// The Unity test app (com.lonewolf.arena.unity, a separate app) numbers its own builds: build n has the
+        /// Android versionCode TestCodeBase + n, above every code the real game's package can carry
+        /// (ReleaseCodeProblem keeps a release at TestCodeBase or below), and the version name
+        /// "&lt;Version&gt;-unity.&lt;n&gt;" (PLAN 4, core STEP 2a). Every test build that goes out to a phone takes the next
+        /// n: its code then goes into IssuedTestCodes, and a test (BuildInfoTests) holds the next build above them all.
         /// </summary>
-        public const int UnityBuild = 1;
-        public const int UnityVersionCode = 1000 + UnityBuild;
-        public const string UnityVersionName = Version + "-unity.1";   // "-unity." + UnityBuild (a test checks)
+        public const int TestCodeBase = 1000;
+        public const int UnityBuild = 2;
+        public const int UnityVersionCode = TestCodeBase + UnityBuild;
+        public const string UnityVersionName = Version + "-unity.2";   // "-unity." + UnityBuild (a test checks)
+
+        /// <summary>
+        /// The Android versionCodes test builds of the Unity game already went out with (com.lonewolf.arena.unity):
+        /// 31, an early test APK of 1.14.0 (before the 1000 + n numbering), and 1001, UNITY-TEST-1 of 11 Dec
+        /// ("1.14.0-unity.1"). No new test build takes one of these again: UnityVersionCode is above them all.
+        /// </summary>
+        public static readonly int[] IssuedTestCodes = { 31, 1001 };
 
         /// <summary>
         /// The real game's Android package (the Godot game's, export_presets.cfg package/unique_name). Only a
         /// RELEASE build has it: Tools/build_apk.sh --release builds nothing else, and only for the carry-over
         /// rehearsal and the switch-over (PLAN 2.11). Every test build is com.lonewolf.arena.unity (the golden
         /// runner com.lonewolf.arena.unity.goldens), a development build or not, so at run time the package
-        /// (Application.identifier), not Debug.isDebugBuild, tells a release build from a test build.
+        /// (Application.identifier), not Debug.isDebugBuild, tells a release build from a test build. The project
+        /// in git always holds the test app's package: the release mode (WolfArena.EditorTools.ReleaseMode) gives a
+        /// release build this one for that build only.
         /// </summary>
         public const string ReleasePackage = "com.lonewolf.arena";
+
+        /// <summary>
+        /// The scripting define that turns WolfArena.Server.ServerConfig.LiveWrites on (its #if). Only the release
+        /// mode sets it (BuildPlayerOptions.extraScriptingDefines of the one release build: ReleaseMode); the Editor,
+        /// dotnet, the tests and every other build never have it, and Tools/check_project.py refuses it anywhere else
+        /// (the project's scripting define symbols, a .rsp file, an asmdef's versionDefines, a #define, a Dotnet project
+        /// but WolfArena.ReleaseBuild.Tests).
+        /// </summary>
+        public const string LiveWritesDefine = "WA_LIVE_WRITES";
 
         /// <summary>True only for the real game's package, compared exactly (ordinal): a release build.</summary>
         public static bool IsReleasePackage(string packageId)
         {
             return string.Equals(packageId, ReleasePackage, StringComparison.Ordinal);
+        }
+
+        /// <summary>One version the real game's package went out with: its version name and Android versionCode.</summary>
+        public readonly struct ShippedVersion
+        {
+            public readonly string Name;
+            public readonly int Code;
+
+            public ShippedVersion(string name, int code)
+            {
+                Name = name;
+                Code = code;
+            }
+        }
+
+        /// <summary>
+        /// The Godot game's releases of com.lonewolf.arena so far: export_presets.cfg version/name and version/code in
+        /// git (one code more with each release). Codes 2 to 20 were the releases between 1.0.0 and 1.8.0, before the
+        /// history this repository keeps. Tools/check_project.py holds the last line to the Godot game's export presets:
+        /// a new Godot release fails it until its line is here. A release of the Unity game must carry a higher code
+        /// (ReleaseCodeProblem): Android installs an update only over a lower one.
+        /// </summary>
+        public static readonly ShippedVersion[] GodotReleases =
+        {
+            new ShippedVersion("1.0.0", 1),
+            new ShippedVersion("1.8.0", 21),
+            new ShippedVersion("1.9.0", 22),
+            new ShippedVersion("1.9.1", 23),
+            new ShippedVersion("1.10.0", 24),
+            new ShippedVersion("1.10.1", 25),
+            new ShippedVersion("1.10.2", 26),
+            new ShippedVersion("1.11.0", 27),
+            new ShippedVersion("1.11.1", 28),
+            new ShippedVersion("1.12.0", 29),
+            new ShippedVersion("1.13.0", 30),
+            new ShippedVersion("1.14.0", 31),
+            new ShippedVersion("1.14.1", 32),
+        };
+
+        /// <summary>
+        /// The Unity game's releases of com.lonewolf.arena (none yet): after each release build that goes out to players,
+        /// the integrator adds its line here, so the next release must carry a higher code again.
+        /// </summary>
+        public static readonly ShippedVersion[] UnityReleases = { };
+
+        /// <summary>The highest versionCode the real game's package went out with (GodotReleases and UnityReleases).</summary>
+        public static ShippedVersion HighestRelease()
+        {
+            var best = GodotReleases[0];
+            foreach (var shipped in GodotReleases)
+            {
+                if (shipped.Code > best.Code)
+                    best = shipped;
+            }
+            foreach (var shipped in UnityReleases)
+            {
+                if (shipped.Code > best.Code)
+                    best = shipped;
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Why `code` cannot be a release build's Android versionCode, or null when it can: it must be above every code
+        /// the real game's package went out with (HighestRelease: 32, the Godot game's 1.14.1, today), or Android refuses
+        /// the update over the installed game; and at most TestCodeBase, below every test build's code (1000 + n), so no
+        /// two builds of the game ever share a code.
+        /// </summary>
+        public static string ReleaseCodeProblem(int code)
+        {
+            var highest = HighestRelease();
+            if (code <= highest.Code)
+            {
+                return "the release's version code " + code.ToString(CultureInfo.InvariantCulture) + " is at or below "
+                    + highest.Code.ToString(CultureInfo.InvariantCulture) + " (" + highest.Name + ", the highest code the game "
+                    + "went out with: BuildInfo.GodotReleases and UnityReleases): Android installs an update only over a lower code";
+            }
+            if (code > TestCodeBase)
+            {
+                return "the release's version code " + code.ToString(CultureInfo.InvariantCulture) + " is above "
+                    + TestCodeBase.ToString(CultureInfo.InvariantCulture) + ": codes from "
+                    + (TestCodeBase + 1).ToString(CultureInfo.InvariantCulture) + " up are the test builds' (1000 + n), and no two "
+                    + "builds of the game share a code";
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Why `name` cannot be a release build's Android version name, or null when it can: 2 to 4 numbers of 1 to 4
+        /// digits (0-9, no leading zero) joined by ".", as the Godot game's ("1.14.1"; no "-unity" test suffix, no space),
+        /// and not lower than the name of the highest release (HighestRelease), so players never see the version go back.
+        /// </summary>
+        public static string ReleaseNameProblem(string name)
+        {
+            if (!TryVersionNumbers(name, out int[] numbers))
+            {
+                return "the release's version name '" + (name ?? "") + "' is not 2 to 4 numbers joined by \".\" (digits 0-9, no "
+                    + "leading zero, no suffix), as the Godot game's (\"" + Version + "\")";
+            }
+            var highest = HighestRelease();
+            TryVersionNumbers(highest.Name, out int[] floor);
+            if (CompareNumbers(numbers, floor) < 0)
+            {
+                return "the release's version name " + name + " is lower than " + highest.Name + " (the highest release's): "
+                    + "players would see the version go back";
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// A release's version code as Tools/build_apk.sh gives it (text: digits 0-9 only, no sign, space or leading zero,
+        /// at most 7 of them): true and the number, or false.
+        /// </summary>
+        public static bool TryParseVersionCode(string text, out int code)
+        {
+            code = 0;
+            if (string.IsNullOrEmpty(text) || text.Length > 7 || text[0] == '0')
+                return false;
+            foreach (char c in text)
+            {
+                if (c < '0' || c > '9')
+                    return false;
+            }
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out code);
+        }
+
+        /// <summary>A version name's numbers: 2 to 4 of 1 to 4 digits (0-9, no leading zero) joined by ".".</summary>
+        static bool TryVersionNumbers(string name, out int[] numbers)
+        {
+            numbers = null;
+            if (string.IsNullOrEmpty(name))
+                return false;
+            string[] parts = name.Split('.');
+            if (parts.Length < 2 || parts.Length > 4)
+                return false;
+            var values = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (part.Length == 0 || part.Length > 4 || (part.Length > 1 && part[0] == '0'))
+                    return false;
+                int value = 0;
+                foreach (char c in part)
+                {
+                    if (c < '0' || c > '9')
+                        return false;
+                    value = value * 10 + (c - '0');
+                }
+                values[i] = value;
+            }
+            numbers = values;
+            return true;
+        }
+
+        /// <summary>Compares two versions number by number (a missing number counts as 0: "1.15" is "1.15.0").</summary>
+        static int CompareNumbers(int[] a, int[] b)
+        {
+            int n = Math.Max(a.Length, b.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int x = i < a.Length ? a[i] : 0, y = i < b.Length ? b[i] : 0;
+                if (x != y)
+                    return x < y ? -1 : 1;
+            }
+            return 0;
         }
     }
 }

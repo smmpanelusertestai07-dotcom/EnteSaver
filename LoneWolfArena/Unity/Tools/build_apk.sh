@@ -5,19 +5,29 @@
 # levels, both ARM libraries, the permissions (nothing beyond the game's list), the manifest; and that
 # every Java package and native library in the APK is named in Assets/WolfArena/Licences.txt.
 #
-#   Tools/build_apk.sh [--release] <worktree> <out.apk>
+#   Tools/build_apk.sh <worktree> <out.apk>                                                       a test build
+#   Tools/build_apk.sh --release --version-code <n> --version-name <x.y.z> <worktree> <out.apk>   the release
 #
 # The APK is built and checked in a temporary folder of its own (mode 700; never inside a git work tree) and
 # lands at <out.apk> only when every check passes (an older file at <out.apk> is removed first, so a failed
 # build never leaves one that looks new). <out.apk> is refused inside a git work tree unless git ignores that
 # path (as uwrun shot refuses a PNG there): an APK is never committed, and a release APK holds the save secret.
-# Test builds: the package com.lonewolf.arena.unity, Unity's debug key (no --release); the key folder is
-# never read. WA_FAST (a fast test APK: ARM64 alone, IL2CPP's C++ Debug) is refused: this is the full build,
-# whose checks want both ARM libraries (a fast test APK is `uwrun apk <worktree> <out.apk> fast`), and a release
-# build is never a fast build.
-# --release (THE RELEASE FENCE, PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD): only for the package
-# com.lonewolf.arena (the carry-over rehearsal and the switch-over; any other package is refused before the
-# key folder is read). From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
+# The project always holds the test app (com.lonewolf.arena.unity, ProjectSetup.AndroidId; a project that holds
+# the real game's package is refused): BuildTools stamps each build's package, version name and versionCode
+# (ReleaseMode: THE ONE RELEASE SWITCH). Test builds: com.lonewolf.arena.unity with BuildInfo.UnityVersionCode
+# (1000 + n), Unity's debug key (no --release); the key folder is never read. WA_FAST (a fast test APK: ARM64
+# alone, IL2CPP's C++ Debug) is refused: this is the full build, whose checks want both ARM libraries (a fast test
+# APK is `uwrun apk <worktree> <out.apk> fast`), and a release build is never a fast build.
+# --release (THE RELEASE FENCE, PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD): the real game, com.lonewolf.arena (the
+# carry-over rehearsal and the switch-over), with the Android versionCode and version name given here (never from
+# the environment): the code above every code the game went out with and at most 1000, the name 2 to 4 plain
+# numbers not below the last release's (the project's BuildInfo.cs: GodotReleases, UnityReleases and the rules of
+# ReleaseCodeProblem and ReleaseNameProblem, which release_version_problem reads); anything else is refused before
+# the key folder is read. uwrun passes them on with the keys alone (WA_RELEASE_VERSION_CODE and
+# WA_RELEASE_VERSION_NAME), and BuildTools makes that one build com.lonewolf.arena with that version and the
+# live-writes define (ServerConfig.LiveWrites: only the release writes to the live server); the APK must then carry
+# exactly that package, code and name. The version the game reports to the server stays BuildInfo.Version and
+# VersionCode. From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
 # release.pass and save_secret) it takes what the Godot build compiles into its game (build_keys.gd, for
 # autoload/guard.gd): the release certificate's SHA-256 (and LW_EXTRA_SIGNERS', as the Godot build) and the
 # save secret (save_secret without its spaces and newlines, as the Godot build reads it: 32 or more hex
@@ -38,6 +48,8 @@
 set -euo pipefail
 
 RELEASE_PACKAGE="com.lonewolf.arena"
+TEST_PACKAGE="com.lonewolf.arena.unity"   # (ProjectSetup.AndroidId: the only package a project holds)
+BUILD_INFO="Assets/WolfArena/Scripts/Core/BuildInfo.cs"   # (the versions the game went out with: release_version_problem)
 # The game's permissions (LoneWolfArena/CLAUDE.md, tools/build_apk.sh): vibration, the network (the server,
 # the online 1 vs 1, PLAY WITHOUT INTERNET) and the microphone for voice chat. Anything else fails the build.
 PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -180,17 +192,85 @@ project_package() {
     "$1/ProjectSettings/ProjectSettings.asset"
 }
 
-# --release only for the real game's package; the real game's package only with --release (a debug-key
-# build of it would block the real game's install on that phone).
+# The project's package: always the test app's (ProjectSetup.AndroidId; ProjectSetup.Check refuses any other), for a
+# test build and for the release alike: the release's package is the release mode's, for its one build (BuildTools:
+# ReleaseMode). A project that holds the real game's package is refused (a debug-key build of it would block the real
+# game's install on that phone).
 package_allowed() {  # <release 0|1> <package>
-  if [ "$1" = 1 ] && [ "$2" != "$RELEASE_PACKAGE" ]; then
-    say "--release is only for $RELEASE_PACKAGE (the carry-over rehearsal and the switch-over); this project builds '$2': test builds use the debug key (no --release)"
+  if [ "$2" = "$RELEASE_PACKAGE" ]; then
+    say "the project holds $RELEASE_PACKAGE, the real game's package: a project never does (ProjectSetup.Check refuses it);"
+    say "  the release is \`--release --version-code <n> --version-name <x.y.z>\` of the test app's project ($TEST_PACKAGE)"
     return 1
   fi
-  if [ "$1" = 0 ] && [ "$2" = "$RELEASE_PACKAGE" ]; then
-    say "$RELEASE_PACKAGE is the real game's package: build it only with --release"
+  if [ "$2" != "$TEST_PACKAGE" ]; then
+    say "the project builds '$2', not the test app's package $TEST_PACKAGE (ProjectSetup.AndroidId; \`uwrun setup\`)"
     return 1
   fi
+}
+
+# Why a release's Android versionCode and version name cannot be the release's, as one line; nothing (exit 0) when they
+# can. The rules and the versions the game went out with are the project's BuildInfo.cs (GodotReleases, UnityReleases,
+# TestCodeBase; ReleaseCodeProblem and ReleaseNameProblem, which BuildTools applies again: ReleaseMode).
+release_version_problem() {  # <code> <name> <BuildInfo.cs>
+  python3 -I - "$1" "$2" "$3" <<'PY'
+import re
+import sys
+
+code, name, path = sys.argv[1:4]
+try:
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+except OSError as error:
+    sys.exit("build_apk: cannot read %s (%s): the versions the game went out with are there" % (path, error.strerror))
+
+
+def table(field):
+    m = re.search(r"\bShippedVersion\[\]\s+%s\s*=\s*\{(.*?)\};" % field, text, re.S)
+    if m is None:
+        sys.exit("build_apk: %s has no %s table (BuildInfo.ShippedVersion[])" % (path, field))
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    return [(n, int(c)) for n, c in re.findall(r'new\s+ShippedVersion\(\s*"([^"]*)"\s*,\s*([0-9]+)\s*\)', body)]
+
+
+def numbers(version):
+    if not re.fullmatch(r"(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){1,3}", version):
+        return None
+    return [int(x) for x in version.split(".")]
+
+
+shipped = table("GodotReleases") + table("UnityReleases")
+base = re.search(r"\bconst\s+int\s+TestCodeBase\s*=\s*([0-9]+)\s*;", text)
+if not shipped or base is None:
+    sys.exit("build_apk: %s has no GodotReleases lines or no TestCodeBase" % path)
+top = int(base.group(1))
+highest = max(shipped, key=lambda v: v[1])
+if not re.fullmatch(r"[1-9][0-9]{0,6}", code):
+    sys.exit("build_apk: --version-code must be the release's Android versionCode (digits 0-9, no leading zero), not '%s'" % code)
+if int(code) <= highest[1]:
+    sys.exit("build_apk: the release's version code %s is at or below %d (%s, the highest code the game went out with: "
+             "BuildInfo.GodotReleases and UnityReleases): Android installs an update only over a lower code"
+             % (code, highest[1], highest[0]))
+if int(code) > top:
+    sys.exit("build_apk: the release's version code %s is above %d: codes from %d up are the test builds' (1000 + n), and "
+             "no two builds of the game share a code" % (code, top, top + 1))
+want, floor = numbers(name), numbers(highest[0])
+if want is None:
+    sys.exit("build_apk: --version-name must be 2 to 4 numbers joined by \".\" (digits 0-9, no leading zero, no suffix), "
+             "not '%s'" % name)
+n = max(len(want), len(floor or []))
+if floor is not None and want + [0] * (n - len(want)) < floor + [0] * (n - len(floor)):
+    sys.exit("build_apk: the release's version name %s is lower than %s (the highest release's): players would see the "
+             "version go back" % (name, highest[0]))
+PY
+}
+
+# The APK carries the version it was built with (the release: --version-code and --version-name, which ReleaseMode
+# stamps into that build).
+check_version() {  # <apk> <code> <name>
+  local badging
+  badging="$("$BT/aapt" dump badging "$1")" || { say "ERROR: aapt could not read the APK"; return 1; }
+  grep -q "^package: name='[^']*' versionCode='$2' versionName='$3' " <<< "$badging" \
+    || { say "ERROR: the APK's version is not code $2, name $3: $(grep -m1 '^package:' <<< "$badging" | cut -c1-160)"; return 1; }
 }
 
 # The SHA-256 of the key's certificate (lower-case hex), the password read by keytool from its file.
@@ -250,6 +330,71 @@ check_apk() {  # <apk> <expected package>
     || { say "ERROR: the APK allows app backup (AndroidManifestSetup must set allowBackup false)"; return 1; }
   grep -qE "android:installLocation\([^)]*\)=\(type 0x10\)0x0\$" <<< "$manifest" \
     || { say "ERROR: the APK's install location is not auto (ProjectSetup)"; return 1; }
+  launcher_problem <(printf '%s\n' "$manifest") || return 1
+}
+
+# [sp-release] The update over the Godot game keeps its home-screen icons (LauncherAliasSetup): the manifest's one
+# launcher entry (action MAIN, category LAUNCHER) is the activity-alias com.godot.game.GodotAppLauncher of every
+# Godot release, exported, with the Godot alias's categories (DEFAULT and LAUNCHER), over an activity declared before
+# it (Android wants the alias's target first). aapt's badging lists no launchable-activity for an alias, so this
+# reads the manifest's tree (aapt dump xmltree).
+launcher_problem() {  # <file: aapt dump xmltree of AndroidManifest.xml>
+  python3 -I - "$1" <<'PY'
+import re, sys
+
+ALIAS = "com.godot.game.GodotAppLauncher"
+MAIN, DEFAULT, LAUNCHER = "android.intent.action.MAIN", "android.intent.category.DEFAULT", "android.intent.category.LAUNCHER"
+TRUE = "(type 0x12)0xffffffff"
+root = {"name": "", "attrs": {}, "children": [], "indent": -1}
+stack = [root]
+with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
+    for line in f:
+        text = line.rstrip("\n").lstrip(" ")
+        indent = len(line.rstrip("\n")) - len(text)
+        element = re.match(r"E: (\S+) \(line=\d+\)$", text)
+        attribute = re.match(r"A: android:([A-Za-z]+)\(0x[0-9a-f]+\)=(.*)$", text)
+        if not element and not attribute:
+            continue
+        while stack[-1]["indent"] >= indent:
+            stack.pop()
+        if element:
+            node = {"name": element.group(1), "attrs": {}, "children": [], "indent": indent}
+            stack[-1]["children"].append(node)
+            stack.append(node)
+        else:
+            quoted = re.match(r'"([^"]*)"', attribute.group(2))
+            stack[-1]["attrs"][attribute.group(1)] = quoted.group(1) if quoted else attribute.group(2)
+
+def fail(why):
+    sys.exit("build_apk: ERROR: the APK's launcher entry: " + why + " (the Godot game's icons open " + ALIAS
+             + ": LauncherAliasSetup)")
+
+def names(node, tag):
+    return {c["attrs"].get("name") for c in node["children"] if c["name"] == tag}
+
+apps = [a for m in root["children"] if m["name"] == "manifest" for a in m["children"] if a["name"] == "application"]
+if len(apps) != 1:
+    fail("the manifest has %d application elements" % len(apps))
+components = [c for c in apps[0]["children"] if c["name"] in ("activity", "activity-alias", "service", "receiver", "provider")]
+launchers = []
+for c in components:
+    filters = [f for f in c["children"] if f["name"] == "intent-filter" and MAIN in names(f, "action") and LAUNCHER in names(f, "category")]
+    if filters:
+        launchers.append((c, filters[0]))
+found = ["%s %s" % (c["name"], c["attrs"].get("name")) for c, _ in launchers]
+if found != ["activity-alias " + ALIAS]:
+    fail("the launcher entries are [%s], not the one activity-alias %s" % (", ".join(found), ALIAS))
+alias, launcher_filter = launchers[0]
+if alias["attrs"].get("exported") != TRUE:
+    fail("the alias is not exported")
+if DEFAULT not in names(launcher_filter, "category"):
+    fail("its intent filter lacks the category DEFAULT of the Godot alias")
+target = alias["attrs"].get("targetActivity", "")
+before = [c["attrs"].get("name") for c in components[:components.index(alias)] if c["name"] == "activity"]
+if target not in before:
+    fail("its target activity '%s' is not an activity declared before it" % target)
+print("launcher entry: %s -> %s" % (ALIAS, target))
+PY
 }
 
 # Every Java class (from the APK's dex files) and every native library must belong to a part that
@@ -311,12 +456,27 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text
+  local secret="" signers_text code="" name=""
   local -a signers=() launch=()
   if [ "${1:-}" = "--release" ]; then
     release=1
     shift
+    while [ $# -gt 2 ]; do
+      case "$1" in
+        --version-code) code="$2"; shift 2 ;;
+        --version-name) name="$2"; shift 2 ;;
+        *) break ;;
+      esac
+    done
+    if [ -z "$code" ] || [ -z "$name" ]; then
+      say "--release needs --version-code <n> and --version-name <x.y.z>: the release's Android versionCode (above every"
+      say "  code the game went out with: BuildInfo.GodotReleases) and its version name"
+      exit 2
+    fi
   fi
+  case "${1:-}" in
+    --version-code | --version-name) say "$1 is only for the release: \`--release --version-code <n> --version-name <x.y.z>\`"; exit 2 ;;
+  esac
   [ $# -eq 2 ] || { sed -n '2,/^set -euo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
   worktree="$1"
   out="$2"
@@ -324,6 +484,13 @@ main() {
   [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ] || { say "set UW_ENV to this machine's env.sh"; exit 3; }
   # shellcheck disable=SC1090
   . "$UW_ENV"
+  # (the release's version comes from the command line only, checked here and by uwrun; one set in the environment
+  # or in env.sh would reach the Editor's release mode unchecked)
+  if [ -n "${WA_RELEASE_VERSION_CODE+x}${WA_RELEASE_VERSION_NAME+x}" ]; then
+    say "WA_RELEASE_VERSION_CODE or WA_RELEASE_VERSION_NAME is set (environment or $UW_ENV): unset it; the release's"
+    say "  version is given as \`--release --version-code <n> --version-name <x.y.z>\`"
+    exit 2
+  fi
   case "${WA_FAST:-}" in
     "" | 0) ;;
     *)
@@ -343,6 +510,10 @@ main() {
   package_allowed "$release" "$package" || exit 2
 
   if [ "$release" = 1 ]; then
+    # (the versions the game went out with are the project's: BuildInfo.cs; ReleaseMode checks them again)
+    release_version_problem "$code" "$name" "$project/$BUILD_INFO" || exit 2
+    say "release: $RELEASE_PACKAGE $name (versionCode $code)"
+    package="$RELEASE_PACKAGE"
     # (the keys have somewhere to go in the game before the key folder is read)
     if ! grep -qF "$KEYS_METHOD;" "$project/$KEYS_DECLARING" 2> /dev/null; then
       say "no declaring half of the release keys in the project: $KEYS_DECLARING must declare"
@@ -390,8 +561,10 @@ main() {
   if [ "$release" = 1 ]; then
     # The keys go to uwrun on a pipe (file descriptor 3, which the process substitution fills at once: they
     # wait in the pipe, in memory, until uwrun reads them), never as a file; uwrun writes the file only into
-    # its slot, after the mirror, and wipes it there after the build.
-    UW_RELEASE_KEYS_FD=3 "${launch[@]}" 3< <(release_keys_text "$secret" "${signers[@]}")
+    # its slot, after the mirror, and wipes it there after the build. The release's version goes with them: with
+    # the keys in the project it makes the build the release (BuildTools: ReleaseMode).
+    WA_RELEASE_VERSION_CODE="$code" WA_RELEASE_VERSION_NAME="$name" UW_RELEASE_KEYS_FD=3 "${launch[@]}" \
+      3< <(release_keys_text "$secret" "${signers[@]}")
   else
     "${launch[@]}"
   fi
@@ -400,6 +573,7 @@ main() {
     # The package once more, from the APK itself, before the key signs anything; the keys must be in it.
     grep -q "^package: name='$RELEASE_PACKAGE' " <<< "$("$BT/aapt" dump badging "$cand")" \
       || { say "ERROR: the built APK is not $RELEASE_PACKAGE: not signed"; exit 1; }
+    check_version "$cand" "$code" "$name" || { say "ERROR: not signed"; exit 1; }
     printf '%s\n' "$secret" "${signers[@]}" | check_release_keys "$cand" || exit 1
     check_not_debuggable "$cand" || exit 1
     sign_release "$cand" "$work/signed.apk" "$keystore" "$pass_file" "$key_alias" || exit 1

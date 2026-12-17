@@ -30,13 +30,21 @@ namespace WolfArena.Server
         /// <summary>
         /// PLAN 2.6, the live account budget: every hello may make an account, the live server takes at most
         /// max_accounts of them (100 now) and keeps real players' coins. While this is false (every dev and test
-        /// build: no file in git sets it true; the switch-over's release turns it on) the live server gets nothing
-        /// but GET /v1/status: every other call of ServerApi's queue (every POST, the restore calls, the signed
-        /// GETs) is answered "net" at once and never sent (MaySend), as when the server cannot be reached. A test
-        /// server (LW_SERVER_URL: the mock, wrangler dev --local; without one, outside a player build, DeadUrl, where
-        /// every call fails) gets every call.
+        /// build, the Unity Editor, dotnet and every test) the live server gets nothing but GET /v1/status: every
+        /// other call of ServerApi's queue (every POST, the restore calls, the signed GETs) is answered "net" at once
+        /// and never sent (MaySend), as when the server cannot be reached. A test server (LW_SERVER_URL: the mock,
+        /// wrangler dev --local; without one, outside a player build, DeadUrl, where every call fails) gets every call.
+        /// It is true ONLY in a release build: the scripting define BuildInfo.LiveWritesDefine (WA_LIVE_WRITES), which
+        /// the release mode alone sets, for the player scripts of the one build Tools/build_apk.sh --release makes
+        /// (WolfArena.EditorTools.ReleaseMode; Tools/check_project.py refuses the define anywhere else). Tests: the
+        /// Server tests (false in every run of theirs), Dotnet/WolfArena.PlayerBuild.Tests (false in a player build
+        /// without the define) and Dotnet/WolfArena.ReleaseBuild.Tests (true with it).
         /// </summary>
+#if WA_LIVE_WRITES
+        public const bool LiveWrites = true;
+#else
         public const bool LiveWrites = false;
+#endif
 
         static readonly char[] UrlEnds = { '/', '?', '#' };
 
@@ -200,8 +208,8 @@ namespace WolfArena.Server
 
         /// <summary>
         /// LiveWrites' gate for crash reports, as MaySend's for wa-api: a report leaves this build for `target`
-        /// (DiagTarget) only while LiveWrites is on (the live wa-diag gets player reports from the switch-over's
-        /// release on) or when `target` is a test server; never for "".
+        /// (DiagTarget) only while LiveWrites is on (a release build: the live wa-diag gets player reports from the
+        /// switch-over's release on) or when `target` is a test server; never for "".
         /// </summary>
         public static bool MayDiag(string target)
         {

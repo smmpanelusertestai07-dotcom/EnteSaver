@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A RELEASE build's server switch (the sp-release lane): ServerConfig.LiveWrites is true only where the release
+       mode's scripting define is (BuildInfo.LiveWritesDefine, WA_LIVE_WRITES: WolfArena.EditorTools.ReleaseMode sets it
+       for the player scripts of the one build Tools/build_apk.sh -release makes). No other build, the Unity Editor,
+       dotnet and every other test never compile with it (Tools/check_project.py refuses the define anywhere but here and
+       in the release mode). This project builds Scripts/Server and Scripts/Net.Protocol again with a release player's
+       defines (UNITY_5_3_OR_NEWER, no UNITY_EDITOR, and the define) into one test assembly with ReleaseBuildTests.cs:
+       the switch works, and it is the define alone that turns it (WolfArena.PlayerBuild.Tests builds the same code
+       without it: false). Its asserts hold no #if of their own. Nothing is sent: the tests call the gates alone. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>WolfArena.ReleaseBuild.Tests</AssemblyName>
+    <RootNamespace>WolfArena.ReleaseBuild.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;WA_LIVE_WRITES</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WolfArenaAssets)Scripts/Server/**/*.cs" />
+    <Compile Include="$(WolfArenaAssets)Scripts/Net.Protocol/**/*.cs" />
+    <Compile Include="ReleaseBuildTests.cs" />
+    <!-- Tests/Core/CultureFixture.cs (the foundation lane's): the whole test assembly runs under
+         WA_TEST_CULTURE, de-DE in Tools/dotnet_test.sh's second run. -->
+    <Compile Include="$(WolfArenaAssets)Tests/Core/CultureFixture.cs" Link="CultureFixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NUnit 3 (Unity's Test Framework is NUnit 3 too): Assert.That and the classic asserts work in both. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WolfArena.Core/WolfArena.Core.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Crypto/WolfArena.Core.Crypto.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Rules/WolfArena.Core.Rules.csproj" />
+    <ProjectReference Include="../WolfArena.Save/WolfArena.Save.csproj" />
+  </ItemGroup>
+</Project>
