@@ -35,6 +35,8 @@ extends Node
 ## - the other phone's fighter's states come into the standing player and stop inside it: the
 ##   player is eased out (at most Fighter.SOFT_PUSH a tick: a light push, no jerk) to no overlap,
 ##   on its own side;
+## - the other phone's fighter lying down on the slope (down, up and across it): it leans with the
+##   slope as on its phone, its pads never in the slope, within PAD_OFF of its phone's;
 ## - online, two phones in one (the other phone's fighter run by the same code on a copy of the
 ##   stage, each phone drawing the other from its states, 20 a second, 0 to 750 ms on the way):
 ##   the two run and sprint head on at each other: they stop where they really touch, never pass
@@ -56,6 +58,7 @@ const POP_MAX := 0.05            # m a tick the drawn body may move without the 
 const SQUAD_S := 20.0
 const SHOW_MAX := 0.12           # m: online, the deepest the other phone's fighter may be drawn into one
 const MEET_MAX := 0.15           # m: online, how far apart two that ran into each other may stop
+const PAD_OFF := 0.03            # m: online, how far the other phone's fighter's lying pads may be from its phone's
 const SHOW_OFF_MAX := 0.2        # m: the same as SHOW_MAX with the trip up to 250 ms longer than the phones take it to be
 const SOLID := Fighter.MASK_ROOM | Fighter.LAYER_BODY | Fighter.LAYER_PUPPET
 ## The stage: beside the map (whose floor ends long before), on a floor of its own.
@@ -203,6 +206,7 @@ func run(autotest: Node) -> int:
 		await _bots_into_each_other()
 	if _part("puppet"):
 		await _puppet_comes_in()
+		await _puppet_on_slope()
 	if _part("p2p"):
 		await _two_phones()
 	if _part("squad"):
@@ -1067,6 +1071,48 @@ func _puppet_comes_in() -> void:
 		p.global_position.z - pup.global_position.z])
 	pup.queue_free()
 	await _tick(3)
+
+
+## The other phone's fighter lying down on the slope, facing down it (its legs up it), up it and
+## across it: its states are a fighter's run here there (standing, then lying; that one gone
+## first). It leans with the slope as on its phone (Fighter._update_lean; its phone sends no lean:
+## RemoteFighter._lean_on_floor) from the tick it lies down: its pads never in the slope (they are
+## what the fighters run here keep clear of), at the end within PAD_OFF of where they lay there.
+func _puppet_on_slope() -> void:
+	for c: Array in [["facing down it", PI], ["facing up it", 0.0], ["across it", PI / 2.0]]:
+		var w := _walker("ITS PHONE", Vector3(70.0, 0.85, -3.9), float(c[1]))
+		await _tick(30)
+		var standing := RemoteFighter.pack(w)
+		w.set_stance(PRONE)
+		await _tick(90)
+		var lying := RemoteFighter.pack(w)
+		var tilt := w._prone_tilt
+		var there: Array = w.parts()
+		var lay := int(w.stance) == PRONE
+		w.queue_free()
+		await _tick(2)
+		var pup := _tick_puppet("ITS FIGHTER HERE", Vector3.ZERO, 100)
+		pup.global_position = Vector3(standing[0], standing[1], standing[2])   # before its first tick
+		var feed := func(i: int, st: PackedFloat32Array) -> void:
+			if i % 3 == 0:
+				pup.apply_state(st, int(float(Engine.get_physics_frames()) * 1000.0 / 60.0))
+		for i in 40:
+			await get_tree().physics_frame
+			feed.call(i, standing)
+		_begin("the other phone's fighter lying down on the slope %s" % String(c[0]))
+		for i in 90:
+			await get_tree().physics_frame
+			feed.call(i, lying)
+			_measure([pup])
+		var here: Array = pup.parts()
+		var off := 0.0
+		for k in mini(here.size(), there.size()):
+			off = maxf(off, ((here[k][0] as Vector3) - (there[k][0] as Vector3)).length())
+		_end(lay and int(pup.stance) == PRONE and here.size() == there.size() and off < PAD_OFF,
+			", lying %s here and %s there, leaning (%.3f, %.3f) here and (%.3f, %.3f) there, its pads %.3f m off" % [
+				str(int(pup.stance) == PRONE), str(lay), pup._prone_tilt.x, pup._prone_tilt.z, tilt.x, tilt.z, off])
+		pup.queue_free()
+		await _tick(3)
 
 
 ## Online (P2P): each phone runs its own fighter and draws the other's from the states it sends (20

@@ -514,6 +514,13 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   one of that player's walls): arena.gd _net_wall_at, ShieldWall.clear_spot. tests/collide_check.gd:
   standing, lying across and along its way, and with the one who put it down right behind the
   spot. The room needs none of this either: it puts each wall where every body is.
+- The same online, the other phone's fighter lying on a slope: no state carries its lean, so it
+  leans here with the floor under it (RemoteFighter._lean_on_floor: the floor's normal from a
+  short ray down at its feet, eased as fighter.gd _update_lean eases it, with no room check: it
+  lies where its states put it), and its pads lie on the slope as on its phone, where the fighters
+  run here keep clear of them. tests/collide_check.gd: lying down on the stage's 15 degree slope
+  facing down, up and across it: its pads never in the slope (they were 0.22 m in it flat) and
+  within 3 cm of its phone's.
 - FighterMotion (Unity) must do the same around its step (bodies.js initBody, fitStance, moveBody),
   the others' bodies where the phone draws them, and smooth the room's pushes it could not know.
 
