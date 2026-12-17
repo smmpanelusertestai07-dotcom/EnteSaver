@@ -3,6 +3,8 @@
 // automated run, its boot, then the fixture under the harness's verdict). A run that a SCRIPT ERROR stops before its
 // end exits 101, one whose helper stops exits 1, each with its FAIL lines; a push_error() alone fails nothing. And
 // _run_script's refusals: a script outside res://tests/ and one with no port exit 2, as a mode with no run does.
+// The port's own: a run that stops with the outfits' bodies off puts them back (BodiesOffTour; Godot's switch ends
+// with the process each script test has to itself).
 // PlayMode (the app's scenes). The harness's own runs: AutoTourRunsTests.
 // The unit side: AutoTourUnitTests.
 using System;
@@ -12,6 +14,8 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine.TestTools;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Game;
 
 namespace WolfArena.Tour.Tests
 {
@@ -38,6 +42,7 @@ namespace WolfArena.Tour.Tests
             if (at != null)
                 yield return at.Close();
             at = null;
+            CharacterModel.BodiesEnabled = true;     // (a failed TheBodiesAreBackAfterARunThatStoppedWithThemOff)
             Environment.SetEnvironmentVariable("LW_FIXTURE", fixtureWas);
             if (Directory.Exists(shots))
                 Directory.Delete(shots, true);
@@ -119,6 +124,35 @@ namespace WolfArena.Tour.Tests
             Assert.That(at.ExitCode, Is.EqualTo(AutoTour.EXIT_CANNOT_RUN), at.OutputText);
             Assert.That(at.LogLines.Last(), Is.EqualTo(
                 "autotest mode=no_such_mode: no such run (screens, sim, death, pose, victory, perf, aim or script:res://tests/<name>.gd)"));
+        }
+
+        [UnityTest, Timeout(RunMs)]
+        public IEnumerator TheBodiesAreBackAfterARunThatStoppedWithThemOff()
+        {
+            Assert.That(CharacterModel.BodiesEnabled, Is.True, "the bodies on before the run");
+            yield return RunScript(BodiesOffTour.Script);
+            Assert.That(at.ExitCode, Is.EqualTo(AutoTour.EXIT_STOPPED), at.OutputText);
+            Assert.That(at.Tour, Is.InstanceOf<BodiesOffTour>());
+            Assert.That(CharacterModel.BodiesEnabled, Is.True, "the run's end puts the bodies back");
+            Assert.That(CharacterModel.BodyOf(CharacterBundles.LEGENDARY_ID), Is.EqualTo("hero_75"), "NIGHT ALPHA's body");
+        }
+    }
+
+    /// <summary>A tour for the harness's test (the port's own): the outfits' bodies off, as PerfBodies turns them off
+    /// for TODAY's outfits, then a SCRIPT ERROR stops it, as a missing lane stops PerfBodies before it turns them on.</summary>
+    [GodotScript(Script)]
+    public sealed class BodiesOffTour : ScriptTour
+    {
+        public const string Script = "res://tests/autotour_bodies_off.gd";
+
+        public override IEnumerator Run(AutoTour at)
+        {
+            yield return at.Wait(0.1);
+            MatchGaps.SetBodiesEnabled(false);
+            object nothing = null;
+            at.Print(nothing.ToString());            // a SCRIPT ERROR: Run() stops here, the bodies off
+            MatchGaps.SetBodiesEnabled(true);
+            yield return Gave(0);
         }
     }
 }

@@ -98,6 +98,7 @@ namespace WolfArena.Tour.Tests
         bool checkServer;
         bool handOff;
         bool automatedRun;
+        bool bodiesWere;
         string givenFolder;
         string folder;
         ScriptedTouchSource hudFingers;
@@ -144,6 +145,7 @@ namespace WolfArena.Tour.Tests
             checkServer = DebugOverlay.CheckServer;
             handOff = Bootstrap.HandOff;
             automatedRun = IntroSting.AutomatedRun;
+            bodiesWere = CharacterModel.BodiesEnabled;   // (a tour turns them off: MatchGaps.SetBodiesEnabled)
             givenFolder = PlatformServices.GivenFolder;
             captureWas = Time.captureFramerate;
             if (FixedFps > 0)
@@ -276,6 +278,9 @@ namespace WolfArena.Tour.Tests
             DebugOverlay.CheckServer = checkServer;
             Bootstrap.HandOff = handOff;
             IntroSting.AutomatedRun = automatedRun;
+            // (Godot's BundleBody.enabled ends with the process a script test has to itself; here the Editor runs on:
+            // a run that stops with the bodies off, as PerfBodies does on a lane it lacks, leaves no test without them)
+            CharacterModel.BodiesEnabled = bodiesWere;
             PlatformServices.GivenFolder = givenFolder;
             RemoveFolder(folder);
             Environment.SetEnvironmentVariable("LW_SERVER_URL", serverUrl);
