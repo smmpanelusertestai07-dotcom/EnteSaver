@@ -585,7 +585,7 @@ namespace WolfArena.Server
         GDict Read(bool ok, GDict data, string err)
         {
             if (!ok)
-                return Said(err == "none" ? "none" : (err == "net" ? "net" : "error"));
+                return Said(err == "none" ? "none" : (err == "net" || err == ServerApi.DAY_CAP_ERR ? "net" : "error"));
             GDict opened = OpenBlob(data != null && data.Get("blob") is string blob ? blob : "", keys);
             if (GV.Str(opened["err"]) != "")
                 return Said(GV.Str(opened["err"]));

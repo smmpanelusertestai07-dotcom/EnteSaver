@@ -46,3 +46,15 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
+NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflare's daily request cap said as such
+  Past the free plan's 100,000 requests a day (every Worker together) Cloudflare answers every call with its Error 1027
+  page, not the server's JSON, until 00:00 UTC; Godot reads that as no answer ("net": SERVER NOT REACHABLE), so players
+  blame their own network. Scripts/Server/ServerApi.cs: DAY_CAP_ERR ("daycap", never a code of the server's),
+  DAY_CAP_TEXT ("SERVERS BUSY UNTIL 05:30 IST"), IsDayCapPage ("error code: 1027" or the HTML page's), DayCapped (the
+  latest answer was that page), NoAnswerText, ErrText (says DAY_CAP_TEXT); ServerApi.Queue.cs: OnReply and the signed
+  calls' answer give DAY_CAP_ERR for that page instead of "net" (sp-fixnow, R6-2). Where it shows: CoinsTexts.RestoreError
+  and OfflineNote, ReportRules.BUSY_TEXT, MatchSearch (not a passing error: the search ends at once and
+  Searches.FailText says why), every ErrText / BuyErrText page. Kept as "net" where "net" decides what happens next: a
+  RESTORE COINS answer's unsure state (ServerApi.Account) and DeviceRestore's look-up answer. Its two consts are on
+  ServerConstsTests' UNITY_ONLY. Tests: Tests/Server/ServerQueueTests.cs (CloudflaresDailyCapPageIsServersBusyNotNoInternet),
+  MatchSearchTests.cs (CloudflaresDailyCapEndsTheSearchAtOnce), ReportRulesTests.cs, Coins/CoinsTextsTests.cs (dotnet).
