@@ -930,6 +930,78 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Has.None.StartsWith("pay:"));
         }
 
+        /// <summary>Review round 3, R2 (lobby_friends.gd _on_room_changed's on_rooms: _net_kind in ["room", "rooms"] and the
+        /// modal's meta rooms_live): a room gone while the ENTRY FEE question is up in its page's place (the coins lane's popup
+        /// in the lobby's frame, its meta rooms_live: lobby_coins.gd confirm_fee) is said over the lobby, and its OK and the
+        /// phone's back lead to the list of rooms, not to the bare lobby; nothing is paid.</summary>
+        [Test]
+        public void ARoomGoneWhileItsEntryFeeIsAskedIsSaidAndOkOrBackLeadToTheList()
+        {
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            var view = Make();
+            CoinsServer();
+            view.OpenFriends("rooms");
+            Assert.That(Shown(view).RoomPageRole, Is.EqualTo("player"));
+            Assert.That(RoomsHost.RoomsKindOn(view), Is.True, "(_net_kind: the room)");
+            Shown(view).Flow.PayInRoom(PaidCard("444444", 20));
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "the ENTRY FEE question in the page's place");
+            Assert.That(view.Dialogs.Modal.Q<RoomsScreen>(), Is.Null);
+            link.JoinState = "";
+            link.InRoomNow = false;
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 444444";
+            link.Fire();
+            VisualElement n = view.Dialogs.Modal;
+            Assert.That(n.Q<Label>("Title").text, Is.EqualTo("CUSTOM ROOM"));
+            Assert.That(n.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 444444"));
+            Assert.That(n.Q("FeeHead"), Is.Null, "the notice in the question's place");
+            Assert.That(UiLayout.HasMeta(n, "rooms_live"), Is.True, "the live room list followed meanwhile");
+            n.Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "OK: the list of rooms, not the bare lobby");
+
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            view.OpenRoomPage();
+            Shown(view).Flow.PayInRoom(PaidCard("444444", 20));
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null);
+            link.JoinState = "";
+            link.InRoomNow = false;
+            link.RoomNotice = "THE ROOM WAS CLOSED";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE ROOM WAS CLOSED"));
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "the phone's back: the list of rooms");
+            Assert.That(server.Calls, Has.None.StartsWith("pay:"), "nothing paid");
+        }
+
+        /// <summary>on_rooms asks the kind of page lobby_friends.gd opened last (_net_kind), not the page on screen: after the
+        /// CUSTOM ROOM page closed, a room gone while SELECT MODE is open (its meta rooms_live) still leads to the list; over
+        /// the bare lobby it is a plain notice.</summary>
+        [Test]
+        public void ARoomGoneOverSelectModeAfterCustomRoomLeadsToTheList()
+        {
+            var view = Make();
+            view.OpenFriends("rooms");
+            Shown(view).Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "the list's X: the lobby");
+            Assert.That(RoomsHost.RoomsKindOn(view), Is.True, "(_net_kind stays the rooms')");
+            view.Dialogs.SelectMode();
+            RoomsHost.Process(view, 0.0);
+            Assert.That(UiLayout.HasMeta(view.Dialogs.Modal, "rooms_live"), Is.True, "(SELECT MODE follows the live rooms)");
+            link.RoomNotice = "THE HOST OF ROOM 123456 LEFT";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST OF ROOM 123456 LEFT"));
+            view.Dialogs.Modal.Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "OK: the list of rooms");
+
+            Shown(view).Q<UiButton>("RoomsClose").EmitPressed();
+            link.RoomNotice = "THE ROOM WAS CLOSED";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE ROOM WAS CLOSED"));
+            view.Dialogs.Modal.Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "over the bare lobby: OK closes it");
+        }
+
         /// <summary>lobby_friends.gd _look_holds: the server's answer about a room tapped (LOOKING AT ROOM...) goes on only while the
         /// page that asked is open: after the page's X it is dropped, so no ENTRY FEE question comes up over the lobby later and
         /// nothing is joined.</summary>

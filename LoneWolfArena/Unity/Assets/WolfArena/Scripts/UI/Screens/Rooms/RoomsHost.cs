@@ -29,6 +29,7 @@ namespace WolfArena.UI
         static bool backDue;            // _back_to_room's modal_closed came: the room's page on the next frame (CONNECT_DEFERRED)
         static Lobby backWaits;         // _back_to_room: the lobby whose popup in front of the room's page has not closed yet
         static Lobby heardBy;           // _connect_net: the lobby that hears this phone's room (room_changed) while it lives
+        static Lobby roomsKindOn;       // lobby_friends.gd _net_kind in ["room", "rooms"]: the lobby whose last LobbyFriends page was CUSTOM ROOM's
         static IRoomsLink heard;        // ... on this relay side (RoomsHooks.Link: one made later is heard from then on)
         static readonly Action RoomChangedOnLobby = OnRoomChanged;
 
@@ -77,6 +78,7 @@ namespace WolfArena.UI
                 LobbyWallets.UpdatePanel(l);
                 return;
             }
+            roomsKindOn = l;                    // (_net_kind = kind: "rooms" or "room")
             if (list && (link.RoomCode.Length != 0 || IsJoining(join)))
                 list = false;                   // (in a room, or on the way into one: CUSTOM ROOM is that room)
             else if (list && join.Length != 0)
@@ -274,6 +276,17 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------------------ out of a room
 
+        /// <summary>lobby_friends.gd open(kind) for a page that is not CUSTOM ROOM's (FRIENDS, PLAYERS, PLAY WITHOUT INTERNET: Lobby.
+        /// OpenFriends): _net_kind is that page's now, so a room's notice there no longer leads to the rooms list (OnRoomChanged).</summary>
+        public static void OtherPage(Lobby l)
+        {
+            if (l != null && ReferenceEquals(roomsKindOn, l))
+                roomsKindOn = null;
+        }
+
+        /// <summary>Whether lobby_friends.gd's _net_kind is "rooms" or "room" on the lobby `l` (tests).</summary>
+        public static bool RoomsKindOn(Lobby l) => l != null && ReferenceEquals(roomsKindOn, l);
+
         /// <summary>lobby_friends.gd _connect_net's room_changed for the lobby `l` (its LobbyReady, CUSTOM ROOM, then every frame):
         /// the relay side heard is RoomsHooks.Link of now (one made later, when CUSTOM ROOM first opens, is heard from then on).
         /// Allocates nothing while the lobby and the link stay the same.</summary>
@@ -305,9 +318,11 @@ namespace WolfArena.UI
         /// <summary>
         /// lobby_friends.gd _on_room_changed, its notice: out of a room (KICK, its host closed it, its host gone: Cloud.room_notice)
         /// the lobby says why once, in a notice titled CUSTOM ROOM over whatever is open (Cloud.room_notice cleared), unless a
-        /// match loads (_match_loading: the notice waits for the next room_changed, as in Godot); out of the room while the room
-        /// screens were the page open, the notice's OK and back lead to the list of rooms. The page's own part (the room's page
-        /// built again or followed, the list refreshed) is the screens' (RoomsScreen.OnRoomChanged), which leave the notice here.
+        /// match loads (_match_loading: the notice waits for the next room_changed, as in Godot); on_rooms (the lobby's last
+        /// LobbyFriends page was CUSTOM ROOM's: _net_kind in ["room", "rooms"], and what is open over the lobby carries the meta
+        /// rooms_live: the room screens, the ENTRY FEE question in their place, SELECT MODE), the notice's OK and back lead to
+        /// the list of rooms. The page's own part (the room's page built again or followed, the list refreshed) is the screens'
+        /// (RoomsScreen.OnRoomChanged), which leave the notice here.
         /// </summary>
         static void OnRoomChanged()
         {
@@ -320,7 +335,7 @@ namespace WolfArena.UI
                 return;
             link.RoomNotice = "";
             VisualElement m = l.Dialogs.Modal;
-            bool onRooms = screen != null && m != null && ReferenceEquals(owner, l) && screen.parent == m && UiLayout.HasMeta(m, "rooms_live");
+            bool onRooms = ReferenceEquals(roomsKindOn, l) && m != null && UiLayout.HasMeta(m, "rooms_live");
             l.Dialogs.Notice("CUSTOM ROOM", why);
             if (!onRooms)
                 return;
@@ -343,6 +358,8 @@ namespace WolfArena.UI
         {
             if (l == null || ReferenceEquals(l, heardBy))
                 Unlisten();
+            if (l == null || ReferenceEquals(l, roomsKindOn))
+                roomsKindOn = null;
             if (l != null && !ReferenceEquals(l, owner) && !ReferenceEquals(l, backWaits))
                 return;
             if (backWaits != null)
