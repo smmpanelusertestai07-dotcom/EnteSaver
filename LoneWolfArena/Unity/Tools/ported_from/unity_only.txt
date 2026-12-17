@@ -65,4 +65,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   nothing (the team list's too, with this phone and a teammate talking).
   Tests: Tests/Core.Rules/Net/TalkPulseTests.cs, Tests/Net.Protocol/Relay/NetVoiceTalkTests.cs (dotnet);
   Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
-  TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats (PlayMode).
+  TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats, ATeammatesVoiceIdComesFromTheMatchTalkRoomOnly (PlayMode).
+  Not yet: a teammate's row on the team list and the voice popup's player rows light up only once lan's match talk
+  room (IMatchTalkRoom, TODO(lan)) is registered: until then OnlineTalk hears no seat's id. hud_net.gd
+  _draw_speaking's rows of a GROUP voice (voice_buttons.gd channel_players' "group" branch: the group's members
+  while no match session is open) wait for the HUD's link (IHudNetLink, the hud lane's contract) to carry the
+  group's members; HudNet.ChannelPlayers lists only a match session's players.
