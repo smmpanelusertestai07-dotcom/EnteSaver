@@ -112,21 +112,21 @@ namespace WolfArena.App.Tests
             host.EnterScene(SceneNames.Arena);
             host.Step(ScreenAwake.MENU_IDLE_S + 60.0);
             Assert.That(host.ScreenKeptOn, Is.True, "a match never sleeps (the Godot game's keep_screen_on)");
-            Assert.That(Screen.sleepTimeout, Is.EqualTo(SleepTimeout.NeverSleep));
+            Assert.That(PhoneHost.SleepTimeoutSet, Is.EqualTo(SleepTimeout.NeverSleep));
 
             host.EnterScene(SceneNames.Lobby);
             host.Step(ScreenAwake.MENU_IDLE_S - 1.0);
             Assert.That(host.ScreenKeptOn, Is.True, "the lobby, touched lately");
             host.Step(2.0);
             Assert.That(host.ScreenKeptOn, Is.False, "the lobby left alone");
-            Assert.That(Screen.sleepTimeout, Is.EqualTo(SleepTimeout.SystemSetting), "the phone's own screen timeout");
+            Assert.That(PhoneHost.SleepTimeoutSet, Is.EqualTo(SleepTimeout.SystemSetting), "the phone's own screen timeout");
             Assert.That(Said("screen sleeps as the phone's setting (a menu left alone)"), Is.EqualTo(1));
 
             touch = true;
             host.Step(0.1);
             touch = false;
             Assert.That(host.ScreenKeptOn, Is.True, "a touch keeps it on again");
-            Assert.That(Screen.sleepTimeout, Is.EqualTo(SleepTimeout.NeverSleep));
+            Assert.That(PhoneHost.SleepTimeoutSet, Is.EqualTo(SleepTimeout.NeverSleep));
         }
 
         [Test]
@@ -340,10 +340,10 @@ namespace WolfArena.App.Tests
         {
             host.EnterScene(SceneNames.Lobby);
             host.Step(ScreenAwake.MENU_IDLE_S * 2.0);
-            Assert.That(Screen.sleepTimeout, Is.EqualTo(SleepTimeout.SystemSetting));
+            Assert.That(PhoneHost.SleepTimeoutSet, Is.EqualTo(SleepTimeout.SystemSetting));
             PhoneHost.ResetForTests();
             Assert.That(PhoneHost.Current, Is.Null);
-            Assert.That(Screen.sleepTimeout, Is.EqualTo(Bootstrap.ScreenSleepTimeout));
+            Assert.That(PhoneHost.SleepTimeoutSet, Is.EqualTo(Bootstrap.ScreenSleepTimeout));
         }
 
         GameState GameWithGraphics(int level)

@@ -87,6 +87,9 @@ namespace WolfArena.App
         /// <summary>The screen kept on (SleepTimeout.NeverSleep) as last applied; false: the phone's own timeout.</summary>
         public bool ScreenKeptOn { get; private set; } = true;
 
+        /// <summary>What the host last gave Screen.sleepTimeout (the Editor keeps no value of its own: tests read this).</summary>
+        public static int SleepTimeoutSet { get; private set; } = Bootstrap.ScreenSleepTimeout;
+
         /// <summary>The lines PhoneNotice showed (tests read the last).</summary>
         public string LastNote { get; private set; }
 
@@ -125,7 +128,7 @@ namespace WolfArena.App
             }
             Current = null;
             PhoneNotice.ResetForTests();
-            Screen.sleepTimeout = Bootstrap.ScreenSleepTimeout;
+            SetSleepTimeout(Bootstrap.ScreenSleepTimeout);
         }
 
         void Listen()
@@ -232,6 +235,7 @@ namespace WolfArena.App
         public void Step(double dt)
         {
             now += dt;
+            PhoneNotice.Step(dt);         // (first: a line shown in this frame stays its whole time from now)
             if (Touching())
                 lastTouch = now;
             bool keep = ScreenAwake.KeepOn(SceneName, now - lastTouch, holds.Count);
@@ -276,7 +280,6 @@ namespace WolfArena.App
                 diskAsk = false;
                 CheckDisk(null);
             }
-            PhoneNotice.Step(dt);
         }
 
         void CheckNet() => Life.SetNet(Calls.Net(KindOf(Reachability())));
@@ -461,9 +464,15 @@ namespace WolfArena.App
         {
             bool changed = keepOn != ScreenKeptOn;
             ScreenKeptOn = keepOn;
-            Screen.sleepTimeout = keepOn ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
+            SetSleepTimeout(keepOn ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting);
             if (changed)
                 Say(keepOn ? "screen kept on" : "screen sleeps as the phone's setting (a menu left alone)");
+        }
+
+        static void SetSleepTimeout(int timeout)
+        {
+            SleepTimeoutSet = timeout;
+            Screen.sleepTimeout = timeout;
         }
 
         void Note(string line)
