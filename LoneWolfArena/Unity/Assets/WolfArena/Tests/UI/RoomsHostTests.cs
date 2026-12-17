@@ -1000,6 +1000,19 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE ROOM WAS CLOSED"));
             view.Dialogs.Modal.Q<UiButton>("NoticeOk").EmitPressed();
             Assert.That(view.Dialogs.Modal, Is.Null, "over the bare lobby: OK closes it");
+
+            view.OpenFriends("friends");                // (another LobbyFriends page: _net_kind "friends")
+            Assert.That(RoomsHost.RoomsKindOn(view), Is.False);
+            view.Dialogs.CloseModal();
+            view.Dialogs.SelectMode();
+            RoomsHost.Process(view, 0.0);
+            link.RoomNotice = "THE HOST OF ROOM 123456 LEFT";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST OF ROOM 123456 LEFT"));
+            view.Dialogs.Modal.Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "after FRIENDS a plain notice: OK closes it");
+            view.OpenFriends("rooms");
+            Assert.That(RoomsHost.RoomsKindOn(view), Is.True, "CUSTOM ROOM again");
         }
 
         /// <summary>lobby_friends.gd _look_holds: the server's answer about a room tapped (LOOKING AT ROOM...) goes on only while the

@@ -941,6 +941,7 @@ namespace WolfArena.UI
                 LobbyHooks.OpenRooms(this, kind);
                 return;
             }
+            RoomsHost.OtherPage(this);          // (lobby_friends.gd open: _net_kind is this page's now, not CUSTOM ROOM's)
             if (LobbyHooks.OpenFriends != null)
             {
                 LobbyHooks.OpenFriends(this, kind);
