@@ -2,8 +2,9 @@
 // OnlineFighters, the other fighters of an online match as character models (remote_fighter.gd's puppets), with a model
 // that writes down what it is told in place of the chars lane's CharacterModel (OnlineFighters.NewModel, Gait), on a
 // MatchSession whose client hears the room's word from the test (WELCOME, ROSTER, ROUND by hand; SNAPSHOTs on time, each
-// state sent three times so the drawing, two snapshots behind, shows it), MatchSession's own capsules drawn (Draw) before
-// the puppets' frame, and the sounds as OnlineArenaViewTests' audio fake hears them. As remote_fighter.gd, fighter.gd and
+// state sent four times so the drawing, two snapshots behind, falls between two of them: three would put it on the
+// first one exactly, where the render clock's last rounding decides which state it draws), MatchSession's own capsules
+// drawn (Draw) before the puppets' frame, and the sounds as OnlineArenaViewTests' audio fake hears them. As remote_fighter.gd, fighter.gd and
 // arena.gd drive a fighter's model:
 // - no model maker: no puppets, the capsules stay the bodies;
 // - a model for each other fighter drawn (never the player's own), in its ROSTER outfit (a new outfit put on it), at its
@@ -46,6 +47,11 @@ namespace WolfArena.Game.Online.Tests
         const ushort Up = OtherFlags.Seen | OtherFlags.OnFloor;
         const int On = RosterFlags.Connected;
         const string Draw = "PlayAt weapon_draw -10";
+        /// The snapshots of one state before a frame draws it: the drawing is interp_ticks (two snapshots) behind the
+        /// newest, so after three it is on the first of them, and the render clock's rounding (a few 1e-15 of a tick
+        /// either way, MatchOthers' steering) decides whether that is the new state or the one before; after four it is
+        /// between two of the new state's.
+        internal const int SnapsAFrame = 4;
 
         double now, tick;
         uint snapTick;
@@ -208,11 +214,11 @@ namespace WolfArena.Game.Online.Tests
             View.Advance(now);
         }
 
-        // what the room says now, as the next frame (of `delta` s) draws it: three snapshots of it (the drawing runs two
-        // behind), the capsules (MatchSession.Draw), the match's view (its fighters' newest), then the puppets
+        // what the room says now, as the next frame (of `delta` s) draws it: SnapsAFrame snapshots of it (the drawing runs
+        // two behind), the capsules (MatchSession.Draw), the match's view (its fighters' newest), then the puppets
         void Frame(float delta = 0.05f)
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < SnapsAFrame; i++)
                 Snap();
             session.Draw();
             arena.Step(delta);

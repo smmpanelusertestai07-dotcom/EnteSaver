@@ -720,7 +720,9 @@ namespace WolfArena.Game.Online.Tests
 
             hud.Calls.Clear();
             arena.TellNoise(new MatchNoise { What = NoiseWhat.Footsteps, X = 8, Y = 0, Z = -4 });
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "Reveal |1", "Footstep |" }), "on_footstep's marks on someone nobody can name");
+            // (the fake HUD writes "Footstep " and "ShotHeard " with the name alone: hud.footstep(f) and hud.shot_heard(f)
+            // take the fighter alone)
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "Reveal |1", "Footstep " }), "on_footstep's marks on someone nobody can name");
             Assert.That(Vector3.Distance(hud.LastMarked.Position, GodotSpace.ToUnity(new GVec3(8f, 0f, -4f))), Is.LessThan(1e-4f), "where the room heard it");
             int steps = 0;
             foreach (string c in audio.Calls)
@@ -731,7 +733,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(steps, Is.EqualTo(1), "a loud run's footstep there, 1 dB");
             hud.Calls.Clear();
             arena.TellNoise(new MatchNoise { What = NoiseWhat.Gunshot, X = -8, Y = 0, Z = 4 });
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "Reveal |2.5", "ShotHeard |" }));
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "Reveal |2.5", "ShotHeard " }));
             Assert.That(Count(audio.Calls, "PlayAt " + OnlineArenaView.NOISE_SHOT_SOUND + " 2"), Is.EqualTo(2),
                 "the noise's shot sound (the room does not say the gun), 2 dB");
 

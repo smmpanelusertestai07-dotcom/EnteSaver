@@ -2,9 +2,9 @@
 // OnlineArenaView's team layer (OnlineTeamView: the HUD's ITeamArenaView, the spectating, the ROSTER's marks) on a
 // MatchSession whose client hears the room's word from the test: WELCOME, ROSTER and ROUND put into its MatchView by hand,
 // and SNAPSHOTs on time with YOUR STATE and the others the room sends (the drawing runs two snapshots behind them, so a
-// state goes out three times before the view's frame reads it), the room's tick the test's (TickClock); the HUD, the
-// screens and the sounds as OnlineArenaViewTests' fakes write them down. As team_arena.gd, team_arena_net.gd and
-// player.gd have them:
+// state goes out four times before the view's frame reads it: OnlineFightersTests.SnapsAFrame), the room's tick the
+// test's (TickClock); the HUD, the screens and the sounds as OnlineArenaViewTests' fakes write them down. As
+// team_arena.gd, team_arena_net.gd and player.gd have them:
 // - the team's size from the lobby's mode before the WELCOME and the room's after it; the teams' members in slot order
 //   (the player too); no team leader on the match server;
 // - status_of: up, knocked, out, left;
@@ -215,11 +215,11 @@ namespace WolfArena.Game.Online.Tests
             View.Advance(now);
         }
 
-        // what the room says now, as the view's next frame (of `delta` s) reads it: three snapshots of it (the drawing runs
-        // two behind), then the frame
+        // what the room says now, as the view's next frame (of `delta` s) reads it: four snapshots of it (the drawing runs
+        // two behind, between the second and the third of them: OnlineFightersTests.SnapsAFrame), then the frame
         void Show(float delta = 0.05f)
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < OnlineFightersTests.SnapsAFrame; i++)
                 Snap();
             arena.Step(delta);
         }
