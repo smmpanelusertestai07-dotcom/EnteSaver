@@ -14,7 +14,7 @@
 //                                                          ("tc", "tq", "tm", "vg": _vk_seal, team_line_open)
 // with the CHAT setting, the blocked players, NetChat.clean and the RATE_S and MARKER_EVERY_MS buckets on both sides.
 // The phones of a match on the match server share no relay room (the match's room is the match server's), so the talk
-// takes one: the relay match room keyed by the server match (IMatchTalkRoom: the Cloud's side, TODO(lan)), its members
+// takes one: the relay match room keyed by the server match (IMatchTalkRoom: the Cloud's side, CloudTalkRoom [sp-talk]), its members
 // the match's seats. Its name and keys come from the server room's id (MatchTalkKeys), which the match's seats (and the
 // servers) know: the relay sees a hash of it, never the id; the team lines are end to end on top (GROUP keys). Those
 // keys only open the room: Godot's match room keys are random and reach each player wrapped in its card key (cloud.gd
@@ -25,7 +25,7 @@
 // again on each ROSTER (a seat LEFT for good: _multi.left), kept through a RECONNECT (the same server room), left for
 // good with the scene (arena.gd's leave_session at _exit_tree) or on the way out (QUIT MATCH, LOBBY, PLAY AGAIN: Leave).
 // The ids the room hears on the seats are the match's PlayerIdOf (IdOf: the HUD's names on chat lines, ADD FRIEND).
-// No room (none registered: the Cloud's is TODO(lan)), none entered yet or left: cloud.gd's answers out of a session
+// No room (none registered: App's TalkHooks registers the Cloud's [sp-talk]), none entered yet or left: cloud.gd's answers out of a session
 // (every send "OFF": the HUD's CHAT IS OFF; no mates, no TEAM lines, no markers).
 // Voice: a group's mates already talk on NetVoice's "group" channel while the Cloud is in no session (NetVoice.Channel,
 // Cloud.SendGroupVoice); once the room puts the Cloud in its session, NetVoice's "match" channel (lan's) takes the
@@ -43,11 +43,11 @@ namespace WolfArena.Game.Online
 {
     /// <summary>
     /// The relay match room of a match on the match server (see the file's head): the Cloud's session in it, as cloud.gd
-    /// runs an all-human match's room, by cloud.gd's names. TODO(lan): the Cloud's at the merge, registered in Services as
-    /// IMatchTalkRoom: lan's Cloud.MatchRoom and Cloud.MatchRoom.Talk with an entry for a match the match server runs
-    /// (_multi_enter and _multi_start with no host, no state, no resume file and no direct paths), _multi_take's talk
-    /// kinds and "vp" / "vk", and the seats' ids (each phone tells its own seat in the room until the match server's
-    /// ROSTER says them: an owner question). Until then there is none: no talk. The keys Enter gets open the room (any
+    /// runs an all-human match's room, by cloud.gd's names. [sp-talk] The Cloud's (CloudTalkRoom over Net.Protocol's
+    /// Cloud.MatchTalk.cs, registered in Services by App's TalkHooks): lan's Cloud.MatchRoom and Cloud.MatchRoom.Talk with
+    /// an entry for a match the match server runs (_multi_enter and _multi_start with no host, no state, no resume file
+    /// and no direct paths), _multi_take's talk kinds and "vp" / "vk", and the seats' ids (each phone claims its own seat
+    /// in the room until the match server's ROSTER says them: an owner question). The keys Enter gets open the room (any
     /// holder of the server room id can make them); Godot's sealing (the owner's answer) wants the room's lines under
     /// keys only the players hold: once the seats' ids are told, the lowest live slot sends new random keys wrapped in
     /// each seat's card key, as cloud.gd _mm_offer's "gmatch" does (which also proves each id told). Read every frame
@@ -129,7 +129,7 @@ namespace WolfArena.Game.Online
         Action<string, string, bool> onChat;
         Action<long, string> onSticker;
 
-        /// The room (unset: Services' IMatchTalkRoom, the Cloud's: TODO(lan); none: no talk).
+        /// The room (unset: Services' IMatchTalkRoom, the Cloud's: CloudTalkRoom [sp-talk]; none: no talk).
         public IMatchTalkRoom Room
         {
             get

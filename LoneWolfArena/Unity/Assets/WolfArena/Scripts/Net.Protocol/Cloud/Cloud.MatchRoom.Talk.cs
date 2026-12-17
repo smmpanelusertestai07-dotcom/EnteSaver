@@ -55,6 +55,8 @@ namespace WolfArena.Net.Protocol
                 RoomSend(new GDict { ["k"] = "tc", ["s"] = GStr.Base64(VkSeal(GStr.Utf8(line))) });
                 return "";
             }
+            if (!TalkToAll())
+                return "OFF";                            // [sp-talk] ALL in a match's talk room: off until Q15 (TalkReach)
             ChatOutMs = now;
             RoomSend(new GDict { ["k"] = "chat", ["x"] = line });
             return "";
@@ -62,6 +64,14 @@ namespace WolfArena.Net.Protocol
 
         /// int(NetChat.RATE_S * 1000.0): the chat's rate in ms.
         static long ChatRateMs() => (long)(NetChat.RATE_S * 1000.0);
+
+        /// [sp-talk] Whether talk to everyone (ALL chat, quick phrases and stickers to all, voice on ALL) may go out: in
+        /// a match's talk room only once strangers' talk is on (Core.Rules' TalkReach, owner question Q15).
+        public bool TalkToAll()
+        {
+            bool strangers = Core.Rules.Net.TalkReach.STRANGERS;   // (a local: the const alone would make code unreachable)
+            return strangers || !InMatchTalk();
+        }
 
         /// (_talk_kind) A quick phrase or sticker to everyone goes as a plain "chat" line that every build shows (its
         /// text in "x"), with the id beside it ("i" a NetChat.QUICK id, "stk" a sticker): builds from 1.10 take it as
@@ -159,6 +169,8 @@ namespace WolfArena.Net.Protocol
                 RoomSend(new GDict { ["k"] = "tq", ["s"] = GStr.Base64(VkSeal(GStr.Utf8(GV.Str(id)))) });
                 return "";
             }
+            if (!TalkToAll())
+                return "OFF";                            // [sp-talk] ALL in a match's talk room: off until Q15 (TalkReach)
             ChatOutMs = now;
             RoomSend(new GDict { ["k"] = "chat", ["x"] = NetChat.QuickText(id), ["i"] = id });     // (_talk_kind: 1.9.1 shows the text)
             return "";
@@ -171,6 +183,8 @@ namespace WolfArena.Net.Protocol
                 return "OFF";
             if (!NetChat.StickerOk(id))
                 return "EMPTY";
+            if (!TalkToAll())
+                return "OFF";                            // [sp-talk] stickers go to everyone: off in a talk room until Q15
             long now = clock.TicksMs;
             if (ChatOutMs > 0 && now - ChatOutMs < ChatRateMs())
                 return "WAIT";
@@ -274,6 +288,12 @@ namespace WolfArena.Net.Protocol
         {
             if (!InSession || !NetVoice.FrameOk(frame))
                 return;
+            if (!TalkToAll())
+            {
+                if (VoiceMates() == 0)
+                    return;                              // [sp-talk] voice to everyone in a match's talk room: off until
+                groupOnly = true;                        // Q15 (TalkReach); to the teammates it goes as GROUP's does
+            }
             var d = new GDict { ["k"] = "vo" };
             d[SessionMulti ? "au" : "a"] = GStr.Base64(frame);
             if (groupOnly)

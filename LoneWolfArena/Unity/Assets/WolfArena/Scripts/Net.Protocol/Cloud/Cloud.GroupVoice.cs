@@ -264,14 +264,27 @@ namespace WolfArena.Net.Protocol
                     // (a two-phone DUO / SQUAD over the 1 vs 1 session: in co-op the other phone is a teammate)
                     return id == GV.Str(Opponent.Get("id", "")) && GV.Truthy(SessionTeam.Get("coop", false));
                 }
-                var sides = new Dictionary<string, long>(StringComparer.Ordinal);
+                // [sp-talk] Godot's `sides` without a dictionary made (the match HUD asks every frame): an id's last entry counts
+                long theirSide = 0, mySide = 0;
+                bool hasTheirs = false, hasMine = false;
                 foreach (object o in SessionRoster)
                 {
-                    if (!(o is GDict e) || !IsIntable(e.Get("team", -1L)))
+                    if (!(o is GDict e) || !IsIntable(e.Get("team", MatchTalkRoom.NoSlot)))
                         return false;     // (a roster entry that is no Dictionary, int() of its team: Godot's error)
-                    sides[GV.Str(e.Get("id", ""))] = GV.Int(e.Get("team", -1L));
+                    string at = GV.Str(e.Get("id", ""));
+                    long team = GV.Int(e.Get("team", MatchTalkRoom.NoSlot));
+                    if (at == id)
+                    {
+                        theirSide = team;
+                        hasTheirs = true;
+                    }
+                    if (at == MyId)
+                    {
+                        mySide = team;
+                        hasMine = true;
+                    }
                 }
-                return sides.ContainsKey(id) && sides.ContainsKey(MyId) && sides[id] == sides[MyId];
+                return hasTheirs && hasMine && theirSide == mySide;
             }
             if (Group.IsEmpty() || !GroupHas(id))
                 return false;
@@ -318,7 +331,7 @@ namespace WolfArena.Net.Protocol
             }
             else if (InSession)
             {
-                var left = Multi.Get("left", new GDict()) as GDict;
+                var left = Multi.Get("left") as GDict;     // [sp-talk] (no dictionary made a frame: none is Godot's {} here)
                 foreach (object o in SessionRoster)
                 {
                     if (!(o is GDict e))

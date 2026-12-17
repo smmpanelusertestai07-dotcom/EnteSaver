@@ -78,7 +78,10 @@ namespace WolfArena.Net.Protocol
         {
             if (Room == "")
                 return;
-            RoomTransport?.RoomSend(d);
+            if (RoomTransport == null && InMatchTalk())
+                Publish(ROOT + "/r/" + Room, RoomPacket(d));   // [sp-talk] a match's talk room (Cloud.MatchTalk.cs)
+            else
+                RoomTransport?.RoomSend(d);
         }
 
         /// (_room_packet) A room message as it goes out: version byte, IV, the AES-256-CBC of the JSON (with this
@@ -88,6 +91,8 @@ namespace WolfArena.Net.Protocol
             Seq += 1;
             // (_seq_kept > 0 and _seq >= _seq_kept - 100: _save_resume(): the match resume is not ported, OWNER CHANGE)
             // (session_multi: _mk_tag(d, _seq): the all-human match is not ported, OWNER CHANGE)
+            if (SessionMulti && !Multi.IsEmpty())
+                MkTag(d, Seq);                         // [sp-talk] a match's talk room (Cloud.MatchTalk.cs)
             return Seal(d, MyId, Seq, Aes, Mac);
         }
 
@@ -99,7 +104,10 @@ namespace WolfArena.Net.Protocol
             if (d.IsEmpty())
                 return;
             if (SessionMulti)
-                return;                      // (_on_multi(d): the all-human match is not ported, OWNER CHANGE)
+            {
+                OnMulti(d);                  // [sp-talk] a match's talk room only (Cloud.MatchTalk.cs; the all-human match
+                return;                      // of Godot's relay is not ported, OWNER CHANGE)
+            }
             string opp = GV.Str(Opponent.Get("id", ""));
             if (GV.Str(d.Get("f", "")) != opp)
                 return;                      // our own message coming back, or someone else's
