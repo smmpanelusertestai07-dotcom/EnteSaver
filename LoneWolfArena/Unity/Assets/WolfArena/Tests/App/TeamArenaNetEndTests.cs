@@ -58,6 +58,7 @@ namespace WolfArena.App.Tests
         WatchedFlow flow;
         NetarenaHooksTests.MatchHud hud;
         GameObject madeHere;
+        UiFonts fonts;      // the app's (the results screen and the pause menu draw with them: OnlineScreens' UiRoot)
         readonly List<MatchClient> others = new List<MatchClient>();
         readonly List<int> otherTeams = new List<int>();
 
@@ -159,6 +160,8 @@ namespace WolfArena.App.Tests
             NetarenaHooks.NewHud = null;
             OnlineEnd.MatchNotice = new List<object>();
             Services.Reset();
+            fonts?.Dispose();
+            fonts = null;
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlBefore);
             Application.targetFrameRate = frameRateBefore;
             if (folder != null)
@@ -271,6 +274,8 @@ namespace WolfArena.App.Tests
             Services.Register(game);
             flow = new WatchedFlow();
             Services.Register<ISceneFlow>(flow);
+            fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
             OnlineEnd.MatchNotice = new List<object>();
             hud = new NetarenaHooksTests.MatchHud();
             NetarenaHooks.NewHud = _ => hud;
