@@ -861,8 +861,10 @@ THE RELAY (wa-relay, relay/; the contract's part C)
 - RETAINED: only on p/, rm/, fr/, fa/, fm/ as above; an empty retained publish deletes the stored
   copy; at most 8 KB a message, 128 kept per writer and 5000 in all (past those a message is passed
   on but not kept). A new subscription gets the stored messages it matches, flagged retained.
-- LIMITS: a payload over 16 KB (the game reads none over 4096), more than 120 packets a second, more
-  than 40 subscriptions, a malformed packet, or anything but CONNECT first: the socket is closed.
+- LIMITS: a payload over 16 KB (the game reads none over 4096), more than 120 packets a second (a
+  WebSocket message without a whole packet in it counts as one), more than 1 KB of a packet not yet
+  whole before sign-in (the game's CONNECT is about 430 bytes, sent whole), more than 40
+  subscriptions, a malformed packet, or anything but CONNECT first: the socket is closed.
   At 2000 sockets a new one gets 503 (after the sockets that did not sign in within 30 s are
   closed).
 - DAILY BUDGET (only with the Worker secret RELAY_LIMITS, JSON {"day", "save"}; without it, or with
@@ -1431,9 +1433,9 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   admin panel has REFUNDED BY UPI: hello, THE CREDIT ON RETURN). Worker secrets: TRANZUPI_KEY;
   IP_KEY (32 random bytes, base64: the per-IP counters' key, hello) (never in a file).
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED 5000;
-  MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS 2000;
-  MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; RECHECK_EVERY 5 min; KEEP_MAX 7 days;
-  CHECK_CHUNK 400. Worker secret: RELAY_LIMITS (the daily budget; unset: none).
+  MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; CONNECT_PART 1 KB;
+  MAX_CONNS 2000; MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; RECHECK_EVERY 5 min;
+  KEEP_MAX 7 days; CHECK_CHUNK 400. Worker secret: RELAY_LIMITS (the daily budget; unset: none).
   The admin panel's (admin/src): ITER 40000 (a stored row may have 10000..100000); PW_MIN 12; PW_MAX
   256; SESSION_MAX 12 h; IDLE_MAX 2 h; SEEN_STEP 1 min; REAUTH_MAX 5 min; SESSIONS_PER_USER 10;
   FAIL_IP_MAX 5 in 15 min; FAIL_ALL_MAX 30 an hour; LOCK 15 min; PAGE 50; COINS_MAX 100000 (one ADD

@@ -13,7 +13,9 @@
 // published only by their writer; retained messages only as mayRetain allows, at most
 // MAX_RETAINED_PAYLOAD bytes, MAX_RETAINED_PER_ID per writer and MAX_RETAINED in all. A publish
 // the rules refuse is dropped without a word; a packet that breaks the protocol, a payload over
-// MAX_PAYLOAD, more than RATE_PER_S packets a second or MAX_SUBS subscriptions close the socket.
+// MAX_PAYLOAD, more than RATE_PER_S packets a second (a WebSocket message without a whole packet in
+// it: one), more than CONNECT_PART bytes of a packet not yet whole before the socket signed in, or
+// more than MAX_SUBS subscriptions close the socket.
 //
 // The daily budget, only when the Worker secret RELAY_LIMITS sets one (limitsOf): every packet a
 // signed-in socket sends (a WebSocket message without a whole packet in it: one) counts against
@@ -65,6 +67,10 @@ export const MAX_RETAINED_PAYLOAD = 8 * 1024; // bytes of one retained message (
 export const MAX_RETAINED_PER_ID = 128; // retained messages one account may have written
 export const MAX_SUBS = 40; // subscriptions of one connection
 export const RATE_PER_S = 120; // packets a second a connection may send
+// Bytes of a packet not yet whole a socket that has not signed in may hold: its first packet is the
+// CONNECT, about 430 bytes in the game (a 32-character id and "<ms>.<RSA-2048 signature in base64>"),
+// and both games send each packet whole in one WebSocket message.
+export const CONNECT_PART = 1024;
 export const MAX_CONNS = 2000; // sockets in all: past it a new one gets 503 (after closing stale ones)
 export const MAX_CONNS_PER_ID = 3; // an account's newest sockets; a fourth closes the oldest
 export const CONNECT_WAIT = 30 * 1000; // a socket that has not signed in by then may be closed
@@ -226,7 +232,13 @@ export function makeHub(Base) {
       const { packets, rest, bad } = split(buf, MAX_PAYLOAD + 512);
       if (bad) return this.drop(ws);
       c.buf = rest.length ? rest.slice() : new Uint8Array(0);
-      if (c.id && packets.length === 0 && !this.spend(ws, c, now)) return this.cut(c.id);
+      if (packets.length === 0) {
+        // a message without a whole packet counts as one: toward the rate, and once signed in
+        // toward the budget; before sign-in the CONNECT comes whole within CONNECT_PART bytes
+        if (++c.n > RATE_PER_S) return this.drop(ws);
+        if (!c.id) return c.buf.length > CONNECT_PART ? this.drop(ws) : undefined;
+        if (!this.spend(ws, c, now)) return this.cut(c.id);
+      }
       for (const p of packets) {
         if (++c.n > RATE_PER_S) return this.drop(ws);
         if (!c.id) {
