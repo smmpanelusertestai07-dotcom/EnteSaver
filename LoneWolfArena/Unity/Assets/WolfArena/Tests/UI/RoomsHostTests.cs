@@ -905,6 +905,37 @@ namespace WolfArena.UI.Tests
             server.CodeAsks[1](true, new List<object> { PaidCard("444444", 20) });
             Assert.That(view.Dialogs.Modal?.Q("FeeHead"), Is.Not.Null);
         }
+
+        /// <summary>lobby_friends.gd _paid_error: the server's no to an entry fee is said on the page that asked while it is open
+        /// (its status line), else in a PAID CHALLENGE notice over the lobby (the page closed while the server answered).</summary>
+        [Test]
+        public void AFeeTheServerRefusedIsSaidOnThePageOrOverTheLobbyOnceThePageClosed()
+        {
+            var view = Make();
+            CoinsServer();
+            GDict pc = PaidCard("444444", 20);
+            server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
+            server.Defer = true;
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            server.Pending[0](null);
+            Assert.That(Shown(view), Is.SameAs(s));
+            Assert.That(s.NoteText, Is.EqualTo(ServerApi.ErrText("busy")), "the page open: its status line");
+            Assert.That(s.PopupOpen, Is.False);
+
+            s.Flow.JoinPaid(pc);
+            view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.PAYING));
+            view.GoBack();                          // the list's X while the server answers
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            server.Pending[1](null);
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "a notice over the lobby");
+            Assert.That(view.Dialogs.Modal.Q<Label>("Title").text, Is.EqualTo("PAID CHALLENGE"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.ErrText("busy")));
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined");
+        }
     }
 
     /// <summary>

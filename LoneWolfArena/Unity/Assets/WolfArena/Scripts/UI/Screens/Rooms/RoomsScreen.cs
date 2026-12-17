@@ -282,9 +282,15 @@ namespace WolfArena.UI
             return row;
         }
 
-        /// <summary>A notice with one OK (RoomPage.tell / lobby.dialogs.notice).</summary>
+        /// <summary>A notice with one OK (RoomPage.tell / lobby.dialogs.notice): over the page, or over the lobby when the page is
+        /// not the lobby's page now (closed while the server answered: RoomsEnv.Shown, RoomsEnv.Notice).</summary>
         public void Notice(string head, string text)
         {
+            if (!env.Shown())
+            {
+                env.Notice(head, text);
+                return;
+            }
             UiBox v = OpenPopup(head, 680f, null);
             popup.name = "Notice";
             v.AddChild(Wrapped(text, 20, UiKit.TEXT, "semi", 620f, "NoticeText"));

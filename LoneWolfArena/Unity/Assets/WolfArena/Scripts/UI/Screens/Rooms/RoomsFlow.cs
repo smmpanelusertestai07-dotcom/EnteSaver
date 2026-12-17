@@ -191,7 +191,9 @@ namespace WolfArena.UI
             }, () => Open(backTo));
         }
 
-        /// <summary>_paid_error: what the game's server said no with: NOT ENOUGH COINS, NOT AVAILABLE RIGHT NOW and why, or its words.</summary>
+        /// <summary>_paid_error: what the game's server said no with: NOT ENOUGH COINS, NOT AVAILABLE RIGHT NOW and why, or its words:
+        /// on the page `kind` when it is the one open (its status line), else in a notice (over the lobby once the page closed:
+        /// RoomsEnv.Shown).</summary>
         public void PaidError(string err, string kind)
         {
             if (err == "coins")
@@ -205,7 +207,7 @@ namespace WolfArena.UI
                 return;
             }
             string text = ServerApi.ErrText(!string.IsNullOrEmpty(err) ? err : "net");
-            if (Page == kind)
+            if (Page == kind && env.Shown())
                 view.Note(text);
             else
                 view.Notice("PAID CHALLENGE", text);

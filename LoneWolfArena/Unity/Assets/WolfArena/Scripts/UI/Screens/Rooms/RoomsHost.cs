@@ -151,6 +151,7 @@ namespace WolfArena.UI
                 ConfirmFee = (pc, ok, cancel) => CoinsPopups.ConfirmFee(l.Dialogs, pc, ok, cancel),
                 NotEnough = (need, back) => CoinsPopups.NotEnough(l.Dialogs, need, back),
                 ClosedNotice = back => CoinsPage.ClosedNotice(l.Dialogs, "paid", back),
+                Notice = (title, text) => l.Dialogs.Notice(title, text),
                 ShowUpdateNeeded = () => LobbyWallets.UpdatePanel(l),
                 PlayerName = () => Services.TryGet(out GameState g) ? GV.Str(g.Profile.Get("name", "PLAYER")) : "PLAYER",
             };

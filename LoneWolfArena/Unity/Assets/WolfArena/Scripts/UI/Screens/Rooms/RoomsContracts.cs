@@ -188,6 +188,9 @@ namespace WolfArena.UI
         /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): NOT AVAILABLE RIGHT NOW and why in the lobby's frame
         /// (CoinsPage.ClosedNotice). OK, X and back: back.</summary>
         public Action<Action> ClosedNotice = back => { };
+        /// <summary>lobby.dialogs.notice: a notice with one OK over the lobby, for a page that is not the lobby's page now
+        /// (lobby_friends.gd _paid_error: the page that asked is not open).</summary>
+        public Action<string, string> Notice = (title, text) => { };
         /// <summary>LobbyCoins.update_panel: UPDATE NEEDED over the online parts.</summary>
         public Action ShowUpdateNeeded = () => { };
         /// <summary>A secure random number (the made-up password of a PRIVATE room).</summary>
