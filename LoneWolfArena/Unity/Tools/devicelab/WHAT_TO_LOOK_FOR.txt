@@ -75,6 +75,8 @@ heat                  (Android 10+) thermal status SEVERE: after 5 to 10 s THE P
 menu_idle (-L only)   A menu left alone: "screen kept on" at first; after 5 minutes without a touch "screen sleeps as
                       the phone's setting (a menu left alone)", and the phone's power line reads Asleep or Dozing.
                       In a match, its loading or the boot the screen never sleeps (play a match by hand to see it).
+                      A search, a room or a group waiting in the lobby keeps it on as long as it waits ("the lobby
+                      waits for others: screen held on", then "the lobby waits no more").
 
 BY HAND (adb cannot do these on an ordinary phone)
   - A phone call (or an alarm) during a match: the game's sound stops while it rings and during the call, the voice
