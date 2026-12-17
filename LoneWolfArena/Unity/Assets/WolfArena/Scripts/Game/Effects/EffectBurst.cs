@@ -14,10 +14,10 @@
 //     normalized, then X = (Y x Z) normalized, from an identity basis), every axis times its scale;
 //   the burst ends when its time (a sum of the frames' deltas in doubles) passes the lifetime (a double: GDScript's
 //     float; every particle goes at once: lifetime_randomness 0).
-// The first frame comes at once when the burst is added (Effects.AddBurst): a CPUParticles3D emits from its
-// constructor on, so add_child updates it then (NOTIFICATION_ENTER_TREE), before _burst() sets its global_position:
-// Godot's particles come from the parent's origin (GodotEmittedAt; the node's own place, GodotOrigin, is not where
-// they are drawn). Goldens/World/fx_frames_60.json and fx_frames_30.json ("place", "probes") hold what Godot draws.
+// The first frame comes at once when the burst is added (Effects.AddBurst): _burst() keeps it from emitting until it
+// stands at its place (effects.gd 5406d55), then emitting = true updates it at once (set_emitting at time 0): Godot's
+// particles come from the node's place (GodotEmittedAt, which is GodotOrigin; before that fix they came from the
+// parent's origin). Goldens/World/fx_frames_60.json and fx_frames_30.json ("place", "probes") hold what Godot draws.
 // Goldens/World/fx_dump.json "emission" holds Godot's bounds of the velocities for these settings (made by Godot's own
 // CPUParticles3D: the direction's formula above is the one whose bounds match, not the older "uniform" one with its
 // square root, which Godot 4.7 no longer uses); Tests/Game/World/EffectsTests.cs checks this emission against them.
@@ -42,7 +42,7 @@ namespace WolfArena.Game
         public readonly double Lifetime;
         public readonly Vector3 Size;               // the particle box (Godot BoxMesh size)
         public readonly Vector3 GodotOrigin;
-        /// Where its particles come from (Godot space): where the node is when it emits, its parent's origin (above).
+        /// Where its particles come from (Godot space): where the node is when it emits, its own place (above).
         public readonly Vector3 GodotEmittedAt;
         public readonly Vector3 GodotDirection;
         public readonly float VelocityMin, VelocityMax;

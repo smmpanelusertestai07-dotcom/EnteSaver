@@ -1,16 +1,17 @@
 // World lane (lanes/world.txt STEP 3, "effects.gd"; the review of b9d5d0c): WHEN the port's effects show, frame by
 // frame, against Godot's: Goldens/World/fx_frames_60.json and fx_frames_30.json, made by Goldens/World/make_fx_frames.gd
-// with the game's own effects.gd at the pin 19eeff1 at 60 and at 30 frames a second (the physics at 60 ticks), each
+// with the game's own effects.gd at 524c5cd (the pin 19eeff1's with its four fixes) at 60 and at 30 frames a second (the
+// physics at 60 ticks), each
 // effect made where the game makes it: in a physics step (FixedUpdate: Effects.InPhysics) or in a frame's process
 // (Update). The replay: frame 0 is the frame an effect is made in; a frame is its physics step's calls, then its
 // process's calls, then the runner's tick of one frame (1/60 or 1/30 s, the double Godot's delta is; a tick before
 // frame 0 gives the runner the last frame's delta), then the reading (Godot reads each frame as it was drawn).
 // Checked: the bursts' ages frame by frame and the frame they end in ("probes"), the place their particles come from
-// and are drawn at ("place": the scene's origin, a bug of effects.gd ported as it is), the frames each thing of each
-// function is drawn in ("calls"; eliminated()'s tag is not ported: Effects.cs says why), the explosion's ball and light
-// frame by frame, the hit splash's pool when splashes come faster than SPLASH_POOL ("splash": the tweens oldest first,
-// their start values at their first step, the newer call's colour, the older tween's hide), and that the runner
-// ticks after every game script of the frame (its execution order and LateUpdate).
+// and are drawn at ("place": where the burst stands, effects.gd 5406d55), the frames each thing of each function is
+// drawn in ("calls"; eliminated()'s tag is not ported: Effects.cs says why), the explosion's ball (its scale and alpha)
+// and light frame by frame, the hit splash's pool when splashes come faster than SPLASH_POOL ("splash": a reused
+// sprite's old tween killed, effects.gd cba9c5a and 16bbdca; the new one's start values at its first step), and that
+// the runner ticks after every game script of the frame (its execution order and LateUpdate).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -26,8 +27,8 @@ namespace WolfArena.Game.Tests.World
 {
     public class EffectFramesTests
     {
-        /// The SHA-256 of scripts/effects.gd at the pin 19eeff1 (its last commit f49cdd9), as EffectsTests has it.
-        const string EFFECTS_GD_SHA256 = "624aed70603fae9023f600165962f284cf55038c25737318f2d99431498e83f0";
+        /// The SHA-256 of scripts/effects.gd at 524c5cd (its last commit 16bbdca), as EffectsTests has it.
+        const string EFFECTS_GD_SHA256 = "b4ef432234523b44555f40cdea8fb87674940c766c56370b1d0231f4bfef013a";
 
         /// make_fx_frames.gd's PROBE_SPEED, PROBE_BOX and PLACE (Godot space) and its calls' places.
         const float PROBE_SPEED = 1f;
@@ -154,7 +155,7 @@ namespace WolfArena.Game.Tests.World
                 {
                     Dictionary<string, object> meta = Obj(Golden(fps)["meta"]);
                     string what = "fx_frames_" + S(fps) + ".json";
-                    Check(Str(meta["pin"]) == "19eeff1", what + ": made at the pin 19eeff1, not " + Str(meta["pin"]));
+                    Check(Str(meta["pin"]) == "524c5cd", what + ": made at 524c5cd, not " + Str(meta["pin"]));
                     Check(Str(meta["godot"]).StartsWith("4.7.2", StringComparison.Ordinal), what + ": made by Godot 4.7.2");
                     Check((int)Num(meta["fps"]) == fps && Math.Abs(Num(meta["frame_s"]) - 1.0 / fps) < 1e-6
                         && (int)Num(meta["physics_ticks"]) == 60, what + ": " + S(fps) + " frames a second, 60 physics ticks");
@@ -190,7 +191,7 @@ namespace WolfArena.Game.Tests.World
                         void Make()
                         {
                             b = new EffectBurst(r.transform, Vector3.zero, new Vector3(1f, 0f, 0f), Effects.Mat(Color.white), 2,
-                                PROBE_SPEED, PROBE_SPEED, ProbeBox, life, 0f, GodotVec.ToGodot(r.transform.position));
+                                PROBE_SPEED, PROBE_SPEED, ProbeBox, life, 0f, Vector3.zero);
                             Effects.AddBurst(r, b);
                         }
                         foreach (object row in Arr(p["frames"]))
@@ -215,11 +216,11 @@ namespace WolfArena.Game.Tests.World
             });
         }
 
-        /// "place": Godot's _burst() adds its CPUParticles3D, which emits from its constructor on, before it sets its
-        /// global_position: add_child's first update emits the particles at the parent's origin, so Godot draws them
-        /// there and not at `pos` (Godot's own particles in frames 0 and 1). Effects.Burst, the port's path, at PLACE.
+        /// "place": Godot's _burst() turns emitting off before add_child and on once the burst stands at `pos`
+        /// (effects.gd 5406d55), so its first update emits the particles there (Godot's own particles in frames 0 and 1;
+        /// before the fix they came from the scene's origin). Effects.Burst, the port's path, at PLACE.
         [Test]
-        public void Bursts_ComeFromTheScenesOrigin()
+        public void Bursts_ComeFromWhereTheyStand()
         {
             All(() =>
             {
@@ -239,6 +240,7 @@ namespace WolfArena.Game.Tests.World
                             U(1f, 0f, 0f), Color.white, 2, 1f, 0.001f, Num(place["life"]), 0f));
                         string at = what + ", frame " + S(f);
                         Check((b.GodotOrigin - Place).magnitude < 1e-5f, at + ": the node is at PLACE");
+                        Check((emitted - Place).magnitude < 1e-5f, at + ": Godot's particles came from PLACE, not " + emitted);
                         Check((b.GodotEmittedAt - emitted).magnitude < 1e-5f, at + ": its particles came from " + b.GodotEmittedAt
                             + ", Godot's from " + emitted);
                         // Godot's particle (along +X at PROBE_SPEED) is drawn its age's way from where it came from
@@ -377,7 +379,9 @@ namespace WolfArena.Game.Tests.World
             TestContext.WriteLine("not ported, not checked: " + string.Join(", ", skipped));
         }
 
-        /// explosion() made in a physics step: the ball's scale and the light's energy frame by frame (null once freed).
+        /// explosion() made in a physics step: the ball's scale, the light's energy and the ball's alpha (Godot's own
+        /// material's, effects.gd 7305756; the port's shared material's x its own modulate) frame by frame (null once
+        /// freed).
         [Test]
         public void Explosion_FrameByFrame()
         {
@@ -409,7 +413,11 @@ namespace WolfArena.Game.Tests.World
                         string at = what + ", frame " + S(f);
                         Check((ball != null) == (a[1] != null), at + ": the ball " + (ball != null ? "there" : "gone"));
                         if (ball != null && a[1] != null)
+                        {
                             Near(ball.transform.localScale.x, Num(a[1]), at + ": the ball's scale", 1e-5);
+                            Near(ball.GetComponent<MeshRenderer>().sharedMaterial.GetVector("_BaseColor").w * Effects.Modulate(ball).a,
+                                Num(a[3]), at + ": the ball's alpha", 1e-5);
+                        }
                         Check((light != null) == (a[2] != null), at + ": the light " + (light != null ? "there" : "gone"));
                         if (light != null && a[2] != null)
                             Near(light.GetComponent<Light>().intensity, Num(a[2]), at + ": the light's energy", 1e-5);
@@ -420,8 +428,8 @@ namespace WolfArena.Game.Tests.World
 
         /// hit_splash() faster than its pool: six splashes in one physics step (the fifth and the sixth reuse sprites 0
         /// and 1: a head hit over a body hit and a body hit over a head hit), and four with a fifth three frames later
-        /// (sprite 0 again, its first tween still running). Every sprite every frame: its place, scale, colour, alpha
-        /// and whether it shows.
+        /// (sprite 0 again, its first tween still running: killed). Every sprite every frame: its place, scale, colour,
+        /// alpha and whether it shows.
         [Test]
         public void HitSplash_PoolAsGodots()
         {

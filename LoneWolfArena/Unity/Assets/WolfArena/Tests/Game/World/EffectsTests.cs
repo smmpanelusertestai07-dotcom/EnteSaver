@@ -28,9 +28,9 @@ namespace WolfArena.Game.Tests.World
 {
     public class EffectsTests
     {
-        /// The SHA-256 of scripts/effects.gd at the pin 19eeff1 (its last commit f49cdd9): a golden made from changed code
-        /// fails here until the port follows it.
-        const string EFFECTS_GD_SHA256 = "624aed70603fae9023f600165962f284cf55038c25737318f2d99431498e83f0";
+        /// The SHA-256 of scripts/effects.gd at 524c5cd (its last commit 16bbdca: the pin 19eeff1's file with its four
+        /// fixes, sp-fixnow): a golden made from changed code fails here until the port follows it.
+        const string EFFECTS_GD_SHA256 = "b4ef432234523b44555f40cdea8fb87674940c766c56370b1d0231f4bfef013a";
 
         /// The golden's frame of game time (a double, as Godot's delta: the port counts its timers, tweens and bursts
         /// down in the same doubles).
@@ -251,7 +251,7 @@ namespace WolfArena.Game.Tests.World
         public void Golden_IsTheGamesEffectsAtThePin()
         {
             Dictionary<string, object> meta = Obj(Golden["meta"]);
-            Assert.AreEqual("19eeff1", Str(meta["pin"]), "the pin the golden was made at");
+            Assert.AreEqual("524c5cd", Str(meta["pin"]), "the commit the golden was made at");
             Assert.That(Str(meta["godot"]), Does.StartWith("4.7.2"), "Godot's version");
             Assert.AreEqual(0.001, Num(meta["frame_s"]), 1e-12, "1 ms a frame");
             Assert.AreEqual(EFFECTS_GD_SHA256, Str(Obj(meta["sources_sha256"])["scripts/effects.gd"]),
@@ -595,10 +595,10 @@ namespace WolfArena.Game.Tests.World
                     Dictionary<string, object> p = Obj(e);
                     string probe = Str(p["probe"]);
                     double[] v = Nums(p["velocity"]);
-                    // emitted at its parent's origin, as Godot's (make_fx_dump.gd sets global_position after add_child)
+                    // emitted where it stands, as Godot's (make_fx_dump.gd, as _burst(): emitting once placed)
                     var b = new EffectBurst(r.transform, V3(p["origin"]), V3(p["direction"]), mat, (int)Num(p["amount"]),
                         (float)v[0], (float)v[1], new Vector3(0.01f, 0.01f, 0.03f), 10.0, (float)Num(p["gravity"]),
-                        Vector3.zero);
+                        V3(p["origin"]));
                     var rng = new System.Random(4000);
                     Func<float> randf = () => (float)rng.NextDouble();
                     var lo = new Dictionary<int, Vector3>();
@@ -901,7 +901,11 @@ namespace WolfArena.Game.Tests.World
                 List<object> box = Arr(mesh["aabb"]);
                 NearV(bm.bounds.size, V3(box[1]), "the ball's size", 1e-5);
                 NearV(bm.bounds.center, GodotVec.ToUnity(V3(box[0]) + V3(box[1]) * 0.5f), "the ball's centre", 1e-5);
-                Check(ball.GetComponent<MeshRenderer>().sharedMaterial.name == Str(gb["material"]), "the ball's material");
+                Material ballMat = ball.GetComponent<MeshRenderer>().sharedMaterial;
+                Check(ballMat.name == Str(gb["material"]), "the ball's material");
+                // Godot's ball has its own copy of that material, whose alpha fades (effects.gd 7305756); the port's
+                // keeps the shared one and fades its own modulate: the same alpha drawn
+                Check(Bool(gb["own_material"]), "Godot's ball fades by its own material");
                 Check(ball.GetComponent<MeshRenderer>().shadowCastingMode == ShadowCastingMode.Off, "the ball: no shadow");
                 NearV(ball.transform.position, U(gb["position"]), "the ball's place", 1e-5);
                 Check(ball.layer == LayerOf(gb["layers"]), "the ball's layer");
@@ -932,8 +936,10 @@ namespace WolfArena.Game.Tests.World
                     if (ball != null && a[1] != null)
                     {
                         Near(ball.transform.localScale.x, V3(a[1]).x, what + ": the ball's scale", 1e-4);
-                        // the transparency Godot's tween sets: not drawn by the Compatibility renderer (the frame shows)
-                        Check(Effects.Modulate(ball).a == 1f, what + ": the ball's alpha stays its material's");
+                        // its transparency stays 0 (the Compatibility renderer does not draw it); its material's alpha
+                        // fades: the port's material alpha x its own modulate
+                        Check(Num(a[2]) == 0.0, what + ": Godot's ball keeps its transparency 0");
+                        Near(ballMat.GetVector("_BaseColor").w * Effects.Modulate(ball).a, Num(a[4]), what + ": the ball's alpha", 1e-4);
                     }
                     Check((light != null) == (a[3] != null), what + ": the light " + (light != null ? "there" : "gone"));
                     if (light != null && a[3] != null)
@@ -1065,8 +1071,8 @@ namespace WolfArena.Game.Tests.World
         }
 
         /// Every sample of Godot's frame from the port's materials and the effect shader's C# twin: the tracer added
-        /// over black and grey, the impact dust, the explosion ball (half way through its tween: the port's ball keeps
-        /// its alpha, and Godot's frame draws its transparency 0.5 as nothing), the muzzle flash's texture and the hit
+        /// over black and grey, the impact dust, the explosion ball (at its start: its own material's alpha 0.7, and
+        /// Godot's frame draws its transparency 0.5 as nothing), the muzzle flash's texture and the hit
         /// splash (mixed, its modulate) at one texel a pixel, each texel read from the PNG the port imports (the splash:
         /// the hud lane's copy; until the project has it, the texel Godot's import made, which the golden holds). Within
         /// 1 byte; the muzzle flash within 3: Godot's import bleeds the colour of visible texels into texels of alpha
@@ -1082,12 +1088,10 @@ namespace WolfArena.Game.Tests.World
             string splashPng = Path.Combine(Application.dataPath, "WolfArena/Resources/" + Effects.SplashTexture + ".png");
             int sw = 0, sh = 0;
             Color32[] splash = File.Exists(splashPng) ? PngTexels(splashPng, out sw, out sh) : null;
-            // the port's ball half way through its tween, and its splash sprite at its start
+            // the port's ball and its splash sprite at their start
             EffectsRunner r = Runner;
             Effects.Explosion(ctx.transform, Vector3.zero);
             GameObject ball = r.transform.Cast<Transform>().First(c => c.name == "Fireball").gameObject;
-            for (int i = 0; i < 125; i++)
-                r.Tick(DT);
             Color ballModulate = Effects.Modulate(ball);
             SplashStandIn();
             Effects.HitSplash(ctx.transform, Vector3.zero, false);
