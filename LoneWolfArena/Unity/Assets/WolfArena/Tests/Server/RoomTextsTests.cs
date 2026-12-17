@@ -72,6 +72,35 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.PaidClosedSub("only free rooms work"), Is.EqualTo("YOUR COINS AND DIAMONDS ARE SAFE."));
         }
 
+        /// <summary>W03 (hidden, not greyed): the paid rooms show only while the server's paid switch is on and this build may make
+        /// the paid calls; the live server gets none while LiveWrites is off, a test server (the mock, DeadUrl) every one.</summary>
+        [Test]
+        public void The_Paid_Rooms_Show_Only_While_Paid_Is_On_And_Its_Calls_May_Leave_This_Build()
+        {
+            Assert.That(RoomTexts.PAID_PATH, Is.EqualTo("/v1/t/create"));
+            Assert.That(ServerApi.CFG_BAD_PATHS, Does.Contain(RoomTexts.PAID_PATH), "the paid rooms' create call");
+            Assert.That(ServerConfig.LiveWrites, Is.False, "dev builds: ServerConfig.LiveWrites stays false (PLAN 2.6)");
+            Assert.That(RoomTexts.PaidCallsOn(ServerConfig.BaseUrl), Is.False, "no paid call leaves for the live server while LiveWrites is off");
+            Assert.That(RoomTexts.PaidCallsOn(ServerConfig.DeadUrl), Is.True, "the Editor's and dotnet's dead port is a test server");
+            Assert.That(RoomTexts.PaidCallsOn("http://127.0.0.1:47862"), Is.True, "the local mock");
+            Assert.That(RoomTexts.PaidCallsOn(""), Is.False);
+            Assert.That(RoomTexts.PaidShown(true, true), Is.True);
+            Assert.That(RoomTexts.PaidShown(false, true), Is.False, "the server's paid switch off");
+            Assert.That(RoomTexts.PaidShown(true, false), Is.False, "no paid call may leave this build");
+            Assert.That(RoomTexts.PaidShown(false, false), Is.False);
+        }
+
+        /// <summary>The free list's guide names the PAID CUSTOM tab only while that tab is there.</summary>
+        [Test]
+        public void The_Free_Lists_Guide_Names_The_Paid_Tab_Only_While_It_Shows()
+        {
+            Assert.That(RoomTexts.FREE_HELP, Is.EqualTo("The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab."));
+            Assert.That(RoomTexts.FreeHelp(true), Is.EqualTo(RoomTexts.FREE_HELP));
+            Assert.That(RoomTexts.FreeHelp(false), Is.EqualTo(RoomTexts.FREE_HELP_ROOMS));
+            Assert.That(RoomTexts.FreeHelp(false), Does.Not.Contain("PAID").And.Not.Contain("fee"));
+            Assert.That(RoomTexts.FREE_HELP, Does.StartWith(RoomTexts.FREE_HELP_ROOMS));
+        }
+
         [Test]
         public void More_And_Clock_Lines()
         {

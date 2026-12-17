@@ -422,5 +422,88 @@ namespace WolfArena.UI.Tests
             RoomsHost.Process(view, 0.0);
             Assert.That(view.Dialogs.Modal, Is.Null);
         }
+
+        // ------------------------------------------------------------------ W03: the paid rooms hidden, not greyed
+
+        static string HelpOf(RoomsScreen s) => (string)UiLayout.GetMeta(s.Q<UiButton>("Help"), "help");
+
+        /// <summary>
+        /// W03 (the owner's rule: a money part switched off is hidden, not greyed): while the paid rooms are hidden
+        /// (IRoomsServer.PaidShown false) the list has no PAID CUSTOM tab and its guide does not name one, and COINS' PAID CUSTOM
+        /// opens the free list; the page follows the switch at its refresh: on, the tab comes; off again, it goes, and a PAID list
+        /// that was open turns into the free one.
+        /// </summary>
+        [Test]
+        public void WhileThePaidRoomsAreHiddenTheListHasNoPaidCustomTabAndFollowsTheSwitch()
+        {
+            server.PaidOn = false;
+            var view = Make();
+            RoomsHost.OpenPaid(view);
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Page, Is.EqualTo("rooms"));
+            Assert.That(s.Q<UiButton>("RoomsKind_paid"), Is.Null, "no PAID CUSTOM tab");
+            Assert.That(s.Q<UiButton>("RoomsKind_free"), Is.Not.Null);
+            Assert.That(s.Flow.RoomsPaid, Is.False, "COINS' PAID CUSTOM: the free list");
+            Assert.That(s.Q<UiButton>("RoomsQuick"), Is.Not.Null, "the free list's QUICK JOIN");
+            Assert.That(s.Q<UiButton>("RoomsCreate").text, Is.EqualTo("CREATE"));
+            Assert.That(HelpOf(s), Is.EqualTo(RoomTexts.FREE_HELP_ROOMS), "the guide names no PAID CUSTOM tab");
+            server.PaidOn = true;
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.Q<UiButton>("RoomsKind_paid"), Is.Not.Null, "the paid switch on: PAID CUSTOM shows");
+            Assert.That(HelpOf(s), Is.EqualTo(RoomTexts.FREE_HELP));
+            s.Q<UiButton>("RoomsKind_paid").EmitPressed();
+            Assert.That(s.Flow.RoomsPaid, Is.True);
+            Assert.That(s.Q<UiButton>("RoomsCreate").text, Is.EqualTo("CREATE PAID"));
+            server.PaidOn = false;
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.Q<UiButton>("RoomsKind_paid"), Is.Null, "off again: the tab goes");
+            Assert.That(s.Flow.RoomsPaid, Is.False, "the PAID list turned into the free one");
+            Assert.That(s.Q<UiButton>("RoomsCreate").text, Is.EqualTo("CREATE"));
+            Assert.That(s.Q("PaidEmpty"), Is.Null);
+        }
+
+        /// <summary>W03: on the PAID CUSTOM tab while paid rooms are closed (a maintenance: the tab stays and its list says why) CREATE
+        /// PAID is hidden, not greyed as room_list.gd greys it; once they are open again it shows.</summary>
+        [Test]
+        public void WhilePaidRoomsAreClosedCreatePaidIsHiddenNotGreyed()
+        {
+            server.Closed = "THE GAME'S SERVER IS IN MAINTENANCE";
+            var view = Make();
+            RoomsHost.OpenPaid(view);
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Flow.RoomsPaid, Is.True, "the paid rooms show: their tab");
+            Assert.That(s.Q("PaidClosed"), Is.Not.Null, "the list says why");
+            UiButton create = s.Q<UiButton>("RoomsCreate");
+            Assert.That(UiLayout.IsVisible(create), Is.False, "CREATE PAID hidden");
+            Assert.That(create.Disabled, Is.False, "not greyed");
+            server.Closed = "";
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            create = s.Q<UiButton>("RoomsCreate");
+            Assert.That(UiLayout.IsVisible(create), Is.True, "open again: CREATE PAID");
+            Assert.That(create.text, Is.EqualTo("CREATE PAID"));
+            Assert.That(s.Q("PaidClosed"), Is.Null);
+        }
+
+        /// <summary>W03: a room page shows no ENTRY chip (TAP TO PAY), INVITE ALL ONLINE or fee line while the paid rooms are hidden,
+        /// even for a paid room; once they show, its ENTRY chip is there.</summary>
+        [Test]
+        public void WhileThePaidRoomsAreHiddenARoomPageShowsNoEntryChip()
+        {
+            InMyRoom();
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host", ["tid"] = "t1" };
+            server.PaidOn = false;
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.PaidStateNow().IsEmpty(), Is.True, "a free room to this phone");
+            Assert.That(UiLayout.IsVisible(s.Q<UiButton>("RoomPaid")), Is.False, "no ENTRY chip");
+            Assert.That(UiLayout.IsVisible(s.Q<UiButton>("RoomInviteAll")), Is.False, "no INVITE ALL ONLINE");
+            Assert.That(UiLayout.IsVisible(s.Q("RoomFeeWhen")), Is.False, "no fee line");
+            server.PaidOn = true;
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(UiLayout.IsVisible(s.Q<UiButton>("RoomPaid")), Is.True, "shown: the room's ENTRY chip");
+            Assert.That(UiLayout.IsVisible(s.Q("RoomFeeWhen")), Is.True, "the host's fee line");
+        }
     }
 }

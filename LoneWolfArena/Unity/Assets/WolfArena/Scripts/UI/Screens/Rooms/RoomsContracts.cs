@@ -123,6 +123,9 @@ namespace WolfArena.UI
         List<object> CreateFees(bool paidTab);
         long PickFee(long fee);
         string ClosedWhy(string what);
+        /// <summary>W03: the paid rooms show (RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid
+        /// calls); false: the PAID CUSTOM tab, CREATE PAID, the ENTRY FEE and a room's paid chip are hidden, not greyed.</summary>
+        bool PaidShown();
         bool UpdateNeeded();
         bool Reachable();
         bool Full { get; }

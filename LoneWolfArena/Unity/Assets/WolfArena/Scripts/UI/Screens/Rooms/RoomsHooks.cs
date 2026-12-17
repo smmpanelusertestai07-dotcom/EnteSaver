@@ -46,6 +46,16 @@ namespace WolfArena.UI
             api.UnbindPaid();                                                                       // REFEREE
         }
 
+        /// <summary>
+        /// W03 (the owner's rule, Unity only: a money part switched off is hidden, not greyed): whether the paid rooms show, for the
+        /// game's server `api` (RoomTexts.PaidShown: its paid switch, ServerApi.Feature("paid"), and whether this build may make the
+        /// paid calls to it, RoomTexts.PaidCallsOn of ServerApi.BaseUrl(), as the server's queue asks: a player build's live server
+        /// gets none while LiveWrites is off). No server: hidden. Asked when a page is built or followed, never every frame (the
+        /// switch's look-up allocates).
+        /// </summary>
+        public static bool PaidShown(ServerApi api) =>
+            api != null && RoomTexts.PaidShown(api.Feature("paid"), RoomTexts.PaidCallsOn(ServerApi.BaseUrl()));
+
         /// <summary>G1: the server's paid challenge belongs to the room this phone is in (its host's room tid, or the room it
         /// joined), not to another room or to none.</summary>
         static bool OwnRoomsChallenge(ServerApi api)

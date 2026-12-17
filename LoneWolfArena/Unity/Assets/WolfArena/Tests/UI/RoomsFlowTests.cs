@@ -105,6 +105,9 @@ namespace WolfArena.UI.Tests
         }
 
         public string ClosedWhy(string what) => Closed;
+        /// <summary>W03's switch (RoomsHooks.PaidShown): false hides the paid rooms.</summary>
+        public bool PaidOn = true;
+        public bool PaidShown() => PaidOn;
         public bool Update;
         public bool UpdateNeeded() => Update;
         public bool Reachable() => Reach;
@@ -494,6 +497,69 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Is.Empty);
             view.LastThen();
             Assert.That(server.Calls, Is.EqualTo(new[] { "create:654321:20" }));
+        }
+
+        // ---------------------------------------------------------------- W03: the paid rooms hidden
+
+        /// <summary>W03 (hidden, not greyed): while the paid rooms are hidden (IRoomsServer.PaidShown false) no paid step runs: an
+        /// invite's JOIN, a paid card's JOIN (short of coins too) and a paid room's TAP TO PAY ask no ENTRY FEE and no NOT ENOUGH
+        /// COINS: the free list opens; CREATE PAID gives the free room's form; nothing is asked of the server or paid.</summary>
+        [Test]
+        public void While_The_Paid_Rooms_Are_Hidden_No_Paid_Step_Runs()
+        {
+            server.PaidOn = false;
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            flow.RoomsPaid = true;
+            flow.JoinInvite(pc);
+            Assert.That(flow.RoomsPaid, Is.False, "the free list, on its CUSTOM ROOM tab");
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:rooms" }));
+            flow.JoinPaid(pc);
+            flow.PayInRoom(pc);
+            server.Total = 5;
+            flow.JoinPaid(PaidCardOf("555555", 20));
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:rooms", "page:rooms", "page:rooms" }), "no fee, no NOT ENOUGH COINS, no notice");
+            flow.CreatePage(true);
+            Assert.That(flow.Draft.Paid, Is.False, "the free room's form");
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("page:room"));
+            Assert.That(server.Calls, Is.Empty, "nothing asked of the server, nothing paid");
+            Assert.That(link.Calls, Is.Empty, "no room joined");
+        }
+
+        /// <summary>W03: while the paid rooms are hidden a room is joined as a free one: no look-up of its paid challenge (LOOKING AT
+        /// ROOM...), no ENTRY FEE, even when the server listed a paid card for it; with the paid rooms shown the fee is asked.</summary>
+        [Test]
+        public void While_The_Paid_Rooms_Are_Hidden_A_Room_Is_Joined_As_A_Free_One()
+        {
+            server.PaidOn = false;
+            server.Open.Add(PaidCardOf("444444", 20));
+            link.Listed.Add(Room("444444"));
+            flow.JoinById("444444");
+            Assert.That(server.Calls, Is.Empty, "no paid look-up");
+            Assert.That(view.Log, Has.None.StartsWith("fee:"), "no ENTRY FEE");
+            Assert.That(view.Log, Has.None.StartsWith("note:LOOKING AT ROOM"), "no LOOKING AT ROOM...");
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444::card" }));
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("page:room"));
+            server.PaidOn = true;
+            link.Calls.Clear();
+            view.Log.Clear();
+            flow.JoinPublic("444444", "", Room("444444"), new GDict(), true);
+            Assert.That(view.Log, Is.EqualTo(new[] { "fee:20" }), "shown: the room's ENTRY FEE is asked first");
+            Assert.That(link.Calls, Is.Empty);
+        }
+
+        /// <summary>W03: CREATE PAID pressed on a paid form after the paid rooms went hidden makes no challenge: the free list.</summary>
+        [Test]
+        public void A_Paid_Form_Left_Open_When_The_Paid_Rooms_Went_Hidden_Makes_No_Challenge()
+        {
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            server.PaidOn = false;
+            flow.CreateRoom();
+            Assert.That(server.Calls, Is.Empty);
+            Assert.That(link.Calls, Is.Empty);
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:room", "page:rooms" }));
+            Assert.That(flow.RoomsPaid, Is.False);
         }
 
         // ---------------------------------------------------------------- START

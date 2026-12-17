@@ -117,7 +117,9 @@ namespace WolfArena.UI
 
         /// <summary>
         /// join_public: a player in a group is asked first; the room's paid challenge (the server's look-up of its ID while it
-        /// answers: LOOKING AT ROOM...) asks the ENTRY FEE and pays it before the room is joined.
+        /// answers: LOOKING AT ROOM...) asks the ENTRY FEE and pays it before the room is joined. Not as Godot (W03: hidden, not
+        /// greyed): while the paid rooms are hidden (IRoomsServer.PaidShown) no paid challenge is looked up or asked for: the room
+        /// is joined as a free one (the server still decides who plays a paid match).
         /// </summary>
         public void JoinPublic(string code, string pin, GDict card, GDict pc, bool checkedBefore = false, bool left = false)
         {
@@ -129,7 +131,10 @@ namespace WolfArena.UI
                 view.AskLeaveGroup(link.IsGroupLeader(), () => JoinPublic(code, pin, card, pc, checkedBefore, true), () => view.OpenPage("rooms"));
                 return;
             }
-            if (pc.IsEmpty() && !checkedBefore && server.Reachable())
+            bool paidOn = server.PaidShown();
+            if (!paidOn)
+                pc = new GDict();
+            if (paidOn && pc.IsEmpty() && !checkedBefore && server.Reachable())
             {
                 view.Note(RoomTexts.LookingAt(code));
                 long n = ++lookN;
@@ -143,7 +148,7 @@ namespace WolfArena.UI
                 });
                 return;
             }
-            if (pc.IsEmpty())
+            if (paidOn && pc.IsEmpty())
                 pc = server.CardFor(code, GV.Str(card.Get("id", "")));
             if (!pc.IsEmpty() && GV.Str(server.Paid.Get("tid", "")) != GV.Str(pc.Get("tid", "")))
             {
@@ -205,9 +210,11 @@ namespace WolfArena.UI
                 view.Notice("PAID CHALLENGE", text);
         }
 
-        /// <summary>join_paid: JOIN on a PAID CUSTOM card.</summary>
+        /// <summary>join_paid: JOIN on a PAID CUSTOM card (W03: while the paid rooms are hidden, the free list instead).</summary>
         public void JoinPaid(GDict pc)
         {
+            if (FreeListWhenPaidHidden())
+                return;
             string code = GV.Str(pc.Get("code", ""));
             GDict host = link.CardOf(GV.Str(pc.Get("host", "")));
             bool alreadyPaid = GV.Str(server.Paid.Get("tid", "")) == GV.Str(pc.Get("tid", ""));
@@ -238,25 +245,50 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>join_invite: an invite's JOIN: the PAID list, then that room's JOIN.</summary>
+        /// <summary>join_invite: an invite's JOIN: the PAID list, then that room's JOIN (W03: while the paid rooms are hidden, the
+        /// free list instead).</summary>
         public void JoinInvite(GDict pc)
         {
+            if (FreeListWhenPaidHidden())
+                return;
             RoomsPaid = true;
             Open("rooms");
             JoinPaid(pc);
         }
 
-        /// <summary>pay_in_room: a paid room this phone sits in without its fee paid: asked and paid, then the room page again.</summary>
-        public void PayInRoom(GDict pc) => PayEntry(pc, () => Open("room"), "room");
+        /// <summary>pay_in_room: a paid room this phone sits in without its fee paid: asked and paid, then the room page again
+        /// (W03: nothing while the paid rooms are hidden: the page shows no chip to tap).</summary>
+        public void PayInRoom(GDict pc)
+        {
+            if (server.PaidShown())
+                PayEntry(pc, () => Open("room"), "room");
+        }
+
+        /// <summary>
+        /// Not as Godot (W03: a money part switched off is hidden, not greyed): a paid step asked for while the paid rooms are
+        /// hidden (IRoomsServer.PaidShown false: an invite or a card from before the switch turned) opens the free list, on its
+        /// CUSTOM ROOM tab, and says true; false when the paid rooms show.
+        /// </summary>
+        bool FreeListWhenPaidHidden()
+        {
+            if (server.PaidShown())
+                return false;
+            RoomsPaid = false;
+            Open("rooms");
+            return true;
+        }
 
         /// <summary>LobbyCoins.short_of: this player is known to have fewer coins than `fee` (both wallets).</summary>
         public bool Short(long fee) => RoomTexts.ShortOf(fee, server.Coins, server.TotalCoins());
 
         // ---------------------------------------------------------------- creating
 
-        /// <summary>create_page: the form of a free room or, from PAID CUSTOM, of a paid one (NOT AVAILABLE RIGHT NOW and why when paid rooms are closed).</summary>
+        /// <summary>create_page: the form of a free room or, from PAID CUSTOM, of a paid one (NOT AVAILABLE RIGHT NOW and why when paid
+        /// rooms are closed). W03: while the paid rooms are hidden there is no paid form: a free room's.</summary>
         public void CreatePage(bool paid)
         {
+            if (paid && !server.PaidShown())
+                paid = false;
             if (paid && !string.IsNullOrEmpty(server.ClosedWhy("paid")))
             {
                 view.ClosedNotice(() => Open("rooms"));
@@ -269,6 +301,8 @@ namespace WolfArena.UI
         /// <summary>create_room: CREATE ROOM. A free room opens at once; a paid one is made on the server first.</summary>
         public void CreateRoom(bool left = false)
         {
+            if (Draft.Paid && FreeListWhenPaidHidden())
+                return;                                 // (W03: the paid rooms went hidden while the paid form was open)
             string name = env.PlayerName();
             RoomCreateStep step = Draft.Check(server.Fees(), server.PickFee(Draft.Fee), link.InGroup() && !link.InRoom() && !left, Short(Draft.FeeShown));
             switch (step.Kind)

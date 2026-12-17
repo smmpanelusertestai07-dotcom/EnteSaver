@@ -36,9 +36,13 @@ namespace WolfArena.UI
         /// <summary>RoomRules of the room this phone is in (the hosted room's, else the joined room's).</summary>
         GDict RoomRulesNow => link.RoomCode != "" ? link.RoomRules : link.JoinedRules;
 
-        /// <summary>RoomPage.paid_state: {} for a free room, else fee, size, whether this phone hosts it, whether its fee is paid and the card.</summary>
+        /// <summary>RoomPage.paid_state: {} for a free room, else fee, size, whether this phone hosts it, whether its fee is paid and the card.
+        /// Not as Godot (W03: hidden, not greyed): {} while the paid rooms are hidden (IRoomsServer.PaidShown), so the page shows
+        /// no ENTRY chip (TAP TO PAY), INVITE ALL ONLINE or fee line.</summary>
         public GDict PaidStateNow()
         {
+            if (!server.PaidShown())
+                return new GDict();
             GDict p = server.RoomPaid();
             if (p != null && !p.IsEmpty())
                 return new GDict { ["fee"] = GV.Int(p.Get("fee", 0L)), ["size"] = GV.Int(p.Get("size", 1L)), ["host"] = GV.Str(p.Get("role", "")) == "host", ["paid"] = true, ["card"] = new GDict() };

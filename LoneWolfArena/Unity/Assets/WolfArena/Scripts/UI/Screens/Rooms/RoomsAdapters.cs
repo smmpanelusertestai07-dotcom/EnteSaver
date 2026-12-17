@@ -41,6 +41,7 @@ namespace WolfArena.UI
         public List<object> CreateFees(bool paidTab) => api.CreateFees(paidTab);
         public long PickFee(long fee) => api.PickFee(fee);
         public string ClosedWhy(string what) => api.ClosedWhy(what);
+        public bool PaidShown() => RoomsHooks.PaidShown(api);
         public bool UpdateNeeded() => api.UpdateNeeded();
         public bool Reachable() => api.Reachable();
         public bool Full => api.Full;

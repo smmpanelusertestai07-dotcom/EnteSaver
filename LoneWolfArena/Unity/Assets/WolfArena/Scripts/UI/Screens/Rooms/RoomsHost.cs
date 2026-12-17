@@ -100,7 +100,8 @@ namespace WolfArena.UI
                 screen.Flow.JoinInvite(card);
         }
 
-        /// <summary>COINS' PAID CUSTOM (CoinsPage.OpenPaidCustom): the CUSTOM ROOM list on its PAID CUSTOM tab.</summary>
+        /// <summary>COINS' PAID CUSTOM (CoinsPage.OpenPaidCustom): the CUSTOM ROOM list on its PAID CUSTOM tab (W03: while the paid
+        /// rooms are hidden the page has no such tab and builds the free list: RoomsScreen.BuildList).</summary>
         public static void OpenPaid(Lobby l)
         {
             if (l == null || !Ready)
