@@ -152,10 +152,10 @@ assets/props/roof_truss.glb 19eeff1 3154cff
 assets/props/shield_wall.glb 19eeff1 571bf90
 assets/props/wall_bay.glb 19eeff1 3154cff
 assets/props/wall_column.glb 19eeff1 3154cff
-assets/props/weapon_ar.glb 19eeff1 571bf90
-assets/props/weapon_pistol.glb 19eeff1 571bf90
-assets/props/weapon_sg.glb 19eeff1 571bf90
-assets/props/weapon_smg.glb 19eeff1 3154cff
-assets/props/weapon_sniper.glb 19eeff1 3154cff
+assets/props/weapon_ar.glb 19eeff1 571bf90   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_ar.glb (main's, 524c5cd: world.txt)
+assets/props/weapon_pistol.glb 19eeff1 571bf90   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_pistol.glb (main's, 524c5cd: world.txt)
+assets/props/weapon_sg.glb 19eeff1 571bf90   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_sg.glb (main's, 524c5cd: world.txt)
+assets/props/weapon_smg.glb 19eeff1 3154cff   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_smg.glb (main's, 524c5cd: world.txt)
+assets/props/weapon_sniper.glb 19eeff1 3154cff   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_sniper.glb (main's, 524c5cd: world.txt)
 assets/ui/boot_splash.png 19eeff1 ed20d82
 # Godot tests ported: none (core's tests are its own; tests/server_unit.gd's _signing cases are the server lane's).

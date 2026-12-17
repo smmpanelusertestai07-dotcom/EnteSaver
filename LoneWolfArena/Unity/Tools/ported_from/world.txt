@@ -53,6 +53,11 @@ assets/props/container_open_colliders.json 19eeff1 3154cff
 # Goldens/World/glb_dump.json (make_glb_dump.gd) holds Godot's import of each; the EditMode test
 # Tests/Game/World/GlbImportTests.cs checks sizes, axes, winding, normals, UVs, marker nodes and materials against it.
 # When the pin moves: make glb_dump.json again and copy each changed GLB over its copy (keep the .meta).
+# The guns' GLBs (assets/props/weapon_*.glb, every gun's own model) are in Resources/Art/weapons (CharacterModel.WeaponsPath),
+# one copy each: sp-fixnow (R6-2, the duplicate GLBs) removed the five older copies from Resources/Art/props, made
+# glb_dump.json again at 524c5cd (29 GLBs: the 16 props unchanged, the 13 guns as main's, with their palette textures:
+# make_glb_dump.gd records metallic_texture and roughness_texture too) and GlbImportTests finds a gun's GLB in
+# Resources/Art/weapons and compares its textures (named after the glTF image, sampled as Godot samples them).
 assets/props/barrel.glb 19eeff1 3154cff
 assets/props/bollard.glb 19eeff1 3154cff
 assets/props/container.glb 19eeff1 571bf90
@@ -69,8 +74,16 @@ assets/props/roof_truss.glb 19eeff1 3154cff
 assets/props/shield_wall.glb 19eeff1 571bf90
 assets/props/wall_bay.glb 19eeff1 3154cff
 assets/props/wall_column.glb 19eeff1 3154cff
-assets/props/weapon_ar.glb 19eeff1 571bf90
-assets/props/weapon_pistol.glb 19eeff1 571bf90
-assets/props/weapon_sg.glb 19eeff1 571bf90
-assets/props/weapon_smg.glb 19eeff1 3154cff
-assets/props/weapon_sniper.glb 19eeff1 3154cff
+assets/props/weapon_ak.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_ak.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_ar.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_ar.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_bizon.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_bizon.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_groza.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_groza.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_kar98k.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_kar98k.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_lever.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_lever.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_m1917.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_m1917.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_pistol.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_pistol.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_sg.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_sg.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_sidearm.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_sidearm.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_sks.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_sks.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_smg.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_smg.glb, byte for byte; checked against glb_dump.json (524c5cd)
+assets/props/weapon_sniper.glb 524c5cd 65f9cbc   sp-fixnow (R6-2, the duplicate GLBs): Resources/Art/weapons/weapon_sniper.glb, byte for byte; checked against glb_dump.json (524c5cd)

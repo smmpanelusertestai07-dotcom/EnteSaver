@@ -51,13 +51,14 @@ namespace WolfArena.UI
         public const double MATCH_MIN_S = 1.2;
         public const double MATCH_MAX_S = 6.0;
 
-        /// <summary>Prop GLBs loaded at boot. forklift and tank have no GLB yet (the map builds them from boxes and
-        /// the loader skips missing files).</summary>
+        /// <summary>Prop GLBs loaded at boot, with every gun's own model (Weapons.models(): BootLoads.Files). forklift
+        /// and tank have no GLB yet (the map builds them from boxes and the loader skips missing files). As on main
+        /// (loading.gd 65f9cbc, sp-fixnow): the five guns the golden's pin listed here load as the guns' models.</summary>
         public static readonly ReadOnlyCollection<string> PROPS = Array.AsReadOnly(new[]
         {
             "container", "container_40", "container_open", "crate", "wall_bay", "wall_column", "rollup_door",
             "roof_truss", "lamp_tube", "barrel", "pallet", "bollard", "fire_cabinet", "forklift", "tank",
-            "weapon_ar", "weapon_smg", "weapon_sg", "weapon_pistol", "weapon_sniper", "medkit", "grenade", "shield_wall",
+            "medkit", "grenade", "shield_wall",
         });
 
         /// <summary>The match card's tips (one under its progress line, in capitals), as on main (two changed since
