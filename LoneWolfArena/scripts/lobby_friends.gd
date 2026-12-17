@@ -1870,7 +1870,7 @@ func _on_net_session(_host: bool) -> void:
 	Game.online = true
 	Game.session = cloud
 	Game.room_rules = cloud.session_rules.duplicate()
-	Server.match_starting(cloud)        # (a PAID CUSTOM room's match: its challenge is this match's, before the room closes)
+	Server.match_starting(cloud)        # (a PAID CUSTOM room's own match: its challenge is bound to it, before the room closes: G1)
 	cloud.room_keep()                   # (a room's match: the same room again after it, on_lobby_ready)
 	cloud.close_room()
 	cloud.leave_join()

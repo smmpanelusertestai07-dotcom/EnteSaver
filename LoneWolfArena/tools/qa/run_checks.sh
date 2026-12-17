@@ -49,6 +49,9 @@
 #                          a wrong code is refused, the right one pairs; two rounds (end-to-end
 #                          encrypted on the local network), the local ping, lethal hits, the
 #                          result on both and HISTORY marked local
+#   tests/lan_paid_check.gd the same LAN match (LW_PAID_PROBE=1) with a paid challenge whose START went and
+#                          whose match never started held on both copies, the game's server a recorder:
+#                          no /beat, no /result, no prize banner, no outcome line (the paid guard, G1)
 #   tests/cloud_check.gd   online 1 vs 1 with two copies of the game (LW_NET_ROLE host / guest)
 #                          through tests/mqtt_mock.gd: find, challenge, accept, two rounds
 #                          (end-to-end encrypted), a flood of walls and frags held to one round's
@@ -158,6 +161,11 @@ if [ "${1:-}" != "quick" ]; then
     LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd; g=$?
     wait $h; r=$?; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/lan_host.txt"
+  step lan_paid bash -c 'export LW_ROUNDS_TO_WIN=2 LW_PAID_PROBE=1
+    LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_paid_check.gd > "$0" 2>&1 &
+    h=$!; LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_paid_check.gd > "$0.guest" 2>&1; g=$?
+    wait $h; r=$?; echo "--- guest:"; cat "$0.guest"; echo "--- host:"; cat "$0"
+    [ $g -eq 0 ] && [ $r -eq 0 ] && grep -q "PAID PROBE DONE bad=0" "$0" && grep -q "PAID PROBE DONE bad=0" "$0.guest"' "$LOGS/lan_paid_host.txt"
   step cloud bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47810 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47810 LW_ROUNDS_TO_WIN=2 LW_DIRECT=local
     LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/cloud_check.gd > "$0" 2>&1 &

@@ -992,9 +992,10 @@ func _build_footer() -> void:
 
 
 ## A PAID CUSTOM room's match: the outcome plate above the buttons (both pages) and this phone's
-## report of the end (see the header). Nothing for any other match.
+## report of the end (see the header). Nothing for any other match (G1: only the room's own online
+## match, ServerApi.paid_match_now; never a PLAY WITHOUT INTERNET or bot match: paid_result).
 func _build_paid() -> void:
-	if not Server.result_due():
+	if not paid_result(_result):
 		return
 	var plate := PanelContainer.new()
 	plate.name = "PaidOutcome"
@@ -1039,6 +1040,12 @@ func _build_paid() -> void:
 	var team := paid_team(Game.team_match if _team else {}, int(Server.paid.get("team", -1)))
 	Server.report_result(ServerApi.win_team(_result.get("won", false) == true, _result.get("draw", false) == true, invalid, team),
 		invalid, _on_paid_line)
+
+
+## Whether the match of `result` (the arena's) ends the paid challenge here (G1): its result is due,
+## the match on now is the challenge's own (ServerApi.paid_match_now) and not a local one.
+static func paid_result(result: Dictionary) -> bool:
+	return Server.result_due() and Server.paid_match_now() and result.get("local", false) != true
 
 
 ## This player's side for a paid challenge's report: its team in a DUO / SQUAD match's roster

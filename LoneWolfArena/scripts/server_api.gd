@@ -30,6 +30,17 @@ extends Node
 ## (follow_paid: /cancel by the host, /leave by a player), and so is the lobby's QUIT (leave_then)
 ## and a window closed. The lobby marks the match's start (match_starting); the results screen
 ## reports its end (report_result) and shows the outcome line (outcome_line).
+## THE PAID GUARD (G1): a paid challenge's /beat, its /result and its prize banner belong to the
+## match of its own room alone. The lobby binds that match as it starts (match_starting ->
+## bind_match: room_match_of), also when the host's START already went to the server and its room's
+## start was refused (START again: the server answers the same roster again and takes nothing
+## twice). paid_match_now() says whether the match on now is that bound one, played over the
+## internet relay (never a PLAY WITHOUT INTERNET or bot match): _beat, report_result, the results'
+## _build_paid and the prize banner ask it. While this phone is in a paid room before its START, or
+## its START went and its result is due, no match against bots and no PLAY WITHOUT INTERNET match
+## starts (local_match_why says why). A START that went and whose match never started here is
+## forgotten once this phone is out of its room (_forget_unplayed): nobody can play it then, and the
+## server gives every entry fee back by itself when no roster player entered its match.
 ## THE TWO WALLETS (the brief's contract A and F): `coins` is the whole balance on the server,
 ## `win_coins` the part won as paid match prizes (the WINNING wallet, which the game calls DIAMONDS:
 ## the only part WITHDRAW takes), `deposit_coins` the rest (the DEPOSIT wallet, which the game calls
@@ -221,6 +232,17 @@ const LATER_LINE := "THE RESULT WILL SHOW ON THE COINS PAGE"
 ## (each part to the wallet it came from).
 const WON_FMT := "+%d DIAMONDS WON"
 const REFUND_FMT := "ENTRY FEE %d REFUNDED"
+## G1 (the paid guard): why a match against bots or PLAY WITHOUT INTERNET does not start now
+## (local_match_why), under PAID_MATCH_TITLE: this phone is in a paid room before its START (its
+## match would start without this player), or the room's START went to the server and its match
+## has not started (only the room's START plays it; when nobody plays it the server voids it and
+## gives every entry fee back by itself: server/src/settle.js 'nostart').
+const PAID_MATCH_TITLE := "PAID MATCH"
+const PAID_ROOM_TEXT := "YOU ARE IN A PAID ROOM: LEAVE IT FIRST."
+const PAID_WAIT_TEXT := "YOUR PAID MATCH HAS NOT STARTED: TAP START IN THE ROOM AGAIN, OR LEAVE THE ROOM. IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF."
+## START tapped again (room_paid_again) and the server said "state": the room's players are not the
+## ones its first START sent, or the challenge is over (nobody played it in time: every fee back).
+const PAID_AGAIN_TEXT := "ONLY THE PLAYERS OF THE FIRST START CAN PLAY THIS PAID MATCH, AND ITS TIME MAY BE OVER: LEAVE THE ROOM. IF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF."
 ## A coin change's kind (the ledger) in words.
 const GameCode := preload("res://autoload/game.gd")      # (its static save helpers)
 const LEDGER_WORDS := {"start": "WELCOME COINS", "daily": "DAILY COINS", "fee": "ENTRY FEE", "refund": "REFUND",
@@ -308,8 +330,10 @@ var open_list: Array = []
 var open_ms := -1
 ## The paid challenge this phone is in: {} none, else {"tid", "fee", "code", "host" (the host's id),
 ## "role" ("host" | "player"), "size", "name", "public", "team" (this player's side in the room:
-## 0 BLUE, 1 ORANGE), "started" (its match began here), "started_ms", "lobby" (the instance of the
-## lobby it started from), "invited" (INVITE ALL ONLINE went), "reported" (its /result went)}.
+## 0 BLUE, 1 ORANGE), "started" (its START went to the server, or its match began here),
+## "started_ms", "lobby" (the instance of the lobby it started from), "bound" (G1: the match of its
+## own room started here and is this challenge's: bind_match), "invited" (INVITE ALL ONLINE went),
+## "reported" (its /result went)}.
 var paid := {}
 var hello_ok := false
 var closed := false             # 403 "closed": this account's coins went to another phone (no more calls)
@@ -2091,6 +2115,7 @@ static func paid_alive(p: Dictionary, room_tid: String, join_code: String, join_
 func follow_paid() -> void:
 	if paid.is_empty() or bool(paid.get("started", false)):
 		_forget_played()
+		_forget_unplayed()
 		return
 	var cloud := _cloud()
 	if cloud == null or cloud.in_session or cloud.session_multi or _start_came(cloud):
@@ -2159,13 +2184,102 @@ func leave_then(quit: Callable) -> void:
 
 
 ## A match starts on this phone (LobbyFriends._on_net_session, before the room closes for it): when
-## the paid challenge still belongs to the room, it is this match's (started: no more /cancel or
-## /leave; /beat until its result).
+## it is the match of the paid challenge's own room, it is this challenge's (bind_match: started, no
+## more /cancel or /leave; /beat until its result). Any other match is not.
 func match_starting(cloud: Cloud) -> void:
-	if paid.is_empty() or bool(paid.get("started", false)):
+	bind_match(cloud)
+
+
+## G1: binds the match starting now on `cloud` to the paid challenge when it is the match of that
+## challenge's own room (room_match_of): started (no more /cancel or /leave) and bound
+## (paid_match_now: its /beat, its result and its prize banner). Also a challenge started already:
+## the host's /start was answered and its room's start refused, and START tapped again starts this
+## match. A challenge reported, or a match of anything else, binds nothing. True when it bound.
+func bind_match(cloud: Cloud) -> bool:
+	if paid.is_empty() or bool(paid.get("reported", false)) or bool(paid.get("bound", false)) or not room_match_of(paid, cloud):
+		return false
+	var was := bool(paid.get("started", false))
+	paid.bound = true
+	if not was:
+		_mark_started()                  # (emits paid_changed)
+	else:
+		paid_changed.emit()
+	_beat_t = 0.0                        # (its first /beat once the arena is up: in the match before NOSTART, also after a START tapped again)
+	return true
+
+
+## G1: whether the session that starts on `cloud` is the match of the room the paid challenge `p`
+## was made for. A player's: that room's START reached this phone (Cloud.room_started_code: its
+## host's start of that room, signed with the room's key). The host's: its room still carries the
+## challenge (Cloud.room_tid) and the session is that room's START (Cloud.room_start): SOLO the
+## 1 vs 1 it hosts against the player who joined the room (room_guest), DUO / SQUAD the all-human
+## match it leads from the room. A session that starts while the room is open but is not its START
+## (a friend's challenge taken meanwhile), or a room of another challenge, is not.
+static func room_match_of(p: Dictionary, cloud: Cloud) -> bool:
+	if p.is_empty() or cloud == null:
+		return false
+	if String(p.get("role", "")) == "player":
+		var code := cloud.room_started_code()
+		return code != "" and code == String(p.get("code", ""))
+	if cloud.room_tid == "" or cloud.room_tid != String(p.get("tid", "")) or not cloud.in_room() \
+			or String(cloud.group.get("leader", "")) != cloud.my_id:
+		return false
+	if cloud.session_multi:
+		return cloud.session_host_id == cloud.my_id
+	var guest := String(cloud.room_guest.get("id", ""))
+	return cloud.in_session and cloud.is_host and guest != "" and String(cloud.opponent.get("id", "")) == guest
+
+
+## G1: whether the match on this phone now is the paid challenge's own: bound to it (bind_match)
+## and still that online match (match_is_paid). Only that match beats (/beat), reports its end
+## (report_result) and shows the prize banner and the results' outcome line; a match against the
+## bot or PLAY WITHOUT INTERNET never does.
+func paid_match_now() -> bool:
+	return match_is_paid(paid, Game.online, Game.session, _cloud())
+
+
+## Whether a match is the paid challenge `p`'s: `p` started and bound to its room's match
+## (bind_match), the match an online one (`online`: Game.online) on the relay's session (`session`
+## is `relay`, the Cloud: never a Lan, PLAY WITHOUT INTERNET).
+static func match_is_paid(p: Dictionary, online: bool, session: Cloud, relay: Cloud) -> bool:
+	return not p.is_empty() and bool(p.get("bound", false)) and bool(p.get("started", false)) and online \
+			and session != null and session == relay and not session is Lan
+
+
+## G1: why a match against the bot or PLAY WITHOUT INTERNET may not start now, "" when it may.
+## Seated in a paid room before its START (PAID_ROOM_TEXT: its host may START meanwhile, and a
+## player away from that match has no vote and loses the fee), or a paid challenge started here and
+## not over (PAID_WAIT_TEXT). Such a match never counts for the challenge all the same (paid_match_now).
+func local_match_why() -> String:
+	if paid.is_empty() or bool(paid.get("reported", false)):
+		return ""
+	return PAID_WAIT_TEXT if bool(paid.get("started", false)) else PAID_ROOM_TEXT
+
+
+## G1: the paid challenge of the room this phone hosts whose START went to the server while its match
+## did not start here (the room's start refused, or its player did not answer): START sends /start
+## again first (the server answers the same roster's START again and takes nothing twice; another
+## roster: 409 "state"), then starts the match. {} otherwise.
+func room_paid_again(cloud: Cloud) -> Dictionary:
+	if paid.is_empty() or cloud == null or String(paid.get("role", "")) != "host" or not bool(paid.get("started", false)) \
+			or bool(paid.get("bound", false)) or bool(paid.get("reported", false)):
+		return {}
+	return paid if paid_alive(paid, cloud.room_tid, cloud.joining_code(), cloud.join_state) else {}
+
+
+## G1: a challenge started here whose match never began (its START went to the server, then the
+## room's start was refused) is forgotten once its room is gone (closed, left): nothing of it is sent
+## from here, and the server gives every fee back by itself when nobody played it (NOSTART). While
+## its room is open, START may still start it (room_paid_again).
+func _forget_unplayed() -> void:
+	if paid.is_empty() or not bool(paid.get("started", false)) or bool(paid.get("bound", false)) or bool(paid.get("reported", false)):
 		return
-	if paid_alive(paid, cloud.room_tid, cloud.joining_code(), cloud.join_state) or _start_came(cloud):
-		_mark_started()
+	var cloud := _cloud()
+	if cloud == null or cloud.in_session or cloud.session_multi or _start_came(cloud):
+		return
+	if not paid_alive(paid, cloud.room_tid, cloud.joining_code(), cloud.join_state):
+		paid = {}
+		paid_changed.emit()
 
 
 func _mark_started() -> void:
@@ -2254,7 +2368,8 @@ func start_challenge(roster: Array, done := Callable()) -> void:
 
 
 func _beat(delta: float) -> void:
-	if paid.is_empty() or not bool(paid.get("started", false)) or bool(paid.get("reported", false)) or _lobby_shown():
+	if paid.is_empty() or not bool(paid.get("started", false)) or bool(paid.get("reported", false)) or _lobby_shown() \
+			or not paid_match_now():
 		return
 	if bool(paid.get("beat_over", false)):
 		return
@@ -2277,8 +2392,8 @@ static func beat_ends(ok: bool, data: Dictionary, err: String) -> bool:
 	return err in ["state", "player", "none", "closed"]
 
 
-## Whether this phone's match is a paid challenge's whose result is still to be sent (the results
-## screen then reports it and shows the outcome line).
+## Whether the paid challenge started and its result is still to be sent. Only its own match sends
+## it (paid_match_now: the results screen then reports it and shows the outcome line).
 func result_due() -> bool:
 	return not paid.is_empty() and bool(paid.get("started", false)) and not bool(paid.get("reported", false))
 
@@ -2312,8 +2427,8 @@ static func outcome_line(state: String, outcome: Dictionary, my_st: String, me_i
 ## with WAITING_LINE at once, the line once the server has decided (at /result, or by GET
 ## /v1/t/<tid> up to RESULT_TRIES times, RESULT_GAP_S apart), LATER_LINE after the last read.
 func report_result(win: int, cheat: bool, on_line: Callable) -> void:
-	if not result_due():
-		return
+	if not result_due() or not paid_match_now():
+		return                           # (G1: never a match against the bot or PLAY WITHOUT INTERNET)
 	paid.reported = true
 	var tid := String(paid.tid)
 	var fee := int(paid.fee)

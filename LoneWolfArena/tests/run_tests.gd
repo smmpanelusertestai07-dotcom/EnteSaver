@@ -126,6 +126,7 @@ func _ready() -> void:
 	HudFeedbackUnit.run(self)     # round 8: death card, damage numbers, minimap, feed, wall, migration (tests/hud_feedback_unit.gd)
 	preload("res://tests/hit_feedback_unit.gd").run(self)   # the hit feedback's fixed look (1.14): marker, numbers, direction, outline, v12 (tests/hit_feedback_unit.gd)
 	ServerUnit.run(self)          # the game's server client: signing, retries, polls, paid rooms, buying (tests/server_unit.gd)
+	preload("res://tests/paid_guard_unit.gd").run(self)   # G1, the paid guard: only the paid room's own match beats, reports and shows the prize (tests/paid_guard_unit.gd)
 	Ui3Unit.run(self)             # 1.13: TRANSACTIONS, orders kept, the pill's total, withdraw, server full, chat keep, typing bar
 	VoiceUnit.run(self)           # the microphone through its OS seam (tests/voice_unit.gd)
 	preload("res://tests/bundle_unit.gd").run(self)   # the legendary outfit NIGHT ALPHA (tests/bundle_unit.gd)

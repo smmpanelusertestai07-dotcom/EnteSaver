@@ -76,13 +76,17 @@ func build(v: VBoxContainer) -> void:
 		var h := UI.button("HOST", 22, "primary", Vector2(260, 64))
 		h.name = "LanHost"
 		h.pressed.connect(func() -> void:
-			note = "" if service().host() else "COULD NOT OPEN THE GAME HERE: TRY AGAIN"
+			note = Server.local_match_why()          # (G1: not while a paid challenge holds this phone)
+			if note == "":
+				note = "" if service().host() else "COULD NOT OPEN THE GAME HERE: TRY AGAIN"
 			_redraw())
 		row.add_child(h)
 		var j := UI.button("JOIN", 22, "light", Vector2(260, 64))
 		j.name = "LanJoin"
 		j.pressed.connect(func() -> void:
-			note = "" if service().seek() else "COULD NOT LOOK FOR GAMES HERE: TRY AGAIN"
+			note = Server.local_match_why()          # (G1)
+			if note == "":
+				note = "" if service().seek() else "COULD NOT LOOK FOR GAMES HERE: TRY AGAIN"
 			_picked = ""
 			_redraw())
 		row.add_child(j)
@@ -140,7 +144,8 @@ func status_text() -> String:
 		return "WAITING FOR THE OTHER PHONE..."
 	if lan.role == "join":
 		return "LOOKING FOR GAMES..." if lan.hosts.is_empty() else "TAP A GAME, THEN TYPE ITS CODE"
-	return "PLAY WITHOUT INTERNET"
+	var why := Server.local_match_why()      # (G1: in a paid room, or its START went: HOST / JOIN wait)
+	return why if why != "" else "PLAY WITHOUT INTERNET"
 
 
 ## What the list shows (redrawn when it changes).
@@ -207,10 +212,17 @@ func _on_invite_failed(who: String) -> void:
 
 
 ## Both phones are paired: the match loads as an online one does (LobbyFriends._on_net_session).
+## Never while a paid challenge holds this phone (G1, ServerApi.local_match_why).
 func _on_session(_host: bool) -> void:
 	var lan := Game.lan
 	if lobby.start_btn.disabled:
 		lan.end_session("left")         # a match against the bot is loading already: tell the other phone
+		return
+	var why := Server.local_match_why()
+	if why != "":
+		lan.end_session("left")
+		note = why
+		_redraw()
 		return
 	Game.team_match = {}                # PLAY WITHOUT INTERNET is the 1 vs 1 (no team matches over LAN yet)
 	lan.stop()
