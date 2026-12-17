@@ -42,10 +42,13 @@ namespace WolfArena.UI
             style.display = DisplayStyle.None;
         }
 
-        /// <summary>Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's).</summary>
+        /// <summary>Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's). A HUD that draws on a
+        /// Canvas2D gives the banner its own fonts (Godot's text is the one theme's: the HUD's and the banner's are the same).</summary>
         public static PrizeBanner Attach(VisualElement hud)
         {
             var b = new PrizeBanner();
+            if (hud is Canvas2D drawn && drawn.Fonts != null)
+                b.canvas.Fonts = drawn.Fonts;
             hud.Add(b);
             return b;
         }
@@ -73,6 +76,17 @@ namespace WolfArena.UI
             style.left = p.x;
             style.top = p.y;
             canvas.QueueRedraw();
+        }
+
+        /// <summary>
+        /// prize_banner.gd _process as the HUD runs it (HUD.Process, every frame: the HUD's assembly does not see the server): Tick
+        /// with the registered server's ServerApi.ResultDue() (G1: only the match bound to its paid challenge) and ServerApi.Paid
+        /// (Server.result_due(), Server.paid); no server registered: none due. Allocates nothing.
+        /// </summary>
+        public void Follow(double delta, Vector2 viewSize, float unit)
+        {
+            ServerApi api = Services.TryGet(out ServerApi found) ? found : null;
+            Tick(delta, api != null && api.ResultDue(), api?.Paid, viewSize, unit);
         }
 
         /// <summary>The banner's own numbers when forced (tours and tests).</summary>

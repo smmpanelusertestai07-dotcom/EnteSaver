@@ -200,9 +200,10 @@ namespace WolfArena.UI
             go.Disabled = why != "" || need.text != "" || amounts.Count == 0 || api.Closed || api.Full
                 || UiLayout.GetMeta(go, "sending", false) is bool sending && sending;
             var hint = root.Q<UiBox>("WithdrawHint");
-            if (need.text != "" && hint.childCount == 0)
+            bool hintOn = need.text != "" && CoinsPage.WinHintShown();     // (W03: no PAID CUSTOM hint while the paid rooms are hidden)
+            if (hintOn && hint.childCount == 0)
                 hint.AddChild(CoinsPage.WinHint());
-            UiLayout.SetVisible(hint, need.text != "");
+            UiLayout.SetVisible(hint, hintOn);
             var hv = root.Q<Label>("WithdrawHave");
             hv.text = CoinsTexts.WinText(api);
             hv.style.color = api.WalletsKnown() ? UiKit.TEXT : UiKit.TEXT_DIM;

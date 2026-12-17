@@ -106,6 +106,60 @@ namespace WolfArena.UI.Tests
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(100L * 32L), "only the counted number's text, once a new number");
         }
 
+        /// <summary>The HUD's call (HUD.Process: PrizeBanner.Follow every frame): the registered server's ResultDue and Paid, placed
+        /// under the score bar; no server, or a paid challenge with no match bound to it: hidden; nothing allocated per frame.</summary>
+        [Test]
+        public void PrizeBanner_Follow_Shows_The_Registered_Servers_Own_Paid_Match_Only()
+        {
+            var banner = new PrizeBanner();
+            var view = new Vector2(1280f, 720f);
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "no server: no banner");
+            ServerApi api = PaidHost("t1", "t1", true);
+            Services.Register(api);
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "no match bound to the challenge: no banner");
+            Bind(api, true);
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.Flex), "its own room's match: the banner");
+            Assert.That(banner.Info.Fee, Is.EqualTo(20L));
+            Assert.That(banner.Info.Team, Is.True, "a DUO challenge: each winner's share");
+            Vector2 at = PrizeBanner.PositionFor(view, 720f);
+            Assert.That(banner.style.left.value.value, Is.EqualTo(at.x));
+            Assert.That(banner.style.top.value.value, Is.EqualTo(at.y));
+            for (int i = 0; i < 50; i++)
+                banner.Follow(0.016, view, 720f);                     // (warm up)
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++)
+                banner.Follow(0.016, view, 720f);
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "nothing allocated per frame");
+            api.UnbindPaid();
+            banner.Follow(0.016, view, 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "the match is over: hidden");
+            Assert.That(banner.Age, Is.EqualTo(0.0));
+        }
+
+        /// <summary>The fonts the HUD draws with (HUD.Create's own, as a scene loaded without the app's start gives them) are the
+        /// banner's too: no registered IUiFonts needed for its "PRIZE" and "ENTRY" texts.</summary>
+        [Test]
+        public void PrizeBanner_Attach_Draws_With_The_Huds_Own_Fonts()
+        {
+            var fonts = new OwnFonts();
+            var hud = new Canvas2D(fonts);
+            PrizeBanner banner = PrizeBanner.Attach(hud);
+            Assert.That(banner.parent, Is.SameAs(hud));
+            Assert.That(banner.Q<Canvas2D>("PrizeBannerArt").Fonts, Is.SameAs(fonts), "the HUD's own fonts (none registered)");
+            PrizeBanner plain = PrizeBanner.Attach(new VisualElement());
+            Assert.That(plain.Q<Canvas2D>("PrizeBannerArt").Fonts, Is.Null, "a parent that draws nothing: the registered ones (none here)");
+        }
+
+        sealed class OwnFonts : IUiFonts
+        {
+            public Font Font(string kind = "bold") => null;
+            public UnityEngine.TextCore.Text.FontAsset FontAsset(string kind = "bold") => null;
+            public FontStyle Style(string kind = "bold") => FontStyle.Normal;
+        }
+
         [Test]
         public void PrizeBanner_Position_Rounds_Half_Away_From_Zero()
         {
@@ -167,6 +221,35 @@ namespace WolfArena.UI.Tests
             RoomsHooks.EndMatch(api);
             Assert.That(api.PaidBound || api.PaidMatchNow(), Is.False, "the room match is over: no match is the paid challenge's now");
             RoomsHooks.EndMatch(null);                                 // (no server: nothing to give back)
+        }
+
+        /// <summary>G1 where the paid rooms run: a lobby ready again (App's RoomsIntegration on LobbyHooks.BackInLobby) ends the paid
+        /// match (the phones' votes again, nothing bound: no banner, no report) and gives the server the LAN check, which keeps a
+        /// PLAY WITHOUT INTERNET match from ever being the paid challenge's; a check set before is kept; no server: nothing.</summary>
+        [Test]
+        public void BackInLobby_Ends_The_Paid_Match_And_Gives_The_Server_The_Lan_Check()
+        {
+            RoomsHooks.BackInLobby(null, () => true);                 // (no server: nothing)
+            ServerApi api = PaidHost("t1", "t1", true);
+            Bind(api, true);
+            api.PaidResult = new RefereeResult();
+            Assert.That(api.ResultDue(), Is.True, "its own room's match: its result is due");
+            Assert.That(api.LocalMatch, Is.Null, "no LAN check before a lobby");
+            bool lan = false;
+            Func<bool> lanCheck = () => lan;
+            RoomsHooks.BackInLobby(api, lanCheck);
+            Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>(), "the phones' votes again for the next paid match");
+            Assert.That(api.PaidBound, Is.False, "no match bound to the challenge any more");
+            Assert.That(api.ResultDue(), Is.False, "no banner, no report");
+            Assert.That(api.LocalMatch, Is.SameAs(lanCheck), "game.gd local_match");
+            Bind(api, true);
+            Assert.That(api.PaidMatchNow(), Is.True, "a match bound again (its room's next START)");
+            lan = true;
+            Assert.That(api.PaidMatchNow(), Is.False, "a PLAY WITHOUT INTERNET match is never the paid challenge's");
+            Assert.That(api.ResultDue(), Is.False);
+            Func<bool> other = () => false;
+            RoomsHooks.BackInLobby(api, other);
+            Assert.That(api.LocalMatch, Is.SameAs(lanCheck), "a check set before is kept");
         }
 
         [Test]
