@@ -152,7 +152,12 @@ namespace WolfArena.UI.Tests
             var ctx = Golden.Obj(L()["context"]);
             Assert.That(Cloud.RELAY_URL, Is.EqualTo((string)ctx["Cloud.RELAY_URL"]), "the relay the port talks to is Godot's");
             Assert.That(ServerApi.BASE_URL, Is.EqualTo((string)ctx["ServerApi.BASE_URL"]), "the server the port talks to is Godot's");
-            Assert.That(BuildInfo.Version, Is.EqualTo((string)ctx["application/config/version"]));
+            // The login golden is the pin 19eeff1's, where the Godot game was 1.14.0. Owner decision (c), 17 Dec: this
+            // game is the Godot game's 1.14.1 (the pin 2e3ed58). BuildInfo holds it, the login screen shows it, and
+            // check_project.py holds it against project.godot and export_presets.cfg; Goldens/Server/signing.json,
+            // made at 2e3ed58, has it as the version name hello sends (ServerSigningTests).
+            Assert.That((string)ctx["application/config/version"], Is.EqualTo("1.14.0"), "the version at the login golden's pin");
+            Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"), "the Godot game's version since owner decision (c)");
             Assert.That(Cloud.RELAY_KEEP_DAYS, Is.EqualTo(Golden.I(ctx["Cloud.RELAY_KEEP_DAYS"])), "cloud.gd RELAY_KEEP_DAYS (the notice reads the relay lane's)");
             Assert.That(Login.RESTORE_MAX_AGE_MS, Is.EqualTo((long)Golden.Num(ctx["DeviceRestore.MAX_AGE_MS"])), "device_restore.gd MAX_AGE_MS");
             Assert.That(Login.CHAT_HISTORY_MAX, Is.EqualTo(Golden.I(ctx["NetChat.HISTORY_MAX"])), "net_chat.gd HISTORY_MAX");

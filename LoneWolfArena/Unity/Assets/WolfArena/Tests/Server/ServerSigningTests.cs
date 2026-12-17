@@ -6,7 +6,7 @@ namespace WolfArena.Server.Tests
 {
     /// <summary>
     /// WA1 signing against Godot's own outputs (Goldens/Server/signing.json, made by make_server.gd from
-    /// scripts/server_api.gd at the pin 19eeff1): base_url / base_path, signed_text, signed_headers, headers_for,
+    /// scripts/server_api.gd at the pin 2e3ed58): base_url / base_path, signed_text, signed_headers, headers_for,
     /// hello_body. Plus tests/server_unit.gd _base_path (BasePath: the request as the queue sends it too).
     /// </summary>
     public class ServerSigningTests
@@ -24,30 +24,46 @@ namespace WolfArena.Server.Tests
             }
         }
 
-        /// The golden's base URL for LW_SERVER_URL `env` ("" none). Godot made them at the pin, where base_url()
-        /// without the variable was BASE_URL wherever it ran; that is now a player build's (which never reads the
-        /// variable), and a run that reads it talks to ServerConfig.DeadUrl without one. So "" is a player build's
-        /// case here, any other value a run's that reads the variable.
-        static string GoldenBaseUrl(string env) => ServerConfig.BaseUrlFrom(env, env == "");
+        /// The golden's base URL for LW_SERVER_URL `env` ("" none). Godot made them at the pin 2e3ed58 (1.14.1) in a run
+        /// that is not an exported build, where base_url() without the variable is DEAD_BASE_URL (base_url_for): this
+        /// game's ServerConfig.DeadUrl, as a run that reads the variable (the Editor, dotnet) talks to without one.
+        static string GoldenBaseUrl(string env) => ServerConfig.BaseUrlFrom(env, false);
 
         [Test]
         public void BaseUrlIsGodotsForEveryServerUrl()
         {
-            // LW_SERVER_URL ("" none: BASE_URL in a player build) without ONE trailing "/" (trim_suffix), read by
-            // base_url() itself; this run is not a player build, so without the variable it talks to DeadUrl
+            // LW_SERVER_URL ("" none: DEAD_BASE_URL outside an exported build) without ONE trailing "/" (trim_suffix),
+            // read by base_url() itself; this run is not a player build, so it reads the variable as Godot's run did
             foreach (object c in Golden.List("signing.json", "base"))
             {
                 var e = Golden.Obj(c);
                 string env = Golden.Str(e["env"]);
                 Assert.That(GoldenBaseUrl(env), Is.EqualTo(Golden.Str(e["base_url"])), "base_url with " + env);
                 Assert.That(ServerConfig.BaseUrlFrom(env, true), Is.EqualTo(ServerApi.BASE_URL), "a player build reads no " + env);
-                string here = env == "" ? ServerConfig.DeadUrl : Golden.Str(e["base_url"]);
+                if (env == "")
+                    Assert.That(Golden.Str(e["base_url"]), Is.EqualTo(ServerApi.DEAD_BASE_URL), "no LW_SERVER_URL outside an exported build: the dead port");
                 using (new ServerUrlEnv(env))
                 {
-                    Assert.That(ServerApi.BaseUrl(), Is.EqualTo(here), "BaseUrl() with LW_SERVER_URL " + env);
+                    Assert.That(ServerApi.BaseUrl(), Is.EqualTo(Golden.Str(e["base_url"])), "BaseUrl() with LW_SERVER_URL " + env);
                     Assert.That(ServerApi.BasePath(), Is.EqualTo(Golden.Str(e["base_path"])), "BasePath() with LW_SERVER_URL " + env);
                 }
             }
+        }
+
+        [Test]
+        public void BaseUrlForIsGodots()
+        {
+            // tests/local_runs_unit.gd (1.14.1): base_url_for a run that is not an exported build: the address named,
+            // else the dead local one; an exported build's: the live server, whatever the environment says
+            Assert.That(ServerApi.BaseUrlFor(false, ""), Is.EqualTo(ServerApi.DEAD_BASE_URL));
+            Assert.That(ServerApi.BaseUrlFor(false, "http://127.0.0.1:8787/"), Is.EqualTo("http://127.0.0.1:8787"));
+            Assert.That(ServerApi.BaseUrlFor(false, "https://x.test/api"), Is.EqualTo("https://x.test/api"));
+            Assert.That(ServerApi.BaseUrlFor(true, ""), Is.EqualTo(ServerApi.BASE_URL));
+            Assert.That(ServerApi.BaseUrlFor(true, "http://127.0.0.1:8787"), Is.EqualTo(ServerApi.BASE_URL));
+            Assert.That(ServerApi.BASE_URL.StartsWith("https://", System.StringComparison.Ordinal) && !ServerApi.BASE_URL.Contains("127.0.0.1"), Is.True,
+                "the live server is no local one");
+            Assert.That(ServerApi.DEAD_BASE_URL.StartsWith("http://127.0.0.1:", System.StringComparison.Ordinal), Is.True,
+                "the dead server is on this machine (" + ServerApi.DEAD_BASE_URL + ")");
         }
 
         [Test]
@@ -152,7 +168,7 @@ namespace WolfArena.Server.Tests
         public void HelloBodyIsGodotsForEveryName()
         {
             // {pk: the public key's PEM text exactly, name: Game.clean_name(profile name).left(NAME_MAX) or
-            // "PLAYER", ver: the version NAME (application/config/version "1.14.0", not VERSION_CODE)}; the body as
+            // "PLAYER", ver: the version NAME (application/config/version "1.14.1", not VERSION_CODE)}; the body as
             // request() sends it (JSON.stringify: sorted keys). The name's cleaning is Game.clean_name's (the data
             // lane's GameState.CleanName): here its result as Godot sent it.
             var cloud = new GoldenCloud();
@@ -165,7 +181,7 @@ namespace WolfArena.Server.Tests
                 string clean = name == "PLAYER" ? "" : name;
                 GDict got = ServerApi.HelloBodyFor((bool)e["cloud"] ? cloud : null, clean);
                 Assert.That(Golden.Out(got), Is.EqualTo(Golden.Str(e["text"])), "hello_body for the name " + e["profile_name"]);
-                Assert.That(got["ver"], Is.EqualTo("1.14.0"));
+                Assert.That(got["ver"], Is.EqualTo("1.14.1"));
             }
             Assert.That(GV.Str(ServerApi.HelloBodyFor(cloud, "ABCDEFGHIJKLMNOPQRS")["name"]), Is.EqualTo("ABCDEFGHIJKLMNOP"), "at most NAME_MAX");
         }

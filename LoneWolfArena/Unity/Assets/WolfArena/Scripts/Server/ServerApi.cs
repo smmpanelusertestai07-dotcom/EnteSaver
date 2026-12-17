@@ -4,7 +4,8 @@
 // static method, every signal a C# event, every const the same UPPER_SNAKE name. Listed here: what other lanes
 // call first; the server lane adds the rest by the same rule. The HTTP itself is IHttp (WolfArena.Net.UnityHttp
 // in the game, a fake in tests).
-// Ported from scripts/server_api.gd at the pin 19eeff1 (Tools/ported_from/server.txt). This file: the consts, the
+// Ported from scripts/server_api.gd at the pin 19eeff1, with its 1.14.1 changes at 2e3ed58
+// (Tools/ported_from/server.txt). This file: the consts, the
 // state, the base (the URL, WA1 signing, the error texts, should_poll, hello_body); ServerApi.Queue.cs: the frame
 // (_process, _notification) and the request machine; ServerApi.Account.cs: hello, the lobby's poll, GET /v1/me,
 // RESTORE COINS and the coins; ServerApi.Saves.cs: the welcome bonus, the recovery code and DELETE MY DATA (the
@@ -53,6 +54,9 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------ the consts (server_api.gd, in its order)
 
         public const string BASE_URL = ServerConfig.BaseUrl;
+        /// The server of any other run whose LW_SERVER_URL names none (server_api.gd DEAD_BASE_URL, 1.14.1): a closed
+        /// local port, so every call fails at once (ServerConfig.DeadUrl, which BaseUrl() gives such a run).
+        public const string DEAD_BASE_URL = ServerConfig.DeadUrl;
         public const double HTTP_TIMEOUT_S = ServerConfig.HttpTimeoutS;
         public const double POLL_S = 20.0;
         public const double HELLO_RETRY_S = 20.0;
@@ -111,7 +115,7 @@ namespace WolfArena.Server
         /// constant, never the Unity test app's versionCode (1000 + n); at the switch-over it becomes the release's
         /// versionCode, as the Godot game keeps the two equal (export_presets.cfg's version/code; BuildInfo.VersionCode).
         /// (hello's "ver" is the version NAME, BuildInfo.Version: HelloBody.)
-        public const long VERSION_CODE = 31;
+        public const long VERSION_CODE = 32;
         /// What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/settings.js):
         /// anything else is dropped, and a list left empty is the default.
         public const long FEE_MAX = 100000;                 // an entry fee, in coins (also a CARD's: clean_card)
@@ -124,8 +128,14 @@ namespace WolfArena.Server
         public const long AMOUNT_MAX = 100000;
         public const long CFG_TEXT_MAX = 160;               // the notice's and the maintenance text's length
         public const long URL_MAX = 300;
+        /// The hosts the update link may point at (CleanUrl): the game's own download site only, so a setting changed
+        /// on the server can never send players to another site for "the new version".
+        public static readonly IReadOnlyList<string> UPDATE_HOSTS = new[] { "wa-dl.wolfarena.workers.dev" };
         public const long VERSION_MAX = 1000000;
-        public static readonly IReadOnlyList<string> FEATURES = new[] { "buy", "paid", "withdraw", "gift" };
+        /// The switches of cfg.features (each true or false; one not said is on): the parts of the server ("buy",
+        /// "paid", "withdraw", "gift") and the game's own "direct_strangers" (a free match's direct path with players
+        /// who are not friends: DirectStrangers).
+        public static readonly IReadOnlyList<string> FEATURES = new[] { "buy", "paid", "withdraw", "gift", "direct_strangers" };
         public const long CHAT_KEEP_H = 24;                 // cfg.chat_keep_h's default (1 .. CHAT_KEEP_H_MAX)
         public const long CHAT_KEEP_H_MAX = 720;
         public const long MAX_ACCOUNTS = 100;               // cfg.max_accounts' default (the server's limit of accounts)
@@ -367,6 +377,10 @@ namespace WolfArena.Server
         /// LW_SERVER_URL (tests, a local server), and without one ServerConfig.DeadUrl, a port of this machine where
         /// nothing listens (never the live server by accident); without a trailing "/".
         public static string BaseUrl() => ServerConfig.BaseUrlFrom(ServerConfig.EnvUrl(), ServerConfig.PlayerBuild);
+
+        /// (base_url_for, 1.14.1) The base URL of a run: an exported build's (a player build here) is BASE_URL whatever
+        /// `env` says; any other run's is `env` (its LW_SERVER_URL), else DEAD_BASE_URL; without one trailing "/".
+        public static string BaseUrlFor(bool exported, string env) => ServerConfig.BaseUrlFrom(env, exported);
 
         /// The path part of the base URL ("" for a bare host): it starts every signed path.
         public static string BasePath() => ServerConfig.BasePath(BaseUrl());

@@ -49,8 +49,8 @@
 			}
 		],
 		"keep_order_at": [
-			1796484327693,
-			1796484327699
+			1797505761666,
+			1797505761671
 		],
 		"mark_order": [
 			"WA0123456789ABCDEF01234567",
@@ -58,7 +58,7 @@
 		],
 		"path": "user://server_last_order.json"
 	},
-	"pin": "19eeff1",
+	"pin": "2e3ed58",
 	"recovery": {
 		"keep_recovery": [
 			[

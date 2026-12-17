@@ -26,8 +26,8 @@ namespace WolfArena.EditorTools.Tests
         [Test]
         public void TheTestAppNumbersItsBuilds()
         {
-            // versionCode 1000 + n and "1.14.0-unity.n" (PLAN 4, core STEP 2a); minSdk 25, the test package.
-            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo("1.14.0-unity.1"));
+            // versionCode 1000 + n and "1.14.1-unity.n" (PLAN 4, core STEP 2a); minSdk 25, the test package.
+            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo("1.14.1-unity.1"));
             Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(1001));
             Assert.That((int)PlayerSettings.Android.minSdkVersion, Is.EqualTo(25));
             Assert.That(PlayerSettings.GetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android), Is.EqualTo("com.lonewolf.arena.unity"));

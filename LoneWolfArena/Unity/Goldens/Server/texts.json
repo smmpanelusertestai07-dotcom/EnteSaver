@@ -600,7 +600,7 @@
 			"text": "10 COINS ₹10"
 		}
 	],
-	"pin": "19eeff1",
+	"pin": "2e3ed58",
 	"source": "scripts/server_api.gd",
 	"wallet_text": [
 		[
@@ -663,7 +663,7 @@
 	"why": [
 		{
 			"cfg": "null",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -1121,7 +1121,7 @@
 		},
 		{
 			"cfg": "{\"maintenance\": \"BACK AT 6 PM\"}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"BACK AT 6 PM\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"BACK AT 6 PM\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -1579,7 +1579,7 @@
 		},
 		{
 			"cfg": "null",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE.\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE.\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [
 				[
 					true,
@@ -2043,7 +2043,7 @@
 		},
 		{
 			"cfg": "null",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"WORK ON THE SERVER TILL 9 PM\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"WORK ON THE SERVER TILL 9 PM\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [
 				[
 					true,
@@ -2507,7 +2507,7 @@
 		},
 		{
 			"cfg": "{\"features\": {\"buy\": false}}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":false,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":false,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -2965,7 +2965,7 @@
 		},
 		{
 			"cfg": "{\"features\": {\"paid\": false}}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":false,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":false,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -3423,7 +3423,7 @@
 		},
 		{
 			"cfg": "{\"features\": {\"withdraw\": false}}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":false},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":false},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -3881,7 +3881,7 @@
 		},
 		{
 			"cfg": "{\"features\": {\"gift\": false}}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":false,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":false,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -4339,7 +4339,7 @@
 		},
 		{
 			"cfg": "null",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":false,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":false,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [
 				[
 					false,
@@ -4803,7 +4803,7 @@
 		},
 		{
 			"cfg": "null",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [
 				[
 					false,
@@ -5267,7 +5267,7 @@
 		},
 		{
 			"cfg": "{\"packs\": [{\"id\": \"p20\", \"coins\": 20, \"inr\": 10}]}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":20,\"id\":\"p20\",\"inr\":10.0}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":20,\"id\":\"p20\",\"inr\":10.0}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -5725,7 +5725,7 @@
 		},
 		{
 			"cfg": "{\"maintenance\": \"X\", \"features\": {\"buy\": false}}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":false,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"X\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":false,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"X\",\"max_accounts\":100,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[
@@ -6183,7 +6183,7 @@
 		},
 		{
 			"cfg": "{\"max_accounts\": 250}",
-			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":250,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
+			"cfg_after": "{\"chat_keep_h\":24,\"features\":{\"buy\":true,\"direct_strangers\":true,\"gift\":true,\"paid\":true,\"withdraw\":true},\"fees\":[5,10,20,30,40,50],\"gift_amounts\":[1,5,10],\"gift_daily_max\":50,\"maintenance\":\"\",\"max_accounts\":250,\"min_version_code\":0,\"notice\":\"\",\"packs\":[{\"coins\":10,\"id\":\"p10\",\"inr\":10},{\"coins\":50,\"id\":\"p50\",\"inr\":50},{\"coins\":100,\"id\":\"p100\",\"inr\":100},{\"coins\":500,\"id\":\"p500\",\"inr\":500}],\"signup_bonus\":10,\"update_url\":\"\",\"withdraw_amounts\":[100]}",
 			"closed_now": [],
 			"closed_why": [
 				[

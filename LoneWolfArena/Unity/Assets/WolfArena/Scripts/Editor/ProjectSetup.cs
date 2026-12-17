@@ -140,7 +140,7 @@ namespace WolfArena.EditorTools
             PlayerSettings.companyName = Company;
             PlayerSettings.productName = Product;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, AndroidId);
-            // The test app numbers its own builds (BuildInfo.UnityBuild): versionCode 1000 + n, "1.14.0-unity.n".
+            // The test app numbers its own builds (BuildInfo.UnityBuild): versionCode 1000 + n, "1.14.1-unity.n".
             PlayerSettings.bundleVersion = BuildInfo.UnityVersionName;
             PlayerSettings.Android.bundleVersionCode = BuildInfo.UnityVersionCode;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);

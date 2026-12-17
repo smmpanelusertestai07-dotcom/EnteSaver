@@ -51,7 +51,7 @@ namespace WolfArena.Server.Tests
             }
             Assert.That(missing, Is.Empty, "Godot's consts ServerApi lacks");
             Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have (a Unity-only one goes on UNITY_ONLY with its block in unity_only.txt)");
-            Assert.That(golden.Count, Is.EqualTo(95));
+            Assert.That(golden.Count, Is.EqualTo(97), "server_api.gd's consts at the pin 2e3ed58 (1.14.1 added DEAD_BASE_URL and UPDATE_HOSTS)");
             foreach (var kv in golden)
             {
                 if (NOT_AS_GODOT.TryGetValue(kv.Key, out var change))
@@ -74,9 +74,9 @@ namespace WolfArena.Server.Tests
         [Test]
         public void VersionCodeIsTheGodotGamesAndTheVersionNameIsBuildInfos()
         {
-            // tests/server_unit.gd _version: VERSION_CODE is export_presets.cfg's version/code (31 at the pin; so
-            // is BuildInfo.VersionCode, core's copy of both numbers), and hello says the version name
-            Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(31));
+            // tests/server_unit.gd _version: VERSION_CODE is export_presets.cfg's version/code (32 at the pin 2e3ed58,
+            // 1.14.1; so is BuildInfo.VersionCode, core's copy of both numbers), and hello says the version name
+            Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(32));
             Assert.That(ServerApi.VERSION_CODE, Is.EqualTo(WolfArena.Core.BuildInfo.VersionCode));
             Assert.That(Golden.Str(Golden.Load("signing.json")["version_name"]), Is.EqualTo(WolfArena.Core.BuildInfo.Version));
         }

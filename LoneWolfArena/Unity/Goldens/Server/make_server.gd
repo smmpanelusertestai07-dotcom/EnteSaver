@@ -28,7 +28,7 @@ extends SceneTree
 ## "ints": true turns its whole numbers into ints (as the game's own literals are). An output that is not a
 ## String is JSON.stringify's text of it (sorted keys; its number types exact).
 
-const PIN := "19eeff1"
+const PIN := "2e3ed58"
 const GODOT := "4.7.2"
 const KEY_FILE := "test_key.txt"
 const KEY_MARK := "TEST KEY FOR GOLDENS ONLY"
@@ -391,6 +391,16 @@ func _clean() -> Dictionary:
 			'"https://.com"', '"HTTPS://x.com"', '"https://x.com:8080/p#frag"', '"https://x.com/' + "a".repeat(286) + '"',
 			'"https://x.com/' + "a".repeat(287) + '"', "null", "5", '["https://x.com"]']:
 		urls.append({"json": j, "out": String(Api.call("clean_url", _val(j, false)))})
+	# 1.14.1 (UPDATE_HOSTS): the update link on the game's download site, and look-alikes of it (tests/server_unit.gd's)
+	var dl := "https://" + String(Api.get_script_constant_map()["UPDATE_HOSTS"][0])
+	var host := dl.substr(8)
+	for u: String in [dl + "/TOKEN_-9/WolfArena-1.14.1.apk", dl + "/", dl, dl + "?v=32", dl + "#new", dl + "/x?a=1",
+			"http://" + host + "/", dl + ".example.com/", "https://x" + host + "/", "https://example.com/" + host,
+			"https://example.com?" + host, "https://example.com#" + host, dl + ":8443/x", dl + ":443/", "https://me@" + host + "/",
+			dl + "@example.com/", dl + "\\@example.com/", dl.to_upper() + "/", "https://" + host.to_upper() + "/", dl + "./",
+			dl + "/a b", dl + '/"x"', dl + "/\u00e9", dl + "/" + "x".repeat(300 - dl.length() - 1),
+			dl + "/" + "x".repeat(300 - dl.length()), " " + dl + "/"]:
+		urls.append({"json": JSON.stringify(u), "out": String(Api.call("clean_url", u))})
 	var full := '{"fees": [10, 20], "packs": [{"id": "p20", "coins": 20, "inr": 20}], "withdraw_amounts": [100, 200], ' \
 		+ '"features": {"buy": true, "paid": false, "withdraw": true, "gift": false}, "notice": "HELLO WOLVES", "maintenance": "", ' \
 		+ '"min_version_code": 32, "update_url": "https://example.com/get", "chat_keep_h": 48, "max_accounts": 500, ' \
@@ -407,7 +417,9 @@ func _clean() -> Dictionary:
 			['{"chat_keep_h": 720}', false], ['{"chat_keep_h": 721}', false], ['{"max_accounts": 0}', false],
 			['{"max_accounts": -1}', false], ['{"signup_bonus": 100001}', false], ['{"signup_bonus": 0}', false],
 			['{"gift_amounts": [1, 2, 3, 4, 5, 6, 7, 8, 9]}', false], ['{"gift_amounts": [100000]}', false],
-			['{"gift_daily_max": 0}', false], ['{"gift_daily_max": 100001}', false], ['{"unknown": 1}', false]]:
+			['{"gift_daily_max": 0}', false], ['{"gift_daily_max": 100001}', false], ['{"unknown": 1}', false],
+			['{"update_url": "https://wa-dl.wolfarena.workers.dev/get"}', false], ['{"features": {"direct_strangers": false}}', false],
+			['{"features": {"direct_strangers": "false"}}', false], ['{"features": {"direct_strangers": 0}}', false]]:
 		cfgs.append({"json": c[0], "ints": c[1], "out": JSON.stringify(Api.call("clean_cfg", _val(c[0], c[1])))})
 	return {"default_cfg": JSON.stringify(Api.call("default_cfg")), "clean_cfg": cfgs, "clean_int": ints_out,
 		"clean_amounts": amounts, "clean_packs": packs, "clean_text": texts, "clean_url": urls}

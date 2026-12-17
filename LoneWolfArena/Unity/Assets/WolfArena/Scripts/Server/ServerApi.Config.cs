@@ -1,6 +1,7 @@
-// scripts/server_api.gd at the pin 19eeff1: the RUNTIME SETTINGS (cfg): default_cfg, clean_cfg and the clean_*
-// helpers, fetch_config (GET /v1/status), set_cfg, _closed_now, _cfg_soon, the accessors (fees ... update_url),
-// closed_why, refused_why, err_why, withdraw_priced, priced_right, full_text.
+// scripts/server_api.gd at the pin 19eeff1 (1.14.1's UPDATE_HOSTS and direct_strangers: 2e3ed58): the RUNTIME
+// SETTINGS (cfg): default_cfg, clean_cfg and the clean_* helpers, fetch_config (GET /v1/status), set_cfg,
+// _closed_now, _cfg_soon, the accessors (fees ... update_url, direct_strangers), closed_why, refused_why, err_why,
+// withdraw_priced, priced_right, full_text.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -20,6 +21,7 @@ namespace WolfArena.Server
             features["paid"] = true;
             features["withdraw"] = true;
             features["gift"] = true;
+            features["direct_strangers"] = true;
             var d = new GDict();
             d["fees"] = Ints(FEES);
             d["packs"] = PacksValue();
@@ -188,8 +190,10 @@ namespace WolfArena.Server
             return GStr.StripEdges(GStr.Left(GStr.StripEdges(output.ToString()), (int)most));
         }
 
-        /// The update link: an https:// address with nothing odd in it (no spaces, quotes or angle brackets), at
-        /// most URL_MAX; "" when it is not one (the UPDATE NEEDED panel then has no link).
+        /// The update link: an https:// address on the game's download site (its host exactly one of UPDATE_HOSTS: no
+        /// other host, port or user name) with nothing odd in it (no spaces, quotes or angle brackets), at most
+        /// URL_MAX; "" when it is not one (the UPDATE NEEDED panel then has no link: GET THE NEW VERSION WHERE YOU GOT
+        /// THE GAME).
         public static string CleanUrl(object v)
         {
             if (!(v is string s))
@@ -202,11 +206,16 @@ namespace WolfArena.Server
                 if (u <= 32 || u >= 127 || "\"'<>\\^`{|}".IndexOf(ch) >= 0)
                     return "";
             }
-            string host = s.Substring(8);
-            int slash = host.IndexOf('/');
-            if (slash >= 0)
-                host = host.Substring(0, slash);
-            if (host.Length == 0 || host.IndexOf('@') >= 0 || host.IndexOf('.') < 0)
+            // the host: what comes before the first "/", "?" or "#" (all of it without one), exactly one of UPDATE_HOSTS
+            string rest = s.Substring(8);
+            int end = rest.Length;
+            foreach (char sep in new[] { '/', '?', '#' })
+            {
+                int i = rest.IndexOf(sep);
+                if (i >= 0)
+                    end = Math.Min(end, i);
+            }
+            if (!Has(UPDATE_HOSTS, rest.Substring(0, end)))
                 return "";
             return s;
         }
@@ -283,6 +292,13 @@ namespace WolfArena.Server
 
         /// Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on).
         public bool Feature(string what) => GV.Truthy(((GDict)Cfg["features"]).Get(what, true));
+
+        /// Whether a free match's direct path may go to a player who is not a friend (Cloud.direct_peer_ok in the
+        /// Godot game): cfg.features' "direct_strangers", on unless the owner switched it off (a server that does not
+        /// say it: on, as before 1.14.1). This game has no direct path (OWNER CHANGE 5 Dec 22:40: online matches go to
+        /// the match server; Cloud.Direct is always null), so nothing reads it: it is kept so the setting is cleaned
+        /// and means the same in both games.
+        public bool DirectStrangers() => Feature("direct_strangers");
 
         /// The lobby's one-line notice ("" none).
         public string Notice() => GV.Str(Cfg["notice"]);

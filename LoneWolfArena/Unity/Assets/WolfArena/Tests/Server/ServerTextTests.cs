@@ -8,7 +8,7 @@ namespace WolfArena.Server.Tests
 {
     /// <summary>
     /// The texts the pages show, against Godot's own (Goldens/Server/texts.json, make_server.gd at the pin
-    /// 19eeff1): err_text, buy_err_text and withdraw_err for every error word the server answers with;
+    /// 2e3ed58): err_text, buy_err_text and withdraw_err for every error word the server answers with;
     /// closed_why, refused_why, err_why and full_text in 13 settings states; coins_text, wallet_text, inr_text,
     /// pack_text, wd_state_text, left_text, ist_text.
     /// </summary>

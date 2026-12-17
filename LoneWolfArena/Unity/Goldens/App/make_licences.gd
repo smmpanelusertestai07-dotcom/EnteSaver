@@ -4,6 +4,9 @@ extends SceneTree
 ## prints and writes its own lines and headings into licences.json in the folder given after "--":
 ##   game, character, fonts   the notice's first three lines (the game's own line, the CC0 character, the fonts)
 ##   font_licence             what follows the fonts' line: assets/fonts/LICENSE.txt as text() prints it
+##   ca                       the line on the CA list the game trusts (certs/ca-bundle.crt), between the fonts and
+##                            the engine; only when text() prints one (since 1.14.1, a37fd19: the Unity game ships
+##                            no CA list, as it trusts the phone's own authorities, so its notice has no such line)
 ##   engine                   the engine's line (the Unity notice names its own engine there)
 ##   components               the heading of the engine's third-party components
 ##   android                  the line on the Android libraries of Godot's export template
@@ -84,6 +87,10 @@ func _run() -> void:
 		_stop("text() no longer prints the fonts' licence right after the fonts' line")
 		return
 	var rest := text.substr(head.length()).split("\n")
+	var ca := ""
+	if rest.size() > 2 and rest[0].begins_with("CA CERTIFICATES - ") and rest[1] == "":
+		ca = rest[0]
+		rest = rest.slice(2)
 	var engine_licence := Engine.get_license_text().strip_edges()
 	var after_engine := 1 + engine_licence.split("\n").size()
 	if rest.size() <= after_engine + 1 or "\n".join(rest.slice(1, after_engine)) != engine_licence \
@@ -108,6 +115,8 @@ func _run() -> void:
 		"android": rest[first_text - 3],
 		"licence_texts": rest[first_text - 1],
 	}
+	if ca != "":
+		body["ca"] = ca
 	var json := JSON.stringify(body, "\t", false) + "\n"
 	var f := FileAccess.open(out.path_join("licences.json"), FileAccess.WRITE)
 	if f == null:

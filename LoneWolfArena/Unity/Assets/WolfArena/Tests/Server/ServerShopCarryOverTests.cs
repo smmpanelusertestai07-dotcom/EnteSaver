@@ -209,8 +209,8 @@ namespace WolfArena.Server.Tests
         [Test]
         public void NewOrdersOverAnUnreadableFileAreWrittenAsGodotWritesThem()
         {
-            Assert.That(FileJson(OrderJson("WA76543210FEDCBA9876543210", 50, "50.50", "p50", 1796484327699, "pending"),
-                OrderJson("WA0123456789ABCDEF01234567", 10, "10.00", "p10", 1796484327693, "paid")), Is.EqualTo(Golden.Text("files/server_last_order.json")),
+            Assert.That(FileJson(OrderJson("WA76543210FEDCBA9876543210", 50, "50.50", "p50", Golden.OrderAt(1), "pending"),
+                OrderJson("WA0123456789ABCDEF01234567", 10, "10.00", "p10", Golden.OrderAt(0), "paid")), Is.EqualTo(Golden.Text("files/server_last_order.json")),
                 "this test's own writing of an orders file is Godot's");
             var files = new MemoryFiles();
             var clock = new TestClock();

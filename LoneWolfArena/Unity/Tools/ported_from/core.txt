@@ -4,8 +4,8 @@
 # autoload/ and assets/), re-copy every changed asset over its copy keeping the .meta, update these lines.
 # Tools/check_project.py fails while BuildInfo.cs's version, version code or package differ from project.godot,
 # export_presets.cfg and server_api.gd of the same worktree.
-project.godot 19eeff1 fc3a8b7
-  application/config/version: Core/BuildInfo.cs Version. physics/common/physics_ticks_per_second 60 and
+project.godot 2e3ed58 a37fd19
+  application/config/version ("1.14.1" since owner decision (c), 17 Dec): Core/BuildInfo.cs Version. physics/common/physics_ticks_per_second 60 and
   max_physics_steps_per_frame 6: Editor/ProjectSetup.cs (fixed timestep 1/60 s, at most 0.1 s a frame).
   window/handheld/orientation 4 (sensor landscape): ProjectSetup.ApplyPlayer. window/size 1280 x 720 with
   stretch canvas_items and aspect expand: App/DebugOverlay.cs's CanvasScaler. application/boot_splash
@@ -19,9 +19,17 @@ project.godot 19eeff1 fc3a8b7
   -> ProjectSetup.Gravity; ray and shape queries with collide_with_areas false -> ProjectSetup.QueriesHitTriggers
   (Game/Layers.cs says how to port a query); default_linear_damp and default_angular_damp 0.1 -> noted in
   Layers.cs and AGENTS.txt for the arena lane's grenade.
-export_presets.cfg 19eeff1 fc3a8b7
-  version/code 31, version/name "1.14.0", package/unique_name com.lonewolf.arena: Core/BuildInfo.cs (VersionCode,
-  Version, ReleasePackage). No min SDK in any preset and no target SDK but the AAB preset's 36 (Godot 4.7.2's
+  NOT PORTED (a gap, 1.14.1): network/tls/certificate_bundle_override (res://certs/ca-bundle.crt, a37fd19: the
+  Godot game trusts only its own CA list, Mozilla's as Godot 4.7.2 ships it). Unity has no such switch: its
+  HTTPS (UnityWebRequest) and the relay's WebSocket trust the phone's own certificate authorities, and a
+  CertificateHandler sees only the server's own certificate, not its chain, so it cannot hold a chain to a list
+  of authorities. Pinning the servers' certificates or keys instead needs the owner (a pin breaks the game when
+  Cloudflare changes them). So the Unity game ships no CA list and its notice (App/Licences.cs) names none.
+export_presets.cfg 2e3ed58 a37fd19
+  version/code 32, version/name "1.14.1", package/unique_name com.lonewolf.arena: Core/BuildInfo.cs (VersionCode,
+  Version, ReleasePackage). include_filter's certs/*.crt (the CA list above): nothing to ship. The x86_64
+  preset's custom_features "qa" (the QA lane's Godot builds): no Unity counterpart, the QA tools are the
+  Editor's (Tests/Tour). No min SDK in any preset and no target SDK but the AAB preset's 36 (Godot 4.7.2's
   defaults, from its APK: 24 and 36): ProjectSetup.GodotMinSdk, MinSdk 25 (Unity 6.3's lowest), TargetSdk 36.
   screen/immersive_mode, package/show_in_android_tv, package/app_category 2: ProjectSetup.ApplyPlayer.
   The Godot APK's manifest (installLocation auto, allowBackup false): ProjectSetup.ApplyPlayer and
@@ -36,8 +44,8 @@ autoload/game.gd 19eeff1 ab0fb96
 scripts/loading.gd 19eeff1 9e5b9e1
   the Godot game's main scene (project.godot run/main_scene): Bootstrap hands over to the Loading scene when a
   scene flow (ISceneFlow) is registered and Loading has its entry; the screen itself is the ui lane's.
-scripts/server_api.gd 19eeff1 ab0fb96
-  VERSION_CODE 31: BuildInfo.VersionCode. BASE_URL, HTTP_TIMEOUT_S 8 and STATUS_PATH: Server/ServerConfig.cs;
+scripts/server_api.gd 2e3ed58 2e3ed58
+  VERSION_CODE 32: BuildInfo.VersionCode. BASE_URL, HTTP_TIMEOUT_S 8 and STATUS_PATH: Server/ServerConfig.cs;
   GET /v1/status read as _on_reply reads it (ok only for HTTP 200 with "ok": true): Net/StatusProbe.cs (both
   core's STEP 1 ports, now the server and relay lanes' files). CFG_REFRESH_S 300 and CFG_RETRY_S 60: the waits of
   App/DebugOverlay.cs's own GET /v1/status (a test build's check, not this file's cadence: once at start, then

@@ -3,12 +3,17 @@
 # commit would be. When the pin moves: merge ulane/core, port what changed in these files, make the goldens again
 # whose sources changed (Godot 4.7.2 headless with Goldens/Server/make_server.gd, in the lane's own user folder:
 # XDG_DATA_HOME=<scratch>/server/xdg; without it the script stops with exit 2, as its header says), update these lines.
-scripts/server_api.gd 19eeff1 ab0fb96
-  STEP 1b, Scripts/Server/ServerApi.cs: every const (95: Goldens/Server/consts.json), the signals (events),
+scripts/server_api.gd 2e3ed58 2e3ed58
+  1.14.1 (owner decision (c), 17 Dec; make_server.gd's goldens made again at 2e3ed58, the other makers' are still
+  19eeff1's: Tests/Server/Golden.PinOf): VERSION_CODE 32, DEAD_BASE_URL (= ServerConfig.DeadUrl), UPDATE_HOSTS and
+  clean_url's host rule (the update link only on the game's download site), FEATURES and default_cfg's
+  "direct_strangers", direct_strangers (DirectStrangers: kept and cleaned, read by nothing, as this game has no
+  direct path: OWNER CHANGE 5 Dec 22:40). ServerUnitTests.CfgClean and Version mirror server_unit.gd's new checks.
+  STEP 1b, Scripts/Server/ServerApi.cs: every const (97: Goldens/Server/consts.json), the signals (events),
   should_poll, base_url and base_path (through ServerConfig.BaseUrlFrom / BasePath), signed_text and next_ts
   (through Wa1), err_text, headers_for, signed_headers, last_ts, hello_body (HelloBody / HelloBodyFor).
   ServerApi.Config.cs: default_cfg, clean_cfg, is_num, clean_int, clean_amounts, clean_packs, clean_text, clean_url,
-  set_cfg, _closed_now, _cfg_soon, fees, packs, withdraw_amounts, feature, notice, maintenance, update_needed,
+  set_cfg, _closed_now, _cfg_soon, fees, packs, withdraw_amounts, feature, direct_strangers, notice, maintenance, update_needed,
   update_url, closed_why, refused_why, err_why, withdraw_priced, priced_right, full_text.
   ServerApi.Texts.cs: wallets_known, wallet_text, coins_text, inr_text, pack_text, buy_err_text, withdraw_err,
   wd_state_text, left_text, ist_text.
@@ -23,13 +28,12 @@ scripts/server_api.gd 19eeff1 ab0fb96
   (ServerConfig.BaseUrlFrom, ServerConfig.PlayerBuild): ServerQueueTests (the dead port without the variable, the
   variable over it, a player build's BASE_URL), StatusProbeUrlTests (the debug overlay's probe asks BaseUrl() too);
   a player build's own wiring (the #else of ServerConfig.PlayerBuild and EnvUrl, which only an APK runs):
-  Dotnet/WolfArena.PlayerBuild.Tests PlayerBuildServerTests (Server built with a player's defines). CATCH-UP gguard
-  (the Godot game's own dead default, outside an exported game): signing.json's base and signed cases without
-  LW_SERVER_URL were made at the pin, where base_url() gave BASE_URL wherever it ran, so
-  ServerSigningTests.GoldenBaseUrl reads them as a player build's (BaseUrlFrom(env, env == "")). When make_server.gd
-  makes them again at a pin with Godot's guard and they say http://127.0.0.1:9, GoldenBaseUrl reads every case as a
-  run's that is no player build (BaseUrlFrom(env, false); ServerConfig.DeadUrl without the variable) and BASE_URL
-  stays with ServerQueueTests' APlayerBuildTalksToBaseUrlWhateverTheEnvironmentSays and PlayerBuildServerTests.
+  Dotnet/WolfArena.PlayerBuild.Tests PlayerBuildServerTests (Server built with a player's defines). CATCH-UP gguard,
+  DONE at 2e3ed58 (the Godot game's own dead default, outside an exported game: base_url_for): signing.json's base
+  and signed cases without LW_SERVER_URL say http://127.0.0.1:9 now, so ServerSigningTests.GoldenBaseUrl reads every
+  case as a run's that is no player build (BaseUrlFrom(env, false); ServerConfig.DeadUrl without the variable), and
+  BASE_URL stays with ServerQueueTests' APlayerBuildTalksToBaseUrlWhateverTheEnvironmentSays and
+  PlayerBuildServerTests.
   An answer's "ok" or "test_mode" that is not a bool (no server sends one) is false and the queue goes on, as in the
   players' release-built Godot; Godot's debug build stops there with a script error (no answer, no _pump), as a
   release build does the first time that line runs in the app (ServerApi.OnReply).
