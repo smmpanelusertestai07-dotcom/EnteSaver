@@ -301,6 +301,31 @@ test('LIFT with tell: only the reports the lifted ban decided read NO VIOLATION 
   assert.deepEqual(await mine(env, a), ['no_violation']);
 });
 
+test('LIFT with tell of the owner\'s ban while an automatic ban holds: only the owner\'s ban\'s reports read NO VIOLATION FOUND', async () => {
+  const env = fresh();
+  const [a, b, c] = await players(env, 3);
+  const admin = await loggedIn(env);
+  // the owner bans b for his chat, from a's report; then the automatic check bans him for aim from
+  // c's report (the ban's at is its reports' decided)
+  assert.equal((await send(env, a, b, { reason: 'abuse_chat', ctx: 'chat', ctx_id: '' })).status, 200);
+  assert.equal((await admin.post('reports/ban', { target: b.id, days: 30, reason: 'abuse_chat', note: 'insults', op: newOp() })).status, 200);
+  const owned = q1(env, 'SELECT id FROM player_bans').id;
+  clock.add(MIN);
+  addReport(env, c, b, { state: 'action', decider: 'auto', decided: Date.now(), shown: Date.now() });
+  const aim = autoBan(env, b, { at: Date.now(), level: 1 });
+  const reasons = () => q(env, 'SELECT reason, state FROM reports WHERE target = ? ORDER BY id', b.id).map((x) => `${x.reason} ${x.state}`);
+  clock.add(MIN);
+  // the owner's ban first: a's chat report only; c's cheat report stays ACTION TAKEN (the AIM ban holds)
+  const r1 = await admin.post('bans/lift', { target: b.id, kind: 'owner', id: owned, tell: true, op: newOp() });
+  assert.deepEqual([r1.status, r1.body.told, reasons()], [200, 1, ['abuse_chat clear', 'cheat action']]);
+  assert.deepEqual([await mine(env, a), await mine(env, c)], [['no_violation'], ['action']]);
+  assert.equal(logRows(env, 'bans_lift')[0].detail.told, 1);
+  // then the AIM ban: c's report
+  const r2 = await admin.post('bans/lift', { target: b.id, kind: 'auto', id: aim, tell: true, op: newOp() });
+  assert.deepEqual([r2.status, r2.body.told, reasons()], [200, 1, ['abuse_chat clear', 'cheat clear']]);
+  assert.deepEqual(await mine(env, c), ['no_violation']);
+});
+
 test("the AUDIT LOG has words for every decision of REPORTS and for everything its detail holds", async () => {
   const env = fresh();
   const [a, b, c] = await players(env, 3);
