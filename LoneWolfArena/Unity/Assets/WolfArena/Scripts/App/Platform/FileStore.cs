@@ -62,6 +62,12 @@ namespace WolfArena.App
         /// ... or this build's migration window has ended (PLAN 2.5b: CarryOver.MIGRATION_WINDOW false).
         public const string BY_WINDOW_END = "the migration window ended";
 
+        /// A write of the game that failed (WriteBytes, WriteText: the phone's storage full, a file the system holds),
+        /// with its user:// path; a refused write (a closed store, a missing folder, a snapshot file) is none. Raised on
+        /// the thread that wrote; a listener that throws never breaks the write's answer. The mobile lane's PhoneHost
+        /// counts them and tells the player when the phone's storage is full (App/Mobile/PhoneHost.cs).
+        public static event Action<string> WriteFailed;
+
         /// Tests only: runs before each file is copied into the snapshot, with its user:// path; an exception thrown
         /// here is a copy that failed (a full phone).
         public static Action<string> SnapshotCopyHookForTests;
@@ -214,7 +220,20 @@ namespace WolfArena.App
             }
             catch (Exception)
             {
+                TellWriteFailed(userPath);
                 return false;
+            }
+        }
+
+        static void TellWriteFailed(string userPath)
+        {
+            try
+            {
+                WriteFailed?.Invoke(userPath);
+            }
+            catch (Exception)
+            {
+                // (a listener's own trouble: the write's answer stands)
             }
         }
 
@@ -1134,7 +1153,13 @@ namespace WolfArena.App
             try
             {
                 using (var f = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
                     f.Write(data, 0, data.Length);
+                    // On the storage itself before the rename (fsync; the mobile lane): a phone that loses power right
+                    // after it never finds an empty file in the save's place (f2fs and ext4 may hold the bytes in
+                    // memory for seconds after a write).
+                    f.Flush(true);
+                }
                 MoveOver(part, full);
                 return true;
             }

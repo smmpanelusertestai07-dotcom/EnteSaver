@@ -6,6 +6,9 @@
 // the same sample in every channel, at the Voice bus's volume; the loudest sample of each mix is its peak (out_loud).
 // Godot's push_buffer that does not fit is an error print and nothing pushed: here nothing pushed (NetVoice pushes only
 // what fits, as net_voice.gd does).
+// Lane sp-mobile: a new audio device (a headset in or out) stops Unity's sources where Godot's audio server moves its
+// players to the new device by itself: PlayOn (UnityVoiceIo.RouteChanged, from App's PhoneHost) plays a started player
+// on, its ring kept, so the talker is heard on the new device and NetVoice's feed drains its queue again.
 using System;
 using UnityEngine;
 using WolfArena.Net.Protocol;
@@ -30,6 +33,7 @@ namespace WolfArena.Net
         float peak;
         double peakAt = double.NegativeInfinity;
         bool freed;
+        bool started;                                  // Play ran: its source is meant to play until it is freed
 
         internal UnityVoicePlayer(UnityVoiceIo io, Transform host, AudioClip silence)
         {
@@ -75,6 +79,22 @@ namespace WolfArena.Net
                 peak = 0f;
                 peakAt = double.NegativeInfinity;
             }
+            source.Play();
+            started = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Lane sp-mobile: the phone's audio device changed and Unity's audio started again on it with its sources
+        /// stopped. A started player whose source stopped plays on, its ring and playback kept (the frames waiting in it
+        /// play, NetVoice's feed goes on), at the output's rate now. True when its source was started again; false for a
+        /// player never started, freed, or still playing.
+        /// </summary>
+        internal bool PlayOn()
+        {
+            if (!InTree || !started || io.Playing(source))
+                return false;
+            Refresh();
             source.Play();
             return true;
         }
