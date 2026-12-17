@@ -158,11 +158,16 @@ namespace WolfArena.Server.Tests
             Assert.That(http.Sent, Is.Empty);
         }
 
+        /// The live server, as a player build has it (only a player build talks to it by itself; this run, which
+        /// would talk to ServerConfig.DeadUrl, names it in LW_SERVER_URL on purpose, as ServerQueueTests'
+        /// NoPostLeavesWhileLiveWritesIsOff does: FakeHttp sends nothing anywhere), while ServerConfig.LiveWrites is
+        /// off: neither call leaves (ServerConfig.MaySend), the report is answered as with no internet at once.
         [Test]
         public void A_Build_With_Live_Writes_Off_Never_Sends_A_Report()
         {
             Assert.That(ServerConfig.LiveWrites, Is.False, "every dev and test build");
-            using var env = new ServerUrlEnv("");
+            using var env = new ServerUrlEnv(ServerApi.BASE_URL);
+            Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerApi.BASE_URL), "the live server, as a player build has it");
             var http = new FakeHttp();
             ServerApi api = Api(http, new TestCloud(), new TestClock());
             http.Answer(200, Dict("ok", true, "again", false, "id", 1L));
@@ -174,6 +179,28 @@ namespace WolfArena.Server.Tests
             api.MyReports(got => rows = got);
             Assert.That(rows, Is.Null, "MY REPORTS: not asked");
             Assert.That(http.Sent, Is.Empty);
+        }
+
+        /// Without LW_SERVER_URL this run (not a player build) talks to ServerConfig.DeadUrl, the discard port of
+        /// this machine where nothing listens (FakeHttp without an answer: CANT_CONNECT): the report goes there and
+        /// never to the live server, and ends as with no internet; MY REPORTS reads nothing.
+        [Test]
+        public void Without_A_Server_Url_A_Report_Goes_Only_To_The_Dead_Port()
+        {
+            using var env = new ServerUrlEnv("");
+            Assert.That(ServerApi.BaseUrl(), Is.EqualTo(ServerConfig.DeadUrl));
+            var http = new FakeHttp();
+            ServerApi api = Api(http, new TestCloud(), new TestClock());
+            ReportAnswer a = Send(api, Target(), "cheat", "");
+            List<ReportRow> rows = new List<ReportRow>();
+            api.MyReports(got => rows = got);
+            Assert.That(http.Sent.ConvertAll(r => r.Method + " " + r.Url), Is.EqualTo(new[]
+            {
+                "POST " + ServerConfig.DeadUrl + ServerApi.REPORTS_SEND_PATH, "GET " + ServerConfig.DeadUrl + ServerApi.REPORTS_PATH,
+            }), "the dead port only");
+            Assert.That(a.Err, Is.EqualTo("net"));
+            Assert.That(a.Text, Is.EqualTo("NO INTERNET: YOUR REPORT WAS NOT SENT."));
+            Assert.That(rows, Is.Null, "MY REPORTS: nothing read");
         }
 
         [Test]
