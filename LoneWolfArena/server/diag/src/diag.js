@@ -28,6 +28,7 @@
 // Many phones behind one carrier's IPv4 address share its ip_day, so the counts are lower bounds.
 import { HttpError, fail, ok, parseJson, readBody } from '../../src/http.js';
 import { b64decode, isInt, istDate, toHex, utf8 } from '../../src/util.js';
+import { netOf } from '../../src/iphash.js';
 import { cut, scrub, scrubCode } from './scrub.js';
 
 export const DIAG_PATH = '/v1/diag';
@@ -202,44 +203,13 @@ async function keyOf(env) {
   return keyCache;
 }
 
-// The 8 groups of an IPv6 address as numbers, or null.
-function v6Groups(text) {
-  let s = text;
-  const zone = s.indexOf('%');
-  if (zone >= 0) s = s.slice(0, zone);
-  let tail = [];
-  const m = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
-  if (m) {
-    const o = m.slice(2, 6).map(Number);
-    if (o.some((x) => x > 255)) return null;
-    tail = [o[0] * 256 + o[1], o[2] * 256 + o[3]];
-    s = m[1].endsWith('::') ? m[1] : m[1].slice(0, -1);
-  }
-  const halves = s.split('::');
-  if (halves.length > 2) return null;
-  const groups = (h) => (h === '' ? [] : h.split(':'));
-  const head = groups(halves[0]);
-  const back = halves.length === 2 ? groups(halves[1]) : [];
-  if (![...head, ...back].every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
-  const nums = (a) => a.map((g) => parseInt(g, 16));
-  const have = head.length + back.length + tail.length;
-  if (halves.length === 1) return have === 8 ? [...nums(head), ...tail] : null;
-  if (have > 7) return null;
-  return [...nums(head), ...Array(8 - have).fill(0), ...nums(back), ...tail];
-}
-
-// The address a day key counts: an IPv4 one as it is; an IPv6 one by its /64 (the first four groups
-// of the expanded address), and one that maps an IPv4 address (::ffff:a.b.c.d) as that IPv4 one.
-// Anything else (never from Cloudflare) as it is, cut to 64 characters.
+// The address a day key counts: wa-api's own rule (src/iphash.js netOf: one IPv6 helper for both
+// Workers) on the address trimmed and in lower case: an IPv4 one as it is; an IPv6 one by its /64
+// (the first four groups of the expanded address, a zone id ignored), and one that maps an IPv4
+// address (::ffff:a.b.c.d) as that IPv4 one. Anything else (never from Cloudflare) as it is, cut
+// to 64 characters.
 export function addressOf(ip) {
-  const s = String(ip ?? '').trim().toLowerCase();
-  if (!s.includes(':')) return s.slice(0, 64);
-  const g = v6Groups(s);
-  if (!g) return s.slice(0, 64);
-  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
-    return `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`;
-  }
-  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+  return netOf(String(ip ?? '').trim().toLowerCase()).slice(0, 64);
 }
 
 // A request's random tag: an integer below 2^53.

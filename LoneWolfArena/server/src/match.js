@@ -10,7 +10,8 @@
 //     Cloudflare host, rooms of up to 8 players;
 //   MATCH_NODE_URL (https address): the Node host, BR and anything when there is no Cloudflare host.
 // Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them;
-// a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey).
+// a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey). The keys' rule and
+// the room pass are the hosts' own code (match/src/host/sign.js hostKey, roomPass): one place.
 // The tables are migration 0011's and 0013's (match_seats). Nothing here moves a coin: a paid room's
 // report writes the votes of the roster players it seated and the challenge is then settled by the
 // usual rule (settle.js).
@@ -23,8 +24,8 @@ import { BAN, REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } fr
 import { MODE } from '../match/src/core/codec.js';
 import { modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
-import { checkSigned, signedJson } from '../match/src/host/sign.js';
-import { b64url, hmacKey, outfitId, signTicket } from '../match/src/host/ticket.js';
+import { checkSigned, hostKey, roomPass, signedJson } from '../match/src/host/sign.js';
+import { outfitId, signTicket } from '../match/src/host/ticket.js';
 
 export const TICKET_PATH = '/v1/match/ticket';
 export const REPORT_PATH = '/v1/match/report';
@@ -60,30 +61,15 @@ export function hostsOf(env) {
 /** Where a room of this kind is made: BR on the Node host only; the rest on Cloudflare first. */
 export const hostFor = (hosts, mode) => (mode === MODE.BR ? hosts.node : hosts.cf ?? hosts.node) ?? null;
 
-/**
- * The key wa-api and a host ('cf' or 'node') sign with: the host's own (MATCH_SERVER_KEY_CF,
- * MATCH_SERVER_KEY_NODE) once it is set, else the one shared MATCH_SERVER_KEY; nothing for any other
- * name. The same names and rule as the hosts' (match/src/host/sign.js hostKey), so a host keeps
- * hearing wa-api when the keys are split, and a key of one host never speaks for the other.
- */
-const HOST_KEYS = Object.freeze({ cf: 'MATCH_SERVER_KEY_CF', node: 'MATCH_SERVER_KEY_NODE' });
-export function hostKey(env, host) {
-  if (!Object.hasOwn(HOST_KEYS, host)) return undefined;
-  const own = env?.[HOST_KEYS[host]];
-  return typeof own === 'string' && own !== '' ? own : env?.MATCH_SERVER_KEY;
-}
-
-/**
- * The pass of a room on the Cloudflare host, which takes a room's socket only with it (the runtime
- * setting room_pass; the hosts' rule, match/src/host/sign.js roomPass): base64url of the first 16
- * bytes of HMAC-SHA256(the host's key, "WAM1-ROOM\n" + room id), 22 characters. null without a
- * usable key or for an id too long to carry one in the url's 64 characters.
- */
-export async function roomPass(secret, room) {
-  const key = await hmacKey(secret);
-  if (!key || typeof room !== 'string' || !/^[A-Za-z0-9_-]{1,41}$/.test(room)) return null;
-  return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`WAM1-ROOM\n${room}`))).subarray(0, 16));
-}
+// The key wa-api and a host ('cf' or 'node') sign with (hostKey: the host's own, MATCH_SERVER_KEY_CF
+// or MATCH_SERVER_KEY_NODE, once it is set, else the one shared MATCH_SERVER_KEY; nothing for any
+// other name), and the pass of a room on the Cloudflare host, which that host asks for while the
+// runtime setting room_pass is on (roomPass: base64url of the first 16 bytes of HMAC-SHA256(the
+// host's key, "WAM1-ROOM\n" + room id), 22 characters; null without a usable key or for an id too
+// long to carry one in the url's 64 characters). Both are the hosts' own functions, so the two sides
+// cannot drift apart: a host keeps hearing wa-api when the keys are split, a key of one host never
+// speaks for the other, and every pass wa-api writes is one the host takes.
+export { hostKey, roomPass };
 
 // A room's address for the phone: with a pass, /v1/match/<room id>_<pass>.
 const wsUrl = (base, room, pass = null) => `${base.replace(/^http/, 'ws')}/v1/match/${pass === null ? room : `${room}_${pass}`}`;

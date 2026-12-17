@@ -10,8 +10,10 @@ workers_dev = true
 # no preview URL for each uploaded version: only the one address the game uses
 preview_urls = false
 
-# Workers Logs: what the code writes (no IP, key, code or account id). No invocation logs: those
-# would keep every request's URL, headers and the caller's IP.
+# Workers Logs without invocation logs (those would keep every request's URL, headers and the
+# caller's IP). The code's own lines never hold an IP, key, code or account id; after a deploy,
+# check that their log events carry no request field either (else turn [observability] off for
+# this Worker: ../README.txt DEPLOY step 4).
 [observability]
 enabled = true
 

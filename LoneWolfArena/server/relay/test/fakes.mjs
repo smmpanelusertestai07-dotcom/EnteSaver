@@ -2,6 +2,7 @@
 // builds its packets the way the game does (scripts/cloud.gd), for ../test/hub.test.mjs.
 import { sign } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { serialize } from 'node:v8';
 import { makeHub, relayText } from '../src/hub.js';
 import { packet, publishPacket, split } from '../src/mqtt.js';
 
@@ -48,11 +49,17 @@ export class FakeSql {
   }
 }
 
+// The runtime keeps at most 16,384 bytes of a socket's attachment (V8-serialized, as node:v8 does:
+// the same count) and throws past them ("A WebSocket 'attachment' cannot be larger than 16384
+// bytes", workerd; Cloudflare's WebSocket best practices page says the same).
+export const ATTACHMENT_MAX = 16384;
+
 export class FakeSocket {
   constructor() {
     this.out = [];
     this.closed = null;
     this.att = null;
+    this.saves = 0; // serializeAttachment calls
   }
 
   send(b) {
@@ -66,7 +73,9 @@ export class FakeSocket {
   }
 
   serializeAttachment(v) {
+    if (serialize(v).length > ATTACHMENT_MAX) throw new Error(`an attachment of ${serialize(v).length} bytes`);
     this.att = structuredClone(v);
+    this.saves++;
   }
 
   deserializeAttachment() {

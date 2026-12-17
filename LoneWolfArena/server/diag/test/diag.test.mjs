@@ -6,6 +6,7 @@ import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, test } from 'node:test';
 import { DIAG_BODY, KINDS, RETRY_H, RULES, addressOf, forgetIsolate, reportOf, rulesOf } from '../src/diag.js';
+import { netOf } from '../../src/iphash.js';
 import { DIAG_IP_KEY, diagDb, diagEnv, report, rows, send } from './helpers.mjs';
 
 // (the isolate's memory: the day found full, the key, the rules, what the log said)
@@ -264,6 +265,15 @@ describe('the store', () => {
       ['192.0.2.4', '192.0.2.4'], [' 192.0.2.4 ', '192.0.2.4'], ['', ''], [null, ''], ['1:::2', '1:::2'], ['::ffff:1.2.3.400', '::ffff:1.2.3.400'],
     ];
     for (const [ip, want] of cases) assert.equal(addressOf(ip), want, String(ip));
+  });
+
+  test('the address rule is wa-api\'s own netOf (src/iphash.js): one IPv6 /64 helper for both Workers', () => {
+    for (const ip of ['2001:db8:1:2::1', '2001:DB8:1:2:a:b:c:d', 'fe80::1%wlan0', '::ffff:1.2.3.4', '::FFFF:c000:204', '0:0:0:0:0:ffff:cb00:714d', '192.0.2.4', '1:::2', 'none']) {
+      assert.equal(addressOf(ip), netOf(ip.toLowerCase()), ip);
+    }
+    const src = readFileSync(new URL('../src/diag.js', import.meta.url), 'utf8');
+    assert.match(src, /^import \{ netOf \} from '\.\.\/\.\.\/src\/iphash\.js';$/m);
+    assert.doesNotMatch(src, /::\/64/, 'no /64 rule of its own');
   });
 
   test('the day key is HMAC-SHA256 under DIAG_IP_KEY of "wa-diag/ip-day/v1|" + IST date + "|" + address; no address is stored', async () => {

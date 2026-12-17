@@ -231,8 +231,12 @@ export async function banPlayer(cx) {
 // POST bans/lift {target, kind: auto | owner, id, tell, note?, op} -> {again, told}: lifts one of
 // his bans (an automatic one, match_actions: lifted = 1, it then counts for nothing, as the
 // breaker's lifts; the owner's, player_bans: lifted, lifted_at, lifted_by), held now or ended.
-// tell: his reports that read ACTION TAKEN become 'clear' (their reporters read NO VIOLATION
-// FOUND). 409 "state": lifted already, or no such ban of this player.
+// tell: the reports THIS ban decided (they read ACTION TAKEN) become 'clear' (their reporters read
+// NO VIOLATION FOUND); a report another ban decided stays as it is. A ban writes its reports'
+// decider and decided in the batch that gives it: the owner's ban its admin and its at (banPlayer),
+// an automatic one from the reports 'auto' and its at (src/reports.js BAN_SQL, ACTION_SQL; its
+// report key starts with "rc:"). The referee's own bans decide no report. 409 "state": lifted
+// already, or no such ban of this player.
 export async function liftBan(cx) {
   const b = cx.body;
   const target = targetOf(b.target);
@@ -249,17 +253,21 @@ export async function liftBan(cx) {
   const ban = auto
     ? 'SELECT id, at, until, reason FROM match_actions WHERE id = ?6 AND account = ?5 AND level > 0 AND lifted = 0'
     : 'SELECT id, at, until, reason FROM player_bans WHERE id = ?6 AND account = ?5 AND lifted = 0';
+  // the reports this ban decided (see above)
+  const decided = auto
+    ? "target = ?5 AND state = 'action' AND decider = 'auto' AND decided = (SELECT at FROM match_actions WHERE id = ?6 AND account = ?5 AND report LIKE 'rc:%')"
+    : "target = ?5 AND state = 'action' AND EXISTS (SELECT 1 FROM player_bans WHERE id = ?6 AND account = ?5 AND admin = reports.decider AND at = reports.decided)";
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'bans_lift', ?5, json_object('name', ${NAME('?5')}, 'kind', ?9, 'ban', x.id, 'given', x.at, 'ends', x.until, 'ban_reason', x.reason,
-            'told', CASE WHEN ?7 = 1 THEN (SELECT COUNT(*) FROM reports WHERE target = ?5 AND state = 'action') ELSE 0 END), ?8, ?1, ?2
+            'told', CASE WHEN ?7 = 1 THEN (SELECT COUNT(*) FROM reports WHERE ${decided}) ELSE 0 END), ?8, ?1, ?2
         FROM (${ban}) x WHERE ${NEW_OP}`, P),
       auto
         ? stmt(db, `UPDATE match_actions SET lifted = 1 WHERE id = ?6 AND account = ?5 AND level > 0 AND lifted = 0 AND ${GATED}`, P)
         : stmt(db, `UPDATE player_bans SET lifted = 1, lifted_at = ?3, lifted_by = ?4 WHERE id = ?6 AND account = ?5 AND lifted = 0 AND ${GATED}`, P),
-      stmt(db, `UPDATE reports SET state = 'clear', decider = ?4, decided = ?3, shown = ?3 WHERE target = ?5 AND state = 'action' AND ?7 = 1 AND ${GATED}`, P),
+      stmt(db, `UPDATE reports SET state = 'clear', decider = ?4, decided = ?3, shown = ?3 WHERE ${decided} AND ?7 = 1 AND ${GATED}`, P),
     ],
     op, tok, 'bans_lift', target,
   );

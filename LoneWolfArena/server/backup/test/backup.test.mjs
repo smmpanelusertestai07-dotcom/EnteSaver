@@ -192,6 +192,9 @@ describe('the three lists of tables', () => {
     for (const t of [...SKIP, ...APPEND, ...FULL]) assert.ok(tables.includes(t), `${t} is listed but no migration makes it`);
     for (const t of MONEY) assert.ok(APPEND.includes(t) || FULL.includes(t), `money table ${t} must be copied`);
     assert.equal(new Set(MONEY).size, MONEY.length);
+    // REPORT A PLAYER: no copy keeps a report's words and lines past its 90 days; the bans are copied
+    for (const t of ['reports', 'report_checks', 'report_days']) assert.equal(kindOf(t), 'skip', t);
+    for (const t of ['player_bans', 'match_actions']) assert.equal(kindOf(t), 'full', t);
   });
 
   test('every copied table can be copied as JSON rows by rowid and restored by plain INSERTs: no BLOB column, no WITHOUT ROWID, no column that hides the rowid, no foreign key, trigger or view', () => {

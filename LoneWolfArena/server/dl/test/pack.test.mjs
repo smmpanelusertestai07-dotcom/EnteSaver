@@ -4,9 +4,9 @@
 // not offer, and never prints the API token. What it writes, the Worker serves. The test slot
 // (--test, --test-clear: README.txt DOWNLOAD SITE, THE TEST LINK) beside it, never touching it.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,12 +17,55 @@ import { BASE, KVShim, dlEnv, get } from './helpers.mjs';
 const PACK = fileURLToPath(new URL('../tools/pack.sh', import.meta.url));
 const API_TOKEN = `test-${randomBytes(9).toString('hex')}`;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
+// the release certificate the page names (src/page.js), which a publish checks the APK against
+const CERT = /^export const SIGNING_CERT_SHA256 = '([0-9a-f]{64})';$/m.exec(readFileSync(new URL('../src/page.js', import.meta.url), 'utf8'))[1];
 let dir;
+// PATH directories (beside dir, whose files a test reads): a stand-in apksigner, a stand-in keytool
+// (its v1 output), and only the tools pack.sh runs besides those two (no real apksigner or keytool,
+// wherever the tests run)
+const bin = {};
 
 before(() => {
   dir = mkdtempSync(join(tmpdir(), 'wa-pack-'));
+  bin.root = mkdtempSync(join(tmpdir(), 'wa-pack-bin-'));
+  const make = (name, files) => {
+    const d = join(bin.root, name);
+    mkdirSync(d);
+    for (const [f, text] of Object.entries(files)) writeFileSync(join(d, f), text, { mode: 0o755 });
+    return d;
+  };
+  // STUB_CERT: the certificate it prints (none when empty); STUB_FAIL: the APK does not verify
+  bin.apksigner = make('stub-apksigner', {
+    apksigner: [
+      '#!/bin/sh',
+      '[ "$1" = verify ] && [ "$2" = --print-certs ] || exit 2',
+      '[ -z "$STUB_FAIL" ] || { echo "DOES NOT VERIFY" >&2; exit 1; }',
+      'echo "Signer #1 certificate DN: CN=Test"',
+      '[ -z "$STUB_CERT" ] || echo "Signer #1 certificate SHA-256 digest: $STUB_CERT"',
+      'echo "Signer #1 certificate SHA-1 digest: 0123456789012345678901234567890123456789"',
+      '',
+    ].join('\n'),
+  });
+  bin.keytool = make('stub-keytool', {
+    keytool: [
+      '#!/bin/sh',
+      '[ "$1" = -printcert ] && [ "$2" = -jarfile ] || exit 2',
+      '[ -n "$STUB_CERT" ] || { echo "Not a signed jar file"; exit 0; }',
+      'printf "Signer #1:\\n\\nCertificate #1:\\nCertificate fingerprints:\\n\\t SHA1: 01:23\\n\\t SHA256: %s\\n" "$(echo "$STUB_CERT" | tr a-f A-F | sed "s/../&:/g; s/:$//")"',
+      '',
+    ].join('\n'),
+  });
+  bin.tools = make('tools', {});
+  const tools = ['bash', 'basename', 'cat', 'chmod', 'cp', 'curl', 'cut', 'dirname', 'grep', 'head', 'ls', 'mkdir', 'mktemp', 'od', 'rm', 'sed', 'sha256sum', 'sleep', 'sort', 'split', 'stat', 'tail', 'tr', 'wc'];
+  // (the system's own copy first: a wrapper earlier on PATH may need what this PATH leaves out)
+  const where = (t) => ['/usr/bin', '/bin'].map((d) => join(d, t)).find((f) => existsSync(f)) ?? execFileSync('bash', ['-c', `command -v ${t}`], { encoding: 'utf8' }).trim();
+  for (const t of tools) symlinkSync(where(t), join(bin.tools, t));
+  symlinkSync(process.execPath, join(bin.tools, 'node'));
 });
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(bin.root, { recursive: true, force: true });
+});
 
 // The KV API of one namespace at http://127.0.0.1:<port>/ns: values/<key> (PUT, GET, DELETE) and
 // keys (two a page, so the cursor is followed). o.fail: how many PUTs answer 500 first. o.drop(method,
@@ -106,11 +149,12 @@ async function fakeApi(o = {}) {
 }
 
 // pack.sh with only what it needs in its environment: {code, out, err}. input: what the person types
-// (publishing asks for a yes before it stores anything).
+// (publishing asks for a yes before it stores anything). Its apksigner is the stand-in, which says
+// the APK is signed with the page's certificate unless env says otherwise.
 function pack(api, args, env = {}, input = 'yes\n') {
   return new Promise((resolve) => {
     const child = spawn('bash', [PACK, ...args], {
-      env: { PATH: process.env.PATH, HOME: dir, CLOUDFLARE_API_TOKEN: API_TOKEN, WA_DL_API: api, WA_DL_PART_BYTES: '1000', WA_DL_RETRY_WAIT: '0', WA_DL_READBACK_WAIT: '0', NO_PROXY: '*', ...env },
+      env: { PATH: `${bin.apksigner}:${process.env.PATH}`, STUB_CERT: CERT, HOME: dir, CLOUDFLARE_API_TOKEN: API_TOKEN, WA_DL_API: api, WA_DL_PART_BYTES: '1000', WA_DL_RETRY_WAIT: '0', WA_DL_READBACK_WAIT: '0', NO_PROXY: '*', ...env },
     });
     let out = '';
     let err = '';
@@ -336,6 +380,48 @@ describe('what pack.sh refuses (and then writes nothing)', () => {
       }
       assert.deepEqual(f.calls.filter((c) => !c.startsWith('GET')), [], 'nothing written');
       assert.equal(f.kv.size, 0);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('the signer: another certificate, none, or an APK that does not verify is refused before anything is asked or stored; without apksigner keytool is read; with neither tool, refused; --test does not check', async () => {
+    const f = await fakeApi();
+    try {
+      const a = apk(1500, 'signed.apk');
+      const n = notes('signed.txt', ['Faster aim']);
+      const other = 'ab'.repeat(32);
+      const refused = [
+        [{ STUB_CERT: other }, new RegExp(`is signed with another certificate: found SHA-256 ${other}, expected ${CERT} \\(dl/src/page\\.js SIGNING_CERT_SHA256\\)`)],
+        [{ STUB_CERT: '' }, new RegExp(`no signer certificate found \\(expected SHA-256 ${CERT}`)],
+        [{ STUB_FAIL: '1' }, /apksigner does not verify .*DOES NOT VERIFY/],
+        [{ PATH: `${bin.keytool}:${bin.tools}`, STUB_CERT: other }, new RegExp(`found SHA-256 ${other}, expected ${CERT}`)],
+        [{ PATH: `${bin.keytool}:${bin.tools}`, STUB_CERT: '' }, /no signer certificate found/],
+        [{ PATH: bin.tools }, /needs apksigner \(Android build-tools\) or keytool/],
+      ];
+      for (const [env, why] of refused) {
+        const r = await pack(f.api, [a.path, '1.14.0', n], env);
+        assert.equal(r.code, 1, String(why));
+        assert.match(r.err, why);
+        assert.ok(!r.err.includes('Type yes'), 'refused before the question');
+      }
+      assert.deepEqual([f.calls, f.kv.size], [[], 0], 'nothing asked of KV or stored');
+      // keytool (v1 signatures) when there is no apksigner; apksigner found in ANDROID_HOME's newest build-tools
+      let r = await pack(f.api, [a.path, '1.14.0', n], { PATH: `${bin.keytool}:${bin.tools}` });
+      assert.equal(r.code, 0, r.err);
+      assert.match(r.out, new RegExp(`signed with the release certificate \\(SHA-256 ${CERT}\\)`));
+      const sdk = join(bin.root, 'sdk');
+      for (const v of ['9.0.0', '35.0.0']) {
+        mkdirSync(join(sdk, 'build-tools', v), { recursive: true });
+        writeFileSync(join(sdk, 'build-tools', v, 'apksigner'), readFileSync(join(bin.apksigner, 'apksigner'), 'utf8').replace('$STUB_CERT', v === '35.0.0' ? '$STUB_CERT' : other), { mode: 0o755 });
+      }
+      const b = apk(1200, 'signed2.apk');
+      r = await pack(f.api, [b.path, '1.14.1', n], { PATH: bin.tools, ANDROID_HOME: sdk });
+      assert.equal(r.code, 0, r.err);
+      assert.equal(manifestOf(f).name, 'WolfArena-1.14.1.apk');
+      // --test serves no page: it does not check the signer
+      r = await pack(f.api, ['--test', a.path], { STUB_CERT: other });
+      assert.equal(r.code, 0, r.err);
     } finally {
       await f.close();
     }

@@ -50,10 +50,26 @@ test('REPORT_RULES: every field checked; one missing or out of range turns every
     ['min_events', { r: 1, s: 1, h: 1 }], ['min_events', { r: -1, s: 1, h: 1, a: 1 }], ['pool', { R: [1, 2], S: [1, 2], H: [1, 2] }],
     ['pool', { R: [3, 2], S: [1, 2], H: [1, 2], A: [1, 2] }], ['pool', { R: [1, 0], S: [1, 2], H: [1, 2], A: [1, 2] }], ['ban_points', 0],
     ['clear_points', -1], ['leave', { last_n: 4, min: 6, clear_max: 1 }], ['leave', { last_n: 4, min: 2 }], ['reveal_h', '6'],
+    // R and S are the strong flags (3 points each): over 6 never bans; clear_points must stay below
+    // ban_points (3 here) and below 8 (every flag): else it clears what a ban needs, or every pool
+    ['ban_points', 6.5], ['ban_points', 9], ['ban_points', 100], ['clear_points', 3], ['clear_points', 8], ['clear_points', 100],
   ]) {
     const off = rulesOf(text({ ...TEST_RULES, [k]: v }));
     assert.deepEqual([off.auto, off.bad, off.day_max], [false, k, 40], `${k} ${JSON.stringify(v)}`);
   }
+});
+
+test('REPORT_RULES: ban_points up to 6 (both strong flags), clear_points below it and below 8', () => {
+  for (const [ban, clear] of [[6, 5.99], [6, 0], [3, 2.99], [0.5, 0], [6, 0.25]]) {
+    const r = rulesOf(text({ ...TEST_RULES, ban_points: ban, clear_points: clear }));
+    assert.deepEqual([r.auto, r.bad, r.ban_points, r.clear_points], [true, '', ban, clear], `${ban} ${clear}`);
+  }
+  for (const [ban, clear, bad] of [[6, 6, 'clear_points'], [3, 3, 'clear_points'], [0.5, 0.5, 'clear_points'], [7, 1, 'ban_points'], [0, 0, 'ban_points']]) {
+    assert.deepEqual([rulesOf(text({ ...TEST_RULES, ban_points: ban, clear_points: clear })).bad], [bad], `${ban} ${clear}`);
+  }
+  // what the bounds keep out: ban_points 9 never bans; clear_points 8 would clear a pool with both strong flags
+  const both = { matches: 4, r: [12, 12], s: [24, 24], h: [0, 0], a: [0, 0], left: 0 };
+  assert.equal(verdictOf(both, rulesOf(text({ ...TEST_RULES, ban_points: 6, clear_points: 5 }))).verdict, 'ban');
 });
 
 test('REPORT_RULES: a pooled flag is never looser than one match\'s flag (anticheat.js FLAG)', () => {
@@ -289,6 +305,22 @@ test('no automatic ban while a ban holds, in a paid room, or with the AIM breake
   await send(d.env, d.rs[0], { target: d.t.id, reason: 'cheat', ctx: 'match', ctx_id: 'q-m2' });
   await send(d.env, d.rs[2], { target: d.t.id, reason: 'cheat', ctx: 'match', ctx_id: 'q-m3' });
   assert.deepEqual([reportsOf(d.env, d.t).map((x) => x.why).slice(2), bans(d.env, d.t).length], [['nodata', 'nodata'], 1]);
+  clock.set(T0);
+});
+
+test('after a restore (no backup copies the reports: their ids start again at 1), a ban whose key an old one has is held for the owner and moves no report', async () => {
+  const { env, t, rs } = await scene();
+  play(env, t, rs, AIMBOT, 4);
+  // the old automatic ban of report 2 (before the restore), ended long ago
+  const old = T0 - 60 * DAY;
+  env.DB.db
+    .prepare("INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room) VALUES (?, ?, ?, 'AIM', 1, ?, 'old', '')")
+    .run(`rc:2:${t.id}`, t.id, old, Math.floor(old / 1000) + 86400);
+  await send(env, rs[0], { target: t.id, reason: 'cheat', ctx: 'match', ctx_id: 'q-m0' });
+  const second = await send(env, rs[1], { target: t.id, reason: 'cheat', ctx: 'match', ctx_id: 'q-m1' });
+  assert.deepEqual([second.status, second.body.id], [200, 2]);
+  assert.deepEqual(bans(env, t).map((x) => [x.report, x.evidence]), [[`rc:2:${t.id}`, 'old']], 'no new ban: the key is taken');
+  assert.deepEqual(reportsOf(env, t).map((x) => [x.state, x.why, x.decider]), [['owner', 'reporters', ''], ['owner', 'held', '']], 'both wait for the owner');
   clock.set(T0);
 });
 

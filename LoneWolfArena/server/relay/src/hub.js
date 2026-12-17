@@ -13,7 +13,9 @@
 // published only by their writer; retained messages only as mayRetain allows, at most
 // MAX_RETAINED_PAYLOAD bytes, MAX_RETAINED_PER_ID per writer and MAX_RETAINED in all. A publish
 // the rules refuse is dropped without a word; a packet that breaks the protocol, a payload over
-// MAX_PAYLOAD, more than RATE_PER_S packets a second or MAX_SUBS subscriptions close the socket.
+// MAX_PAYLOAD, more than RATE_PER_S packets a second (a WebSocket message without a whole packet in
+// it: one), more than CONNECT_PART bytes of a packet not yet whole before the socket signed in, or
+// more than MAX_SUBS subscriptions close the socket.
 //
 // The daily budget, only when the Worker secret RELAY_LIMITS sets one (limitsOf): every packet a
 // signed-in socket sends (a WebSocket message without a whole packet in it: one) counts against
@@ -65,6 +67,10 @@ export const MAX_RETAINED_PAYLOAD = 8 * 1024; // bytes of one retained message (
 export const MAX_RETAINED_PER_ID = 128; // retained messages one account may have written
 export const MAX_SUBS = 40; // subscriptions of one connection
 export const RATE_PER_S = 120; // packets a second a connection may send
+// Bytes of a packet not yet whole a socket that has not signed in may hold: its first packet is the
+// CONNECT, about 430 bytes in the game (a 32-character id and "<ms>.<RSA-2048 signature in base64>"),
+// and both games send each packet whole in one WebSocket message.
+export const CONNECT_PART = 1024;
 export const MAX_CONNS = 2000; // sockets in all: past it a new one gets 503 (after closing stale ones)
 export const MAX_CONNS_PER_ID = 3; // an account's newest sockets; a fourth closes the oldest
 export const CONNECT_WAIT = 30 * 1000; // a socket that has not signed in by then may be closed
@@ -172,20 +178,22 @@ export function makeHub(Base) {
       if (!c) {
         const a = ws.deserializeAttachment() || {};
         // u, ud: as save(); in: whether u is in its account's count (this.budget) already
-        c = { id: a.id || '', subs: a.subs || [], at: a.at || 0, buf: new Uint8Array(0), n: 0, sec: 0, chain: Promise.resolve(), u: a.u || 0, ud: a.ud || 0, in: false };
+        c = { id: a.id || '', subs: a.subs || [], at: a.at || 0, buf: new Uint8Array(0), n: 0, sec: 0, chain: Promise.resolve(), u: a.u || 0, ud: a.ud || 0, in: false, dirty: false };
         this.conns.set(ws, c);
       }
       return c;
     }
 
     // The socket's attachment: its account, subscriptions and accept time; with a budget, what it
-    // counted and has not written down (u) and the day of that count (ud).
+    // counted and has not written down (u) and the day of that count (ud). A count that changed
+    // (dirty) is saved once at the end of the message that changed it (receive).
     save(ws, c) {
       const a = { id: c.id, subs: c.subs, at: c.at };
       if (c.ud) {
         a.u = c.u;
         a.ud = c.ud;
       }
+      c.dirty = false;
       ws.serializeAttachment(a);
     }
 
@@ -226,7 +234,13 @@ export function makeHub(Base) {
       const { packets, rest, bad } = split(buf, MAX_PAYLOAD + 512);
       if (bad) return this.drop(ws);
       c.buf = rest.length ? rest.slice() : new Uint8Array(0);
-      if (c.id && packets.length === 0 && !this.spend(ws, c, now)) return this.cut(c.id);
+      if (packets.length === 0) {
+        // a message without a whole packet counts as one: toward the rate, and once signed in
+        // toward the budget; before sign-in the CONNECT comes whole within CONNECT_PART bytes
+        if (++c.n > RATE_PER_S) return this.drop(ws);
+        if (!c.id) return c.buf.length > CONNECT_PART ? this.drop(ws) : undefined;
+        if (!this.spend(ws, c, now)) return this.cut(c.id);
+      }
       for (const p of packets) {
         if (++c.n > RATE_PER_S) return this.drop(ws);
         if (!c.id) {
@@ -281,6 +295,7 @@ export function makeHub(Base) {
             return this.drop(ws);
         }
       }
+      if (c.dirty) this.save(ws, c);
     }
 
     // The account id, or null (refused). A database error refuses too: the phone tries again.
@@ -302,6 +317,9 @@ export function makeHub(Base) {
       if (!a) return null;
       const key = await keyFor(m.user, a.pk);
       if (!key || !(await verifySig(key, relayText(tsText), m.pass.slice(dot + 1)))) return null;
+      // again after the waits: the account's other sockets may have used its budget up meanwhile
+      // (the check above saves the database read)
+      if (this.spent(m.user, Date.now())) return null;
       return m.user;
     }
 
@@ -343,7 +361,8 @@ export function makeHub(Base) {
 
     // One packet of the account's budget, counted by the socket that sent it: false when the
     // account went past the budget (none: always true). The socket writes its count down every
-    // lim.save packets (and when it closes: flush).
+    // lim.save packets (and when it closes: flush); its attachment takes the count at the end of
+    // the message (dirty).
     spend(ws, c, now) {
       const lim = this.lim;
       if (!lim) return true;
@@ -357,7 +376,7 @@ export function makeHub(Base) {
       c.u++;
       b.u++;
       if (c.u >= lim.save) this.flush(ws, c, now);
-      else this.save(ws, c);
+      else c.dirty = true;
       return b.n + b.u <= lim.day;
     }
 

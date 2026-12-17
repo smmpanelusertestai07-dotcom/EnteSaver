@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { handle, makeRoomObject, ROOM_ID, WATCH_MS } from '../src/cf/room_do.js';
+import { handle, makeRoomObject, passAsked, PASS_RETRY, PASS_TTL, ROOM_ID, WATCH_MS } from '../src/cf/room_do.js';
 import { MAX_ASK, makeMatchmakerObject, readCapped } from '../src/cf/mm_do.js';
 import { MM } from '../src/core/matchmaker.js';
 import { PROTO } from '../src/core/codec.js';
@@ -103,7 +103,7 @@ test('the main module exports only the handler and its Durable Object classes', 
 test('the Worker: GET /v1/match/<room id>_<pass> with an upgrade goes to that room\'s object near India; no other name reaches or makes one', async () => {
   const calls = [];
   const named = [];
-  const env = {
+  const env = { // no DB: room_pass is not known, so the pass is asked for (as when on)
     MATCH_SERVER_KEY_CF: SERVER_KEY,
     ROOM: {
       idFromName: (name) => (named.push(name), { name }),
@@ -133,6 +133,92 @@ test('the Worker: GET /v1/match/<room id>_<pass> with an upgrade goes to that ro
   assert.equal(await handle(req(`v1/match/${good}`), { ROOM: env.ROOM, MATCH_SERVER_KEY: SERVER_KEY }), 'the object\'s answer');
   assert.deepEqual(named, ['Ab_9-x', 'Ab_9-x'], 'only the good requests named an object');
   assert.ok(ROOM_ID.test('a'.repeat(64)) && !ROOM_ID.test(''));
+});
+
+// The game's database as wa-match reads it: the one read of room_pass, its row ({v}, or null for
+// none) from row() (which may throw: a read that fails), each read counted.
+function passDb(row) {
+  const db = { reads: 0 };
+  db.prepare = (sql) => {
+    assert.equal(sql, "SELECT v FROM config WHERE k = 'room_pass'");
+    return { first: async () => (db.reads++, row()) };
+  };
+  return db;
+}
+
+test('the Worker: while room_pass is off (wa-api\'s urls carry no pass), a room id alone reaches its object too; on, only with its pass', async () => {
+  const named = [];
+  const ROOM = { idFromName: (name) => (named.push(name), { name }), get: () => ({ fetch: async () => 'the object\'s answer' }) };
+  const req = (part) => new Request(`https://wa-match.example/v1/match/${part}`, { headers: { upgrade: 'websocket' } });
+  const good = await passedRoom(SERVER_KEY, 'Ab_9-x');
+  // the row as wa-api reads it (src/settings.js): JSON, and only true is on
+  for (const [v, on] of [[null, false], ['false', false], ['1', false], ['"true"', false], ['not json', false], ['null', false], ['true', true]]) {
+    const env = { MATCH_SERVER_KEY_CF: SERVER_KEY, ROOM, DB: passDb(() => (v === null ? null : { v })) };
+    named.length = 0;
+    const bare = await handle(req('Ab_9-x'), env);
+    if (on) assert.equal(bare.status, 404, `${v}: a room id alone`);
+    else assert.equal(bare, 'the object\'s answer', `${v}: a room id alone`);
+    assert.equal(await handle(req(good), env), 'the object\'s answer', `${v}: with its pass, always`);
+    assert.equal((await handle(req(`${'a'.repeat(65)}`), env)).status, 404, `${v}: not a room id`);
+    assert.equal((await handle(new Request('https://wa-match.example/v1/match/Ab_9-x', { method: 'POST', headers: { upgrade: 'websocket' } }), env)).status, on ? 404 : 405);
+    assert.deepEqual(named, on ? ['Ab_9-x'] : ['Ab_9-x', 'Ab_9-x'], `${v}: the objects named`);
+    assert.equal(env.DB.reads, 1, `${v}: one read (a url with its pass reads nothing; the value is kept)`);
+  }
+  // a pass made with another key is, while off, only a room id of that name (as any other id)
+  const env = { MATCH_SERVER_KEY_CF: SERVER_KEY, ROOM, DB: passDb(() => null) };
+  named.length = 0;
+  const other = await passedRoom('another-key-0123456789abcdefghijkl', 'Ab_9-x');
+  assert.equal(await handle(req(other), env), 'the object\'s answer');
+  assert.deepEqual(named, [other]);
+  // no usable key of this host: no room is reached, off or not, and nothing is read
+  for (const keys of [{}, { MATCH_SERVER_KEY_CF: 'short' }]) {
+    const none = { ROOM, ...keys, DB: passDb(() => null) };
+    named.length = 0;
+    assert.equal((await handle(req('Ab_9-x'), none)).status, 404, JSON.stringify(keys));
+    assert.equal((await handle(req(good), none)).status, 404, JSON.stringify(keys));
+    assert.deepEqual(named, []);
+    assert.equal(none.DB.reads, 0);
+  }
+});
+
+test('room_pass on the host: read at most once every PASS_TTL; a read that fails keeps the value known, with none the pass is asked for and the read comes again PASS_RETRY later', async () => {
+  let row = null;
+  const env = { DB: passDb(() => (typeof row === 'function' ? row() : row)) };
+  const T = 1_800_000_000_000;
+  assert.equal(await passAsked(env, T), false, 'no row: off');
+  row = { v: 'true' };
+  assert.equal(await passAsked(env, T + PASS_TTL - 1), false, 'kept');
+  assert.equal(env.DB.reads, 1);
+  assert.equal(await passAsked(env, T + PASS_TTL), true, 'read again');
+  assert.equal(env.DB.reads, 2);
+  // a clock gone back is read again
+  row = { v: 'false' };
+  assert.equal(await passAsked(env, T), false);
+  assert.equal(env.DB.reads, 3);
+  // the read fails: the value known stays, and the next read is PASS_RETRY later
+  row = () => {
+    throw new Error('D1 is down');
+  };
+  const U = T + 10 * PASS_TTL;
+  assert.equal(await passAsked(env, U), false, 'the value known');
+  assert.equal(await passAsked(env, U + PASS_RETRY - 1), false);
+  assert.equal(env.DB.reads, 4);
+  row = { v: 'true' };
+  assert.equal(await passAsked(env, U + PASS_RETRY), true);
+  assert.equal(env.DB.reads, 5);
+  // nothing known and the read fails: the pass is asked for, until a read answers
+  const cold = { DB: passDb(() => {
+    throw new Error('D1 is down');
+  }) };
+  assert.equal(await passAsked(cold, T), true);
+  assert.equal(await passAsked(cold, T + PASS_RETRY - 1), true);
+  assert.equal(cold.DB.reads, 1);
+  cold.DB = passDb(() => ({ v: 'false' }));
+  assert.equal(await passAsked(cold, T + PASS_RETRY - 1), true, 'kept until the retry');
+  assert.equal(await passAsked(cold, T + PASS_RETRY), false);
+  // no database at all: asked for
+  assert.equal(await passAsked({}, T), true);
+  assert.equal(await passAsked(undefined, T), true);
 });
 
 test('the object: a socket for a room nobody made gets KICK ROOM_CLOSED; make() makes one room', () => {

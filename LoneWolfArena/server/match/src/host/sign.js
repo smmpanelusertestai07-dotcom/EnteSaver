@@ -14,9 +14,11 @@
 // Until wa-api signs with a key per host, a host without its own key uses the one shared
 // MATCH_SERVER_KEY both had before (hostKey); with its own key set, the shared one is never read.
 //
-// The room pass: the Cloudflare host gives a room's Durable Object only a room id wa-api handed out
-// (a name nobody handed out never reaches, and never makes, an object). wa-api writes the pass after
-// the room id in the phone's url, /v1/match/<room id>_<pass>, made with the Cloudflare host's key:
+// The room pass: while the owner's runtime setting room_pass is on, the Cloudflare host gives a
+// room's Durable Object only a room id wa-api handed out (a name nobody handed out never reaches,
+// and never makes, an object; cf/room_do.js roomOf). wa-api then writes the pass after the room id
+// in the phone's url, /v1/match/<room id>_<pass>, made with the Cloudflare host's key (while the
+// setting is off, the url carries the room id alone, and the host takes that too):
 //
 //   pass = base64url(the first 16 bytes of HMAC-SHA256(<the host's key>, "WAM1-ROOM\n<room id>")): 22 characters
 import { b64url, hmacKey, unb64url } from './ticket.js';
