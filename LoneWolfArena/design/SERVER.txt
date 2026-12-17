@@ -344,6 +344,12 @@ POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  
        settled first. {mine: true}: the caller's own: leave its open room, or wait for its match
        to end, then RESTORE again. 1.12.0 and 1.13.0 do not read mine: they say "THAT PHONE IS IN
        A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER" for both.
+POST /v1/recovery/new {}  [money]    -> {recovery}         (a new recovery code for the caller's
+                                                           account, "ABCD-EFGH-JKLM", kept in
+                                                           place of the old one, which then
+                                                           recovers nothing; 403 "closed": a
+                                                           closed account. No game calls it yet:
+                                                           server/README.txt MONEY V3 STEP 1)
 POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}
      - A UPI order through TranzUPI. pack: the id of one of cfg.packs (400 "bad" else); its coins
        and price are kept with the order (a later change of the packs does not change it). 501
