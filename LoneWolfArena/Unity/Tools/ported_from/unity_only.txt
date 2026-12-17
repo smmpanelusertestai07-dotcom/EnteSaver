@@ -108,3 +108,22 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
   sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
   TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SWITCH (the sp-release lane)
+  The Godot game keeps its release's package and version in export_presets.cfg and builds it as it is; the Unity
+  project always holds the test app, and one switch makes the release: Tools/build_apk.sh --release --version-code
+  <n> --version-name <x.y.z> (the code above every code the game went out with and at most 1000, the name not below
+  the last release's), handed by uwrun to that build's Editor alone with the release keys. Scripts/Editor/ReleaseMode.cs
+  (Decide, Apply, WithDefines, Restore; BuildTools.BuildApk calls it for every build): the release is
+  com.lonewolf.arena with that version and the define WA_LIVE_WRITES (BuildInfo.LiveWritesDefine), every other build
+  the test app com.lonewolf.arena.unity with BuildInfo.UnityVersionName and UnityVersionCode (1000 + UnityBuild),
+  live writes off. Scripts/Server/ServerConfig.cs LiveWrites: true only under that define. Scripts/Core/BuildInfo.cs:
+  GodotReleases (every version/name and version/code the Godot game's export_presets.cfg went out with, from its
+  history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, added after it went out),
+  IssuedTestCodes (every test APK code that went out: 31, 1001), TestCodeBase, UnityBuild, ReleaseCodeProblem,
+  ReleaseNameProblem. The version the game reports to the server stays Version and VersionCode (1.14.1 and 32: owner
+  decision (c), 17 Dec). ProjectSetup.Check: the project's package is the test app's, its code a test build's, no
+  project define holds WA_LIVE_WRITES. Tools/check_project.py release_switch_problems and release_table_problems.
+  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code), Tests/Editor/
+  ReleaseModeTests.cs and ProjectSetupTests.cs (EditMode), Dotnet/WolfArena.PlayerBuild.Tests (a test APK's
+  LiveWrites is false), Dotnet/WolfArena.ReleaseBuild.Tests (the release's is true), Tools/test_build_apk.sh,
+  test_uwrun.sh, test_release_fence.sh and test_check_project.py.

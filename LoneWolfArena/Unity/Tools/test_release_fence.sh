@@ -2,10 +2,14 @@
 # THE RELEASE FENCE end to end, with a real Unity build (PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD). A whole
 # `Tools/build_apk.sh --release` with STAND-IN keys made here (a throwaway key and password, a random save secret;
 # the machine's key folder is never read: the run's own env.sh names the stand-in folder and nothing else of the
-# key folder's), of a copy of the worktree's project made the real game (com.lonewolf.arena, as the switch-over
-# will make it), through this worktree's uwrun.sh. Then:
-#  - build_apk.sh's own checks passed: the APK is signed with the stand-in key and holds the stand-in keys (IL2CPP's
-#    metadata); the APK is deleted at once (it is never installed anywhere);
+# key folder's), of a copy of the worktree's project (the test app's, as every project is), with a stand-in release
+# version (versionCode 1000, the top of the releases' codes, and name 9999.0, above every release's): BuildTools'
+# release mode (ReleaseMode) makes that one build the real game, com.lonewolf.arena, with live writes on, through
+# this worktree's uwrun.sh. Then:
+#  - build_apk.sh's own checks passed: the APK is com.lonewolf.arena with the stand-in version, signed with the
+#    stand-in key, and holds the stand-in keys (IL2CPP's metadata); the APK is deleted at once (it is never
+#    installed anywhere);
+#  - no slot's project is left the real game's or with the live-writes define (ReleaseMode puts both back);
 #  - no stand-in value (the save secret, the stand-in certificate's SHA-256, the key's password; as UTF-8 and as
 #    UTF-16 text, as a .NET assembly keeps its strings) is left where a build writes: the slots, the Gradle home,
 #    the worktree's project and the copy, Unity's and the Unity CLI's folders and per-user folders, the
@@ -77,30 +81,12 @@ mkdir -m 700 "$T/keys"
   | tr 'A-F' 'a-f' > "$T/keys/fingerprint"
 grep -qxE '[0-9a-f]{64}' "$T/keys/fingerprint" || { say "keytool could not read the stand-in certificate"; exit 3; }
 
-# The copy of the project, made the real game: its package (PlayerSettings and ProjectSetup's rule) and, until
+# The copy of the project, as it is (the test app's: the release mode makes the build the real game) and, until
 # the data lane's Scripts/App/BuildKeys.cs exists, a stand-in of its declaring half that the game keeps.
 mkdir -p "$T/proj" "$T/out"
 for part in Assets Packages ProjectSettings; do
   cp -a "$project/$part" "$T/proj/" || { say "cannot copy $part"; exit 3; }
 done
-python3 - "$T/proj" << 'PY' || { say "cannot make the copy the real game"; exit 3; }
-import re
-import sys
-
-proj = sys.argv[1]
-settings = proj + "/ProjectSettings/ProjectSettings.asset"
-text = open(settings, encoding="utf-8").read()
-text, n = re.subn(r"(\n  applicationIdentifier:\n(?:    [^\n]*\n)*?    Android: )com\.lonewolf\.arena\.unity\n",
-                  r"\1com.lonewolf.arena\n", text)
-setup = proj + "/Assets/WolfArena/Scripts/Editor/ProjectSetup.cs"
-code = open(setup, encoding="utf-8").read()
-code, m = re.subn(r'public const string AndroidId = "com\.lonewolf\.arena\.unity";',
-                  'public const string AndroidId = "com.lonewolf.arena";', code)
-if n != 1 or m != 1:
-    sys.exit("test_release_fence: the package is not where it was (%d, %d)" % (n, m))
-open(settings, "w", encoding="utf-8").write(text)
-open(setup, "w", encoding="utf-8").write(code)
-PY
 declaring="$T/proj/Assets/WolfArena/Scripts/App/BuildKeys.cs"
 if [ ! -f "$declaring" ]; then
   say "(no Scripts/App/BuildKeys.cs yet: the copy gets a stand-in of the data lane's declaring half)"
@@ -137,7 +123,8 @@ started=$(date +%s)
 # (build_apk.sh builds in a folder of its own under TMPDIR, build_apk.XXXXXX: the ones there before it)
 build_dirs() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name "build_apk.*" -print 2> /dev/null | sort; }
 dirs_before="$(build_dirs)"
-env UW_ENV="$T/env.sh" bash "$here/build_apk.sh" --release "$T/proj" "$T/out/release.apk" > "$T/build.out" 2>&1
+env UW_ENV="$T/env.sh" bash "$here/build_apk.sh" --release --version-code 1000 --version-name 9999.0 "$T/proj" \
+  "$T/out/release.apk" > "$T/build.out" 2>&1
 rc=$?
 FAILS=0
 # Its output names no secret (uwrun shows a key's value in Unity's lines as <release key>); the certificate's
@@ -163,7 +150,7 @@ sys.exit(bad)
 PY
 sed 's/^/  | /' "$T/build.out"
 if [ "$rc" = 0 ] && [ -s "$T/out/release.apk" ]; then
-  say "ok: the release build passed build_apk.sh's checks: the stand-in key signs it and the stand-in keys are in it ($(($(date +%s) - started)) s)"
+  say "ok: the release build passed build_apk.sh's checks: com.lonewolf.arena 9999.0 (versionCode 1000), the stand-in key signs it and the stand-in keys are in it ($(($(date +%s) - started)) s)"
 else
   say "FAILED: the release build (exit $rc)"
   FAILS=$((FAILS + 1))
@@ -185,6 +172,15 @@ if [ -n "$slot" ]; then
     FAILS=$((FAILS + 1))
   else
     say "ok: slot $slot holds no keys file and no mark"
+  fi
+  # (ReleaseMode stamps the real game's package, version and live-writes define for that one build and puts the
+  # project back after it: the slot's project is the test app's again, without the define)
+  settings="$UW_SLOT_DIR/$slot/ProjectSettings/ProjectSettings.asset"
+  if grep -qE '^    Android: com\.lonewolf\.arena$' "$settings" || grep -qF WA_LIVE_WRITES "$settings"; then
+    say "FAILED: slot $slot's project was left the real game's or with the live-writes define (ReleaseMode.Restore)"
+    FAILS=$((FAILS + 1))
+  else
+    say "ok: slot $slot's project is the test app's again, without the live-writes define"
   fi
 fi
 

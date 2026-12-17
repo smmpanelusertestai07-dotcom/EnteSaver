@@ -90,7 +90,9 @@ namespace WolfArena.EditorTools
         /// APK with apksigner instead, and Check refuses a build while PlayerSettings hold a keystore.
         /// WA_DEVELOPMENT=1 makes a development build; WA_FAST=1 (uwrun apk &lt;worktree&gt; &lt;out.apk&gt; fast) a fast
         /// test APK (PrepareFast). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build. Every
-        /// release build is hardened, and a test APK with WA_HARDEN=1 (ReleaseHardening: never a development build).
+        /// release build is hardened, and a test APK with WA_HARDEN=1 (ReleaseHardening: never a development build). Every
+        /// build's package, version name and versionCode are stamped by ReleaseMode: the test app's, or the real game's for the
+        /// one release build Tools/build_apk.sh --release makes (its keys in the slot and its version given).
         /// </summary>
         public static void BuildApk()
         {
@@ -116,6 +118,7 @@ namespace WolfArena.EditorTools
             // (never the goldens APK: uwrun refuses that, and it is ARM64 alone already)
             var fast = !goldens && Environment.GetEnvironmentVariable("WA_FAST") == "1" ? new FastSaved() : null;
             ReleaseHardening.Saved harden = null;
+            var stamp = new ReleaseMode.Saved();   // (every build's package and version: ReleaseMode, the sp-release lane)
             try
             {
                 string output = Argument("-buildOutput") ?? Environment.GetEnvironmentVariable("WA_APK_OUT");
@@ -147,10 +150,16 @@ namespace WolfArena.EditorTools
                     targetGroup = BuildTargetGroup.Android,
                     options = development ? BuildOptions.Development : BuildOptions.None,
                 };
-                string what = "";
+                // THE ONE RELEASE SWITCH (ReleaseMode, the sp-release lane): every build's package, version name and versionCode,
+                // stamped for this build only: the test app's (BuildInfo.UnityVersionCode), or, only with the release keys in
+                // the project and the version Tools/build_apk.sh --release gave, the real game's with the live-writes define.
+                // (before GoldenBuild, which gives the goldens APK its own package)
+                var plan = ReleaseMode.Decide(File.Exists(ReleaseKeysFile), goldens, fast != null, development,
+                    Environment.GetEnvironmentVariable(ReleaseMode.CodeVariable), Environment.GetEnvironmentVariable(ReleaseMode.NameVariable));
+                string what = ", " + ReleaseMode.Apply(plan, stamp);
                 if (goldens)
                 {
-                    what = ", " + GoldenBuild.Prepare(saved);
+                    what += ", " + GoldenBuild.Prepare(saved);
                     options.scenes = new[] { GoldenBuild.ScenePath };
                     // The test assemblies (and NUnit, which the Test Framework otherwise filters out of a player).
                     options.options |= BuildOptions.IncludeTestAssemblies;
@@ -163,6 +172,8 @@ namespace WolfArena.EditorTools
                     what += ", " + ReleaseHardening.Prepare(harden, development, fast != null, goldens);
                     options.extraScriptingDefines = ReleaseHardening.WithDefine(options.extraScriptingDefines);
                 }
+                // (the release's live writes: ServerConfig.LiveWrites; a test build's defines never hold it)
+                options.extraScriptingDefines = ReleaseMode.WithDefines(options.extraScriptingDefines, plan);
                 int heap = GradleHeapMb();
                 if (heap > 0)
                 {
@@ -222,6 +233,15 @@ namespace WolfArena.EditorTools
                         // (as above)
                         Debug.LogException(e);
                     }
+                }
+                try
+                {
+                    ReleaseMode.Restore(stamp);
+                }
+                catch (Exception e)
+                {
+                    // (as above)
+                    Debug.LogException(e);
                 }
                 EditorApplication.Exit(code);
             }

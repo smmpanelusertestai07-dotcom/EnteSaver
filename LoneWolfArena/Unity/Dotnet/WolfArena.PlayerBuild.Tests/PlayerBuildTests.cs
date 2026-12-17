@@ -47,6 +47,29 @@ namespace WolfArena.PlayerBuild.Tests
     }
 
     /// <summary>
+    /// ServerConfig.LiveWrites in a player build that is no release: the APK's server is the live one (above), so its
+    /// gate is what keeps a test build's accounts, matches and coins off it (PLAN 2.6). Without the release mode's define
+    /// (BuildInfo.LiveWritesDefine: this project's player defines do not have it, as no test APK's do) the live server
+    /// gets GET /v1/status alone and the live wa-diag nothing. Dotnet/WolfArena.ReleaseBuild.Tests holds the other side:
+    /// the same code with the define writes. Nothing is sent. [sp-release]
+    /// </summary>
+    public class PlayerBuildLiveWritesTests
+    {
+        [Test]
+        public void ATestApkNeverWritesToTheLiveServer()
+        {
+            Assert.That(ServerConfig.PlayerBuild, Is.True, "a player build (UNITY_5_3_OR_NEWER, no UNITY_EDITOR)");
+            Assert.That(ServerConfig.LiveWrites, Is.False, "no release define: no live writes");
+            Assert.That(ServerConfig.MaySend("GET", ServerConfig.StatusPath, ServerApi.BASE_URL), Is.True, "the status, always");
+            foreach (string path in new[] { "/v1/hello", "/v1/result", "/v1/order" })
+                Assert.That(ServerConfig.MaySend("POST", path, ServerApi.BASE_URL), Is.False, "POST " + path + " to the live server");
+            Assert.That(ServerConfig.MaySend("GET", "/v1/reports", ServerApi.BASE_URL), Is.False, "a signed GET to the live server");
+            Assert.That(ServerConfig.MayDiag(ServerConfig.DiagTarget()), Is.False, "a crash report to the live wa-diag");
+            Assert.That(ServerConfig.DiagTarget(), Is.EqualTo(ServerConfig.DiagUrl), "a player build's crash server is the live one");
+        }
+    }
+
+    /// <summary>
     /// Cloud.RelayUrl() as a phone runs it: RelayConfig.PlayerBuild is true (the #else of its #if), and the relay is
     /// RELAY_URL (cloud.gd RELAY_URL, the live relay) whatever LW_MQTT_URL says: none, the checks' relay on this
     /// machine, the dead port, a reserved test name (a player build never reads the variable). CloudConnectionEnvTests'

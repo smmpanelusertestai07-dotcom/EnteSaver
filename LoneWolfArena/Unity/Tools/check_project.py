@@ -59,6 +59,15 @@
   http:// or ws:// address in Assets/WolfArena/Scripts is this machine's (127.0.0.1, localhost, [::1]: the tests'
   servers) or an XML namespace, so the game talks to its servers over HTTPS and WSS only; and the hardening's own
   files are there (SecurityManifestSetup.cs, ReleaseHardening.cs, BuildTools calling ReleaseHardening.Prepare).
+- THE ONE RELEASE SWITCH (sp-release; release_switch_problems, release_table_problems): ServerConfig.LiveWrites is
+  exactly `#if WA_LIVE_WRITES` true, else false; BuildInfo.LiveWritesDefine names that define, and nothing else sets
+  it (no ProjectSettings define or compiler argument, no .rsp file or asmdef under Assets naming it, no #define, no
+  string of the runtime code but BuildInfo's, no dotnet project but Dotnet/WolfArena.ReleaseBuild.Tests, which must
+  be there): only BuildTools' release mode does, for the one release build, and BuildTools calls ReleaseMode.Decide,
+  Apply, WithDefines and Restore; the project holds the test app (applicationIdentifier Android
+  com.lonewolf.arena.unity, AndroidBundleVersionCode above BuildInfo.TestCodeBase); BuildInfo.GodotReleases ends with
+  the Godot game's export presets' version/name and version/code (a release's versionCode goes above it; skipped
+  without ../project.godot).
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -315,6 +324,145 @@ def hardening_problems(root):
             if "ReleaseHardening.Prepare(" not in blank_csharp(f.read()):
                 out.append("Assets/WolfArena/Scripts/Editor/BuildTools.cs: no build calls ReleaseHardening.Prepare (every "
                            "release build is hardened)")
+    return out
+
+
+# THE ONE RELEASE SWITCH (sp-release; Tools/AGENTS.txt: RELEASE BUILD): ServerConfig.LiveWrites is true only where the
+# define BuildInfo.LiveWritesDefine is set, and only BuildTools' release mode (ReleaseMode) sets it, for the one
+# release build; the project always holds the test app.
+LIVE_WRITES_DEFINE = "WA_LIVE_WRITES"
+SERVER_CONFIG = os.path.join("Assets", "WolfArena", "Scripts", "Server", "ServerConfig.cs")
+LIVE_WRITES_SWITCH = re.compile(r"^#if WA_LIVE_WRITES[ \t]*\n[ \t]*public const bool LiveWrites = true;[ \t]*\n#else[ \t]*\n"
+                                r"[ \t]*public const bool LiveWrites = false;[ \t]*\n#endif[ \t]*$", re.M)
+LIVE_WRITES_TESTS = os.path.join("Dotnet", "WolfArena.ReleaseBuild.Tests", "WolfArena.ReleaseBuild.Tests.csproj")
+TEST_PACKAGE = "com.lonewolf.arena.unity"
+
+
+def release_switch_problems(root):
+    """The live-writes define is ServerConfig's one switch and set only by the release mode; BuildTools stamps every
+    build through ReleaseMode; the project holds the test app (its package, a test build's versionCode)."""
+    out = []
+
+    def read(rel_path):
+        try:
+            with open(os.path.join(root, rel_path), encoding="utf-8-sig", errors="replace") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    config = read(SERVER_CONFIG)
+    if config is not None:
+        if LIVE_WRITES_SWITCH.search(config) is None or len(re.findall(r"\bLiveWrites\s*=", config)) != 2:
+            out.append("%s: ServerConfig.LiveWrites must be exactly `#if %s` / `public const bool LiveWrites = true;` / "
+                       "`#else` / `public const bool LiveWrites = false;` / `#endif` (only the release build writes to "
+                       "the live server: ReleaseMode)" % (SERVER_CONFIG, LIVE_WRITES_DEFINE))
+    info = read(BUILD_INFO)
+    if info is not None:
+        if not re.search(r'\bconst\s+string\s+LiveWritesDefine\s*=\s*"%s"\s*;' % LIVE_WRITES_DEFINE, info):
+            out.append('%s: no `const string LiveWritesDefine = "%s"` (the define ReleaseMode sets and ServerConfig reads)'
+                       % (BUILD_INFO, LIVE_WRITES_DEFINE))
+    tools = read(os.path.join("Assets", "WolfArena", "Scripts", "Editor", "BuildTools.cs"))
+    if tools is not None:
+        code = blank_csharp(tools)
+        for call in ("ReleaseMode.Decide(", "ReleaseMode.Apply(", "ReleaseMode.WithDefines(", "ReleaseMode.Restore("):
+            if call not in code:
+                out.append("Assets/WolfArena/Scripts/Editor/BuildTools.cs: no %s (every build's package, version and "
+                           "live-writes define come from the release mode)" % call[:-1])
+    # (where a define could be set: the project's settings, a compiler response file, an assembly's version defines,
+    # a #define; a define name in the runtime code's strings; the dotnet projects but the release's own tests)
+    settings = read(os.path.join("ProjectSettings", "ProjectSettings.asset"))
+    if settings is not None:
+        if LIVE_WRITES_DEFINE in settings:
+            out.append("ProjectSettings/ProjectSettings.asset: holds %s (a project's defines never do: only the release "
+                       "mode sets it, for the one release build)" % LIVE_WRITES_DEFINE)
+        package = platform_value(settings, "applicationIdentifier")
+        if package is not None and package != TEST_PACKAGE:
+            out.append("ProjectSettings/ProjectSettings.asset: the Android package is %s: a project always holds the test "
+                       "app's, %s (ProjectSetup.AndroidId; the release's package is ReleaseMode's, for its one build)"
+                       % (package, TEST_PACKAGE))
+        code = re.search(r"^\s*AndroidBundleVersionCode:\s*(\d+)\s*$", settings, re.M)
+        base = re.search(r"\bconst\s+int\s+TestCodeBase\s*=\s*(\d+)\s*;", info or "")
+        if code is not None and base is not None and int(code.group(1)) <= int(base.group(1)):
+            out.append("ProjectSettings/ProjectSettings.asset: AndroidBundleVersionCode %s is no test build's (above %s: "
+                       "BuildInfo.TestCodeBase); a release's code is ReleaseMode's, for its one build"
+                       % (code.group(1), base.group(1)))
+    assets = os.path.join(root, "Assets")
+    scripts = os.path.join(assets, "WolfArena", "Scripts")
+    for base, dirs, files in walk(assets):
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            if not name.endswith((".rsp", ".asmdef", ".cs")):
+                continue
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                text = f.read()
+            if LIVE_WRITES_DEFINE not in text:
+                continue
+            shown = os.path.relpath(path, root)
+            if name.endswith((".rsp", ".asmdef")):
+                out.append("%s: names %s (only the release mode sets it, for the one release build)" % (shown, LIVE_WRITES_DEFINE))
+                continue
+            for number, line in enumerate(text.split("\n"), 1):
+                if re.match(r"\s*#\s*define\s+%s\b" % LIVE_WRITES_DEFINE, line):
+                    out.append("%s:%d: #define %s (only the release mode sets it, for the one release build)"
+                               % (shown, number, LIVE_WRITES_DEFINE))
+            if os.path.commonpath([path, scripts]) == scripts and shown != BUILD_INFO:
+                # (a string literal of the code: blank_csharp keeps its quotes and offsets, blanks comments whole)
+                for literal in re.finditer(r'"[^"\n]*"', blank_csharp(text)):
+                    if LIVE_WRITES_DEFINE in text[literal.start():literal.end()]:
+                        out.append('%s:%d: a string names %s: use BuildInfo.LiveWritesDefine (the one place the name '
+                                   'is written)' % (shown, text.count("\n", 0, literal.start()) + 1, LIVE_WRITES_DEFINE))
+    dotnet = os.path.join(root, "Dotnet")
+    for base, dirs, files in walk(dotnet):
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            shown = os.path.relpath(path, root)
+            if name.endswith((".csproj", ".props", ".targets", ".rsp")) and shown != LIVE_WRITES_TESTS:
+                with open(path, encoding="utf-8-sig", errors="replace") as f:
+                    if LIVE_WRITES_DEFINE in f.read():
+                        out.append("%s: sets %s (only %s does: the release build's own tests)"
+                                   % (shown, LIVE_WRITES_DEFINE, LIVE_WRITES_TESTS))
+    if os.path.isdir(dotnet) and not os.path.isfile(os.path.join(root, LIVE_WRITES_TESTS)):
+        out.append("%s is missing (the release build's LiveWrites tests, built with %s)" % (LIVE_WRITES_TESTS, LIVE_WRITES_DEFINE))
+    return out
+
+
+def shipped_versions(text, field):
+    """BuildInfo.cs's table `field` (GodotReleases, UnityReleases) as [(name, code)]; None when it is not there."""
+    m = re.search(r"\bShippedVersion\[\]\s+%s\s*=\s*\{(.*?)\};" % field, text, re.S)
+    if m is None:
+        return None
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    return [(n, int(c)) for n, c in re.findall(r'new\s+ShippedVersion\(\s*"([^"]*)"\s*,\s*([0-9]+)\s*\)', body)]
+
+
+def release_table_problems(root):
+    """BuildInfo.GodotReleases ends with the Godot game's release (export_presets.cfg's version/name and version/code,
+    the last one it went out with): a release's versionCode must go above it. None without ../project.godot."""
+    godot = os.path.normpath(os.path.join(root, ".."))
+    if not os.path.isfile(os.path.join(godot, "project.godot")):
+        return []
+    try:
+        with open(os.path.join(root, BUILD_INFO), encoding="utf-8-sig", errors="replace") as f:
+            info = f.read()
+        with open(os.path.join(godot, "export_presets.cfg"), encoding="utf-8", errors="replace") as f:
+            presets = f.read()
+    except OSError as error:
+        return ["%s or ../export_presets.cfg: cannot read it (%s)" % (BUILD_INFO, error.strerror)]
+    table = shipped_versions(info, "GodotReleases")
+    if not table:
+        return ["%s: no GodotReleases table (BuildInfo.ShippedVersion[]: every version the Godot game went out with)"
+                % BUILD_INFO]
+    pairs = set(zip(re.findall(r'^version/name="?([^"\n]*)"?\s*$', presets, re.M),
+                    (int(c) for c in re.findall(r'^version/code="?([0-9]+)"?\s*$', presets, re.M))))
+    out = []
+    top = max(table, key=lambda v: v[1])
+    for name, code in sorted(pairs, key=lambda v: v[1]):
+        if (name, code) not in table:
+            out.append("%s: GodotReleases lacks the Godot game's %s (versionCode %d, export_presets.cfg): add it, "
+                       "a release's code goes above it" % (BUILD_INFO, name, code))
+        elif code != top[1]:
+            out.append("%s: GodotReleases goes above the Godot game's %s (versionCode %d, export_presets.cfg) with %s "
+                       "(versionCode %d): it holds only what the Godot game went out with" % (BUILD_INFO, name, code, top[0], top[1]))
     return out
 
 
@@ -919,10 +1067,10 @@ def main():
             problem("Assets: no %s.asmdef" % name)
     for line in release_keys_problems(ROOT):
         problem(line)
-    for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems):
+    for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems, release_switch_problems):
         for line in check(ROOT):
             problem(line)
-    for line in godot_version_problems(ROOT):
+    for line in godot_version_problems(ROOT) + release_table_problems(ROOT):
         problem(line)
     for line in culture_scan(ROOT):
         problem(line)
