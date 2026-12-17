@@ -338,15 +338,6 @@ namespace WolfArena.Core.Rules.Motion
         }
 
         /// <summary>
-        /// fighter.gd's move_and_slide meets the other fighters' capsules too (LAYER_BODY in its collision_mask; the
-        /// engine has them where the last physics step left them: BodyRoster.EngineAt): GodotBody's port of it, for the
-        /// bodies with BodiesOn. Off for now: with it Goldens/Body's head-on, pile-up, team mates' and dummy runs are
-        /// Godot's to a few millimetres, but a body brushing past a standing one stops at its side where Godot's slides
-        /// by (walk_past_standing, corner_push): sp-body's next step. FighterBodiesGoldenTests run the goldens both ways.
-        /// </summary>
-        public static bool EngineMeetsBodies;
-
-        /// <summary>
         /// One physics tick of fighter.gd's _physics_process (its movement lines) and move_and_slide against `world`:
         /// the state after it. Pure: the same state and world give the same result (the world's scratch aside).
         /// </summary>
@@ -367,7 +358,7 @@ namespace WolfArena.Core.Rules.Motion
                 if (!s.OnFloor) // CATCH-UP guns
                     velocity.y = (float)(velocity.y - GRAVITY * Dt); // CATCH-UP guns
                 Slide(ref s, ref velocity, world); // CATCH-UP guns
-                world.Bodies.StepEnds(s.BodyId, V3.From(s.Position));
+                world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), (float)s.AimYaw);
                 world.Bodies.Publish(s);
                 return s; // CATCH-UP guns
             }
@@ -453,7 +444,7 @@ namespace WolfArena.Core.Rules.Motion
             if (nowFloor) // CATCH-UP guns
                 s.PeakY = s.Position.y; // CATCH-UP guns
             s.WasAir = !nowFloor; // CATCH-UP guns
-            world.Bodies.StepEnds(s.BodyId, V3.From(s.Position));
+            world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), (float)s.AimYaw);
             world.Bodies.Publish(s);
             return s; // CATCH-UP guns
         }
@@ -465,7 +456,10 @@ namespace WolfArena.Core.Rules.Motion
             double h = StanceHeight(s.Stance);
             body.Pos = V3.From(s.Position);
             body.SelfId = s.BodyId;
-            body.MeetsBodies = EngineMeetsBodies && s.BodiesOn;
+            // fighter.gd's move_and_slide meets the other fighters' capsules too (LAYER_BODY in its collision_mask), where
+            // the engine has them (BodyRoster.EngineAt: where the last physics step left them, turned as it left them);
+            // without bodies_on it is the match server's motion.js step, the capsule's against the map alone
+            body.MeetsBodies = s.BodiesOn;
             // rotation.y = aim_yaw, every living tick before move_and_slide (a dead fighter keeps the last one: its
             // aim does not move): the engine tests the capsule through the body's basis
             body.Basis = GodotBasis.FromYaw((float)s.AimYaw);

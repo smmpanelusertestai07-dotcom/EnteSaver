@@ -63,11 +63,13 @@ namespace WolfArena.Core.Rules.Motion
         // The other fighters' capsules this body meets (fighter.gd: LAYER_BODY in its collision_mask; MeetsBodies: with
         // bodies_on, as bodies_on false is the match server's motion.js step, the capsule's alone): the body's own
         // roster id (SelfId, 0: none), and for this move_and_slide each other living body's capsule where the engine has
-        // it (BodyRoster.EngineAt: where its last physics step left it), its radius and height by its stance now.
+        // it (BodyRoster.EngineAt: where its last physics step left it, turned as it left it), its radius and height
+        // by its stance now.
         public int SelfId;
         public bool MeetsBodies;
         int others;
         V3[] otherC = new V3[8];
+        GodotBasis[] otherB = new GodotBasis[8];
         float[] otherR = new float[8], otherH = new float[8];
 
         public GodotBody(MotionWorld world)
@@ -98,12 +100,14 @@ namespace WolfArena.Core.Rules.Motion
                     Array.Resize(ref otherC, others * 2);
                     Array.Resize(ref otherR, others * 2);
                     Array.Resize(ref otherH, others * 2);
+                    Array.Resize(ref otherB, others * 2);
                 }
                 float h = (float)FighterMotion.StanceHeight(e.Stance);
                 V3 at = roster.EngineAt(e);
                 otherC[others] = new V3(at.x, at.y + h * 0.5f, at.z);   // (the collider's position.y: height / 2)
                 otherR[others] = (float)FighterMotion.StanceRadius(e.Stance);
                 otherH[others] = h;
+                otherB[others] = GodotBasis.FromYaw(roster.EngineYawOf(e));
                 others++;
             }
         }
@@ -161,7 +165,7 @@ namespace WolfArena.Core.Rules.Motion
                     if (!NearOther(k, capC, capC, margin))
                         continue;
                     pairs.Box = -1 - k;
-                    if (BoxCapsuleSat.SolveCapsules(capC, Basis, Radius, Height, margin, otherC[k], otherR[k], otherH[k], pairs))
+                    if (BoxCapsuleSat.SolveCapsules(capC, Basis, Radius, Height, margin, otherC[k], otherB[k], otherR[k], otherH[k], pairs))
                         collided = pairs.Count > 0;
                 }
                 if (!collided)
@@ -241,9 +245,9 @@ namespace WolfArena.Core.Rules.Motion
                 {
                     if (!NearOther(k, c0, c1, margin))
                         continue;
-                    if (gjk.Separated(c0, Basis, Radius, Height, sweep, otherC[k], otherR[k], otherH[k]))
+                    if (gjk.Separated(c0, Basis, Radius, Height, sweep, otherC[k], otherB[k], otherR[k], otherH[k]))
                         continue;
-                    if (!gjk.Separated(c0, Basis, Radius, Height, V3.Zero, otherC[k], otherR[k], otherH[k]))
+                    if (!gjk.Separated(c0, Basis, Radius, Height, V3.Zero, otherC[k], otherB[k], otherR[k], otherH[k]))
                     {
                         stuck = true;
                         break;
@@ -253,7 +257,7 @@ namespace WolfArena.Core.Rules.Motion
                     {
                         float fraction = low + (high - low) * coeff;
                         sweep = toShape.Xform(motion * fraction);
-                        if (!gjk.Separated(c0, Basis, Radius, Height, sweep, otherC[k], otherR[k], otherH[k]))
+                        if (!gjk.Separated(c0, Basis, Radius, Height, sweep, otherC[k], otherB[k], otherR[k], otherH[k]))
                         {
                             high = fraction;
                             coeff = n == 0 || low > 0f ? 0.5f : 0.25f;
@@ -302,7 +306,7 @@ namespace WolfArena.Core.Rules.Motion
                     if (!NearOther(k, capC, capC, margin))
                         continue;
                     rest.Box = -1 - k;
-                    BoxCapsuleSat.SolveCapsules(capC, Basis, Radius, Height, margin, otherC[k], otherR[k], otherH[k], rest);
+                    BoxCapsuleSat.SolveCapsules(capC, Basis, Radius, Height, margin, otherC[k], otherB[k], otherR[k], otherH[k], rest);
                 }
                 if (rest.Count > 0)
                 {

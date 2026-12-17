@@ -18,9 +18,9 @@ namespace WolfArena.Core.Rules.Tests
     /// same feet (to 0.1 mm), the same way it lies and the same lean. body_runs.json: 2 to 4 fighters moving at once
     /// (walking into a standing body, head on, pile-ups of 3 and 4, team mates, a frozen dummy, lying down beside a wall
     /// or a fighter, walking into a lying body, a corner, a jump under a low roof): the same stance answers, refusals
-    /// and stances every tick, and the bodies near Godot's (each run's Parted and Overlap: Godot's move_and_slide also
-    /// meets the other fighters' capsules and pads and sweeps the own pads; this step meets the map alone and keeps
-    /// the bodies apart with fighter.gd's _keep_apart after it).
+    /// and stances every tick, and the bodies near Godot's (each run's Parted: the engine's step meets the other
+    /// fighters' capsules as Godot's move_and_slide does, then fighter.gd's _keep_apart; a lying body's pads are not
+    /// yet the engine's shapes).
     /// </summary>
     [Category("Golden")]
     public sealed class FighterBodiesGoldenTests
@@ -151,7 +151,7 @@ namespace WolfArena.Core.Rules.Tests
         /// One run: the fighters spawned in the tree's order (the order fighter.gd's _physics_process runs them), settled,
         /// then each tick its inputs and every fighter's FighterMotion.Step: every stance change answered as Godot's, the
         /// same refusals (stance_refused) and stances every tick; the bodies within the run's Parted of Godot's, and never
-        /// deeper into each other than Godot's deepest plus the run's Overlap.
+        /// deeper into each other than Godot's deepest plus OverlapWithin.
         /// </summary>
         [TestCaseSource(nameof(RunNames))]
         public void ARunOfBodiesKeepsFightergdsStancesAndStaysNearItsBodies(string name)
@@ -161,79 +161,36 @@ namespace WolfArena.Core.Rules.Tests
             TestContext.WriteLine(name + ": parted " + Mm(worst) + ", deepest overlap " + Mm(deepest) + " (Godot " + Mm(godotDeepest) + ")");
             if (worst > Parted(name))
                 report.Append("the bodies parted from Godot's by " + Mm(worst) + ", more than " + Mm(Parted(name)) + "\n");
-            if (deepest > godotDeepest + Overlap(name))
+            if (deepest > godotDeepest + OverlapWithin)
                 report.Append("two bodies went " + Mm(deepest) + " into each other, Godot's " + Mm(godotDeepest) + "\n");
             Assert.That(report.ToString(), Is.Empty, name);
         }
 
-        // How far (m) this port's bodies part from Godot's in each run, and how much deeper (m) two of them may go into
-        // each other than Godot's ever did, as measured here and rounded up. Godot's move_and_slide meets the other
-        // fighters' capsules and pads too (and sweeps the own pads): a body slides round another as it meets it, and
-        // stops on one met head on (wall_min_slide_angle), where this step meets the map alone and fighter.gd's
-        // _keep_apart after it takes the body back out (the same stops, the same stances; a slide round a body and a
-        // standoff part by centimetres, a push into a corner leaves two bodies up to 2 cm into each other). These shrink
-        // to the motion goldens' 1 mm once the engine step meets the bodies (sp-body's next step).
+        const double OverlapWithin = 0.001;    // m: how much deeper two bodies may go into each other than Godot's ever did
+
+        // How far (m) this port's bodies part from Godot's in each run, as measured here and rounded up: the motion
+        // goldens' 1 mm where the engine's step is Godot's (walking into and past a standing body, head on, team mates
+        // crossing, a sprint into a dummy, a jump under a roof, lying down in a corner: most of them to the bit). The
+        // known parts:
+        // - pileup_3, pileup_4: the order the engine meets the other bodies in. Godot's broadphase hands them to
+        //   test_body_motion in its BVH tree's order, this step in the roster's; with three or more bodies touching, the
+        //   recovery's sum and the sweep's carried fraction differ in the last bits and grow to 2 mm (pileup_3's tick 36
+        //   is Godot's to the bit with the others in the other order).
+        // - prone_crawl_by_wall, prone_beside_fighter, walk_into_lying: a lying body's pads are not yet the engine's
+        //   shapes (Godot's move_and_slide sweeps the own pads with the capsule and meets the other bodies' pads).
+        // - corner_push: from tick 14 the body pushed into the corner ends 0.1 mm off Godot's, and the push carries it to
+        //   11 mm. Its move_and_slide there is Godot's to the bit (Godot's own, run from the same state and the other
+        //   body where the engine has it); what moves Godot's after it in that tick is not yet found.
         static double Parted(string run)
         {
             switch (run)
             {
-                case "walk_past_standing": return 0.30;
-                case "head_on": return 0.25;
-                case "pileup_3": return 0.28;
-                case "pileup_4": return 0.06;
-                case "team_mates_cross": return 0.45;
-                case "sprint_into_dummy": return 0.05;
-                case "prone_crawl_by_wall": return 0.004;
-                case "prone_beside_fighter": return 0.11;
-                case "walk_into_lying": return 0.10;
-                case "corner_push": return 0.26;
-                default: return 0.001;
-            }
-        }
-
-        static double Overlap(string run) => run == "corner_push" ? 0.02 : 0.001;
-
-        /// <summary>
-        /// The same runs with the engine's move_and_slide meeting the other bodies (FighterMotion.EngineMeetsBodies, off
-        /// in the game for now): the same stances, answers and refusals, and the bodies as near Godot's as EngineParted.
-        /// </summary>
-        [TestCaseSource(nameof(RunNames))]
-        public void WithTheEngineMeetingTheBodiesARunIsNearerGodots(string name)
-        {
-            GDict run = Named(Runs["runs"], name);
-            bool was = FighterMotion.EngineMeetsBodies;
-            FighterMotion.EngineMeetsBodies = true;
-            try
-            {
-                var report = new StringBuilder(Replay(run, out double worst, out double deepest, out double godotDeepest));
-                TestContext.WriteLine(name + " (engine meets the bodies): parted " + Mm(worst) + ", deepest overlap " + Mm(deepest) + " (Godot " + Mm(godotDeepest) + ")");
-                if (worst > EngineParted(name))
-                    report.Append("the bodies parted from Godot's by " + Mm(worst) + ", more than " + Mm(EngineParted(name)) + "\n");
-                if (deepest > godotDeepest + 0.001)
-                    report.Append("two bodies went " + Mm(deepest) + " into each other, Godot's " + Mm(godotDeepest) + "\n");
-                Assert.That(report.ToString(), Is.Empty, name);
-            }
-            finally
-            {
-                FighterMotion.EngineMeetsBodies = was;
-            }
-        }
-
-        // As measured with the engine meeting the bodies, rounded up: exact where bodies stand or meet head on; a body
-        // brushing past a standing one (walk_past_standing) or pushed into a corner by another (corner_push) stops at its
-        // side where Godot's slides by, and lying bodies' pads are not yet the engine's shapes (sp-body's next step).
-        static double EngineParted(string run)
-        {
-            switch (run)
-            {
-                case "walk_past_standing": return 0.34;
-                case "pileup_3": return 0.004;
-                case "pileup_4": return 0.045;
-                case "team_mates_cross": return 0.002;
-                case "prone_crawl_by_wall": return 0.004;
-                case "prone_beside_fighter": return 0.025;
-                case "walk_into_lying": return 0.10;
-                case "corner_push": return 0.34;
+                case "pileup_3": return 0.002;
+                case "pileup_4": return 0.002;
+                case "prone_crawl_by_wall": return 0.003;
+                case "prone_beside_fighter": return 0.022;
+                case "walk_into_lying": return 0.080;
+                case "corner_push": return 0.011;
                 default: return 0.001;
             }
         }
@@ -250,6 +207,11 @@ namespace WolfArena.Core.Rules.Tests
             {
                 var f = Obj(fighters[i]);
                 s[i] = FighterMotion.Spawn(Vec(f["start"]), D(f["yaw"]), world);
+                // make_body.gd's fighters are a pool used run after run, and reset_for_round keeps a body's floor
+                // contact: each run starts on the floor the run before ended on (every run ends on it), so the first
+                // idle tick does not fall
+                s[i].OnFloor = true;
+                s[i].FloorNormal = new GVec3(0f, 1f, 0f);
                 s[i].BodyId = world.Bodies.Add();
                 s[i].BodiesOn = true;
                 s[i].Frozen = (bool)f["frozen"];

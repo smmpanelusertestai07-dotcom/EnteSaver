@@ -119,6 +119,9 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>Basis::xform: the rows dotted with v.</summary>
         public V3 Xform(V3 v) => new V3(R0.Dot(v), R1.Dot(v), R2.Dot(v));
 
+        /// <summary>Basis::get_column(1): the basis' y axis.</summary>
+        public V3 Column1() => new V3(R0.y, R1.y, R2.y);
+
         /// <summary>Basis::xform_inv: the columns dotted with v (the transpose's xform).</summary>
         public V3 XformInv(V3 v) => new V3(
             R0.x * v.x + R1.x * v.y + R2.x * v.z,

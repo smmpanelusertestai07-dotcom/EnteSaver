@@ -37,20 +37,29 @@ namespace WolfArena.Core.Rules.Motion
                 Frame++;
             e.SteppedFrame = Frame;
             e.EnginePrev = e.EnginePos;
+            e.EngineYawPrev = e.EngineYaw;
         }
 
-        /// <summary>FighterMotion.Step of body `id` ended with its feet at `at` (where the physics step leaves it).</summary>
-        internal void StepEnds(int id, V3 at)
+        /// <summary>FighterMotion.Step of body `id` ended with its feet at `at`, its body turned `yaw` (rotation.y: the
+        /// transform the physics step gives the body).</summary>
+        internal void StepEnds(int id, V3 at, float yaw)
         {
             BodyEntry e = Entry(id);
-            if (e != null)
-                e.EnginePos = at;
+            if (e == null)
+                return;
+            e.EnginePos = at;
+            e.EngineYaw = yaw;
         }
 
         /// <summary>Where the engine has body `e` now: where its last step before this tick left it (a body that never
         /// steps here, the other phone's: where it is).</summary>
         internal V3 EngineAt(BodyEntry e) =>
             e.SteppedFrame < 0 ? e.Pos : e.SteppedFrame == Frame ? e.EnginePrev : e.EnginePos;
+
+        /// <summary>The turn (rotation.y) the engine has body `e` at now, as EngineAt: the basis its capsule is tested
+        /// through (Basis(Vector3.UP, yaw): an upright capsule's numbers, not its shape, change with it).</summary>
+        internal float EngineYawOf(BodyEntry e) =>
+            e.SteppedFrame < 0 ? e.Yaw : e.SteppedFrame == Frame ? e.EngineYawPrev : e.EngineYaw;
 
         /// <summary>A new body's id (alive, standing, at the origin until its first Publish).</summary>
         public int Add()
@@ -98,11 +107,14 @@ namespace WolfArena.Core.Rules.Motion
             e.Pos = V3.From(s.Position);
             e.ProneYaw = s.ProneYaw;
             e.Tilt = V3.From(s.ProneTilt);
+            e.Yaw = (float)s.AimYaw;
             if (!e.HasEngine)
             {
                 // (a body's first place goes to the physics server at once: first_time_kinematic)
                 e.EnginePos = e.Pos;
                 e.EnginePrev = e.Pos;
+                e.EngineYaw = e.Yaw;
+                e.EngineYawPrev = e.Yaw;
                 e.HasEngine = true;
             }
         }
@@ -165,6 +177,7 @@ namespace WolfArena.Core.Rules.Motion
         public bool HasEngine;
         public int SteppedFrame = -1;
         public V3 EnginePos, EnginePrev;
+        public float Yaw, EngineYaw, EngineYawPrev;    // (the body's turn, rotation.y = aim_yaw: as published, at the engine)
 
         // fighter.gd _touch_side (each body it touches, by id; one held back by its body on its way: -id), _held_ahead
         // and _standoff
@@ -187,6 +200,9 @@ namespace WolfArena.Core.Rules.Motion
             SteppedFrame = -1;
             EnginePos = V3.Zero;
             EnginePrev = V3.Zero;
+            Yaw = 0f;
+            EngineYaw = 0f;
+            EngineYawPrev = 0f;
             TouchSide.Clear();
             SidesNext.Clear();
             HeldAhead.Clear();

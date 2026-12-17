@@ -357,123 +357,183 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>
         /// GodotCollisionSolver3D::solve_static(capsule A, capsule B) as body_test_motion asks it of the moving body's
         /// capsule (centre `capC`, its body's `basis`, `radius`, full `height`, margin_A `margin`) and another
-        /// fighter's (centre `otherC`, upright, `otherRadius`, `otherHeight`, margin_B 0): the same shape type, so no
-        /// swap; _collision_capsule_capsule&lt;true&gt; (godot_collision_solver_3d_sat.cpp): the balls against the balls, the
-        /// edges against the balls, the edges against each other, then the contacts from the supports. False when apart.
+        /// fighter's (centre `otherC`, its body's `otherBasis`, `otherRadius`, `otherHeight`, margin_B 0): the same shape type, so no
+        /// swap; _collision_capsule_capsule&lt;true&gt; (godot_collision_solver_3d_sat.cpp of Godot 4.7.2: analytic): the
+        /// closest points of the two capsules' segments (Geometry3D::get_closest_points_between_segments), then the
+        /// two balls there (analytic_sphere_collision): one contact. False when apart.
         /// </summary>
         public static bool SolveCapsules(V3 capC, in GodotBasis basis, float radius, float height, float margin, V3 otherC,
-            float otherRadius, float otherHeight, ContactSink sink)
+            in GodotBasis otherBasis, float otherRadius, float otherHeight, ContactSink sink)
         {
-            var s = new CapsuleSeparator(capC, basis, radius, height, margin, otherC, otherRadius, otherHeight);
-            // some values (the capsules' axes: the bases' column 1, (0, 1, 0) for a body turned about +Y)
-            V3 axisA = V3.Up * (float)(height * 0.5 - radius);
-            V3 axisB = V3.Up * (float)(otherHeight * 0.5 - otherRadius);
-            V3 a1 = capC + axisA, a2 = capC - axisA;
-            V3 b1 = otherC + axisB, b2 = otherC - axisB;
-            // balls-balls
-            if (!s.TestAxis((a1 - b1).Normalized()) || !s.TestAxis((a1 - b2).Normalized())
-                || !s.TestAxis((a2 - b1).Normalized()) || !s.TestAxis((a2 - b2).Normalized()))
-                return false;
-            // edges-balls
-            if (!s.TestAxis((a1 - b1).Cross(axisA).Cross(axisA).Normalized())
-                || !s.TestAxis((a1 - b2).Cross(axisA).Cross(axisA).Normalized())
-                || !s.TestAxis((b1 - a1).Cross(axisB).Cross(axisB).Normalized())
-                || !s.TestAxis((b1 - a2).Cross(axisB).Cross(axisB).Normalized()))
-                return false;
-            // edges
-            if (!s.TestAxis(axisA.Cross(axisB).Normalized()))
-                return false;
-            return s.GenerateContacts(sink);
+            // scale = basis[0].length() (the basis' first row: a turned basis' may be a little short of 1); the axes:
+            // basis.get_column(1) * (height * 0.5 - radius), the half height in double as the engine's 0.5 makes it
+            float scaleA = basis.R0.Length();
+            float scaleB = otherBasis.R0.Length();
+            V3 axisA = basis.Column1() * (float)(height * 0.5 - radius);
+            V3 axisB = otherBasis.Column1() * (float)(otherHeight * 0.5 - otherRadius);
+            ClosestPointsBetweenSegments(capC + axisA, capC - axisA, otherC + axisB, otherC - axisB, out V3 closestA,
+                out V3 closestB);
+            var callback = new Collector { Sink = sink, Swap = false };
+            return AnalyticSphereCollision(closestA, radius * scaleA, closestB, otherRadius * scaleB, ref callback,
+                margin, 0f);
         }
 
-        /// <summary>SeparatorAxisTest&lt;GodotCapsuleShape3D, GodotCapsuleShape3D, true&gt; with margin_B 0.</summary>
-        struct CapsuleSeparator
+        /// <summary>
+        /// godot_collision_solver_3d_sat.cpp analytic_sphere_collision&lt;true&gt;: two balls grown by their margins; one
+        /// contact from the smaller ball's side across the overlap (the normal from B to A). False when apart.
+        /// </summary>
+        static bool AnalyticSphereCollision(V3 originA, float radiusA, V3 originB, float radiusB, ref Collector collector,
+            float marginA, float marginB)
         {
-            readonly V3 capC, otherC;
-            readonly GodotBasis basis;
-            readonly float radius, height, margin, otherRadius, otherHeight;
-            float bestDepth;
-            V3 bestAxis;
-
-            public CapsuleSeparator(V3 capC, in GodotBasis basis, float radius, float height, float margin, V3 otherC,
-                float otherRadius, float otherHeight)
+            radiusA += marginA;
+            radiusB += marginB;
+            V3 bToA = originA - originB;
+            float bToALen = bToA.Length();
+            float overlap = radiusA + radiusB - bToALen;
+            if (overlap < 0f)
+                return false;
+            if (bToALen < GodotMath.CMP_EPSILON)
+                bToA = new V3(0f, 1f, 0f); // spheres coincident, use an arbitrary direction
+            else
+                bToA /= bToALen;
+            // the first point from the smaller ball, then across the overlap to the larger one's
+            if (radiusA < radiusB)
             {
-                this.capC = capC;
-                this.basis = basis;
-                this.radius = radius;
-                this.height = height;
-                this.margin = margin;
-                this.otherC = otherC;
-                this.otherRadius = otherRadius;
-                this.otherHeight = otherHeight;
-                bestDepth = 1e15f;
-                bestAxis = V3.Zero;
+                V3 pointA = originA - bToA * radiusA;
+                V3 pointB = pointA + bToA * overlap;
+                collector.Call(pointA, pointB, bToA);
             }
-
-            // GodotCapsuleShape3D::project_range through the shape's transform
-            static void Project(V3 axis, V3 c, in GodotBasis b, float r, float h, out float min, out float max)
+            else
             {
-                V3 n = b.XformInv(axis).Normalized();
-                float half = (float)(h * 0.5 - r);
-                n *= r;
-                n.y += n.y > 0f ? half : -half;
-                max = axis.Dot(b.Xform(n) + c);
-                min = axis.Dot(b.Xform(-n) + c);
+                V3 pointB = originB + bToA * radiusB;
+                V3 pointA = pointB - bToA * overlap;
+                collector.Call(pointA, pointB, bToA);
             }
+            return true;
+        }
 
-            public bool TestAxis(V3 axis)
+        /// <summary>
+        /// core/math/geometry_3d.cpp Geometry3D::get_closest_points_between_segments (David Eberly's distance between
+        /// line segments), in single precision as the engine runs it: the points of segments p0-p1 and q0-q1 nearest
+        /// each other.
+        /// </summary>
+        internal static void ClosestPointsBetweenSegments(V3 p0, V3 p1, V3 q0, V3 q1, out V3 ps, out V3 qt)
+        {
+            V3 p = p1 - p0;
+            V3 q = q1 - q0;
+            V3 r = p0 - q0;
+            float a = p.Dot(p);
+            float b = p.Dot(q);
+            float c = q.Dot(q);
+            float d = p.Dot(r);
+            float e = q.Dot(r);
+            float s, t;
+            float det = a * c - b * b;
+            if (det > GodotMath.CMP_EPSILON)
             {
-                if (axis.IsZeroApprox())
-                    axis = V3.Up; // strange case, try an upwards separator
-                Project(axis, capC, basis, radius, height, out float minA, out float maxA);
-                Project(axis, otherC, GodotBasis.Identity, otherRadius, otherHeight, out float minB, out float maxB);
-                // withMargin: margin_B is 0
-                minA -= margin;
-                maxA += margin;
-                minB -= (maxA - minA) * 0.5f;
-                maxB += (maxA - minA) * 0.5f;
-                minB -= (minA + maxA) * 0.5f;
-                maxB -= (minA + maxA) * 0.5f;
-                if (minB > 0f || maxB < 0f)
-                    return false; // doesn't contain 0
-                // use the smallest depth
-                if (minB < 0f)
-                    minB = -minB;
-                if (maxB < minB)
+                // non-parallel segments
+                float bte = b * e;
+                float ctd = c * d;
+                if (bte <= ctd)
                 {
-                    if (maxB < bestDepth)
+                    // s <= 0
+                    if (e <= 0f)
                     {
-                        bestDepth = maxB;
-                        bestAxis = axis;
+                        // t <= 0
+                        s = -d >= a ? 1f : (-d > 0f ? -d / a : 0f);
+                        t = 0f;
+                    }
+                    else if (e < c)
+                    {
+                        // 0 < t < 1
+                        s = 0f;
+                        t = e / c;
+                    }
+                    else
+                    {
+                        // t >= 1
+                        s = b - d >= a ? 1f : (b - d > 0f ? (b - d) / a : 0f);
+                        t = 1f;
                     }
                 }
-                else if (minB < bestDepth)
+                else
                 {
-                    bestDepth = minB;
-                    bestAxis = -axis; // keep it as A axis
+                    // s > 0
+                    s = bte - ctd;
+                    if (s >= det)
+                    {
+                        // s >= 1
+                        if (b + e <= 0f)
+                        {
+                            // t <= 0
+                            s = -d <= 0f ? 0f : (-d < a ? -d / a : 1f);
+                            t = 0f;
+                        }
+                        else if (b + e < c)
+                        {
+                            // 0 < t < 1
+                            s = 1f;
+                            t = (b + e) / c;
+                        }
+                        else
+                        {
+                            // t >= 1
+                            s = b - d <= 0f ? 0f : (b - d < a ? (b - d) / a : 1f);
+                            t = 1f;
+                        }
+                    }
+                    else
+                    {
+                        // 0 < s < 1
+                        float ate = a * e;
+                        float btd = b * d;
+                        if (ate <= btd)
+                        {
+                            // t <= 0
+                            s = -d <= 0f ? 0f : (-d >= a ? 1f : -d / a);
+                            t = 0f;
+                        }
+                        else
+                        {
+                            // t > 0
+                            t = ate - btd;
+                            if (t >= det)
+                            {
+                                // t >= 1
+                                s = b - d <= 0f ? 0f : (b - d >= a ? 1f : (b - d) / a);
+                                t = 1f;
+                            }
+                            else
+                            {
+                                // 0 < t < 1
+                                s /= det;
+                                t /= det;
+                            }
+                        }
+                    }
                 }
-                return true;
             }
-
-            public bool GenerateContacts(ContactSink sink)
+            else
             {
-                if (bestAxis.Same(V3.Zero))
-                    return false; // nothing to do, don't generate
-                Span<V3> supportsA = stackalloc V3[2];
-                CapsuleSupports(basis.XformInv(-bestAxis).Normalized(), radius, height, supportsA, out int countA, out int typeA);
-                for (int i = 0; i < countA; i++)
+                // parallel segments
+                if (e <= 0f)
                 {
-                    supportsA[i] = basis.Xform(supportsA[i]) + capC;
-                    supportsA[i] += -bestAxis * margin;
+                    s = -d <= 0f ? 0f : (-d >= a ? 1f : -d / a);
+                    t = 0f;
                 }
-                Span<V3> supportsB = stackalloc V3[2];
-                CapsuleSupports(bestAxis.Normalized(), otherRadius, otherHeight, supportsB, out int countB, out int typeB);
-                for (int i = 0; i < countB; i++)
-                    supportsB[i] += otherC;
-                var callback = new Collector { Sink = sink, Swap = false, Normal = bestAxis };
-                FromSupports(supportsA, countA, typeA, supportsB, countB, typeB, ref callback);
-                return true;
+                else if (e >= c)
+                {
+                    s = b - d <= 0f ? 0f : (b - d >= a ? 1f : (b - d) / a);
+                    t = 1f;
+                }
+                else
+                {
+                    s = 0f;
+                    t = e / c;
+                }
             }
+            ps = (1f - s) * p0 + s * p1;
+            qt = (1f - t) * q0 + t * q1;
         }
 
         /// <summary>_CollectorCallback: the shapes were swapped once (capsule, box -> box, capsule).</summary>
@@ -783,9 +843,10 @@ namespace WolfArena.Core.Rules.Motion
         GodotBasis basis;
         float radius, height;
         Box box;
-        // or another fighter's capsule (upright: centre, radius, height) in the box's place
+        // or another fighter's capsule (upright: centre, its body's basis, radius, height) in the box's place
         bool otherCapsule;
         V3 otherC;
+        GodotBasis otherBasis;
         float otherR, otherH;
 
         /// <summary>
@@ -805,9 +866,10 @@ namespace WolfArena.Core.Rules.Motion
             return Evaluate(box.C - capC) == Valid;
         }
 
-        /// <summary>The same against another fighter's capsule (upright, centre `c`, radius `r`, full height `h`).</summary>
+        /// <summary>The same against another fighter's capsule (upright, centre `c`, its body's basis `b`, radius `r`,
+        /// full height `h`).</summary>
         public bool Separated(V3 capsuleCenter, in GodotBasis capsuleBasis, float capsuleRadius, float capsuleHeight, V3 localSweep,
-            V3 c, float r, float h)
+            V3 c, in GodotBasis b, float r, float h)
         {
             capC = capsuleCenter;
             basis = capsuleBasis;
@@ -816,6 +878,7 @@ namespace WolfArena.Core.Rules.Motion
             motion = localSweep;
             otherCapsule = true;
             otherC = c;
+            otherBasis = b;
             otherR = r;
             otherH = h;
             return Evaluate(otherC - capC) == Valid;
@@ -839,12 +902,12 @@ namespace WolfArena.Core.Rules.Motion
         {
             if (otherCapsule)
             {
-                // GodotCapsuleShape3D::get_support, through the other body's transform (upright)
-                V3 n = d.Normalized();
+                // transform_B.xform(GodotCapsuleShape3D::get_support(transform_B.basis.xform_inv(d).normalized()))
+                V3 n = otherBasis.XformInv(d).Normalized();
                 float half = (float)(otherH * 0.5 - otherR);
                 n *= otherR;
                 n.y += n.y > 0f ? half : -half;
-                return n + otherC;
+                return otherBasis.Xform(n) + otherC;
             }
             V3 l = box.DirToLocal(d).Normalized();
             return box.ToWorld(new V3(l.x < 0f ? -box.H.x : box.H.x, l.y < 0f ? -box.H.y : box.H.y, l.z < 0f ? -box.H.z : box.H.z));
