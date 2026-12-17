@@ -211,12 +211,13 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      gets only 0010. Every existing row is kept. The running wa-api works on with all of them
      (0009 only adds a column with a default and 0010 only a new table: the wa-api before them
      passes all its own tests on that schema); the new wa-api and wa-admin need them (they read
-     accounts.bought_paise: without 0009 every signed call of the new wa-api fails with 500
-     "server"; wa-admin's HOME reads downloads: without 0010 it fails), so they come first.
+     accounts.bought_paise: without 0009 every signed call of the new wa-api answers 503
+     "maintenance", a column or table that is not there yet: MONEY V3 STEP 1 below; wa-admin's
+     HOME reads downloads: without 0010 it fails), so they come first.
      0014 (REPORT A PLAYER's tables, new tables only: REPORTS below) and 0015 (the gift rules:
      accounts.gift_block, the table gift_backs and gift indexes; nothing that is there changes)
      also come before the wa-api that reads them: without 0015 POST /v1/gift and POST /v1/recover
-     fail with 500 "server" (without 0014: REPORTS below, DEPLOY).
+     answer 503 "maintenance" (without 0014: REPORTS below, DEPLOY).
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -241,7 +242,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      A rollback to a wa-api before this one (THE WAY BACK below) writes such rows again.
      npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
-     coins). TRANZUPI_KEY and IP_KEY are Worker secrets (npx wrangler secret put), never a file.
+     coins). TRANZUPI_KEY and IP_KEY are Worker secrets (npx wrangler secret put), never a file;
+     so are the optional ones of MONEY V3 STEP 1 below.
      From this wa-api on, coins sell at 1 coin = Rs 1 (p10, p50, p100, p500): phones on 1.12.0 or
      1.13.0 show their old packs (c10 ... c1000, 10 coins a rupee), and their BUY is refused until
      they update (SERVER.txt RUNTIME SETTINGS, OLD GAMES). A COIN PACKS value saved in the admin
@@ -301,6 +303,51 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   migration.
   The runtime settings need no deploy: a row in the table config (the admin panel) is everywhere
   within about 30 s.
+
+MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
+  What a deployer has to know of it. Secrets: npx wrangler secret put <NAME> (in server/ for wa-api,
+  in pay/ for wa-pay), never in a file, [vars] or a chat; npx wrangler secret list shows the names
+  only. Settings: rows of the table config, set in the admin panel's SETTINGS, everywhere within
+  about 30 s.
+  SECRETS (each optional: without it everything works as before)
+    REC_KEY               wa-api: 32 random bytes in base64; the owner keeps a copy outside the
+                          repository (a password manager). With recovery_keyed on, new and renewed
+                          recovery codes are kept as HMAC-SHA256 under it instead of a plain
+                          SHA-256. It must never change or go: the codes kept with it could not be
+                          found any more. A key that has to change moves to REC_KEY_OLD, and a new
+                          REC_KEY takes its place.
+    REC_KEY_OLD           wa-api: a REC_KEY that was replaced. Codes kept with it are still found;
+                          nothing new is kept with it.
+    TRANZUPI_HOOK_TOKEN   wa-api and wa-pay, the same value (32 to 128 of A-Z a-z 0-9 _ -). Once
+                          it is set, the webhook's address in TranzUPI's dashboard is the address
+                          used now, a "/" and the token, and the plain address answers 404. Put it
+                          on both Workers and change the address in TranzUPI's dashboard one right
+                          after the other: until all three agree the webhooks answer 404, and the
+                          cron still credits the orders that were paid (src/pay.js, THE CRON'S
+                          ORDER CHECKS). A value of another form closes every webhook path.
+    PAY_WEBHOOK_SECRET    wa-pay: the webhook secret of another payment service (Razorpay,
+                          Cashfree; none is connected). Without it their calls answer 404 and
+                          nothing is kept; with it only their signed calls are kept.
+    MATCH_SERVER_KEY_CF   wa-api and wa-match: the Cloudflare match host's own key (MATCH SERVER
+                          below; without it, the shared MATCH_SERVER_KEY as before).
+    MATCH_SERVER_KEY_NODE wa-api and the Node host: the Node host's own key (the same).
+  SETTINGS (off or 0 by default)
+    withdraw_restore_wait_h   WITHDRAWAL WAIT AFTER RESTORE: for that many hours (0 to 720) after
+                              RESTORE COINS moved coins into an account, its withdrawal requests
+                              are refused: 403 "off" {what: "withdraw", why: "restored", until}.
+    recovery_keyed            KEYED RECOVERY CODES: new and renewed codes are kept with REC_KEY.
+                              Set REC_KEY first: without a usable one the codes stay in the plain
+                              form (the log says so once).
+    room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms (MATCH
+                              SERVER below).
+  POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
+  account, kept in place of the old one (which restores nothing any more); closed by maintenance as
+  the other money calls are; a closed account gets 403 "closed". No game calls it yet.
+  503 "maintenance" {msg}: besides a maintenance text (the money calls, as before), wa-api answers
+  it to a call that reads a column or table the database does not have yet (a wa-api deployed
+  before its migration; it was 500 "server"; one log line, with the error's message only), and to
+  a withdrawal while the settings cannot be read at all (no request is taken on the defaults).
+  The games show the message and try again.
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
@@ -509,8 +556,8 @@ the admin panel's REPORTS page, admin/src/reports.js)
     1. The migration 0014_reports.sql: npx wrangler d1 migrations apply wolf-arena --remote. New
        tables only: the running wa-api and wa-admin never read them.
     2. wa-api (npx wrangler deploy). It needs the tables: without them every report, MY REPORTS
-       and every ticket of an online match answer 500. REPORT_RULES may come later (until then
-       nothing is automatic); start with shadow.
+       and every ticket of an online match answer 503 "maintenance". REPORT_RULES may come later
+       (until then nothing is automatic); start with shadow.
     3. wa-admin (cd admin && npx wrangler deploy): the REPORTS page.
   THE WAY BACK: a rollback of wa-api or wa-admin works with the tables in place (nothing else
   reads them). The automatic bans are match_actions rows, which the ticket of every wa-api reads;
@@ -757,8 +804,9 @@ PRIVACY
     of their counter, the IST date and the IP, for the day (src/iphash.js), and the cron deletes
     those rows after two days. Without the key a row tells nothing about its IP, not even to
     someone who tries every IPv4 address (which undid the SHA-256 with a public salt kept before).
-  - Recovery codes are shown once; only their SHA-256 is stored. Keys, signatures, codes and
-    restore blobs are never logged.
+  - Recovery codes are shown once; only a hash of each is stored (SHA-256, or with the setting
+    recovery_keyed on, HMAC-SHA256 under the Worker secret REC_KEY: MONEY V3 STEP 1 above). Keys,
+    signatures, codes and restore blobs are never logged.
   - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the
     blob (never the account), the same 404 for an unknown and a closed account.
   - The relay's own log lines have no IP, key, code or account id (a line when an account uses up
