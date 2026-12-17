@@ -13,11 +13,11 @@
 // SendGroupRoster / RaiseGroupChanged where _search_begin, _mm_tick, group_search_stop and _multi_reset send the roster
 // and say group_changed); the TEAM box's code row and JOIN BY CODE are the social lane's GROUP CODE (Cloud.GroupCode /
 // CodeOpen / SetCodeJoin, SocialHooks.CodeRow / CodeNote).
-// TODO(lobby): at the merge LobbyOnline implements ILobbyOnline (ulane/lobby's LobbyHooks.cs) and App/MatchmakeHooks.cs
-// sets LobbyHooks.Online: ILobbyOnline.Start(Lobby, ...) and CodeRow(Lobby, ...) call these with the lobby as an
-// ISearchLobby (its Dialogs, StartButton.Disabled, LoadMatch, CloseLayers, UpdateStartGate, OpenFriends, lobby_bare,
-// LobbyFriends.join_invite, LobbyNet.toast), and the lobby calls Attach(itself) when it shows (a room's START and the
-// invites need the lobby that loads the match).
+// LobbyOnline is the lobby's ILobbyOnline (LobbyOnline.Lobby.cs, unity/sp-start: App/MatchmakeHooks.cs sets
+// LobbyHooks.Online): ILobbyOnline.Start(Lobby, ...) and CodeRow(Lobby, ...) call these with the lobby as an ISearchLobby
+// (SearchLobby: its Dialogs, StartButton.Disabled, LoadMatch, UpdateStartGate, OpenFriends; the paid invites' lobby_bare
+// off), and each lobby shown is served (Serve: Attach) once its controls are built (a member's search, a room's START
+// and a seat need the lobby that loads the match).
 using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
@@ -30,8 +30,7 @@ using WolfArena.Server;
 namespace WolfArena.UI
 {
     /// What the search side asks of the lobby (lobby.gd's dialogs, start_btn, load_match, update_start_gate and
-    /// _open_friends). TODO(lobby): ulane/lobby's Lobby answers it at the merge (LobbyDialogs as IPopupFrame, or
-    /// CoinsFrame.For(lobby)).
+    /// _open_friends). The lobby's own answers are SearchLobby's (LobbyOnline.Lobby.cs).
     public interface ISearchLobby
     {
         /// The lobby's element (its leaving ends a search still running: NetMatch's _exit_tree).
@@ -689,9 +688,9 @@ namespace WolfArena.UI
             return (c != null && (c.InSession || c.SessionMulti)) || RoomBusy();
         }
 
-        /// The lobby this side serves (START's, a room's match, the invites over it). TODO(lobby): the lobby calls it when
-        /// it shows. A new lobby (another element: the same lobby handed again is not one) starts with no DUEL waiting and
-        /// no match loading, the group's match over (NewLobby).
+        /// The lobby this side serves (START's, a room's match, the invites over it): each lobby shown is served once its
+        /// controls are built (Serve, from App/MatchmakeHooks.cs). A new lobby (another element: the same lobby handed
+        /// again is not one) starts with no DUEL waiting and no match loading, the group's match over (NewLobby).
         public void Attach(ISearchLobby l)
         {
             if (ReferenceEquals(lobby, l) || l == null)
