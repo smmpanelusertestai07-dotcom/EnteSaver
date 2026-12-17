@@ -12,7 +12,8 @@ namespace WolfArena.UI.Tests
 {
     /// <summary>
     /// Not in Godot (Tools/ported_from/unity_only.txt, OWNER CHANGE 15 Dec): Settings > ONLINE's CRASH REPORTS
-    /// (SettingsCrash): its place (after Godot's rows, before the hint), its words, ON as a new install's, the player's
+    /// (SettingsCrash): its place (after Godot's rows, before REPORTS and My reports, which end the page: the owner's
+    /// order), its words, ON as a new install's, the player's
     /// OFF saved at once in the crash reporter's own file (crash_prefs.json) with the queued reports deleted, the
     /// running crash log's switch where one runs, the tab's RESET leaving it (not a setting), and DELETE MY DATA's two
     /// crash lines in their order. The row's look against Godot's nodes is SettingsPanelTests.TheOnlinePageIsGodots
@@ -152,20 +153,23 @@ namespace WolfArena.UI.Tests
             return d.Get("on");
         }
 
-        /// <summary>ONLINE ends with CRASH REPORTS and its one row, Send crash reports OFF / ON with its note, after
-        /// Godot's last row (Vibration out of a match); the hint is the tab's own; ON as a new install's (no
-        /// crash_prefs.json), and opening the page writes nothing.</summary>
+        /// <summary>ONLINE has CRASH REPORTS and its one row, Send crash reports OFF / ON with its note, right after
+        /// Godot's last row (Vibration out of a match) and before REPORTS and My reports, which end the page (the
+        /// owner's order: Godot's rows, CRASH REPORTS, REPORTS last; MyReportsTests checks the end); the hint is the
+        /// tab's own; ON as a new install's (no crash_prefs.json), and opening the page writes nothing.</summary>
         [Test]
-        public void TheSectionIsLastOnOnlineAndOnForANewInstall()
+        public void TheSectionFollowsGodotsRowsBeforeReportsAndIsOnForANewInstall()
         {
             var p = OpenOnline();
             int n = p.Body.childCount;
-            Assert.That(n, Is.GreaterThan(3));
-            Assert.That(Texts(p.Body[n - 3])[0], Is.EqualTo("Vibration out of a match"), "Godot's last row before it");
-            Assert.That(Texts(p.Body[n - 2]), Is.EqualTo(new[] { SettingsCrash.SECTION }), "the section");
+            Assert.That(n, Is.GreaterThan(5));
+            Assert.That(Texts(p.Body[n - 5])[0], Is.EqualTo("Vibration out of a match"), "Godot's last row before it");
+            Assert.That(Texts(p.Body[n - 4]), Is.EqualTo(new[] { SettingsCrash.SECTION }), "the section");
             Assert.That(SettingsCrash.SECTION, Is.EqualTo("CRASH REPORTS"));
-            Assert.That(RowOf(p, Switch(p)), Is.SameAs(p.Body[n - 1]), "the last row");
-            var texts = Texts(p.Body[n - 1]);
+            Assert.That(RowOf(p, Switch(p)), Is.SameAs(p.Body[n - 3]), "its one row");
+            Assert.That(Texts(p.Body[n - 2]), Is.EqualTo(new[] { "REPORTS" }), "then REPORTS");
+            Assert.That(Texts(p.Body[n - 1])[0], Is.EqualTo("My reports"), "and My reports, the page's last row");
+            var texts = Texts(p.Body[n - 3]);
             Assert.That(texts[0], Is.EqualTo("Send crash reports"), "its title");
             Assert.That(texts, Has.Member(SettingsCrash.NOTE), "its note");
             Assert.That(SettingsCrash.NOTE, Does.Contain("no name, no chat, no account"));
