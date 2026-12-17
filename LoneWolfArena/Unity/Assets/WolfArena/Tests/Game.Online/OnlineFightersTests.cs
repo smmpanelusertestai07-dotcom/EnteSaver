@@ -29,6 +29,10 @@
 // - its steps (fighter.gd _footsteps, with or without a model): at a run's pace on the floor, a run's loud and shown to
 //   the other team (on_footstep's reveal and footprints), a crouch's and a walk's quiet; none under 1.4 m/s (the pace
 //   starts again), in the air (the pace kept), for a jump, while out or away;
+// - the hit boxes on its model's bones (fighter.gd _update_hitboxes: the head's zone HEAD_LIFT along head_up() over the
+//   head bone, the chest between spine2 and spine3; a standing body's without a model), and the aim assist's body line
+//   from between the feet bones to over the head along its up (player.gd _body_miss_angle, on a body lying across the
+//   view: the red crosshair by its feet, the head's zone on its head);
 // - a frame allocating nothing.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
@@ -834,6 +838,81 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(own.Calls, Has.Member("Visible 1"), "shown again");
         }
 
+        // ------------------------------------------------------------------ the hit boxes
+
+        [Test]
+        public void TheHitBoxesSitOnTheModelsBonesAsFighterGdPutsThem()
+        {
+            DuoFighting();
+            others.Add(O(2, -4, 5));
+            Frame();
+            OnlineFighterView foe = arena.FighterAt(2);
+            FakeModel m = Model(2);
+            Assert.That(foe.Model, Is.SameAs(m));
+            m.Bones["head"] = new Vector3(1f, 1.6f, 2f);
+            m.Bones["spine2"] = new Vector3(1f, 1.2f, 2f);
+            m.Bones["spine3"] = new Vector3(1f, 1.4f, 2.2f);
+            m.Bones["foot_l"] = new Vector3(0.8f, 0.05f, 2f);
+            m.Bones["foot_r"] = new Vector3(1.2f, 0.07f, 2.4f);
+            m.Up = new Vector3(0f, 0.6f, 0.8f);
+            Assert.That(OnlineFighterView.HEAD_LIFT, Is.EqualTo(0.025f));
+            Assert.That(Vector3.Distance(foe.HeadPosition, new Vector3(1f, 1.6f + 0.6f * 0.025f, 2f + 0.8f * 0.025f)), Is.LessThan(1e-5f),
+                "_update_hitboxes: the head's zone HEAD_LIFT along head_up() over the head bone");
+            Assert.That(Vector3.Distance(foe.ChestPosition, new Vector3(1f, 1.3f, 2.1f)), Is.LessThan(1e-5f),
+                "the chest's capsule from spine2 to spine3: its middle");
+            Assert.That(foe.HeadUp, Is.EqualTo(m.Up), "model.head_up()");
+            Assert.That(Vector3.Distance(foe.FeetMiddle, new Vector3(1f, 0.06f, 2.2f)), Is.LessThan(1e-5f),
+                "_body_miss_angle's bottom: between the feet bones");
+            foe.Model = null;
+            Assert.That(Vector3.Distance(foe.HeadPosition, foe.Position + Vector3.up * OnlineFighterView.HEAD_Y), Is.LessThan(1e-5f),
+                "no model: a standing body's head over the feet");
+            Assert.That(Vector3.Distance(foe.ChestPosition, foe.Position + Vector3.up * OnlineFighterView.CHEST_Y), Is.LessThan(1e-5f));
+            Assert.That(foe.HeadUp, Is.EqualTo(Vector3.up));
+            Assert.That(foe.FeetMiddle, Is.EqualTo(foe.Position));
+        }
+
+        [Test]
+        public void TheAimAssistsBodyLineRunsFromTheFeetBonesToOverTheHeadAlongItsUp()
+        {
+            DuoFighting();
+            others.Add(O(2, 0, -10));
+            Frame();
+            OnlineFighterView foe = arena.FighterAt(2);
+            FakeModel m = Model(2);
+            MatchControls controls = arena.Controls;
+            Camera eye = new GameObject("eye (test)").AddComponent<Camera>();
+            eye.transform.SetParent(session.transform, false);
+            eye.transform.position = new Vector3(0f, 1.55f, 0f);
+            controls.ViewCamera = eye;
+            // lying across the view (prone): the feet bones on its left, the head on its right, the head's up along it
+            Vector3 p = foe.Position;
+            Vector3 ahead = p - eye.transform.position;
+            ahead.y = 0f;
+            Vector3 side = Vector3.Cross(Vector3.up, ahead.normalized);
+            m.Bones["foot_l"] = p - side * 0.85f + Vector3.up * 0.1f;
+            m.Bones["foot_r"] = p - side * 0.75f + Vector3.up * 0.1f;
+            m.Bones["spine2"] = p + side * 0.25f + Vector3.up * 0.2f;
+            m.Bones["spine3"] = p + side * 0.45f + Vector3.up * 0.2f;
+            m.Bones["head"] = p + side * 0.8f + Vector3.up * 0.25f;
+            m.Up = side;
+            Vector3 byTheFeet = p - side * 0.7f + Vector3.up * 0.15f;
+            Look(eye, byTheFeet);
+            controls.Step(0.05f);
+            Assert.That(controls.CrosshairOnTarget, Is.True, "_body_miss_angle: the line from between the feet bones");
+            Assert.That(controls.AimZone, Is.EqualTo("body"));
+            Assert.That(controls.AssistTarget, Is.SameAs(foe));
+            Look(eye, foe.HeadPosition);
+            controls.Step(0.05f);
+            Assert.That(controls.AimZone, Is.EqualTo("head"), "the head's zone over its bone, lying too");
+            // its feet straight up (no model): nothing there
+            foe.Model = null;
+            Look(eye, byTheFeet);
+            controls.Step(0.05f);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "0.7 m beside a standing body's line");
+        }
+
+        static void Look(Camera eye, Vector3 at) => eye.transform.rotation = Quaternion.LookRotation(at - eye.transform.position);
+
         // ------------------------------------------------------------------ a frame
 
         [Test]
@@ -867,6 +946,10 @@ namespace WolfArena.Game.Online.Tests
             public Vector3 LastAimDir;
             public float LastSwapSeconds = -1f;
             public float LastReload = -1f;
+            /// The bones where a test puts them (BonePosition; any other one metre over the model, as CharacterModel's
+            /// fallback) and the head's up (HeadUp).
+            public readonly Dictionary<string, Vector3> Bones = new Dictionary<string, Vector3>();
+            public Vector3 Up = Vector3.up;
 
             public FakeModel(Transform parent, string bundle)
             {
@@ -937,13 +1020,14 @@ namespace WolfArena.Game.Online.Tests
             public void Revive() => Say("Revive");
             public void PlayVictory(string clip = "victory") => Say("PlayVictory");
             public void PlayLobby(bool cheer = false) => Say("PlayLobby");
-            public Vector3 HeadUp() => Vector3.up;
+            public Vector3 HeadUp() => Up;
             public void EmptyHands() => Say("EmptyHands");
             public void EquipWeapon(string modelName) => Say("EquipWeapon " + modelName);
             public Vector3 MuzzlePosition() => Muzzle;
             public bool ArmsUp() => false;
             public void PlaceGun() { }
-            public Vector3 BonePosition(string role) => Vector3.zero;
+            public Vector3 BonePosition(string role) =>
+                Bones.TryGetValue(role, out Vector3 at) ? at : Root.transform.position + Vector3.up;
         }
     }
 }

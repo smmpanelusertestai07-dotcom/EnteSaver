@@ -254,11 +254,14 @@ namespace WolfArena.Game.Online
         static float AngleTo(Vector3 a, Vector3 b) => Mathf.Atan2(Vector3.Cross(a, b).magnitude, Vector3.Dot(a, b));
 
         // _body_miss_angle(f): the crosshair's ray to the body, a line from the feet to over the head with the body's
-        // half width (the shown fighter's feet and head: no bones online)
+        // half width: the top 0.12 m along the head's up over its hit zone, the bottom between the feet bones (behind the
+        // body when prone), on the fighter's model (OnlineFighterView: HeadUp, FeetMiddle; straight up and its feet
+        // without one)
         static double BodyMissAngle(IFighterView f, IHudFighterView h, Vector3 camera, Vector3 fwd)
         {
-            Vector3 top = h.HeadPosition + Vector3.up * 0.12f;
-            Vector3 bottom = f.Position + Vector3.up * 0.08f;
+            var o = f as OnlineFighterView;
+            Vector3 top = h.HeadPosition + (o != null ? o.HeadUp : Vector3.up) * 0.12f;
+            Vector3 bottom = (o != null ? o.FeetMiddle : f.Position) + Vector3.up * 0.08f;
             Vector3 p = Player.ClosestOnSegment(camera, fwd, bottom, top);
             float dist = Vector3.Distance(camera, p);
             float ang = AngleTo(fwd, (p - camera) / Mathf.Max(dist, 0.01f));
