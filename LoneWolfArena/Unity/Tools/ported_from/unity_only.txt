@@ -134,3 +134,10 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   launcher filter of Unity's activity moves to an alias of that name over it, declared right after it, with the Godot
   alias's categories; the activity is then not exported. Tools/build_apk.sh launcher_problem: the APK's one launcher
   entry is that alias. Tests: Tests/Editor/LauncherAliasSetupTests.cs (EditMode), Tools/test_build_apk.sh.
+  THE UPDATE OVER THE GODOT GAME, a phone's files: Goldens/Update/make_godot_phone.gd runs the Godot game 1.14.1's own
+  code (game.gd save_settings and save_profile with Guard's key for a test device, cloud.gd _make_key, _use_key and its
+  key file, server_api.gd keep_recovery, keep_order and the bonus file) without a network and keeps the user:// it
+  wrote in Goldens/Update/phone/ (the key file as net_identity.key.txt) and what the game read back in phone.json.
+  Tests: Tests/Net.Protocol/GodotPhoneTests.cs (dotnet: every setting, the whole profile with its signature verified,
+  the same player id and public key, no file changed or quarantined) and Tests/Server/GodotPhoneTests.cs (dotnet: the
+  recovery code, the coin order not finished, the bonus shown, for the same account).
