@@ -3,7 +3,7 @@
 // run's own (Godot's Camera3D.new(): fov 40, near 0.05, far 4000, every layer), the HUD hidden; the PNGs pose_side,
 // pose_front, pose_back, pose_crouch, pose_aim_up, pose_bot. The offsets are Godot's, along the fighter's own axes:
 // basis.x is the transform's right, -basis.z its forward (GodotSpace's mirror keeps both), so "- basis.z * z" goes
-// forward by z. The stance: TourGaps (TODO(combat) for an instant change); the HUD: TourGaps.HideHud (main's HUD.Visible).
+// forward by z. The stance: TourGaps (TODO(brain) for an instant change); the HUD: TourGaps.HideHud (the HUD's Visible).
 using System;
 using System.Collections;
 using UnityEngine;
