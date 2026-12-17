@@ -46,6 +46,18 @@
   ForceInternal, as the Godot game's user://; ForceSDCardPermission 0, write access internal); no
   keystore or alias in Unity, and no C# under Assets that gives Unity one (Tools/build_apk.sh signs a
   release APK with apksigner: Unity would write the password into the build slot in plain text).
+- The release build's hardening (the sp-secure lane; release_settings_problems, json_types_problems,
+  manifest_value_problems, url_problems, hardening_problems): ProjectSettings keep downloads over HTTP not allowed
+  (insecureHttpOption 0), Strip Engine Code on, Android on IL2CPP, IL2CPP's stack traces without file names and
+  line numbers (no il2cppStacktraceInformation Android 1: source paths in the APK) and its C++ configuration not
+  Debug (a fast test APK sets that for its build only); every class a runtime script reads with
+  JsonUtility.FromJson<T> has a preserve="all" line in a link.xml under Assets (a release build strips at the
+  level High: the linker cannot see what JsonUtility fills by name), and every link.xml parses; no XML or C# under
+  Assets (tests aside) sets android:debuggable, android:allowBackup or android:usesCleartextTraffic to true,
+  permits cleartext in a network security config or trusts a certificate authority a user installed; every
+  http:// or ws:// address in Assets/WolfArena/Scripts is this machine's (127.0.0.1, localhost, [::1]: the tests'
+  servers) or an XML namespace, so the game talks to its servers over HTTPS and WSS only; and the hardening's own
+  files are there (SecurityManifestSetup.cs, ReleaseHardening.cs, BuildTools calling ReleaseHardening.Prepare).
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -139,6 +151,169 @@ def release_keys_problems(root):
         found += sorted(os.path.join(base, n) for n in files + dirs if n.startswith(RELEASE_KEYS))
     return ["%s: the release build's keys file never sits in a worktree or in git (uwrun writes it only into its "
             "build slot, from Tools/build_apk.sh --release's pipe): delete it" % os.path.relpath(p, root) for p in found]
+
+
+# The release build's hardening (the sp-secure lane).
+JSON_FROM = re.compile(r"\bJsonUtility\s*\.\s*FromJson\s*<\s*([A-Za-z_][\w.]*)\s*>")
+# A manifest or network security config value that undoes the hardening, as XML or as a C# string ("...\"true\"").
+MANIFEST_BANS = [
+    (re.compile(r'\bandroid:debuggable\s*=\s*\\?"true'), "android:debuggable=\"true\" (another app could read the game's memory and files)"),
+    (re.compile(r'\bandroid:allowBackup\s*=\s*\\?"true'), "android:allowBackup=\"true\" (the account key and the save in a backup)"),
+    (re.compile(r'\bandroid:usesCleartextTraffic\s*=\s*\\?"true'), "android:usesCleartextTraffic=\"true\" (traffic without TLS)"),
+    (re.compile(r'\bcleartextTrafficPermitted\s*=\s*\\?"true'), "cleartextTrafficPermitted=\"true\" (traffic without TLS)"),
+    (re.compile(r'<certificates\s+src\s*=\s*\\?"user'), "<certificates src=\"user\"> (a certificate authority the user installed)"),
+]
+QUOTED_URL = re.compile(r'"(?:http|ws)://([^"]*)"')
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+XML_NAMESPACES = ("schemas.android.com/", "www.w3.org/")
+
+
+def platform_value(text, key, platform="Android"):
+    """A ProjectSettings.asset per-platform map's value for `platform` ("key:\n    Android: 1" or "key: {Android: 1}"):
+    the value as text, or None when the map does not name the platform (Unity's default)."""
+    m = re.search(r"^([ \t]*)%s:[ \t]*(\{[^}\n]*\})?[ \t]*$" % re.escape(key), text, re.M)
+    if m is None:
+        return None
+    if m.group(2) is not None:
+        inline = re.search(r"(?:^|[{,\s])%s:\s*([^,}\s]+)" % re.escape(platform), m.group(2)[1:-1])
+        return inline.group(1) if inline else None
+    indent = len(m.group(1))
+    for line in text[m.end():].split("\n")[1:]:
+        if not line.strip():
+            continue
+        if len(line) - len(line.lstrip()) <= indent:
+            break
+        entry = re.match(r"\s*%s:\s*(\S+)\s*$" % re.escape(platform), line)
+        if entry:
+            return entry.group(1)
+    return None
+
+
+def release_settings_problems(text):
+    """ProjectSettings.asset's settings every APK has for the release build's hardening (ProjectSetup sets them)."""
+    out = []
+    if not re.search(r"^\s*insecureHttpOption: 0\s*$", text, re.M):
+        out.append("ProjectSettings: insecureHttpOption must be 0 (downloads over HTTP not allowed: the game talks to its "
+                   "servers over HTTPS only; ProjectSetup.ApplyPlayer and `uwrun setup`)")
+    if not re.search(r"^\s*stripEngineCode: 1\s*$", text, re.M):
+        out.append("ProjectSettings: stripEngineCode must be 1 (Strip Engine Code: ProjectSetup.ApplyPlayer and `uwrun setup`)")
+    if platform_value(text, "scriptingBackend") != "1":
+        out.append("ProjectSettings: scriptingBackend must be IL2CPP for Android (Android: 1; ProjectSetup.ApplyPlayer)")
+    if platform_value(text, "il2cppStacktraceInformation") == "1":
+        out.append("ProjectSettings: il2cppStacktraceInformation must not be Android: 1 (file names and line numbers put the "
+                   "source paths into the APK; a release build is MethodOnly: ReleaseHardening)")
+    if platform_value(text, "il2cppCompilerConfiguration") == "1":
+        out.append("ProjectSettings: il2cppCompilerConfiguration must not be Android: 1 (Debug: a fast test APK sets it "
+                   "for its build only, BuildTools.PrepareFast; a release build is Master: ReleaseHardening)")
+    return out
+
+
+def json_types_problems(root):
+    """Every class a runtime script (Assets/WolfArena/Scripts, the Editor's aside) reads with JsonUtility.FromJson<T>
+    has a preserve="all" line in a link.xml under Assets; every link.xml there parses."""
+    out = []
+    kept = set()
+    assets = os.path.join(root, "Assets")
+    for base, dirs, files in walk(assets):
+        dirs.sort()
+        for name in sorted(files):
+            if name != "link.xml":
+                continue
+            path = os.path.join(base, name)
+            try:
+                tree = ET.parse(path)
+            except (OSError, ET.ParseError) as error:
+                out.append("%s: not valid XML: %s" % (os.path.relpath(path, root), error))
+                continue
+            for t in tree.getroot().iter("type"):
+                if t.get("preserve") == "all":
+                    kept.add(re.split(r"[./]", t.get("fullname", ""))[-1])
+    scripts = os.path.join(assets, "WolfArena", "Scripts")
+    for base, dirs, files in walk(scripts):
+        dirs.sort()
+        if os.path.relpath(base, scripts).split(os.sep)[0] == "Editor":
+            continue
+        for name in sorted(files):
+            if not name.endswith(".cs"):
+                continue
+            path = os.path.join(base, name)
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                code = blank_csharp(f.read())
+            for m in JSON_FROM.finditer(code):
+                simple = m.group(1).split(".")[-1]
+                if simple not in kept:
+                    out.append("%s:%d: JsonUtility.FromJson<%s>: %s has no preserve=\"all\" line in a link.xml (a release "
+                               "build strips at the level High, and the linker cannot see what JsonUtility fills by name: "
+                               "add it to Assets/WolfArena/link.xml, a nested class as Outer/Inner)"
+                               % (os.path.relpath(path, root), code.count("\n", 0, m.start()) + 1, m.group(1), simple))
+    return out
+
+
+def manifest_value_problems(root):
+    """No XML or C# under Assets (the tests' data and comments aside) sets a manifest or network security config value
+    that undoes the hardening (MANIFEST_BANS)."""
+    out = []
+    assets = os.path.join(root, "Assets")
+    for base, dirs, files in walk(assets):
+        dirs.sort()
+        if "Tests" in os.path.relpath(base, assets).split(os.sep):
+            continue
+        for name in sorted(files):
+            if not name.endswith((".xml", ".cs")):
+                continue
+            path = os.path.join(base, name)
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                text = f.read()
+            if name.endswith(".xml"):
+                # (an XML comment says what it likes: its line breaks stay, so the line numbers do)
+                text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group().count("\n"), text, flags=re.S)
+            for number, line in enumerate(text.split("\n"), 1):
+                if name.endswith(".cs") and line.lstrip().startswith(("//", "*", "/*")):
+                    continue
+                for rule, why in MANIFEST_BANS:
+                    if rule.search(line):
+                        out.append("%s:%d: %s" % (os.path.relpath(path, root), number, why))
+    return out
+
+
+def url_problems(root):
+    """Every quoted http:// or ws:// address in Assets/WolfArena/Scripts (comments aside) is this machine's or an XML
+    namespace (or the scheme alone, which a URL check compares with): the game's servers over HTTPS and WSS only."""
+    out = []
+    for base, dirs, files in walk(os.path.join(root, "Assets", "WolfArena", "Scripts")):
+        dirs.sort()
+        for name in sorted(files):
+            if not name.endswith(".cs"):
+                continue
+            path = os.path.join(base, name)
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                for number, line in enumerate(f, 1):
+                    if line.lstrip().startswith(("//", "*", "/*")):
+                        continue
+                    for m in QUOTED_URL.finditer(line):
+                        rest = m.group(1)
+                        if rest == "" or rest.startswith(LOCAL_HOSTS) or rest.startswith(XML_NAMESPACES):
+                            continue
+                        out.append("%s:%d: %s: the game talks to its servers over https:// and wss:// only (plain "
+                                   "http:// and ws:// only to this machine, for the tests)"
+                                   % (os.path.relpath(path, root), number, m.group(0)))
+    return out
+
+
+def hardening_problems(root):
+    """The release build's hardening is there: its two Editor files, and BuildTools calling it."""
+    out = []
+    editor = os.path.join(root, "Assets", "WolfArena", "Scripts", "Editor")
+    for name in ("SecurityManifestSetup.cs", "ReleaseHardening.cs"):
+        if not os.path.isfile(os.path.join(editor, name)):
+            out.append("Assets/WolfArena/Scripts/Editor/%s is missing (the release build's hardening, the sp-secure lane)" % name)
+    tools = os.path.join(editor, "BuildTools.cs")
+    if os.path.isfile(tools):
+        with open(tools, encoding="utf-8-sig", errors="replace") as f:
+            if "ReleaseHardening.Prepare(" not in blank_csharp(f.read()):
+                out.append("Assets/WolfArena/Scripts/Editor/BuildTools.cs: no build calls ReleaseHardening.Prepare (every "
+                           "release build is hardened)")
+    return out
 
 
 def mktemp_problems(text):
@@ -742,6 +917,9 @@ def main():
             problem("Assets: no %s.asmdef" % name)
     for line in release_keys_problems(ROOT):
         problem(line)
+    for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems):
+        for line in check(ROOT):
+            problem(line)
     for line in godot_version_problems(ROOT):
         problem(line)
     for line in culture_scan(ROOT):
@@ -775,6 +953,8 @@ def main():
                 problem("ProjectSettings: %s must stay empty (the release key never goes to Unity)" % key)
         if re.search(r"^\s*androidUseCustomKeystore:[ \t]*1", text, re.M):
             problem("ProjectSettings: androidUseCustomKeystore must stay 0 (Unity's debug key; build_apk.sh signs a release)")
+        for line in release_settings_problems(text):
+            problem(line)
     for base, dirs, files in walk(assets):
         for name in files:
             if name.endswith(".cs"):
