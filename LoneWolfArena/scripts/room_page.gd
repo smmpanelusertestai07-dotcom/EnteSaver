@@ -766,6 +766,7 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 	var go := func() -> void:
 		var why := Game.cloud_service().room_start()
 		if why != "":
+			start_back(start, Game.cloud_service())     # (START again once the room is ready: G1)
 			tell(lf, "CANNOT START", why)
 			return
 		start.disabled = true
@@ -774,7 +775,7 @@ static func _action_row(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 		if said:
 			said.text = "STARTING..."
 	start.pressed.connect(func() -> void:
-		if not Server.room_paid(Game.cloud_service()).is_empty():
+		if paid_start_first(Game.cloud_service()):
 			start_paid(lf, start, go)       # (a PAID room: the server takes its players and sides first)
 		else:
 			go.call())
@@ -900,6 +901,23 @@ static func _paid_parts(lf: LobbyFriends, root: Control, cloud: Cloud, host: boo
 	root.add_child(all)
 
 
+## Whether the host's START in this room sends the PAID challenge's START to the server first
+## (start_paid): before its first START (ServerApi.room_paid), and again when that START went but the
+## match did not start (G1, ServerApi.room_paid_again: the server answers the same players again).
+static func paid_start_first(cloud: Cloud) -> bool:
+	return not Server.room_paid(cloud).is_empty() or not Server.room_paid_again(cloud).is_empty()
+
+
+## A START that did not go (Cloud.room_start refused it): START as status() says now, its caption
+## START again, so the host can tap it once the room is ready (G1: a PAID room's too).
+static func start_back(start: Button, cloud: Cloud) -> void:
+	start.disabled = not bool(status(cloud).ok)
+	UI.set_caption(start, "START")
+	var why_b := start.find_child("RoomStartWhy", false, false) as Control
+	if why_b:
+		why_b.visible = start.disabled
+
+
 ## The host's START in a PAID room (paid_state: its fee paid, the challenge not started): the room's
 ## seated players and their sides go to the game's server first (ServerApi.start_challenge); `go`
 ## (the match's start) runs only when it took them. Anything else says why over the page ("unpaid":
@@ -924,6 +942,8 @@ static func start_paid(lf: LobbyFriends, start: Button, go: Callable) -> void:
 		if err == "unpaid":
 			why = "%s: %s. THEY PAY THE ENTRY FEE (THE ENTRY CHIP AT THE TOP OF THEIR ROOM) OR LEAVE THE ROOM." % [why,
 				ServerApi.unpaid_names(data.get("ids", []), members)]
+		if err == "state" and bool(Server.paid.get("started", false)):
+			why = ServerApi.PAID_AGAIN_TEXT   # (G1: START again, and the players changed or its time is over)
 		tell(lf, "CANNOT START", why))
 
 

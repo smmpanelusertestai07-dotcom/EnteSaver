@@ -2284,8 +2284,16 @@ func _follow_room() -> void:
 		room_tab.text = t
 
 
-## The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs 1).
+## The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs 1). Not
+## while a paid challenge holds this phone (G1, ServerApi.local_match_why): its notice instead, and
+## the caller's choices for it (the target dummy, a team against bots) go.
 func load_match() -> void:
+	var why := Server.local_match_why()
+	if why != "":
+		Game.practice = false
+		Game.team_match = {}
+		dialogs.notice(ServerApi.PAID_MATCH_TITLE, why)
+		return
 	Game.online = false
 	start_btn.disabled = true
 	UI.set_caption(start_btn, "LOADING")

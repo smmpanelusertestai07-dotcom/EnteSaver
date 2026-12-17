@@ -221,6 +221,11 @@ func run(at: Node) -> int:
 		(panels as Control).visible = false        # (the weapon pick closed: the banner in the open)
 	await at.wait(1.0)
 	var banner := get_tree().current_scene.find_child("PrizeBanner", true, false) as PrizeBanner
+	_check(banner != null and not banner.visible, "a match against the bot never shows the PRIZE banner, a paid challenge started or not (G1)")
+	if banner:
+		banner.force = true                        # (the picture: the banner as the paid room's own match shows it)
+		banner.info = PrizeBanner.numbers(Server.paid)
+	await at.wait(0.5)
 	_check(banner != null and banner.visible, "a paid match shows the PRIZE banner")
 	if banner:
 		var r := Rect2(banner.position, banner.size)
@@ -237,6 +242,8 @@ func run(at: Node) -> int:
 	await at.shot("s14_results_won")
 	Server.paid = {}
 	Server.transport = Callable()
+	Game.online = false
+	Game.session = null
 	return _fails
 
 
@@ -320,7 +327,9 @@ func _results() -> ResultsScreen:
 		"map": "CARGO CAGE", "weapon": String(Weapons.DEFS[Weapons.DEFAULT_PICK].name), "score_player": 5, "score_bot": 3, "hp_left": 96,
 		"difficulty": "ONLINE", "taken": 88, "enemy_id": HOST, "opponent_left": false}
 	Server.paid = {"tid": "t4", "role": "player", "fee": 20, "size": 1, "players": 2, "code": "1", "started": true, "team": 0,
-		"started_ms": Time.get_ticks_msec(), "beat_over": true}
+		"started_ms": Time.get_ticks_msec(), "beat_over": true, "bound": true}
+	Game.online = true                     # (the paid room's own match over the relay: G1, ServerApi.paid_match_now)
+	Game.session = Game.cloud_service()
 	var rs := ResultsScreen.new()
 	root.add_child(rs)
 	rs.setup(r)
