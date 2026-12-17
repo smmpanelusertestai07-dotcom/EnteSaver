@@ -130,6 +130,7 @@ namespace WolfArena.UI.Tests
             Services.Register<IPlatform>(platform);
             Services.Register<AutoGraphics>(auto);
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            CoinsPage.PaidCustomShown = () => true;     // [sp-coins] the paid rooms shown (W03): ONLINE's rows as Godot's
             changes = 0;
             game.SettingsChanged += Count;
         }
@@ -138,6 +139,7 @@ namespace WolfArena.UI.Tests
         public void DropTheServices()
         {
             game.SettingsChanged -= Count;
+            CoinsPage.PaidCustomShown = null;           // [sp-coins]
             CarryOver.ResetForTests();
             Services.Reset();
             fonts.Dispose();

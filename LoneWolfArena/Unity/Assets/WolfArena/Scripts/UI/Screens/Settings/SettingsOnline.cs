@@ -30,6 +30,8 @@ namespace WolfArena.UI
     /// nothing reads it. The Privacy Notice has no DIRECT CONNECTION part (owner decision (d), 17 Dec 2026:
     /// Login.PrivacySections, its words a draft for the owner's approval; OWNER_2240_SERVER). The
     /// hint and the CHAT notes speak of chat and voice, which stay end-to-end.
+    /// Not as Godot (the owner's rule W03, Unity only: a money part switched off is hidden, not greyed): "Paid challenge
+    /// invites" shows only while the paid rooms do (CoinsPopups.PaidInvitesShown); paid_invites stays a setting all the same.
     /// Not in Godot (Tools/ported_from/unity_only.txt, OWNER CHANGE 15 Dec): after Godot's rows the tab has CRASH REPORTS
     /// (SettingsCrash: Send crash reports OFF / ON), the crash reporter's own choice, not one of TAB_KEYS[4], and it ends
     /// with REPORTS (MyReports.AddSettingsRows: My reports, its rows marked MyReports.NEW_IN_UNITY).
@@ -71,8 +73,9 @@ namespace WolfArena.UI
             body.AddChild(panel.Plate("Duel challenges from", duel, "Anyone else is declined at once; nothing pops up for you"));
             body.AddChild(panel.Plate("Friend requests", panel.Toggle("friend_requests"),
                 "Off: new friend requests are ignored and never shown"));
-            body.AddChild(panel.Plate("Paid challenge invites", panel.Toggle("paid_invites"),
-                "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"));
+            if (CoinsPopups.PaidInvitesShown())     // [sp-coins] not as Godot (W03): only while the paid rooms show
+                body.AddChild(panel.Plate("Paid challenge invites", panel.Toggle("paid_invites"),
+                    "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"));
             body.AddChild(panel.Plate("Vibration out of a match", panel.Toggle("vibration"),
                 "A buzz when a duel challenge or a friend request comes in while you are in the lobby"));
             SettingsCrash.Build(panel);
