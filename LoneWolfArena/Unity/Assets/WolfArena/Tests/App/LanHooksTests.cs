@@ -187,6 +187,8 @@ namespace WolfArena.App.Tests
         {
             // lobby_friends.gd open("local"): the social screens' SocialEnv.OpenOther("local") goes to LobbyHooks.OpenLocal,
             // which Install sets before the first scene (the other lobby hooks of this run stay as they are).
+            // Not as Godot (OWNER CHANGE 15 Dec): while LobbyRules.LAN_SHOWN is off the hook opens nothing (it returns
+            // before it looks at the lobby), as every other way to the page.
             Action<Lobby> was = LobbyHooks.OpenLocal;
             try
             {
@@ -194,6 +196,10 @@ namespace WolfArena.App.Tests
                 LanHooks.Install();
                 Assert.That(LobbyHooks.OpenLocal, Is.Not.Null, "SocialEnv.OpenOther(\"local\") opens the LAN page");
                 Assert.That(LanHooks.Lan, Is.Null, "a hook only: nothing is made before something asks for the Lan");
+                Assert.That(LobbyRules.LAN_SHOWN, Is.False, "hidden until the LAN lane's U3 turns it on");
+                LobbyHooks.OpenLocal(null);
+                Assert.That(LanHooks.Page, Is.Null, "hidden: the hook opens no page");
+                Assert.That(LanHooks.Lan, Is.Null, "nor makes the Lan");
             }
             finally
             {

@@ -88,7 +88,9 @@ namespace WolfArena.App
         /// <summary>
         /// The lobby's way to PLAY WITHOUT INTERNET (lobby_friends.gd open("local"): the social screens'
         /// SocialEnv.OpenOther("local") calls LobbyHooks.OpenLocal), set before the first scene. Sets a hook only:
-        /// nothing is made before something asks for the Lan.
+        /// nothing is made before something asks for the Lan. Not as Godot (OWNER CHANGE 15 Dec): while
+        /// LobbyRules.LAN_SHOWN is off the hook opens nothing (OpenLocal), as every other way to the page; OpenPage
+        /// itself stays whole for the lane that turns it on (U3).
         /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         public static void Install()
@@ -96,7 +98,13 @@ namespace WolfArena.App
             LobbyHooks.OpenLocal = OpenLocal;
         }
 
-        static void OpenLocal(Lobby lobby) => OpenPage(lobby);
+        /// <summary>LobbyHooks.OpenLocal: the page over `lobby` (OpenPage), nothing while LobbyRules.LAN_SHOWN is off.</summary>
+        static void OpenLocal(Lobby lobby)
+        {
+            if (!LobbyRules.LAN_SHOWN)
+                return;
+            OpenPage(lobby);
+        }
 
         /// <summary>
         /// Game.lan_service(): the Lan, made on first use with the registered services (MakeLan), its Ready() run, its

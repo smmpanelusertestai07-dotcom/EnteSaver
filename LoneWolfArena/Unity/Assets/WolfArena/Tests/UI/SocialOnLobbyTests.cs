@@ -95,21 +95,22 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void PlayWithoutInternet_IsTheLanPage_OnceItsHookIsIn()
+        public void PlayWithoutInternet_OpensNothingWhileItIsHidden()
         {
-            // lobby_friends.gd open("local") from the social screens (SocialEnv.OpenOther): the stand-in page until the
-            // lan lane's page is hooked in (LobbyHooks.OpenLocal: App's LanHooks.Install), then that page over this lobby.
+            // lobby_friends.gd open("local") from the social screens (SocialEnv.OpenOther): in Godot the stand-in page
+            // until the lan lane's page is hooked in (LobbyHooks.OpenLocal: App's LanHooks.Install), then that page over
+            // this lobby. Not as Godot (OWNER CHANGE 15 Dec): while LobbyRules.LAN_SHOWN is off it opens nothing, hook or
+            // not, as Lobby.OpenFriends("local"); the other kinds still go their way.
+            Assert.That(LobbyRules.LAN_SHOWN, Is.False, "hidden until the LAN lane's U3 turns it on");
             SocialOnLobby.OpenOther(view, "local");
-            Assert.That(StubOpen(), Is.True, "no LAN page: the stand-in page");
-            Assert.That(OpenTitle(), Is.EqualTo("PLAY WITHOUT INTERNET"));
-            view.Dialogs.CloseModal();
+            Assert.That(view.Dialogs.Modal, Is.Null, "no LAN page, no stand-in page");
             var got = new List<Lobby>();
             LobbyHooks.OpenLocal = l => got.Add(l);
             SocialOnLobby.OpenOther(view, "local");
-            Assert.That(got, Is.EqualTo(new[] { view }), "the LAN page over this lobby");
-            Assert.That(view.Dialogs.Modal, Is.Null, "no stand-in page");
+            Assert.That(got, Is.Empty, "the lan lane's hook is not called");
+            Assert.That(view.Dialogs.Modal, Is.Null, "nothing open");
             SocialOnLobby.OpenOther(view, "rooms");
-            Assert.That(got.Count, Is.EqualTo(1), "CUSTOM ROOM is not the LAN page");
+            Assert.That(got, Is.Empty, "CUSTOM ROOM is not the LAN page");
             Assert.That(OpenTitle(), Is.EqualTo("CUSTOM ROOM"), "its stand-in page while the rooms' hook is not in");
         }
 

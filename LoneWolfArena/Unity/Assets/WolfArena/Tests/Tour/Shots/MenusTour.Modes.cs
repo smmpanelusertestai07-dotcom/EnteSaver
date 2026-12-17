@@ -1,6 +1,7 @@
 // The tours lane (STEP 2): the MENUS tour's modes (tests/shots_menus.gd main 8dca1cd _tour_modes, _tour_mode_help): the
 // mode card shows TRAINING GROUND (the default) over "Cargo Cage · Bot: Normal"; the mode page offers both modes as
-// picture cards (LONE WOLF first, no chips) and the bottom row of four ways; each card's "?" opens its picture help;
+// picture cards (LONE WOLF first, no chips) and the bottom row of its ways (Godot's four; three while PLAY WITHOUT
+// INTERNET is hidden, not as Godot: OWNER CHANGE 15 Dec, LobbyRules.LAN_SHOWN); each card's "?" opens its picture help;
 // LONE WOLF's START searches for an opponent (QUICK MATCH); the TEAM box picks the bot's level and DUO; back to
 // TRAINING GROUND SOLO at the end.
 using System.Collections;
@@ -19,7 +20,8 @@ namespace WolfArena.Tour.Tests
             Check(lobby.Q("PracticeButton") == null && lobby.Q("Difficulty") == null, "the lobby has no opponent chips of its own");
             Check(card != null && LabelText(card, "ModeName") == MenusRules.TRAINING_NAME && LabelText(card, "ModeFormat") == MenusRules.FORMAT_NORMAL,
                 GStr.Format("the mode card: TRAINING GROUND over the arena and the bot's level (%s)", LabelText(card, "ModeFormat")));
-            // The mode page from the mode card: both modes as picture cards, no chips; the four ways.
+            // The mode page from the mode card: both modes as picture cards, no chips; the ways (three while PLAY WITHOUT
+            // INTERNET is hidden: LobbyRules.LAN_SHOWN, OWNER CHANGE 15 Dec).
             yield return Tap(card);
             yield return Settle(0.6);
             VisualElement popup = lobby.Dialogs.Modal;
@@ -30,8 +32,10 @@ namespace WolfArena.Tour.Tests
             Check(popup != null && popup.Q("Difficulty") == null && popup.Q("Sizes") == null && popup.Q("ModeStats") == null,
                 "no size or level chips, no numbers on the mode cards");
             VisualElement ways = popup?.Q("ModeWays");
-            Check(ways != null && ways.childCount == 4 && UiKit.Child(ways, "ModeWay_training") != null,
-                "the mode page's bottom row: CUSTOM ROOM, PLAY WITHOUT INTERNET, TRAINING, HOW TO PLAY");
+            Check(ways != null && ways.childCount == (LobbyRules.LAN_SHOWN ? 4 : 3) && UiKit.Child(ways, "ModeWay_training") != null
+                && (UiKit.Child(ways, "ModeWay_local") != null) == LobbyRules.LAN_SHOWN,
+                LobbyRules.LAN_SHOWN ? "the mode page's bottom row: CUSTOM ROOM, PLAY WITHOUT INTERNET, TRAINING, HOW TO PLAY"
+                    : "the mode page's bottom row: CUSTOM ROOM, TRAINING, HOW TO PLAY (PLAY WITHOUT INTERNET hidden)");
             yield return Shot("m02b_select_mode");
             yield return TourModeHelp();
             // LONE WOLF.

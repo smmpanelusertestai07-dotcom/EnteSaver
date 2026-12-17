@@ -134,9 +134,12 @@ namespace WolfArena.UI
 
         /// <summary>lobby_friends.gd open(kind) for the kinds other lanes build: the CUSTOM ROOM pages ("rooms", "room":
         /// LobbyHooks.OpenRooms when set) and PLAY WITHOUT INTERNET ("local": LobbyHooks.OpenLocal when set, the lan
-        /// lane's page); a stand-in page until they are in.</summary>
+        /// lane's page); a stand-in page until they are in. Not as Godot (OWNER CHANGE 15 Dec): "local" opens nothing
+        /// while LobbyRules.LAN_SHOWN is off, as Lobby.OpenFriends("local"), even when the lan lane's hook is in.</summary>
         public static void OpenOther(Lobby lobby, string kind)
         {
+            if (kind == "local" && !LobbyRules.LAN_SHOWN)
+                return;
             if ((kind == "rooms" || kind == "room") && LobbyHooks.OpenRooms != null)
                 LobbyHooks.OpenRooms(lobby, kind);
             else if (kind == "local" && LobbyHooks.OpenLocal != null)
