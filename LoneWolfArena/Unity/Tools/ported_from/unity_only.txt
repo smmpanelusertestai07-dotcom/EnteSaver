@@ -41,3 +41,33 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
+NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a player who talks: their mic, name
+  or picture buzzes lightly like a phone on vibrate, with sound rings, in time with their voice)
+  Scripts/Core.Rules/Net/TalkPulse.cs (engine-free: the motion from the voice's level, TALK held and muted, settled
+  0.3 s after the voice stops; the calm look's steady glow; IVoiceLevels, what a view asks of the voice).
+  Scripts/Net.Protocol/Voice/NetVoice.cs (the relay lane's file, its lines marked [sp-voice]): TalkLevel (this
+  phone's level while its voice goes out or the MIC TEST runs; another player's from the frame of theirs that plays
+  now; none for a player muted here), TalkHeld (PUSH TO TALK's TALK held), MutedThisSession.
+  Scripts/UI/Screens/Social/TalkIndicator.cs: CalmMotion (Android's animator duration scale at 0: a steady glow,
+  no shake), TalkVoice, TalkLook (the rings, the shaken icon, the muted speaker), TalkPulses, TalkIndicator (a
+  VisualElement; OnPicture puts one on a player's picture).
+  What calls it: VoiceButtons.cs (the lobby pill's own mic; SpeakingMark, so the voice popup's rows and the room
+  seats, this phone's own seat by NetVoice.ME: its own voice going out), SocialTeam.cs (the TEAM panel's members:
+  the name buzzes with the mic), SocialPanel.cs (a group mate's picture in the friends list), SettingsPanel.cs (MIC
+  TEST), UI.Hud/HudNet.cs and HudNet.Panels.cs (the match HUD's mic button, its speaking rows and the voice popup's
+  rows), UI.Hud/HudTeam.cs (a teammate's row: number box and name; a muted or blocked teammate's speaker; a frame's
+  step capped at 0.1 s as TalkVoice.Since), Game/Contracts/HudNetContracts.cs (HubView gives the HUD the levels),
+  Game/Contracts/HudTeamContracts.cs ITeamVoiceIds and Game/Online/OnlineTeamView.cs (OnlineArenaView: whose voice
+  each fighter of the team list is, the ids the talk heard on the seats, since a fighter's PlayerId is ""). Visual
+  only: nothing in it asks the phone to vibrate. A muted or blocked player never shows it; shape and motion carry
+  it, not colour alone (the calm look keeps Godot's lit bars still, the match HUD's speaking rows too, also while a
+  row is listed before its voice plays); its tests check that a frame of it allocates
+  nothing (the team list's too, with this phone and a teammate talking).
+  Tests: Tests/Core.Rules/Net/TalkPulseTests.cs, Tests/Net.Protocol/Relay/NetVoiceTalkTests.cs (dotnet);
+  Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
+  TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats, ATeammatesVoiceIdComesFromTheMatchTalkRoomOnly (PlayMode).
+  Not yet: a teammate's row on the team list and the voice popup's player rows light up only once lan's match talk
+  room (IMatchTalkRoom, TODO(lan)) is registered: until then OnlineTalk hears no seat's id. hud_net.gd
+  _draw_speaking's rows of a GROUP voice (voice_buttons.gd channel_players' "group" branch: the group's members
+  while no match session is open) wait for the HUD's link (IHudNetLink, the hud lane's contract) to carry the
+  group's members; HudNet.ChannelPlayers lists only a match session's players.
