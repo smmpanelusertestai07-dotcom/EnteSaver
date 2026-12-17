@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -120,6 +121,97 @@ namespace WolfArena.UI.Tests
             view.Dialogs.Modal.Q<UiButton>("QuitCancel").EmitPressed();
             SocialOnLobby.CloseProfile(view);       // (nothing open: nothing happens)
             Assert.That(view.Dialogs.Modal, Is.Null);
+        }
+
+        /// <summary>DeviceRestore as the lobby reaches it (Game.cloud_service().restore: Cloud.Restore): only its notice
+        /// matters here.</summary>
+        sealed class FakeRestore : IRestoreLink
+        {
+            public bool Notice { get; set; }
+            public bool Enabled() => true;
+            public bool Busy() => false;
+            public void BeginLookup(ICloudLink cloud) { }
+            public GDict TakeCopy() => new GDict();
+            public void Apply(GDict fields, GDict profile, bool look = true) { }
+            public void Settled(string id, GDict copy = null) { }
+            public void Tick(double delta, ICloudLink cloud) { }
+            public void Stop() { }
+            public void Reset() { }
+            public void Forget(ICloudLink cloud, System.Action<bool> done) { }
+            public void SendOwed() { }
+            public List<string> GoneIds() => new List<string>();
+        }
+
+        UiButton Toast() => view.Q<UiButton>("LobbyToast");
+
+        /// <summary>The game's Cloud (SocialEnv.CloudService: Game.cloud_service()) with `back` as its restore.</summary>
+        void GiveCloud(FakeRestore back)
+        {
+            var cloud = new Cloud(null, null, null, null, null, null) { Restore = back };
+            kit.Env.Env.CloudService = () => cloud;
+            kit.Env.Env.ShowLobby = null;
+        }
+
+        [Test]
+        public void ProgressThatCameBack_IsWelcomedOnce_AsTheLobbyComesUp()
+        {
+            // lobby_friends.gd on_lobby_ready: "if Game.cloud_service().restore.notice: _say_welcome_back.call_deferred()";
+            // _say_welcome_back: the notice set false, Game.mark("welcome back"), LobbyNet.toast(lobby, "WELCOME BACK",
+            // "YOUR PROGRESS WAS RESTORED", func() -> void: pass). (DeviceRestore's _take_late gives progress back with
+            // the lobby open: Cloud.progress_back opens the lobby again, and that lobby says it.)
+            var back = new FakeRestore { Notice = true };
+            GiveCloud(back);
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            Assert.That(Toast(), Is.Null, "call_deferred: not in on_lobby_ready itself");
+            Assert.That(back.Notice, Is.True);
+            social.Process(0.016);
+            UiButton toast = Toast();
+            Assert.That(toast, Is.Not.Null, "WELCOME BACK, quietly: a toast");
+            Assert.That(toast.Q<Label>("ToastText").text, Is.EqualTo("WELCOME BACK"));
+            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
+            Assert.That(back.Notice, Is.False, "restore.notice = false: once");
+            Assert.That(GameMarks.Marked("welcome back"), Is.True);
+            Assert.That(view.Dialogs.Modal, Is.Null, "no popup to close");
+            toast.EmitPressed();
+            Assert.That(Toast(), Is.Null, "a tap only closes it");
+            social.Process(0.016);
+            Assert.That(Toast(), Is.Null, "said once");
+            // the next lobby (back from a match) has nothing more to say
+            SocialOnLobby.Leave(social);
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            social.Process(0.016);
+            Assert.That(Toast(), Is.Null);
+        }
+
+        [Test]
+        public void WelcomeBack_WaitsForALobbyThatIsUp_AndTheLoginsWelcomeIsNotSaidTwice()
+        {
+            // _say_welcome_back asks `back.notice and is_instance_valid(lobby) and lobby.is_inside_tree()`: a lobby that
+            // went before its deferred call says nothing and the notice waits for the next one
+            var back = new FakeRestore { Notice = true };
+            GiveCloud(back);
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            SocialOnLobby.Leave(social);
+            social.SayWelcomeBack();
+            Assert.That(back.Notice, Is.True, "the lobby that went said nothing");
+            Assert.That(GameMarks.Marked("welcome back"), Is.False);
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            social.Process(0.016);
+            Assert.That(Toast()?.Q<Label>("ToastText").text, Is.EqualTo("WELCOME BACK"), "the next lobby says it");
+            Assert.That(back.Notice, Is.False);
+            SocialOnLobby.Leave(social);
+            // login.gd _welcome_back said it (notice false before the lobby): the lobby does not say it again
+            GameMarks.ResetForTests();
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            social.Process(0.016);
+            Assert.That(Toast(), Is.Null);
+            Assert.That(GameMarks.Marked("welcome back"), Is.False);
+            // no Cloud (or none given its restore yet): nothing to say, nothing breaks
+            SocialOnLobby.Leave(social);
+            kit.Env.Env.CloudService = () => new Cloud(null, null, null, null, null, null);
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            social.Process(0.016);
+            Assert.That(Toast(), Is.Null);
         }
 
         [Test]

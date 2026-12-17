@@ -18,8 +18,9 @@ namespace WolfArena.UI
     /// Godot's timing, so a test can step them). What the port takes from services the other lanes register:
     /// GameState (the profile, clean_name, random_name, level, save_profile), Cloud (prepare_identity and my_id:
     /// Game.cloud_service(), which RegisterNet registers), IRestoreLink (restore.enabled()), ISceneFlow (goto_lobby)
-    /// and IAudio; DeviceRestore's notice (restore.notice: progress that came back while this step is open) is
-    /// RestoreNotice and ClearRestoreNotice until the contract's IRestoreLink has it.
+    /// and IAudio; DeviceRestore's notice (Game.cloud.restore.notice: progress that came back while this step is open)
+    /// is RestoreNotice and ClearRestoreNotice, the Cloud's restore (Cloud.Restore: IRestoreLink.Notice) unless a test
+    /// sets them.
     /// </summary>
     public sealed partial class Login
     {
@@ -43,13 +44,18 @@ namespace WolfArena.UI
 
         static readonly string[] CREATING = { "CREATING.", "CREATING..", "CREATING..." };
 
-        /// <summary>device_restore.gd notice (Game.cloud.restore.notice): progress came back from this phone's
-        /// restore copy and nothing has said so yet. The contract's IRestoreLink has no notice yet (the integrator
-        /// adds it with the server lane): until then none comes (false).</summary>
-        public Func<bool> RestoreNotice = () => false;
+        /// <summary>device_restore.gd notice (`Game.cloud and Game.cloud.restore.notice`): progress came back from this
+        /// phone's restore copy and nothing has said so yet. The app's Cloud's restore (CloudRestore: the DeviceRestore
+        /// RegisterNet gives it); false with no Cloud or no restore yet.</summary>
+        public Func<bool> RestoreNotice = () => CloudRestore()?.Notice == true;
 
-        /// <summary>Game.cloud.restore.notice = false: _welcome_back said it.</summary>
-        public Action ClearRestoreNotice = () => { };
+        /// <summary>Game.cloud.restore.notice = false: _welcome_back said it (the lobby does not say it again).</summary>
+        public Action ClearRestoreNotice = () =>
+        {
+            IRestoreLink back = CloudRestore();
+            if (back != null)
+                back.Notice = false;
+        };
 
         double idT;
         string avatar = "", banner = "";
@@ -105,6 +111,10 @@ namespace WolfArena.UI
         /// <summary>Game.cloud_service(): the app's Cloud, which RegisterNet registers; null where there is none yet
         /// (then no key is made here and the player ID stays CREATING).</summary>
         static Cloud CloudService() => Services.TryGet<Cloud>(out var c) ? c : null;
+
+        /// <summary>Game.cloud.restore: the app's Cloud's DeviceRestore (Core's IRestoreLink, Cloud.Restore); null with
+        /// no Cloud or before RegisterNet gave it one.</summary>
+        static IRestoreLink CloudRestore() => CloudService()?.Restore;
 
         // ---------------------------------------------------------------- shared helpers
 

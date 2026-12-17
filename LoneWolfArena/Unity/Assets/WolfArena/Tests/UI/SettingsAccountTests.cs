@@ -1100,6 +1100,7 @@ namespace WolfArena.UI.Tests
 
             public void SendOwed() => Calls.Add("send_owed");
             public List<string> GoneIds() => new List<string>();
+            public bool Notice { get; set; }
         }
 
         /// <summary>The relay's end of the Cloud's WebSocket: open as soon as it is asked for, a CONNACK 0 (the relay takes

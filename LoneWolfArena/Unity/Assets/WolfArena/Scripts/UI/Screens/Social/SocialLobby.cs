@@ -8,7 +8,8 @@
 // chat panel), AskFriendToGroup (the GROUP INVITE out), OpenGroupCode (the keypad), GroupInviteWaiting and
 // InviteAnswered. With SocialEnv.GameCloud / CloudService it also runs lobby_friends.gd's rooms part (LobbyRooms: a
 // PUBLIC room's card every frame, the live room list while a page with the meta "rooms_live" is open, both let go
-// at the exit).
+// at the exit), and says WELCOME BACK once when this phone's progress came back from its restore copy
+// (_say_welcome_back: the Cloud's restore, IRestoreLink.Notice).
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -66,10 +67,19 @@ namespace WolfArena.UI
         /// lines): run by Process and Exit when SocialEnv gives the Cloud (GameCloud or CloudService).</summary>
         public LobbyRooms Rooms { get; } = new LobbyRooms();
 
+        /// <summary>_say_welcome_back's toast: its text and its caption.</summary>
+        public const string WELCOME_BACK = "WELCOME BACK";
+        public const string WELCOME_BACK_LINE = "YOUR PROGRESS WAS RESTORED";
+
+        static readonly Action NoTap = () => { };   // (_say_welcome_back's `func() -> void: pass`)
+
         bool ready;
+        bool welcomeDue;                    // (_say_welcome_back.call_deferred(): the next Process says it)
 
         /// <summary>on_lobby_ready's social part: listen to the online service, the arrow at the right edge, and go
-        /// online (friends and other players see this phone online as soon as the game is open).</summary>
+        /// online (friends and other players see this phone online as soon as the game is open); progress that came
+        /// back from this phone's restore copy is said once, after this frame's work (_say_welcome_back.call_deferred():
+        /// the next Process).</summary>
         public void Ready()
         {
             if (ready)
@@ -83,11 +93,36 @@ namespace WolfArena.UI
             Link.GroupChanged += Team.OnGroupChanged;
             Link.StartLobby();
             Team.OnGroupChanged();          // (a group from before this lobby: back from a match)
+            if (Restore()?.Notice == true)
+                welcomeDue = true;
+        }
+
+        /// <summary>Game.cloud_service().restore: the game's DeviceRestore (Core's IRestoreLink, Cloud.Restore) through
+        /// SocialEnv.CloudService; null without one (no Cloud, or none given to it yet).</summary>
+        IRestoreLink Restore() => Env.CloudService?.Invoke()?.Restore;
+
+        /// <summary>lobby_friends.gd _say_welcome_back: "WELCOME BACK, once and quietly (a toast): this phone's progress
+        /// came back from its restore copy after the login was gone (DeviceRestore; the login says it itself when it was
+        /// still open)." Only while the notice still waits and this lobby is up (`lobby.is_inside_tree()`: Ready ran and
+        /// Exit did not; the integration runs Process only while its lobby is on its panel); a tap only closes it.</summary>
+        public void SayWelcomeBack()
+        {
+            IRestoreLink back = Restore();
+            if (back == null || !back.Notice || !ready)
+                return;
+            back.Notice = false;
+            GameMarks.Mark("welcome back");
+            Toast(WELCOME_BACK, WELCOME_BACK_LINE, NoTap);
         }
 
         /// <summary>process: every frame (nothing is allocated unless something changed or a timer is due).</summary>
         public void Process(double delta)
         {
+            if (welcomeDue)
+            {
+                welcomeDue = false;
+                SayWelcomeBack();
+            }
             Friends.Process(delta);
             Profile.Process(delta);
             Panel.Process(delta);
@@ -114,6 +149,7 @@ namespace WolfArena.UI
             if (!ready)
                 return;
             ready = false;
+            welcomeDue = false;             // (is_instance_valid(lobby): the lobby that went says nothing)
             Friends.Disconnect();
             Group.Disconnect();
             Link.GroupChanged -= Team.OnGroupChanged;

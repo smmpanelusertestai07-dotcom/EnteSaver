@@ -238,6 +238,9 @@ namespace WolfArena.Core
         void Forget(ICloudLink cloud, Action<bool> done);
         void SendOwed();
         List<string> GoneIds();
+        /// device_restore.gd `notice`: WELCOME BACK still to be said, once: by the login's profile step (login.gd
+        /// _welcome_back) or by the lobby (lobby_friends.gd _say_welcome_back), whichever says it sets it false.
+        bool Notice { get; set; }
     }
 
     /// What Cloud reads from ServerApi (cloud.gd's Server.* uses). Implemented by ServerApi.

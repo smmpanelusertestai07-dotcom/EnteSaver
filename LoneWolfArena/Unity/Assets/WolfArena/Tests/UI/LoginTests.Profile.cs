@@ -556,6 +556,46 @@ namespace WolfArena.UI.Tests
             Assert.That(GameMarks.Marked("profile created"), Is.False, "nothing made: the progress is the restore copy's");
         }
 
+        /// <summary>
+        /// login.gd _update_id reads `Game.cloud and Game.cloud.restore.notice` itself: the app's Cloud's restore (the
+        /// DeviceRestore RegisterNet gives it: IRestoreLink.Notice) says that progress came back, and _welcome_back sets
+        /// it false, so the lobby does not say it again (lobby_friends.gd _say_welcome_back). Before, the login's hooks
+        /// were false for good: the restored name and look were never put back and CONFIRM wrote the typed ones over
+        /// them.
+        /// </summary>
+        [Test]
+        public void TheCloudsRestoreSaysThatProgressCameBackAndHearsThatItWasSaid()
+        {
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            view.Process(0.3);
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("profile"), "no Cloud yet: no notice");
+            var cloud = RegisterCloud(PLAYER_ID);
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("profile"), "a Cloud that has no restore yet (RegisterNet gives it)");
+            cloud.Restore = restore;
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("profile"), "the restore has nothing to say");
+            // DeviceRestore.settled (or _take_late) gave the profile this phone's progress back: notice = true
+            var p = game.Profile;
+            p["name"] = "WOLFIE";
+            p["avatar"] = "royal";
+            p["banner"] = "hive";
+            p["xp"] = 4321L;
+            restore.Notice = true;
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("welcome"), "_welcome_back");
+            Assert.That(restore.Notice, Is.False, "Game.cloud.restore.notice = false: said once");
+            Assert.That(Field(view).Text, Is.EqualTo("WOLFIE"), "the name that came back");
+            Assert.That(view.Avatar, Is.EqualTo("royal"));
+            Assert.That(view.Banner, Is.EqualTo("hive"));
+            Assert.That(view.ProfileBox.Q<Label>("Welcome").text, Is.EqualTo("WELCOME BACK"));
+            Assert.That(GameMarks.Marked("profile restored"), Is.True);
+            Button(view, "ConfirmButton").EmitPressed();
+            Assert.That(GV.Str(game.Profile.Get("name")), Is.EqualTo("WOLFIE"), "CONFIRM writes nothing over it");
+            Assert.That(GameMarks.Marked("profile created"), Is.False);
+        }
+
         // ------------------------------------------------------------------ the choices, back
 
         [Test]
