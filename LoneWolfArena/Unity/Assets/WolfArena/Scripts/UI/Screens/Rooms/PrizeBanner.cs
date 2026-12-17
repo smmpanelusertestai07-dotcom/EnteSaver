@@ -42,10 +42,13 @@ namespace WolfArena.UI
             style.display = DisplayStyle.None;
         }
 
-        /// <summary>Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's).</summary>
+        /// <summary>Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's). A HUD that draws on a
+        /// Canvas2D gives the banner its own fonts (Godot's text is the one theme's: the HUD's and the banner's are the same).</summary>
         public static PrizeBanner Attach(VisualElement hud)
         {
             var b = new PrizeBanner();
+            if (hud is Canvas2D drawn && drawn.Fonts != null)
+                b.canvas.Fonts = drawn.Fonts;
             hud.Add(b);
             return b;
         }

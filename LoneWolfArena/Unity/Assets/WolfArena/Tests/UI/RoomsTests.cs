@@ -139,6 +139,27 @@ namespace WolfArena.UI.Tests
             Assert.That(banner.Age, Is.EqualTo(0.0));
         }
 
+        /// <summary>The fonts the HUD draws with (HUD.Create's own, as a scene loaded without the app's start gives them) are the
+        /// banner's too: no registered IUiFonts needed for its "PRIZE" and "ENTRY" texts.</summary>
+        [Test]
+        public void PrizeBanner_Attach_Draws_With_The_Huds_Own_Fonts()
+        {
+            var fonts = new OwnFonts();
+            var hud = new Canvas2D(fonts);
+            PrizeBanner banner = PrizeBanner.Attach(hud);
+            Assert.That(banner.parent, Is.SameAs(hud));
+            Assert.That(banner.Q<Canvas2D>("PrizeBannerArt").Fonts, Is.SameAs(fonts), "the HUD's own fonts (none registered)");
+            PrizeBanner plain = PrizeBanner.Attach(new VisualElement());
+            Assert.That(plain.Q<Canvas2D>("PrizeBannerArt").Fonts, Is.Null, "a parent that draws nothing: the registered ones (none here)");
+        }
+
+        sealed class OwnFonts : IUiFonts
+        {
+            public Font Font(string kind = "bold") => null;
+            public UnityEngine.TextCore.Text.FontAsset FontAsset(string kind = "bold") => null;
+            public FontStyle Style(string kind = "bold") => FontStyle.Normal;
+        }
+
         [Test]
         public void PrizeBanner_Position_Rounds_Half_Away_From_Zero()
         {
