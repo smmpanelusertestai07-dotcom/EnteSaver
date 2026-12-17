@@ -23,10 +23,12 @@
 //                _end_as_ended("MATCH CALLED OFF"): ENDED, no win, no loss ("THE MATCH ENDED"); not counted, "THE MATCH DID
 //                NOT START" and nothing recorded
 //   Lost         the line lost and the way back closed (not back within the room's 30 s, its refusal on the way back:
-//                ROOM_CLOSED, LEFT once the slot is out, the tickets refused), REPLACED (another socket took the slot):
-//                arena.gd's CONNECTION LOST (UI.BAD) "THE MATCH COUNTS AS LEFT" (record_left: LEFT, a defeat) or "THE
-//                MATCH DID NOT START"; the lobby's notice as cloud.gd's rejoin_notice says it once a way back was tried,
-//                as arena.gd's otherwise
+//                ROOM_CLOSED, LEFT once the slot is out, the tickets refused), REPLACED (another socket took the slot),
+//                and a match rejoined after the app was closed that did not come back (OnlineMatch.RejoinLost: its seat
+//                never came to the scene, or another room's; or the room's refusal before its WELCOME): arena.gd's
+//                CONNECTION LOST (UI.BAD) "THE MATCH COUNTS AS LEFT" (record_left: LEFT, a defeat; a rejoin's from its
+//                saved note) or "THE MATCH DID NOT START"; the lobby's notice as cloud.gd's rejoin_notice says it once a
+//                way back was tried (a lost line's, or the rejoin's), as arena.gd's otherwise
 //   Update       KICK BAD_VERSION, BAD_NUMBERS: ServerApi's UPDATE NEEDED, its text the lobby's notice
 //   RoomFull     KICK ROOM_FULL, ROOM_CLOSED before the match was counted: room_details.gd's ROOM FULL, ROOM CLOSED
 //   RoomClosed
@@ -188,7 +190,8 @@ namespace WolfArena.Game.Online
                         return OnlineEndKind.None;
                     break;
             }
-            return KindOf(m.Left, m.State == OnlineMatchState.Failed, ended, ended ? v.End.Reason : ResultReason.RoundsWon,
+            // (a rejoin lost before its seat failed too, but it is the line lost: CONNECTION LOST, never NoSeat's quiet end)
+            return KindOf(m.Left, m.State == OnlineMatchState.Failed && !m.RejoinLost, ended, ended ? v.End.Reason : ResultReason.RoundsWon,
                 m.End, m.Kick, Arena != null && Arena.Counted);
         }
 
@@ -272,7 +275,7 @@ namespace WolfArena.Game.Online
                     CallOff();
                     a?.RecordLeft();
                     Say("CONNECTION LOST", OnlineArenaView.BAD, counts ? COUNTS_AS_LEFT : DID_NOT_START);
-                    if (m.LinesLost > 0)
+                    if (m.LinesLost > 0 || Rejoin(m))
                         Notice("CONNECTION LOST", counts ? "The match could not be rejoined in time: it counts as LEFT (a defeat)."
                             : "The match could not be rejoined in time. Nothing was counted.");
                     else
@@ -314,6 +317,16 @@ namespace WolfArena.Game.Online
                     Tell();
                     break;
             }
+        }
+
+        // a match rejoined after the app was closed that never came back into the room (cloud.gd's rejoin_notice): its seat
+        // never came to the scene, or the room refused it before its WELCOME
+        static bool Rejoin(OnlineMatch m)
+        {
+            if (m.RejoinLost)
+                return true;
+            MatchClient c = m.Resumed != null && m.Session != null ? m.Session.Client : null;
+            return m.Resumed != null && (c == null || !c.View.HasWelcome);
         }
 
         // _called_off: no result to show; the pause closes, the HUD lets go

@@ -3,11 +3,16 @@
 // POST /v1/match/ticket as server/src/match.js gives them (design/MATCH_SERVER.txt TICKETS and MATCHMAKING), and through
 // the game's ServerApi on FakeHttp: a signed POST to the ticket path that the phone's own key signed, and nothing to the
 // live server while ServerConfig.LiveWrites is off.
+// sp-net: the seat on disk (MatchResume: its q, fields, gun numbers and note, never its ticket; offered only in the
+// room's 30 s and with these numbers; a counted seat too late counts as LEFT once) and the lobby's way back
+// (MatchRejoin: the saved q asked at once, the same room's seat taken; another room, a new search, a refusal or the
+// window passing lose it with cloud.gd's rejoin notice; LEAVE MATCH gives it up without one).
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
 {
@@ -475,46 +480,137 @@ namespace WolfArena.Server.Tests
             public string[] List(string userDirPath) => new string[0];
         }
 
-        [Test]
-        public void TheSeatGoesOnDiskWithItsQAndFieldsButNeverItsTicket()
+        const string Room = "q-0123456789abcdef01234567";
+
+        // a seat on disk as OnlineMatch keeps it: a DUO's (mode 2) found with q1 at `t`, played with gun numbers 2,
+        // with `note` (null: none yet)
+        MatchSearch SavedSeat(Files files, long t, GDict note = null, double mode = 2)
         {
             MatchSearch s = NewSearch();
-            s.Quick(2, 1, 2);
-            Give(Ok(SeatAnswer()));
+            s.Quick((int)mode, 1, 2);
+            Give(Ok(SeatAnswer(mode: mode)));
+            Assert.That(MatchResume.Save(files, s.Seat, s.Q, s.Fields, t, 2, note), Is.True);
+            return s;
+        }
+
+        // cloud.gd note_match's note of a counted DUO at 2 rounds to 1, against RIVAL
+        static GDict CountedNote() =>
+            MatchResume.NoteOf(true, 2, 1, "LONE WOLF · DUO", "duo", 4, "RIVAL", "0123456789abcdef0123456789abcdef");
+
+        static GameState NewGame() => new GameState(new MemoryFiles(), new TestClock(), null, new TestLog());
+
+        static GDict LastHistory(GameState game)
+        {
+            var history = (System.Collections.IList)game.Profile.Get("history");
+            Assert.That(history, Is.Not.Null.And.Not.Empty, "a HISTORY entry");
+            return (GDict)history[0];
+        }
+
+        static int HistoryCount(GameState game) => ((System.Collections.IList)game.Profile.Get("history")).Count;
+
+        [Test]
+        public void TheSeatGoesOnDiskWithItsQFieldsNumbersAndNoteButNeverItsTicket()
+        {
             var files = new Files();
-            Assert.That(MatchResume.Save(files, s.Seat, s.Q, s.Fields, 1000000L), Is.True);
+            MatchSearch s = SavedSeat(files, 1000000L);
             Assert.That(files.Exists(MatchResume.PATH), Is.True);
             Assert.That(files.Exists(MatchResume.PATH + ".tmp"), Is.False, "written whole, then renamed");
             Assert.That(files.ReadText(MatchResume.PATH), Does.Not.Contain(Ticket), "the ticket is a secret: never written");
             MatchResumeSeat seat = MatchResume.Load(files);
-            Assert.That(seat.Room, Is.EqualTo("q-0123456789abcdef01234567"));
+            Assert.That(seat.Room, Is.EqualTo(Room));
             Assert.That(seat.Url, Is.EqualTo("wss://wa-match.example/v1/match/q-0123456789abcdef01234567"));
             Assert.That(seat.Q, Is.EqualTo("q1"));
-            Assert.That((seat.Slot, seat.Team, seat.Mode, seat.T), Is.EqualTo((2, 0, 2, 1000000L)));
+            Assert.That((seat.Slot, seat.Team, seat.Mode, seat.T, seat.Numbers), Is.EqualTo((2, 0, 2, 1000000L, 2)));
             Assert.That(GV.Int(seat.Ask.Get("mode")), Is.EqualTo(2));
             Assert.That(seat.Ask.Has("q"), Is.False);
+            Assert.That(seat.Note.Count, Is.EqualTo(0), "no note before the match's view wrote one");
+            Assert.That(seat.Counted, Is.False);
+            Assert.That(seat.Enemy, Is.EqualTo("PLAYER"), "cloud.gd's opponent without a name");
             Assert.That(MatchResume.Touch(files, 1004000L), Is.True);
             Assert.That(MatchResume.Load(files).T, Is.EqualTo(1004000L), "the phone was in the match then");
+
+            // cloud.gd note_match: the note goes with the seat, and a seat played again keeps the note it had
+            Assert.That(MatchResume.Note(files, CountedNote()), Is.True);
+            seat = MatchResume.Load(files);
+            Assert.That(seat.Counted, Is.True);
+            Assert.That(seat.Enemy, Is.EqualTo("RIVAL"));
+            Assert.That(GV.Int(seat.Note.Get(MatchResume.NOTE_MINE)), Is.EqualTo(2));
+            Assert.That(GV.Int(seat.Note.Get(MatchResume.NOTE_ROUND)), Is.EqualTo(4));
+            Assert.That(MatchResume.Save(files, s.Seat, s.Q, s.Fields, 1010000L, 2, seat.Note), Is.True);
+            Assert.That(MatchResume.Load(files).Counted, Is.True, "the note kept with the seat found again");
+            MatchResume.Clear(files);
+            Assert.That(MatchResume.Note(files, CountedNote()), Is.False, "no seat: no note");
+            Assert.That(MatchResume.Touch(files, 1011000L), Is.False);
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
         }
 
         [Test]
-        public void RejoinIsOfferedOnlyWhileTheRoomHoldsTheSlotAndALateOrBrokenFileGoes()
+        public void RejoinIsOfferedOnlyWhileTheRoomHoldsTheSlotWithTheseNumbersAndAnyOtherFileGoes()
         {
-            MatchSearch s = NewSearch();
-            s.Quick(2, 1, 2);
-            Give(Ok(SeatAnswer()));
             var files = new Files();
-            MatchResume.Save(files, s.Seat, s.Q, s.Fields, 1000000L);
-            Assert.That(MatchResume.Offer(files, 1000000L + 20000L), Is.Not.Null, "20 s after: the room still holds it");
+            GameState game = NewGame();
+            SavedSeat(files, 1000000L);
+            Assert.That(MatchResume.Offer(files, 1000000L + 20000L, 2, game), Is.Not.Null, "20 s after: the room still holds it");
             Assert.That(MatchResume.LeftMs(MatchResume.Load(files), 1020000L), Is.EqualTo(10000L));
-            Assert.That(MatchResume.Offer(files, 1000000L + MatchResume.WINDOW_MS - 1000L), Is.Null, "too late to reach the room");
-            Assert.That(files.Exists(MatchResume.PATH), Is.False, "a seat too late goes (cloud.gd try_resume)");
-            files.WriteText(MatchResume.PATH, "{not json");
-            Assert.That(MatchResume.Offer(files, 1000000L), Is.Null);
+            Assert.That(MatchResume.Offer(files, 1000000L + MatchResume.WINDOW_MS - 1L, 2, game), Is.Not.Null, "1 ms left");
+            Assert.That(MatchResume.Offer(files, 1000000L + MatchResume.WINDOW_MS, 2, game), Is.Null,
+                "cloud.gd try_resume: no time left, no rejoin");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "a seat too late goes");
+
+            SavedSeat(files, 1000000L);
+            Assert.That(MatchResume.Offer(files, 1000000L, 3, game), Is.Null, "another build's gun numbers (an update installed)");
             Assert.That(files.Exists(MatchResume.PATH), Is.False);
-            MatchResume.Save(files, s.Seat, s.Q, s.Fields, 1000000L);
+            SavedSeat(files, 1000000L + MatchResume.WINDOW_MS + 5000L);
+            Assert.That(MatchResume.Offer(files, 1000000L, 2, game), Is.Null, "a time ahead of the clock (it went back)");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+
+            files.WriteText(MatchResume.PATH, "{not json");
+            Assert.That(MatchResume.Offer(files, 1000000L, 2, game), Is.Null);
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "a broken file goes");
+            files.WriteText(MatchResume.PATH, "{\"v\": 1, \"room\": \"" + Room + "\"}");
+            Assert.That(MatchResume.Offer(files, 1000000L, 2, game), Is.Null);
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "another version's file goes");
+            SavedSeat(files, 1000000L);
             MatchResume.Clear(files);
-            Assert.That(MatchResume.Offer(files, 1000001L), Is.Null, "over for good: no seat");
+            Assert.That(MatchResume.Offer(files, 1000001L, 2, game), Is.Null, "over for good: no seat");
+            Assert.That(MatchResume.Offer(null, 1000001L, 2, game), Is.Null);
+            Assert.That(HistoryCount(game), Is.EqualTo(0), "none of them was counted: nothing recorded");
+        }
+
+        [Test]
+        public void ACountedSeatTooLateCountsAsLeftOnceWithItsNotesScoreAndOpponent()
+        {
+            var files = new Files();
+            GameState game = NewGame();
+            SavedSeat(files, 1000000L, CountedNote());
+            Assert.That(MatchResume.Offer(files, 1000000L + MatchResume.WINDOW_MS + 1L, 2, game), Is.Null);
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            // cloud.gd _record_resume_left: LEFT (a defeat), the note's score, mode and opponent, no kills, no XP
+            GDict r = game.LastResult;
+            Assert.That(GV.Truthy(r.Get("left")), Is.True);
+            Assert.That(GV.Truthy(r.Get("won")) || GV.Truthy(r.Get("draw")) || GV.Truthy(r.Get("ended")), Is.False);
+            Assert.That(r.Get("enemy"), Is.EqualTo("RIVAL"));
+            Assert.That(r.Get("enemy_id"), Is.EqualTo("0123456789abcdef0123456789abcdef"));
+            Assert.That(r.Get("mode"), Is.EqualTo("LONE WOLF · DUO"));
+            Assert.That(r.Get("mode_id"), Is.EqualTo("duo"));
+            Assert.That(r.Get("difficulty"), Is.EqualTo("ONLINE"));
+            Assert.That((GV.Int(r.Get("score_player")), GV.Int(r.Get("score_bot"))), Is.EqualTo((2L, 1L)));
+            Assert.That((GV.Int(r.Get("kills")), GV.Int(r.Get("xp"))), Is.EqualTo((0L, 0L)));
+            GDict h = LastHistory(game);
+            Assert.That(h.Get("result"), Is.EqualTo("left"), "HISTORY says LEFT");
+            Assert.That(HistoryCount(game), Is.EqualTo(1));
+
+            // once: a seat no longer counted records nothing; a note without its mode_id is LONE WOLF's
+            var seat = new MatchResumeSeat { Room = Room, Q = "q1", Slot = 0, Mode = 1, T = 1L, Note = CountedNote() };
+            Assert.That(MatchResume.RecordLeft(game, seat), Is.True);
+            Assert.That(seat.Counted, Is.False, "the note is no longer counted");
+            Assert.That(MatchResume.RecordLeft(game, seat), Is.False);
+            Assert.That(HistoryCount(game), Is.EqualTo(2));
+            seat.Note = MatchResume.NoteOf(true, 0, 0, "", "", 1, "", "");
+            Assert.That(MatchResume.LeftResult(seat).Get("mode_id"), Is.EqualTo("lonewolf"));
+            Assert.That(MatchResume.LeftResult(seat).Get("enemy"), Is.EqualTo("PLAYER"));
+            Assert.That(MatchResume.LeftResult(null), Is.Null);
+            Assert.That(MatchResume.RecordLeft(null, seat), Is.False, "no profile to record into");
         }
 
         [Test]
@@ -539,6 +635,154 @@ namespace WolfArena.Server.Tests
             Assert.That(bad.State, Is.EqualTo(MatchSearchState.Failed));
             Assert.That(errs, Is.EqualTo(new[] { "bad" }));
             Assert.That(asked, Is.Empty, "nothing asked with a broken q");
+        }
+
+        // ------------------------------------------------------------------ the lobby's way back (MatchRejoin)
+
+        // the lobby's rejoin of a seat saved at 1000000 (`note`: null, none), begun `afterMs` later with numbers 2
+        MatchRejoin BeginRejoin(Files files, GameState game, long afterMs, GDict note = null, double mode = 2)
+        {
+            SavedSeat(files, 1000000L, note, mode);
+            MatchSearch rejoinSearch = NewSearch();
+            return MatchRejoin.Begin(files, game, rejoinSearch, 1000000L + afterMs, 2);
+        }
+
+        [Test]
+        public void TheLobbysRejoinAsksTheSavedQAtOnceAndTakesTheSameRoomsSeat()
+        {
+            var files = new Files();
+            GameState game = NewGame();
+            MatchRejoin r = BeginRejoin(files, game, 12000L, CountedNote());
+            Assert.That(r, Is.Not.Null, "cloud.gd try_resume: in time");
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Asking));
+            Assert.That(asked.Count, Is.EqualTo(1), "the first ask at once");
+            Assert.That(asked[0].Get("q"), Is.EqualTo("q1"), "the saved q: wa-api's same seat, a fresh ticket");
+            Assert.That(GV.Int(asked[0].Get("mode")), Is.EqualTo(2), "the saved fields");
+            Assert.That(r.Line, Is.EqualTo(MatchRejoin.TEAM_LINE), "_show_rejoin's line for a team match");
+            Assert.That(r.Seat.Counted, Is.True);
+            r.Step(1.0 / 60, 1013000L);
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Asking), "no answer yet: still asking");
+
+            Give(Ok(SeatAnswer(ticket: "fresh.ticket")));
+            r.Step(1.0 / 60, 1013500L);
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Seated));
+            Assert.That(r.Search.Seat.Ticket, Is.EqualTo("fresh.ticket"));
+            Assert.That(r.Notice, Is.Null);
+            Assert.That(files.Exists(MatchResume.PATH), Is.True, "the scene plays it: the seat stays on disk");
+            Assert.That(HistoryCount(game), Is.EqualTo(0), "nothing recorded");
+            r.Leave();
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Seated), "LEAVE MATCH does nothing once the seat was handed on");
+            Assert.That(asked.Count, Is.EqualTo(1));
+
+            // the 1 vs 1's line names the opponent (cloud.gd's opponent: PLAYER without a name)
+            MatchRejoin solo = BeginRejoin(new Files(), NewGame(), 1000L, CountedNote(), mode: 1);
+            Assert.That(solo.Line, Is.EqualTo("Your match against RIVAL is still on. Taking you back to it."));
+            MatchRejoin unnamed = BeginRejoin(new Files(), NewGame(), 1000L, null, mode: 1);
+            Assert.That(unnamed.Line, Is.EqualTo("Your match against PLAYER is still on. Taking you back to it."));
+        }
+
+        [Test]
+        public void ASeatInAnotherRoomOrANewSearchLosesTheRejoinWithItsNotice()
+        {
+            // another room's seat: the old one is gone; the new one given up, a counted match LEFT, CONNECTION LOST
+            var files = new Files();
+            GameState game = NewGame();
+            MatchRejoin r = BeginRejoin(files, game, 5000L, CountedNote());
+            Give(Ok(SeatAnswer(room: "q-fedcba9876543210fedcba98", url: "wss://wa-match.example/v1/match/q-fedcba9876543210fedcba98")));
+            r.Step(1.0 / 60, 1005100L);
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Lost));
+            Assert.That(r.Why, Is.EqualTo("rejoin_gone"));
+            Assert.That(asked.Count, Is.EqualTo(2));
+            Assert.That(GV.Truthy(asked[1].Get("leave")), Is.True, "{leave: true}: the other room's seat given up");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(LastHistory(game).Get("result"), Is.EqualTo("left"), "a counted match counts as LEFT");
+            Assert.That(r.Notice, Is.EqualTo(new[] { "CONNECTION LOST", "The match could not be rejoined in time: it counts as LEFT (a defeat)." }));
+
+            // wa-api no longer keeps the seat (a new search queued: "wait"): lost, nothing counted, nothing recorded
+            files = new Files();
+            game = NewGame();
+            r = BeginRejoin(files, game, 5000L);
+            Give(Ok(WaitAnswer(2000)));
+            r.Step(1.0 / 60, 1005100L);
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Lost));
+            Assert.That(r.Why, Is.EqualTo("rejoin_gone"));
+            Assert.That(GV.Truthy(asked[1].Get("leave")), Is.True, "out of the queue");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(HistoryCount(game), Is.EqualTo(0));
+            Assert.That(r.Notice, Is.EqualTo(new[] { "CONNECTION LOST", "The match could not be rejoined in time. Nothing was counted." }));
+            r.Leave();
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Lost), "nothing more once lost");
+        }
+
+        [Test]
+        public void ARefusalOrTheRoomsWindowPassingLosesTheRejoin()
+        {
+            // a refusal that ends the search (another version): lost with its word
+            var files = new Files();
+            MatchRejoin r = BeginRejoin(files, NewGame(), 3000L);
+            Give(No("version", 426));
+            r.Step(1.0 / 60, 1003100L);
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Lost));
+            Assert.That(r.Why, Is.EqualTo("version"));
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+
+            // no answer that gets through (the phone's net): it asks again until the room's 30 s since the seat's t
+            files = new Files();
+            GameState game = NewGame();
+            r = BeginRejoin(files, game, 25000L, CountedNote());
+            Give(No("net", 0));
+            long now = 1025000L;
+            for (int i = 0; i < 60 * 10 && r.State == MatchRejoinState.Asking; i++)
+            {
+                now += 16L;
+                r.Step(1.0 / 60, now);
+                if (pending.Count > 0)
+                    Give(No("net", 0));
+            }
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Lost));
+            Assert.That(r.Why, Is.EqualTo("rejoin_late"));
+            Assert.That(now, Is.GreaterThanOrEqualTo(1000000L + MatchResume.WINDOW_MS), "lost as the window passed");
+            Assert.That(now, Is.LessThan(1000000L + MatchResume.WINDOW_MS + 100L));
+            Assert.That(asked.Count, Is.GreaterThan(1), "asked again meanwhile");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(LastHistory(game).Get("result"), Is.EqualTo("left"));
+            Assert.That(r.Notice[1], Does.Contain("counts as LEFT"));
+        }
+
+        [Test]
+        public void LeaveMatchGivesTheRejoinUpCountsACountedMatchAsLeftAndSaysNothing()
+        {
+            var files = new Files();
+            GameState game = NewGame();
+            MatchRejoin r = BeginRejoin(files, game, 2000L, CountedNote());
+            r.Leave();
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Left));
+            Assert.That(GV.Truthy(asked[1].Get("leave")), Is.True, "{leave: true}: out of the seat on wa-api");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(LastHistory(game).Get("result"), Is.EqualTo("left"), "as QUIT MATCH: the other side wins");
+            Assert.That(r.Notice, Is.Null, "no notice after LEAVE MATCH");
+            Give(Ok(SeatAnswer()));
+            r.Step(1.0 / 60, 1002100L);
+            Assert.That(r.State, Is.EqualTo(MatchRejoinState.Left), "an answer still out changes nothing");
+            r.Leave();
+            Assert.That(asked.Count, Is.EqualTo(2), "once");
+            Assert.That(HistoryCount(game), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void NoRejoinWithoutASeatInTimeAndATooLateCountedOneIsLeftWithoutAnAsk()
+        {
+            var files = new Files();
+            GameState game = NewGame();
+            asked.Clear();
+            Assert.That(MatchRejoin.Begin(files, game, NewSearch(), 1000000L, 2), Is.Null, "no seat on disk");
+            Assert.That(asked, Is.Empty);
+            MatchRejoin late = BeginRejoin(files, game, MatchResume.WINDOW_MS, CountedNote());
+            Assert.That(late, Is.Null, "cloud.gd try_resume: too late, no popup");
+            Assert.That(asked, Is.Empty, "nothing asked");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(LastHistory(game).Get("result"), Is.EqualTo("left"), "_record_resume_left");
+            Assert.That(() => MatchRejoin.Begin(files, game, null, 1000000L, 2), Throws.ArgumentNullException);
         }
     }
 }

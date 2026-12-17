@@ -25,6 +25,9 @@
 // its QUIT MATCH asks first: PauseMenu), also while the line is lost and the way back is open; out before the match (the
 // search, the socket under way); nothing once it is over for good, where the results take it (OnlineScreens:
 // results_screen.gd's back, page 2 to page 1, then the lobby) and the scene goes back on its own.
+// sp-net: a match rejoined after the app was closed (OnlineMatch.Resumed) counts in the match's view as it did (its saved
+// note: OnlineArenaView.Resume), and the view's note goes with the seat on disk (OnlineMatch.NoteSeat). The lobby's way
+// back to it is NetarenaRejoin below (lobby_friends.gd _show_rejoin: REJOINING MATCH... with LEAVE MATCH).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -32,6 +35,8 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.Online;
+using WolfArena.Net;
+using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
 using WolfArena.UI;
@@ -110,6 +115,8 @@ namespace WolfArena.App
             arena.Map = map;
             if (Services.TryGet(out GameState game))
                 arena.ModeId = GV.Str(game.TeamMatch.Get("mode_id", ""));
+            arena.Resume(match.Resumed);         // sp-net: a match rejoined after the app was closed counts as it did
+            arena.NoteMatch = match.NoteSeat;    // (cloud.gd note_match: the match's note kept with its seat on disk)
             controls.Arena = arena;
             var end = go.AddComponent<OnlineEnd>();
             end.Match = match;
@@ -307,6 +314,235 @@ namespace WolfArena.App
             if (results != null && Input.GetKeyDown(KeyCode.Escape))
                 results.GoBack();
             Process(Time.unscaledDeltaTime);
+        }
+    }
+
+    /// <summary>
+    /// sp-net: the lobby's way back into the online match a closed app was in (scripts/lobby_friends.gd on_lobby_ready's
+    /// try_resume, _show_rejoin, _on_net_ended; scripts/cloud.gd try_resume, end_session's rejoin_notice): as a lobby's
+    /// controls are built (LobbyHooks.BackInLobby, then App's Pump), a seat on disk still in time (MatchResume.Offer: a
+    /// counted one too late is recorded as LEFT and goes) is asked for again at once with its saved q and fields
+    /// (Server's MatchRejoin over a MatchSearch of the game's ServerApi), under the popup REJOINING MATCH... (680 wide;
+    /// "Your match against NAME is still on. Taking you back to it." or the team match's line; LEAVE MATCH, red, 240 x 56;
+    /// its X and Android back are LEAVE MATCH too). wa-api's answer with the same room's seat hands it to the match's scene
+    /// (OnlineMatch.OpenResume: game.gd's team_match of the seat's mode, the scene flow's goto_arena; the popup closes as
+    /// lobby.close_layers does); another room, a new search, a failed search or the room's 30 s gone: the popup closes and
+    /// the lobby says CONNECTION LOST with the rejoin's words (a counted match LEFT); LEAVE MATCH gives it up (a counted
+    /// match LEFT, no notice). A popup already open as the rejoin begins (a notice, the name of a first start) stays: the
+    /// rejoin's own comes once it closes, and comes back after one that replaced it. The lobby leaving its panel before
+    /// an answer forgets the search (nothing sent): the file stays for the next lobby while the room keeps the slot.
+    /// </summary>
+    public static class NetarenaRejoin
+    {
+        /// lobby_friends.gd's names: the popup and its button.
+        public const string MODAL = "RejoinModal";
+        public const string LEAVE_BUTTON = "LeaveMatch";
+
+        /// The search the rejoin asks with (null: one over the game's ServerApi; none registered, the file waits). Tests
+        /// set their own.
+        public static Func<MatchSearch> NewSearch { get; set; }
+        /// The clock of the seat's file, unix ms (null: the system's). Tests set their own.
+        public static Func<long> UnixMs { get; set; }
+
+        static Lobby waiting;           // a lobby in its Ready (BackInLobby): the rejoin begins once its controls are built
+        static Lobby lobby;             // the lobby the rejoin is on
+        static MatchRejoin rejoin;      // the way back while asking (null once handed on, lost or left)
+        static VisualElement popup;     // REJOINING MATCH... while it is the popup open
+        static bool behind;             // another popup was open: the rejoin's own once it closes
+        static string[] notice;         // the rejoin lost: CONNECTION LOST once no other popup is open
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void BeforeTheFirstScene() => Install();
+
+        /// The hook (a test that reset LobbyHooks sets it again with this).
+        public static void Install()
+        {
+            LobbyHooks.BackInLobby -= OnBackInLobby;
+            LobbyHooks.BackInLobby += OnBackInLobby;
+        }
+
+        /// The way back under way (null: none).
+        public static MatchRejoin Current => rejoin;
+
+        /// The lobby's popup REJOINING MATCH... (null when it is not the popup open).
+        public static VisualElement Popup => popup;
+
+        static long Now() => UnixMs != null ? UnixMs() : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        static void OnBackInLobby(Lobby l)
+        {
+            waiting = l;
+            Pump.Add(Step);                     // (once: Pump.Add keeps one of each)
+        }
+
+        /// Every frame (App's Pump): a lobby whose controls are built begins the rejoin (try_resume), then the search's
+        /// next ask and its answer, the popup and the notice.
+        public static void Step(double delta)
+        {
+            if (waiting != null && waiting.MainUi != null)
+            {
+                Lobby l = waiting;
+                waiting = null;
+                Begin(l);
+            }
+            MatchRejoin r = rejoin;
+            if (r != null)
+            {
+                r.Step(delta, Now());
+                if (r.State == MatchRejoinState.Seated)
+                {
+                    Seated(r);
+                    return;
+                }
+                if (r.State == MatchRejoinState.Lost)
+                    Lost(r);
+            }
+            Lobby at = lobby;
+            if (at == null)
+                return;
+            VisualElement open = at.Dialogs.Modal;
+            if (popup != null && !ReferenceEquals(open, popup))
+            {
+                popup = null;                   // (another popup took its place: back once that one closes)
+                behind = true;
+            }
+            if (open != null)
+                return;
+            if (behind && rejoin != null)
+                ShowPopup();
+            else if (notice != null)
+            {
+                string[] n = notice;
+                Forget();
+                at.Dialogs.Notice(n[0], n[1]);
+            }
+        }
+
+        // try_resume: a seat still in time asked for again (the popup now, or once the popup open closes)
+        static void Begin(Lobby l)
+        {
+            MatchRejoin before = rejoin;
+            Forget();
+            before?.Search.Stop();              // (another lobby's, never answered: asked again from the file here)
+            if (!Services.TryGet(out GameState game) || !Services.TryGet(out IFileStore files) || !files.Exists(MatchResume.PATH))
+                return;
+            MatchSearch search = NewSearch != null ? NewSearch() : GameSearch();
+            if (search == null)
+                return;                         // (no server to ask: the file waits for a lobby that has one)
+            MatchRejoin r = MatchRejoin.Begin(files, game, search, Now(), MatchProtocol.Numbers);
+            if (r == null)
+                return;
+            Debug.Log("WolfArena: online: rejoining the match the app was in (" + r.Seat.Room + ")");
+            rejoin = r;
+            lobby = l;
+            l.RegisterCallback<DetachFromPanelEvent>(OnDetached);
+            if (l.Dialogs.Modal == null)
+                ShowPopup();
+            else
+                behind = true;
+        }
+
+        // the game's own search: its ServerApi, signed by the game's Cloud (made here if nothing made it yet)
+        static MatchSearch GameSearch()
+        {
+            if (!Services.TryGet(out ServerApi api))
+                return null;
+            if (api.Cloud == null)
+                NetHost.CloudService();
+            return new MatchSearch(api);
+        }
+
+        // _show_rejoin
+        static void ShowPopup()
+        {
+            behind = false;
+            LobbyDialogs d = lobby.Dialogs;
+            UiBox v = d.OpenModal(MatchRejoin.TITLE, 680f);
+            d.Modal.name = MODAL;
+            var t = UiKit.Label(rejoin.Line, 21, UiKit.TEXT, "semi");
+            t.name = "RejoinText";
+            t.style.whiteSpace = WhiteSpace.Normal;
+            UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
+            v.AddChild(t);
+            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
+            v.AddChild(row);
+            var leave = UiKit.Button(MatchRejoin.LEAVE, 22, "danger", new Vector2(240f, 56f));
+            leave.name = LEAVE_BUTTON;
+            row.AddChild(leave);
+            leave.Pressed += Leave;
+            d.OnBack = Leave;
+            popup = d.Modal;
+        }
+
+        /// LEAVE MATCH (the popup's button, its X, Android back): the way back given up (a counted match LEFT), the popup
+        /// closed, no notice.
+        public static void Leave()
+        {
+            MatchRejoin r = rejoin;
+            Lobby l = lobby;
+            bool ours = popup != null && l != null && ReferenceEquals(l.Dialogs.Modal, popup);
+            Forget();
+            r?.Leave();
+            if (ours)
+                l.Dialogs.CloseModal();
+        }
+
+        // _on_net_session: the same room's seat: the match's scene plays it (the popup closes as the match loads)
+        static void Seated(MatchRejoin r)
+        {
+            Lobby l = lobby;
+            bool ours = popup != null && l != null && ReferenceEquals(l.Dialogs.Modal, popup);
+            Forget();
+            if (ours)
+                l.Dialogs.CloseModal();
+            if (!Services.TryGet(out GameState game) || !Services.TryGet(out ISceneFlow flow))
+            {
+                r.Search.Stop();                // (no scene to play it in: the file waits for the next lobby)
+                return;
+            }
+            Debug.Log("WolfArena: online: the match to rejoin is still on: back to it");
+            OnlineMatch.OpenResume(game, flow, r.Search, r.Seat);
+        }
+
+        // _on_net_ended for the rejoin's session: the popup closes, then CONNECTION LOST with the rejoin's words
+        static void Lost(MatchRejoin r)
+        {
+            Debug.LogWarning("WolfArena: online: the match to rejoin is lost: " + r.Why);
+            Lobby l = lobby;
+            if (popup != null && l != null && ReferenceEquals(l.Dialogs.Modal, popup))
+                l.Dialogs.CloseModal();
+            rejoin = null;
+            popup = null;
+            behind = false;
+            notice = r.Notice;
+        }
+
+        static void OnDetached(DetachFromPanelEvent e)
+        {
+            MatchRejoin r = rejoin;
+            Forget();
+            r?.Search.Stop();                   // (nothing sent: the next lobby asks again while the room keeps the slot)
+        }
+
+        static void Forget()
+        {
+            lobby?.UnregisterCallback<DetachFromPanelEvent>(OnDetached);
+            lobby = null;
+            rejoin = null;
+            popup = null;
+            behind = false;
+            notice = null;
+        }
+
+        /// Tests: nothing under way, the test hooks and the lobby hook taken back.
+        public static void ResetForTests()
+        {
+            Forget();
+            waiting = null;
+            NewSearch = null;
+            UnixMs = null;
+            LobbyHooks.BackInLobby -= OnBackInLobby;
+            Pump.Remove(Step);
         }
     }
 }

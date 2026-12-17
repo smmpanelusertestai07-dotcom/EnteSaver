@@ -29,7 +29,8 @@
 // THE TICKET goes from the seat into MatchSession.Begin and nowhere else (it is a secret for its 120 s): the log has
 // the seat's text without it (MatchSeat.ToString).
 // The way back after a lost line or a host's restart is OnlineMatch.Reconnect.cs; after the app itself was closed,
-// OnlineMatch.Resume.cs (the seat on disk without its ticket: Server/MatchResume.cs).
+// OnlineMatch.Resume.cs (the seat on disk without its ticket: Server/MatchResume.cs; the lobby's REJOINING MATCH...
+// hands the seat found again to the scene: BeginResumed).
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -118,10 +119,7 @@ namespace WolfArena.Game.Online
             Search.Failed += OnSearchFailed;
             State = OnlineMatchState.Searching;
             Debug.Log("WolfArena: online: asking for a seat (mode " + mode.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
-            if (resumeSeat != null)
-                Search.Resume(resumeSeat.Ask, resumeSeat.Q);    // the seat a closed app had (OnlineMatch.Resume.cs)
-            else
-                Search.Quick(mode, MatchProtocol.Proto, MatchProtocol.Numbers);
+            Search.Quick(mode, MatchProtocol.Proto, MatchProtocol.Numbers);
         }
 
         /// Leaving for good (the file's head). Before a seat: the match is Over at once.
@@ -145,6 +143,8 @@ namespace WolfArena.Game.Online
         /// One frame of `delta` seconds (Update's real time): the search's next ask, then the socket's end.
         public void Step(double delta)
         {
+            if (FinishPending())
+                return;                         // (a rejoin lost before its seat: OnlineMatch.Resume.cs)
             if (State == OnlineMatchState.Searching)
             {
                 Search.Process(delta);

@@ -24,7 +24,10 @@ namespace WolfArena.App
     /// QUIT MATCH asks first), out of the search before it (OnlineMatch.Quit). Once the match is
     /// over (the room ended it, a KICK, the line lost, or no seat) the scene goes back after OVER_S: game.gd's
     /// team_match cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TRAINING GROUND), through
-    /// the app's ISceneFlow (none registered, as in the PlayMode tests: the scene stays).
+    /// the app's ISceneFlow (none registered, as in the PlayMode tests: the scene stays). A team_match the lobby's
+    /// REJOINING MATCH... opened (sp-net: OnlineMatch.OpenResume, "resume") plays the seat the lobby's search took again
+    /// (OnlineMatch.BeginResumed) and never searches anew: without that seat the match is lost (cloud.gd try_resume's
+    /// end: CONNECTION LOST, a counted match LEFT, back to the lobby).
     /// The services it uses are the app's: ServerApi (its Cloud made first, NetHost.CloudService, when nothing made it:
     /// the Cloud signs every call), INetFactory and GameState; without ServerApi or INetFactory nothing is asked (a log
     /// line says so).
@@ -80,22 +83,39 @@ namespace WolfArena.App
             go.transform.SetParent(transform, false);
             Match = go.AddComponent<OnlineMatch>();
             Match.Done += OnDone;
-            Services.TryGet(out IFileStore files);
-            MatchResumeSeat back = OnlineMatch.ResumeOf(game?.TeamMatch, files, System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            if (back != null)
-                Match.BeginResume(api, net, back);                  // the lobby's REJOIN: the seat a closed app had
+            GDict teamMatch = game?.TeamMatch;
+            if (OnlineMatch.ResumeAsked(teamMatch))
+                Resume(net, teamMatch);                             // the lobby's REJOINING MATCH...: never a new search
             else if (!Match.BeginSeated(Searches.TakeSeated(), net))     // matchmake: the seat the lobby's search found, if any
-                Match.Begin(api, net, Searches.ModeFor(game?.TeamMatch));
+                Match.Begin(api, net, Searches.ModeFor(teamMatch));
             Controls = go.AddComponent<OnlineControls>();
             Controls.Session = Match.Session;
             arena = NetarenaHooks.Attach(this, Match, Controls, view, map);     // netarena: the HUD's controls, the match's view, the pause
+        }
+
+        // sp-net: the match a closed app was in, as the lobby found it again (NetarenaRejoin: the seated search and the saved
+        // seat, OnlineMatch.OpenResume): played (BeginResumed); without them (the scene opened again later: PLAY AGAIN
+        // never asks a rejoin) the rejoin is lost, CONNECTION LOST and a counted match LEFT (ResumeLost), as cloud.gd's
+        // rejoin ends when its session ends before its arena. game.gd's team_match keeps its mode, not the rejoin: the
+        // results' PLAY AGAIN searches anew.
+        void Resume(INetFactory net, GDict teamMatch)
+        {
+            MatchSearch seated = Searches.TakeSeated();
+            MatchResumeSeat seat = OnlineMatch.TakeResume();
+            if (!Match.BeginResumed(seated, net, seat))
+            {
+                seated?.Leave();
+                Services.TryGet(out IFileStore files);
+                Match.ResumeLost("rejoin_late", seat ?? MatchResume.Load(files));
+            }
+            teamMatch.Erase(OnlineMatch.RESUME_KEY);
         }
 
         void OnDone(OnlineMatch match)
         {
             // BACK while still searching: no match to show the end of, back at once
             over = true;
-            backAt = Time.unscaledTime + (match.Left && match.State == OnlineMatchState.Over && match.Search.Seat == null ? 0f : OVER_S);
+            backAt = Time.unscaledTime + (match.Left && match.State == OnlineMatchState.Over && match.Search?.Seat == null ? 0f : OVER_S);
         }
 
         void Update()

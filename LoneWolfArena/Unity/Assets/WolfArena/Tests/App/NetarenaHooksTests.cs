@@ -18,13 +18,23 @@
 // The pause menu itself (flow's PauseMenu in OnlineScreens' UI document) is not opened here: UI's PauseMenuTests cover
 // the menu (and its hiding of PauseMenu.MatchHud), TeamArenaNetSceneTests the online scene on the local match stack;
 // here OnlineScreens holds the match's HUD for it (Hud). The session's voice is NetVoice.hub() (HudNetRules.Hub()).
+// sp-net: a match rejoined after the app was closed: the lobby's hand-off for each mode (OnlineMatch.OpenResume: the
+// seat's own team_match, once; PLAY AGAIN searches anew), the handed seat played (BeginResumed: written again with its
+// note, counted as it was, the view's note kept with it at each fight and round end), a seat in another room lost, a
+// rejoin whose seat never came lost as CONNECTION LOST with a LEFT and never a new search; NetarenaRejoinTests below the
+// lobby's REJOINING MATCH..., TeamArenaNetRejoinTests the scene opened by it.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.Online;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -80,55 +90,258 @@ namespace WolfArena.App.Tests
 
         OnlineArenaView Attach() => NetarenaHooks.Attach(entryGo.transform, match, stand, null, null);
 
-        [Test]
-        public void AMatchBegunAgainFromTheSavedSeatAsksWithItsQAndGivesUpASeatInAnotherRoom()
-        {
-            var files = new MemoryStore();
-            var seat = new MatchResumeSeat
-            {
-                Room = "q-old", Url = "wss://wa-match.example/v1/match/q-old", Q = "savedQ", Slot = 1, Team = 0, Mode = 3,
-                T = 4990000L,
-            };
-            seat.Ask["mode"] = 3L;
-            seat.Ask["proto"] = 1L;
-            seat.Ask["numbers"] = 2L;
-            // the lobby's REJOIN: team_match asks for it, and it is in time
-            var tm = new GDict();
-            tm["resume"] = true;
-            Assert.That(OnlineMatch.ResumeOf(tm, files, 5000000L), Is.Null, "no seat on disk");
-            Assert.That(OnlineMatch.ResumeOf(new GDict(), files, 5000000L), Is.Null, "a new search");
+        // ------------------------------------------------------------------ sp-net: a match rejoined after the app was closed
 
-            var go = new GameObject("Online match (resume test)");
+        internal const string Room = "q-0123456789abcdef01234567";
+        internal const string OtherRoom = "q-fedcba9876543210fedcba98";
+
+        /// wa-api's seat answer for `room` (its numbers doubles, as ServerApi hands them over).
+        internal static ServerReply SeatReply(string room, int mode)
+        {
+            var data = new GDict();
+            data["ok"] = true;
+            data["room"] = room;
+            data["slot"] = 1.0;
+            data["team"] = 0.0;
+            data["mode"] = (double)mode;
+            data["url"] = "wss://wa-match.example/v1/match/" + room;
+            data["ticket"] = "t.t";
+            return new ServerReply { Ok = true, Data = data, Err = "", Code = 200 };
+        }
+
+        /// A search seated at once in `room` (its asks into `bodies` when given; {leave: true} is never answered).
+        internal static MatchSearch SeatedSearch(int mode, string room, List<GDict> bodies = null)
+        {
+            var s = new MatchSearch((body, done) =>
+            {
+                bodies?.Add(body);
+                if (!GV.Truthy(body.Get("leave", false)))
+                    done(SeatReply(room, mode));
+            });
+            s.Quick(mode, MatchProtocol.Proto, MatchProtocol.Numbers);
+            Assert.That(s.State, Is.EqualTo(MatchSearchState.Seated));
+            return s;
+        }
+
+        /// cloud.gd note_match's note of a counted DUO at 2 rounds to 1 against RIVAL, round 4 to play.
+        internal static GDict CountedNote() =>
+            MatchResume.NoteOf(true, 2, 1, "LONE WOLF · DUO", "duo", 4, "RIVAL", "0123456789abcdef0123456789abcdef");
+
+        // ROUND with its scores and last winner (the Round helper keeps them as they were)
+        void ScoredRound(MatchView v, MatchPhase phase, int round, uint start, uint end, uint fightStart, byte mine, byte theirs,
+            byte lastWinner)
+        {
+            msg.Clear();
+            msg.Type = RoomMsg.Round;
+            msg.Round.Phase = (byte)phase;
+            msg.Round.Round = (byte)round;
+            msg.Round.PhaseStart = start;
+            msg.Round.PhaseEnd = end;
+            msg.Round.Teams = 2;
+            msg.Round.Scores[0] = mine;
+            msg.Round.Scores[1] = theirs;
+            msg.Round.LastWinner = lastWinner;
+            msg.Round.Flags = RoundFlags.Zone;
+            msg.Round.Gun = MatchProtocol.None;
+            msg.Round.Picker = MatchProtocol.None;
+            msg.Round.ZoneStartR = MatchQuant.ZoneR16(40);
+            msg.Round.Stage2 = 90;
+            msg.Round.FightStart = fightStart;
+            Assert.That(v.OnMessage(msg, 0), Is.True);
+        }
+
+        [Test]
+        public void TheLobbysRejoinHandsTheSeatToTheSceneAsSoloDuoOrSquadOnceAndPlayAgainSearchesAnew()
+        {
             try
             {
-                var m = go.AddComponent<OnlineMatch>();
-                m.SeatFiles = files;
-                m.UnixMs = () => 5000000L;
-                var bodies = new List<GDict>();
-                var answers = new List<Action<ServerReply>>();
-                m.BeginResume(new MatchSearch((body, done) => { bodies.Add(body); answers.Add(done); }), new NoNet(), seat, false);
-                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Searching));
-                Assert.That(m.Resumed, Is.SameAs(seat));
-                Assert.That(m.Mode, Is.EqualTo(3));
-                Assert.That(bodies[0].Get("q"), Is.EqualTo("savedQ"), "the same q: wa-api's same seat, a fresh ticket");
-                Assert.That(GV.Int(bodies[0].Get("mode")), Is.EqualTo(3));
-
-                // wa-api gives a seat in another room: the old one is gone, the new one given up
-                var data = new GDict();
-                data["ok"] = true;
-                data["room"] = "q-new";
-                data["slot"] = 0.0;
-                data["team"] = 0.0;
-                data["mode"] = 3.0;
-                data["url"] = "wss://wa-match.example/v1/match/q-new";
-                data["ticket"] = "t.t";
-                answers[0](new ServerReply { Ok = true, Data = data, Err = "", Code = 200 });
-                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Failed));
-                Assert.That(m.Err, Is.EqualTo("rejoin_gone"));
-                Assert.That(files.Exists(WolfArena.Server.MatchResume.PATH), Is.False);
+                var cases = new[]
+                {
+                    ((int)MatchMode.Solo, 1L, "solo"), ((int)MatchMode.Duo, 2L, "duo"), ((int)MatchMode.Squad, 4L, "squad"),
+                };
+                foreach (var (mode, size, id) in cases)
+                {
+                    MatchSearch seated = SeatedSearch(mode, Room);
+                    var seat = new MatchResumeSeat { Room = Room, Q = seated.Q, Slot = 1, Mode = mode, T = 1L };
+                    var flow = new ArenaFlow();
+                    OnlineMatch.OpenResume(game, flow, seated, seat);
+                    Assert.That(flow.Arenas, Is.EqualTo(1), "goto_arena: the TeamArenaNet scene (" + id + ")");
+                    GDict tm = game.TeamMatch;
+                    Assert.That(GV.Int(tm.Get("size")), Is.EqualTo(size), "game.gd team_match of the seat's mode, not a DUO");
+                    Assert.That(tm.Get("mode_id"), Is.EqualTo(id));
+                    Assert.That(GV.Truthy(tm.Get("online")), Is.True);
+                    Assert.That(OnlineMatch.ResumeAsked(tm), Is.True, "the scene plays the handed seat, never a new search");
+                    Assert.That(Searches.TakeSeated(), Is.SameAs(seated), "the seated search handed on");
+                    Assert.That(OnlineMatch.TakeResume(), Is.SameAs(seat), "with the saved seat");
+                    Assert.That(OnlineMatch.TakeResume(), Is.Null, "once");
+                    tm.Erase(OnlineMatch.RESUME_KEY);           // (the scene's, once it took them: TeamArenaNetEntry)
+                    Assert.That(OnlineMatch.ResumeAsked(tm), Is.False, "PLAY AGAIN after it searches anew ...");
+                    Assert.That(Searches.ModeFor(tm), Is.EqualTo(mode), "... for the same mode");
+                }
+                Assert.That(OnlineMatch.ResumeAsked(null), Is.False);
+                Assert.That(() => OnlineMatch.OpenResume(game, new ArenaFlow(), null, new MatchResumeSeat()), Throws.ArgumentNullException);
             }
             finally
             {
+                OnlineMatch.ResetResumeForTests();
+                Searches.TakeSeated();
+            }
+        }
+
+        [Test]
+        public void ARejoinPlaysTheHandedSeatCountedAsItWasAndKeepsItsNoteWithTheSeat()
+        {
+            var seatFiles = new MemoryStore();
+            var bodies = new List<GDict>();
+            MatchSearch seated = SeatedSearch((int)MatchMode.Duo, Room, bodies);
+            // the seat as the closed app kept it 8 s ago: counted, 2 rounds to 1 (cloud.gd note_match)
+            Assert.That(MatchResume.Save(seatFiles, seated.Seat, seated.Q, seated.Fields, 4992000L, MatchProtocol.Numbers, CountedNote()),
+                Is.True);
+            Assert.That(seatFiles.Exists(MatchResume.PATH), Is.True);
+            MatchResumeSeat saved = MatchResume.Load(seatFiles);
+            var go = new GameObject("Online match (rejoin test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = seatFiles;
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginResumed(null, new ConnectingNet(), saved, false), Is.False, "no seated search: nothing");
+                Assert.That(m.BeginResumed(seated, new ConnectingNet(), null, false), Is.False, "no saved seat: nothing");
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Idle));
+                Assert.That(m.BeginResumed(seated, new ConnectingNet(), saved, false), Is.True);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Joining), "the seat's socket under way");
+                Assert.That(m.Resumed, Is.SameAs(saved));
+                Assert.That(bodies.Count, Is.EqualTo(1), "no ask of its own: the lobby's seat");
+                MatchResumeSeat kept = MatchResume.Load(seatFiles);
+                Assert.That(kept.T, Is.EqualTo(5000000L), "the seat written again as it came");
+                Assert.That(kept.Counted, Is.True, "with its note");
+
+                // the match's view: counted as it was (arena.gd _net_setup), the saved score until the room's ROUND
+                game.TeamMatch = Searches.SeatMatch(seated.Seat);
+                NetarenaHooks.NewHud = _ => hud;
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                arena.TickClock = () => tick;
+                Assert.That(arena.Resumed, Is.SameAs(saved));
+                Assert.That(arena.Counted, Is.True);
+                Assert.That((arena.ScorePlayer, arena.ScoreBot), Is.EqualTo((2, 1)));
+                Assert.That(log.Lines, Has.Member("[LoneWolf] online match rejoined after a restart"));
+
+                // the room's word: back in round 4's fight at 2 to 1 (counted once, on the phone that began it), the note
+                // kept with the seat; round 4 won: 3 to 1, round 5 to play
+                MatchView v = arena.View;
+                Assert.That(v, Is.SameAs(m.Session.Client.View));
+                DuoRoom(v);
+                tick = 900;
+                ScoredRound(v, MatchPhase.Fight, 4, 600, 600 + 110 * 60, 600, 2, 1, 0);
+                Assert.That(Matches(), Is.EqualTo(0L), "not counted again");
+                GDict note = MatchResume.Load(seatFiles).Note;
+                Assert.That(GV.Truthy(note.Get(MatchResume.NOTE_COUNTED)), Is.True);
+                Assert.That(GV.Int(note.Get(MatchResume.NOTE_ROUND)), Is.EqualTo(4L));
+                Assert.That((GV.Int(note.Get(MatchResume.NOTE_MINE)), GV.Int(note.Get(MatchResume.NOTE_THEIRS))), Is.EqualTo((2L, 1L)));
+                Assert.That(note.Get(MatchResume.NOTE_MODE_ID), Is.EqualTo("duo"));
+                tick = 2000;
+                ScoredRound(v, MatchPhase.Break, 4, 2000, 2300, 600, 3, 1, 0);
+                note = MatchResume.Load(seatFiles).Note;
+                Assert.That(GV.Int(note.Get(MatchResume.NOTE_ROUND)), Is.EqualTo(5L), "arena.gd _end_round: the round to play on");
+                Assert.That((GV.Int(note.Get(MatchResume.NOTE_MINE)), GV.Int(note.Get(MatchResume.NOTE_THEIRS))), Is.EqualTo((3L, 1L)));
+                Assert.That(saved.Note, Is.Not.Null.And.Count.GreaterThan(0));
+                Assert.That(GV.Int(saved.Note.Get(MatchResume.NOTE_MINE)), Is.EqualTo(3L), "the saved seat's note too");
+
+                // QUIT MATCH: LEFT from the room's word (its WELCOME came), not the note's; the file goes
+                ((OnlineScreens)arena.Screens).RecordLeft();
+                Assert.That(History().Count, Is.EqualTo(1));
+                Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"));
+                Assert.That(GV.Int(game.LastResult.Get("score_player")), Is.EqualTo(3L));
+                m.Quit();
+                Assert.That(seatFiles.Exists(MatchResume.PATH), Is.False, "out for good: no way back after a restart either");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void ARejoinSeatedInAnotherRoomIsLostAndItsFileGoes()
+        {
+            var seatFiles = new MemoryStore();
+            MatchSearch first = SeatedSearch((int)MatchMode.Duo, Room);
+            MatchResume.Save(seatFiles, first.Seat, first.Q, first.Fields, 4990000L, MatchProtocol.Numbers, CountedNote());
+            Assert.That(seatFiles.Exists(MatchResume.PATH), Is.True, "a seat on disk to lose");
+            MatchResumeSeat saved = MatchResume.Load(seatFiles);
+            var bodies = new List<GDict>();
+            MatchSearch elsewhere = SeatedSearch((int)MatchMode.Duo, OtherRoom, bodies);
+            var go = new GameObject("Online match (rejoin elsewhere test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = seatFiles;
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginResumed(elsewhere, new ConnectingNet(), saved, false), Is.True);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Failed));
+                Assert.That(m.Err, Is.EqualTo("rejoin_gone"));
+                Assert.That(m.RejoinLost, Is.True);
+                Assert.That(GV.Truthy(bodies[bodies.Count - 1].Get("leave", false)), Is.True, "the other room's seat given up");
+                Assert.That(seatFiles.Exists(MatchResume.PATH), Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void ARejoinWhoseSeatNeverCameIsConnectionLostAndALeftNeverANewSearch()
+        {
+            var seatFiles = new MemoryStore();
+            MatchSearch first = SeatedSearch((int)MatchMode.Duo, Room);
+            MatchResume.Save(seatFiles, first.Seat, first.Q, first.Fields, 4990000L, MatchProtocol.Numbers, CountedNote());
+            Assert.That(seatFiles.Exists(MatchResume.PATH), Is.True);
+            MatchResumeSeat saved = MatchResume.Load(seatFiles);
+            var go = new GameObject("Online match (rejoin lost test)");
+            OnlineEnd.MatchNotice = new List<object>();
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = seatFiles;
+                var done = new List<OnlineMatchState>();
+                m.Done += x => done.Add(x.State);
+                m.ResumeLost("rejoin_late", saved);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Failed));
+                Assert.That(m.Err, Is.EqualTo("rejoin_late"));
+                Assert.That(m.RejoinLost, Is.True);
+                Assert.That(m.Search, Is.Null, "never a new search");
+                Assert.That(seatFiles.Exists(MatchResume.PATH), Is.False, "the seat's file goes");
+                Assert.That(() => m.ResumeLost("rejoin_late", saved), Throws.InvalidOperationException, "one match");
+
+                game.TeamMatch = Searches.SeatMatch(first.Seat);
+                NetarenaHooks.NewHud = _ => hud;
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                Assert.That(arena.Counted, Is.True, "counted as its note says");
+                var end = go.GetComponent<OnlineEnd>();
+                bool back = false;
+                end.Back = () => back = true;
+                m.Step(0.016);
+                Assert.That(done, Is.Empty, "the end is OnlineEnd's (HoldEnd)");
+                end.Step(0.016);
+                Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost), "CONNECTION LOST, never NO SEAT's quiet way back");
+                Assert.That(hud.Words, Has.Some.Contains("CONNECTION LOST"));
+                Assert.That(History().Count, Is.EqualTo(1), "cloud.gd _record_resume_left: a counted match counts as LEFT");
+                Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"));
+                Assert.That(game.LastResult.Get("enemy"), Is.EqualTo("RIVAL"));
+                Assert.That(GV.Int(game.LastResult.Get("score_player")), Is.EqualTo(2L), "the note's score");
+                Assert.That(OnlineEnd.MatchNotice, Is.EqualTo(new List<object>
+                {
+                    "CONNECTION LOST", "The match could not be rejoined in time: it counts as LEFT (a defeat).",
+                }), "the lobby's notice: cloud.gd rejoin_notice");
+                ((OnlineScreens)arena.Screens).RecordLeft();
+                Assert.That(History().Count, Is.EqualTo(1), "once");
+                end.Step(OnlineEnd.CALLED_OFF_S + 0.1);
+                Assert.That(back, Is.True, "back to the lobby after the words");
+            }
+            finally
+            {
+                OnlineEnd.MatchNotice = new List<object>();
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }
@@ -720,6 +933,44 @@ namespace WolfArena.App.Tests
             public Rect EditorPanel { get; set; }
         }
 
+        /// The scene flow's goto_arena counted (nothing loads).
+        internal sealed class ArenaFlow : ISceneFlow
+        {
+            public int Arenas, Lobbies;
+            public void GotoLogin() { }
+            public void GotoLobby() => Lobbies++;
+            public void GotoArena() => Arenas++;
+            public void GotoHudEditor() { }
+            public string Current => SceneNames.Lobby;
+        }
+
+        /// Sockets that are made and stay connecting (nothing leaves the machine): a seat's match is Joining.
+        internal sealed class ConnectingNet : INetFactory
+        {
+            public IWebSocketPeer NewWebSocket() => new ConnectingPeer();
+            public IUdpPeer NewUdp() => throw new InvalidOperationException("WolfArena: no UDP in this test");
+        }
+
+        internal sealed class ConnectingPeer : IWebSocketPeer
+        {
+            public string[] SupportedProtocols { get; set; }
+            public double HeartbeatInterval { get; set; }
+            public int InboundBufferSize { get; set; }
+            public int OutboundBufferSize { get; set; }
+            public int MaxQueuedPackets { get; set; }
+            public int ConnectToUrl(string url) => 0;
+            public void Poll() { }
+            public WsState GetReadyState() => WsState.Connecting;
+            public int GetAvailablePacketCount() => 0;
+            public byte[] GetPacket() => null;
+            public int Send(byte[] data) => 0;
+            public int GetCurrentOutboundBufferedAmount() => 0;
+            public void Close(int code = 1000, string reason = "") { }
+            public int GetCloseCode() => -1;
+            public string GetCloseReason() => "";
+            public string GetSelectedProtocol() => "";
+        }
+
         /// No sockets: the session's client is made with a url no socket is opened for.
         sealed class NoNet : INetFactory
         {
@@ -779,6 +1030,432 @@ namespace WolfArena.App.Tests
             public void Print(string line) => Lines.Add(line);
             public void Warn(string line) => Lines.Add("warn: " + line);
             public void Error(string line) => Lines.Add("error: " + line);
+        }
+    }
+
+    /// <summary>
+    /// sp-net, PlayMode: the lobby's way back into the online match a closed app was in (NetarenaRejoin over MatchRejoin)
+    /// on a lobby built for a 1280 x 720 canvas (Lobby.Ready, no scene), with the seat's file in memory, the searches'
+    /// asks kept here and answered by hand (nothing leaves the machine) and App's Pump stepped by hand:
+    /// - a seat in time: REJOINING MATCH... at once (lobby_friends.gd _show_rejoin: its line, LEAVE MATCH) and the saved
+    ///   q asked; the same room's seat opens the match's scene on it (OnlineMatch.OpenResume), the popup closed;
+    /// - another room's seat, or a new search: the popup closed, CONNECTION LOST with the rejoin's words, a counted match
+    ///   LEFT; LEAVE MATCH and Android back: given up, a counted match LEFT, no notice;
+    /// - no seat, or too late: no popup, nothing asked (a counted one too late recorded as LEFT); no server to ask: the
+    ///   file waits;
+    /// - a popup open as the lobby comes (a first start's name) goes first, and one that replaced the rejoin's gives it
+    ///   back; lost behind one, its notice once that one closes.
+    /// </summary>
+    public class NetarenaRejoinTests
+    {
+        const long Now = 5000000L;
+
+        UiFonts fonts;
+        NetarenaHooksTests.MemoryStore files;
+        GameState game;
+        NetarenaHooksTests.ArenaFlow flow;
+        readonly List<GDict> asks = new List<GDict>();
+        readonly List<Action<ServerReply>> answers = new List<Action<ServerReply>>();
+
+        [SetUp]
+        public void ALobbysServicesWithTheSeatsFileInMemory()
+        {
+            Services.Reset();
+            LobbyHooks.ResetForTests();
+            NetarenaRejoin.ResetForTests();
+            OnlineMatch.ResetResumeForTests();
+            Searches.TakeSeated();
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            GameMarks.ResetForTests();
+            Loading.TopicForTest = "rounds";
+            fonts = new UiFonts();
+            files = new NetarenaHooksTests.MemoryStore();
+            game = new GameState(files, new NetarenaHooksTests.StillClock(), null, new NetarenaHooksTests.LinesLog());
+            game.LoadAll();
+            foreach (var pair in GameState.DEFAULT_SETTINGS)
+                game.Settings[pair.Key] = pair.Value;
+            foreach (var pair in GameState.FIXED_SETTINGS)
+                game.Settings[pair.Key] = pair.Value;
+            game.Profile["name"] = "NEO WOLF 7";
+            game.Profile["name_set"] = true;
+            flow = new NetarenaHooksTests.ArenaFlow();
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<GameState>(game);
+            Services.Register<IFileStore>(files);
+            Services.Register<ISceneFlow>(flow);
+            Services.Register<AutoGraphics>(new AutoGraphics(game, null, () => 1) { Autotest = "unit" });
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            asks.Clear();
+            answers.Clear();
+            NetarenaRejoin.Install();
+            NetarenaRejoin.NewSearch = () => new MatchSearch((body, done) =>
+            {
+                asks.Add(body);
+                answers.Add(done);
+            });
+            NetarenaRejoin.UnixMs = () => Now;
+        }
+
+        [TearDown]
+        public void NothingLeft()
+        {
+            NetarenaRejoin.ResetForTests();
+            OnlineMatch.ResetResumeForTests();
+            Searches.TakeSeated();
+            LobbyHooks.ResetForTests();
+            GameScenes.PendingNotice = null;
+            GameMarks.ResetForTests();
+            Loading.TopicForTest = "";
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        // the seat the closed app kept `agoMs` before now: a DUO in NetarenaHooksTests.Room, counted or not
+        void SeatOnDisk(long agoMs, bool counted)
+        {
+            MatchSearch s = NetarenaHooksTests.SeatedSearch((int)MatchMode.Duo, NetarenaHooksTests.Room);
+            Assert.That(MatchResume.Save(files, s.Seat, s.Q, s.Fields, Now - agoMs, MatchProtocol.Numbers,
+                counted ? NetarenaHooksTests.CountedNote() : null), Is.True);
+        }
+
+        static Lobby NewLobby()
+        {
+            var l = new Lobby();
+            l.Ready(new Vector2(1280f, 720f));
+            return l;
+        }
+
+        // one frame of App's Pump for the rejoin
+        static void Frame() => NetarenaRejoin.Step(1.0 / 60);
+
+        static string TitleOf(VisualElement modal) => modal?.Q<Label>("Title")?.text;
+
+        static ServerReply WaitReply()
+        {
+            var data = new GDict { { "ok", true }, { "wait", true }, { "retry_ms", 2000.0 }, { "waiting", 3.0 } };
+            return new ServerReply { Ok = true, Data = data, Err = "", Code = 200 };
+        }
+
+        System.Collections.IList History() => (System.Collections.IList)game.Profile.Get("history");
+
+        [Test]
+        public void ASeatInTimeIsAskedForAtOnceUnderRejoiningMatchAndTheSameRoomsSeatOpensItsScene()
+        {
+            SeatOnDisk(10000L, true);
+            MatchResumeSeat seat = MatchResume.Load(files);
+            Lobby l = NewLobby();
+            Assert.That(asks, Is.Empty, "not before App's Pump runs once the lobby's controls are up");
+            Frame();
+            Assert.That(asks.Count, Is.EqualTo(1), "cloud.gd try_resume: asked at once");
+            Assert.That(asks[0].Get("q"), Is.EqualTo(seat.Q), "the saved q: wa-api's same seat with a fresh ticket");
+            Assert.That(GV.Int(asks[0].Get("mode")), Is.EqualTo((long)MatchMode.Duo), "with the saved fields");
+            VisualElement popup = l.Dialogs.Modal;
+            Assert.That(popup, Is.Not.Null);
+            Assert.That(popup.name, Is.EqualTo(NetarenaRejoin.MODAL));
+            Assert.That(NetarenaRejoin.Popup, Is.SameAs(popup));
+            Assert.That(TitleOf(popup), Is.EqualTo("REJOINING MATCH..."));
+            Assert.That(popup.Q<Label>("RejoinText").text, Is.EqualTo("Your team match is still on. Taking you back to it."));
+            var leave = popup.Q<UiButton>(NetarenaRejoin.LEAVE_BUTTON);
+            Assert.That(leave, Is.Not.Null, "LEAVE MATCH");
+            Assert.That(leave.text, Is.EqualTo("LEAVE MATCH"), "ui.gd button: the caption is the button's own text");
+            Frame();
+            Assert.That(l.Dialogs.Modal, Is.SameAs(popup), "still asking");
+
+            answers[0](NetarenaHooksTests.SeatReply(NetarenaHooksTests.Room, (int)MatchMode.Duo));
+            Frame();
+            Assert.That(flow.Arenas, Is.EqualTo(1), "the match's scene opened on it (goto_arena)");
+            Assert.That(l.Dialogs.Modal, Is.Null, "the popup closes as the match loads");
+            Assert.That(NetarenaRejoin.Current, Is.Null);
+            Assert.That(OnlineMatch.ResumeAsked(game.TeamMatch), Is.True);
+            Assert.That(game.TeamMatch.Get("mode_id"), Is.EqualTo("duo"));
+            MatchSearch handed = Searches.TakeSeated();
+            Assert.That(handed, Is.Not.Null, "the seated search handed to the scene");
+            Assert.That(handed.Seat.Room, Is.EqualTo(NetarenaHooksTests.Room));
+            Assert.That(OnlineMatch.TakeResume().Q, Is.EqualTo(seat.Q), "with the saved seat");
+            Assert.That(files.Exists(MatchResume.PATH), Is.True, "the seat stays for the scene");
+            Assert.That(History().Count, Is.EqualTo(0));
+            Frame();
+            Assert.That(flow.Arenas, Is.EqualTo(1), "once");
+            Assert.That(asks.Count, Is.EqualTo(1), "nothing more asked");
+        }
+
+        [Test]
+        public void ASeatInAnotherRoomOrANewSearchClosesThePopupAndSaysConnectionLost()
+        {
+            SeatOnDisk(5000L, true);
+            Lobby l = NewLobby();
+            Frame();
+            answers[0](NetarenaHooksTests.SeatReply(NetarenaHooksTests.OtherRoom, (int)MatchMode.Duo));
+            Frame();
+            Assert.That(flow.Arenas, Is.EqualTo(0), "no match to go back to");
+            Assert.That(GV.Truthy(asks[1].Get("leave", false)), Is.True, "{leave: true}: the other room's seat given up");
+            VisualElement notice = l.Dialogs.Modal;
+            Assert.That(notice, Is.Not.Null);
+            Assert.That(notice.name, Is.Not.EqualTo(NetarenaRejoin.MODAL), "the popup closed");
+            Assert.That(TitleOf(notice), Is.EqualTo("CONNECTION LOST"));
+            Assert.That(notice.Q<Label>("NoticeText").text,
+                Is.EqualTo("The match could not be rejoined in time: it counts as LEFT (a defeat)."));
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"), "cloud.gd _record_resume_left");
+            Assert.That(NetarenaRejoin.Current, Is.Null);
+
+            // the next start's lobby, a match not counted: wa-api queued a new search ("wait"): nothing counted
+            l.Dialogs.CloseModal();
+            SeatOnDisk(5000L, false);
+            Lobby next = NewLobby();
+            Frame();
+            Assert.That(next.Dialogs.Modal.name, Is.EqualTo(NetarenaRejoin.MODAL));
+            answers[2](WaitReply());
+            Frame();
+            Assert.That(GV.Truthy(asks[3].Get("leave", false)), Is.True, "out of the queue");
+            Assert.That(TitleOf(next.Dialogs.Modal), Is.EqualTo("CONNECTION LOST"));
+            Assert.That(next.Dialogs.Modal.Q<Label>("NoticeText").text,
+                Is.EqualTo("The match could not be rejoined in time. Nothing was counted."));
+            Assert.That(History().Count, Is.EqualTo(1), "nothing more recorded");
+        }
+
+        [Test]
+        public void LeaveMatchAndAndroidBackGiveTheRejoinUpWithoutANotice()
+        {
+            SeatOnDisk(5000L, true);
+            Lobby l = NewLobby();
+            Frame();
+            l.Dialogs.Modal.Q<UiButton>(NetarenaRejoin.LEAVE_BUTTON).EmitPressed();
+            Assert.That(l.Dialogs.Modal, Is.Null, "the popup closed, no notice");
+            Assert.That(GV.Truthy(asks[1].Get("leave", false)), Is.True, "{leave: true}: out of the seat");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"), "as QUIT MATCH: the other side wins");
+            answers[0](NetarenaHooksTests.SeatReply(NetarenaHooksTests.Room, (int)MatchMode.Duo));
+            Frame();
+            Assert.That(flow.Arenas, Is.EqualTo(0), "an answer still out changes nothing");
+            Assert.That(l.Dialogs.Modal, Is.Null);
+
+            // Android back (and the popup's X) is LEAVE MATCH too; a match not counted records nothing
+            SeatOnDisk(5000L, false);
+            Lobby next = NewLobby();
+            Frame();
+            Assert.That(next.Dialogs.Modal.name, Is.EqualTo(NetarenaRejoin.MODAL));
+            next.Dialogs.Back();
+            Assert.That(next.Dialogs.Modal, Is.Null);
+            Assert.That(GV.Truthy(asks[3].Get("leave", false)), Is.True);
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(NetarenaRejoin.Current, Is.Null);
+        }
+
+        [Test]
+        public void NoPopupWithoutASeatInTimeAndATooLateCountedOneIsLeft()
+        {
+            Lobby first = NewLobby();
+            Frame();
+            Assert.That(asks, Is.Empty, "no seat on disk: nothing asked");
+            Assert.That(first.Dialogs.Modal, Is.Null);
+
+            SeatOnDisk(MatchResume.WINDOW_MS, true);
+            Lobby late = NewLobby();
+            Frame();
+            Assert.That(asks, Is.Empty, "cloud.gd try_resume: too late, nothing asked");
+            Assert.That(late.Dialogs.Modal, Is.Null, "no popup, no notice");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False);
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"), "_record_resume_left");
+
+            // no server to ask (no ServerApi registered): the file waits for a lobby that can ask
+            NetarenaRejoin.NewSearch = null;
+            SeatOnDisk(1000L, false);
+            Lobby without = NewLobby();
+            Frame();
+            Assert.That(without.Dialogs.Modal, Is.Null);
+            Assert.That(files.Exists(MatchResume.PATH), Is.True);
+        }
+
+        [Test]
+        public void APopupOpenAsTheLobbyComesGoesFirstAndOneThatReplacesTheRejoinsGivesItBack()
+        {
+            game.Profile["name_set"] = false;           // a first start: the lobby asks for a name first
+            SeatOnDisk(5000L, false);
+            Lobby l = NewLobby();
+            VisualElement nameEditor = l.Dialogs.Modal;
+            Assert.That(nameEditor, Is.Not.Null, "the name editor of a first start");
+            Frame();
+            Assert.That(asks.Count, Is.EqualTo(1), "the rejoin asks all the same");
+            Assert.That(l.Dialogs.Modal, Is.SameAs(nameEditor), "the popup open stays");
+            l.Dialogs.CloseModal();
+            Frame();
+            Assert.That(l.Dialogs.Modal.name, Is.EqualTo(NetarenaRejoin.MODAL), "REJOINING MATCH... once it closed");
+
+            l.Dialogs.Notice("A NOTICE", "Something else to say.");
+            Frame();
+            Assert.That(TitleOf(l.Dialogs.Modal), Is.EqualTo("A NOTICE"), "a popup that replaced it stays");
+            l.Dialogs.CloseModal();
+            Frame();
+            Assert.That(l.Dialogs.Modal.name, Is.EqualTo(NetarenaRejoin.MODAL), "and gives it back");
+
+            // lost behind another popup: CONNECTION LOST once that one closes
+            l.Dialogs.Notice("A NOTICE", "Something else to say.");
+            answers[0](WaitReply());
+            Frame();
+            Assert.That(TitleOf(l.Dialogs.Modal), Is.EqualTo("A NOTICE"));
+            l.Dialogs.CloseModal();
+            Frame();
+            Assert.That(TitleOf(l.Dialogs.Modal), Is.EqualTo("CONNECTION LOST"));
+            Assert.That(NetarenaRejoin.Current, Is.Null);
+        }
+    }
+
+    /// <summary>
+    /// sp-net, PlayMode: the TeamArenaNet scene opened by the lobby's way back (OnlineMatch.OpenResume through the app's
+    /// own scene flow), with the app's services as stand-ins that send nothing (ServerApi without HTTP, sockets that stay
+    /// connecting, the HUD a fake): the scene plays the handed seat (BeginResumed: no ask of its own; counted as its note
+    /// says; game.gd's team_match no longer asks a rejoin, so PLAY AGAIN searches anew), and a scene opened for a rejoin
+    /// without its seat never searches anew (the reviewer's R1): CONNECTION LOST, a counted match LEFT, the rejoin's notice.
+    /// </summary>
+    public class TeamArenaNetRejoinTests
+    {
+        NetarenaHooksTests.MemoryStore files;
+        GameState game;
+        ArenaOnly flow;
+
+        /// The app's scene flow for the arena only (the lobby and the rest written down, never loaded).
+        sealed class ArenaOnly : ISceneFlow
+        {
+            readonly SceneFlow real = new SceneFlow();
+            public readonly List<string> Calls = new List<string>();
+            public void GotoLogin() => Calls.Add("login");
+            public void GotoLobby() => Calls.Add("lobby");
+            public void GotoArena()
+            {
+                Calls.Add("arena");
+                real.GotoArena();
+            }
+            public void GotoHudEditor() => Calls.Add("hud editor");
+            public string Current => real.Current;
+        }
+
+        /// A phone with an identity that signs nothing (nothing is sent here).
+        sealed class StillCloud : ICloudLink
+        {
+            public string MyId => "0123456789abcdef0123456789abcdef";
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "";
+            public string RoomTid => "";
+            public string JoinState => "";
+            public string JoiningCode() => "";
+            public string RoomStartedCode() => "";
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group => null;
+        }
+
+        [SetUp]
+        public void TheAppsServicesSendingNothing()
+        {
+            Services.Reset();
+            OnlineMatch.ResetResumeForTests();
+            Searches.TakeSeated();
+            OnlineEnd.MatchNotice = new List<object>();
+            var log = new NetarenaHooksTests.LinesLog();
+            files = new NetarenaHooksTests.MemoryStore();
+            game = new GameState(files, new NetarenaHooksTests.StillClock(), null, log);
+            game.LoadAll();
+            flow = new ArenaOnly();
+            Services.Register<GameState>(game);
+            Services.Register<IFileStore>(files);
+            Services.Register<ISceneFlow>(flow);
+            Services.Register(new ServerApi(null, new NetarenaHooksTests.StillClock(), files, game, log) { Cloud = new StillCloud() });
+            Services.Register<INetFactory>(new NetarenaHooksTests.ConnectingNet());
+            NetarenaHooks.NewHud = _ => new NetarenaHooksTests.MatchHud();
+        }
+
+        [UnityTearDown]
+        public IEnumerator LeaveAnEmptyScene()
+        {
+            Scene s = SceneManager.GetSceneByName(SceneNames.TeamArenaNet);
+            if (s.IsValid() && s.isLoaded)
+            {
+                SceneManager.SetActiveScene(SceneManager.CreateScene("TeamArenaNetRejoinTests.Empty"));
+                yield return SceneManager.UnloadSceneAsync(s);
+            }
+            NetarenaHooks.NewHud = null;
+            OnlineEnd.MatchNotice = new List<object>();
+            OnlineMatch.ResetResumeForTests();
+            Searches.TakeSeated();
+            Services.Reset();
+        }
+
+        static long UnixNow() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        static IEnumerator Until(Func<bool> done, string what, float seconds = 20f)
+        {
+            float until = Time.realtimeSinceStartup + seconds;
+            while (!done())
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), what);
+                yield return null;
+            }
+        }
+
+        // the seat the closed app kept 6 s ago (counted, 2 rounds to 1), from a search seated in NetarenaHooksTests.Room
+        MatchSearch SeatOnDisk(List<GDict> bodies = null)
+        {
+            MatchSearch seated = NetarenaHooksTests.SeatedSearch((int)MatchMode.Duo, NetarenaHooksTests.Room, bodies);
+            Assert.That(MatchResume.Save(files, seated.Seat, seated.Q, seated.Fields, UnixNow() - 6000L, MatchProtocol.Numbers,
+                NetarenaHooksTests.CountedNote()), Is.True);
+            return seated;
+        }
+
+        [UnityTest]
+        public IEnumerator TheLobbysRejoinOpensTheMatchsSceneOnTheHandedSeat()
+        {
+            var bodies = new List<GDict>();
+            MatchSearch seated = SeatOnDisk(bodies);
+            MatchResumeSeat saved = MatchResume.Load(files);
+            OnlineMatch.OpenResume(game, flow, seated, saved);
+            TeamArenaNetEntry entry = null;
+            yield return Until(() => (entry = UnityEngine.Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && entry.Match != null,
+                "TeamArenaNetEntry begins the rejoined match");
+            OnlineMatch m = entry.Match;
+            Assert.That(m.Resumed, Is.SameAs(saved), "BeginResumed: the handed seat");
+            Assert.That(m.Search, Is.SameAs(seated));
+            Assert.That(m.State, Is.EqualTo(OnlineMatchState.Joining), "its socket under way");
+            Assert.That(bodies.Count, Is.EqualTo(1), "no search of its own");
+            Assert.That(OnlineMatch.ResumeAsked(game.TeamMatch), Is.False, "PLAY AGAIN after it searches anew");
+            Assert.That(game.TeamMatch.Get("mode_id"), Is.EqualTo("duo"));
+            Assert.That(m.GetComponent<OnlineArenaView>().Counted, Is.True, "counted as its note says");
+            Assert.That(MatchResume.Load(files).Counted, Is.True, "the seat kept on disk with its note");
+        }
+
+        [UnityTest]
+        public IEnumerator ASceneOpenedForARejoinWithoutItsSeatIsConnectionLostNeverANewSearch()
+        {
+            MatchSearch seated = SeatOnDisk();
+            GDict tm = Searches.SeatMatch(seated.Seat);
+            tm[OnlineMatch.RESUME_KEY] = true;          // (nothing handed: its seat never came in time)
+            game.TeamMatch = tm;
+            flow.GotoArena();
+            TeamArenaNetEntry entry = null;
+            yield return Until(() => (entry = UnityEngine.Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && entry.Match != null,
+                "TeamArenaNetEntry opens");
+            OnlineMatch m = entry.Match;
+            Assert.That(m.State, Is.EqualTo(OnlineMatchState.Failed));
+            Assert.That(m.Err, Is.EqualTo("rejoin_late"));
+            Assert.That(m.Search, Is.Null, "never a new quick search");
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "the seat's file goes");
+            Assert.That(OnlineMatch.ResumeAsked(game.TeamMatch), Is.False);
+            var end = m.GetComponent<OnlineEnd>();
+            yield return Until(() => end.Kind != OnlineEndKind.None, "the end known");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost), "CONNECTION LOST");
+            var history = (System.Collections.IList)game.Profile.Get("history");
+            Assert.That(history.Count, Is.EqualTo(1));
+            Assert.That(((GDict)history[0]).Get("result"), Is.EqualTo("left"), "a counted match counts as LEFT");
+            Assert.That(OnlineEnd.MatchNotice, Is.EqualTo(new List<object>
+            {
+                "CONNECTION LOST", "The match could not be rejoined in time: it counts as LEFT (a defeat).",
+            }));
         }
     }
 }
