@@ -484,7 +484,8 @@ the admin panel's REPORTS page, admin/src/reports.js)
   THE REPORTS PAGE (the admin panel, under MORE): NEEDS YOU, AUTOMATIC, ALL; one player: every
   report (its words and lines as typed, put in as text), the automatic check, his refereed matches,
   his bans; NO VIOLATION, BAN (1, 3, 7 or 30 days, or for good; the reason his game shows; a note
-  for the audit log) and LIFT (which can tell the reporters NO VIOLATION FOUND). Every decision is
+  for the audit log) and LIFT (which can tell the reporters of the reports that ban decided NO
+  VIOLATION FOUND; reports another ban decided stay ACTION TAKEN). Every decision is
   in the AUDIT LOG. A ban, automatic or given there, stops the tickets of the new game's online
   matches only (403 "banned" with until, level and reason): games 1.13 and 1.14 ask for no
   ticket, so BLOCK on PLAYERS keeps their players out.

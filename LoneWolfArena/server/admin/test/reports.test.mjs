@@ -268,6 +268,39 @@ test('LIFT: the owner\'s ban or an automatic one, once; with tell the reporters 
   assert.deepEqual((await admin.get('report', { target: b.id })).body.log.map((x) => x.action), ['bans_lift', 'reports_ban']);
 });
 
+test('LIFT with tell: only the reports the lifted ban decided read NO VIOLATION FOUND; another ban\'s stay ACTION TAKEN', async () => {
+  const env = fresh();
+  const [a, b, c] = await players(env, 3);
+  const admin = await loggedIn(env);
+  // the owner bans b for his chat, from a's report (it reads ACTION TAKEN)
+  assert.equal((await send(env, a, b, { reason: 'abuse_chat', ctx: 'chat', ctx_id: '' })).status, 200);
+  assert.equal((await admin.post('reports/ban', { target: b.id, days: 30, reason: 'abuse_chat', note: 'insults', op: newOp() })).status, 200);
+  const owned = q1(env, 'SELECT id FROM player_bans').id;
+  // then the automatic check bans him for aim from c's report (as src/reports.js writes it: the
+  // ban's at is its reports' decided), and the referee bans him once more on its own
+  clock.add(MIN);
+  addReport(env, c, b, { state: 'action', decider: 'auto', decided: Date.now(), shown: Date.now() });
+  const aim = autoBan(env, b, { at: Date.now(), level: 1 });
+  const referee = Number(env.DB.db
+    .prepare("INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room) VALUES ('q-r:t:0', ?, ?, 'FLOOD', 2, 0, 'kick', 'q-r')")
+    .run(b.id, Date.now()).lastInsertRowid);
+  const reasons = () => q(env, 'SELECT reason, state FROM reports WHERE target = ? ORDER BY id', b.id).map((x) => `${x.reason} ${x.state}`);
+  assert.deepEqual(reasons(), ['abuse_chat action', 'cheat action']);
+  clock.add(MIN);
+  // the referee's ban decided no report: lifting it with tell tells nobody
+  const r0 = await admin.post('bans/lift', { target: b.id, kind: 'auto', id: referee, tell: true, op: newOp() });
+  assert.deepEqual([r0.status, r0.body.told, reasons()], [200, 0, ['abuse_chat action', 'cheat action']]);
+  // the AIM ban: c's cheat report only; a's chat report stays ACTION TAKEN (the owner's ban holds)
+  const r1 = await admin.post('bans/lift', { target: b.id, kind: 'auto', id: aim, tell: true, op: newOp() });
+  assert.deepEqual([r1.status, r1.body.told, reasons()], [200, 1, ['abuse_chat action', 'cheat clear']]);
+  assert.deepEqual([await mine(env, a), await mine(env, c)], [['action'], ['no_violation']]);
+  assert.equal(logRows(env, 'bans_lift')[1].detail.told, 1);
+  // the owner's ban: a's report now
+  const r2 = await admin.post('bans/lift', { target: b.id, kind: 'owner', id: owned, tell: true, op: newOp() });
+  assert.deepEqual([r2.status, r2.body.told, reasons()], [200, 1, ['abuse_chat clear', 'cheat clear']]);
+  assert.deepEqual(await mine(env, a), ['no_violation']);
+});
+
 test("the AUDIT LOG has words for every decision of REPORTS and for everything its detail holds", async () => {
   const env = fresh();
   const [a, b, c] = await players(env, 3);

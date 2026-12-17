@@ -3686,7 +3686,7 @@
 
   function liftSheet(d, b, chipOf, reload) {
     const auto = b.kind === 'auto';
-    const tell = switchRow('TELL THE REPORTERS NO VIOLATION', 'Their reports that read ACTION TAKEN then read NO VIOLATION FOUND.', false);
+    const tell = switchRow('TELL THE REPORTERS NO VIOLATION', 'The reports this ban decided then read NO VIOLATION FOUND. Reports another ban decided stay.', false);
     const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
     const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
     changeSheet({
