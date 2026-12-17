@@ -500,6 +500,7 @@ namespace WolfArena.UI
             }
             if (t.Kind == "duel")
                 duelWith = "";                           // (taken: no DUEL_NOT_TAKEN after its match)
+            GroupSeat = t.Kind == "group" || t.Kind == "duel" ? t.Search : null;   // (unity/sp-start: PLAY AGAIN TOGETHER's)
             Searches.Hand(t.Search);
             ForgetRoom();
             UiKit.Play("match_found", FOUND_DB);
