@@ -53,3 +53,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   WA_HARDENED define; the settings put back after the build; never a development, fast or goldens build) and the
   JsonUtility types High stripping must keep (Assets/WolfArena/link.xml). Tests: Tests/Editor/ReleaseHardeningTests.cs,
   LinkXmlTests.cs.
+  Scripts/Server/Diag/LogScrub.cs and Scripts/App/Platform/ReleaseLog.cs (a release build's log: print lines only in the
+  crash report's ring, never in logcat; warnings, errors and exceptions scrubbed of names, e-mails, UPI ids, IPs, URL
+  queries, app paths, codes, ids, tokens and long numbers before logcat). Tests: Tests/Server/LogScrubTests.cs
+  (dotnet), Tests/App/ReleaseLogTests.cs (PlayMode).
