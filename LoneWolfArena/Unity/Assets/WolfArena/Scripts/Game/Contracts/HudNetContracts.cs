@@ -21,6 +21,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
@@ -156,7 +157,8 @@ namespace WolfArena.Game
 
         static HubView hubView;
 
-        sealed class HubView : IHudVoice
+        /// [sp-voice] IVoiceLevels too: the HUD's speaking indicators (NetVoice.TalkLevel, TalkHeld, MutedThisSession).
+        sealed class HubView : IHudVoice, IVoiceLevels
         {
             public readonly NetVoice Of;
 
@@ -186,6 +188,9 @@ namespace WolfArena.Game
             public void SetSpeakerMode(int m) => Of.SetSpeakerMode(m);
             public void SetPushToTalk(bool on) => Of.SetPushToTalk(on);
             public bool Speaking(string id) => NetVoice.Speaking(id);
+            public double TalkLevel(string id) => Of.TalkLevel(id);
+            public bool TalkHeld => Of.TalkHeld;
+            public bool MutedHere(string id) => NetVoice.MutedThisSession(id);
         }
     }
 }

@@ -17,7 +17,10 @@
 // - out of the round: the own fall for a moment, then the nearest teammate up, NEXT, the one who did it once no teammate
 //   is up, nobody again at a new round's PREP; the 1 vs 1's rival; the eliminated view's camera (the own body, then cut
 //   to the one watched);
-// - a team frame allocating nothing.
+// - a team frame allocating nothing;
+// - [sp-voice] whose voice each fighter is for the team list's speaking indicators (ITeamVoiceIds): the ids the talk
+//   heard on the seats, none for this phone's own fighter or a seat not heard, and none at all while no match talk
+//   room is registered (through OnlineTalk as NetarenaHooks wires it).
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
 using System.Collections.Generic;
@@ -265,6 +268,78 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.Members(2).Count, Is.EqualTo(0), "no such team");
             Assert.That(arena.TeamLeader(0), Is.Null, "nobody hosts on the match server");
             Assert.That(arena.TeamLeader(1), Is.Null);
+        }
+
+        [Test]
+        public void TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats()
+        {
+            Duo();
+            IReadOnlyList<IFighterView> mine = arena.Members(0);
+            IReadOnlyList<IFighterView> theirs = arena.Members(1);
+            Assert.That(arena.VoiceIdOf(mine[1]), Is.EqualTo(""), "no talk yet: not known");
+            string mate = new string('a', 32), foe = new string('b', 32);
+            arena.PlayerIdOf = s => s == 1 ? mate : s == 2 ? foe : "";      // (NetarenaHooks: OnlineTalk.IdOf)
+            Assert.That(mine[1].PlayerId, Is.EqualTo(""), "(the fighter view itself carries no player id)");
+            Assert.That(arena.VoiceIdOf(mine[1]), Is.EqualTo(mate), "MATE's seat (slot 1): the id its talk heard");
+            Assert.That(arena.VoiceIdOf(theirs[0]), Is.EqualTo(foe), "FOE1's (slot 2)");
+            Assert.That(arena.VoiceIdOf(theirs[1]), Is.EqualTo(""), "a seat not heard yet");
+            Assert.That(arena.VoiceIdOf(arena.Player), Is.EqualTo(""), "this phone's own: the HUD asks for it as ME");
+            Assert.That(arena.VoiceIdOf(null), Is.EqualTo(""));
+            ITeamVoiceIds ids = arena;
+            Assert.That(ids.VoiceIdOf(mine[1]), Is.EqualTo(mate), "what the team HUD reads (HudTeam)");
+        }
+
+        /// [sp-voice] The whole way to a teammate's voice id, through the match's talk as NetarenaHooks wires it (the
+        /// arena's PlayerIdOf is OnlineTalk.IdOf): the ids come only from the match's talk room (IMatchTalkRoom). With
+        /// none registered (the Cloud's is TODO(lan)) no seat has one, so the team list's teammate rows and the voice
+        /// popup's player rows stay dark; once a room heard a seat, the team list reads its id.
+        [Test]
+        public void ATeammatesVoiceIdComesFromTheMatchTalkRoomOnly()
+        {
+            OnlineTalk talk = session.gameObject.AddComponent<OnlineTalk>();
+            talk.enabled = false;                   // (its frames are the test's: Step)
+            talk.Arena = arena;
+            talk.ServerRoom = () => "q-0123456789abcdef01234567";
+            arena.PlayerIdOf = talk.IdOf;
+            Duo();
+            IReadOnlyList<IFighterView> mine = arena.Members(0);
+            ITeamVoiceIds ids = arena;
+            talk.Step();
+            Assert.That(talk.Room, Is.Null, "(no talk room registered)");
+            Assert.That(ids.VoiceIdOf(mine[1]), Is.EqualTo(""), "no talk room: no id, so MATE's row cannot show MATE talking");
+
+            string mate = new string('a', 32);
+            var room = new SeatIdsRoom();
+            room.Ids[1] = mate;
+            talk.Room = room;
+            talk.Step();
+            Assert.That(room.InSession, Is.True, "(the talk room entered at the WELCOME)");
+            Assert.That(ids.VoiceIdOf(mine[1]), Is.EqualTo(mate), "MATE's seat: the id the talk room heard");
+            Assert.That(ids.VoiceIdOf(arena.Members(1)[0]), Is.EqualTo(""), "FOE1's seat: not heard yet");
+            Assert.That(ids.VoiceIdOf(arena.Player), Is.EqualTo(""), "this phone's own: the HUD asks for it as ME");
+        }
+
+        /// A match talk room that only enters and tells the ids it heard on the seats (the test's `Ids`).
+        sealed class SeatIdsRoom : IMatchTalkRoom
+        {
+            public readonly Dictionary<long, string> Ids = new Dictionary<long, string>();
+            bool inRoom;
+
+            public void Enter(string room, byte[] aes, byte[] mac, long size, List<object> roster) => inRoom = true;
+            public void Roster(List<object> roster) { }
+            public void Leave() => inRoom = false;
+            public bool InSession => inRoom;
+            public string IdOf(long slot) => Ids.TryGetValue(slot, out string id) ? id : "";
+            public string SendChat(string text, bool teamOnly = false) => "OFF";
+            public string SendQuick(long id, bool teamOnly = false) => "OFF";
+            public string SendSticker(long id) => "OFF";
+            public string SendMarker(GVec3 pos) => "OFF";
+            public void LiveMarkers(List<KeyValuePair<string, GVec3>> into) => into.Clear();
+            public bool VoiceMate(string id) => false;
+            public long VoiceMates() => 0;
+            public (long Mates, long Takers) TeamLineMates() => (0, 0);
+            public event Action<string, string, bool> ChatFrom { add { } remove { } }
+            public event Action<long, string> StickerFrom { add { } remove { } }
         }
 
         [Test]

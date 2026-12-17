@@ -149,7 +149,8 @@ namespace WolfArena.UI
         /// out: Godot's "Matches, chat and voice are end-to-end encrypted" (the match server reads every match:
         /// design/MATCH_SERVER.txt WHY AND WHAT) and "Direct connection" (NetDirect and its STUN servers are not
         /// ported). The port's own: "The game's match server" (MATCH_SERVER.txt TICKETS, MATCHMAKING, RESULTS,
-        /// ANTI-CHEAT, HOSTS AND STORAGE: MatchSearch, MatchSocket, which keeps the ticket in memory only), "Chat and
+        /// ANTI-CHEAT, HOSTS AND STORAGE: MatchSearch, MatchSocket, which keeps the ticket in memory only; the integrity
+        /// report a release build's asks carry, IntegrityReport.NoticeWords, exactly while its switch is on), "Chat and
         /// voice are end-to-end encrypted" (Godot's words of chat, which stays on the relay), "Reporting a player"
         /// (ReportRules, ServerApi.Report.cs; the server's keeping: server/README.txt REPORTS) and "Crash reports"
         /// (DiagReport, DiagQueue, SettingsCrash, ServerConfig.DiagUrl; the service's scrub, address key and keeping:
@@ -237,7 +238,7 @@ namespace WolfArena.UI
                     + "run on Cloudflare. While you search for a match, your phone asks the game's server for a place in one: "
                     + "it sends what you want to play (the mode, or a custom room's code, your team and its rules, or a PAID "
                     + "CUSTOM room's challenge), which version of the match messages your game uses, your outfit and, in a "
-                    + "group, your group's player IDs. The server answers with a place and a pass that works for %d minutes, "
+                    + "group, your group's player IDs.%s The server answers with a place and a pass that works for %d minutes, "
                     + "which your phone keeps only in memory and gives to the match server over an encrypted connection. "
                     + "During the match your phone sends only what you do (the stick, where you look and the buttons you "
                     + "press), and the match server plays the match and decides everything in it: it reads the whole match, "
@@ -251,7 +252,7 @@ namespace WolfArena.UI
                     + "hits). From these it stops cheating by itself: it keeps a score for each player ID, a player whose aim "
                     + "looks helped plays only against others like them, and proven tampering, or an aim that keeps looking "
                     + "helped, gets a ban (1 day, then 7 days, then for good). A banned player cannot play online matches "
-                    + "until the ban ends.", passMinutes)),
+                    + "until the ban ends.", IntegrityReport.NoticeWords(), passMinutes)),
                 ("Chat and voice are end-to-end encrypted", GStr.Format("Chat and voice are encrypted on the players' phones, "
                     + "with keys only they hold, before they leave them: the relay only passes on scrambled data, and they never "
                     + "go through the match server. A chat message to a friend is encrypted so that only your friend's phone "

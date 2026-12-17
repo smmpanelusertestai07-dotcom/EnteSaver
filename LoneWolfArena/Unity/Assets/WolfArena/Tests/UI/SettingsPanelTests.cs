@@ -1247,7 +1247,17 @@ namespace WolfArena.UI.Tests
             p.ShowTab(1);              // make_ui.gd's order: the panel opened, SENSITIVITY, CONTROLS, then SOUND
             p.ShowTab(2);
             p.ShowTab(3);
+            Assert.That(p.Q("MicTalk"), Is.Not.Null, "MIC TEST's speaking indicator (new in Unity: TalkIndicatorTests)");
+            LeaveOutNewInUnityParts(p);
             AssertPage(p, PageTree("sound 1280x720"), "settings SOUND");
+        }
+
+        /// <summary>[sp-voice] The parts new in Unity inside Godot's rows, each marked MyReports.NEW_IN_UNITY (MIC TEST's
+        /// speaking indicator: TalkIndicatorTests), taken out of the page so that its rows can be held to Godot's.</summary>
+        static void LeaveOutNewInUnityParts(SettingsPanel p)
+        {
+            foreach (var e in p.Scroll.Query<VisualElement>().Where(x => x != p.Scroll && UiLayout.HasMeta(x, MyReports.NEW_IN_UNITY)).ToList())
+                e.RemoveFromHierarchy();
         }
 
         /// <summary>SOUND's rows: music, sound effects and the voice 0-100 in steps of 5 (a drag on the slider in

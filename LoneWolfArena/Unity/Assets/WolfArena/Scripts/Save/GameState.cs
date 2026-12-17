@@ -2073,6 +2073,8 @@ namespace WolfArena.Save
         /// build whose migration window has ended (FileStore.OpenForGame: decision (b)).
         public static int EraseSnapshot(IFileStore files)
         {
+            if (files is IFileStoreLayer layer)
+                files = layer.Inner;            // a phone's sealing layer (SealedFileStore): the files folder's store keeps the snapshot
             if (files is not ISnapshotKeeper keeper)
                 return 0;
             try

@@ -72,7 +72,11 @@ namespace WolfArena.App
                     + "): no file is read or written in this run");
                 return;
             }
-            Services.Register<IFileStore>(files);
+            // sp-secure: on a phone the store goes under the sealing layer of the secret files (Save/SealedFileStore.cs:
+            // it opens a sealed file whatever its switch says and seals only while the switch is on); the Editor and the
+            // tests keep the files folder's store itself.
+            ISecretCipher cipher = AndroidSecretCipher.ForThisPhone(log);
+            Services.Register<IFileStore>(cipher == null ? files : new SealedFileStore(files, cipher, log, FileStore.GodotText));
             log.Print("WolfArena: user:// = " + files.Root);
         }
     }

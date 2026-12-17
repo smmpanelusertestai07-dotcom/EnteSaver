@@ -23,6 +23,9 @@
 //   - Godot's frames are PackedFloat32Array and Vector2 (32-bit floats) with GDScript's 64-bit float arithmetic in
 //     between: so here (float storage, double arithmetic). roundi is Godot's (half away from zero) until the foundation
 //     lane's GMath.Roundi is on this branch (CATCH-UP foundation: then GMath.Roundi).
+// UNITY ONLY (sp-voice lane): TalkLevel(id) and TalkHeld, the level the speaking indicator (Core.Rules' TalkPulse) shows
+// for a player: this phone's microphone while its voice goes out, another player's frame as it plays here (each talker
+// keeps when its pushed frames play and their RMS: Talker.Plays, LevelAt). Nothing Godot does changes (NetVoiceTalkTests).
 // Held to Godot by NetVoiceTests (Goldens/Relay/voice.txt, make_voice.gd: the consts, the codec, the gate, the tables,
 // the capture's cut, the tone; and the cases of tests/voice_unit.gd, by name).
 using System;
@@ -264,7 +267,37 @@ namespace WolfArena.Net.Protocol
             internal double Wait;
             internal long Room;
             internal long Ms;
+            // [sp-voice, Unity only: the speaking indicator's level, TalkLevel] the last PLAYS frames pushed into the
+            // generator: when each starts playing (ms, this phone's clock) and its RMS, a ring (kept: nothing per frame)
+            internal readonly long[] PlaysAt = new long[PLAYS];
+            internal readonly double[] PlaysRms = new double[PLAYS];
+            internal int PlaysNext;
+            internal int PlaysN;
+
+            /// A frame pushed: it plays from `at` (ms) for FRAME_MS, at `rms`.
+            internal void Plays(long at, double rms)
+            {
+                PlaysAt[PlaysNext] = at;
+                PlaysRms[PlaysNext] = rms;
+                PlaysNext = (PlaysNext + 1) % PLAYS;
+                PlaysN = Math.Min(PlaysN + 1, PLAYS);
+            }
+
+            /// The RMS of the frame playing at `now` (ms): the newest one that has started, while it lasts; else 0.
+            internal double LevelAt(long now)
+            {
+                for (int k = 1; k <= PlaysN; k++)
+                {
+                    int i = (PlaysNext - k + PLAYS) % PLAYS;
+                    if (PlaysAt[i] <= now)
+                        return now < PlaysAt[i] + FRAME_MS ? PlaysRms[i] : 0.0;
+                }
+                return 0.0;
+            }
         }
+
+        /// [sp-voice] The frames a talker's level ring keeps: more than its generator holds (VoiceRing: ten of FRAME_SAMPLES).
+        internal const int PLAYS = 12;
 
         // ---------------------------------------------------------------- the settings
 
@@ -1143,6 +1176,7 @@ namespace WolfArena.Net.Protocol
             long buffered = t.Room - t.Player.FramesAvailable;
             if (buffered < FRAME_SAMPLES / 4 && q.Count < START_FRAMES && t.Wait < START_WAIT_S)
                 return;
+            long at = clock.TicksMs + buffered * 1000 / RATE;   // [sp-voice] the next frame plays after what is buffered
             while (q.Count > 0 && t.Player.FramesAvailable >= FRAME_SAMPLES)
             {
                 byte[] frame = q[0];
@@ -1150,8 +1184,37 @@ namespace WolfArena.Net.Protocol
                 int n = DecodeInto(frame, decoded);
                 t.Player.Push(decoded, n);
                 FramesHeard += 1;
+                t.Plays(at, RmsOf(decoded, 0, n));                // [sp-voice] the speaking indicator's level (TalkLevel)
+                at += (long)n * 1000 / RATE;
             }
         }
+
+        /// [sp-voice, Unity only: the speaking indicator, Core.Rules' TalkPulse] The voice's level a player's indicator
+        /// shows now (0..1 RMS; 0: silent, not heard or muted). ME: the microphone's last frame while this phone's voice
+        /// goes out (the open microphone's gate open, or TALK held) or the MIC TEST runs. Another player: the frame of
+        /// theirs this phone's speaker plays now (a frame pushed into the generator plays once the ones before it have:
+        /// Feed notes when), so the indicator moves with what is heard, not ahead of it. Asked every frame, so nothing
+        /// here allocates: a session mute is the set's (SetMuted drops the talker too); a blocked player's frames never
+        /// reach a talker (OnVoice asks IsMuted for each one), and the screens show a muted player's icon from IsMuted.
+        public double TalkLevel(string id)
+        {
+            if (id == null)
+                return 0.0;
+            if (id == ME)
+                return Capturing && (Sending || TestLoop) ? Level : 0.0;
+            if (MutedThisSession(id))
+                return 0.0;
+            Talker t = TalkerOf(id);
+            return t != null ? t.LevelAt(clock.TicksMs) : 0.0;
+        }
+
+        /// [sp-voice] Muted here for this session (a MUTE button): what the speaking indicators ask every frame (a set,
+        /// nothing allocated; IsMuted also asks the profile's blocked list).
+        public static bool MutedThisSession(string id) => id != null && muted.Contains(id);
+
+        /// [sp-voice] PUSH TO TALK's TALK is held while the microphone runs: this phone's indicator shows even in silence.
+        /// (push_to_talk() read without a boxed default: asked every frame, it allocates nothing.)
+        public bool TalkHeld => Capturing && !TestLoop && PttHeld && GV.Truthy(game.Settings.Get("push_to_talk"));
 
         // ---------------------------------------------------------------- Godot's maths
 

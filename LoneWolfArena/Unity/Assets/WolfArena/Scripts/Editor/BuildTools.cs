@@ -89,7 +89,8 @@ namespace WolfArena.EditorTools
         /// and Gradle compiles them into its shared caches. Tools/build_apk.sh --release signs the finished
         /// APK with apksigner instead, and Check refuses a build while PlayerSettings hold a keystore.
         /// WA_DEVELOPMENT=1 makes a development build; WA_FAST=1 (uwrun apk &lt;worktree&gt; &lt;out.apk&gt; fast) a fast
-        /// test APK (PrepareFast). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build.
+        /// test APK (PrepareFast). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build. Every
+        /// release build is hardened, and a test APK with WA_HARDEN=1 (ReleaseHardening: never a development build).
         /// </summary>
         public static void BuildApk()
         {
@@ -114,6 +115,7 @@ namespace WolfArena.EditorTools
             var saved = goldens ? new GoldenBuild.Saved() : null;
             // (never the goldens APK: uwrun refuses that, and it is ARM64 alone already)
             var fast = !goldens && Environment.GetEnvironmentVariable("WA_FAST") == "1" ? new FastSaved() : null;
+            ReleaseHardening.Saved harden = null;
             try
             {
                 string output = Argument("-buildOutput") ?? Environment.GetEnvironmentVariable("WA_APK_OUT");
@@ -131,6 +133,12 @@ namespace WolfArena.EditorTools
                 // DEBUG, which only a development player defines (the Input System's test hooks use its DEBUG-only
                 // remote connection: a release build of them does not compile).
                 bool development = goldens || Environment.GetEnvironmentVariable("WA_DEVELOPMENT") == "1";
+                // Every release build is hardened (ReleaseHardening: managed stripping High, IL2CPP Master, no debugging);
+                // a test APK when WA_HARDEN=1 (the goldens APK, whose package GoldenBuild changes, is never a release).
+                bool release = !goldens && ReleaseHardening.IsRelease(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android),
+                    File.Exists(ReleaseKeysFile));
+                if (ReleaseHardening.Wanted(release, Environment.GetEnvironmentVariable(ReleaseHardening.Ask)))
+                    harden = new ReleaseHardening.Saved();
                 var options = new BuildPlayerOptions
                 {
                     scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
@@ -150,6 +158,11 @@ namespace WolfArena.EditorTools
                 }
                 if (fast != null)
                     what += ", " + PrepareFast(fast);
+                if (harden != null)
+                {
+                    what += ", " + ReleaseHardening.Prepare(harden, development, fast != null, goldens);
+                    options.extraScriptingDefines = ReleaseHardening.WithDefine(options.extraScriptingDefines);
+                }
                 int heap = GradleHeapMb();
                 if (heap > 0)
                 {
@@ -191,6 +204,18 @@ namespace WolfArena.EditorTools
                     try
                     {
                         RestoreFast(fast);
+                    }
+                    catch (Exception e)
+                    {
+                        // (as above)
+                        Debug.LogException(e);
+                    }
+                }
+                if (harden != null)
+                {
+                    try
+                    {
+                        ReleaseHardening.Restore(harden);
                     }
                     catch (Exception e)
                     {

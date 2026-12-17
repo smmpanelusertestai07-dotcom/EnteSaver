@@ -18,8 +18,11 @@
 // TODO(social): the code reaches the room's players in social's messages: CodeReady fires on the owner's phone once the
 // match server made the room (a group's "gstart", a SOLO room's challenge "rc", a group DUEL's "gd", an accepted
 // challenge), and the players' phones call RoomTickets.Join with it. Until then a free room's players cannot be seated.
-// TODO(rooms): the room page hears Ended (a START that did not go after all: its START button back, the notice is shown
-// over the lobby) and may show Lobby() (the players the match server has in the room).
+// The room screens hear Ended (UI/Screens/Rooms/RoomsHost.cs TicketEnded: a START that did not go after all gives its
+// START button back; the notice is shown over the lobby). Lobby() (the players the match server has in the room) is the
+// match server's own list: the room page shows the room's players as the Godot game's does (the room's group).
+// A room's seat keeps the room for after its match (Cloud.RoomKeep, as lobby_friends.gd _on_net_session's room_keep):
+// back in the lobby, Cloud.RoomResume opens it again and the room screens show it (RoomsHost.LobbyReady).
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -317,8 +320,8 @@ namespace WolfArena.UI
         /// The room this phone made has its code (kind, code). TODO(social): the code goes to the room's players.
         public static event Action<string, string> CodeReady;
 
-        /// A room ticket ended without a seat (kind, the notice's text; "" when nothing is said). TODO(rooms): the room
-        /// page gives its START back.
+        /// A room ticket ended without a seat (kind, the notice's text; "" when nothing is said): the room page gives its
+        /// START back (RoomsHost.TicketEnded, as room_page.gd follow_status does once the room's status is ok again).
         public static event Action<string, string> Ended;
 
         /// The owner's phone sent this room's code (TODO(social): from "gstart", "rc", "gd" or the challenge's answer):
@@ -467,7 +470,8 @@ namespace WolfArena.UI
         /// LobbyFriends._on_net_session for a room's seat: busy while this lobby loads a match already (_match_loading),
         /// and for a 1 vs 1 while START is greyed (a team match's, session_multi, is taken then: a member's START is
         /// greyed); the match's rules (Game.room_rules: the room's, none for a duel or a group), the paid challenge marked
-        /// as this match's (Server.match_starting), the room left, the seat handed to the match scene.
+        /// as this match's (Server.match_starting), the room kept for after the match (room_keep: on_lobby_ready's
+        /// room_resume opens it again) and then left (close_room, leave_join), the seat handed to the match scene.
         void OnRoomFound(RoomTicket t)
         {
             ISearchLobby l = lobby;
@@ -490,7 +494,7 @@ namespace WolfArena.UI
                 api.MatchStarting(c);
             if (c != null)
             {
-                // TODO(social): c.RoomKeep() first (social's Cloud.Rooms.cs): the same room again after its match
+                c.RoomKeep();                    // (a room's match: the same room again after it, on_lobby_ready)
                 c.CloseRoom();
                 c.LeaveJoin();
             }

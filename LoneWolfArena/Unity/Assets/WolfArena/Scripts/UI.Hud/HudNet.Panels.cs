@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Net;
 using WolfArena.Game;
 
 namespace WolfArena.UI.Hud
@@ -463,9 +464,18 @@ namespace WolfArena.UI.Hud
             return h;
         }
 
-        /// SpeakingMark: a small sound mark that lights while that player speaks.
-        void DrawSpeakingMark(ICanvas2D ci, string id)
+        /// SpeakingMark: a small sound mark that lights while that player speaks. [sp-voice, Unity only] While they talk
+        /// (their speaking indicator shows: TalkOf, stepped by Tick) it buzzes in a sound ring, the bars as loud as the
+        /// voice, as the lobby popup's rows do (SpeakingMark.DrawBuzzing; calm: the lit bars standing still in a steady
+        /// ring); else Godot's bars as ported. Public for the tests.
+        public void DrawSpeakingMark(ICanvas2D ci, string id)
         {
+            TalkPulse tp = pulses.Showing(id);
+            if (tp != null && !preview)
+            {
+                SpeakingMark.DrawBuzzing(ci, ci.Size, tp, CalmMotion.Calm);
+                return;
+            }
             bool on = Speaking(id);
             Color col = on ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.25f);
             Vector2 c = ci.Size * 0.5f;
