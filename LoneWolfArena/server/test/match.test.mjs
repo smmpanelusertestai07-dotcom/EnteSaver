@@ -943,7 +943,10 @@ test('without own keys the shared key works as before', async () => {
   }
 });
 
-test('hostKey: the local rule matches the hosts\' rule for every env combination', () => {
+test('hostKey and roomPass: wa-api uses the hosts\' own (one place), right for every env combination', () => {
+  // src/match.js takes both from match/src/host/sign.js: they cannot drift apart
+  assert.equal(hostKey, hostSign.hostKey);
+  assert.equal(roomPass, hostSign.roomPass);
   // [MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE, MATCH_SERVER_KEY] (null: not in env) -> [the
   // Cloudflare host's key, the Node host's key]: the known answers of match/src/host/sign.js hostKey
   const TABLE = [
@@ -968,8 +971,7 @@ test('hostKey: the local rule matches the hosts\' rule for every env combination
   ];
   const envOf = (vals) =>
     Object.fromEntries(['MATCH_SERVER_KEY_CF', 'MATCH_SERVER_KEY_NODE', 'MATCH_SERVER_KEY'].map((k, i) => [k, vals[i]]).filter(([, v]) => v !== null));
-  // (once the hosts' sign.js has its hostKey, the two copies are held to the same answers)
-  const rules = [['src/match.js', hostKey], ...(typeof hostSign.hostKey === 'function' ? [['match/src/host/sign.js', hostSign.hostKey]] : [])];
+  const rules = [['src/match.js', hostKey], ['match/src/host/sign.js', hostSign.hostKey]];
   for (const [where, rule] of rules) {
     for (const [vals, want] of TABLE) assert.deepEqual([rule(envOf(vals), 'cf'), rule(envOf(vals), 'node')], want, `${where} ${JSON.stringify(vals)}`);
     const all = { ...OWN_KEYS, MATCH_SERVER_KEY: 'sh' };
