@@ -60,3 +60,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   Tools/check_project.py's release checks (ProjectSettings' release values, the JsonUtility types in link.xml, no
   debuggable, backup, cleartext or user-CA value in the game's XML and C#, no http:// or ws:// URL but loopback, the
   hardening's files in place). Tests: Tools/test_check_project.py.
+  Scripts/Save/SealedFileStore.cs and Scripts/App/Platform/AndroidSecretCipher.cs (on a phone the secret files go
+  through a layer that seals them at rest with an AES-256-GCM key made in Android's key store, which never leaves it;
+  the switch SEAL_SECRETS is off until the key store passes its tests on real phones; a sealed file is read open
+  whatever the switch says; one that cannot be opened is read as it is, so the carry-over rules keep it;
+  CarryOver.EraseSnapshot reaches the files folder's store under the layer). Tests: Tests/Save/SealedFileStoreTests.cs
+  (dotnet), Tests/App/SealedGameFilesTests.cs (PlayMode).
