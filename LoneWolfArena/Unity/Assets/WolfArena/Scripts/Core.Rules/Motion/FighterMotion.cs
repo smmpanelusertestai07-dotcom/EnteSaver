@@ -67,6 +67,12 @@ namespace WolfArena.Core.Rules.Motion
         public double EaseT;            // _ease_t (1: eased)
         public GVec3 Nudged;            // _nudged(by): this tick's moves for room (a stance change outside a tick: its own)
         public bool StanceRefused;      // stance_refused: this tick's jump found no room to stand up
+
+        // The body's basis as the engine has it: each living tick's rotation.y = aim_yaw rebuilds it from the angle and
+        // the scale the node reads back from the basis the last tick left (the move set the transform since), and a
+        // turned basis' columns are a little short of 1 (Basis::get_scale): the yaw and the x and z scale of the last
+        // rotation.y (BasisSx 0: none yet, the node's identity basis). FighterMotion.TurnBasis, BasisOf.
+        public float BasisYaw, BasisSx, BasisSz;
     }
 
     /// <summary>
@@ -358,7 +364,7 @@ namespace WolfArena.Core.Rules.Motion
                 if (!s.OnFloor) // CATCH-UP guns
                     velocity.y = (float)(velocity.y - GRAVITY * Dt); // CATCH-UP guns
                 Slide(ref s, ref velocity, world); // CATCH-UP guns
-                world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), (float)s.AimYaw);
+                world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), BasisOf(s));
                 world.Bodies.Publish(s);
                 return s; // CATCH-UP guns
             }
@@ -372,7 +378,9 @@ namespace WolfArena.Core.Rules.Motion
             // fighter.gd `if not is_player`: a bot's body faces its aim; lying, the way it lies (the player's: its frames)
             if (s.BodyFacesLie)
                 s.BodyTurn = s.Stance == Stance.Prone ? GMath.Wrapf(s.ProneYaw - s.AimYaw, -Math.PI, Math.PI) : 0.0;
-            // rotation.y = aim_yaw; flat = Basis(Vector3.UP, aim_yaw): the engine takes the angle as a float
+            // rotation.y = aim_yaw (the body's basis: TurnBasis); flat = Basis(Vector3.UP, aim_yaw): the engine takes the
+            // angle as a float
+            TurnBasis(ref s);
             float yaw = (float)s.AimYaw; // CATCH-UP guns
             float cos = MathF.Cos(yaw), sin = MathF.Sin(yaw); // CATCH-UP guns
             // dir2 = move_dir.limit_length(1.0)
@@ -444,10 +452,31 @@ namespace WolfArena.Core.Rules.Motion
             if (nowFloor) // CATCH-UP guns
                 s.PeakY = s.Position.y; // CATCH-UP guns
             s.WasAir = !nowFloor; // CATCH-UP guns
-            world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), (float)s.AimYaw);
+            world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), BasisOf(s));
             world.Bodies.Publish(s);
             return s; // CATCH-UP guns
         }
+
+        /// <summary>
+        /// fighter.gd's `rotation.y = aim_yaw` on a body whose last move_and_slide set its transform since the last one:
+        /// Node3D reads the scale back from the basis the last tick left (Basis::get_scale: the columns' lengths) and
+        /// builds the basis from the Euler angle and that scale (set_euler_scale). A turned basis' columns are a little
+        /// short of 1 in floats (at -PI/4 the first tick's cos 0.70710677 becomes 0.70710671 the next): the engine meets
+        /// the body through that basis (BasisOf).
+        /// </summary>
+        internal static void TurnBasis(ref FighterMotionState s)
+        {
+            float sx = 1f, sz = 1f;     // (never turned yet: the node's identity basis, scale 1)
+            if (s.BasisSx != 0f)
+                BasisOf(s).ScaleXZ(out sx, out sz);
+            s.BasisYaw = (float)s.AimYaw;
+            s.BasisSx = sx;
+            s.BasisSz = sz;
+        }
+
+        /// <summary>The body's basis as the engine has it: its last rotation.y's (TurnBasis), or the identity before any.</summary>
+        internal static GodotBasis BasisOf(in FighterMotionState s) =>
+            s.BasisSx == 0f ? GodotBasis.Identity : GodotBasis.FromYawScaled(s.BasisYaw, s.BasisSx, s.BasisSz);
 
         // move_and_slide() on the body the state describes, and the state after it
         static void Slide(ref FighterMotionState s, ref V3 velocity, MotionWorld world)
@@ -460,9 +489,9 @@ namespace WolfArena.Core.Rules.Motion
             // the engine has them (BodyRoster.EngineAt: where the last physics step left them, turned as it left them);
             // without bodies_on it is the match server's motion.js step, the capsule's against the map alone
             body.MeetsBodies = s.BodiesOn;
-            // rotation.y = aim_yaw, every living tick before move_and_slide (a dead fighter keeps the last one: its
-            // aim does not move): the engine tests the capsule through the body's basis
-            body.Basis = GodotBasis.FromYaw((float)s.AimYaw);
+            // the engine tests the capsule through the body's basis (rotation.y = aim_yaw every living tick before
+            // move_and_slide: TurnBasis; a dead fighter keeps the last one)
+            body.Basis = BasisOf(s);
             body.Radius = (float)StanceRadius(s.Stance);
             body.Height = (float)h;
             body.ColliderY = (float)(h * 0.5);

@@ -107,7 +107,7 @@ namespace WolfArena.Core.Rules.Motion
                 otherC[others] = new V3(at.x, at.y + h * 0.5f, at.z);   // (the collider's position.y: height / 2)
                 otherR[others] = (float)FighterMotion.StanceRadius(e.Stance);
                 otherH[others] = h;
-                otherB[others] = GodotBasis.FromYaw(roster.EngineYawOf(e));
+                otherB[others] = roster.EngineBasisOf(e);
                 others++;
             }
         }

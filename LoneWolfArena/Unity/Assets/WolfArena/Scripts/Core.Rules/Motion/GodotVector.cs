@@ -116,6 +116,25 @@ namespace WolfArena.Core.Rules.Motion
             return new GodotBasis(new V3(c, 0f, s), new V3(0f, 1f, 0f), new V3(-s, 0f, c));
         }
 
+        /// <summary>
+        /// A Node3D's basis after rotation.y = yaw with the scale (sx, 1, sz) it read back from its basis before
+        /// (Basis::set_euler_scale: from_euler's Y rotation times the scale's diagonal): rows (cos * sx, 0, sin * sz),
+        /// (0, 1, 0), (-sin * sx, 0, cos * sz).
+        /// </summary>
+        public static GodotBasis FromYawScaled(float yaw, float sx, float sz)
+        {
+            float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+            return new GodotBasis(new V3(c * sx, 0f, s * sz), new V3(0f, 1f, 0f), new V3(-s * sx, 0f, c * sz));
+        }
+
+        /// <summary>Basis::get_scale's x and z of a basis turned about Y (its determinant positive): the lengths of
+        /// its first and last columns.</summary>
+        public void ScaleXZ(out float sx, out float sz)
+        {
+            sx = new V3(R0.x, R1.x, R2.x).Length();
+            sz = new V3(R0.z, R1.z, R2.z).Length();
+        }
+
         /// <summary>Basis::xform: the rows dotted with v.</summary>
         public V3 Xform(V3 v) => new V3(R0.Dot(v), R1.Dot(v), R2.Dot(v));
 

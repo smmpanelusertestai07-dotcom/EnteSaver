@@ -426,7 +426,7 @@ namespace WolfArena.Core.Rules.Motion
         /// </summary>
         static void ApartMove(ref FighterMotionState s, MotionWorld world, V3 by)
         {
-            V3 at = world.Body.ScriptMoveAndCollide(V3.From(s.Position), GodotBasis.FromYaw((float)s.AimYaw),
+            V3 at = world.Body.ScriptMoveAndCollide(V3.From(s.Position), FighterMotion.BasisOf(s),
                 (float)FighterMotion.StanceRadius(s.Stance), (float)FighterMotion.StanceHeight(s.Stance), by);
             s.Position = at.ToG();
         }

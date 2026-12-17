@@ -173,15 +173,19 @@ namespace WolfArena.Core.Rules.Tests
         // head on, a sprint into a dummy, a jump under a roof, lying down in a corner: under .NET to the bit; the Editor's
         // Mono rounds some float steps otherwise, and a long touch grows that to a millimetre: team_mates_cross 0.94 mm,
         // so 2). The known parts:
-        // - pileup_3, pileup_4: the order the engine meets the other bodies in. Godot's broadphase hands them to
-        //   test_body_motion in its BVH tree's order, this step in the roster's; with three or more bodies touching, the
-        //   recovery's sum and the sweep's carried fraction differ in the last bits and grow to 2 mm (pileup_3's tick 36
-        //   is Godot's to the bit with the others in the other order).
+        // - pileup_3, pileup_4: the order the engine meets the other bodies in. Godot's broadphase (a BVH of up to 128
+        //   items a leaf) hands them to test_body_motion in its leaf's order, which its incremental optimize shuffles a
+        //   step at a time (each physics step one item is taken out, the leaf's last fills its slot, and it goes back
+        //   in last); this step meets them in the roster's order. With three or more bodies touching, the recovery's
+        //   sum and the sweep's carried fraction differ in the last bits and grow to 2 mm (pileup_3's tick 36 is
+        //   Godot's to the bit with the others in the other order).
         // - prone_crawl_by_wall, prone_beside_fighter, walk_into_lying: a lying body's pads are not yet the engine's
         //   shapes (Godot's move_and_slide sweeps the own pads with the capsule and meets the other bodies' pads).
-        // - corner_push: from tick 14 the body pushed into the corner ends 0.1 mm off Godot's, and the push carries it to
-        //   11 mm (13 mm in the Editor). Its move_and_slide there is Godot's to the bit (Godot's own, run from the same
-        //   state and the other body where the engine has it); what moves Godot's after it in that tick is not yet found.
+        // - corner_push: Godot's to the bit through tick 23 (the Editor parts a tick sooner). In tick 24 the body pushed
+        //   into the corner rests on the floor and against the wall: Godot's broadphase hands the wall's box to the
+        //   rest phase before the floor's (its leaf's order, as above), so the floor's shallow rest contact is kept and
+        //   the step does not snap; this world culls the floor first, the wall's second contact takes the floor's
+        //   place (_rest_cbk_result), and the snap moves the body. The push carries that to 16 mm (22 mm in the Editor).
         static double Parted(string run)
         {
             switch (run)
@@ -192,7 +196,7 @@ namespace WolfArena.Core.Rules.Tests
                 case "prone_crawl_by_wall": return 0.003;
                 case "prone_beside_fighter": return 0.022;
                 case "walk_into_lying": return 0.080;
-                case "corner_push": return 0.015;
+                case "corner_push": return 0.022;
                 default: return 0.001;
             }
         }

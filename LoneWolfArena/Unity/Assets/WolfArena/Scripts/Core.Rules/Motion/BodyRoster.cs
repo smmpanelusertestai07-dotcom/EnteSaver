@@ -37,18 +37,18 @@ namespace WolfArena.Core.Rules.Motion
                 Frame++;
             e.SteppedFrame = Frame;
             e.EnginePrev = e.EnginePos;
-            e.EngineYawPrev = e.EngineYaw;
+            e.EngineBasisPrev = e.EngineBasis;
         }
 
-        /// <summary>FighterMotion.Step of body `id` ended with its feet at `at`, its body turned `yaw` (rotation.y: the
-        /// transform the physics step gives the body).</summary>
-        internal void StepEnds(int id, V3 at, float yaw)
+        /// <summary>FighterMotion.Step of body `id` ended with its feet at `at` and its body's `basis` (FighterMotion.BasisOf:
+        /// the transform the physics step gives the body).</summary>
+        internal void StepEnds(int id, V3 at, in GodotBasis basis)
         {
             BodyEntry e = Entry(id);
             if (e == null)
                 return;
             e.EnginePos = at;
-            e.EngineYaw = yaw;
+            e.EngineBasis = basis;
         }
 
         /// <summary>Where the engine has body `e` now: where its last step before this tick left it (a body that never
@@ -56,10 +56,10 @@ namespace WolfArena.Core.Rules.Motion
         internal V3 EngineAt(BodyEntry e) =>
             e.SteppedFrame < 0 ? e.Pos : e.SteppedFrame == Frame ? e.EnginePrev : e.EnginePos;
 
-        /// <summary>The turn (rotation.y) the engine has body `e` at now, as EngineAt: the basis its capsule is tested
-        /// through (Basis(Vector3.UP, yaw): an upright capsule's numbers, not its shape, change with it).</summary>
-        internal float EngineYawOf(BodyEntry e) =>
-            e.SteppedFrame < 0 ? e.Yaw : e.SteppedFrame == Frame ? e.EngineYawPrev : e.EngineYaw;
+        /// <summary>The basis the engine has body `e` at now, as EngineAt: the one its capsule is tested through (an
+        /// upright capsule's numbers, not its shape, change with it; a body that never steps here: turned to its aim).</summary>
+        internal GodotBasis EngineBasisOf(BodyEntry e) =>
+            e.SteppedFrame < 0 ? GodotBasis.FromYaw(e.Yaw) : e.SteppedFrame == Frame ? e.EngineBasisPrev : e.EngineBasis;
 
         /// <summary>A new body's id (alive, standing, at the origin until its first Publish).</summary>
         public int Add()
@@ -113,8 +113,8 @@ namespace WolfArena.Core.Rules.Motion
                 // (a body's first place goes to the physics server at once: first_time_kinematic)
                 e.EnginePos = e.Pos;
                 e.EnginePrev = e.Pos;
-                e.EngineYaw = e.Yaw;
-                e.EngineYawPrev = e.Yaw;
+                e.EngineBasis = FighterMotion.BasisOf(s);
+                e.EngineBasisPrev = e.EngineBasis;
                 e.HasEngine = true;
             }
         }
@@ -177,7 +177,8 @@ namespace WolfArena.Core.Rules.Motion
         public bool HasEngine;
         public int SteppedFrame = -1;
         public V3 EnginePos, EnginePrev;
-        public float Yaw, EngineYaw, EngineYawPrev;    // (the body's turn, rotation.y = aim_yaw: as published, at the engine)
+        public float Yaw;                       // (the body's turn as published: aim_yaw)
+        internal GodotBasis EngineBasis = GodotBasis.Identity, EngineBasisPrev = GodotBasis.Identity;
 
         // fighter.gd _touch_side (each body it touches, by id; one held back by its body on its way: -id), _held_ahead
         // and _standoff
@@ -201,8 +202,8 @@ namespace WolfArena.Core.Rules.Motion
             EnginePos = V3.Zero;
             EnginePrev = V3.Zero;
             Yaw = 0f;
-            EngineYaw = 0f;
-            EngineYawPrev = 0f;
+            EngineBasis = GodotBasis.Identity;
+            EngineBasisPrev = GodotBasis.Identity;
             TouchSide.Clear();
             SidesNext.Clear();
             HeldAhead.Clear();
