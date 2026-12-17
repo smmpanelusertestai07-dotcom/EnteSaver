@@ -6,7 +6,8 @@
 // every frame while it is on its panel; it leaving its panel lets its screen go. COINS' PAID CUSTOM (CoinsPage.OpenPaidCustom) opens
 // the lobby's CUSTOM ROOM list on its PAID CUSTOM tab, and its DIAMONDS hint shows only while the paid rooms do (W03:
 // CoinsPage.PaidCustomShown, RoomsHooks.PaidShown). G1 where the paid rooms run: each lobby that gets ready ends the paid match
-// and gives the game's server the LAN check (RoomsHooks.BackInLobby with LanHooks.LocalMatch).
+// and gives the game's server the LAN check (RoomsHooks.BackInLobby with LanHooks.LocalMatch). [sp-coins] A PAID CHALLENGE
+// INVITE's JOIN (SearchLobby.JoinPaid) is RoomsHost.JoinInvite; the invites show while the paid rooms do (the same switch).
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Net;
@@ -33,6 +34,7 @@ namespace WolfArena.App
             LobbyHooks.BackInLobby += OnBackInLobby;
             CoinsPage.OpenPaidCustom = OpenPaidCustom;
             CoinsPage.PaidCustomShown = PaidCustomShown;
+            SearchLobby.JoinPaid = JoinPaidInvite;      // [sp-coins] a PAID CHALLENGE INVITE's JOIN
             RoomsHost.Hook();
             Pump.Add(Step);
         }
@@ -49,8 +51,18 @@ namespace WolfArena.App
         }
 
         /// <summary>W03 (hidden, not greyed): COINS' DIAMONDS hint and its PAID CUSTOM show only while the paid rooms do
-        /// (RoomsHooks.PaidShown of the game's server; none registered: hidden).</summary>
+        /// (RoomsHooks.PaidShown of the game's server; none registered: hidden). [sp-coins] The paid challenge invites and
+        /// Settings > ONLINE's "Paid challenge invites" read the same switch (CoinsPopups.PaidInvitesShown).</summary>
         static bool PaidCustomShown() => Services.TryGet(out ServerApi api) && RoomsHooks.PaidShown(api);
+
+        /// <summary>[sp-coins] lobby_friends.gd join_invite (SearchLobby.JoinPaid: a PAID CHALLENGE INVITE's JOIN, LobbyCoins.
+        /// show_invite): the lobby's CUSTOM ROOM list on its PAID CUSTOM tab, then that host's room as its row's JOIN goes, its
+        /// ENTRY FEE asked first (RoomsHost.JoinInvite), the room screens' two sides made first when nobody made them yet.</summary>
+        static void JoinPaidInvite(Lobby l, GDict card)
+        {
+            MakeSides();
+            RoomsHost.JoinInvite(l, card);
+        }
 
         /// <summary>LobbyHooks.OpenRooms: the room screens, their two sides made first when nobody made them yet.</summary>
         static void Open(Lobby l, string kind)
@@ -123,6 +135,7 @@ namespace WolfArena.App
             LobbyHooks.BackInLobby -= OnBackInLobby;
             CoinsPage.OpenPaidCustom = null;
             CoinsPage.PaidCustomShown = null;
+            SearchLobby.JoinPaid = null;                // [sp-coins]
             Pump.Remove(Step);
             RoomsHost.ResetForTests();
         }

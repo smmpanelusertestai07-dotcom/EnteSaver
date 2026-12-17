@@ -5,7 +5,7 @@
 // match over the lobby as lobby_friends.gd _on_net_session does (every window closed, Game.online, START's LOADING, the
 // match card, then the online match's scene); DUO the same with its search; a member's phone on the lobby served follows
 // its leader's DUO search and plays the match it finds; the group's DUEL says OFFLINE under DUEL, online it starts the
-// leader's room with MATCHING... in START's place; the paid invites stay hidden (the lobby never bare for them). Nothing
+// leader's room with MATCHING... in START's place; the paid invites stay hidden while the paid rooms are (W03). Nothing
 // here talks to a network.
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -72,14 +72,16 @@ namespace WolfArena.UI.Tests
             cloud = null;
             online = new LobbyOnline(desk.NewSearch, () => cloud);
             LobbyHooks.Online = online;             // (the app's: App/MatchmakeHooks.cs)
-            SearchLobby.PaidInvites = false;
+            CoinsPage.PaidCustomShown = null;       // [sp-coins] W03: the paid rooms (and their invites) hidden
+            CoinsPopups.ForgetPaidSwitch();
             SearchLobby.JoinPaid = null;
         }
 
         [TearDown]
         public void DropTheServices()
         {
-            SearchLobby.PaidInvites = false;
+            CoinsPage.PaidCustomShown = null;       // [sp-coins] W03: the paid rooms (and their invites) hidden
+            CoinsPopups.ForgetPaidSwitch();
             SearchLobby.JoinPaid = null;
             GameScenes.SceneIn = null;
             GameScenes.PendingNotice = null;
@@ -252,11 +254,14 @@ namespace WolfArena.UI.Tests
             var view = Make();
             var side = new SearchLobby(view);
             Assert.That(view.Bare(), Is.True, "nothing open over the lobby");
-            Assert.That(side.Bare, Is.False, "never bare for a paid invite: off for the launch");
+            Assert.That(side.Bare, Is.False, "never bare for a paid invite while the paid rooms are hidden (W03: no switch here)");
+            CoinsPage.PaidCustomShown = () => true;  // [sp-coins] the paid rooms shown: the invites may show too
+            Assert.That(side.Bare, Is.True, "the paid rooms show: bare for an invite");
             var joined = new List<GDict>();
             SearchLobby.JoinPaid = (l, card) => joined.Add(card);
-            side.JoinInvite(new GDict());
-            Assert.That(joined, Is.Empty, "no JOIN of a paid invite");
+            var invite = new GDict();
+            side.JoinInvite(invite);
+            Assert.That(joined, Is.EqualTo(new[] { invite }), "an invite's JOIN: join_invite (the PAID list, its ENTRY FEE asked)");
             Assert.That(side.Root, Is.SameAs(view));
             Assert.That(side.Dialogs, Is.SameAs(view.Dialogs));
             Assert.That(side.StartDisabled, Is.False);
