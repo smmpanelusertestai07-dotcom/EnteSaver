@@ -4,10 +4,10 @@ using System.Collections.Generic;
 namespace WolfArena.Core.Rules.Motion
 {
     /// <summary>
-    /// The fighters' bodies in a MotionWorld, as fighter.gd's body rules see the "fighters" group (_other_bodies,
-    /// parts(), ahead_motion()): each fighter moving through the world takes an id once (Add) and its body is
-    /// published after every change (FighterMotion does so after each step, stance change and reset: Publish); the
-    /// other fighters' rules read it from here, as Godot's read each other's nodes. Ids start at 1 (0: none).
+    /// The fighters' bodies in a MotionWorld, as fighter.gd's body rules see the "fighters" group (_all_fighters,
+    /// _other_bodies, parts(), ahead_motion()): each fighter moving through the world takes an id once (Add) and its
+    /// body is published after every change (FighterMotion does so after each step, stance change and reset: Publish);
+    /// the other fighters' rules read it from here, as Godot's read each other's nodes. Ids start at 1 (0: none).
     /// One roster serves one thread, as its world does.
     /// </summary>
     public sealed class BodyRoster

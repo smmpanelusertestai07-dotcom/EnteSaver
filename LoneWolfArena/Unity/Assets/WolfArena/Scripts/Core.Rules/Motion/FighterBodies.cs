@@ -361,7 +361,7 @@ namespace WolfArena.Core.Rules.Motion
             for (int i = first; i < mine.Count; i++)
             {
                 V3 a = mine.A[i], b = mine.B[i];
-                bool pad = a.Same(b) && i > 0;
+                bool pad = a.Same(b) && i > 0;     // (_probe_shape(s if a != b else -1): a pad's round capsule)
                 float radius = (float)(pad ? PRONE_PAD_R : FighterMotion.StanceRadius(s));
                 float height = (float)(pad ? PRONE_PAD_R * 2.0 : FighterMotion.StanceHeight(s));
                 int n = world.CollideCapsule((a + b) * 0.5f, radius, height, MotionWorld.RoomMask, out PairSink pts);
