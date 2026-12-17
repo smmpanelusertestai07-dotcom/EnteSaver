@@ -727,11 +727,11 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.
     2. In match/: npx wrangler secret put MATCH_TICKET_KEY, then MATCH_SERVER_KEY_CF (paste each
        when asked); npx wrangler deploy. Its service binding API names wa-api, which is there.
-       CHECK: npx wrangler secret list (in match/) names both keys; any path but a room's answers
-       404. Once the code has written a log line, open one of its log events in Workers Logs (the
-       dashboard: Workers & Pages, wa-match, Logs) and confirm it carries no request url, headers or
-       IP; if it does, turn [observability] off in match/wrangler.toml (enabled = false) and deploy
-       again.
+       CHECK: npx wrangler secret list (in match/) names both keys; its address answers 404 at /
+       and 401 to a POST /v1/mm that is not signed. Once the code has written a log line, open one
+       of its log events in Workers Logs (the dashboard: Workers & Pages, wa-match, Logs) and
+       confirm it carries no request url, headers or IP; if it does, turn [observability] off in
+       match/wrangler.toml (enabled = false) and deploy again.
     3. wa-api: the same keys in server/ (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF; and
        MATCH_SERVER_KEY_NODE once there is a Node host); in wrangler.toml a service binding MATCH to
        the service wa-match, and MATCH_CF_URL (wa-match's https address) in [vars]; then npx
