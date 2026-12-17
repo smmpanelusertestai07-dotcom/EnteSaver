@@ -94,6 +94,7 @@ namespace WolfArena.UI
         bool lobbyInPanel;
         bool mate;                       // the team search is a member's, following its leader's
         bool mateEnded;                  // a member's search ended by itself (a seat, a refusal): not again this search
+        bool teamOfGroup;                // the team search is the lobby group's (a leader's with its accounts, a member's)
         long foundSaid;                  // the leader's PLAYERS n written to Cloud.search_found last
         // what belongs to one lobby (lobby.gd's _duel_with, LobbyFriends' _match_loading): a new lobby starts without them
         string duelWith = "";
@@ -130,6 +131,13 @@ namespace WolfArena.UI
 
         /// The lobby START last came from (null: none, or it went).
         public ISearchLobby CurrentLobby => lobby;
+
+        /// The search of the last seat handed to a match (Searches.Hand) when that match is the lobby group's own: its
+        /// DUO / SQUAD search with the group's accounts, its DUEL or its own match (RoomTickets: "duel", "group"); null
+        /// when the last one handed was not (QUICK MATCH, a challenge, a solo's search, a room). PLAY AGAIN TOGETHER
+        /// after a match is for the group's (unity/sp-start: App/MatchmakeHooks.cs GroupsMatch, OnlineRematch.Together),
+        /// decided where the match came from, not by the group the player is in when the results show.
+        public MatchSearch GroupSeat { get; private set; }
 
         // ------------------------------------------------------------------------------------- START
 
@@ -244,7 +252,10 @@ namespace WolfArena.UI
             }
             team.Stop();                                // (_search_begin: a search running starts again)
             string why = team.Start(game, size, false, ids);
-            if (why.Length != 0 || c == null)
+            if (why.Length != 0)
+                return why;
+            teamOfGroup = ids != null && ids.Count > 1;
+            if (c == null)
                 return why;
             mate = false;
             c.SearchNeeded = team.Needed;
@@ -563,6 +574,7 @@ namespace WolfArena.UI
                 }
                 team.Stop();
                 mate = string.IsNullOrEmpty(team.Start(Game, size, false, GroupIds(c)));
+                teamOfGroup = mate;
             }
             else if (!wanted && following)
                 StopTeam(c);
@@ -593,8 +605,10 @@ namespace WolfArena.UI
         /// to the TeamArenaNet scene, match_found, every window closed and the match card.
         void OnFound(MatchSearch s)
         {
+            bool groups = false;
             if (team != null && team.Search == s)
             {
+                groups = teamOfGroup;
                 mateEnded = mate;
                 TeamEnded(cloudOf());                   // (the search is over either way: PLAYERS n/N gone)
             }
@@ -610,6 +624,7 @@ namespace WolfArena.UI
                 game.TeamMatch = Searches.SeatMatch(s.Seat);
                 game.RoomRules = new GDict();           // (Game.room_rules: a quick match's are none)
             }
+            GroupSeat = groups ? s : null;
             Searches.Hand(s);
             Forget(s);
             UiKit.Play("match_found", FOUND_DB);
