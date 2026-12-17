@@ -11,11 +11,16 @@ namespace WolfArena.Server.Tests
     /// <summary>
     /// Every const of scripts/server_api.gd at the pin (Goldens/Server/consts.json: JSON.stringify's text of each,
     /// so 8.0 is a float and 8 an int) is ServerApi's const of the same UPPER_SNAKE name with the same value, and
-    /// ServerApi has no other.
+    /// ServerApi has no other but the Unity game's own (UNITY_ONLY).
     /// </summary>
     public class ServerConstsTests
     {
         static readonly Regex UpperSnake = new Regex("^[A-Z][A-Z0-9_]*$");
+
+        /// The consts ServerApi has that the Godot game never had: each one an owner's change with its block in
+        /// Tools/ported_from/unity_only.txt (no Godot source, so no golden). REPORT A PLAYER and MY REPORTS (OWNER
+        /// CHANGE 15 Dec): ServerApi.Report.cs's two paths.
+        static readonly string[] UNITY_ONLY = { "REPORTS_SEND_PATH", "REPORTS_PATH" };
 
         [Test]
         public void EveryConstIsGodots()
@@ -27,6 +32,11 @@ namespace WolfArena.Server.Tests
                 if (UpperSnake.IsMatch(f.Name) && (f.IsLiteral || f.IsInitOnly))
                     mine[f.Name] = f.GetValue(null);
             }
+            foreach (string name in UNITY_ONLY)
+            {
+                Assert.That(mine.ContainsKey(name), Is.True, name + ": a Unity-only const ServerApi has (else take it off UNITY_ONLY)");
+                Assert.That(golden.ContainsKey(name), Is.False, name + ": Godot has it now, so it is no longer Unity's own: compare it");
+            }
             var missing = new List<string>();
             foreach (string name in golden.Keys)
             {
@@ -36,11 +46,11 @@ namespace WolfArena.Server.Tests
             var extra = new List<string>();
             foreach (string name in mine.Keys)
             {
-                if (!golden.ContainsKey(name))
+                if (!golden.ContainsKey(name) && Array.IndexOf(UNITY_ONLY, name) < 0)
                     extra.Add(name);
             }
             Assert.That(missing, Is.Empty, "Godot's consts ServerApi lacks");
-            Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have");
+            Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have (a Unity-only one goes on UNITY_ONLY with its block in unity_only.txt)");
             Assert.That(golden.Count, Is.EqualTo(95));
             foreach (var kv in golden)
             {

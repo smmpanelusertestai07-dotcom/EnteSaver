@@ -7,7 +7,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   body, the answers' and MY REPORTS' words, the day in India's clock), BanWords.cs (engine-free: the ban's WHY line
   by reason code, UNTIL <day, 12-hour time> IST or FOR GOOD), ServerApi.Report.cs (SendReport: POST
   /v1/reports/send; MyReports: GET /v1/reports; signed, through the queue, behind LiveWrites' gate),
-  MatchSearch.BanReason (the 403 "banned" answer's "reason").
+  MatchSearch.BanReason (the 403 "banned" answer's "reason"). Its two paths, ServerApi.REPORTS_SEND_PATH and
+  ServerApi.REPORTS_PATH, are the Unity game's own consts: ServerConstsTests' UNITY_ONLY, which EveryConstIsGodots
+  leaves out of its compare with Goldens/Server/consts.json (and fails once Godot has either).
   Scripts/UI/Screens/Report/: ReportHooks.cs (ReportHooks.Open(ReportTarget): the one door every place calls;
   IReportLink over ServerApi and the game's block list), ReportSheet.cs (REPORT <NAME>: one reason, TELL US MORE,
   a chat report's last lines, ALSO BLOCK, SEND once, the server's answer, MY REPORTS after a report went),
