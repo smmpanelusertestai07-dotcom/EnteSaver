@@ -11,6 +11,7 @@ using WolfArena.Core;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 using WolfArena.UI;
 using Object = UnityEngine.Object;
 
@@ -23,8 +24,9 @@ namespace WolfArena.App.Tests
     /// the Cloud's group_changed (lobby_friends.gd _connect_net): a member's mode card takes its leader's choice at once
     /// (a group from before the lobby) and as the group changes, its own pick back out of the group; the lobby gone, it
     /// serves nothing and the Cloud no longer calls it (_disconnect_net). PLAY AGAIN TOGETHER after a group's match: the
-    /// next lobby served presses its leader's START again, a member's lobby only follows. The frames are stepped by the
-    /// test (no Pump).
+    /// next lobby served presses its leader's START again, a member's lobby only follows; it is offered only after the
+    /// group's own match (where the seat came from, LobbyOnline.GroupSeat: UI LobbyMatchCodeTests), never after a match a
+    /// grouped player played with someone else. The frames are stepped by the test (no Pump).
     /// </summary>
     public class MatchmakeHooksTests
     {
@@ -201,8 +203,7 @@ namespace WolfArena.App.Tests
             game.Mode = "lonewolf";
             game.SetTeamType("duo");
             Services.Register(DuoGroup("a"));
-            Assert.That(new OnlineRematch(null).Together, Is.True, "a lobby group: PLAY AGAIN TOGETHER on its results");
-            MatchmakeHooks.AgainTogether();
+            MatchmakeHooks.AgainTogether();             // (PLAY AGAIN TOGETHER on the group's results: NetarenaHooks)
             Lobby view = null;
             yield return OpenTheLobby(l => view = l);
             Assert.That(view.Dialogs.Modal, Is.Null);
@@ -220,7 +221,6 @@ namespace WolfArena.App.Tests
         public IEnumerator PlayAgainTogetherOnAMembersPhoneOnlyOpensItsLobby()
         {
             Services.Register(DuoGroup("b"));
-            Assert.That(new OnlineRematch(null).Together, Is.True);
             MatchmakeHooks.AgainTogether();
             Lobby view = null;
             yield return OpenTheLobby(l => view = l);
@@ -232,7 +232,59 @@ namespace WolfArena.App.Tests
             cloud.Group = new GDict();
             cloud.RaiseGroupChanged();
             Assert.That(game.Mode, Is.EqualTo(GameState.DEFAULT_MODE), "own pick back (nothing left over for the next test)");
-            Assert.That(new OnlineRematch(null).Together, Is.False, "no group: PLAY AGAIN alone");
+        }
+
+        /// <summary>A search seated (wa-api's seat answered at once), as a lobby search hands it to the match.</summary>
+        static MatchSearch SeatedSearch()
+        {
+            Action<ServerReply> answer = null;
+            var s = new MatchSearch((body, done) =>
+            {
+                if (!GV.Truthy(body.Get("leave", false)))
+                    answer = done;
+            }, () => "q1");
+            s.Quick((int)WolfArena.Net.Protocol.Match.MatchMode.Solo, WolfArena.Net.Protocol.Match.MatchProtocol.Proto,
+                WolfArena.Net.Protocol.Match.MatchProtocol.Numbers);
+            var seat = new GDict();
+            seat["room"] = "room_1";
+            seat["slot"] = 0L;
+            seat["team"] = 0L;
+            seat["mode"] = 1L;
+            seat["url"] = "http://127.0.0.1:1/match";      // (no match socket takes it: the match fails at once, offline)
+            seat["ticket"] = "payload.mac";
+            answer(new ServerReply { Ok = true, Data = seat });
+            Assert.That(s.State, Is.EqualTo(MatchSearchState.Seated));
+            return s;
+        }
+
+        /// <summary>No sockets in this test.</summary>
+        sealed class NoNet : INetFactory
+        {
+            public IWebSocketPeer NewWebSocket() => throw new InvalidOperationException("no socket in this test");
+            public IUdpPeer NewUdp() => throw new InvalidOperationException("no socket in this test");
+        }
+
+        [Test]
+        public void AGroupedPlayersMatchWithSomeoneElseIsPlayAgainAlone()
+        {
+            Services.Register(DuoGroup("a"));               // (the leader of a lobby group of two)
+            Assert.That(MatchmakeHooks.InLobbyGroup(), Is.True);
+            var go = new GameObject("MatchmakeHooksTests match");
+            try
+            {
+                var match = go.AddComponent<OnlineMatch>();
+                Assert.That(match.BeginSeated(SeatedSearch(), new NoNet(), false), Is.True);
+                Assert.That(match.Search, Is.Not.Null);
+                // its seat was not the group's (a DUEL 1 VS 1 challenge with a friend outside the group, a QUICK MATCH)
+                Assert.That(MatchmakeHooks.Online.GroupSeat, Is.Not.SameAs(match.Search));
+                Assert.That(MatchmakeHooks.GroupsMatch(match), Is.False, "not the group's match");
+                Assert.That(new OnlineRematch(match).Together, Is.False, "PLAY AGAIN alone, though the player is in a group");
+                Assert.That(MatchmakeHooks.GroupsMatch(null), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
         }
 
         [UnityTest]

@@ -17,8 +17,9 @@
 // online challenge of this phone's was accepted (the search side makes its room: LobbyOnline.ChallengeTaken), that a
 // match's room code came for this phone (it asks for its place: LobbyOnline.CodeHeard) and that the player who accepted
 // this phone's challenge could not take its code (its room ticket stops: LobbyOnline.ChallengeLeft).
-// PLAY AGAIN TOGETHER after a group's match (Game/Online/OnlineRematch.cs: GroupNow, a lobby group): the group goes back
-// to its lobby, and the next lobby served presses its leader's START again (AgainTogether); a member's lobby follows the
+// PLAY AGAIN TOGETHER after a group's match (Game/Online/OnlineRematch.cs: GroupMatch, GroupsMatch here: the match's
+// seat was the lobby group's own, LobbyOnline.GroupSeat, and the group still holds this phone): the group goes back to
+// its lobby, and the next lobby served presses its leader's START again (AgainTogether); a member's lobby follows the
 // leader's search or takes its room's code as ever (results_screen.gd team_again_offered: the group stays together in
 // the lobby and its leader starts again from there).
 using System;
@@ -76,12 +77,19 @@ namespace WolfArena.App
             CodeRelay.CodeHeard += codeHeard;
             CodeRelay.ChallengeLeft -= challengeLeft;
             CodeRelay.ChallengeLeft += challengeLeft;
-            OnlineRematch.GroupNow = InLobbyGroup;
+            OnlineRematch.GroupMatch = GroupsMatch;
             again = false;
         }
 
-        /// A lobby group (not a custom room's) holds this phone: PLAY AGAIN TOGETHER after its match (OnlineRematch).
+        /// A lobby group (not a custom room's) holds this phone.
         public static bool InLobbyGroup() => Services.TryGet(out Cloud c) && c != null && c.InGroup() && !c.InRoom();
+
+        /// PLAY AGAIN TOGETHER after `match` (OnlineRematch.Together): its seat came from this phone's lobby group (the
+        /// group's DUO / SQUAD search, its DUEL or its own match: LobbyOnline.GroupSeat) and a lobby group still holds
+        /// this phone. A match played with others (a challenge, QUICK MATCH, a solo's search, a room, PLAY AGAIN's own
+        /// search) is PLAY AGAIN alone, whatever group the player is in when the results show.
+        public static bool GroupsMatch(OnlineMatch match) =>
+            match != null && match.Search != null && Online != null && ReferenceEquals(match.Search, Online.GroupSeat) && InLobbyGroup();
 
         /// PLAY AGAIN TOGETHER was pressed (App/NetarenaHooks.cs): the next lobby served starts again if this phone
         /// leads its group then.
@@ -190,7 +198,7 @@ namespace WolfArena.App
             CodeRelay.ChallengeTaken -= taken;
             CodeRelay.CodeHeard -= codeHeard;
             CodeRelay.ChallengeLeft -= challengeLeft;
-            OnlineRematch.GroupNow = null;
+            OnlineRematch.GroupMatch = null;
             again = false;
             if (ReferenceEquals(LobbyHooks.Online, Online))
                 LobbyHooks.Online = null;

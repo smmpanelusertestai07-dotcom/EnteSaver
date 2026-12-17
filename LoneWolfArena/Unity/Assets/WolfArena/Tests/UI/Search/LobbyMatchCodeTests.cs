@@ -5,8 +5,10 @@
 // asks for this phone's place once (a challenge's and a DUEL's other side on team 1, a group member on its own team)
 // and its seat loads the online match; one that cannot be asked for is a notice; a code for another Cloud, kind or a
 // phone with no lobby asks nothing. The player who accepted unable to take the code (ChallengeLeft): the challenge's
-// room stops with arena.gd's OPPONENT LEFT notice. The Cloud's side (the code on the wire, the challenge held, taken,
-// refused) is Net.Protocol's CloudMatchCodeTests. Nothing here talks to a network.
+// room stops with arena.gd's OPPONENT LEFT notice. Only the lobby group's own seats (its DUO / SQUAD search, its DUEL,
+// its own match) are the group's match (GroupSeat: PLAY AGAIN TOGETHER), never a grouped player's 1 vs 1 with someone
+// else. The Cloud's side (the code on the wire, the challenge held, taken, refused) is Net.Protocol's
+// CloudMatchCodeTests. Nothing here talks to a network.
 using System.Collections.Generic;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -202,6 +204,65 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Last["team"], Is.EqualTo(1L), "its own team in the group");
             Assert.That(online.Room.Kind, Is.EqualTo("group"));
             Assert.That(desk.Leaves, Is.EqualTo(1), "the DUEL's ticket gave way to the group's");
+        }
+
+        // ------------------------------------------------------------------------------------- the group's own match
+
+        [Test]
+        public void AGroupedPlayersChallengeIsNotTheGroupsMatch_ItsDuelOwnMatchAndSearchAre()
+        {
+            // This phone leads a lobby group of two and plays a DUEL 1 VS 1 challenge with a friend outside it.
+            Group(cloud, "a", 2, 0, 0);
+            online.Attach(lobby);
+            Assert.That(online.ChallengeTaken(cloud, "f", "FRIEND"), Is.EqualTo(""));
+            RoomAnswer("333333");
+            online.Process(0.016);
+            desk.Seat((int)MatchMode.Solo);
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { true }));
+            MatchSearch played = Searches.TakeSeated();
+            Assert.That(played, Is.Not.Null, "the challenge's seat, handed to the match");
+            Assert.That(online.GroupSeat, Is.Null, "a 1 vs 1 with someone else: PLAY AGAIN alone after it");
+
+            // The group's DUEL (this phone the member): the group's.
+            var next = new FakeLobby();
+            online.Attach(next);
+            Group(cloud, "b", 1, 0, 1);
+            Assert.That(online.CodeHeard(cloud, "duel", "555555", "PLAYER B"), Is.EqualTo(""));
+            desk.Seat((int)MatchMode.Solo);
+            Assert.That(next.Loads, Is.EqualTo(new[] { true }));
+            played = Searches.TakeSeated();
+            Assert.That(played, Is.Not.Null);
+            Assert.That(online.GroupSeat, Is.SameAs(played), "the group's DUEL: PLAY AGAIN TOGETHER after it");
+
+            // The group's own match (2 VS 2 among the group): the group's.
+            next = new FakeLobby();
+            online.Attach(next);
+            Group(cloud, "b", 2, 1, 0, 0, 1);
+            Assert.That(online.CodeHeard(cloud, "group", "666666", "PLAYER B"), Is.EqualTo(""));
+            desk.Seat((int)MatchMode.Duo);
+            played = Searches.TakeSeated();
+            Assert.That(played, Is.Not.Null);
+            Assert.That(online.GroupSeat, Is.SameAs(played));
+
+            // The leader's DUO search with the group's accounts: the group's.
+            next = new FakeLobby();
+            online.Attach(next);
+            Group(cloud, "a", 2, 0, 0);
+            Assert.That(online.Start(next, "team_search", 2), Is.EqualTo(""));
+            Assert.That(desk.Last["group"], Is.Not.Null, "the search asks with the group's accounts");
+            desk.Seat((int)MatchMode.Duo);
+            played = Searches.TakeSeated();
+            Assert.That(played, Is.Not.Null);
+            Assert.That(online.GroupSeat, Is.SameAs(played));
+
+            // A solo's DUO search: not a group's.
+            next = new FakeLobby();
+            online.Attach(next);
+            cloud.Group = new GDict();
+            Assert.That(online.Start(next, "team_search", 2), Is.EqualTo(""));
+            desk.Seat((int)MatchMode.Duo);
+            Assert.That(Searches.TakeSeated(), Is.Not.Null);
+            Assert.That(online.GroupSeat, Is.Null, "no group: PLAY AGAIN alone");
         }
 
         [Test]
