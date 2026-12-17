@@ -33,6 +33,13 @@ namespace WolfArena.UI
         /// <summary>PAID CUSTOM on the DIAMONDS hint: the lobby's CUSTOM ROOM page on its PAID tab (lobby.friends).</summary>
         public static Action OpenPaidCustom;
 
+        /// <summary>W03 (the owner's rule: a money part switched off is hidden, not greyed): whether the paid rooms show
+        /// (App/RoomsIntegration.cs: RoomsHooks.PaidShown of the game's server). Unset or false: the DIAMONDS hint is hidden.</summary>
+        public static Func<bool> PaidCustomShown;
+
+        /// <summary>The DIAMONDS hint shows: its PAID CUSTOM leads somewhere (OpenPaidCustom) and the paid rooms show (PaidCustomShown).</summary>
+        public static bool WinHintShown() => OpenPaidCustom != null && PaidCustomShown != null && PaidCustomShown();
+
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
         /// <summary>open_page: the COINS page in `host`'s frame (CoinsFrame.For: the lobby's own when it has one).</summary>
@@ -388,7 +395,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>_win_hint: under the cards when the page was opened on the DIAMONDS side (CoinsWinHint): our gem,
-        /// WIN DIAMONDS IN PAID CUSTOM ROOMS, and PAID CUSTOM (CoinsPaidGo).</summary>
+        /// WIN DIAMONDS IN PAID CUSTOM ROOMS, and PAID CUSTOM (CoinsPaidGo). Not as Godot (W03): hidden while the paid rooms
+        /// are (WinHintShown): it would lead to a tab that is not there.</summary>
         internal static UiPanel WinHint()
         {
             var p = new UiPanel { name = "CoinsWinHint" };
@@ -412,6 +420,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsVertical(go, UiLayout.SIZE_SHRINK_CENTER);
             go.Pressed += () => OpenPaidCustom?.Invoke();
             h.AddChild(go);
+            UiLayout.SetVisible(p, WinHintShown());
             return p;
         }
 

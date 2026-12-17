@@ -66,6 +66,7 @@ namespace WolfArena.UI.Tests
             host = new VisualElement();
             frame = CoinsFrame.For(host);
             CoinsPage.OpenPaidCustom = null;
+            CoinsPage.PaidCustomShown = null;
         }
 
         [TearDown]
@@ -73,6 +74,7 @@ namespace WolfArena.UI.Tests
         {
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
             CoinsPage.OpenPaidCustom = null;
+            CoinsPage.PaidCustomShown = null;
             CoinsFrame.LobbyFrame = null;
             Services.Reset();
             fonts.Dispose();
@@ -118,13 +120,36 @@ namespace WolfArena.UI.Tests
         {
             int paid = 0;
             CoinsPage.OpenPaidCustom = () => paid++;
+            CoinsPage.PaidCustomShown = () => true;
             CoinsPage.Open(host, "win");
             Assert.That(CoinsPage.PageFocus, Is.EqualTo("win"));
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("CoinsWinHint")), Is.True, "the paid rooms show: the hint too");
             Assert.That(Text("CoinsWinHintText"), Is.EqualTo("WIN DIAMONDS IN PAID CUSTOM ROOMS"));
             Find<UiButton>("CoinsPaidGo").EmitPressed();
             Assert.That(paid, Is.EqualTo(1));
             CoinsPage.Open(host);
             Assert.That(Find<VisualElement>("CoinsWinHint"), Is.Null);
+        }
+
+        /// <summary>W03 (the owner's rule: a money part switched off is hidden, not greyed): while the paid rooms are hidden
+        /// (CoinsPage.PaidCustomShown false or unset: App/RoomsIntegration.cs sets it), the DIAMONDS side shows no WIN DIAMONDS IN
+        /// PAID CUSTOM ROOMS hint and no PAID CUSTOM: they would lead to a tab that is not there.</summary>
+        [Test]
+        public void TheDiamondsSideHasNoPaidCustomHintWhileThePaidRoomsAreHidden()
+        {
+            int paid = 0;
+            CoinsPage.OpenPaidCustom = () => paid++;
+            CoinsPage.PaidCustomShown = () => false;
+            CoinsPage.Open(host, "win");
+            Assert.That(CoinsPage.PageFocus, Is.EqualTo("win"));
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("CoinsWinHint")), Is.False, "hidden, not greyed");
+            Assert.That(CoinsPage.WinHintShown(), Is.False);
+            CoinsPage.PaidCustomShown = null;
+            Assert.That(CoinsPage.WinHintShown(), Is.False, "no one said the paid rooms show: hidden");
+            CoinsPage.PaidCustomShown = () => true;
+            CoinsPage.OpenPaidCustom = null;
+            Assert.That(CoinsPage.WinHintShown(), Is.False, "PAID CUSTOM that leads nowhere: hidden");
+            Assert.That(paid, Is.EqualTo(0));
         }
 
         [Test]

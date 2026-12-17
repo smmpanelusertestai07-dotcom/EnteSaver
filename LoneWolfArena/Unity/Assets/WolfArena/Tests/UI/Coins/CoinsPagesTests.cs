@@ -104,6 +104,8 @@ namespace WolfArena.UI.Tests
             CoinsTx.Filter = "all";
             CoinsWithdraw.Amount = 0;
             CoinsPopups.FullTold = false;
+            CoinsPage.OpenPaidCustom = null;
+            CoinsPage.PaidCustomShown = null;
         }
 
         [TearDown]
@@ -114,6 +116,8 @@ namespace WolfArena.UI.Tests
             CoinsTx.Filter = "all";
             CoinsWithdraw.Amount = 0;
             CoinsPopups.FullTold = false;
+            CoinsPage.OpenPaidCustom = null;
+            CoinsPage.PaidCustomShown = null;
             Services.Reset();
             fonts.Dispose();
         }
@@ -267,6 +271,8 @@ namespace WolfArena.UI.Tests
         [Test]
         public void WithdrawShortOfDiamondsSaysWhereTheyAreWon()
         {
+            CoinsPage.OpenPaidCustom = () => { };
+            CoinsPage.PaidCustomShown = () => true;
             Wallets(250, 70);
             CoinsWithdraw.Open(frame);
             Assert.That(Text("PageTitle"), Is.EqualTo("WITHDRAW"));
@@ -294,6 +300,25 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("WithdrawHave"), Is.EqualTo("250"));
             Assert.That(CoinsPage.Back(), Is.True);
             Assert.That(CoinsPage.PageFocus, Is.EqualTo("win"), "back: the COINS page on its DIAMONDS side");
+        }
+
+        /// <summary>W03 (hidden, not greyed): short of diamonds while the paid rooms are hidden, WITHDRAW says what it needs but
+        /// shows no PAID CUSTOM hint (CoinsPage.WinHintShown); once they show, the hint comes as the page follows.</summary>
+        [Test]
+        public void WithdrawShortOfDiamondsShowsNoPaidCustomHintWhileThePaidRoomsAreHidden()
+        {
+            bool shown = false;
+            CoinsPage.OpenPaidCustom = () => { };
+            CoinsPage.PaidCustomShown = () => shown;
+            Wallets(250, 70);
+            CoinsWithdraw.Open(frame);
+            Assert.That(Text("WithdrawNeed"), Is.EqualTo("YOU NEED 100 DIAMONDS TO WITHDRAW"));
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("WithdrawHint")), Is.False, "no hint to a hidden tab");
+            Assert.That(Find<VisualElement>("WithdrawHint").Q<VisualElement>("CoinsWinHint"), Is.Null);
+            shown = true;
+            Wallets(250, 80);
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("WithdrawHint")), Is.True, "the paid rooms show: the hint comes");
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("WithdrawHint").Q<VisualElement>("CoinsWinHint")), Is.True);
         }
 
         [Test]
