@@ -157,6 +157,10 @@ namespace WolfArena.Game.Online
         /// cloud.gd note_match: the match's note (MatchResume.NoteOf) at each fight's start and each round's end, kept
         /// with the seat on disk for a rejoin after the app was closed (NetarenaHooks: OnlineMatch.NoteSeat); null: none.
         public Action<GDict> NoteMatch;
+        /// cloud.gd match_recorded (arena.gd record_left, _record_decided: "the session file goes with the result recorded
+        /// here"): the match's result is in the profile, its seat on disk goes (NetarenaHooks: OnlineMatch.MatchRecorded);
+        /// null: none.
+        public Action MatchRecorded;
 
         readonly OnlineFighterView[] bySlot = new OnlineFighterView[Ids];
         readonly List<IFighterView> fighters = new List<IFighterView>();
@@ -1489,6 +1493,7 @@ namespace WolfArena.Game.Online
         {
             if (!counted || resultShown || invalid)
                 return;
+            MatchRecorded?.Invoke();            // (arena.gd record_left: the session file goes with the result recorded here)
             MatchView v = View;
             if (resumed != null && (v == null || !v.HasWelcome))
             {
@@ -1538,6 +1543,7 @@ namespace WolfArena.Game.Online
             result = FinalResult();
             if (!invalid && counted && Services.TryGet(out GameState game))
                 game.RecordMatch(result);
+            MatchRecorded?.Invoke();            // (_record_decided: online the session file goes with it)
         }
 
         /// _show_results: the pause closes, the record (RecordDecided), then the results over the match (Screens: the app's

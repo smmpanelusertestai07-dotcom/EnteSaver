@@ -117,6 +117,7 @@ namespace WolfArena.App
                 arena.ModeId = GV.Str(game.TeamMatch.Get("mode_id", ""));
             arena.Resume(match.Resumed);         // sp-net: a match rejoined after the app was closed counts as it did
             arena.NoteMatch = match.NoteSeat;    // (cloud.gd note_match: the match's note kept with its seat on disk)
+            arena.MatchRecorded = match.MatchRecorded;  // (cloud.gd match_recorded: the seat's file goes with the record)
             controls.Arena = arena;
             var end = go.AddComponent<OnlineEnd>();
             end.Match = match;

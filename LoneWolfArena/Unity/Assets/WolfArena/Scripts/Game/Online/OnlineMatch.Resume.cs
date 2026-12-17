@@ -5,7 +5,9 @@
 // numbers and the match's note; never the ticket), its time is kept while the match is on (every TOUCH_S, and as the app
 // goes to the background: Android may close a paused app), the match's view notes the match into it (NoteSeat: counted,
 // the score, the opponent: cloud.gd note_match), and the file goes once the match is over for good (its RESULT, the
-// player left or quit, an end that is not a lost line, the way back given up).
+// player left or quit, an end that is not a lost line, the way back given up: cloud.gd end_session's clear_resume) or
+// its result is in the profile (MatchRecorded: arena.gd record_left and _record_decided through the match's view, as
+// cloud.gd match_recorded), and is never written again for this match.
 // At the next start the lobby goes back at once (App's NetarenaRejoin over Server's MatchRejoin: cloud.gd try_resume and
 // lobby_friends.gd _show_rejoin, REJOINING MATCH... with LEAVE MATCH): the search asks again with the saved fields and q,
 // which wa-api answers with the same seat and a fresh ticket; that search is handed to the scene with the saved seat
@@ -176,6 +178,12 @@ namespace WolfArena.Game.Online
             touchS = 0.0;
             MatchResume.Touch(Files, NowMs);
         }
+
+        /// cloud.gd match_recorded (arena.gd record_left and _record_decided: the match's view, OnlineArenaView.MatchRecorded,
+        /// NetarenaHooks): the match's result is in the profile, so the seat's file goes and is not written again for this
+        /// match: closing the app on the results records nothing more later (no LEFT on top of the result), and opening it
+        /// again never rejoins a match that is over.
+        public void MatchRecorded() => ClearSeat();
 
         // cloud.gd clear_resume / match_recorded: the file goes, once a match (SaveSeat writes it again for a new seat)
         void ClearSeat()
