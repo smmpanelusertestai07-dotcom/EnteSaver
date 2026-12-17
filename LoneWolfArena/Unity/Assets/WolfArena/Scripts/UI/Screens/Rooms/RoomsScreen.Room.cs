@@ -5,10 +5,11 @@
 // PAID or TAP TO PAY) and the host's INVITE ALL ONLINE; START of the host (dimmed with the status line when it cannot go; a tap
 // on it says why) or the status in START's place for a player. Chat, voice and the friends' cards are the social lane's: not here.
 // New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): a tap on another player's seat opens their menu (PlayerMenu:
-// REPORT for everyone, KICK for the host) where the Godot page asked KICK at once.
+// REPORT for everyone, KICK for the host) where the Godot page asked KICK at once. A join that ended has its own "room" page
+// (lobby_friends.gd _build_room_tab: BuildJoinEnded).
 // Node names: RoomHead, RoomId, RoomCopyId, RoomArena, RoomMode, RoomClass, RoomRuleTable, RoomPlayers, RoomCount, RoomStatus, RoomNote,
 // SlotPanel (its own names), RoomPaid, RoomInviteAll, RoomFeeWhen, RoomStart (RoomStartWhy), RoomWait; PlayerMenu (SeatReport,
-// SeatKick, ConfirmCancel).
+// SeatKick, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -32,6 +33,7 @@ namespace WolfArena.UI
         string rSig = "";
         string rBuiltAs = "";           // what the room's page on screen was built for: "host", "player"; "" none (the list, the create form)
         string rDrawn = "";             // what its title and INFO column were drawn from (RoomDrawnNow); "" none
+        bool joinEnded;                 // the "room" page shows a join that ended (BuildJoinEnded), not the create form
 
         /// <summary>The room is on this phone: hosted, or joined (or being joined).</summary>
         bool InThisRoom => link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
@@ -40,12 +42,16 @@ namespace WolfArena.UI
         /// form shows).</summary>
         public string RoomPageRole => rBuiltAs;
 
+        /// <summary>Whether the "room" page shows a join that ended (WRONG PASSWORD, FULL, ...: BuildJoinEnded).</summary>
+        public bool JoinEndedShown => joinEnded;
+
         /// <summary>Show's first step: the room page's parts are let go (the page is built again, or another one comes). A START
         /// on its way (rStarting) is kept: the next room page follows it.</summary>
         void ForgetRoomPage()
         {
             rBuiltAs = "";
             rDrawn = "";
+            joinEnded = false;
             rCount = rStatus = rNote = rWait = rFeeWhen = null;
             rStart = rInviteAll = rPaid = null;
             rSeats = null;
@@ -122,6 +128,51 @@ namespace WolfArena.UI
                 else f.Orange++;
             }
             return RoomTexts.Status(f);
+        }
+
+        /// <summary>
+        /// lobby_friends.gd _build_room_tab, a join that ended (Cloud.join_state wrong, full, none, closed, version) on the "room"
+        /// page: YOUR ROOM with its "?", the line why (JoinState: WRONG PASSWORD FOR ROOM n, ROOM n IS FULL, ...), BACK TO THE ROOMS
+        /// (JoinBack: the join let go, the list) and, after a wrong password, TRY ANOTHER PASSWORD (JoinRetry: the join let go,
+        /// ROOM PASSWORD again for the same room and host: Cloud.join_card). Not as Godot: on the way into a room (asking) the
+        /// room's page is built (Show), not this page with JOINING ROOM n... and CANCEL.
+        /// </summary>
+        void BuildJoinEnded()
+        {
+            joinEnded = true;
+            string join = link.JoinState ?? "";
+            string code = link.JoiningCode();
+            var col = VBox(10);
+            UiKit.FullRect(col);
+            body.Add(col);
+            UiBox head = UiKit.Section("YOUR ROOM", 21);
+            head.AddChild(UiKit.HelpButton(RoomTexts.CREATE_HELP));
+            col.AddChild(head);
+            Label st = UiKit.Label(RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
+            st.name = "JoinState";
+            col.AddChild(st);
+            var row = HBox(12);
+            UiButton back = UiKit.Button("BACK TO THE ROOMS", 19, "light", new Vector2(240f, 56f));
+            back.name = "JoinBack";
+            back.Pressed += () =>
+            {
+                link.LeaveJoin();
+                Open("rooms");
+            };
+            row.AddChild(back);
+            if (join == "wrong")
+            {
+                UiButton again = UiKit.Button("TRY ANOTHER PASSWORD", 19, "primary", new Vector2(300f, 56f));
+                again.name = "JoinRetry";
+                GDict card = link.JoinCard();       // (the same host again: the room picked from the list)
+                again.Pressed += () =>
+                {
+                    link.LeaveJoin();
+                    AskPin(code, "", false, card, new GDict());
+                };
+                row.AddChild(again);
+            }
+            col.AddChild(row);
         }
 
         void BuildRoomPage()
@@ -257,7 +308,7 @@ namespace WolfArena.UI
         /// its host let in, whose roster brought the room's rules), so the room's page is built again, unless a popup is over it
         /// (RoomPage.asking: the page goes on following the room under it, and the next refresh after it closed builds it);
         /// the create form is never redrawn otherwise. Out of the room, why is the lobby's to say (RoomsHost.OnRoomChanged:
-        /// Cloud.room_notice, then the list); a join that ended goes back to the list with its line.
+        /// Cloud.room_notice, then the list); a join that ended has its own page (BuildJoinEnded).
         /// </summary>
         void RefreshRoomPage()
         {
@@ -278,8 +329,10 @@ namespace WolfArena.UI
                     return;                     // (the room went: its host closed it, this phone was kicked; the lobby says why)
                 if (link.JoinState != "" && link.JoinState != "asking" && link.JoinState != "in")
                 {
-                    Note(RoomTexts.JoinStateText(link.JoinState, link.JoiningCode(), false, false));
-                    Show("rooms");
+                    // (_on_room_changed: open("room"): the join that ended has its page, why with BACK TO THE ROOMS and TRY
+                    //  ANOTHER PASSWORD; under a popup the page waits, and the next refresh after it closed builds it)
+                    if (popup == null)
+                        Open("room");
                     return;
                 }
             }

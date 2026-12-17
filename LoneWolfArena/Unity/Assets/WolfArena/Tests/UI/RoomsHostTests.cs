@@ -708,8 +708,8 @@ namespace WolfArena.UI.Tests
             Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("MINE"));
         }
 
-        /// <summary>The create form opened after a join that ended (WRONG PASSWORD: its line under the list) stays at the page's
-        /// refresh: the create form is never redrawn by the room or the join (lobby_friends.gd _on_room_changed).</summary>
+        /// <summary>The create form opened after a join that ended (WRONG PASSWORD: its page, then BACK TO THE ROOMS) stays at the
+        /// page's refresh: the create form is never redrawn by the room or the join (lobby_friends.gd _on_room_changed).</summary>
         [Test]
         public void TheCreateFormStaysAfterAJoinThatEnded()
         {
@@ -720,8 +720,9 @@ namespace WolfArena.UI.Tests
             Assert.That(s.RoomPageRole, Is.EqualTo("player"));
             link.JoinState = "wrong";
             link.Fire();
-            Assert.That(s.Page, Is.EqualTo("rooms"), "the join ended: the list");
-            Assert.That(s.NoteText, Does.Contain("WRONG PASSWORD"), "with its line");
+            Assert.That(s.JoinEndedShown, Is.True, "the join ended: its page");
+            s.Q<UiButton>("JoinBack").EmitPressed();
+            Assert.That(s.Page, Is.EqualTo("rooms"), "BACK TO THE ROOMS: the list");
             s.Q<UiButton>("RoomsCreate").EmitPressed();
             Assert.That(s.Page, Is.EqualTo("room"));
             Assert.That(s.RoomPageRole, Is.EqualTo(""), "the create form");
@@ -729,6 +730,79 @@ namespace WolfArena.UI.Tests
                 RoomsHost.Process(view, RoomsHost.REFRESH_S);
             Assert.That(s.Page, Is.EqualTo("room"), "the create form stays");
             Assert.That(s.Q<UiButton>("RoomCreate"), Is.Not.Null);
+        }
+
+        /// <summary>
+        /// lobby_friends.gd _build_room_tab, a join that ended: on the way into a room (its page built while asking) the host's
+        /// WRONG PASSWORD gives the "room" page of that join: CUSTOM ROOM, YOUR ROOM, the line why (JoinState), BACK TO THE ROOMS
+        /// and TRY ANOTHER PASSWORD; the refresh keeps it. TRY ANOTHER PASSWORD lets the join go and asks ROOM PASSWORD again for
+        /// that room, whose JOIN joins it with the new password.
+        /// </summary>
+        [Test]
+        public void AWrongPasswordHasItsPageWithTryAnotherPassword()
+        {
+            link.JoinState = "asking";
+            link.Joining = "246810";
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(s.RoomPageRole, Is.EqualTo("player"));
+            link.JoinState = "wrong";
+            link.Fire();
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.JoinEndedShown, Is.True);
+            Assert.That(s.RoomPageRole, Is.EqualTo(""), "not the room's page");
+            Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("CUSTOM ROOM"));
+            Assert.That(s.Q<Label>("JoinState").text, Is.EqualTo("WRONG PASSWORD FOR ROOM 246810"));
+            Assert.That(s.Q<UiButton>("JoinBack").text, Is.EqualTo("BACK TO THE ROOMS"));
+            Assert.That(s.Q<UiButton>("JoinRetry").text, Is.EqualTo("TRY ANOTHER PASSWORD"));
+            Assert.That(s.Q<UiButton>("RoomCreate"), Is.Null, "not the create form");
+            for (int i = 0; i < 3; i++)
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.JoinEndedShown, Is.True, "the refresh keeps it");
+            Assert.That(link.Calls, Has.No.Member("leave"));
+            s.Q<UiButton>("JoinRetry").EmitPressed();
+            Assert.That(link.Calls, Has.Member("leave"), "the join let go");
+            Assert.That(s.PopupOpen, Is.True, "ROOM PASSWORD again");
+            Assert.That(s.Q("RoomPinAsk"), Is.Not.Null);
+            s.Q<UiLineEdit>("RoomPinAsk").Text = "4321";
+            s.Q<UiButton>("RoomPinJoin").EmitPressed();
+            Assert.That(link.Calls, Has.Member("join:246810:4321:-"), "the same room joined with the new password");
+        }
+
+        /// <summary>lobby_friends.gd _build_room_tab, a join that ended other than by a wrong password (FULL, NOT FOUND, CLOSED,
+        /// another version), as the room's page opens (open("room"): the lobby's ROOM, _back_to_room_now after a match): the line
+        /// why and BACK TO THE ROOMS only, not the create form. BACK TO THE ROOMS lets the join go and shows the list; the page's X
+        /// closes CUSTOM ROOM (no on_back), the join kept until CUSTOM ROOM opens again, whose list starts clean.</summary>
+        [Test]
+        public void AJoinThatEndedOtherwiseHasItsLineAndBackToTheRooms()
+        {
+            link.JoinState = "full";
+            link.Joining = "135790";
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(s.JoinEndedShown, Is.True);
+            Assert.That(s.Q<Label>("JoinState").text, Is.EqualTo("ROOM 135790 IS FULL"));
+            Assert.That(s.Q<UiButton>("JoinRetry"), Is.Null, "no TRY ANOTHER PASSWORD");
+            Assert.That(s.Q<UiButton>("RoomCreate"), Is.Null, "not the create form");
+            s.Q<UiButton>("JoinBack").EmitPressed();
+            Assert.That(link.Calls, Has.Member("leave"));
+            Assert.That(s.Page, Is.EqualTo("rooms"));
+            Assert.That(s.JoinEndedShown, Is.False);
+
+            link.Calls.Clear();
+            link.JoinState = "closed";
+            link.Joining = "135790";
+            view.OpenRoomPage();
+            s = Shown(view);
+            Assert.That(s.Q<Label>("JoinState").text, Is.EqualTo("ROOM 135790 WAS CLOSED BY ITS HOST"));
+            s.Back();                                   // (the page's X)
+            Assert.That(view.Dialogs.Modal, Is.Null, "X closes CUSTOM ROOM");
+            Assert.That(link.Calls, Has.No.Member("leave"), "the join kept");
+            view.OpenFriends("rooms");
+            Assert.That(link.Calls, Has.Member("leave"), "CUSTOM ROOM again: the list starts clean");
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"));
         }
 
         // ------------------------------------------------------------------ out of a room: the lobby says why (review R2)

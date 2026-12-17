@@ -59,7 +59,13 @@ namespace WolfArena.UI.Tests
         public string ReserveRoomCode() => Reserved;
         public void OpenRoom(string pin, GDict rules, string code, long size, bool isPublic) => Calls.Add("open:" + pin + ":" + code + ":" + size + ":" + isPublic + ":" + GV.Str(rules.Get("name", "")));
         public void JoinRoom(string code, string pin, GDict card) => Calls.Add("join:" + code + ":" + pin + ":" + (card.IsEmpty() ? "-" : "card"));
-        public void LeaveJoin() => Calls.Add("leave");
+        /// <summary>Cloud.LeaveJoin: the join let go (its state and room ID with it).</summary>
+        public void LeaveJoin()
+        {
+            Calls.Add("leave");
+            JoinState = "";
+            Joining = "";
+        }
         public void CloseRoom() => Calls.Add("close");
         public bool RoomTake(long team, long slot) => true;
         public void KickFromGroup(string id) => Calls.Add("kick:" + id);

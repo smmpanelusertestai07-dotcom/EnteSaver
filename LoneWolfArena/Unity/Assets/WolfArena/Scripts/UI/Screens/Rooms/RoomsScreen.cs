@@ -102,7 +102,8 @@ namespace WolfArena.UI
         /// <summary>Whether the page listens to the room and the list now (tests).</summary>
         public bool Hearing => hearing;
 
-        /// <summary>The page's X: a room page asks first (CLOSE THIS ROOM? / LEAVE THIS ROOM?); a popup closes first; else the lobby.</summary>
+        /// <summary>The page's X: a room page asks first (CLOSE THIS ROOM? / LEAVE THIS ROOM?); a popup closes first; the create
+        /// form's goes to the list; else the lobby (the list, a join that ended).</summary>
         void OnClose()
         {
             if (popup != null)
@@ -115,13 +116,13 @@ namespace WolfArena.UI
                 AskLeave();
                 return;
             }
-            if (page == "room")
+            if (page == "room" && !joinEnded)
             {
                 Flow.Page = "rooms";
                 Show("rooms");
                 return;
             }
-            env.Close();
+            env.Close();                        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
         }
 
         /// <summary>Android back and X: an open REPORT sheet closes; the open popup's own back, else the page's X.</summary>
@@ -153,9 +154,14 @@ namespace WolfArena.UI
             if (which == "room")
             {
                 bool inRoom = link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
-                title.text = inRoom ? GStr.ToUpper(RoomTexts.PageTitle(link.RoomCode != "" ? link.RoomRules : link.JoinedRules)) : RoomTexts.CreateTitle(Flow.Draft.Paid);
+                // (lobby_friends.gd open: the create form only with no room and no join; a join that ended has its own page)
+                bool ended = !inRoom && !string.IsNullOrEmpty(link.JoinState);
+                title.text = inRoom ? GStr.ToUpper(RoomTexts.PageTitle(link.RoomCode != "" ? link.RoomRules : link.JoinedRules))
+                    : ended ? "CUSTOM ROOM" : RoomTexts.CreateTitle(Flow.Draft.Paid);
                 if (inRoom)
                     BuildRoomPage();
+                else if (ended)
+                    BuildJoinEnded();
                 else
                     BuildCreate();
             }
