@@ -6,7 +6,9 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.UI;
@@ -20,7 +22,9 @@ namespace WolfArena.App.Tests
     /// lobby (game.gd goto_lobby through SceneFlow) is the one it serves once its controls are built, and the lobby hears
     /// the Cloud's group_changed (lobby_friends.gd _connect_net): a member's mode card takes its leader's choice at once
     /// (a group from before the lobby) and as the group changes, its own pick back out of the group; the lobby gone, it
-    /// serves nothing and the Cloud no longer calls it (_disconnect_net). The frames are stepped by the test (no Pump).
+    /// serves nothing and the Cloud no longer calls it (_disconnect_net). PLAY AGAIN TOGETHER after a group's match: the
+    /// next lobby served presses its leader's START again, a member's lobby only follows. The frames are stepped by the
+    /// test (no Pump).
     /// </summary>
     public class MatchmakeHooksTests
     {
@@ -168,6 +172,80 @@ namespace WolfArena.App.Tests
             cloud.Group = new GDict();
             cloud.RaiseGroupChanged();
             Assert.That(game.Mode, Is.EqualTo(GameState.DEFAULT_MODE), "own pick back (nothing left over for the next test)");
+        }
+
+        static string ModalTitle(Lobby view)
+        {
+            var m = view.Dialogs.Modal;
+            if (m == null)
+                return null;
+            var t = m.Q<Label>("PageTitle") ?? m.Q<Label>("Title");
+            return t?.text;
+        }
+
+        /// <summary>A Cloud online with this phone "a" in a DUO group of two led by `leader` (a clock for the lobby's ping
+        /// chip, which asks an online Cloud each half second; no relay).</summary>
+        static Cloud DuoGroup(string leader)
+        {
+            var cloud = new Cloud(null, new NetarenaHooksTests.StillClock(), null, null, null, null);
+            cloud.MyId = "a";
+            cloud.Status = "online";
+            cloud.Group = Group("lonewolf", 2L);
+            cloud.Group["leader"] = leader;
+            return cloud;
+        }
+
+        [UnityTest]
+        public IEnumerator PlayAgainTogetherPressesTheLeadersStartAgainInItsNextLobby()
+        {
+            game.Mode = "lonewolf";
+            game.SetTeamType("duo");
+            Services.Register(DuoGroup("a"));
+            Assert.That(new OnlineRematch(null).Together, Is.True, "a lobby group: PLAY AGAIN TOGETHER on its results");
+            MatchmakeHooks.AgainTogether();
+            Lobby view = null;
+            yield return OpenTheLobby(l => view = l);
+            Assert.That(view.Dialogs.Modal, Is.Null);
+            MatchmakeHooks.Step(0.016);
+            Assert.That(MatchmakeHooks.Served, Is.SameAs(view));
+            // the leader's START again: the group's DUO search, which needs the match server (none in this test: its notice)
+            Assert.That(game.Mode + " " + game.TeamSize, Is.EqualTo("lonewolf 2"), "the leader's own pick, the group's");
+            Assert.That(ModalTitle(view), Is.EqualTo("LONE WOLF DUO"), "START went again on the leader's lobby");
+            view.Dialogs.CloseModal();
+            MatchmakeHooks.Step(0.016);
+            Assert.That(view.Dialogs.Modal, Is.Null, "once");
+        }
+
+        [UnityTest]
+        public IEnumerator PlayAgainTogetherOnAMembersPhoneOnlyOpensItsLobby()
+        {
+            Services.Register(DuoGroup("b"));
+            Assert.That(new OnlineRematch(null).Together, Is.True);
+            MatchmakeHooks.AgainTogether();
+            Lobby view = null;
+            yield return OpenTheLobby(l => view = l);
+            MatchmakeHooks.Step(0.016);
+            Assert.That(MatchmakeHooks.Served, Is.SameAs(view));
+            Assert.That(view.Dialogs.Modal, Is.Null, "a member's START is its leader's: it follows from its lobby");
+            Assert.That(view.StartButton.Disabled, Is.False, "nothing started");
+            var cloud = Services.Get<Cloud>();
+            cloud.Group = new GDict();
+            cloud.RaiseGroupChanged();
+            Assert.That(game.Mode, Is.EqualTo(GameState.DEFAULT_MODE), "own pick back (nothing left over for the next test)");
+            Assert.That(new OnlineRematch(null).Together, Is.False, "no group: PLAY AGAIN alone");
+        }
+
+        [UnityTest]
+        public IEnumerator PlayAgainTogetherNeverStartsAnOfflineMatch()
+        {
+            Services.Register(DuoGroup("a"));               // (the leader, its mode card on TRAINING GROUND)
+            MatchmakeHooks.AgainTogether();
+            Lobby view = null;
+            yield return OpenTheLobby(l => view = l);
+            MatchmakeHooks.Step(0.016);
+            Assert.That(game.Mode, Is.EqualTo(GameState.DEFAULT_MODE));
+            Assert.That(view.StartButton.Disabled, Is.False, "no TRAINING GROUND match in its place");
+            Assert.That(view.Dialogs.Modal, Is.Null);
         }
     }
 }

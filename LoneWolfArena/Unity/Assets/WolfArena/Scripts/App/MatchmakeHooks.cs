@@ -16,12 +16,18 @@
 // A match made with known players (unity/sp-start, Net.Protocol Cloud.MatchCodes.cs): the Cloud's CodeRelay says an
 // online challenge of this phone's was accepted (the search side makes its room: LobbyOnline.ChallengeTaken) and that a
 // match's room code came for this phone (it asks for its place: LobbyOnline.CodeHeard).
+// PLAY AGAIN TOGETHER after a group's match (Game/Online/OnlineRematch.cs: GroupNow, a lobby group): the group goes back
+// to its lobby, and the next lobby served presses its leader's START again (AgainTogether); a member's lobby follows the
+// leader's search or takes its room's code as ever (results_screen.gd team_again_offered: the group stays together in
+// the lobby and its leader starts again from there).
 using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
+using WolfArena.Save;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -42,6 +48,7 @@ namespace WolfArena.App
         static Lobby served;            // the lobby served, hearing the Cloud's group_changed
         static bool servedOnPanel;      // it was seen on its panel (off it again: gone, as its DetachFromPanelEvent says)
         static Cloud heard;             // the Cloud whose group_changed it hears (null: none made yet)
+        static bool again;              // PLAY AGAIN TOGETHER: the next lobby served presses its leader's START
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() => Install();
@@ -65,7 +72,16 @@ namespace WolfArena.App
             CodeRelay.ChallengeTaken += taken;
             CodeRelay.CodeHeard -= codeHeard;
             CodeRelay.CodeHeard += codeHeard;
+            OnlineRematch.GroupNow = InLobbyGroup;
+            again = false;
         }
+
+        /// A lobby group (not a custom room's) holds this phone: PLAY AGAIN TOGETHER after its match (OnlineRematch).
+        public static bool InLobbyGroup() => Services.TryGet(out Cloud c) && c != null && c.InGroup() && !c.InRoom();
+
+        /// PLAY AGAIN TOGETHER was pressed (App/NetarenaHooks.cs): the next lobby served starts again if this phone
+        /// leads its group then.
+        public static void AgainTogether() => again = true;
 
         static void OnChallengeTaken(Cloud c, string id, string name) => Online?.ChallengeTaken(c, id, name);
 
@@ -116,6 +132,22 @@ namespace WolfArena.App
                 c.GroupChanged += groupChanged;
                 served.OnGroupChanged();        // (_connect_net's call_deferred: a group from before this lobby)
             }
+            if (again)
+            {
+                again = false;                  // (once, in the first lobby served after it: its group heard first)
+                if (StartsTogether())
+                    served.PressStart();        // (the leader's START again: the members' lobbies follow it)
+            }
+        }
+
+        // PLAY AGAIN TOGETHER's START in the lobby served: this phone leads a lobby group of two or more, and its START
+        // plays online (a LONE WOLF match, never a TRAINING GROUND one in its place)
+        static bool StartsTogether()
+        {
+            if (heard == null || Online == null || Online.IsMember() || Online.InRoom() || !Services.TryGet(out GameState g) || g == null)
+                return false;
+            int n = Online.GroupPlayers();
+            return n > 1 && LobbyRules.IsOnlineRoute(LobbyRules.StartRoute(g.Mode, g.TeamSize, GameState.TEAMS_ONLINE, n, g.Duel));
         }
 
         // cloud.group_changed -> lobby.on_group_changed
@@ -151,6 +183,8 @@ namespace WolfArena.App
             LobbyHooks.BackInLobby -= OnBackInLobby;
             CodeRelay.ChallengeTaken -= taken;
             CodeRelay.CodeHeard -= codeHeard;
+            OnlineRematch.GroupNow = null;
+            again = false;
             if (ReferenceEquals(LobbyHooks.Online, Online))
                 LobbyHooks.Online = null;
             Pump.Remove(step);

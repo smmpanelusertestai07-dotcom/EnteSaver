@@ -8,8 +8,11 @@
 //   AskRematch(takes)   false: nobody to tell (the session of a server match is the room's, gone with its RESULT)
 //   RematchAsked        never: nobody asks
 //   RematchWanted       false; RematchTheyTake true
-//   Together            PLAY AGAIN TOGETHER: the player came in with a group that searches together again. TODO(matchmake):
-//                       the group's search (matchmake's TeamSearch) is not in yet: false, PLAY AGAIN alone.
+//   Together            PLAY AGAIN TOGETHER: the player came in with a group (a lobby group, not a custom room's), which
+//                       goes back to its lobby, where the leader's START goes again and the members follow it (unity/sp-
+//                       start, App/MatchmakeHooks.cs: results_screen.gd team_again_offered, "after an all-human match (a
+//                       GROUP's) only LOBBY: the group stays together in the lobby and its leader starts again from
+//                       there"). Unset, GroupNow says it as the results show (the app's; none: false, PLAY AGAIN alone).
 //   ModeOf(team_match)  the mode PLAY AGAIN searches: a 1 vs 1 (team_match size 1) SOLO, else OnlineMatch.ModeFor (DUO,
 //                       SQUAD). OnlineMatch.ModeFor itself is the online lane's (its file only gained `partial` here):
 //                       TODO(matchmake): its entry line (Searches.ModeFor) asks SOLO for size 1 the same way; until it is
@@ -32,8 +35,17 @@ namespace WolfArena.Game.Online
             this.match = match;
         }
 
+        /// Whether this phone is in a lobby group now (App/MatchmakeHooks.cs; null: never). Together's when it is not set.
+        public static Func<bool> GroupNow;
+
+        bool? together;
+
         /// PLAY AGAIN TOGETHER (a group's): see the file's head.
-        public bool Together { get; set; }
+        public bool Together
+        {
+            get => together ?? (GroupNow != null && GroupNow());
+            set => together = value;
+        }
 
         /// LeaveSession was called (the old room left).
         public bool SessionLeft { get; private set; }
