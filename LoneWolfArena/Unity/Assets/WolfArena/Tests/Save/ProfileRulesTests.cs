@@ -221,12 +221,17 @@ namespace WolfArena.Save.Tests
         [Test]
         public void AvatarIdsAreTheEmblemTheDrawnOnesAndEveryOutfit()
         {
-            var golden = (GoldenObject)((GoldenObject)GoldenJson.Load("Save", "game_constants.json"))["avatar_ids()"];
+            // The pin's (game_constants.json) and then the outfits' portraits the Godot game added after it (BLAZE RUNNER,
+            // VOID PHANTOM, GOLD STRIKE): all of them as Goldens/Save/wardrobe_save.json has them (make_wardrobe_save.gd).
+            var pin = (List<object>)((GoldenObject)((GoldenObject)GoldenJson.Load("Save", "game_constants.json"))["avatar_ids()"])["value"];
+            var golden = (List<object>)((GoldenObject)GoldenJson.Load("Save", "wardrobe_save.json"))["Game.avatar_ids()"];
             var gs = new GameState(new MemoryFiles(), null, null, null);
             List<string> ids = gs.AvatarIds();
-            Assert.That(ids, Is.EqualTo(golden["value"]));
+            Assert.That(ids, Is.EqualTo(golden));
+            Assert.That(ids.GetRange(0, pin.Count), Is.EqualTo(pin), "the pin's first");
+            Assert.That(ids.GetRange(pin.Count, ids.Count - pin.Count), Is.EqualTo(new[] { "blaze", "phantom", "strike" }));
             ids.Clear();
-            Assert.That(gs.AvatarIds(), Is.EqualTo(golden["value"]), "a new list each call: a caller's change stays its own");
+            Assert.That(gs.AvatarIds(), Is.EqualTo(golden), "a new list each call: a caller's change stays its own");
             Assert.That(gs.AvatarIds()[0], Is.EqualTo(GameState.DEFAULT_PROFILE["avatar"]));
             Assert.That(gs.AvatarIds().GetRange(1, GameState.AVATAR_ART.Count), Is.EqualTo(GameState.AVATAR_ART));
             Assert.That(gs.AvatarIds().GetRange(1 + GameState.AVATAR_ART.Count, SaveTables.BUNDLE_INFO_IDS.Count),

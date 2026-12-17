@@ -36,7 +36,14 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void BundleInfoIdsAreCharacterModelsInTheWardrobesOrder()
         {
-            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(Golden["CharacterModel.BUNDLE_INFO.id"]));
+            // The pin's six first, in its order; then the three the Godot game added after the pin (BLAZE RUNNER, VOID
+            // PHANTOM, GOLD STRIKE), as Goldens/Save/wardrobe_save.json has all nine (make_wardrobe_save.gd, at the later
+            // commit whose wardrobe the port keeps; Save.Tests' WardrobeSaveTests checks the rest of it).
+            var pin = (List<object>)Golden["CharacterModel.BUNDLE_INFO.id"];
+            Assert.That(new List<string>(SaveTables.BUNDLE_INFO_IDS).GetRange(0, pin.Count), Is.EqualTo(pin), "the pin's");
+            var later = (GoldenObject)GoldenJson.Load("Save", "wardrobe_save.json");
+            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(later["CharacterModel.BUNDLE_INFO.id"]), "at " + later["pin"]);
+            Assert.That(SaveTables.BUNDLE_INFO_IDS.Count, Is.EqualTo(9));
         }
 
         [Test]

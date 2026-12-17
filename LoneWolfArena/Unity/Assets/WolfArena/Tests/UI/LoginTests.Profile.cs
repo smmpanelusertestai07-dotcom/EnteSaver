@@ -80,6 +80,10 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the golden's own facts
 
+        /// The outfits the Godot game added after login.json's pin (Goldens/Save/wardrobe_save.json, the later commit's
+        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests): their portraits are profile pictures after the pin's.
+        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike" };
+
         [Test]
         public void TheProfileGoldenWasMadeFromThisGamesData()
         {
@@ -87,7 +91,10 @@ namespace WolfArena.UI.Tests
             Assert.That(GameState.NAME_MAX, Is.EqualTo(Golden.I(g["NAME_MAX"])));
             Assert.That(GameState.BANNERS, Is.EqualTo(Golden.List(g["BANNERS"]).ConvertAll(x => (string)x)));
             Assert.That(GameState.AVATAR_ART, Is.EqualTo(Golden.List(g["AVATAR_ART"]).ConvertAll(x => (string)x)));
-            Assert.That(game.AvatarIds(), Is.EqualTo(Golden.List(g["avatar_ids"]).ConvertAll(x => (string)x)), "Game.avatar_ids()");
+            var pinIds = Golden.List(g["avatar_ids"]).ConvertAll(x => (string)x);
+            List<string> ids = game.AvatarIds();
+            Assert.That(ids.GetRange(0, pinIds.Count), Is.EqualTo(pinIds), "Game.avatar_ids() at the pin");
+            Assert.That(ids.GetRange(pinIds.Count, ids.Count - pinIds.Count), Is.EqualTo(OutfitsAfterThePin), "then the outfits after it");
             Assert.That(GV.Str(GameState.DEFAULT_PROFILE["avatar"]), Is.EqualTo((string)g["DEFAULT_PROFILE.avatar"]));
             Assert.That(GV.Str(GameState.DEFAULT_PROFILE["banner"]), Is.EqualTo((string)g["DEFAULT_PROFILE.banner"]));
         }
@@ -174,7 +181,25 @@ namespace WolfArena.UI.Tests
         public void EveryPictureAndCardIdGivesLoginGdsArt()
         {
             var art = Golden.Obj(P()["art"]);
-            Assert.That(art.Count, Is.EqualTo(game.AvatarIds().Count + 1 + GameState.BANNERS.Count + 1), "every id and an unknown one of each");
+            Assert.That(art.Count, Is.EqualTo(game.AvatarIds().Count - OutfitsAfterThePin.Length + 1 + GameState.BANNERS.Count + 1),
+                "every id of the pin and an unknown one of each");
+            // The outfits after the pin: a portrait as every outfit's, PORTRAIT_CROP of its own bundle picture.
+            var wolf = Golden.Obj(art["avatar wolf"]);
+            foreach (string id in OutfitsAfterThePin)
+            {
+                var s = Login.AvatarTexture(id);
+                Assert.That(s, Is.Not.Null, id + " has its art");
+                Assert.That(Login.AvatarTexture(id), Is.SameAs(s), id + ": made once");
+                Assert.That(s.texture, Is.SameAs(UiKit.Texture("bundle_" + id + ".png")), id + ": its outfit's picture");
+                var atlasSize = Golden.List(Golden.Obj(wolf["atlas"])["texture_size"]);
+                Assert.That(new Vector2(s.texture.width, s.texture.height), Is.EqualTo(new Vector2(Golden.F(atlasSize[0]), Golden.F(atlasSize[1]))),
+                    id + ": as big as the other outfits' pictures");
+                var region = Golden.List(wolf["region"]);
+                Assert.That(Login.RegionOf(s), Is.EqualTo(new Rect(Golden.F(region[0]), Golden.F(region[1]), Golden.F(region[2]), Golden.F(region[3]))),
+                    id + ": the head and shoulders");
+                var size = Golden.List(wolf["texture_size"]);
+                Assert.That(s.rect.size, Is.EqualTo(new Vector2(Golden.F(size[0]), Golden.F(size[1]))), id + " texture_size");
+            }
             foreach (var pair in art)
             {
                 string[] kv = pair.Key.Split(' ');

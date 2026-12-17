@@ -3,8 +3,8 @@
 // find and pair with each other: the constants, what the local match changes of Cloud, the pairing keys, the texts the
 // pairing signs, the room keys, the frames, the host's beacons byte for byte, every datagram read_beacon and is_seek
 // were given, and Godot's host's answer (with its room keys) to every pairing message of Godot's guest.
-// The outfits main added after SaveTables' table (blaze: the data lane's, TODO(data)) are checked by their own test,
-// ignored until the table has them.
+// The outfits main added after SaveTables' first table (blaze, phantom, strike: SaveTables has them since the wardrobe
+// save fix) are in every row and have a test of their own.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -43,9 +43,6 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         Lan NewLan(string key) => LanGolden.NewLan(clock, files, game, log, key);
-
-        /// The cases whose outfit main has and SaveTables not yet (blaze; TODO(data)).
-        static bool OutfitGap(string name) => (name == "bundle_blaze" || name == "outfit_blaze") && !LanGolden.OutfitKnown("blaze");
 
         // ---------------------------------------------------------------- the file
 
@@ -184,8 +181,6 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             foreach (List<object> r in rows)
             {
                 string name = GV.Str(r[0]);
-                if (OutfitGap(name))
-                    continue;
                 string got = GodotJson.Stringify(Lan.ReadBeacon(LanGolden.Hex(r[1]), game));
                 if (got != GV.Str(r[2]))
                     failures.Add(name + ": " + got + " (Godot: " + GV.Str(r[2]) + ")");
@@ -268,8 +263,6 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             var failures = new List<string>();
             foreach (GDict c in rows)
             {
-                if (OutfitGap(GV.Str(c["name"])))
-                    continue;
                 string f = CheckPairCase(host, c);
                 if (f != "")
                     failures.Add(f);
@@ -292,9 +285,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         [Test]
         public void TheOutfitsMainAddedAreReadAsGodot()
         {
-            if (!LanGolden.OutfitKnown("blaze"))
-                Assert.Ignore("TODO(data): SaveTables.BUNDLE_INFO_IDS lacks the outfits main added (blaze, phantom, strike: "
-                    + "character_model.gd's BUNDLES at main " + LanGolden.Main + "); read_beacon and check_pair give them as \"default\"");
+            Assert.That(LanGolden.OutfitKnown("blaze"), "SaveTables.BUNDLE_INFO_IDS has the outfits main added (blaze, phantom, strike)");
             Lan host = NewLan("key1_private");
             foreach (List<object> r in LanGolden.Rows("read_beacon"))
             {
