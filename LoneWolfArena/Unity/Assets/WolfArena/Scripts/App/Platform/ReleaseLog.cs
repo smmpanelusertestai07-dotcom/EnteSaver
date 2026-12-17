@@ -11,9 +11,12 @@
 //     most every NamesEveryMs; other threads use the last ones);
 //   - an exception goes to Unity's handler as it is (its type and frames for the crash log), unless the message of it or of
 //     an inner exception carries something the scrub takes out (Unity's log prints every message of the InnerException
-//     chain: the innermost's as the condition, the others in "Rethrow as" lines): then as a ScrubbedException, the
-//     chain's text as Unity makes it (StackTraceUtility.ExtractStringFromExceptionInternal) with every message scrubbed
-//     and the same frames; the crash report skips the wrapper's name and keeps the original's type (DiagReport.TypeOf).
+//     chain: the innermost's as the condition, the others in "Rethrow as" lines), or a line of a stack text that is not a
+//     frame does (an AndroidJavaException's stack text begins with Java's: the Java exception's "class: message" line and
+//     a "Caused by: class: message" line for each Java cause, which is no InnerException): then as a ScrubbedException,
+//     the chain's text as Unity makes it (StackTraceUtility.ExtractStringFromExceptionInternal) with every message and
+//     every such line scrubbed and the same frames; the crash report skips the wrapper's name and keeps the original's
+//     type (DiagReport.TypeOf), and never takes an exception's own line for a frame (DiagReport.FramesOf).
 // It never throws, and a log call it makes itself (from GameState, say) is scrubbed with the names it has.
 // The engine-free rules: Scripts/Server/Diag/LogScrub.cs. Tests: Tests/App/ReleaseLogTests.cs, Tests/Server/LogScrubTests.cs.
 using System;
@@ -138,10 +141,10 @@ namespace WolfArena.App
     }
 
     /// <summary>
-    /// An exception whose messages carried personal data, for the log, in the shape Unity's log gives a logged exception
-    /// (StackTraceUtility.ExtractStringFromExceptionInternal: the condition is the innermost exception's "Type: Message",
-    /// the stack text is every exception's frames, innermost first, with a "Rethrow as Type: Message" line before each
-    /// outer exception's), every message scrubbed. It has no inner exception (Unity would print the originals' messages),
+    /// An exception whose messages or stack texts carried personal data, for the log, in the shape Unity's log gives a logged
+    /// exception (StackTraceUtility.ExtractStringFromExceptionInternal: the condition is the innermost exception's "Type:
+    /// Message", the stack text is every exception's stack text, innermost first, with a "Rethrow as Type: Message" line
+    /// before each outer exception's), every message and every line of a stack text that is not a frame scrubbed. It has no inner exception (Unity would print the originals' messages),
     /// so Unity's condition is "ScrubbedException: KeyNotFoundException: ...", which the crash report reads as the original
     /// type (LogScrub.WrapperPrefix, DiagReport.TypeOf).
     /// </summary>
@@ -169,10 +172,12 @@ namespace WolfArena.App
         public override string StackTrace => stackTrace;
 
         /// <summary>
-        /// `exception` rewritten for the log (see the class) when the message of it or of an exception of its InnerException
-        /// chain carries something the scrub takes out (LogScrub.ExceptionMessage with `names`), a message cannot be read
-        /// (LogScrub.Withheld in its place) or the chain is longer than ChainMax; else null: it goes to the log as it is.
-        /// Never throws.
+        /// `exception` rewritten for the log (see the class) when the message or the stack text of it or of an exception of
+        /// its InnerException chain carries something the scrub takes out (LogScrub.ExceptionMessage and LogScrub.StackText
+        /// with `names`: a stack text's lines that are not frames, such as the Java exception's own "class: message" line
+        /// and its "Caused by: ..." lines at the head of an AndroidJavaException's), a message cannot be read
+        /// (LogScrub.Withheld in its place), a stack text cannot be read (none in its place) or the chain is longer than
+        /// ChainMax; else null: it goes to the log as it is. Never throws.
         /// </summary>
         public static ScrubbedException Of(Exception exception, IReadOnlyList<string> names)
         {
@@ -190,32 +195,20 @@ namespace WolfArena.App
                 chain.Add(e);
             }
             var messages = new string[chain.Count];
+            var stacks = new string[chain.Count];
             for (int i = 0; i < chain.Count; i++)
             {
-                string raw;
-                try
-                {
-                    raw = chain[i].Message ?? "";
-                }
-                catch (Exception)
-                {
-                    messages[i] = LogScrub.Withheld;
-                    rewrite = true;
-                    continue;
-                }
-                string scrubbed = LogScrub.ExceptionMessage(raw, names);
-                if (scrubbed != null)
-                    rewrite = true;
-                messages[i] = scrubbed ?? raw;
+                messages[i] = MessageOf(chain[i], names, ref rewrite);
+                stacks[i] = StackOf(chain[i], names, ref rewrite);
             }
             if (!rewrite)
                 return null;
-            // (StackTraceUtility.ExtractStringFromExceptionInternal's loop, with the scrubbed messages)
+            // (StackTraceUtility.ExtractStringFromExceptionInternal's loop, with the scrubbed messages and stack texts)
             string trace = "";
             string condition = "";
             for (int i = 0; i < chain.Count; i++)
             {
-                string frames = FramesOf(chain[i]);
+                string frames = stacks[i];
                 trace = trace.Length == 0 ? frames : frames + "\n" + trace;
                 condition = chain[i].GetType().Name;
                 if (messages[i].Trim().Length != 0)
@@ -226,16 +219,44 @@ namespace WolfArena.App
             return new ScrubbedException(chain[chain.Count - 1].GetType().Name, condition, trace);
         }
 
-        static string FramesOf(Exception exception)
+        /// <summary>The exception's message for the log: scrubbed (a reason to rewrite) or as it is; LogScrub.Withheld
+        /// when it cannot be read (a reason to rewrite).</summary>
+        static string MessageOf(Exception exception, IReadOnlyList<string> names, ref bool rewrite)
         {
+            string raw;
             try
             {
-                return exception.StackTrace ?? "";
+                raw = exception.Message ?? "";
             }
             catch (Exception)
             {
+                rewrite = true;
+                return LogScrub.Withheld;
+            }
+            string scrubbed = LogScrub.ExceptionMessage(raw, names);
+            if (scrubbed != null)
+                rewrite = true;
+            return scrubbed ?? raw;
+        }
+
+        /// <summary>The exception's stack text for the log: its lines that are not frames scrubbed (a change is a reason to
+        /// rewrite) or as it is; none when it cannot be read (a reason to rewrite: Unity would fail on it).</summary>
+        static string StackOf(Exception exception, IReadOnlyList<string> names, ref bool rewrite)
+        {
+            string raw;
+            try
+            {
+                raw = exception.StackTrace ?? "";
+            }
+            catch (Exception)
+            {
+                rewrite = true;
                 return "";
             }
+            string scrubbed = LogScrub.StackText(raw, names);
+            if (scrubbed != null)
+                rewrite = true;
+            return scrubbed ?? raw;
         }
     }
 }

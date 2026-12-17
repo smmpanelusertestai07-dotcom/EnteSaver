@@ -110,5 +110,47 @@ namespace WolfArena.Server
             string scrubbed = Line(message, names);
             return string.Equals(scrubbed, message, StringComparison.Ordinal) ? null : scrubbed;
         }
+
+        /// <summary>
+        /// An exception's stack text (its StackTrace, which Unity's log prints) for the log: every line that is not a frame
+        /// scrubbed as Line scrubs a line, keeping its indent; the frames as they are. A frame is a line that starts, once
+        /// its indent is off, with "at " (.NET's frames and Java's) or "---" (.NET's separators). Every other line can carry
+        /// a message: an AndroidJavaException's stack text begins with Java's own (android.util.Log.getStackTraceString),
+        /// whose first line is the Java exception's "class: message", with a "Caused by: class: message" line for each
+        /// cause (a Java cause is no InnerException) and a "Suppressed: ..." line for each suppressed one. Null when
+        /// nothing changed (`trace` null or empty: null); Withheld when the scrub fails. Never throws.
+        /// </summary>
+        public static string StackText(string trace, IReadOnlyList<string> names)
+        {
+            if (string.IsNullOrEmpty(trace))
+                return null;
+            try
+            {
+                string[] lines = trace.Split('\n');
+                bool changed = false;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string body = lines[i].TrimStart();
+                    if (body.Length == 0 || IsFrame(body))
+                        continue;
+                    string indent = lines[i].Substring(0, lines[i].Length - body.Length);
+                    string text = body.TrimEnd('\r');
+                    string scrubbed = DiagReport.Scrub(text, names);
+                    if (string.Equals(scrubbed, text, StringComparison.Ordinal))
+                        continue;
+                    lines[i] = indent + scrubbed;
+                    changed = true;
+                }
+                return changed ? string.Join("\n", lines) : null;
+            }
+            catch (Exception)
+            {
+                return Withheld;
+            }
+        }
+
+        /// <summary>Whether a stack text's line, its indent off, is a frame: "at ..." (.NET's and Java's) or "---"
+        /// (.NET's separators), which carry the code's names only.</summary>
+        static bool IsFrame(string body) => body.StartsWith("at ", StringComparison.Ordinal) || body.StartsWith("---", StringComparison.Ordinal);
     }
 }

@@ -11,10 +11,10 @@ namespace WolfArena.App.Tests
     /// <summary>
     /// ReleaseLog (the sp-secure lane), the release build's handler on Unity's log, in front of a fake handler on a logger of
     /// its own (never Debug.unityLogger: the Editor's log stays as it is): print lines go to the crash log's ring only,
-    /// warnings and errors are scrubbed, an exception with personal data in its message or an inner exception's is
-    /// rewritten with the same frames (checked through Unity's own text of a logged exception, StackTraceUtility, and the
-    /// crash report's type), and the names are read on the main thread only. The rules themselves:
-    /// Tests/Server/LogScrubTests.cs.
+    /// warnings and errors are scrubbed, an exception with personal data in its message, an inner exception's or a line of
+    /// a stack text that is not a frame (Java's own lines at the head of an AndroidJavaException's) is rewritten with the
+    /// same frames (checked through Unity's own text of a logged exception, StackTraceUtility, and the crash report's
+    /// type), and the names are read on the main thread only. The rules themselves: Tests/Server/LogScrubTests.cs.
     /// </summary>
     public class ReleaseLogTests
     {
@@ -183,6 +183,81 @@ namespace WolfArena.App.Tests
         sealed class Unreadable : Exception
         {
             public override string Message => throw new InvalidOperationException("no message");
+        }
+
+        /// <summary>An exception shaped as Unity's AndroidJavaException (AndroidJNISafe.CheckException): its message Java's
+        /// Throwable.toString(), its stack text Java's own (android.util.Log.getStackTraceString: the Java exception's
+        /// "class: message" first, a "Caused by: class: message" line for each cause) before the managed frames.</summary>
+        sealed class JavaLike : Exception
+        {
+            readonly string java;
+
+            public JavaLike(string message, string java) : base(message)
+            {
+                this.java = java;
+            }
+
+            public override string StackTrace => java + base.StackTrace;
+        }
+
+        sealed class UnreadableStack : Exception
+        {
+            public UnreadableStack() : base("the queue is empty")
+            {
+            }
+
+            public override string StackTrace => throw new InvalidOperationException("no stack");
+        }
+
+        [Test]
+        public void JavasOwnLinesInAStackTextAreScrubbedToo()
+        {
+            const string java = "java.io.IOException: connect to 203.0.113.7 failed\n"
+                + "\tat com.example.net.Link.open(Link.java:42)\n"
+                + "Caused by: java.lang.SecurityException: denied for ravi.k@example.com\n"
+                + "\t... 1 more\n";
+            Exception top = Thrown(new JavaLike("java.io.IOException: connect to 203.0.113.7 failed", java));
+            Assert.That(StackTraceUtility.ExtractStringFromException(top), Does.Contain("ravi.k@example.com"),
+                "as it is, Unity's text of the exception prints Java's lines");
+            logger.LogException(top);
+            var scrubbed = seen.Exceptions[0] as ScrubbedException;
+            Assert.That(scrubbed, Is.Not.Null);
+            Assert.That(scrubbed.Message, Is.EqualTo("JavaLike: java.io.IOException: connect to <ip> failed"));
+            string unity = StackTraceUtility.ExtractStringFromException(scrubbed);
+            Assert.That(unity, Does.Not.Contain("203.0.113.7").And.Not.Contain("ravi.k@example.com"));
+            Assert.That(unity, Does.Contain("java.io.IOException: connect to <ip> failed"));
+            Assert.That(unity, Does.Contain("Caused by: java.lang.SecurityException: denied for <email>"));
+            Assert.That(scrubbed.StackTrace, Does.StartWith("java.io.IOException: connect to <ip> failed\n\tat com.example.net.Link.open(Link.java:42)\n"),
+                "the frames as they are");
+            Assert.That(scrubbed.StackTrace, Does.Contain(nameof(Thrown)), "and the managed frames after them");
+            Assert.That(DiagReport.TypeOf(unity.Substring(0, unity.IndexOf('\n'))), Is.EqualTo(nameof(JavaLike)));
+            foreach (string frame in DiagReport.FramesOf(StackTraceUtility.ExtractStringFromException(top).Substring(
+                         StackTraceUtility.ExtractStringFromException(top).IndexOf('\n') + 1)))
+                Assert.That(frame, Does.Not.Contain("203.0.113.7").And.Not.Contain("ravi.k@example.com").And.Not.Contain("Caused by"),
+                    "the crash report of the exception as it is takes no Java line for a frame either");
+
+            Exception clean = Thrown(new JavaLike("java.io.IOException: closed",
+                "java.io.IOException: closed\n\tat com.example.net.Link.open(Link.java:42)\n"
+                + "Caused by: java.lang.SecurityException: denied for ravi.k@example.com\n"));
+            logger.LogException(clean);
+            var rewritten = seen.Exceptions[1] as ScrubbedException;
+            Assert.That(rewritten, Is.Not.Null, "a Java cause is no InnerException: its line alone asks for the rewrite");
+            Assert.That(rewritten.Message, Is.EqualTo("JavaLike: java.io.IOException: closed"));
+            Assert.That(StackTraceUtility.ExtractStringFromException(rewritten), Does.Not.Contain("ravi.k@example.com"));
+
+            Exception plain = Thrown(new JavaLike("java.io.IOException: closed",
+                "java.io.IOException: closed\n\tat com.example.net.Link.open(Link.java:42)\n\t... 3 more\n"));
+            logger.LogException(plain);
+            Assert.That(seen.Exceptions[2], Is.SameAs(plain), "nothing to take out: as it is");
+        }
+
+        [Test]
+        public void AStackTextThatCannotBeReadIsLeftOut()
+        {
+            var scrubbed = ScrubbedException.Of(new UnreadableStack(), names);
+            Assert.That(scrubbed, Is.Not.Null, "Unity would fail on it");
+            Assert.That(scrubbed.StackTrace, Is.EqualTo(""));
+            Assert.That(scrubbed.Message, Is.EqualTo(nameof(UnreadableStack) + ": the queue is empty"));
         }
 
         string Scrub(string message) => LogScrub.ExceptionMessage(message, names) ?? message;
