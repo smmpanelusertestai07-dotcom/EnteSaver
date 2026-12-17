@@ -766,4 +766,71 @@ namespace WolfArena.UI.Tests
             Assert.That(rooms.GroupSize(), Is.EqualTo(1L), "a group with no size: 1");
         }
     }
+
+    /// <summary>
+    /// Review R4: the lobby's room tab is not drawn over the social lane's PROFILE (lobby.gd _follow_room asks
+    /// profile_ui.layer == null, as lobby_coins.gd lobby_bare does): PROFILE is a layer of its own on the lobby
+    /// (SocialProfile.Open), not one of the lobby's pages (Dialogs.Modal).
+    /// </summary>
+    public sealed class RoomTabUnderProfileTests
+    {
+        SocialTestKit kit;
+        Lobby view;
+        SocialLobby social;
+
+        [SetUp]
+        public void Fresh()
+        {
+            kit = new SocialTestKit();
+            LobbyHooks.ResetForTests();
+            RoomsHooks.ResetForTests();
+            RoomsHost.ResetForTests();
+            GameScenes.SceneIn = null;
+            GameScenes.PendingNotice = null;
+            GameMarks.ResetForTests();
+            Loading.TopicForTest = "rounds";
+            foreach (var pair in GameState.FIXED_SETTINGS)
+                kit.Game.Settings[pair.Key] = pair.Value;
+            Services.Register<ISceneFlow>(new FakeSceneFlow());
+            Services.Register<AutoGraphics>(new AutoGraphics(kit.Game, null, () => 1) { Autotest = "unit" });
+            RoomsHooks.Link = new FakeRoomsLink { RoomCode = "123456", InRoomNow = true };
+            view = new Lobby();
+            view.Ready(new Vector2(1280f, 720f));
+            LobbyHooks.OpenProfile = SocialOnLobby.OpenProfile;
+            kit.Env.Env.ShowLobby = null;       // (the lobby's own: LobbyEnv fills each hook left null)
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+        }
+
+        [TearDown]
+        public void Drop()
+        {
+            SocialOnLobby.Leave(social);
+            social = null;
+            RoomsHost.ResetForTests();
+            RoomsHooks.ResetForTests();
+            LobbyHooks.ResetForTests();
+            GameMarks.ResetForTests();
+            Loading.TopicForTest = "";
+            kit.Dispose();
+        }
+
+        [Test]
+        public void TheRoomTabIsNotDrawnOverProfile()
+        {
+            view.Process(1.0 / 60.0);
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.True, "in a room over the bare lobby: IN ROOM");
+            view.OpenProfile();
+            Assert.That(social.Profile.Layer, Is.Not.Null, "PROFILE: the social lane's layer");
+            Assert.That(view.Dialogs.Modal, Is.Null, "(not a page of the lobby's own)");
+            Assert.That(view.ProfileOpen(), Is.True);
+            Assert.That(view.Bare(), Is.False, "lobby_bare: PROFILE is over the lobby");
+            view.Process(1.0 / 60.0);
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.False, "_follow_room: no room tab over PROFILE");
+            social.Profile.Close();
+            Assert.That(view.ProfileOpen(), Is.False);
+            Assert.That(view.Bare(), Is.True);
+            view.Process(1.0 / 60.0);
+            Assert.That(UiLayout.IsVisible(view.RoomTab), Is.True, "PROFILE closed: the tab again");
+        }
+    }
 }

@@ -1005,11 +1005,23 @@ namespace WolfArena.UI
         public bool ModalOpen() => Dialogs.Modal != null || Dialogs.SizeBox != null || FindSettings() != null || Match != null;
 
         /// <summary>lobby_bare: "Whether the lobby is bare: nothing open over it (no popup or page, panel, window or
-        /// TEAM box)." PROFILE (LobbyHooks' page) opens as the lobby's page here: Dialogs.Modal; WARDROBE is a layer of
-        /// its own (Wardrobe.IsOpenOn). While START's match card loads the lobby is not bare either (Godot: the card's
-        /// CanvasLayer 100 is over everything, so nothing new shows over it).</summary>
+        /// TEAM box)." PROFILE is the social lane's layer of its own (ProfileOpen; its stand-in page is Dialogs.Modal);
+        /// WARDROBE is a layer of its own too (Wardrobe.IsOpenOn). While START's match card loads the lobby is not bare
+        /// either (Godot: the card's CanvasLayer 100 is over everything, so nothing new shows over it).</summary>
         public bool Bare() =>
-            Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null && Match == null && !Wardrobe.IsOpenOn(this);
+            Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null && Match == null && !Wardrobe.IsOpenOn(this)
+            && !ProfileOpen();
+
+        /// <summary>lobby_bare's profile_ui.layer != null: PROFILE is open over this lobby (the social lane's SocialProfile.Open
+        /// puts its full-screen layer, node "Profile", on the lobby: not a Dialogs.Modal). Allocates nothing (every frame:
+        /// _follow_room).</summary>
+        public bool ProfileOpen()
+        {
+            for (int i = childCount - 1; i >= 0; i--)
+                if (string.Equals(this[i].name, "Profile", StringComparison.Ordinal))
+                    return true;
+            return false;
+        }
 
         /// <summary>busy_for_invites: "Whether this phone is busy for an invite: in a room (hosting, joining or in one),
         /// a group, a search or a match (ServerApi.invite_shows' `busy`)", or START's match loading; busy without the
