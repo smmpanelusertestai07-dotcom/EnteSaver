@@ -2,7 +2,9 @@
 // 65f9cbc): its combat constants, hit_points(), armor_mult(), current_spread(), horizontal_speed(), the hit zones'
 // table (HITBOX_DEFS) and whiz_point(); and CombatGuard, the Guard the combat's masked numbers use. The fighter itself
 // (take_damage, die, the shots) is Scripts/Game/Fighters/FighterBase.cs. Golden: Goldens/Combat/combat.json; tests:
-// Tests/Core.Rules/Combat/WeaponsGoldenTests.cs, WeaponsTests.cs.
+// Tests/Core.Rules/Combat/WeaponsGoldenTests.cs, WeaponsTests.cs. Lane sp-zones: the zones' places on the bones
+// (_update_hitboxes: PlaceZone) and the capsules' heights (_build_hitboxes: ZoneHeight), checked against
+// Goldens/Combat/zones.json (make_zones.gd) and combat.json's skeleton (Tests/Core.Rules/Combat/ZonePlaceGoldenTests.cs).
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -81,6 +83,44 @@ namespace WolfArena.Core.Rules.Combat
             new HitboxDef("foot_l", "limb", "foot_l", "ball_l", 0.055, 0.06),
             new HitboxDef("foot_r", "limb", "foot_r", "ball_r", 0.055, 0.06),
         };
+
+        /// <summary>
+        /// fighter.gd _build_hitboxes(): a capsule's height (its whole length with the caps) from the distance between its
+        /// two bones when the zones are built ("bone lengths are constant: the capsule is sized once from the current
+        /// pose"): that distance, the extension past B and twice the radius, added in GDScript's doubles and kept as the
+        /// shape's float32. (The head's sphere has none.)
+        /// </summary>
+        public static float ZoneHeight(in HitboxDef def, float boneDistance) =>
+            (float)(boneDistance + def.Extend + 2.0 * def.Radius);
+
+        /// <summary>
+        /// fighter.gd _update_hitboxes() for one zone, in Godot's float32: where `def` goes on the bones at `a` (its end A)
+        /// and `b` (its end B; not read for a sphere), `headUp` being the head's up (model.head_up()). A sphere sits on A,
+        /// the head's HEAD_LIFT along the head's up over it; a capsule runs along its local Y (`axis`, a unit vector) from
+        /// A to `Extend` past B, its middle the centre. False when the zone keeps the turn it has (`axis` not set): a
+        /// sphere, and a capsule whose bones are closer than 1 mm (then on A).
+        /// </summary>
+        public static bool PlaceZone(in HitboxDef def, GVec3 a, GVec3 b, GVec3 headUp, out GVec3 centre, out GVec3 axis)
+        {
+            axis = GVec3.ZERO;
+            if (def.Sphere)
+            {
+                centre = def.Key == "head" ? a + headUp * (float)HEAD_LIFT : a;
+                return false;
+            }
+            GVec3 along = b - a;
+            float length = along.Length();
+            if (length < 0.001)
+            {
+                centre = a;
+                return false;
+            }
+            along /= length;
+            b += along * (float)def.Extend;
+            centre = (a + b) * 0.5f;
+            axis = along;
+            return true;
+        }
 
         /// <summary>
         /// armor_mult(zone): the share of a hit's damage that gets through the level 2 helmet and vest both fighters wear
