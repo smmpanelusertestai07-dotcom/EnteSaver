@@ -128,6 +128,15 @@ namespace WolfArena.Core.Rules.Character
             playing = true;
         }
 
+        /// [sp-lineup] AnimationPlayer.seek(seconds, true): the clip playing goes on from `seconds` (0 to its length;
+        /// lobby.gd _add_member starts a member's idle at a place of its own). Nothing while no clip plays.
+        public void Seek(double seconds)
+        {
+            if (!enabled || current < 0)
+                return;
+            pos = Math.Max(0.0, Math.Min(seconds, length[current]));
+        }
+
         /// AnimationPlayer.stop() (revive): nothing plays; the next play starts its clip from the start.
         public void Stop()
         {

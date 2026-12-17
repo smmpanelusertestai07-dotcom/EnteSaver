@@ -9,7 +9,8 @@ namespace WolfArena.UI
     /// lobby.gd _input: "a touch that starts in the drag zone (_in_drag_zone) with nothing open over the lobby
     /// (_modal_open)" turns the hero as it moves across ("a full turn in about one screen width of drag"), until it
     /// lifts; one at a time. The zone is the lobby's round the hero (Lobby.InDragZone), or WARDROBE's right of the items
-    /// while it is open (WardrobeRules.InDragZone); TODO(lineup): the line-up's round the hero while it stands. The
+    /// while it is open (WardrobeRules.InDragZone); [sp-lineup] in the group's line-up a narrow band round the hero
+    /// (Lobby.InDragZoneNow: "not over the members beside him"). The
     /// mouse does the same in the editor (pointer MOUSE). Positions are Unity's (Input: y up from the bottom); the zone
     /// reads them as Godot's (y down from the top). Allocates nothing.
     /// </summary>
@@ -30,7 +31,8 @@ namespace WolfArena.UI
         /// <summary>_in_drag_zone(p) on `lobby` now: WARDROBE's zone while it is open, else the lobby's. `p` in canvas
         /// pixels of a `vs` canvas, y down from the top.</summary>
         public static bool InZone(Lobby lobby, Vector2 p, Vector2 vs) =>
-            Wardrobe.IsOpenOn(lobby) ? WardrobeRules.InDragZone(p, vs) : Lobby.InDragZone(p, vs);
+            Wardrobe.IsOpenOn(lobby) ? WardrobeRules.InDragZone(p, vs)
+            : lobby != null ? lobby.InDragZoneNow(p, vs) : Lobby.InDragZone(p, vs);     // [sp-lineup] the row's band
 
         /// <summary>
         /// A pointer went down at `screenPos` (Unity's, y up) on a `vs` screen: it turns the hero from now on when none

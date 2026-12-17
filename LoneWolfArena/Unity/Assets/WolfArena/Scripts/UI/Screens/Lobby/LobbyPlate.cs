@@ -1,0 +1,413 @@
+// sp-lineup lane: scripts/lobby_plate.gd, class LobbyPlate, the name plate under a character in the lobby (the 2D half
+// of the group's line-up; the lobby places it every frame: Lobby.Lineup.cs). Its sizes, places and the name's cut are
+// Core.Rules' LineupRules (dotnet-tested); here it is drawn as Godot draws it (_draw, _draw_row, draw_crown, draw_tick,
+// _draw_leave, VoiceButtons.draw_mic) on a Canvas2D, redrawn only when what it shows changed (and every frame while a
+// member's speaking indicator moves: sp-voice's TalkPulse and TalkLook). Unity only (the brief's ask, not Godot's): a
+// tap on a line-up plate away from the leave glyph opens the TEAM panel (SocialHooks.OpenTeam), for the player who looks
+// for the group's controls on the row itself; Godot's plates take no tap but the leave glyph's.
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Net;
+
+namespace WolfArena.UI
+{
+    /// <summary>
+    /// lobby_plate.gd: "A small name plate under a character in the lobby [...] placed every frame where the character's
+    /// feet are on screen [...], as wide as its name needs, so it stays small and sharp at every screen size". Two looks:
+    /// ALONE (the dark chamfered box with the level square, the leader's flag, the name and in a group the leave glyph;
+    /// since 1.14 the hero's own is not shown alone) and THE LINE-UP (`Lineup`: on the front rim of its character's round
+    /// platform: a status box with the leader's crown or a member's tick, a divider, the name, the player's leave glyph
+    /// or a member's mic, a thin underline in the platform's ring colour). Node names: HeroPlate, MemberPlate_&lt;n&gt;.
+    /// </summary>
+    public sealed class LobbyPlate : VisualElement
+    {
+        /// <summary>The leave glyph's colour and the mic's when quiet: Color(UI.TEXT, 0.92) and Color(UI.TEXT, 0.88).</summary>
+        static Color Text(float a) => new Color(UiKit.TEXT.r, UiKit.TEXT.g, UiKit.TEXT.b, a);
+
+        readonly Canvas2D cv;
+        readonly TalkPulse pulse = new TalkPulse();
+        bool lineup;
+        Vector2 size;
+        Vector2 at = new Vector2(float.NaN, float.NaN);
+        bool speaking, muted, drawnPulse;
+        string cutFor;              // the name, room and size the cut name was made for
+        double cutRoom = -1.0;
+        int cutPx;
+        string cutName = "";
+        string levelText = "-";
+        // the drawing's points (made once: a speaking member's plate is drawn every frame)
+        readonly Vector2[] box6 = new Vector2[6];
+        readonly Vector2[] edge7 = new Vector2[7];
+        readonly Vector2[] crown7 = new Vector2[7];
+        readonly Vector2[] tips3 = new Vector2[3];
+        readonly Vector2[] tick3 = new Vector2[3];
+        readonly Vector2[] door4 = new Vector2[4];
+        readonly Vector2[] arrow3 = new Vector2[3];
+
+        LobbyPlate(bool own)
+        {
+            Hero = own;
+            style.position = Position.Absolute;
+            style.left = 0f;
+            style.top = 0f;
+            pickingMode = PickingMode.Ignore;           // MOUSE_FILTER_IGNORE until it has a tap (ShowMember, Lineup)
+            cv = new Canvas2D();
+            cv.Draw += Paint;
+            Add(cv);
+            SetSize(new Vector2(LineupRules.SIZE.x, LineupRules.SIZE.y));
+            RegisterCallback<PointerDownEvent>(OnPointerDown);
+            UiLayout.SetVisible(this, false);
+        }
+
+        /// <summary>make(l, follow, own): a plate for this player's own hero (`own`) or a member, hidden until placed.</summary>
+        public static LobbyPlate Make(bool own) => new LobbyPlate(own);
+
+        /// <summary>hero: this player's own plate (beside the voice pill in the line-up).</summary>
+        public bool Hero { get; }
+
+        public string PlayerName { get; private set; } = "";
+        public int Level { get; private set; }
+        public bool Leader { get; private set; }
+
+        /// <summary>can_leave: this player's plate in a group (not a room's): the leave glyph.</summary>
+        public bool CanLeave { get; private set; }
+
+        /// <summary>member_id: a member's id in the line-up (its mic: the voice's speaking and muted-here state).</summary>
+        public string MemberId { get; set; } = "";
+
+        /// <summary>ring: its platform's ring colour (the line-up's underline).</summary>
+        public Color Ring { get; set; } = Color.white;
+
+        /// <summary>platform_r: its platform's radius (the plate sits on its rim).</summary>
+        public float PlatformR { get; set; } = 0.5f;
+
+        /// <summary>The plate's size now (fit_size of its look).</summary>
+        public Vector2 Size => size;
+
+        /// <summary>Its top-left on the lobby's panel where it was last placed (global_position).</summary>
+        public Vector2 At => at;
+
+        /// <summary>A member speaking and muted here, as the plate last read them (its mic).</summary>
+        public bool Speaking => speaking;
+        public bool Muted => muted;
+
+        /// <summary>The member's speaking indicator (sp-voice's TalkPulse: the mic buzzes while he talks).</summary>
+        public TalkPulse Pulse => pulse;
+
+        /// <summary>The canvas it draws on (tests).</summary>
+        public Canvas2D Canvas => cv;
+
+        /// <summary>lineup: "the line-up's look and place (set by the lobby every frame)": a change refits and redraws.</summary>
+        public bool Lineup
+        {
+            get => lineup;
+            set
+            {
+                if (value == lineup)
+                    return;
+                lineup = value;
+                Fit();
+                Taps();
+                cv.QueueRedraw();
+            }
+        }
+
+        /// <summary>show_member: "What the plate shows; redrawn only when something changed."</summary>
+        public void ShowMember(string n, int lv, bool isLeader, bool leave)
+        {
+            n ??= "";
+            if (string.Equals(n, PlayerName, StringComparison.Ordinal) && lv == Level && isLeader == Leader && leave == CanLeave)
+                return;
+            PlayerName = n;
+            Level = lv;
+            Leader = isLeader;
+            CanLeave = leave;
+            levelText = lv > 0 ? lv.ToString(System.Globalization.CultureInfo.InvariantCulture) : "-";
+            Fit();
+            Taps();
+            cv.QueueRedraw();
+        }
+
+        // MOUSE_FILTER_STOP with the leave glyph; [Unity only] and on the line-up's plates for their TEAM tap
+        void Taps() => pickingMode = CanLeave || lineup ? PickingMode.Position : PickingMode.Ignore;
+
+        /// <summary>leave_rect(): the leave glyph's place on the plate (local).</summary>
+        public Rect LeaveRect()
+        {
+            GRect2 r = LineupRules.LeaveRect(new GVec2(size.x, size.y));
+            return new Rect(r.position.x, r.position.y, r.size.x, r.size.y);
+        }
+
+        /// <summary>fit_size(row): the plate's size in a look for its name (measured as it is drawn: heavy, 20 px on the
+        /// player's own in the row, else 18).</summary>
+        public Vector2 FitSize(bool row)
+        {
+            GVec2 s = row
+                ? LineupRules.FitRow(Hero, HudDraw.TextWidth(cv, PlayerName, Hero ? 20 : 18, "heavy"), CanLeave, MemberId.Length != 0)
+                : LineupRules.FitSolo(Leader, HudDraw.TextWidth(cv, PlayerName, 18, "heavy"), CanLeave);
+            return new Vector2(s.x, s.y);
+        }
+
+        /// <summary>_fit: the size of the look it has now.</summary>
+        public void Fit() => SetSize(FitSize(lineup));
+
+        void SetSize(Vector2 s)
+        {
+            if (s == size)
+                return;
+            size = s;
+            style.width = s.x;
+            style.height = s.y;
+            cv.QueueRedraw();
+        }
+
+        /// <summary>
+        /// place(): where the plate wants to be this frame, false when it is hidden: its character (`stage`'s, `anchorId`
+        /// null for the hero) must be on the screen and in front of the camera, the plate must have a name, nothing may
+        /// cover the lobby (`covered`: WARDROBE, PROFILE, a popup, SETTINGS) and the hero's own shows only in the line-up.
+        /// In the line-up it sits on its platform's front rim (LineupAt), alone over its character (SoloAt); then kept
+        /// on the screen (Clamp). `vs`: the panel's size; `origin`: the parent's top-left on the panel (the plate's
+        /// global position less it is its local one). A member's mic is read here (`dt`: the frame, for its indicator).
+        /// </summary>
+        public bool Place(ILineupStage stage, IPanel panel, string anchorId, Vector2 vs, bool covered, Vector2 origin, double dt)
+        {
+            bool on = stage != null && PlayerName.Length != 0 && !covered && (lineup || !Hero)
+                && stage.PlatePoints(anchorId, PlatformR, panel, out Vector2 lifted, out Vector2 feet, out Vector2 rim)
+                && PlaceAt(lifted, feet, rim, vs);
+            if (on)
+                MoveTo(at, origin);
+            if (UiLayout.IsVisible(this) != on)
+                UiLayout.SetVisible(this, on);
+            if (on && lineup && MemberId.Length != 0)
+                FollowMic(dt);
+            return on;
+        }
+
+        /// <summary>place()'s numbers from its character's screen points: false when its middle is off the screen.</summary>
+        public bool PlaceAt(Vector2 lifted, Vector2 feet, Vector2 rim, Vector2 vs)
+        {
+            var sz = new GVec2(size.x, size.y);
+            GVec2 want = lineup
+                ? LineupRules.LineupAt(new GVec2(feet.x, feet.y), new GVec2(rim.x, rim.y), sz, Hero, VoiceButtons.PILL.x)
+                : LineupRules.SoloAt(new GVec2(lifted.x, lifted.y), sz, Hero);
+            GVec2 p = LineupRules.Clamp(want, sz, new GVec2(vs.x, vs.y), lineup, out bool on);
+            at = new Vector2(p.x, p.y);
+            return on;
+        }
+
+        /// <summary>global_position = `p` (the lobby's _place_plates moves a plate that overlaps another or the mode card).</summary>
+        public void MoveTo(Vector2 p, Vector2 origin)
+        {
+            at = p;
+            float x = p.x - origin.x, y = p.y - origin.y;
+            if (style.left.value.value != x)
+                style.left = x;
+            if (style.top.value.value != y)
+                style.top = y;
+        }
+
+        /// <summary>A member's mic: NetVoice.speaking and is_muted (VoiceButtons.Voice), redrawn when either changed; [sp-voice]
+        /// his speaking indicator steps every frame and the plate is drawn again while it moves.</summary>
+        void FollowMic(double dt)
+        {
+            IVoiceLink v = VoiceButtons.Voice;
+            bool talking = v.Speaking(MemberId);
+            bool mute = v.IsMuted(MemberId);
+            TalkVoice.Step(pulse, dt, MemberId, mute);
+            if (talking != speaking || mute != muted || pulse.Active || drawnPulse)
+            {
+                speaking = talking;
+                muted = mute;
+                cv.QueueRedraw();
+            }
+        }
+
+        // ---------------------------------------------------------------- the tap
+
+        void OnPointerDown(PointerDownEvent e)
+        {
+            if (e.button != 0)
+                return;
+            if (Tap(e.localPosition))
+                e.StopPropagation();
+        }
+
+        /// <summary>
+        /// _gui_input: a press within the leave glyph (grown 6 px) on this player's plate in a group asks EXIT GROUP /
+        /// DISBAND GROUP (ui_click at -4 dB; LobbyTeam.ask_leave: SocialHooks.AskLeave). [Unity only] A press elsewhere on
+        /// a line-up plate opens the TEAM panel (SocialHooks.OpenTeam). Returns whether the press was taken.
+        /// </summary>
+        public bool Tap(Vector2 local)
+        {
+            if (CanLeave)
+            {
+                Rect r = LeaveRect();
+                float g = LineupRules.LEAVE_GROW;
+                if (new Rect(r.x - g, r.y - g, r.width + g * 2f, r.height + g * 2f).Contains(local))
+                {
+                    UiKit.Play("ui_click", -4.0);
+                    SocialHooks.AskLeave();
+                    return true;
+                }
+            }
+            if (!lineup)
+                return false;
+            UiKit.Play("ui_click", -4.0);
+            SocialHooks.OpenTeam();
+            return true;
+        }
+
+        // ---------------------------------------------------------------- the drawing
+
+        /// <summary>_draw: the line-up's look (_draw_row) or the plate alone.</summary>
+        public void Paint(ICanvas2D ci)
+        {
+            drawnPulse = pulse.Active;
+            if (lineup)
+            {
+                PaintRow(ci);
+                return;
+            }
+            var r = new Rect(Vector2.zero, size);
+            Chamfer(r, 7f);
+            ci.DrawColoredPolygon(box6, new Color(0.03f, 0.03f, 0.035f, 0.78f));
+            // the level square
+            float side = LineupRules.SIZE.y - 6f;
+            var sq = new Rect(3f, 3f, side, side);
+            ci.DrawRect(sq, new Color(0.13f, 0.12f, 0.15f));
+            ci.DrawRect(sq, new Color(UiKit.ACCENT.r, UiKit.ACCENT.g, UiKit.ACCENT.b, 0.55f), false, 1f);
+            HudDraw.Text(ci, levelText, sq.center, 14, UiKit.ACCENT, 1, 0, "heavy");
+            float x = sq.xMax + 6f;
+            if (Leader)
+            {
+                SocialTeam.DrawFlag(ci, new Vector2(x + 8f, LineupRules.SIZE.y * 0.5f), 16f, UiKit.ACCENT);
+                x += 20f;
+            }
+            DrawName(ci, x, size.x - x - (CanLeave ? LineupRules.LEAVE_W : 8f) - 2f, 18, Hero ? UiKit.ACCENT : UiKit.TEXT);
+            if (CanLeave)
+                DrawLeave(ci, LeaveRect());
+        }
+
+        /// <summary>_draw_row: "the status box (crown / tick), a divider, the name, the leave glyph or the mic, the ring
+        /// colour's underline".</summary>
+        void PaintRow(ICanvas2D ci)
+        {
+            var r = new Rect(Vector2.zero, size);
+            Chamfer(r, 8f);
+            ci.DrawColoredPolygon(box6, new Color(0.025f, 0.025f, 0.035f, 0.82f));
+            for (int i = 0; i < 6; i++)
+                edge7[i] = box6[i];
+            edge7[6] = box6[0];
+            ci.DrawPolyline(edge7, new Color(1f, 1f, 1f, 0.16f), 1f, true);
+            ci.DrawLine(new Vector2(10f, size.y - 1.5f), new Vector2(size.x - 10f, size.y - 1.5f),
+                new Color(Ring.r, Ring.g, Ring.b, 0.95f), 2f);
+            var box = new Rect(3f, 3f, size.y - 6f, size.y - 6f);
+            ci.DrawRect(box, new Color(0.1f, 0.095f, 0.12f, 0.95f));
+            if (Leader)
+                DrawCrown(ci, box.center + new Vector2(0f, 1f), box.width * 0.66f, ToColor(LineupRules.CROWN), crown7, tips3);
+            else
+                DrawTick(ci, box.center, box.width * 0.56f, UiKit.TEXT, tick3);
+            ci.DrawLine(new Vector2(box.xMax + 4f, 7f), new Vector2(box.xMax + 4f, size.y - 7f), new Color(1f, 1f, 1f, 0.28f), 1f);
+            float x = box.xMax + 9f;
+            float right = CanLeave ? LineupRules.LEAVE_W : (MemberId.Length != 0 ? LineupRules.MIC_W : 4f);
+            DrawName(ci, x, size.x - x - right - 4f, Hero && lineup ? 20 : 18, Hero ? UiKit.ACCENT : UiKit.TEXT);
+            if (CanLeave)
+                DrawLeave(ci, LeaveRect());
+            else if (MemberId.Length != 0)
+            {
+                var c = new Vector2(size.x - LineupRules.MIC_W * 0.5f - 2f, size.y * 0.5f);
+                if (!muted && pulse.Active)
+                    TalkLook.Mic(ci, c, 17f, pulse, CalmMotion.Calm, UiKit.ACCENT);     // [sp-voice] the buzz while he talks
+                else
+                    VoiceButtons.DrawMic(ci, c, 17f, speaking && !muted ? UiKit.ACCENT : Text(0.88f), muted);
+            }
+        }
+
+        static Color ToColor(GColor c) => new Color(c.r, c.g, c.b, c.a);
+
+        // UI.chamfer_points(r, cut, ["tl", "br"]) into box6
+        void Chamfer(Rect r, float cut)
+        {
+            Vector2 a = r.position, e = r.max;
+            box6[0] = new Vector2(a.x, a.y + cut);
+            box6[1] = new Vector2(a.x + cut, a.y);
+            box6[2] = new Vector2(e.x, a.y);
+            box6[3] = new Vector2(e.x, e.y - cut);
+            box6[4] = new Vector2(e.x - cut, e.y);
+            box6[5] = new Vector2(a.x, e.y);
+        }
+
+        /// <summary>_draw_name: "The name from `x`, cut with an ellipsis to `room` px" (the cut made once per name, room
+        /// and size: LineupRules.Ellipsis).</summary>
+        void DrawName(ICanvas2D ci, float x, double room, int px, Color col)
+        {
+            if (!string.Equals(cutFor, PlayerName, StringComparison.Ordinal) || cutRoom != room || cutPx != px)
+                CutName(ci, room, px);
+            HudDraw.Text(ci, cutName, new Vector2(x, size.y * 0.5f), px, col, 0, 0, "heavy");
+        }
+
+        // (its own method: the measuring closure is made only when the cut is made again, never per frame)
+        void CutName(ICanvas2D ci, double room, int px)
+        {
+            cutFor = PlayerName;
+            cutRoom = room;
+            cutPx = px;
+            cutName = LineupRules.Ellipsis(PlayerName, room, t => HudDraw.TextWidth(ci, t, px, "heavy"));
+        }
+
+        /// <summary>draw_crown: "A crown (the group leader's mark on the line-up's plate): three points with a ball on each
+        /// over a band, `s` px wide, centred on `c`" (`poly`: 7 points of scratch, `tips`: 3).</summary>
+        public static void DrawCrown(ICanvas2D ci, Vector2 c, float s, Color col, Vector2[] poly, Vector2[] tips)
+        {
+            float h = s * 0.78f;
+            float x0 = c.x - s * 0.5f;
+            float y0 = c.y - h * 0.5f;
+            tips[0] = new Vector2(x0 + s * 0.04f, y0 + h * 0.3f);
+            tips[1] = new Vector2(c.x, y0 + h * 0.08f);
+            tips[2] = new Vector2(x0 + s * 0.96f, y0 + h * 0.3f);
+            poly[0] = new Vector2(x0 + s * 0.1f, y0 + h * 0.8f);
+            poly[1] = tips[0];
+            poly[2] = new Vector2(x0 + s * 0.3f, y0 + h * 0.52f);
+            poly[3] = tips[1];
+            poly[4] = new Vector2(x0 + s * 0.7f, y0 + h * 0.52f);
+            poly[5] = tips[2];
+            poly[6] = new Vector2(x0 + s * 0.9f, y0 + h * 0.8f);
+            ci.DrawColoredPolygon(poly, col);
+            ci.DrawRect(new Rect(x0 + s * 0.1f, y0 + h * 0.86f, s * 0.8f, h * 0.14f), col);
+            for (int i = 0; i < 3; i++)
+                ci.DrawCircle(tips[i], Mathf.Max(1.6f, s * 0.09f), col, true, -1f, true);
+        }
+
+        /// <summary>draw_tick: "A tick (a member ready in the group), `s` px wide, centred on `c`" (`pts`: 3 points of
+        /// scratch).</summary>
+        public static void DrawTick(ICanvas2D ci, Vector2 c, float s, Color col, Vector2[] pts)
+        {
+            pts[0] = c + new Vector2(-s * 0.48f, s * 0.02f);
+            pts[1] = c + new Vector2(-s * 0.14f, s * 0.34f);
+            pts[2] = c + new Vector2(s * 0.5f, -s * 0.34f);
+            ci.DrawPolyline(pts, col, Mathf.Max(2.5f, s * 0.16f), true);
+        }
+
+        /// <summary>_draw_leave: "an open door frame and an arrow going out to the right".</summary>
+        void DrawLeave(ICanvas2D ci, Rect r)
+        {
+            Vector2 c = r.center;
+            Color col = Text(0.92f);
+            const float h = 16f;
+            float left = c.x - 8f;
+            door4[0] = new Vector2(left + 8f, c.y - h * 0.5f);
+            door4[1] = new Vector2(left, c.y - h * 0.5f);
+            door4[2] = new Vector2(left, c.y + h * 0.5f);
+            door4[3] = new Vector2(left + 8f, c.y + h * 0.5f);
+            ci.DrawPolyline(door4, col, 2f);
+            ci.DrawLine(new Vector2(left + 4f, c.y), new Vector2(c.x + 8f, c.y), col, 2f);
+            arrow3[0] = new Vector2(c.x + 10f, c.y);
+            arrow3[1] = new Vector2(c.x + 4f, c.y - 5f);
+            arrow3[2] = new Vector2(c.x + 4f, c.y + 5f);
+            ci.DrawColoredPolygon(arrow3, col);
+        }
+    }
+}

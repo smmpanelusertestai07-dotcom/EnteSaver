@@ -19,9 +19,10 @@ namespace WolfArena.App
     /// CAM_FOV). The hero is an ICharacterModel: LobbyStage.NewHero (the chars lane's model) or a capsule stand-in.
     /// Everything is drawn with the world shader (MapMaterials.Standard: StandardMaterial3D's model, the spot and omni
     /// lights per pixel), as the chars lane draws the fighters. Godot's positions are converted with GodotSpace (its Z
-    /// mirrored). Not here: the line-up and the members' models and lights, the wardrobe's camera and the aura (the MVP
-    /// cut), the environment's fog, tone map, adjustments and glow and the key light's shadow (a post pass and URP's
-    /// additional-light shadows: the integrator's URP assets).
+    /// mirrored). The group's line-up (the round platforms, the members' models and lights, the row's camera frame) is
+    /// LobbyStage.Lineup.cs, the wardrobe's camera and the aura LobbyStage.Wardrobe.cs. Not here: the environment's fog,
+    /// tone map, adjustments and glow and the key light's shadow (a post pass and URP's additional-light shadows: the
+    /// integrator's URP assets).
     /// </summary>
     public sealed partial class LobbyStage
     {
@@ -158,9 +159,11 @@ namespace WolfArena.App
             s.BuildFloor();
             s.BuildSun();
             s.BuildPodium();
+            s.BuildLineup();            // (lobby.gd _build_lineup: the line-up's round platforms, hidden)
             s.BuildBackdrop();
             s.BuildMotes();
             s.BuildHero(bundle);
+            s.BuildGroupView();         // (group_view and _build_member_lights)
             s.BuildLights();
             s.PlaceCamera(camera);
             s.SetQuality(graphics, effects);
@@ -169,10 +172,12 @@ namespace WolfArena.App
 
         /// <summary>_apply_quality's part of the stage: the hero's outfit glow (set_glow(g >= 1): "an outfit's emission
         /// (CharacterModel.glow_wanted): off on LOW"), the dust motes only from MEDIUM up and with VISUAL EFFECTS on
-        /// ("CPU-simulated: LOW and VISUAL EFFECTS off drop them").</summary>
+        /// ("CPU-simulated: LOW and VISUAL EFFECTS off drop them"); the line-up's members' glow and lights (SetLineupQuality:
+        /// "set_glow(g >= 1)" on every member too, _sync_member_lights).</summary>
         public void SetQuality(int graphics, bool effects)
         {
             Hero?.SetGlow(graphics >= 1);
+            SetLineupQuality(graphics);
             if (Motes == null)
                 return;
             bool on = graphics >= 1 && effects;
@@ -326,6 +331,7 @@ namespace WolfArena.App
             hex.transform.localPosition = GodotSpace.ToUnity(new GVec3(0f, 0f, -PODIUM_BACK));
             var plate = HexMesh("PodiumMesh", 1f, 1.1f, PODIUM_TOP, true);
             var metal = Std("PodiumPlate", PLATE, 0.38f, 0.75f, Tex("diamond_plate"), Tex("diamond_plate_n"));
+            plateMat = metal;               // (_plate_mat: "Its metal also tops the line-up's round platforms")
             Part("Podium", hex.transform, plate, metal, new Vector3(0f, PODIUM_TOP * 0.5f, 0f), Vector3.one);
             var edge = HexMesh("PodiumEdgeMesh", 1.035f, 1.035f, 0.04f, false);
             Part("PodiumEdge", hex.transform, edge, Unshaded("PodiumEdge", PODIUM_EDGE), new Vector3(0f, PODIUM_TOP - 0.03f, 0f),

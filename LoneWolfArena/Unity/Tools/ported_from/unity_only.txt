@@ -108,3 +108,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
   sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
   TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+NEW IN UNITY, no Godot source (the sp-lineup lane's brief, 17 Dec): a tap on a name plate of the group's line-up
+  opens the TEAM panel
+  Scripts/UI/Screens/Lobby/LobbyPlate.cs Tap: lobby_plate.gd takes no tap but its leave glyph's (EXIT GROUP /
+  DISBAND GROUP, as Godot); a press anywhere else on a plate in the line-up plays ui_click at -4 dB and opens the TEAM
+  panel (SocialHooks.OpenTeam: lobby.team.open_panel), so a player who looks for the group's controls on the row finds
+  them there. Alone, a member's plate still takes no tap. Tests: Tests/UI/LobbyLineupTests.cs
+  ATapOnALineupPlateOpensTheTeamPanel.
