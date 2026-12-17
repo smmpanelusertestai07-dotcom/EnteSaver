@@ -741,8 +741,10 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
        again).
     The Node host: its one command, its keys and its address (MATCH_NODE_URL in wa-api's [vars]):
     MATCH_SERVER.txt HOSTS AND STORAGE.
-    THE WAY BACK: room_pass off is always safe (wa-match takes both forms of url then). wa-api
-    deployed again without MATCH and MATCH_CF_URL hands out no seat on wa-match.
+    THE WAY BACK: room_pass off (once wa-match follows it, it takes both forms of url again). It
+    is not at once: in the about 30 s each side takes to follow, wa-api may already hand out a url
+    without the pass that wa-match still refuses (404), so a join may fail once, as in step 4.
+    wa-api deployed again without MATCH and MATCH_CF_URL hands out no seat on wa-match.
 
 LIMITS TO KEEP IN MIND (free plan)
   - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is

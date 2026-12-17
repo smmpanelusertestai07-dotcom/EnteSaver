@@ -930,7 +930,9 @@ HOSTS AND STORAGE (free first)
   The room pass does not make the order matter: while room_pass is off (the default) wa-api hands
   out urls without a pass and wa-match takes them, and wa-match always takes a url with its pass.
   Each side follows a change of room_pass within about 30 s, so in the minute after one, a join
-  may fail once (the phone asks again). Turning room_pass off again is always safe.
+  may fail once (the phone asks again): while wa-api's copy of the setting says off and wa-match's
+  still (or already) says on, a url without its pass gets 404. That is so when turning room_pass
+  off again too (wa-api may follow first); once both sides follow it, every url works.
 
 LIMITS (per socket and per room)
 - A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.
