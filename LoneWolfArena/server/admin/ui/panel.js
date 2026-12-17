@@ -2526,7 +2526,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only']],
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
@@ -2655,6 +2655,12 @@
       type: 'flag',
       what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
       old: SERVER_SIDE,
+    },
+    match_friends_only: {
+      title: 'FRIENDS ONLY IN MATCHMAKING',
+      type: 'flag',
+      what: 'Online quick matches follow each player\'s DUEL CHALLENGES FROM: FRIENDS meets only friends, NOBODY cannot search. Blocks always count.',
+      old: 'Only the new game sends it; older versions search as before.',
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];

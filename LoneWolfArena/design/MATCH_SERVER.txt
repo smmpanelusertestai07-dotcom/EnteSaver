@@ -717,15 +717,34 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
+  Every ask but leave may also carry who the player may meet (MATCHMAKING: BLOCKS AND FRIENDS
+  ONLY), each field optional; an old phone sends none and nothing changes for it:
+    blocked          the player's block list: a list of account ids (32 lowercase hex each), at
+                     most 50 (the games keep 50 blocks at most), a repeated id counted once
+    challenges_from  his DUEL CHALLENGES FROM, as the games keep it: 0 EVERYONE, 1 FRIENDS ONLY,
+                     2 NOBODY (absent: 0)
+    friends          his friends: a list of account ids as blocked, at most 50 (the games keep 50
+                     friends at most); read only with challenges_from 1
+  A field of another form is 400 bad, as any other. They are used for that ask only: never stored,
+  never logged (the matchmaker keeps them in memory with that search's waiting entry, which each
+  ask replaces, and drops them with it). Send them with every ask of a search: an ask without them
+  is a search without blocks. blocked counts in quick matches and custom rooms (never in a paid
+  room: its roster decides); challenges_from and friends only in quick matches, and only while the
+  runtime setting match_friends_only is on (off by default: the owner decides). Then 1 FRIENDS ONLY
+  meets only the accounts in friends (none listed: nobody), and 2 NOBODY is 403 "nobody": nobody can
+  be matched with him (the game says so and does not search: "DUEL CHALLENGES FROM IS NOBODY
+  (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.").
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
   (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
-  0 for good>, level}, 403 player (not in that paid challenge), 403 owner (a start by a member),
-  404 none (no such challenge), 404 code, 409 version (another protocol or numbers: update), 409
-  state (the challenge is not started, past its deadline, or decided), 409 sides, 503 full, 503
-  match_off (no host for it, or it cannot be reached).
+  0 for good>, level}, 403 nobody (DUEL CHALLENGES FROM is NOBODY while match_friends_only is on),
+  403 player (not in that paid challenge), 403 owner (a start by a member), 404 none (no such
+  challenge), 404 code (no such code, or a member blocks him or he blocks one), 409 version
+  (another protocol or numbers: update), 409 state (the challenge is not started, past its
+  deadline, or decided), 409 sides, 503 full, 503 match_off (no host for it, or it cannot be
+  reached).
 - On every ask wa-api reads the account's ban (match_actions) and the trust of it and of its group
   (match_trust: one read), the host's matchmaker gives the seat, and wa-api signs its ticket with
   the account's own name (accounts.name) and the outfit asked with. For a paid room it then keeps
@@ -785,12 +804,23 @@ MATCHMAKING
   room) and the seats follow the roster (each side in account order), the same on every ask of
   every member; the room is made at the first ask (its object keeps its first make, so a second
   one after a restart changes nothing).
+- BLOCKS AND FRIENDS ONLY (the ask's blocked and friends: TICKETS). Two players never share a
+  quick room, as teammates or opponents, when either blocks the other, nor when either is friends
+  only and the other is not in his friends (the Godot game's NetMatch.allowed, both ways); the
+  members of one group never count against each other. A bucket where any waiting player carries a
+  list tries a room around each of its MM.STARTS (8) oldest groups and around the asking player's
+  own, so a player nobody may meet never holds the others up and every player is tried on his own
+  asks; without lists, the oldest group first as before. A custom room never takes a player who
+  blocks one of its members or is blocked by one (404 code, as if there were no such code), and a
+  block made in the lobby makes the later comer of the two leave it (the owner stays); DUEL
+  CHALLENGES FROM never counts there (as in the Godot game). Paid rooms follow their roster.
 - Slots: side 0 takes the even slots, side 1 the odd ones, the oldest first (a BR: its teams in
   order). Room ids: q-<24 random hex> for quick rooms and c-<...> for custom ones.
 - What wa-api gets back: a seat {ok, room, slot, team, mode}; a wait {ok, wait, retry_ms, and
   waiting or the lobby}; or {ok: false, err}: bad (not an ask, or no such mode), version, group (a
-  list without the account or too big), full, code (no such code, or gone), owner (a start by a
-  member), sides (a start with a side empty), player (not in the paid roster).
+  list without the account or too big), full, code (no such code, or gone, or a block between him
+  and a member), owner (a start by a member), sides (a start with a side empty), player (not in the
+  paid roster).
 - A host makes each room before it answers the ask that filled it (Cloudflare: on the room's
   object, make(config), tried twice; Node: in its process); a room that cannot be made gives its
   seats up (its players search again), and an ask for a seat in a room still being made gets a

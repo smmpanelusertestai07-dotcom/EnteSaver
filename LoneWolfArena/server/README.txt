@@ -723,6 +723,14 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   and wa-match can be deployed in either order: with room_pass off every url works, and a url with
   its pass always does.
 
+  BLOCKS AND FRIENDS ONLY (design MATCH_SERVER.txt TICKETS and MATCHMAKING). A ticket ask may
+  carry the player's block list, his DUEL CHALLENGES FROM and his friends (each optional, at most 50
+  ids; used for that ask only, never stored or logged). Blocks always count: two players who block
+  each other never share a quick room, and a custom room refuses a joiner a member blocks or who
+  blocks a member. DUEL CHALLENGES FROM counts only in quick matches and only while the runtime
+  setting match_friends_only is on (off by default: SETTINGS > FRIENDS ONLY IN MATCHMAKING): FRIENDS
+  ONLY meets only friends, NOBODY gets 403 "nobody". Old games send none of it: nothing changes.
+
   DEPLOY (the order: the database, wa-match, wa-api, then room_pass on)
     1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.
     2. In match/: npx wrangler secret put MATCH_TICKET_KEY, then MATCH_SERVER_KEY_CF (paste each

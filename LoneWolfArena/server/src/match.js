@@ -22,7 +22,7 @@ import { cfgOf } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
 import { BAN, REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { MODE } from '../match/src/core/codec.js';
-import { modeOfSides } from '../match/src/core/matchmaker.js';
+import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
 import { checkSigned, hostKey, roomPass, signedJson } from '../match/src/host/sign.js';
 import { outfitId, signTicket } from '../match/src/host/ticket.js';
@@ -103,19 +103,40 @@ const REFUSED = {
   owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'],
 };
 
+// DUEL CHALLENGES FROM, as both games keep it (the setting challenges_from)
+export const CHALLENGES = Object.freeze({ EVERYONE: 0, FRIENDS: 1, NOBODY: 2 });
+
+/** An optional list of account ids (blocked, friends): null when absent, undefined when it is not one. */
+function idList(v, max) {
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v) || v.length > max || !v.every((x) => typeof x === 'string' && ID_RE.test(x))) return undefined;
+  return [...new Set(v)];
+}
+
 // ------------------------------------------------------------ POST /v1/match/ticket
 
-/** The phone's ask, checked (null: 400 "bad"). */
+/**
+ * The phone's ask, checked (null: 400 "bad"). Besides the seat's fields, optional and only for
+ * this ask (never stored, never logged: design MATCH_SERVER.txt TICKETS): blocked (the player's
+ * block list), challenges_from (his DUEL CHALLENGES FROM: CHALLENGES) and friends (his friends).
+ */
 function askOfBody(b) {
   const a = {
     q: '', mode: 0, proto: 0, numbers: 0, group: null, outfit: '', code: null, team: null, rules: null, start: b.start === true,
-    tid: null, leave: b.leave === true,
+    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null,
   };
   if (b.start !== undefined && typeof b.start !== 'boolean') return null;
   if (b.leave !== undefined && typeof b.leave !== 'boolean') return null;
   if (a.leave) return a;
   if (typeof b.q !== 'string' || !Q_RE.test(b.q) || !isInt(b.proto, 0, 0xffff) || !isInt(b.numbers, 0, 0xffff)) return null;
   Object.assign(a, { q: b.q, proto: b.proto, numbers: b.numbers });
+  a.blocked = idList(b.blocked, MM.BLOCKED_MAX);
+  a.friends = idList(b.friends, MM.FRIENDS_MAX);
+  if (a.blocked === undefined || a.friends === undefined) return null;
+  if (b.challenges_from !== undefined) {
+    if (!isInt(b.challenges_from, CHALLENGES.EVERYONE, CHALLENGES.NOBODY)) return null;
+    a.from = b.challenges_from;
+  }
   if (b.outfit !== undefined) {
     if (typeof b.outfit !== 'string' || b.outfit.length > 64) return null;
     a.outfit = outfitId(b.outfit);
@@ -242,10 +263,30 @@ async function seat(env, tid, account, now) {
   ]);
 }
 
+/**
+ * Who this ask may meet, as its host's matchmaker takes it (matchmaker.js mayMeet): {blocked?,
+ * friends?}. The block list always counts, in quick matches and custom rooms (never in a paid
+ * room: its roster decides). DUEL CHALLENGES FROM counts only in quick matches and only while the
+ * runtime setting match_friends_only is on: FRIENDS sends the friends (the only accounts he may
+ * meet; none sent: nobody), NOBODY is 403 "nobody" (nobody can be matched with him). Off (the
+ * default): the ask is the same as before.
+ */
+function meetingOf(a, cfg) {
+  const out = {};
+  if (a.tid) return out;
+  if (a.blocked && a.blocked.length) out.blocked = a.blocked;
+  if (a.code || cfg.match_friends_only !== true) return out;
+  if (a.from === CHALLENGES.NOBODY) throw new HttpError(403, 'nobody');
+  if (a.from === CHALLENGES.FRIENDS) out.friends = a.friends ?? [];
+  return out;
+}
+
 // POST /v1/match/ticket {q, mode, proto, numbers, group?, outfit?} (quick match) | {..., code:
 // "new" | "NNNNNN", team?, rules?, start?} (a custom room) | {..., tid} (a paid challenge's room) |
-// {leave: true}. -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
-// 403 "banned" {until, level, reason} (standingOf); 503 "match_off" (no host, or it cannot be reached).
+// {leave: true}; any of them but leave also {blocked?, challenges_from?, friends?} (meetingOf).
+// -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
+// 403 "banned" {until, level, reason} (standingOf); 403 "nobody" (meetingOf); 503 "match_off" (no
+// host, or it cannot be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -266,6 +307,7 @@ export async function ticket(cx) {
   const st = stand.results[0] ?? null;
   const ban = standingOf(st, owned.results[0] ?? null, nowS);
   if (ban) throw new HttpError(403, 'banned', ban);
+  const meeting = meetingOf(a, await cfgOf(cx));
   let host;
   let mode = a.mode;
   let paid = null;
@@ -274,7 +316,7 @@ export async function ticket(cx) {
   if (!host) throw new HttpError(503, 'match_off');
   const out = await askHost(env, host, {
     account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1,
-    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid,
+    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid, ...meeting,
   }, now);
   if (out.ok !== true) {
     const [status, err] = REFUSED[out.err] ?? [503, 'match_off'];

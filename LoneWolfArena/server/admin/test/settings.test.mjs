@@ -69,6 +69,7 @@ describe('a change', () => {
       ['withdraw_restore_wait_h', 6, 6],
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
+      ['match_friends_only', true, true],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {
@@ -113,7 +114,7 @@ describe('a change', () => {
       ['update_url', 'http://example.com/x'], ['update_url', 'javascript:alert(1)'], ['update_url', 'https://user:pw@example.com/'], ['update_url', 'https://x/"<>'],
       ['update_url', 'https://example.com/wolf.apk'], ['update_url', 'https://wa-dl.wolfarena.workers.dev:8443/x'],
       ['withdraw_restore_wait_h', -1], ['withdraw_restore_wait_h', 721], ['withdraw_restore_wait_h', '6'],
-      ['recovery_keyed', 1], ['recovery_keyed', 'true'], ['room_pass', null],
+      ['recovery_keyed', 1], ['recovery_keyed', 'true'], ['room_pass', null], ['match_friends_only', 1], ['match_friends_only', 'on'],
       ['chat_keep_h', 0], ['chat_keep_h', 169], ['max_accounts', -1], ['signup_bonus', 10001], ['gift_daily_max', 0], ['withdraw_amounts', [0]],
       ['withdraw_min_bought', -1], ['withdraw_min_bought', 100001], ['withdraw_min_bought', 1.5], ['withdraw_min_bought', '10'], ['withdraw_min_bought', null],
       ['gift_hold_h', -1], ['gift_hold_h', 721], ['gift_min_age_d', 366], ['gift_restore_wait_h', 1.5], ['gift_receive_max', '3'], ['gift_receive_max', 100001],
