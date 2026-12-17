@@ -277,34 +277,66 @@ namespace WolfArena.UI
         }
 
         static readonly ConditionalWeakTable<Label, StyleBox> labelStyles = new ConditionalWeakTable<Label, StyleBox>();
+        // the labels that draw their StyleBox under their text (PaintLabelBox in their content, once each)
+        static readonly ConditionalWeakTable<Label, object> boxPainters = new ConditionalWeakTable<Label, object>();
+        static readonly object BoxPainter = new object();
+        static readonly UiMesh labelBoxMesh = new UiMesh();       // PaintLabelBox's repaint scratch (one thread)
 
         /// <summary>
         /// Label.add_theme_stylebox_override("normal", box): the box under the text, its content margins the text's
-        /// padding (login.gd's version plate). The port draws a StyleBoxFlat with square corners, no border and no
-        /// skew (its background colour) and a StyleBoxEmpty (nothing); no screen ported so far gives a label any
-        /// other, and one that does fails here.
+        /// padding (login.gd's version plate). A StyleBoxFlat with square corners, no border and no skew is the label's
+        /// background colour; any other StyleBoxFlat (a border, round or cut corners, a skew, no centre: a room's rule
+        /// tag) is drawn under the text with its own geometry (StyleBoxFlat.Draw, as panels and buttons draw theirs,
+        /// Godot's order: the style box, then the text); a StyleBoxEmpty or a plain StyleBox draws nothing. A null box
+        /// changes nothing (Godot: add_theme_stylebox_override's ERR_FAIL_COND(p_style.is_null())). It never throws:
+        /// before (sp-fixnow) a box it could not draw failed here, a crash for any screen that made one.
         /// </summary>
         public static void SetLabelStyle(Label l, StyleBox box)
         {
-            if (box is StyleBoxFlat f)
-            {
-                if (f.BorderWidthLeft != 0 || f.BorderWidthTop != 0 || f.BorderWidthRight != 0 || f.BorderWidthBottom != 0
-                    || f.CornerRadiusTopLeft != 0 || f.CornerRadiusTopRight != 0 || f.CornerRadiusBottomRight != 0
-                    || f.CornerRadiusBottomLeft != 0 || f.Skew != Vector2.zero || !f.DrawCenter)
-                    throw new NotSupportedException("a label's StyleBoxFlat with a border, round corners or a skew is not ported yet");
+            if (l == null || box == null)
+                return;
+            if (box is StyleBoxFlat f && IsPlainBox(f))
                 l.style.backgroundColor = f.BgColor;
-            }
-            else if (box is StyleBoxEmpty)
-            {
-                l.style.backgroundColor = Color.clear;
-            }
             else
             {
-                throw new NotSupportedException("a label's " + (box?.GetType().Name ?? "null") + " is not ported yet");
+                l.style.backgroundColor = Color.clear;
+                if (box is StyleBoxFlat && !boxPainters.TryGetValue(l, out _))
+                {
+                    boxPainters.Add(l, BoxPainter);
+                    var text = l.generateVisualContent;
+                    l.generateVisualContent = PaintLabelBox;     // under the text
+                    if (text != null) l.generateVisualContent += text;
+                }
             }
             SetPadding(l, box);
             labelStyles.Remove(l);
             labelStyles.Add(l, box);
+            l.MarkDirtyRepaint();
+        }
+
+        /// <summary>A StyleBoxFlat a label's background colour shows as Godot draws it: square corners, no border, no
+        /// skew, its centre drawn.</summary>
+        public static bool IsPlainBox(StyleBoxFlat f) =>
+            f.BorderWidthLeft == 0 && f.BorderWidthTop == 0 && f.BorderWidthRight == 0 && f.BorderWidthBottom == 0
+            && f.CornerRadiusTopLeft == 0 && f.CornerRadiusTopRight == 0 && f.CornerRadiusBottomRight == 0
+            && f.CornerRadiusBottomLeft == 0 && f.Skew == Vector2.zero && f.DrawCenter;
+
+        /// <summary>Whether the label draws its StyleBox under its text itself (one its background colour cannot show).</summary>
+        public static bool DrawsLabelBox(Label l) =>
+            l != null && boxPainters.TryGetValue(l, out _) && labelStyles.TryGetValue(l, out StyleBox box)
+            && box is StyleBoxFlat f && !IsPlainBox(f);
+
+        // A label's StyleBoxFlat under its text, when its background colour cannot show it (allocates nothing)
+        static void PaintLabelBox(MeshGenerationContext mgc)
+        {
+            if (!(mgc.visualElement is Label l) || !DrawsLabelBox(l))
+                return;
+            Vector2 size = l.layout.size;
+            if (!(size.x > 0f) || !(size.y > 0f))
+                return;
+            labelStyles.TryGetValue(l, out StyleBox box);
+            box.Draw(labelBoxMesh, new Rect(Vector2.zero, size));
+            labelBoxMesh.Paint(mgc);
         }
 
         /// <summary>The StyleBox SetLabelStyle gave a label (null: none, Godot's default theme's empty one).</summary>
