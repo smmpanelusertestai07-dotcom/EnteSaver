@@ -39,8 +39,8 @@ var _hit_sent_at := -99.0
 const RESYNC_S := 0.8
 var _smooth := NetSmoother.new()
 ## The trip its states take to this phone (ms) beyond what the smoother's clock offset holds: half
-## the round trip to that phone, at least 0.3 s before that is measured (arena.ahead_trip); < 0: ask
-## the arena then (none: 0). For ahead (NetSmoother.ahead adds its margin).
+## the round trip to that phone (up to 1 s), at least 0.3 s before that is measured
+## (arena.ahead_trip); < 0: ask the arena then (none: 0). For ahead (NetSmoother.ahead adds its margin).
 var trip_ms := -1.0
 var _ahead := []           # its newest state and how to carry it on (NetSmoother.ahead), empty: none
 ## Its player is AWAY (Cloud.peer_away_changed: no link, the app in the background): it stands

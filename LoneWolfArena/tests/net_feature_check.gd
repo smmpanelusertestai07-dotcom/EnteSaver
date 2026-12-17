@@ -226,9 +226,22 @@ func _smoother() -> void:
 	go.push(Vector3(0.4, 0, 0), 0.0, 0.0, 1100.0, 1400.0)
 	_check(float(go.ahead(1400.0, 150.0).age) > (100.0 + 150.0 + NetSmoother.AHEAD_MARGIN_MS - 1.0) / 1000.0,
 		"a state that came late is taken to be as old as it is by its own clock")
+	var arena_gd := preload("res://scripts/arena.gd")
 	_check(is_equal_approx(float(go.ahead(9000.0, 500.0).age), NetSmoother.AHEAD_MAX_MS / 1000.0)
-		and NetSmoother.AHEAD_MAX_MS >= 500.0 + NetSmoother.AHEAD_MARGIN_MS,
-		"the newest state is carried on at most AHEAD_MAX_MS: the longest trip taken (0.5 s) and the margin fit in it")
+		and NetSmoother.AHEAD_MAX_MS >= arena_gd.AHEAD_TRIP_MAX_S * 1000.0 + NetSmoother.AHEAD_MARGIN_MS,
+		"the newest state is carried on at most AHEAD_MAX_MS: the longest trip taken (arena.AHEAD_TRIP_MAX_S) and the margin fit in it")
+	# The trip taken for it (arena.ahead_trip): half the measured round trip to the other phone, also
+	# past the 0.5 s arena._one_way stops at (taken shorter, two players pass through each other);
+	# before it is measured at least AHEAD_TRIP_S, whatever this phone's own round trip to the relay.
+	var trips := [arena_gd.ahead_trip_for(300, 80), arena_gd.ahead_trip_for(1500, 80), arena_gd.ahead_trip_for(2000, 80),
+		arena_gd.ahead_trip_for(9999, 80), arena_gd.ahead_trip_for(-1, 80), arena_gd.ahead_trip_for(-1, -1),
+		arena_gd.ahead_trip_for(-1, 700), arena_gd.ahead_trip_for(-1, 5000)]
+	_check(is_equal_approx(float(trips[0]), 0.15) and is_equal_approx(float(trips[1]), 0.75) and is_equal_approx(float(trips[2]), 1.0)
+		and is_equal_approx(float(trips[3]), arena_gd.AHEAD_TRIP_MAX_S) and is_equal_approx(float(trips[4]), arena_gd.AHEAD_TRIP_S)
+		and is_equal_approx(float(trips[5]), arena_gd.AHEAD_TRIP_S) and is_equal_approx(float(trips[6]), 0.7)
+		and is_equal_approx(float(trips[7]), arena_gd.AHEAD_TRIP_MAX_S) and arena_gd.AHEAD_TRIP_MAX_S >= 1.0,
+		"the trip taken for where the other's fighter is now: half the measured round trip, up to %.1f s (not 0.5), before that at least %.1f s (%s)" % [
+			arena_gd.AHEAD_TRIP_MAX_S, arena_gd.AHEAD_TRIP_S, str(trips)])
 
 
 func _chat_text() -> void:

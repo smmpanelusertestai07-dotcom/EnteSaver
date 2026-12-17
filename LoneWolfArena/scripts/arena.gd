@@ -1531,17 +1531,26 @@ func _one_way() -> float:
 
 
 ## The trip the other phone's states are taken to take (s) for where its fighter is now
-## (RemoteFighter.ahead_motion: the fighters run here hold back from it), which errs long: _one_way
-## once the round trip to that phone is measured, before that at least AHEAD_TRIP_S (this phone's
-## own round trip to the relay says nothing of the other phone's link). NetSmoother.ahead adds its
-## margin on top.
+## (RemoteFighter.ahead_motion: the fighters run here hold back from it), which errs long: half the
+## round trip to that phone once it is measured, as long as it is up to AHEAD_TRIP_MAX_S (not
+## _one_way's 0.5 s: a trip taken shorter than it is lets two players pass through each other);
+## before that as _one_way has it, at least AHEAD_TRIP_S (this phone's own round trip to the relay
+## says nothing of the other phone's link). NetSmoother.ahead adds its margin on top.
 const AHEAD_TRIP_S := 0.3
+const AHEAD_TRIP_MAX_S := 1.0
 
 
 func ahead_trip() -> float:
-	if int(Game.session.peer_rtt) > 0:
-		return _one_way()
-	return maxf(_one_way(), AHEAD_TRIP_S)
+	return ahead_trip_for(int(Game.session.peer_rtt), int(Game.session.relay_rtt))
+
+
+## ahead_trip from the round trips (ms; <= 0: not measured): the other phone's (the room ping), this
+## phone's to the relay.
+static func ahead_trip_for(peer_rtt: int, relay_rtt: int) -> float:
+	if peer_rtt > 0:
+		return clampf(float(peer_rtt) / 2000.0, 0.0, AHEAD_TRIP_MAX_S)
+	var one_way := clampf(float(relay_rtt) / 1000.0, 0.0, AHEAD_TRIP_MAX_S) if relay_rtt > 0 else 0.15
+	return maxf(one_way, AHEAD_TRIP_S)
 
 
 ## The guest's prep starts when the host's "begin" / "round" arrives, the one-way trip late: it is
