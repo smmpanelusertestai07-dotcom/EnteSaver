@@ -157,7 +157,8 @@ NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off
   paid_invites stays a setting, RESET puts it back). Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
   SettingsOnline.Build. Tests: Tests/UI/Search/LobbyStartOnlineTests.cs
   (ThePaidInvitesShowOverTheLobbyOnlyWhileThePaidRoomsDo), Tests/UI/SettingsPanelTests.cs
-  (ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo).
+  (ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo), Tests/App/RoomsIntegrationTests.cs (PlayMode, the app's own hooks:
+  with the server's paid switch off no invite shows, and an older invite's JOIN opens the free list).
 
 NEW IN UNITY, no Godot source (the paid rooms across apps: a paid room is played on one version of the game, Godot's
 or Unity's; unity/sp-coins): Scripts/Server/ServerApi.Paid.cs APP ("unity") is sent as the field "app" with every
