@@ -147,3 +147,30 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   PhoneHostLobbyTests), FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs,
   Tests/Net/Voice/UnityVoiceIoTests.cs (EditMode). The device lab's script changes the phone's settings one by one on
   a real phone: Tools/devicelab/.
+NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the coins
+  lane's paid parts (unity/sp-coins). Godot shows them always; Unity shows them only while the paid rooms do (the
+  sp-rooms switch RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid calls, so a
+  player build shows none while ServerConfig.LiveWrites is off; App/RoomsIntegration.cs sets CoinsPage.PaidCustomShown
+  to it). F12: the PAID CHALLENGE INVITE over a bare lobby (SearchLobby.Bare asks CoinsPopups.PaidInvitesNow, the
+  switch asked again at most every PAID_RECHECK_MS, so the every-frame check allocates nothing; an invite waits in the
+  list meanwhile) and Settings > ONLINE's "Paid challenge invites" row (SettingsOnline: CoinsPopups.PaidInvitesShown;
+  paid_invites stays a setting, RESET puts it back). Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
+  SettingsOnline.Build. Tests: Tests/UI/Search/LobbyStartOnlineTests.cs
+  (ThePaidInvitesShowOverTheLobbyOnlyWhileThePaidRoomsDo), Tests/UI/SettingsPanelTests.cs
+  (ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo), Tests/App/RoomsIntegrationTests.cs (PlayMode, the app's own hooks:
+  with the server's paid switch off no invite shows, and an older invite's JOIN opens the free list).
+
+NEW IN UNITY, no Godot source (the paid rooms across apps: a paid room is played on one version of the game, Godot's
+or Unity's; unity/sp-coins): Scripts/Server/ServerApi.Paid.cs APP ("unity") is sent as the field "app" with every
+paid room's create (POST /v1/t/create, after Godot's fields) and join (POST /v1/t/<tid>/join, whose body is Godot's {}
+otherwise); a request without it comes from the Godot game. A server that keeps a paid room to the app that made it
+(its check behind a switch, off for now) refuses the other app with HTTP 409 "other_app": OtherAppRead reads that
+code under "err" (as http.js fail() writes every refusal) or under "error" (as the contract writes it) as Err
+OTHER_APP, and nothing is kept (Paid stays as it was); ServerApi.ErrText(OTHER_APP) is ServerApi.cs OTHER_APP_TEXT
+(ERR_TEXT stays Godot's; the three consts are on ServerConstsTests' UNITY_ONLY), and RoomsFlow.PaidError always shows
+it in a PAID CHALLENGE popup, over the page that asked too (its status line
+says it under the popup), whichever way the join came (a PAID CUSTOM card, a room ID, an invite's JOIN). Called by:
+RoomsFlow.PayEntry and CreatePaid. Tests: Tests/Server/ServerUnitTests.Paid.cs
+(PaidRoomsCarryTheAppAndTheOtherAppsNoIsSaid), Tests/Server/ServerPaidGoldenTests.cs (GodotBody: Godot's requests are
+the port's without "app"), Tests/UI/RoomsFlowTests.cs (A_Paid_Room_Of_The_Other_App_Is_Said_In_A_Popup_Even_On_The_Page),
+Tests/UI/RoomsHostTests.cs (APaidRoomOfTheOtherAppIsSaidInAPopupOverThePage).

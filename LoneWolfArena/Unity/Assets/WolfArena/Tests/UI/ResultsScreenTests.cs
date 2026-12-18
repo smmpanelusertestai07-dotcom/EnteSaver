@@ -510,6 +510,56 @@ namespace WolfArena.UI.Tests
 
         static bool AnyLabel(VisualElement root, string text) => root.Query<Label>().Where(l => l.text == text).First() != null;
 
+        /// <summary>[sp-coins] F13: results_screen.gd _build_paid's PaidTrophy (34 px) draws PrizeBanner.draw_trophy, 30 high at its
+        /// centre with its glint (fmod(_paid_age, GLINT_S)), and once the line says a prize was won, draw_burst's diamonds from that
+        /// moment (PaidArt: the HUD banner's own drawings); PaidGem is lobby_coins.gd gem_icon(30) (CoinsDraw.GemIcon). Checked
+        /// point by point against PaidArt drawn alone.</summary>
+        [Test]
+        public void ThePaidTrophyIsThePrizeBannersAndAPrizeBurstsItsDiamonds()
+        {
+            var paid = PaidRoom(20, 0);
+            var s = Open(Result(true));
+            var trophy = s.Q<VisualElement>("PaidTrophy");
+            Assert.That(trophy, Is.Not.Null, "results_screen.gd: PaidTrophy");
+            Assert.That(MinSize(trophy), Is.EqualTo(new Vector2(34f, 34f)));
+            var canvas = trophy.Q<Canvas2D>();
+            Assert.That(canvas, Is.Not.Null, "drawn on the trophy's canvas");
+            var size = new Vector2(34f, 34f);
+            Vector2 c = size * 0.5f;
+            AssertSameDrawing(canvas, size, ci => PaidArt.DrawTrophy(ci, c, 30f, 0f), "before a win: the trophy alone, its glint at 0");
+            paid.OnLine("+80 DIAMONDS WON");
+            AssertSameDrawing(canvas, size, ci =>
+            {
+                PaidArt.DrawTrophy(ci, c, 30f, 0f);
+                PaidArt.DrawBurst(ci, c, 0f, true);
+            }, "a prize won: the trophy and draw_burst's diamonds from that moment");
+            var gem = s.Q<VisualElement>("PaidGem");
+            Assert.That(gem.Q<Canvas2D>(), Is.Not.Null, "PaidGem: CoinsDraw.GemIcon's drawing");
+            Assert.That(MinSize(gem), Is.EqualTo(new Vector2(30f, 30f)), "gem_icon(30)");
+            Assert.That(ResultsScreen.GEM_BLUE, Is.EqualTo(CoinsDraw.GEM_BLUE), "the line of a prize: LobbyCoins.GEM_BLUE");
+        }
+
+        // Control.custom_minimum_size as UiLayout.SetCustomMinimumSize keeps it
+        static Vector2 MinSize(VisualElement e) => new Vector2(e.style.minWidth.value.value, e.style.minHeight.value.value);
+
+        // `canvas` drawn at `size` gives the same points and colours as `draw` alone
+        static void AssertSameDrawing(Canvas2D canvas, Vector2 size, Action<ICanvas2D> draw, string what)
+        {
+            canvas.Size = size;
+            canvas.Rebuild();
+            var reference = new Canvas2D { Size = size };
+            reference.Draw += draw;
+            reference.Rebuild();
+            CanvasGeometry got = canvas.Geometry, want = reference.Geometry;
+            Assert.That(got.VertexCount, Is.EqualTo(want.VertexCount), what + ": its points");
+            Assert.That(got.VertexCount, Is.GreaterThan(0), what + ": something drawn");
+            for (int i = 0; i < want.VertexCount; i++)
+            {
+                Assert.That(got.Positions[i], Is.EqualTo(want.Positions[i]), what + ": point " + i);
+                Assert.That(got.Colors[i], Is.EqualTo(want.Colors[i]), what + ": colour " + i);
+            }
+        }
+
         [Test]
         public void ThePaidReportNamesTheSideThatWonOrADrawOrAVoidedMatch()
         {

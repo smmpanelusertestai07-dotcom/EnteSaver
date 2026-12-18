@@ -16,8 +16,8 @@
 // LobbyOnline is the lobby's ILobbyOnline (LobbyOnline.Lobby.cs, unity/sp-start: App/MatchmakeHooks.cs sets
 // LobbyHooks.Online): ILobbyOnline.Start(Lobby, ...) and CodeRow(Lobby, ...) call these with the lobby as an ISearchLobby
 // (SearchLobby: its Dialogs, StartButton.Disabled, LoadMatch, UpdateStartGate, OpenFriends; the paid invites' lobby_bare
-// off), and each lobby shown is served (Serve: Attach) once its controls are built (a member's search, a room's START
-// and a seat need the lobby that loads the match).
+// only while the paid rooms show, W03), and each lobby shown is served (Serve: Attach) once its controls are built (a
+// member's search, a room's START and a seat need the lobby that loads the match).
 using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;

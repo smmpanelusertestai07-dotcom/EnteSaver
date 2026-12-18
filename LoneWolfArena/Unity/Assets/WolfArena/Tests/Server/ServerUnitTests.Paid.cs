@@ -75,6 +75,63 @@ namespace WolfArena.Server.Tests
             Assert.That(api.ResultDue() && api.PaidBound && !api.PaidStartedUnbound(), Is.True, "G1: its room's match starts: bound, its result due");
         }
 
+        /// [sp-coins] The paid rooms across apps (not in Godot: Tools/ported_from/unity_only.txt): a paid room's create and join
+        /// carry the app ("app": "unity", ServerApi.APP; Godot's carry none). The server's no to a room of the other app (409
+        /// "other_app", under "err" as http.js fail() writes every refusal, or under "error") is Err OTHER_APP with its words,
+        /// and nothing is kept; any other refusal is as before ("error" alone, or another code under it: no answer, "net").
+        [Test]
+        public void PaidRoomsCarryTheAppAndTheOtherAppsNoIsSaid()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            int changed = 0;
+            api.PaidChanged += () => changed++;
+            var got = new List<ServerReply>();
+            Assert.That(ServerApi.APP == "unity" && ServerApi.OTHER_APP == "other_app", Is.True, "the field's value and the refusal's code");
+            Assert.That(ServerApi.ErrText(ServerApi.OTHER_APP), Is.EqualTo(ServerApi.OTHER_APP_TEXT), "said in the game's words");
+            GDict info = Dict("code", "777777", "name", "DUEL", "size", 1L, "fee", 30L, "rules", "", "public", true, "pw", false);
+            foreach (object refusal in new object[] { Dict("ok", false, "err", "other_app"), Dict("error", "other_app") })
+            {
+                http.Sent.Clear();
+                http.Answer(409, refusal);
+                api.CreateChallenge(info, r => got.Add(r));
+                Assert.That(http.Sent[0].Body, Is.EqualTo("{\"app\":\"unity\",\"code\":\"777777\",\"fee\":30,\"name\":\"DUEL\",\"public\":true,\"pw\":false,\"rules\":\"\",\"size\":1}"),
+                    "the create's body: Godot's and the app");
+                ServerReply c = got[got.Count - 1];
+                Assert.That(!c.Ok && c.Err == ServerApi.OTHER_APP && c.Code == 409 && api.Paid.IsEmpty() && changed == 0, Is.True,
+                    "the create refused for the app (" + GodotJson.Stringify(refusal) + "): " + c.Err);
+            }
+            GDict card = Dict("tid", "t5", "fee", 20L, "code", "555555", "host", "h", "size", 1L, "name", "DUEL");
+            foreach (object refusal in new object[] { Dict("ok", false, "err", "other_app"), Dict("error", "other_app") })
+            {
+                http.Sent.Clear();
+                http.Answer(409, refusal);
+                api.JoinChallenge(card, r => got.Add(r));
+                Assert.That(PathOf(http.Sent[0]).EndsWith("/v1/t/t5/join", StringComparison.Ordinal) && http.Sent[0].Body == "{\"app\":\"unity\"}", Is.True,
+                    "the join's body: the app (Godot's {})");
+                ServerReply j = got[got.Count - 1];
+                Assert.That(!j.Ok && j.Err == ServerApi.OTHER_APP && j.Code == 409 && api.Paid.IsEmpty() && changed == 0, Is.True,
+                    "the join refused for the app (" + GodotJson.Stringify(refusal) + "): " + j.Err);
+            }
+            var others = new List<object[]>
+            {
+                new object[] { 409, Dict("ok", false, "err", "full"), "full" },
+                new object[] { 409, Dict("error", "other"), "net" },
+                new object[] { 403, Dict("error", "other_app"), "net" },
+            };
+            foreach (object[] o in others)
+            {
+                http.Answer((int)o[0], o[1]);
+                api.JoinChallenge(card, r => got.Add(r));
+                ServerReply j = got[got.Count - 1];
+                Assert.That(!j.Ok && j.Err == (string)o[2] && api.Paid.IsEmpty(), Is.True,
+                    "another no (" + o[0] + " " + GodotJson.Stringify(o[1]) + ") is as before: " + j.Err);
+            }
+            http.Answer(200, Dict("ok", true, "coins", 80L));
+            api.JoinChallenge(card, r => got.Add(r));
+            Assert.That(got[got.Count - 1].Ok && GV.Str(api.Paid.Get("tid", "")) == "t5" && changed == 1, Is.True, "a join taken: the challenge is this phone's");
+        }
+
         /// _win_team, its checks of win_team (ResultsScreen.paid_team: the ui lane's).
         [Test]
         public void WinTeam()

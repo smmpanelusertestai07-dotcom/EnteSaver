@@ -36,7 +36,14 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void BundleInfoIdsAreCharacterModelsInTheWardrobesOrder()
         {
-            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(Golden["CharacterModel.BUNDLE_INFO.id"]));
+            // [sp-coins] F17: the pin's six and the three outfits main added after it (character_model.gd BUNDLE_INFO's blaze,
+            // phantom and strike, in its order), until the golden is made again at main
+            var want = new List<object>((IEnumerable<object>)Golden["CharacterModel.BUNDLE_INFO.id"]);
+            Assert.That(want, Has.No.Member("blaze"), "the pin's golden (a new golden: drop the three below)");
+            want.AddRange(new object[] { "blaze", "phantom", "strike" });
+            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(want));
+            foreach (string id in new[] { "blaze", "phantom", "strike" })
+                Assert.That(SaveTables.BundleInfoId(id), Is.EqualTo(id), "bundle_info(\"" + id + "\").id keeps main's outfit");
         }
 
         [Test]

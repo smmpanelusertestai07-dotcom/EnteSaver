@@ -21,7 +21,49 @@ namespace WolfArena.UI
         /// <summary>full_told: the SERVER IS FULL notice was shown this run.</summary>
         public static bool FullTold;
 
+        /// <summary>PaidInvitesNow: how long one answer of the paid rooms' switch is kept for the lobby's every-frame check
+        /// (the switch's look-up allocates: never every frame).</summary>
+        public const long PAID_RECHECK_MS = 1000;
+
+        static long paidAskedAt;
+        static bool paidAsked, paidWas;
+        static Func<bool> paidAskedOf;                  // the switch PaidInvitesNow asked last (another one: asked at once)
+
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
+
+        /// <summary>
+        /// Not as Godot (the owner's rule W03, Unity only: a money part that is switched off is HIDDEN, not greyed; Godot shows
+        /// them always): the paid challenge invites (lobby_coins.gd process's invites and show_invite: PaidInvitePopup) and
+        /// Settings > ONLINE's "Paid challenge invites" row show only while the paid rooms do: CoinsPage.PaidCustomShown,
+        /// which App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server (its paid switch on and this
+        /// build may make the paid calls: a player build's live server gets none while ServerConfig.LiveWrites is off).
+        /// Unset: hidden. Asked when a page is built; every frame through PaidInvitesNow.
+        /// </summary>
+        public static bool PaidInvitesShown() => CoinsPage.PaidCustomShown != null && CoinsPage.PaidCustomShown();
+
+        /// <summary>PaidInvitesShown for a check made every frame (the lobby's invites: SearchLobby.Bare): the switch is
+        /// asked again at most every PAID_RECHECK_MS of UiTime (a clock that went back, or another switch set in
+        /// CoinsPage.PaidCustomShown, asks at once), so the check allocates nothing in between.</summary>
+        public static bool PaidInvitesNow()
+        {
+            long now = UiTime.TicksMs;
+            Func<bool> sw = CoinsPage.PaidCustomShown;
+            if (!paidAsked || !ReferenceEquals(sw, paidAskedOf) || now - paidAskedAt >= PAID_RECHECK_MS || now < paidAskedAt)
+            {
+                paidAsked = true;
+                paidAskedAt = now;
+                paidAskedOf = sw;
+                paidWas = sw != null && sw();
+            }
+            return paidWas;
+        }
+
+        /// <summary>Tests: PaidInvitesNow asks the switch again at its next call.</summary>
+        public static void ForgetPaidSwitch()
+        {
+            paidAsked = false;
+            paidAskedOf = null;
+        }
 
         /// <summary>not_enough: NOT ENOUGH COINS (NoCoins) in the coins' frame of `host`.</summary>
         public static void NotEnough(VisualElement host, long need = 0, Action back = null) => NotEnough(CoinsFrame.For(host), need, back);
@@ -181,7 +223,8 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>LobbyCoins.process without the paid invites (skipped for the launch): what the bare lobby (nothing
+        /// <summary>LobbyCoins.process up to the paid invites (those are PaidInvitePopup.Process's, over the lobby the
+        /// search side serves, shown only while PaidInvitesShown: W03): what the bare lobby (nothing
         /// open over it: lobby_bare) says, one at a time, with this phone free (`busy`: busy_for_invites, in a room, a
         /// group, a search or a match): COINS RESTORED that its popup could not say (gone before the answer came, or a
         /// restore whose answer never came: the ledger showed it), then the WELCOME BONUS (once; never while a
