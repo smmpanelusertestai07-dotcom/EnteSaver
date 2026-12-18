@@ -32,6 +32,31 @@ namespace WolfArena.Core.Rules.Motion
         public const int SHAPES = 3;
 
         /// <summary>
+        /// shield_wall.gd part_along(part, origin, fwd, right) (Godot 6e8fb98d; fighter.gd _wall_along, lane sp-body): a
+        /// body part (the segment a-b, radius r: fighter.gd parts()) against a wall facing `fwd` (flat, unit: away from the
+        /// one who puts it down; `right`: fwd turned to its right) with its middle on the line along fwd through `origin`:
+        /// how far along fwd from origin it is (the wall's face at its side bends toward the one who puts it down: BEND)
+        /// and how near the wall's middle may come to it along fwd; false when it is off to the side of the wall. Godot
+        /// space.
+        /// </summary>
+        public static bool PartAlong(GVec3 a, GVec3 b, double r, GVec3 origin, GVec3 fwd, GVec3 right, out double along,
+            out double reach) => PartAlong(V3.From(a), V3.From(b), r, V3.From(origin), V3.From(fwd), V3.From(right), out along, out reach);
+
+        internal static bool PartAlong(V3 a, V3 b, double r, V3 origin, V3 fwd, V3 right, out double along, out double reach)
+        {
+            V3 rel = (a + b) * 0.5f - origin;
+            double side = rel.Dot(right);
+            along = 0.0;
+            reach = 0.0;
+            if (Math.Abs(side) > SIZE.x * 0.5 + 0.05 + r)
+                return false;
+            double bend = BEND * (1.0 - Math.Cos(GMath.Clampf(side, -2.0, 2.0) / BEND));
+            along = rel.Dot(fwd) + bend;
+            reach = (THICK + 0.06) * 0.5 + r + 0.05;
+            return true;
+        }
+
+        /// <summary>
         /// _ready's box shape `k` (0 .. SHAPES - 1, from the wall's -X end): its place and its turn about +Y (radians) in
         /// the wall's own space, and its size. GDScript works the place out in doubles; the CollisionShape3D keeps it,
         /// the turn and the BoxShape3D's size in single precision.

@@ -252,11 +252,13 @@ namespace WolfArena.UI.Hud
                     break;
                 case "crouch":
                     CancelAutoSprint();
-                    player.ToggleCrouch();
+                    if (!player.ToggleCrouch())
+                        NoRoom();
                     break;
                 case "prone":
                     CancelAutoSprint();
-                    player.ToggleProne();
+                    if (!player.ToggleProne())
+                        NoRoom();
                     break;
                 case "sprint":
                     ToggleAutoSprint();
@@ -432,13 +434,26 @@ namespace WolfArena.UI.Hud
             }
             if (!player.Alive)
                 return;
+            bool up = true;
             if (player.Stance == HudPlayer.CROUCH)
-                player.ToggleCrouch();
+                up = player.ToggleCrouch();
             else if (player.Stance == HudPlayer.PRONE)
-                player.ToggleProne();
+                up = player.ToggleProne();
+            if (!up)
+            {
+                NoRoom();                       // (no head room to get up: no sprint)
+                return;
+            }
             if (player.Ads)
                 player.ToggleAds();
             autoSprint = true;
+        }
+
+        /// hud.gd _no_room(): a stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance:
+        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen.
+        public void NoRoom()
+        {
+            ShowCenter("NO ROOM", 0.9f, new Color(1f, 0.82f, 0.22f), 48);
         }
 
         void CancelAutoSprint()

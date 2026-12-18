@@ -4,7 +4,8 @@
 // body_test_motion (godot_physics_server_3d.cpp _shape_col_cbk, godot_space_3d.cpp _rest_cbk_result) and
 // GJK's distance test (thirdparty: gjk_epa.cpp GjkEpa2::Distance's GJK, by Nathanael Presson for the Bullet
 // Physics Library, with GodotMotionShape3D's swept support), in single precision as the engine runs them.
-// Altered from the originals: C#, only what a vertical capsule against boxes uses.
+// Altered from the originals: C#, only what a body's upright capsules (its capsule and its round prone pads) against
+// boxes and other upright capsules use (_collision_capsule_capsule too).
 //
 // Godot Engine: Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan Linietsky,
 // Ariel Manzur. MIT licence: Permission is hereby granted, free of charge, to any person obtaining a copy of
@@ -40,13 +41,23 @@ namespace WolfArena.Core.Rules.Motion
         public abstract void Add(V3 a, V3 b, V3 normal);
     }
 
-    /// <summary>GodotPhysicsServer3D::_shape_col_cbk: the recovery's contact pairs, at most 32 (the shallowest replaced).</summary>
+    /// <summary>
+    /// GodotPhysicsServer3D::_shape_col_cbk: contact pairs, at most `max` (the shallowest replaced): 32 for the
+    /// recovery of test_body_motion, the query's result_max for collide_shape (fighter.gd _overlaps asks for 16).
+    /// </summary>
     internal sealed class PairSink : ContactSink
     {
-        public const int Max = 32;
-        public readonly V3[] A = new V3[Max];
-        public readonly V3[] B = new V3[Max];
+        public readonly int Max;
+        public readonly V3[] A;
+        public readonly V3[] B;
         public int Count;
+
+        public PairSink(int max = 32)
+        {
+            Max = max;
+            A = new V3[max];
+            B = new V3[max];
+        }
 
         public override void Add(V3 a, V3 b, V3 normal)
         {
@@ -341,6 +352,188 @@ namespace WolfArena.Core.Rules.Motion
                 FromSupports(supportsA, countA, typeA, supportsB, countB, typeB, ref callback);
                 return true;
             }
+        }
+
+        /// <summary>
+        /// GodotCollisionSolver3D::solve_static(capsule A, capsule B) as body_test_motion asks it of the moving body's
+        /// capsule (centre `capC`, its body's `basis`, `radius`, full `height`, margin_A `margin`) and another
+        /// fighter's (centre `otherC`, its body's `otherBasis`, `otherRadius`, `otherHeight`, margin_B 0): the same shape type, so no
+        /// swap; _collision_capsule_capsule&lt;true&gt; (godot_collision_solver_3d_sat.cpp of Godot 4.7.2: analytic): the
+        /// closest points of the two capsules' segments (Geometry3D::get_closest_points_between_segments), then the
+        /// two balls there (analytic_sphere_collision): one contact. False when apart.
+        /// </summary>
+        public static bool SolveCapsules(V3 capC, in GodotBasis basis, float radius, float height, float margin, V3 otherC,
+            in GodotBasis otherBasis, float otherRadius, float otherHeight, ContactSink sink)
+        {
+            // scale = basis[0].length() (the basis' first row: a turned basis' may be a little short of 1); the axes:
+            // basis.get_column(1) * (height * 0.5 - radius), the half height in double as the engine's 0.5 makes it
+            float scaleA = basis.R0.Length();
+            float scaleB = otherBasis.R0.Length();
+            V3 axisA = basis.Column1() * (float)(height * 0.5 - radius);
+            V3 axisB = otherBasis.Column1() * (float)(otherHeight * 0.5 - otherRadius);
+            ClosestPointsBetweenSegments(capC + axisA, capC - axisA, otherC + axisB, otherC - axisB, out V3 closestA,
+                out V3 closestB);
+            var callback = new Collector { Sink = sink, Swap = false };
+            return AnalyticSphereCollision(closestA, radius * scaleA, closestB, otherRadius * scaleB, ref callback,
+                margin, 0f);
+        }
+
+        /// <summary>
+        /// godot_collision_solver_3d_sat.cpp analytic_sphere_collision&lt;true&gt;: two balls grown by their margins; one
+        /// contact from the smaller ball's side across the overlap (the normal from B to A). False when apart.
+        /// </summary>
+        static bool AnalyticSphereCollision(V3 originA, float radiusA, V3 originB, float radiusB, ref Collector collector,
+            float marginA, float marginB)
+        {
+            radiusA += marginA;
+            radiusB += marginB;
+            V3 bToA = originA - originB;
+            float bToALen = bToA.Length();
+            float overlap = radiusA + radiusB - bToALen;
+            if (overlap < 0f)
+                return false;
+            if (bToALen < GodotMath.CMP_EPSILON)
+                bToA = new V3(0f, 1f, 0f); // spheres coincident, use an arbitrary direction
+            else
+                bToA /= bToALen;
+            // the first point from the smaller ball, then across the overlap to the larger one's
+            if (radiusA < radiusB)
+            {
+                V3 pointA = originA - bToA * radiusA;
+                V3 pointB = pointA + bToA * overlap;
+                collector.Call(pointA, pointB, bToA);
+            }
+            else
+            {
+                V3 pointB = originB + bToA * radiusB;
+                V3 pointA = pointB - bToA * overlap;
+                collector.Call(pointA, pointB, bToA);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// core/math/geometry_3d.cpp Geometry3D::get_closest_points_between_segments (David Eberly's distance between
+        /// line segments), in single precision as the engine runs it: the points of segments p0-p1 and q0-q1 nearest
+        /// each other.
+        /// </summary>
+        internal static void ClosestPointsBetweenSegments(V3 p0, V3 p1, V3 q0, V3 q1, out V3 ps, out V3 qt)
+        {
+            V3 p = p1 - p0;
+            V3 q = q1 - q0;
+            V3 r = p0 - q0;
+            float a = p.Dot(p);
+            float b = p.Dot(q);
+            float c = q.Dot(q);
+            float d = p.Dot(r);
+            float e = q.Dot(r);
+            float s, t;
+            float det = a * c - b * b;
+            if (det > GodotMath.CMP_EPSILON)
+            {
+                // non-parallel segments
+                float bte = b * e;
+                float ctd = c * d;
+                if (bte <= ctd)
+                {
+                    // s <= 0
+                    if (e <= 0f)
+                    {
+                        // t <= 0
+                        s = -d >= a ? 1f : (-d > 0f ? -d / a : 0f);
+                        t = 0f;
+                    }
+                    else if (e < c)
+                    {
+                        // 0 < t < 1
+                        s = 0f;
+                        t = e / c;
+                    }
+                    else
+                    {
+                        // t >= 1
+                        s = b - d >= a ? 1f : (b - d > 0f ? (b - d) / a : 0f);
+                        t = 1f;
+                    }
+                }
+                else
+                {
+                    // s > 0
+                    s = bte - ctd;
+                    if (s >= det)
+                    {
+                        // s >= 1
+                        if (b + e <= 0f)
+                        {
+                            // t <= 0
+                            s = -d <= 0f ? 0f : (-d < a ? -d / a : 1f);
+                            t = 0f;
+                        }
+                        else if (b + e < c)
+                        {
+                            // 0 < t < 1
+                            s = 1f;
+                            t = (b + e) / c;
+                        }
+                        else
+                        {
+                            // t >= 1
+                            s = b - d <= 0f ? 0f : (b - d < a ? (b - d) / a : 1f);
+                            t = 1f;
+                        }
+                    }
+                    else
+                    {
+                        // 0 < s < 1
+                        float ate = a * e;
+                        float btd = b * d;
+                        if (ate <= btd)
+                        {
+                            // t <= 0
+                            s = -d <= 0f ? 0f : (-d >= a ? 1f : -d / a);
+                            t = 0f;
+                        }
+                        else
+                        {
+                            // t > 0
+                            t = ate - btd;
+                            if (t >= det)
+                            {
+                                // t >= 1
+                                s = b - d <= 0f ? 0f : (b - d >= a ? 1f : (b - d) / a);
+                                t = 1f;
+                            }
+                            else
+                            {
+                                // 0 < t < 1
+                                s /= det;
+                                t /= det;
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                // parallel segments
+                if (e <= 0f)
+                {
+                    s = -d <= 0f ? 0f : (-d >= a ? 1f : -d / a);
+                    t = 0f;
+                }
+                else if (e >= c)
+                {
+                    s = b - d <= 0f ? 0f : (b - d >= a ? 1f : (b - d) / a);
+                    t = 1f;
+                }
+                else
+                {
+                    s = 0f;
+                    t = e / c;
+                }
+            }
+            ps = (1f - s) * p0 + s * p1;
+            qt = (1f - t) * q0 + t * q1;
         }
 
         /// <summary>_CollectorCallback: the shapes were swapped once (capsule, box -> box, capsule).</summary>
@@ -650,6 +843,11 @@ namespace WolfArena.Core.Rules.Motion
         GodotBasis basis;
         float radius, height;
         Box box;
+        // or another fighter's capsule (upright: centre, its body's basis, radius, height) in the box's place
+        bool otherCapsule;
+        V3 otherC;
+        GodotBasis otherBasis;
+        float otherR, otherH;
 
         /// <summary>
         /// The capsule at `capsuleCenter` in its body's `capsuleBasis`, swept by `localSweep` (GodotMotionShape3D's
@@ -663,8 +861,27 @@ namespace WolfArena.Core.Rules.Motion
             height = capsuleHeight;
             motion = localSweep;
             box = b;
+            otherCapsule = false;
             // gjk_epa_calculate_distance's guess: transform_B.origin - transform_A.origin
             return Evaluate(box.C - capC) == Valid;
+        }
+
+        /// <summary>The same against another fighter's capsule (upright, centre `c`, its body's basis `b`, radius `r`,
+        /// full height `h`).</summary>
+        public bool Separated(V3 capsuleCenter, in GodotBasis capsuleBasis, float capsuleRadius, float capsuleHeight, V3 localSweep,
+            V3 c, in GodotBasis b, float r, float h)
+        {
+            capC = capsuleCenter;
+            basis = capsuleBasis;
+            radius = capsuleRadius;
+            height = capsuleHeight;
+            motion = localSweep;
+            otherCapsule = true;
+            otherC = c;
+            otherBasis = b;
+            otherR = r;
+            otherH = h;
+            return Evaluate(otherC - capC) == Valid;
         }
 
         // MinkowskiDiff::Support0: transform_A.xform(the capsule's support (GodotMotionShape3D: plus the motion along
@@ -680,9 +897,18 @@ namespace WolfArena.Core.Rules.Motion
             return basis.Xform(s) + capC;
         }
 
-        // MinkowskiDiff::Support1: the box
+        // MinkowskiDiff::Support1: the box (or the other fighter's capsule)
         V3 Support1(V3 d)
         {
+            if (otherCapsule)
+            {
+                // transform_B.xform(GodotCapsuleShape3D::get_support(transform_B.basis.xform_inv(d).normalized()))
+                V3 n = otherBasis.XformInv(d).Normalized();
+                float half = (float)(otherH * 0.5 - otherR);
+                n *= otherR;
+                n.y += n.y > 0f ? half : -half;
+                return otherBasis.Xform(n) + otherC;
+            }
             V3 l = box.DirToLocal(d).Normalized();
             return box.ToWorld(new V3(l.x < 0f ? -box.H.x : box.H.x, l.y < 0f ? -box.H.y : box.H.y, l.z < 0f ? -box.H.z : box.H.z));
         }

@@ -5,6 +5,7 @@
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -24,9 +25,11 @@ namespace WolfArena.Game
         /// <summary>
         /// _team_errand(delta, may_follow): with no enemy in sight or shooting for REVIVE_QUIET_S, a knocked teammate
         /// within REVIVE_SEEK_M that nobody else revives: walked to, then revived (the team arena's start_revive) from
-        /// within REVIVE_RANGE - 0.4 m; else (`mayFollow`) its first human teammate up kept near: past FOLLOW_M (or 4 m
-        /// once on its way) it walks to a spot 3 m behind and 1.2 m to the side its slot gives. True when it moved the
-        /// bot (or stood it still to revive).
+        /// within REVIVE_RANGE - 0.3 m on the floor and REVIVE_RANGE in 3-D (bot.gd b5f1a20c, lane sp-body:
+        /// FighterBodies.NearEnoughToRevive; a mate lying up a slope holds the bot off with its legs farther than that in
+        /// 3-D); else (`mayFollow`) its first human teammate up kept near: past FOLLOW_M (or 4 m once on its way) it walks
+        /// to a spot 3 m behind and 1.2 m to the side its slot gives. True when it moved the bot (or stood it still to
+        /// revive).
         /// </summary>
         public bool RunTeamErrand(double delta, bool mayFollow)
         {
@@ -52,7 +55,9 @@ namespace WolfArena.Game
                 if (down != null)
                 {
                     GVec3 at = Pos(down);
-                    if (downD <= FighterRules.REVIVE_RANGE - 0.4)
+                    // near enough on the floor (its lying legs hold the bot off up to 1.62 m away there, 1.57 on the flat,
+                    // and on a slope or stairs farther than that in 3-D), and within the revive's range (bot.gd b5f1a20c)
+                    if (FighterBodies.NearEnoughToRevive(motion.Position, at))
                     {
                         motion.MoveDir = GVec2.ZERO;
                         motion.Sprinting = false;

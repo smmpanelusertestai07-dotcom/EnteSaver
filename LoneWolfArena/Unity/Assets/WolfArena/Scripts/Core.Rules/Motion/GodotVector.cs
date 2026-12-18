@@ -116,8 +116,46 @@ namespace WolfArena.Core.Rules.Motion
             return new GodotBasis(new V3(c, 0f, s), new V3(0f, 1f, 0f), new V3(-s, 0f, c));
         }
 
+        /// <summary>
+        /// A Node3D's basis after rotation.y = yaw with the scale (sx, 1, sz) it read back from its basis before
+        /// (Basis::set_euler_scale: from_euler's Y rotation times the scale's diagonal): rows (cos * sx, 0, sin * sz),
+        /// (0, 1, 0), (-sin * sx, 0, cos * sz).
+        /// </summary>
+        public static GodotBasis FromYawScaled(float yaw, float sx, float sz)
+        {
+            float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+            return new GodotBasis(new V3(c * sx, 0f, s * sz), new V3(0f, 1f, 0f), new V3(-s * sx, 0f, c * sz));
+        }
+
+        /// <summary>Basis::get_scale's x and z of a basis turned about Y (its determinant positive): the lengths of
+        /// its first and last columns.</summary>
+        public void ScaleXZ(out float sx, out float sz)
+        {
+            sx = new V3(R0.x, R1.x, R2.x).Length();
+            sz = new V3(R0.z, R1.z, R2.z).Length();
+        }
+
+        /// <summary>Basis::orthonormalized (orthonormalize: Gram-Schmidt over the columns x, y, z in turn).</summary>
+        public GodotBasis Orthonormalized()
+        {
+            V3 x = new V3(R0.x, R1.x, R2.x), y = new V3(R0.y, R1.y, R2.y), z = new V3(R0.z, R1.z, R2.z);
+            x = x.Normalized();
+            y = (y - x * x.Dot(y)).Normalized();
+            z = (z - x * x.Dot(z) - y * y.Dot(z)).Normalized();
+            return new GodotBasis(new V3(x.x, y.x, z.x), new V3(x.y, y.y, z.y), new V3(x.z, y.z, z.z));
+        }
+
+        /// <summary>Basis * Basis (operator*: each row of a with b's tdotx, tdoty and tdotz).</summary>
+        public static GodotBasis Mul(in GodotBasis a, in GodotBasis b) => new GodotBasis(
+            new V3(b.R0.x * a.R0.x + b.R1.x * a.R0.y + b.R2.x * a.R0.z, b.R0.y * a.R0.x + b.R1.y * a.R0.y + b.R2.y * a.R0.z, b.R0.z * a.R0.x + b.R1.z * a.R0.y + b.R2.z * a.R0.z),
+            new V3(b.R0.x * a.R1.x + b.R1.x * a.R1.y + b.R2.x * a.R1.z, b.R0.y * a.R1.x + b.R1.y * a.R1.y + b.R2.y * a.R1.z, b.R0.z * a.R1.x + b.R1.z * a.R1.y + b.R2.z * a.R1.z),
+            new V3(b.R0.x * a.R2.x + b.R1.x * a.R2.y + b.R2.x * a.R2.z, b.R0.y * a.R2.x + b.R1.y * a.R2.y + b.R2.y * a.R2.z, b.R0.z * a.R2.x + b.R1.z * a.R2.y + b.R2.z * a.R2.z));
+
         /// <summary>Basis::xform: the rows dotted with v.</summary>
         public V3 Xform(V3 v) => new V3(R0.Dot(v), R1.Dot(v), R2.Dot(v));
+
+        /// <summary>Basis::get_column(1): the basis' y axis.</summary>
+        public V3 Column1() => new V3(R0.y, R1.y, R2.y);
 
         /// <summary>Basis::xform_inv: the columns dotted with v (the transpose's xform).</summary>
         public V3 XformInv(V3 v) => new V3(

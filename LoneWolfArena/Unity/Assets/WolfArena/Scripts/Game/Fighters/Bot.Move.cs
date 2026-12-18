@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
@@ -99,9 +100,15 @@ namespace WolfArena.Game
             motion.MoveDir = BotSteer.MoveFor(motion.AimYaw, dir);
         }
 
+        /// <summary>Bot _blocked's mask: LAYER_WORLD | LAYER_SHIELD | LAYER_BODY (no fighter has a collider here: the bodies
+        /// are the motion world's, FighterBodies.SegmentMeetsBodies).</summary>
+        const int BlockMask = (1 << Layers.World) | (1 << Layers.Shield) | (1 << Layers.Body);
+
         /// <summary>
-        /// _blocked(dir): the map or a wall (LAYER_WORLD | LAYER_SHIELD) within 1.3 m along `dir` (Godot space, flattened)
-        /// from 0.6 m over the feet; false for a direction shorter than 0.1.
+        /// _blocked(dir) (bot.gd at integ/fix-godot 09a26717, 214088be; lane sp-body): something solid within 1.3 m along
+        /// `dir` (Godot space, flattened) from 0.6 m over the feet: the map, a wall or another fighter (LAYER_WORLD |
+        /// LAYER_SHIELD | LAYER_BODY | LAYER_PUPPET, its own body left out; a team mate too: bots walk round each other,
+        /// not into them); false for a direction shorter than 0.1.
         /// </summary>
         public bool Blocked(GVec3 dir)
         {
@@ -110,7 +117,10 @@ namespace WolfArena.Game
             if (d.Length() < 0.1)
                 return false;
             d = d.Normalized();
-            return Trace(W(motion.Position + GVec3.UP * 0.6f), WDir(d), 1.3f, SightMask, out _);
+            GVec3 from = motion.Position + GVec3.UP * 0.6f;
+            if (Trace(W(from), WDir(d), 1.3f, BlockMask, out _))
+                return true;
+            return world != null && FighterBodies.SegmentMeetsBodies(world, motion.BodyId, from, from + d * 1.3f);
         }
 
         /// <summary>

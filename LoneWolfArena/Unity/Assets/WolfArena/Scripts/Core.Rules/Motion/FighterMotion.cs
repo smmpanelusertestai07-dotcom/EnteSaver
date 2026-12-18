@@ -52,6 +52,27 @@ namespace WolfArena.Core.Rules.Motion
         // this tick's landing (fighter.gd _land): set by the tick that came down on a floor
         public bool Landed;
         public double LandDrop;         // _peak_y - global_position.y at the landing
+
+        // the body's rules (fighter.gd at integ/fix-godot 09a26717: FighterBodies)
+        public int BodyId;              // its body in the world's BodyRoster (0: none, it meets no other fighter)
+        public bool BodiesOn;           // bodies_on: room for a stance, kept out of the map and the other fighters
+        public double ProneYaw;         // prone_yaw: the yaw the lying body faces (world)
+        public GVec3 ProneTilt;         // _prone_tilt: its lean on a slope (x and z in the lying body's frame)
+        public GVec3 FloorN;            // _floor_n: the floor's normal under it, smoothed (the lean follows it)
+        public double BodyTurn;         // body_turn: the drawn body's yaw off the aim (its owner's; a bot's: BodyFacesLie)
+        public bool BodyFacesLie;       // `not is_player`: the tick sets BodyTurn (the aim; lying, the way it lies): a bot's
+        public double ProneGoalYaw;     // _prone_goal_yaw(): what the lying body turns to (NaN: the aim, a bot's)
+        public GVec3 EaseOff;           // _ease_off: where the drawn body is off the body after a nudge for room
+        public GVec3 EaseFrom;          // _ease_from
+        public double EaseT;            // _ease_t (1: eased)
+        public GVec3 Nudged;            // _nudged(by): this tick's moves for room (a stance change outside a tick: its own)
+        public bool StanceRefused;      // stance_refused: this tick's jump found no room to stand up
+
+        // The body's basis as the engine has it: each living tick's rotation.y = aim_yaw rebuilds it from the angle and
+        // the scale the node reads back from the basis the last tick left (the move set the transform since), and a
+        // turned basis' columns are a little short of 1 (Basis::get_scale): the yaw and the x and z scale of the last
+        // rotation.y (BasisSx 0: none yet, the node's identity basis). FighterMotion.TurnBasis, BasisOf.
+        public float BasisYaw, BasisSx, BasisSz;
     }
 
     /// <summary>
@@ -150,6 +171,9 @@ namespace WolfArena.Core.Rules.Motion
                 MoveMult = 1.0,
                 RuleSpeed = 1.0,
                 RuleJump = 1.0,
+                FloorN = new GVec3(0f, 1f, 0f),
+                ProneGoalYaw = double.NaN,
+                EaseT = 1.0,
             };
             ResetForRound(ref s, position, yaw, world);
             return s;
@@ -157,11 +181,25 @@ namespace WolfArena.Core.Rules.Motion
 
         /// <summary>
         /// reset_for_round(pos, yaw)'s movement part: alive, not knocked, healing or reviving, no ADS or sprint, the
-        /// stick at rest, no jump waiting, still, at `position` facing `yaw`, standing at once (set_stance(STAND, true)).
-        /// The body's floor state carries on, as Godot's does.
+        /// stick at rest, no jump waiting, still, at `position` facing `yaw`, lying (when it lies down) that way and
+        /// level, the drawn body on it, standing at once wherever it fits (set_stance(STAND, true, true)). The body's
+        /// floor state carries on, as Godot's does.
         /// </summary>
         public static void ResetForRound(ref FighterMotionState s, GVec3 position, double yaw, MotionWorld world)
         {
+            s.BodyTurn = 0.0;
+            s.ProneYaw = yaw;
+            s.ProneTilt = default;
+            s.FloorN = new GVec3(0f, 1f, 0f);
+            s.EaseOff = default;
+            s.EaseFrom = default;
+            s.EaseT = 1.0;
+            BodyEntry me = world?.Bodies.Entry(s.BodyId);
+            if (me != null)
+            {
+                me.HeldAhead.Clear();
+                me.Standoffs.Clear();
+            }
             s.Alive = true; // CATCH-UP guns
             s.Knocked = false; // CATCH-UP guns
             s.Reviving = false; // CATCH-UP guns
@@ -173,14 +211,19 @@ namespace WolfArena.Core.Rules.Motion
             s.Velocity = new GVec3(0f, 0f, 0f); // CATCH-UP guns
             s.Position = position; // CATCH-UP guns
             s.AimYaw = yaw; // CATCH-UP guns
-            SetStance(ref s, Stance.Stand, world, true); // CATCH-UP guns
+            SetStance(ref s, Stance.Stand, world, true, true);
+            world.Bodies.Publish(s);
         }
 
         /// <summary>
-        /// set_stance(s, instant): false when it may not change (not alive, knocked) or a taller stance has no head room
-        /// (a ray up from the capsule's top - 0.1 m, 0.15 m past the new height, against LAYER_WORLD).
+        /// fighter.gd set_stance(s, instant, force): takes stance `stance` (instant: without the STANCE_TIME lock) if the
+        /// body has room for it: a taller stance needs head room (a ray up from the capsule's top - 0.1 m, 0.15 m past
+        /// the new height, against LAYER_WORLD), and with BodiesOn the new body room (FighterBodies.StancePlan): moved
+        /// up to NUDGE_MAX to where it fits, and lying down turned off its facing if it must; without room it stays as
+        /// it was (false). `force` (knocked down, a new round): taken anyway, where it fits (lying down: as near as it
+        /// can, out to FORCE_REACH), else where it is. False too when it may not change (not alive, knocked).
         /// </summary>
-        public static bool SetStance(ref FighterMotionState s, Stance stance, MotionWorld world, bool instant = false)
+        public static bool SetStance(ref FighterMotionState s, Stance stance, MotionWorld world, bool instant = false, bool force = false)
         {
             if (world == null)
                 throw new ArgumentNullException(nameof(world));
@@ -191,26 +234,66 @@ namespace WolfArena.Core.Rules.Motion
             // standing/crouching up needs head room
             double h = StanceHeight(stance); // CATCH-UP guns
             float capsuleHeight = (float)StanceHeight(s.Stance); // CATCH-UP guns
-            if (h > capsuleHeight) // CATCH-UP guns
+            if (!force && h > capsuleHeight) // CATCH-UP guns
             {
                 V3 from = V3.From(s.Position) + V3.Up * (float)(capsuleHeight - 0.1); // CATCH-UP guns
                 V3 to = from + V3.Up * (float)(h - capsuleHeight + 0.15); // CATCH-UP guns
                 if (world.RayHits(from.ToG(), to.ToG(), MotionWorld.LayerWorld)) // CATCH-UP guns
                     return false; // CATCH-UP guns
             }
+            GVec3 at = s.Position;
+            double yaw = FighterBodies.LieFacing(s);
+            GVec3 tilt = default;
+            bool planned = !s.BodiesOn || FighterBodies.StancePlan(world, s, stance, out at, out yaw, out tilt);
+            if (!planned && force && stance == Stance.Prone)
+            {
+                for (int i = 0; i < FighterBodies.ForceReach.Length && !planned; i++)
+                    planned = FighterBodies.StancePlan(world, s, stance, out at, out yaw, out tilt, FighterBodies.ForceReach[i]);
+            }
+            if (!planned)
+            {
+                if (!force)
+                    return false;
+                at = s.Position;
+                yaw = FighterBodies.LieFacing(s);
+                tilt = default;
+            }
+            if (!at.Equals(s.Position))
+            {
+                // (the drawn body eases over: no pop)
+                V3 here = V3.From(s.Position), to = V3.From(at);
+                V3 easeFrom = V3.From(s.EaseOff) + here - to;
+                s.EaseFrom = easeFrom.ToG();
+                s.EaseOff = s.EaseFrom;
+                s.EaseT = 0.0;
+                s.Nudged = (V3.From(s.Nudged) + (to - here)).ToG();
+                s.Position = at;
+                s.Velocity = new GVec3(0f, s.Velocity.y, 0f);
+            }
             s.Stance = stance; // CATCH-UP guns
             s.Sprinting = s.Sprinting && stance == Stance.Stand; // CATCH-UP guns
+            s.ProneYaw = yaw;
+            s.ProneTilt = stance == Stance.Prone ? tilt : default;
             s.StanceLock = instant ? 0.0 : StanceTime(stance); // CATCH-UP guns
+            world.Bodies.PosePads(s);         // fighter.gd set_stance: _pose_pads()
+            world.Bodies.Publish(s);
             return true; // CATCH-UP guns
         }
 
-        /// <summary>player.gd toggle_crouch(): stand from a crouch, else crouch (from prone too).</summary>
+        /// <summary>
+        /// player.gd toggle_crouch(): stand from a crouch, else crouch (from prone too); false when the body has no room
+        /// for the new stance (player.gd _stance_or_no_room: the HUD says NO ROOM).
+        /// </summary>
         public static bool ToggleCrouch(ref FighterMotionState s, MotionWorld world) =>
-            SetStance(ref s, s.Stance == Stance.Crouch ? Stance.Stand : Stance.Crouch, world);
+            StanceOrNoRoom(ref s, s.Stance == Stance.Crouch ? Stance.Stand : Stance.Crouch, world);
 
-        /// <summary>player.gd toggle_prone(): stand from prone, else go prone.</summary>
+        /// <summary>player.gd toggle_prone(): stand from prone, else go prone; false when the body has no room for it.</summary>
         public static bool ToggleProne(ref FighterMotionState s, MotionWorld world) =>
-            SetStance(ref s, s.Stance == Stance.Prone ? Stance.Stand : Stance.Prone, world);
+            StanceOrNoRoom(ref s, s.Stance == Stance.Prone ? Stance.Stand : Stance.Prone, world);
+
+        /// <summary>player.gd _stance_or_no_room(s): set_stance(s), or not alive or knocked (a refusal the HUD does not tell).</summary>
+        public static bool StanceOrNoRoom(ref FighterMotionState s, Stance stance, MotionWorld world) =>
+            SetStance(ref s, stance, world) || !s.Alive || s.Knocked;
 
         /// <summary>player.gd do_jump(): the next tick on the floor jumps (from a crouch or prone it stands up).</summary>
         public static void DoJump(ref FighterMotionState s)
@@ -271,6 +354,9 @@ namespace WolfArena.Core.Rules.Motion
                 throw new ArgumentNullException(nameof(world));
             s.Landed = false; // CATCH-UP guns
             s.LandDrop = 0.0; // CATCH-UP guns
+            s.StanceRefused = false;
+            s.Nudged = default;
+            world.Bodies.StepBegins(s.BodyId);   // (the engine's view of the others: BodyRoster.EngineAt)
             V3 velocity = V3.From(s.Velocity); // CATCH-UP guns
             if (!s.Alive) // CATCH-UP guns
             {
@@ -278,13 +364,28 @@ namespace WolfArena.Core.Rules.Motion
                 velocity.z = 0f; // CATCH-UP guns
                 if (!s.OnFloor) // CATCH-UP guns
                     velocity.y = (float)(velocity.y - GRAVITY * Dt); // CATCH-UP guns
-                Slide(ref s, ref velocity, world); // CATCH-UP guns
+                world.Bodies.PosePads(s);     // fighter.gd _pose_pads()
+                // move_and_slide() with die()'s collision_mask = LAYER_WORLD (set_deferred: from the end of the physics
+                // frame it died in, BodyRoster.OnBodyLayer): a corpse meets the map alone, never a fighter or a wall
+                Slide(ref s, ref velocity, world, world.Bodies.OnBodyLayer(s.BodyId, false)); // CATCH-UP guns
+                world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), BasisOf(s));
+                world.Bodies.Publish(s);
                 return s; // CATCH-UP guns
             }
             s.StanceLock = Math.Max(s.StanceLock - Dt, 0.0); // CATCH-UP guns
             if (s.Frozen) // CATCH-UP guns
                 s.MoveDir = new GVec2(0f, 0f); // CATCH-UP guns
-            // rotation.y = aim_yaw; flat = Basis(Vector3.UP, aim_yaw): the engine takes the angle as a float
+            // (_think, the weapon's timers and the heal are its owner's, before this step) then rotation.y = aim_yaw and,
+            // lying, the body turns toward its goal as far as it fits (fighter.gd _turn_prone)
+            if (s.Stance == Stance.Prone)
+                FighterBodies.TurnProne(ref s, world, Dt);
+            // fighter.gd `if not is_player`: a bot's body faces its aim; lying, the way it lies (the player's: its frames)
+            if (s.BodyFacesLie)
+                s.BodyTurn = s.Stance == Stance.Prone ? GMath.Wrapf(s.ProneYaw - s.AimYaw, -Math.PI, Math.PI) : 0.0;
+            // rotation.y = aim_yaw (the body's basis: TurnBasis), then _pose_pads() (the lying body's pads where it lies,
+            // hung off that basis); flat = Basis(Vector3.UP, aim_yaw): the engine takes the angle as a float
+            TurnBasis(ref s);
+            world.Bodies.PosePads(s);
             float yaw = (float)s.AimYaw; // CATCH-UP guns
             float cos = MathF.Cos(yaw), sin = MathF.Sin(yaw); // CATCH-UP guns
             // dir2 = move_dir.limit_length(1.0)
@@ -314,7 +415,16 @@ namespace WolfArena.Core.Rules.Motion
                 {
                     if (s.Stance != Stance.Stand) // CATCH-UP guns
                     {
-                        SetStance(ref s, Stance.Stand, world); // CATCH-UP guns
+                        // fighter.gd: if not set_stance(STAND): stance_refused.emit(STAND); a nudge for room stops it
+                        // (set_stance: velocity.x = velocity.z = 0)
+                        GVec3 before = s.Position;
+                        if (!SetStance(ref s, Stance.Stand, world))
+                            s.StanceRefused = true;
+                        if (!s.Position.Equals(before))
+                        {
+                            velocity.x = 0f;
+                            velocity.z = 0f;
+                        }
                     }
                     else // CATCH-UP guns
                     {
@@ -329,7 +439,15 @@ namespace WolfArena.Core.Rules.Motion
                 s.PeakY = Math.Max(s.PeakY, s.Position.y); // CATCH-UP guns
             }
             s.WantJump = false; // CATCH-UP guns
-            Slide(ref s, ref velocity, world); // CATCH-UP guns
+            V3 from = V3.From(s.Position);
+            Slide(ref s, ref velocity, world, true); // CATCH-UP guns
+            if (s.BodiesOn)
+            {
+                // fighter.gd: if bodies_on: _keep_apart(from); _keep_out_of_room()
+                FighterBodies.KeepApart(ref s, world, from);
+                FighterBodies.KeepOutOfRoom(ref s, world);
+            }
+            FighterBodies.UpdateLean(ref s, world, Dt);
             bool nowFloor = s.OnFloor; // CATCH-UP guns
             if (s.WasAir && nowFloor) // CATCH-UP guns
             {
@@ -339,18 +457,52 @@ namespace WolfArena.Core.Rules.Motion
             if (nowFloor) // CATCH-UP guns
                 s.PeakY = s.Position.y; // CATCH-UP guns
             s.WasAir = !nowFloor; // CATCH-UP guns
+            world.Bodies.StepEnds(s.BodyId, V3.From(s.Position), BasisOf(s));
+            world.Bodies.Publish(s);
             return s; // CATCH-UP guns
         }
 
-        // move_and_slide() on the body the state describes, and the state after it
-        static void Slide(ref FighterMotionState s, ref V3 velocity, MotionWorld world)
+        /// <summary>
+        /// fighter.gd's `rotation.y = aim_yaw` on a body whose last move_and_slide set its transform since the last one:
+        /// Node3D reads the scale back from the basis the last tick left (Basis::get_scale: the columns' lengths) and
+        /// builds the basis from the Euler angle and that scale (set_euler_scale). A turned basis' columns are a little
+        /// short of 1 in floats (at -PI/4 the first tick's cos 0.70710677 becomes 0.70710671 the next): the engine meets
+        /// the body through that basis (BasisOf).
+        /// </summary>
+        internal static void TurnBasis(ref FighterMotionState s)
+        {
+            float sx = 1f, sz = 1f;     // (never turned yet: the node's identity basis, scale 1)
+            if (s.BasisSx != 0f)
+                BasisOf(s).ScaleXZ(out sx, out sz);
+            s.BasisYaw = (float)s.AimYaw;
+            s.BasisSx = sx;
+            s.BasisSz = sz;
+        }
+
+        /// <summary>The body's basis as the engine has it: its last rotation.y's (TurnBasis), or the identity before any.</summary>
+        internal static GodotBasis BasisOf(in FighterMotionState s) =>
+            s.BasisSx == 0f ? GodotBasis.Identity : GodotBasis.FromYawScaled(s.BasisYaw, s.BasisSx, s.BasisSz);
+
+        // move_and_slide() on the body the state describes, and the state after it; `solid`: the body is on the fighters'
+        // layer with its whole collision_mask (alive, or dead since this physics frame began: BodyRoster.OnBodyLayer)
+        static void Slide(ref FighterMotionState s, ref V3 velocity, MotionWorld world, bool solid)
         {
             GodotBody body = world.Body;
             double h = StanceHeight(s.Stance);
             body.Pos = V3.From(s.Position);
-            // rotation.y = aim_yaw, every living tick before move_and_slide (a dead fighter keeps the last one: its
-            // aim does not move): the engine tests the capsule through the body's basis
-            body.Basis = GodotBasis.FromYaw((float)s.AimYaw);
+            body.SelfId = s.BodyId;
+            // fighter.gd's collision_mask: LAYER_WORLD | LAYER_BODY | LAYER_SHIELD; a dead body's LAYER_WORLD alone
+            // (die(): "nothing collides with it any more"), so a corpse is never shoved by a fighter or a wall
+            body.Mask = solid ? MotionWorld.BodyMask : MotionWorld.LayerWorld;
+            // fighter.gd's move_and_slide meets the other fighters' capsules too (LAYER_BODY in its collision_mask), where
+            // the engine has them (BodyRoster.EngineAt: where the last physics step left them, turned as it left them);
+            // without bodies_on it is the match server's motion.js step, the capsule's against the map alone
+            body.MeetsBodies = s.BodiesOn && solid;
+            // the engine tests the capsule through the body's basis (rotation.y = aim_yaw every living tick before
+            // move_and_slide: TurnBasis; a dead fighter keeps the last one)
+            body.Basis = BasisOf(s);
+            // and its prone pads with the capsule (fighter.gd _pose_pads, just before: the body's shapes 1 .. 3)
+            body.PadCount = FighterBodies.PosePads(s, body.PadLocal);
             body.Radius = (float)StanceRadius(s.Stance);
             body.Height = (float)h;
             body.ColliderY = (float)(h * 0.5);
