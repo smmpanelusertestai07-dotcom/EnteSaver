@@ -19,6 +19,7 @@
 import { createServer, STATUS_CODES } from 'node:http';
 import { BlockList, isIP } from 'node:net';
 import { MatchRoom } from '../core/room.js';
+import { ROOM_DEFAULTS, roomLimitsOf } from '../core/limits.js';
 import { S, KICK, encodeServer } from '../core/codec.js';
 import { KEY_MIN, ticketAdmit } from '../host/ticket.js';
 import { HOST_KEY, SHARED_KEY, checkSigned, hostKey } from '../host/sign.js';
@@ -156,11 +157,13 @@ const pathOf = (url) => {
 
 /**
  * The host. ticketKey, serverKey: MATCH_TICKET_KEY and this host's MATCH_SERVER_KEY_NODE; store: a
- * NodeStore; now: the clock (ms); log(line); limits: NODE's numbers; ws: the sockets' (ws.js WS).
+ * NodeStore; now: the clock (ms); log(line); limits: NODE's numbers; ws: the sockets' (ws.js WS);
+ * roomLimits: THE HIDDEN NUMBERS of its rooms (core/limits.js roomLimitsOf of ROOM_LIMITS).
  */
 export class NodeHost {
-  constructor({ ticketKey, serverKey, store, now = () => Date.now(), log = (line) => console.error(line), limits = NODE, ws = WS }) {
+  constructor({ ticketKey, serverKey, store, now = () => Date.now(), log = (line) => console.error(line), limits = NODE, ws = WS, roomLimits = ROOM_DEFAULTS }) {
     this.serverKey = serverKey;
+    this.roomLimits = roomLimits;
     this.store = store;
     this.now = now;
     this.log = log;
@@ -233,6 +236,7 @@ export class NodeHost {
       send: (ws, bytes) => ws.send(bytes),
       close: (ws, code) => ws.close(code),
       admit: this.admit,
+      limits: this.roomLimits,
       store: this.store.room(id),
       error: (e) => this.log(`wa-match: a room failed: ${e && e.stack ? e.stack : e}`),
       done: () => this._done(id),
@@ -366,9 +370,12 @@ export function configOf(env) {
   const serverKey = hostKey(env, 'node');
   if (short(serverKey)) warnings.push(`no ${HOST_KEY.node} (${KEY_MIN} characters at least): no ask is taken and no report goes`);
   else if (serverKey !== env[HOST_KEY.node]) warnings.push(`no ${HOST_KEY.node}: the shared ${SHARED_KEY} signs (give this host its own key)`);
+  // THE HIDDEN NUMBERS (core/limits.js): the keys not used are named, never a value
+  const roomLimits = roomLimitsOf(env.ROOM_LIMITS);
+  if (roomLimits.ignored.length) warnings.push(`ROOM_LIMITS: ${roomLimits.ignored.join(', ')} not used (the code's own values instead)`);
   return {
     port, host: env.MATCH_HOST || '127.0.0.1', db: env.MATCH_DB || 'match.db', api: raw || null,
-    ticketKey: env.MATCH_TICKET_KEY, serverKey, warnings,
+    ticketKey: env.MATCH_TICKET_KEY, serverKey, warnings, roomLimits,
   };
 }
 
@@ -383,7 +390,7 @@ export const postTo = (base) => async (path, headers, body) => {
 export async function startNodeHost(cfg, log = (line) => console.error(line)) {
   for (const w of cfg.warnings) log(`wa-match: ${w}`);
   const store = new NodeStore({ file: cfg.db, post: cfg.api ? postTo(cfg.api) : null, key: cfg.serverKey, log });
-  const host = new NodeHost({ ticketKey: cfg.ticketKey, serverKey: cfg.serverKey, store, log });
+  const host = new NodeHost({ ticketKey: cfg.ticketKey, serverKey: cfg.serverKey, store, log, roomLimits: cfg.roomLimits ?? ROOM_DEFAULTS });
   host.restore();
   const a = await host.listen(cfg.port, cfg.host);
   log(`wa-match: listening on ${a.address} port ${a.port}; ${host.rooms.size} rooms restored`);

@@ -1061,9 +1061,14 @@ b. Proven tampering closes the socket at once (KICK) and bans the account, when 
    Ban levels: an account's first automatic ban lasts 1 day, the second 7 days, the third and any
    later one is for good; tampering (b) and aim statistics (c) count together. The ticket endpoint
    refuses a banned account and says when the ban ends (TICKETS).
-   Breaker: when one reason bans more than 20 different accounts within one hour across the server,
-   that reason only kicks for the next 24 h and those bans are lifted: a broken game build makes
-   honest phones fail alike, cheaters do not arrive together. Automatic too, nothing to click.
+   Breaker: when one reason bans more than 20 different established accounts (made 3 days ago or
+   more, with a refereed match or more) within one hour across the server, or more than 100
+   accounts of any age, that reason only kicks for the next 24 h and those bans are lifted: a broken
+   game build makes honest phones fail alike, cheaters do not arrive together. New accounts made
+   only to trip it (each banned for one bad message) count only past the 100. Automatic too,
+   nothing to click. These numbers, the flags' and the scores' (c), and the room's LIMITS above
+   (bucket, FLOOD, BAD_TICKS, BAD_VALUES) and aim measures are only the code's own: the live ones
+   come from optional secrets (server README.txt THE HIDDEN NUMBERS: ROOM_LIMITS, AC_RULES).
 c. Aim help (an aimbot, a trigger bot): the look is the phone's own and no single shot proves
    anything, so the room measures each player's match from its own data (src/core/measures.js),
    and an account score decides, slowly and conservatively (src/core/anticheat.js). Only hits on

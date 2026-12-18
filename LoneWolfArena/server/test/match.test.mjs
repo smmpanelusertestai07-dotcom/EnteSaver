@@ -849,9 +849,19 @@ test('tampering: banned at once, the ladder 1 day, 7 days, for good; a report co
   clock.set(T0);
 });
 
-test('the breaker: a 21st account banned for one reason within the hour lifts those bans; that reason kicks only for 24 h', async () => {
+// Established accounts (anticheat.js BAN: made MIN_AGE_D days ago or more, MIN_MATCHES refereed
+// matches or more) as the breaker counts them.
+function establish(env, list, days = 4, matches = 1) {
+  for (const p of list) {
+    env.DB.db.prepare('UPDATE accounts SET created = ? WHERE id = ?').run(Date.now() - days * DAY_S * 1000, p.id);
+    env.DB.db.prepare('INSERT INTO match_trust (account, t, k, low, matches, updated) VALUES (?, 0, 0, 0, ?, 0)').run(p.id, matches);
+  }
+}
+
+test('the breaker: a 21st established account banned for one reason within the hour lifts those bans; that reason kicks only for 24 h', async () => {
   const { env } = setup();
   const many = await players(env, 23, 'BRK');
+  establish(env, many);
   for (let i = 0; i < 20; i++) await tamper(env, many[i], 'TOO_BIG');
   assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_actions WHERE lifted = 0 AND level = 1').n, 20, '20: no breaker yet');
   assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0);
@@ -868,6 +878,48 @@ test('the breaker: a 21st account banned for one reason within the hour lifts th
   await tamper(env, many[0], 'FLOOD');
   assert.equal(q1(env, "SELECT level FROM match_actions WHERE account = ? AND reason = 'FLOOD'", many[0].id).level, 1, 'a lifted ban never counts');
   clock.set(T0);
+});
+
+test('the breaker (C13): new accounts made to trip it count only past ANY_ACCOUNTS; a young account with matches or an old one without is not established', async () => {
+  const { env } = setup();
+  const fresh = await players(env, 24, 'NEW');
+  // 21 brand-new accounts banned for one bad message each within the hour: no breaker (it was the hole)
+  for (let i = 0; i < 21; i++) await tamper(env, fresh[i], 'BAD_MESSAGE');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0);
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM match_actions WHERE reason = 'BAD_MESSAGE' AND level = 1 AND lifted = 0").n, 21, 'every ban stands');
+  // half-established: made long ago but no refereed match, or with matches but made today
+  establish(env, fresh.slice(21, 22), 4, 0);
+  establish(env, fresh.slice(22, 23), 0, 5);
+  for (const p of fresh.slice(21, 23)) await tamper(env, p, 'BAD_MESSAGE');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0, 'neither is established');
+  // any age: past ANY_ACCOUNTS (100) it trips all the same (a broken build at a launch, every account new)
+  const ins = env.DB.db.prepare("INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room) VALUES (?, ?, ?, 'BAD_MESSAGE', 1, 0, '', 'q-1')");
+  for (let i = 0; i < 77; i++) ins.run(`fake:${i}`, i.toString(16).padStart(32, '0'), Date.now());
+  assert.equal(q1(env, "SELECT COUNT(DISTINCT account) AS n FROM match_actions WHERE reason = 'BAD_MESSAGE'").n, 100);
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0, '100: not yet');
+  await tamper(env, fresh[23], 'BAD_MESSAGE');
+  assert.equal(q1(env, "SELECT until FROM match_breaker WHERE reason = 'BAD_MESSAGE'").until, Date.now() + DAY_S * 1000, 'the 101st');
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM match_actions WHERE reason = 'BAD_MESSAGE' AND lifted = 0 AND level > 0").n, 0, 'all lifted');
+});
+
+test('AC_RULES (a secret) sets the breaker\'s numbers: MIN_AGE_D and MIN_MATCHES 0 count every account (the old rule), ACCOUNTS its bar; a bad value keeps the code\'s', async () => {
+  const { env } = setup({ AC_RULES: JSON.stringify({ BREAKER: { ACCOUNTS: 5, MIN_AGE_D: 0, MIN_MATCHES: 0, ANY_ACCOUNTS: 1 } }) });
+  const six = await players(env, 6, 'AC');
+  for (let i = 0; i < 5; i++) await tamper(env, six[i], 'FLOOD');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0, 'ANY_ACCOUNTS 1 is out of range: 100 stays');
+  await tamper(env, six[5], 'FLOOD');
+  assert.equal(q1(env, "SELECT COUNT(*) AS n FROM match_breaker WHERE reason = 'FLOOD'").n, 1, 'the 6th new account trips it');
+});
+
+test('AC_RULES FLAG (a secret): the hosts\' reports are scored with its flag, not the public one', async () => {
+  const k = [];
+  for (const vars of [{}, { AC_RULES: JSON.stringify({ FLAG: { R: { n: 3, share: [1, 2] } } }) }]) {
+    const { env } = setup(vars);
+    const [a, b] = await players(env, 2, 'FL');
+    await result(env, 'q-fl1', [[a, 0, measures({ r: [4, 2] })], [b, 1]]);
+    k.push(q1(env, 'SELECT k FROM match_trust WHERE account = ?', a.id).k);
+  }
+  assert.deepEqual(k, [0, 3], 'R at 2 of 4 encounters: a strong flag only with the secret\'s n 3 and 1/2');
 });
 
 test('aim bans count with the breaker too', async () => {

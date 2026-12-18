@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../src/core/room.js';
+import { roomLimitsOf } from '../src/core/limits.js';
 import { C as CT, S, KICK, ERR, PHASE, MODE, EV, BTN, NO_SEQ, NONE, q, RECOIL_KEEP } from '../src/core/codec.js';
 import * as C from '../src/core/combat.js';
 import { FIGHTER, PLAYER } from '../src/core/gen/weapons.js';
@@ -16,8 +17,8 @@ const hp = (room, slot) => room.match.fighters[slot].hp;
 const body = (room, slot) => room.match.fighters[slot].m.body;
 
 /** A 1 v 1 room with both phones in and ready, stepped into the fight. */
-function fighting({ pick = 0 } = {}) {
-  const { host, room } = makeRoom();
+function fighting({ pick = 0, limits = undefined } = {}) {
+  const { host, room } = makeRoom({ limits });
   const [a, b] = join(room, 2);
   ready([a, b]);
   a.send({ type: CT.PICK, gun: pick });
@@ -388,6 +389,26 @@ test('impossible values are clamped and counted; more than 30 in a match kicks a
   a.input(seq++, [crazy], room.tick);
   assert.equal(a.code, 4000 + KICK.IMPOSSIBLE);
   assert.equal(host.tampered[0][1], 'IMPOSSIBLE');
+});
+
+test('ROOM_LIMITS (a host secret) sets the hidden numbers: BAD_VALUES 5 kicks the 6th impossible tick; without it 30', () => {
+  const limits = roomLimitsOf(JSON.stringify({ BAD_VALUES: 5, FLOOD: 100, MEASURE: { FAST: 8 } }));
+  const { host, room, a, b } = fighting({ limits });
+  assert.deepEqual([room.lim.BAD_VALUES, room.lim.FLOOD, room.lim.BUCKET_RATE], [5, 100, LIMITS.BUCKET_RATE]);
+  assert.equal(room.measures.M.FAST, 8);
+  const crazy = { mx: 127, my: 127, yaw: q.yaw16(Math.PI), pitch: 32767, buttons: 0xfc00, hand: 7, stance: 9 };
+  let seq = a.next;
+  for (let i = 0; i < 5; i++) {
+    a.input(seq++, [crazy], room.tick);
+    play(host, room, [b], 1);
+  }
+  assert.equal(a.code, null, '5: not yet');
+  a.input(seq++, [crazy], room.tick);
+  assert.equal(a.code, 4000 + KICK.IMPOSSIBLE);
+  assert.equal(host.tampered[0][1], 'IMPOSSIBLE');
+  // a room of a host without the secret keeps the code's own numbers
+  const plain = makeRoom().room;
+  assert.deepEqual([plain.lim.BAD_VALUES, plain.lim.FLOOD, plain.measures.M.FAST], [LIMITS.BAD_VALUES, LIMITS.FLOOD, 9]);
 });
 
 test('honest phones are never kicked: a stall and catch-up, a jittery network, a lost second', () => {

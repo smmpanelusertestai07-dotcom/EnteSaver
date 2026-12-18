@@ -6,7 +6,7 @@
 // them the live ones (README.txt REPORTS).
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { FLAG } from '../match/src/core/anticheat.js';
+import { FLAG, acRulesOf } from '../match/src/core/anticheat.js';
 import { PROTO } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
 import { DAY_MAX, POOL_SQL, matchesOf, parseRules, poolOf, rulesOf, verdictOf } from '../src/reportcheck.js';
@@ -77,6 +77,17 @@ test('REPORT_RULES: a pooled flag is never looser than one match\'s flag (antich
   assert.equal(r.auto, true);
   assert.deepEqual({ ...r.min_events }, { r: FLAG.R.n, s: FLAG.S.n, h: 99, a: FLAG.A.n });
   assert.deepEqual({ ...r.pool }, { R: FLAG.R.share, S: FLAG.S.share, H: [99, 100], A: FLAG.A.share });
+});
+
+test('REPORT_RULES: with AC_RULES (a secret) the pooled flags are never looser than the live flag, not the public FLAG', () => {
+  const live = acRulesOf(text({ FLAG: { R: { n: 8, share: [7, 10] }, H: { share: [4, 5] } } })).FLAG;
+  const t = text({ ...TEST_RULES, min_events: { r: 6, s: 1, h: 2, a: 2 }, pool: { R: [13, 20], S: [1, 3], H: [3, 4], A: [9, 10] } });
+  const r = rulesOf(t, live);
+  assert.deepEqual({ ...r.min_events }, { r: 8, s: FLAG.S.n, h: FLAG.H.n, a: FLAG.A.n });
+  assert.deepEqual({ ...r.pool }, { R: [7, 10], S: FLAG.S.share, H: [4, 5], A: [9, 10] });
+  assert.deepEqual({ ...rulesOf(t).pool }, { R: [13, 20], S: FLAG.S.share, H: [3, 4], A: [9, 10] }, 'the public FLAG: R 13/20 and H 3/4 stand');
+  assert.equal(parseRules(t, live).pool.R[0], 7, 'parseRules keeps them apart by the flag');
+  assert.equal(parseRules(t).pool.R[0], 13);
 });
 
 test('parseRules: read once per text; an unusable secret logged once, by the field\'s name only', () => {

@@ -30,6 +30,7 @@ FILES
   src/challenges.js          the open list, create, the challenge page, join, leave, cancel,
                              invite, start, beat, result
   src/settle.js              the decision rule, refunds, payouts, the sweep
+  src/limits.js              API_LIMITS, the request limits' optional secret (THE HIDDEN NUMBERS)
   src/pay.js                 buy (TranzUPI), an order's state, the webhook, /v1/tx and its reasons
   src/withdraw.js            withdrawal requests (WINNING coins only, by an account that bought
                              coins: SERVER.txt POST /v1/withdraw)
@@ -737,6 +738,30 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   blocks a member. DUEL CHALLENGES FROM counts only in quick matches and only while the runtime
   setting match_friends_only is on (off by default: SETTINGS > FRIENDS ONLY IN MATCHMAKING): FRIENDS
   ONLY meets only friends, NOBODY gets 403 "nobody". Old games send none of it: nothing changes.
+
+  THE HIDDEN NUMBERS (owner decision 17 Dec, audit C1-C17). The anti-cheat's thresholds are in this
+  public repository, so a cheat could be tuned just inside them. Three optional JSON secrets (npx
+  wrangler secret put <NAME>; never in a wrangler.toml [vars] or a file) replace them; each key is
+  optional, and a key that is missing, of the wrong type or out of its range keeps the code's own
+  value (one log line names the keys not used, never a value). Without the secrets everything works
+  as before. Set live values DIFFERENT from the public ones, inside the ranges (where an honest phone
+  never trips them), after checking them on the cloud phones and in the local match stack:
+    ROOM_LIMITS  wa-match (and the Node host's environment): BUCKET_RATE, BUCKET_DEPTH, FLOOD,
+                 WINDOW_S, BAD_TICKS, BAD_VALUES and MEASURE {the aim measures, in ticks, degrees
+                 and metres} (match/src/core/limits.js has each key's range).
+    AC_RULES     wa-api, and the same on wa-admin (its REPORTS page shows the flags as wa-api counts
+                 them): FLAG {R, S, H, A: {n, share}}, SCORE {DECAY, LOW, BAN}, BREAKER {ACCOUNTS,
+                 ANY_ACCOUNTS, WINDOW_S, OFF_S, MIN_AGE_D, MIN_MATCHES} (match/src/core/anticheat.js).
+                 REPORT_RULES' pooled flags are never looser than AC_RULES' FLAG.
+    API_LIMITS   wa-api: RATE, RATE_WINDOW_S, NEW_ACCOUNTS_PER_IP (src/limits.js). The Godot game
+                 calls the same wa-api: a value under the public one is stricter for every phone.
+  The ban ladder (1 day, 7 days, for good) stays public: the Privacy Notice states it.
+  THE BREAKER (C13): it lifts the bans of one reason and makes that reason kick only for a day when
+  more than ACCOUNTS (20) ESTABLISHED accounts (made MIN_AGE_D, 3, days ago or more, with MIN_MATCHES,
+  1, refereed matches or more) are banned for it within WINDOW_S (an hour), or more than ANY_ACCOUNTS
+  (100) accounts of any age: a broken build, not cheaters. Before, 21 new accounts, each banned for one
+  bad message, tripped it. AC_RULES BREAKER {MIN_AGE_D: 0, MIN_MATCHES: 0} counts every account (the
+  old rule) with its own ACCOUNTS.
 
   DEPLOY (the order: the database, wa-match, wa-api, then room_pass on)
     1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.

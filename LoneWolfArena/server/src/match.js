@@ -20,7 +20,8 @@ import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, settleTid } from './settle.js';
 import { cfgOf } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
-import { BAN, REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
+import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
+import { acOf } from './limits.js';
 import { MODE } from '../match/src/core/codec.js';
 import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
@@ -384,23 +385,34 @@ export async function breakerOn(env, reason, now) {
   return until !== null && until > now;
 }
 
-// More than BAN.ACCOUNTS accounts banned for one reason within the hour: lift those bans, and
-// that reason only kicks for BAN.OFF_S (a broken build, not cheaters arriving together).
+// The anti-cheat's numbers: the secret AC_RULES over the code's own (src/limits.js acOf,
+// anticheat.js THE HIDDEN NUMBERS).
+
+// The breaker (anticheat.js BAN): more than BREAKER.ACCOUNTS established accounts (made MIN_AGE_D
+// days ago or more, with MIN_MATCHES refereed matches or more: match_trust.matches), or more than
+// ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans, and that
+// reason only kicks for OFF_S (a broken build, not cheaters arriving together). New accounts made to
+// trip it count only past ANY_ACCOUNTS. MIN_AGE_D and MIN_MATCHES both 0: every account counts.
 export async function checkBreaker(env, reason, now) {
   const db = env.DB;
-  const since = now - BAN.WINDOW_S * 1000;
-  const n = await db
-    .prepare('SELECT COUNT(DISTINCT account) AS n FROM match_actions WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2')
-    .bind(reason, since)
-    .first('n');
-  if (!breakerTrips(n)) return false;
+  const b = acOf(env).BREAKER;
+  const since = now - b.WINDOW_S * 1000;
+  const r = await db
+    .prepare(`SELECT COUNT(DISTINCT m.account) AS n,
+        COUNT(DISTINCT CASE WHEN a.created <= ?3 AND COALESCE(t.matches, 0) >= ?4 THEN m.account END) AS est
+      FROM match_actions m LEFT JOIN accounts a ON a.id = m.account LEFT JOIN match_trust t ON t.account = m.account
+      WHERE m.reason = ?1 AND m.level > 0 AND m.lifted = 0 AND m.at >= ?2`)
+    .bind(reason, since, now - Math.round(b.MIN_AGE_D * 86400000), b.MIN_MATCHES)
+    .first();
+  const est = b.MIN_AGE_D === 0 && b.MIN_MATCHES === 0 ? r.n : r.est;
+  if (!breakerTrips(est, r.n, b)) return false;
   await db.batch([
     db.prepare('UPDATE match_actions SET lifted = 1 WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2').bind(reason, since),
     db
       .prepare('INSERT INTO match_breaker (reason, until, at) VALUES (?1, ?2, ?3) ON CONFLICT (reason) DO UPDATE SET until = excluded.until, at = excluded.at')
-      .bind(reason, now + BAN.OFF_S * 1000, now),
+      .bind(reason, now + b.OFF_S * 1000, now),
   ]);
-  console.log(`wa-api: the anti-cheat breaker tripped for ${reason} (${n} accounts within the hour)`);
+  console.log(`wa-api: the anti-cheat breaker tripped for ${reason} (${est} established accounts, ${r.n} in all, within the window)`);
   return true;
 }
 
@@ -451,9 +463,10 @@ async function applyResult(env, id, host, r, now) {
   for (const x of rows.results) prev.set(x.account, x);
   const trust = [];
   const bans = [];
+  const ac = acOf(env);
   for (const p of r.players) {
-    const flags = flagsOf(p.measures);
-    const s = scoreMatch(prev.get(p.account), flags, p.joined && !p.left && r.reason !== VOID);
+    const flags = flagsOf(p.measures, ac.FLAG);
+    const s = scoreMatch(prev.get(p.account), flags, p.joined && !p.left && r.reason !== VOID, ac.SCORE);
     if (!s.changed) continue;
     trust.push({ a: p.account, t: s.t, k: s.k, low: s.low ? 1 : 0 });
     if (s.ban) bans.push({ account: p.account, flags });
