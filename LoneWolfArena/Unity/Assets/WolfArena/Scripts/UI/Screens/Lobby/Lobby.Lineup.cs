@@ -2,7 +2,7 @@
 // MemberSlots; the stage's models through ILineupStage.ShowMembers; each member's LobbyPlate, MemberPlate_<n>),
 // _sync_lineup's decision (the row stands with members and no WARDROBE), _place_plates (each plate under its
 // character, the lowest first, moved up clear of the mode card, the voice pill and the plates placed before it),
-// pill_place (the voice pill beside the hero's plate in the row; alone over the chat strip once the lobby has one),
+// pill_place (the voice pill beside the hero's plate in the row; alone over the chat strip, Lobby.Chat.cs),
 // _refresh_hero_plate (HeroPlate), _in_drag_zone's band in the row and lobby_plate.gd covered. The group is the social
 // screens' (SocialHooks.Current.Link: Cloud.group_members, in_group, is_group_leader, in_room) and the line-up follows
 // its Cloud.group_changed from the first frame on (lobby_friends.gd connects cloud.group_changed to on_group_changed and
@@ -58,8 +58,8 @@ namespace WolfArena.UI
         /// <summary>_lineup_on: the row stands now (members and no WARDROBE).</summary>
         public bool LineupOn => lineupOn;
 
-        /// <summary>The chat strip the voice pill stands over when alone (lobby.gd ChatStrip; null until the lobby has one:
-        /// the pill keeps its place under the hero).</summary>
+        /// <summary>The chat strip the voice pill stands over when alone (lobby.gd ChatStrip, Lobby.Chat.cs; null before the
+        /// lobby is built: the pill keeps its place under the hero).</summary>
         public VisualElement ChatStrip { get; private set; }
 
         /// <summary>pill_place(): the voice pill's top-left on the lobby's panel: in the line-up beside the hero's plate
@@ -131,7 +131,8 @@ namespace WolfArena.UI
         /// stands from the first member on (_sync_lineup: the round platforms, the camera's frame)." `list`: Cloud's
         /// group_members ({"id", "name", "bundle", "leader", "me", ...}, leader first); at most 3 others stand, each keeping
         /// his spot while he stays (LineupRules.MemberSlots). Then _sync_lineup(true), _sync_member_lights (the stage's
-        /// ShowMembers), _refresh_hero_plate and, with WARDROBE closed, the camera to the main view of the row or the hero.
+        /// ShowMembers), _refresh_hero_plate, with WARDROBE closed the camera to the main view of the row or the hero, and
+        /// _refresh_chat_strip (the strip's width in the row).
         /// </summary>
         public void ShowGroupMembers(IReadOnlyList<object> list)
         {
@@ -178,6 +179,7 @@ namespace WolfArena.UI
             // the camera frames the row while members stand in it (back on the hero alone when alone again)
             if (!Wardrobe.IsOpenOn(this))
                 Lineup.FrameMainView();
+            RefreshChatStrip();             // (its width: the hero's plate and voice pill stay free)
         }
 
         /// <summary>

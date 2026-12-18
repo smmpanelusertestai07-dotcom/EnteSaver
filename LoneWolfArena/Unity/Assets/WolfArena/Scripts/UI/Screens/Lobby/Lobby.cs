@@ -25,9 +25,9 @@ namespace WolfArena.UI
     /// before quitting. The popups are LobbyDialogs'; the pages other lanes build open through LobbyHooks.
     /// While LONE WOLF searches, the search tab hangs from the top centre over everything the lobby opens (SearchTab,
     /// followed every frame: FollowSearch); a group's member follows its leader's mode (OnGroupChanged).
-    /// The group's line-up and its name plates are Lobby.Lineup.cs (with App's LobbyStage.Lineup.cs). Not here yet (the
-    /// lobby lane's next steps, or other lanes'): the chat strip, the social panel and its arrow tab, the room tab over
-    /// the screen, the voice pill.
+    /// The group's line-up and its name plates are Lobby.Lineup.cs (with App's LobbyStage.Lineup.cs), the chat strip over
+    /// the bottom bar and ADD on the right edge Lobby.Chat.cs. Not here yet (the lobby lane's next steps, or other lanes'):
+    /// the social panel and its arrow tab, the room tab over the screen, the voice pill.
     /// </summary>
     public sealed partial class Lobby : VisualElement
     {
@@ -182,6 +182,8 @@ namespace WolfArena.UI
             BuildTopBar(MainUi);
             BuildRightColumn(MainUi);
             BuildBottomBar(MainUi);
+            BuildChatStrip(MainUi);                 // [sp-lineup] ChatStrip (lobby.gd _build_ui)
+            BuildAddButton(MainUi);                 // [sp-lineup] AddFriendButton
             BuildPlates(MainUi);                    // [sp-lineup] HeroPlate (lobby.gd _build_ui)
             BuildSearchLayer();
         }
@@ -1081,6 +1083,7 @@ namespace WolfArena.UI
             Search?.Step(delta);
             FollowRoom();
             ProcessLineup(delta);                   // [sp-lineup] the group's line-up and its plates (Lobby.Lineup.cs)
+            ProcessChat(delta);                     // [sp-lineup] the chat strip twice a second, ADD shown (Lobby.Chat.cs)
             gateT -= delta;
             if (gateT <= 0.0)
             {

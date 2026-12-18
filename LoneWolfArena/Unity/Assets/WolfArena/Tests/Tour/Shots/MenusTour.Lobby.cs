@@ -138,14 +138,9 @@ namespace WolfArena.Tour.Tests
                 && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and PROFILE, no ONLINE 1 VS 1");
             VisualElement strip = lobby.Q("ChatStrip");
             VisualElement addBtn = lobby.Q("AddFriendButton");
-            bool chat = strip != null || addBtn != null;
             Vector2 vs0 = Canvas();
-            const string stripWhat = "the chat strip sits on the bottom bar, ADD on the right edge";
-            if (chat)
-                Check(strip != null && bar != null && strip.worldBound.yMax <= bar.worldBound.yMin && addBtn != null
-                    && addBtn.worldBound.x > vs0.x * 0.9f, stripWhat);
-            else
-                Skip("lineup", stripWhat);     // TODO(lineup): the chat strip and ADD (lobby.gd _build_chat_strip, _build_add_button)
+            Check(strip != null && bar != null && strip.worldBound.yMax <= bar.worldBound.yMin && addBtn != null
+                && addBtn.worldBound.x > vs0.x * 0.9f, "the chat strip sits on the bottom bar, ADD on the right edge");
             Check(bar != null && bar.worldBound.x < vs0.x * 0.05f && bar.worldBound.yMax > vs0.y * 0.9f
                 && bar.worldBound.xMax < vs0.x * 0.5f, "the bar sits bottom-left");
             VisualElement pals = lobby.Q("FriendsButton");
@@ -168,16 +163,8 @@ namespace WolfArena.Tour.Tests
             TouchTarget(profBtn, "ProfileButton");
             TouchTarget(pals, "FriendsButton");
             TouchTarget(gear, "SettingsButton");
-            if (chat)
-            {
-                TouchTarget(strip, "ChatStrip");
-                TouchTarget(addBtn, "AddFriendButton");
-            }
-            else
-            {
-                Skip("lineup", "ChatStrip is a full touch target");
-                Skip("lineup", "AddFriendButton is a full touch target");
-            }
+            TouchTarget(strip, "ChatStrip");
+            TouchTarget(addBtn, "AddFriendButton");
         }
 
         void TouchTarget(VisualElement c, string nodeName)
@@ -304,8 +291,8 @@ namespace WolfArena.Tour.Tests
         /// <summary>
         /// The whole player card opens PROFILE (tests/shots_profile.gd tours it); back closes it. The players online:
         /// ADD opens FRIENDS on PLAYERS, FRIENDS on FRIENDS with the PLAYERS tab beside it. TODO(social): PROFILE
-        /// (lobby_profile.gd, LobbyHooks.OpenProfile) and the ONLINE window (lobby_friends.gd); TODO(lineup): ADD.
-        /// Without them the lobby opens stand-in pages, which this tour leaves alone.
+        /// (lobby_profile.gd, LobbyHooks.OpenProfile) and the ONLINE window (lobby_friends.gd). Without them the lobby
+        /// opens stand-in pages, which this tour leaves alone.
         /// </summary>
         IEnumerator TourProfileAndFriends()
         {
@@ -327,8 +314,22 @@ namespace WolfArena.Tour.Tests
                 Skip("social", "tapping the player card opens PROFILE");
                 Skip("social", "back closes PROFILE");
             }
-            Skip("lineup", "ADD opens FRIENDS on PLAYERS (the players online)");
-            SkipShot("lineup", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
+            if (LobbyHooks.OpenFriends != null && SocialHooks.Current != null)
+            {
+                yield return Tap(lobby.Q("AddFriendButton"));
+                yield return Settle(0.6);
+                VisualElement win = lobby.Dialogs.Modal;
+                Check(win != null && win.Q("Tab_online") != null && SocialHooks.Current.Friends.Kind == "online",
+                    "ADD opens FRIENDS on PLAYERS (the players online)");
+                yield return Shot("m04_online");
+                Back();
+                yield return Settle(0.4);
+            }
+            else
+            {
+                Skip("social", "ADD opens FRIENDS on PLAYERS (the players online)");
+                SkipShot("social", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
+            }
             Skip("social", "FRIENDS opens the ONLINE window on FRIENDS, its PLAYERS tab beside it");
             SkipShot("social", "m04b_friends", "the ONLINE window on FRIENDS");
             Skip("social", "back closes the ONLINE window");

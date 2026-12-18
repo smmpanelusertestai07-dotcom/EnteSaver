@@ -1,6 +1,6 @@
 // sp-lineup lane: the group's line-up on the lobby stage without an engine. Ported from the Godot game's
 // scripts/lobby.gd (the line-up's constants, member_slots, show_group_members' choice of the others, _main_view's
-// frame for the row, hero_x, _in_drag_zone, _place_plates, _solo_pill_spot, chat_strip_width) and
+// frame for the row, hero_x, _in_drag_zone, _place_plates, _solo_pill_spot; chat_strip_width is LobbyChatRules') and
 // scripts/lobby_plate.gd (its sizes, fit_size, lineup_at, place's clamps, _draw_name's cut), plus Godot's TRANS_BACK
 // easing (scene/animation/easing_equations.h back::in, back::out) for the line-up's scale tweens. The views are Unity's
 // (App/Scenes/LobbyStage.Lineup.cs: the 3D row; UI/Screens/Lobby/Lobby.Lineup.cs and LobbyPlate.cs: the name plates);

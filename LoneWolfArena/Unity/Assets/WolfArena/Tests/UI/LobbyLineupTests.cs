@@ -244,7 +244,7 @@ namespace WolfArena.UI.Tests
             Assert.That(hero.CanLeave, Is.False, "no group: no leave glyph");
             Assert.That(hero.Ring, Is.EqualTo(Col(LineupRules.HERO_RING)));
             Assert.That(hero.PlatformR, Is.EqualTo(LineupRules.PLATFORM_R));
-            Assert.That(view.PillPlace(), Is.Null, "alone with no chat strip the voice pill keeps its place under the hero");
+            Assert.That(view.PillPlace(), Is.Null, "off a panel (nothing laid out) the voice pill keeps its place under the hero");
             Assert.That(kit.Env.Env.PillPlace(), Is.Null, "the social screens read the lobby's pill_place");
             Assert.That(stage.GroupShown, Is.True, "group_view shown with WARDROBE closed");
         }
