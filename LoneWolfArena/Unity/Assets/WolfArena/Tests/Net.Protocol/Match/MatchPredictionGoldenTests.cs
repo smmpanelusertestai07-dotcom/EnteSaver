@@ -12,12 +12,13 @@
 // tips one way in one and the other in the other now and then (a tick's 2.5 mm in the air, the speed into the wall
 // kept or cut; in a corner of the spawn room a stop or not, 6 mm): the design's "a phone and the room that part at an
 // edge meet again at the next correction". Jumping in that corner they part by up to a quarter metre (the "corner" run:
-// a gap of FighterMotion's, held under its own bound until closed). The prediction steps by the room's weapon numbers
-// here (the file's "weapons", which the room steps by): where Core.Rules' Weapons (weapons.gd, which the phone steps
-// by: the HELLO's NUMBERS) has others, the test says so (TheRoomsWeaponNumbersAreTheGames), as the room's must be the
-// game's. Where the room's own weapons in the file's "plain" are its YOUR STATE's ("timed": the kit index, the cooldown
-// and the reload to the ms, the magazine, the med kit), the prediction's must be too (sp-net round 2: the holstered
-// weapon's cooldown, combat.js startReload's gate, useMedkit's cancelReload; the "kit" run).
+// FighterMotion hangs on the walls there as Godot's own engine does and motion.js jumps free, a gap held under its
+// own bound until closed, in every run that comes into that corner: AtCorner). The prediction steps by the room's
+// weapon numbers here (the file's "weapons", which the room steps by): where Core.Rules' Weapons (weapons.gd, which
+// the phone steps by: the HELLO's NUMBERS) has others, the test says so (TheRoomsWeaponNumbersAreTheGames), as the
+// room's must be the game's. Where the room's own weapons in the file's "plain" are its YOUR STATE's ("timed": the kit
+// index, the cooldown and the reload to the ms, the magazine, the med kit), the prediction's must be too (sp-net round
+// 2: the holstered weapon's cooldown, combat.js startReload's gate, useMedkit's cancelReload; the "kit" run).
 // [Category("Golden")]: it reads the goldens.
 using System;
 using System.Collections.Generic;
@@ -34,7 +35,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
         const double PlaceMost = 0.001;     // m: motion_vectors.json's agreement (design MOVEMENT)
         const double SpeedMost = 0.01;      // m/s
         const double WallPlaceMost = 0.01;  // m: where a wall or a ceiling was touched (the file's head)
-        const double CornerKnownMost = 0.3; // m: the spawn room's corner, a gap of FighterMotion's (the "corner" test)
+        const double CornerKnownMost = 0.3; // m: the spawn room's corner, a gap of the two steps (the "corner" test)
+        const double CornerX = -26.191, CornerZ = -2.559;   // the spawn room's corner: the "corner" run's crouch in it
+        const double CornerNear = 0.1;      // m: feet this near it (flat) are in that corner (AtCorner)
 
         static Dictionary<string, object> root;
 
@@ -70,9 +73,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// "corner": the stick forward into the spawn room's corner, a jump every 100 ticks, a crouch in every 150. In the
         /// open the step is the room's; pressed into that corner FighterMotion and the room's motion.js part by up to a
         /// quarter metre (from a crouch at (-26.191, 0.0008, -2.559) the tick that stands and jumps: motion.js rises 0.127 m
-        /// off the floor with the speed into the walls cut, FighterMotion 5 mm with the floor kept and that speed kept, and
-        /// jumps a tick late): a gap of Core.Rules' FighterMotion (the sp-body lane's, told to the integrator), held under
-        /// CornerKnownMost until it is closed, when this run comes under WallPlaceMost with the others.
+        /// off the floor with the speed into the walls cut and jumps free). Since the sp-body merge FighterMotion follows
+        /// Godot's own engine there: under .NET it hangs on the walls in the jump's tick as Godot's move_and_slide does
+        /// (FighterBodiesGoldenTests, Goldens/Body/body_corner.json), and the "move" run, which jumps in that corner too
+        /// (its tick 784), parts there as this one does. A gap of the two steps (the room's motion.js, in double
+        /// precision, slips off the walls where Godot's single-precision step does not), held under CornerKnownMost in
+        /// every run's pairs at that corner (AtCorner) until it is closed, when this run comes under WallPlaceMost with
+        /// the others.
         [Test]
         public void ACorneredPhoneIsTheRoomsStepInTheOpenAndPartsFromItInTheSpawnRoomsCorner()
         {
@@ -241,8 +248,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     t.WorstWallSpeed = Math.Max(t.WorstWallSpeed, speed);
                 }
                 bool flags = got[6] == want[6] && got[7] == want[7] && got[8] == want[8];
-                if (!flags && !open && wallFlagsMayPart) flags = true;
-                if ((!flags || (open ? !close : !(place <= wallMost))) && wrong.Count < 6)
+                // at the walls of the spawn room's corner any run's pair is held as the "corner" run's (its known gap)
+                bool corner = !open && (AtCorner(got) || AtCorner(want));
+                if (!flags && !open && (wallFlagsMayPart || corner)) flags = true;
+                double most = corner ? Math.Max(wallMost, CornerKnownMost) : wallMost;
+                if ((!flags || (open ? !close : !(place <= most))) && wrong.Count < 6)
                     wrong.Add(string.Format(CultureInfo.InvariantCulture,
                         "{0} pair {1} (tick {2}, acks {3}..{4}{5}): got {6} want {7} ({8:G3} m, {9:G3} m/s)", name, k,
                         MatchVectors.L(b[0]), ackA, ackB, open ? "" : ", at a wall", Show(got), Show(want), place, speed));
@@ -279,6 +289,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
 
         static double Sq(double v) => v * v;
+
+        // feet [x, y, z, ...] within CornerNear of the spawn room's corner, flat (the "corner" test's known gap)
+        static bool AtCorner(double[] v) => Math.Sqrt(Sq(v[0] - CornerX) + Sq(v[2] - CornerZ)) <= CornerNear;
 
         static string Show(double[] v)
         {
