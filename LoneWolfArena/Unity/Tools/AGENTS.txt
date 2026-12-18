@@ -223,7 +223,9 @@ THE UNITY EDITOR
     not in your worktree does not exist for the build. Nothing else of yours is copied. Goldens/
     (LoneWolfArena/Unity/Goldens, outside Assets: never imported, never shipped) holds the golden files
     tests read: a test finds it by walking up from its working directory (the project folder in Unity,
-    the test's bin folder under dotnet) to the first folder that has Goldens/.
+    the test's bin folder under dotnet) to the first folder that has Goldens/. The suites that run the
+    server's code with node (the local match stack, the WA1 check) find it through LW_SERVER_CODE, which
+    `uwrun test` sets to the worktree's LoneWolfArena/server (read only; Tests/Server/ServerCode.cs).
   - uwrun stops only what it started (its run's processes carry UW_RUN_TOKEN in their environment), and
     even a uwrun killed with SIGKILL leaves no Editor running: its Editor gets SIGTERM at once and has
     its own time limit, and the next run clears a slot a dead run still holds. Never kill a uwrun or an

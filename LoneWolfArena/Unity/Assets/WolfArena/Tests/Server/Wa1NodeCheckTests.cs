@@ -17,8 +17,9 @@ namespace WolfArena.Server.Tests
     /// ServerApi's request machine sends (hello, a signed GET with a query, a POST whose body is not ASCII, a call
     /// sent again after 409 "ts" and after 401 "hello", one signed beforehand); and copies changed after signing (the
     /// body, the query, the time, a base URL's path left out of the signature, another id), which the server must
-    /// refuse: so the check itself can fail. dotnet runs it where node is on the PATH; a Unity slot holds only the Unity
-    /// project (no server code to run), so there it is skipped with the reason.
+    /// refuse: so the check itself can fail. It runs where node is on the PATH: under dotnet on the worktree's server
+    /// code, in a Unity slot (which holds only the Unity project) on the code LW_SERVER_CODE names (`uwrun test` names
+    /// the worktree's: ServerCode) [sp-release]; elsewhere it is skipped with the reason.
     /// </summary>
     public class Wa1NodeCheckTests
     {
@@ -26,8 +27,9 @@ namespace WolfArena.Server.Tests
         /// FakeHttp keeps the requests; nothing is sent anywhere.
         const string TestServer = "http://127.0.0.1:47841";
 
-        /// The file the requests are written to (the test's own folder: the build output, which git ignores), kept
-        /// after the run: `node Goldens/Server/check_wa1.mjs <it>` checks them again by hand.
+        /// The file the requests are written to (the test's own folder: the build output, which git ignores; in a Unity
+        /// slot, where NUnit names no such folder, the machine's temp folder [sp-release]), kept after the run:
+        /// `node Goldens/Server/check_wa1.mjs <it>` checks them again by hand.
         const string RequestsFile = "wa1_node_check.json";
 
         /// device_restore.gd FORGET_PATH (DeviceRestore: STEP 3), the call it signs beforehand.
@@ -36,11 +38,12 @@ namespace WolfArena.Server.Tests
         [Test]
         public void TheServersOwnVerifierTakesEveryRequestTheGameSigns()
         {
-            string script = Path.Combine(Golden.Root(), "Server", "check_wa1.mjs");
-            string serverAuth = Path.GetFullPath(Path.Combine(Golden.Root(), "..", "..", "server", "src", "auth.js"));
-            if (!File.Exists(serverAuth))
-                Assert.Ignore("the server's code (LoneWolfArena/server/src/auth.js) is not beside this Unity project (a Unity slot mirrors "
-                    + "only the project): Tools/dotnet_test.sh runs the node check");
+            // (the worktree's own script in a Unity slot: its imports by relative path reach the server's code) [sp-release]
+            string server = ServerCode.Tree();
+            if (server == null || !File.Exists(Path.Combine(server, "server", "src", "auth.js")))
+                Assert.Ignore("the server's code (LoneWolfArena/server/src/auth.js) is neither beside this Unity project nor named by "
+                    + ServerCode.EnvName + " (a Unity slot mirrors only the project): Tools/dotnet_test.sh runs the node check");
+            string script = Path.Combine(server, "Unity", "Goldens", "Server", "check_wa1.mjs");
             string node = NodeOnPath();
             if (node == null)
                 Assert.Ignore("node is not on the PATH: the node check (check_wa1.mjs, the server's own WA1 verifier) did not run here");
@@ -52,7 +55,10 @@ namespace WolfArena.Server.Tests
 
             var file = new GDict();
             file["requests"] = requests;
-            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, RequestsFile);
+            string folder = TestContext.CurrentContext.WorkDirectory;
+            if (string.IsNullOrEmpty(folder))
+                folder = Path.GetTempPath();   // (Unity's NUnit names no work folder) [sp-release]
+            string path = Path.Combine(folder, RequestsFile);
             File.WriteAllText(path, GodotJson.Stringify(file), new UTF8Encoding(false));
 
             string output = RunNode(node, script, path, out int exit);

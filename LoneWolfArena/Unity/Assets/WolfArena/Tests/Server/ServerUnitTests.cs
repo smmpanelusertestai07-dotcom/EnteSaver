@@ -81,7 +81,8 @@ namespace WolfArena.Server.Tests
         {
             string js = ServerConfigJs();
             if (js == null)
-                Assert.Ignore("LoneWolfArena/server/src/config.js is not above this folder (a Unity slot mirrors only the Unity project): dotnet runs this");
+                Assert.Ignore("LoneWolfArena/server/src/config.js is neither above this folder nor named by " + ServerCode.EnvName
+                    + " (a Unity slot mirrors only the Unity project): dotnet runs this");
             int at = js.IndexOf("export const PACKS", System.StringComparison.Ordinal);
             string block = at >= 0 ? js.Substring(at) : "";
             int end = block.IndexOf("]);", System.StringComparison.Ordinal);
@@ -220,21 +221,13 @@ namespace WolfArena.Server.Tests
                 && GStr.Format(ServerApi.SERVER_FULL_FMT, ServerApi.MAX_ACCOUNTS) == ServerApi.SERVER_FULL_TEXT, "cfg: SERVER IS FULL says the server's own limit");
         }
 
-        /// LoneWolfArena/server/src/config.js above the test's folder (dotnet: the worktree), null when not there.
+        /// LoneWolfArena/server/src/config.js: above the test's folder (dotnet: the worktree), else LW_SERVER_CODE's (a
+        /// Unity slot: ServerCode) [sp-release]; null when neither has it.
         static string ServerConfigJs()
         {
-            foreach (string start in new[] { Directory.GetCurrentDirectory(), TestContext.CurrentContext.TestDirectory })
-            {
-                string dir = start;
-                while (!string.IsNullOrEmpty(dir))
-                {
-                    string path = Path.Combine(dir, "server", "src", "config.js");
-                    if (File.Exists(path) && File.Exists(Path.Combine(dir, "scripts", "server_api.gd")))
-                        return File.ReadAllText(path);
-                    dir = Path.GetDirectoryName(dir);
-                }
-            }
-            return null;
+            string tree = ServerCode.Tree();
+            string path = tree == null ? null : Path.Combine(tree, "server", "src", "config.js");
+            return path != null && File.Exists(path) ? File.ReadAllText(path) : null;
         }
     }
 }

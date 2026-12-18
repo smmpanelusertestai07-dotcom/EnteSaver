@@ -103,6 +103,10 @@
 # builds it has the dead ones too. The one exception is a person's, for one run: `uwrun test` with
 # LW_LIVE_STATUS=1 lets Tests/Net/Http/LiveStatusTests name the live server in-process, past this check, and ask
 # it for GET /v1/status (read only); uwrun says so when it is set. No gate, script or agent sets it.
+# THE SERVER'S CODE (sp-release). A slot holds only the project, so the suites that run the server's code with node
+# (the local match stack, the WA1 check: Tests/Server/ServerCode.cs) would find none there: `uwrun test` gives its
+# Editor LW_SERVER_CODE, the worktree's LoneWolfArena/server (read only; the node scripts run from the worktree's
+# Goldens beside it, on 127.0.0.1 alone), unless the caller names one; the other commands never pass it on.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -1582,6 +1586,8 @@ case "$CMD" in
       say "LW_MQTT_URL is not a relay on this machine: an Editor run talks only to ws(s)://127.0.0.1, localhost or [::1] (a port and a path or none), never to a live relay (the owner's rule: local runs never touch the live servers). Unset it (uwrun then gives the Editor $DEAD_RELAY_URL, where nothing listens) or name your local relay; nothing started"
       exit 2
     fi
+    # (the server's code for the node suites: a test run's alone, set once the run has its worktree) [sp-release]
+    [ "$CMD" = test ] || unset LW_SERVER_CODE
     # (a person's opt-in for one run: LiveStatusTests name the live server in-process, past the check above)
     if [ "$CMD" = test ] && [ "${LW_LIVE_STATUS:-}" = 1 ]; then
       say "LW_LIVE_STATUS=1: LiveStatusTests ask the live server for GET /v1/status (read only), on purpose: the one call of this run that leaves the machine; unset it unless you mean that"
@@ -1621,6 +1627,10 @@ case "$CMD" in
     mode="$(tr 'A-Z' 'a-z' <<< "${2:-editmode}")"
     case "$mode" in editmode) platform=EditMode ;; playmode) platform=PlayMode ;; *) usage ;; esac
     prepare "$1"
+    # (THE SERVER'S CODE: the worktree's, for the node suites, unless the caller named one) [sp-release]
+    if [ -z "${LW_SERVER_CODE:-}" ] && [ -f "$PROJECT/../server/src/index.js" ]; then
+      LW_SERVER_CODE="$(cd "$PROJECT/../server" && pwd -P)" && export LW_SERVER_CODE
+    fi
     LOG="$SLOT_DIR/Logs/uwrun-test.log"
     rm -f "$LOG"
     XML="$SLOT_DIR/Logs/uwrun-test-results.xml"

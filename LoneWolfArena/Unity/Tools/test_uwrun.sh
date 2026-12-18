@@ -165,6 +165,8 @@ while [ $# -gt 0 ]; do
 done
 # (with FAKE_ENV_SEEN: the game's server and relay as this Editor sees them, "unset" for none)
 [ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
+# (with FAKE_CODE_SEEN: the server's code this Editor is given, "unset" for none) [sp-release]
+[ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
 [ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" >> "$FAKE_ARGS_SEEN"
 {
   echo "stand-in editor for $proj"
@@ -275,6 +277,7 @@ while [ $# -gt 0 ]; do
 done
 # (with FAKE_ENV_SEEN: the game's server and relay as the build sees them, as the Editor stand-in records them)
 [ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
+[ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
 [ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && printf 'args=%s heap=%s\nfast=%s\n' "$cliargs" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
   > "$FAKE_CLI_ARGS_SEEN"
 # (as the real Editor logs the command line the CLI gave it: an argument a line, the access token among them)
@@ -389,7 +392,7 @@ chmod 755 "$T/fake/Unity" "$T/fake/unity-cli"
 export UW_ENV="$T/env.sh"
 # (the caller's own server and relay, and a person's LW_LIVE_STATUS, never reach these runs: section 13 gives each
 # run its own)
-unset LW_SERVER_URL LW_MQTT_URL LW_LIVE_STATUS
+unset LW_SERVER_URL LW_MQTT_URL LW_LIVE_STATUS LW_SERVER_CODE
 # (checks 1 to 8 do not depend on this machine's free disk; check 9 sets its own limits)
 export UW_MIN_FREE_GB=0
 SLOT="$T/slots/1"
@@ -1074,6 +1077,28 @@ with_env LW_LIVE_STATUS=yes -- test "$T/wt"
 check "  nor for another value (LiveStatusTests open for 1 alone)" bash -c '! grep -qF LW_LIVE_STATUS <<< "$0"' "$out"
 with_env LW_LIVE_STATUS=1 -- compile "$T/wt"
 check "  nor by a run that runs no test" bash -c '[ "$0" = 0 ] && ! grep -qF LW_LIVE_STATUS <<< "$1"' "$rc" "$out"
+# THE SERVER'S CODE (sp-release): uwrun test gives its Editor LW_SERVER_CODE, the worktree's LoneWolfArena/server, when
+# that holds the server's code (src/index.js), else none; a caller's own reaches it as it is; the other commands never
+# pass one on (Tests/Server/ServerCode.cs: the node suites in a slot).
+CODE_SEEN="$T/code.seen"
+code_seen() { cat "$CODE_SEEN" 2> /dev/null; }
+with_code() { rm -f "${CODE_SEEN:?}"; with_env FAKE_CODE_SEEN="$CODE_SEEN" "$@"; }
+mkdir -p "$T/wt/LoneWolfArena/server/src" && : > "$T/wt/LoneWolfArena/server/src/index.js"
+WT_CODE="$(cd "$T/wt/LoneWolfArena/server" && pwd -P)"
+with_code -- test "$T/wt"
+check "uwrun test gives its Editor the worktree's server code (LW_SERVER_CODE)" test "$(code_seen)" = "code=$WT_CODE"
+with_code LW_SERVER_CODE=/elsewhere/LoneWolfArena/server -- test "$T/wt"
+check "  a caller's own reaches it as it is" test "$(code_seen)" = "code=/elsewhere/LoneWolfArena/server"
+for c in compile setup apk; do
+  args=("$T/wt")
+  [ "$c" = apk ] && args+=("$T/out/code.apk")
+  with_code LW_SERVER_CODE=/elsewhere/LoneWolfArena/server -- "$c" "${args[@]}"
+  check "  uwrun $c never passes one on" test "$(code_seen)" = "code=unset"
+done
+rm -f "$T/out/code.apk"
+rm -rf "${T:?}/wt/LoneWolfArena/server"
+with_code -- test "$T/wt"
+check "  a worktree without the server's code: none" test "$(code_seen)" = "code=unset"
 check "nothing of the dead servers' runs is left" none_left
 check "the slot is free after them" lock_free
 

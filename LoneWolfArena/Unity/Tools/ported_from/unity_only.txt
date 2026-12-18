@@ -151,6 +151,14 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   in make_save.gd's form plus kept_keys, the texts written, constants.json). Tests/Save/SettingsTests,
   GoldenRoundTripTests, SettingsConstantsTests, CarryOverTests, RunTestsSettingsTests take it; the reverse golden
   (FromUnityTests: from_unity/ and read_by_godot.json) was made again and read with the game at 09a26717.
+  THE NODE SUITES IN A UNITY SLOT (test health; tests and tools only): uwrun mirrors only the Unity project into a
+  slot, so the suites that run the server's code with node (Tests/Server/Wa1NodeCheckTests, MatchSearchLocalTests,
+  ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through LW_SERVER_CODE, the
+  worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs and its Net.Protocol
+  copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own (Tests/Server/LoopbackHttp.cs
+  and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a dual-stack IPv6 socket that a
+  machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on the run's own local
+  LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio
