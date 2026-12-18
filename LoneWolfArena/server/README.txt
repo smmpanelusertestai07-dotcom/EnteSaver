@@ -762,6 +762,11 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   (100) accounts of any age: a broken build, not cheaters. Before, 21 new accounts, each banned for one
   bad message, tripped it. AC_RULES BREAKER {MIN_AGE_D: 0, MIN_MATCHES: 0} counts every account (the
   old rule) with its own ACCOUNTS.
+  NO SECRET IN A WRANGLER.TOML (E3): test/wrangler_secrets.test.mjs reads every Worker's wrangler.toml
+  and fails when a [vars] table holds anything but the plain switches and addresses (TEST_MODE,
+  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL), when any
+  secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
+  is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml holds one.
 
   DEPLOY (the order: the database, wa-match, wa-api, then room_pass on)
     1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.
