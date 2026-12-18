@@ -18,6 +18,7 @@
 // refused (KICK BAD_TICKET, never a ban). Reports are signed with this host's key
 // MATCH_SERVER_KEY_CF (sign.js hostKey); with no key, no room is reached and no report goes.
 import { MatchRoom } from '../core/room.js';
+import { roomLimits } from '../core/limits.js';
 import { S, KICK, encodeServer } from '../core/codec.js';
 import { ticketAdmit } from '../host/ticket.js';
 import { Outbox, OUTBOX, resultReport, tamperReport } from '../host/report.js';
@@ -310,6 +311,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
         send,
         close,
         admit: admit ?? ticketAdmit(this.env?.MATCH_TICKET_KEY),
+        limits: roomLimits(this.env?.ROOM_LIMITS, (line) => console.error(line)),          // THE HIDDEN NUMBERS (core/limits.js)
         store: this.store(),
         error: (e) => console.error('wa-match: a room failed:', e && e.stack ? e.stack : String(e)),
         done: () => this.settle(),

@@ -11,14 +11,14 @@ import { INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, 
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
-import { votesInRoom } from './match.js';
+import { integrityOf, refuseIntegrity, votesInRoom } from './match.js';
 import { loadSnap, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
 import { ID_RE, cleanText, randomHex } from './util.js';
 
 const PAID = new Set(['paid', 'in', 'won', 'lost']);
 
 // CARD (SERVER.txt): one challenge as a list row. paid = players who paid (and were not refunded).
-export const CARD_COLS = `c.tid, c.host, c.host_name, c.name, c.code, c.fee, c.size, c.total, c.pw, c.rules, c.created, c.invited,
+export const CARD_COLS = `c.tid, c.host, c.host_name, c.name, c.code, c.fee, c.size, c.total, c.pw, c.rules, c.created, c.invited, c.app,
   (SELECT COUNT(*) FROM entries p WHERE p.tid = c.tid AND p.st IN ('paid', 'in', 'won', 'lost')) AS paid`;
 
 export function card(c, paid = c.paid) {
@@ -36,6 +36,7 @@ export function card(c, paid = c.paid) {
     rules: c.rules,
     created: c.created,
     invited: c.invited,
+    app: c.app,
   };
 }
 
@@ -74,21 +75,38 @@ export async function openList(cx) {
 
 const flag = (v, dflt) => (v === undefined ? dflt : typeof v === 'boolean' ? v : null);
 
-// POST /v1/t/create {code, name, size, fee, rules, public, pw} -> {tid, coins, win_coins}. The host
-// needs the fee in coins but pays nothing now: the fee is taken at the start (a cancel before that
-// costs nothing). fee: one of the runtime setting `fees`. 409 "busy" (an active challenge
-// already), 402 "coins".
+// The app a create or join comes from (PAID ROOMS ACROSS APPS): "unity" from the Unity game; none
+// (the Godot game, every version) or "godot": 'godot'; anything else: null (400).
+const APPS = new Set(['godot', 'unity']);
+export const appOf = (v) => (v === undefined || v === null ? 'godot' : APPS.has(v) ? v : null);
+
+// THE INTEGRITY REPORT (src/match.js integrityOf, refuseIntegrity; design MATCH_SERVER.txt TICKETS):
+// a create or join may carry "integrity" as a match ticket does. While match_integrity_refuse is
+// on, one whose game says sig=mismatch is 403 "integrity" before any coin moves (before the account's
+// own challenge is settled, before the gate): such a game never pays into a paid room, and the seat
+// of a paid room is never refused for it (its player paid). Only the sig is read; the report is never
+// stored or logged.
+
+// POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?} -> {tid, coins,
+// win_coins}. The host needs the fee in coins but pays nothing now: the fee is taken at the start (a
+// cancel before that costs nothing). fee: one of the runtime setting `fees`. app: "unity" from the
+// Unity game (none: the Godot game), kept on the challenge. 403 "integrity" (THE INTEGRITY REPORT),
+// 409 "busy" (an active challenge already), 402 "coins".
 export async function create(cx) {
   const b = parseJson(cx.raw);
+  const cfg = await cfgOf(cx);
   const code = typeof b.code === 'string' && CODE_RE.test(b.code) ? b.code : null;
   const name = cleanText(b.name, 1, 24);
   const size = SIZES.includes(b.size) ? b.size : null;
-  const fee = (await cfgOf(cx)).fees.includes(b.fee) ? b.fee : null;
+  const fee = cfg.fees.includes(b.fee) ? b.fee : null;
   const rules = b.rules === undefined ? '' : cleanText(b.rules, 0, 300);
   const pub = flag(b.public, true);
   const pw = flag(b.pw, false);
-  if (code === null || name === null || size === null || fee === null || rules === null || pub === null || pw === null) throw bad();
-  const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
+  const app = appOf(b.app);
+  if (code === null || name === null || size === null || fee === null || rules === null || pub === null || pw === null || app === null) throw bad();
+  const me = await authenticate(cx);
+  refuseIntegrity(cfg, integrityOf(b.integrity));
+  const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active) throw new HttpError(409, 'busy');
   if (acct.coins < fee) throw new HttpError(402, 'coins');
   const db = cx.env.DB;
@@ -97,11 +115,11 @@ export async function create(cx) {
   const now = cx.now;
   const r = await db.batch([
     db
-      .prepare(`INSERT INTO challenges (tid, op, host, host_name, name, code, fee, size, total, public, pw, rules, created, deadline)
-        SELECT ?1, ?2, a.id, a.name, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 FROM accounts a
+      .prepare(`INSERT INTO challenges (tid, op, host, host_name, name, code, fee, size, total, public, pw, rules, created, deadline, app)
+        SELECT ?1, ?2, a.id, a.name, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 FROM accounts a
         WHERE a.id = ?3 AND a.closed = 0 AND a.coins >= ?6
           AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.pid = ?3 AND e.st IN ('paid', 'in'))`)
-      .bind(tid, op, acct.id, name, code, fee, size, 2 * size, pub ? 1 : 0, pw ? 1 : 0, rules, now, now + OPEN_MAX),
+      .bind(tid, op, acct.id, name, code, fee, size, 2 * size, pub ? 1 : 0, pw ? 1 : 0, rules, now, now + OPEN_MAX, app),
     db
       .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op, held)
         SELECT tid, host, host_name, fee, 'paid', created, op, 0 FROM challenges WHERE tid = ?1 AND op = ?2`)
@@ -147,13 +165,23 @@ export async function getOne(cx, tid) {
   return ok(view(snap, acct.id), cx.now);
 }
 
-// POST /v1/t/<tid>/join -> {coins, win_coins}: pays the fee (DEPOSIT coins first, WINNING coins
-// for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins".
-// Joining a challenge one is in already answers ok (a repeated call changes nothing).
+// POST /v1/t/<tid>/join {app?, integrity?} -> {coins, win_coins}: pays the fee (DEPOSIT coins first,
+// WINNING coins for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins";
+// 403 "integrity" (THE INTEGRITY REPORT), before anything else of the challenge is read.
+// While the runtime setting paid_same_app is on, a join from another app than the challenge's
+// (app: "unity" from the Unity game, none from the Godot game) is 409 "other_app" and pays nothing:
+// the two games' matches never meet. Joining a challenge one is in already answers ok (a repeated
+// call changes nothing, and is never refused for its integrity report: he paid).
 export async function join(cx, tid) {
-  parseJson(cx.raw);
-  const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
+  const b = parseJson(cx.raw);
+  const app = appOf(b.app);
+  if (app === null) throw bad();
+  const me = await authenticate(cx);
+  const cfg = await cfgOf(cx);
+  if (me.active !== tid) refuseIntegrity(cfg, integrityOf(b.integrity));
+  const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active === tid) return ok({ coins: acct.coins, win_coins: acct.win_coins }, cx.now);
+  const sameApp = cfg.paid_same_app === true;
   const db = cx.env.DB;
   const op = randomHex(16);
   const now = cx.now;
@@ -164,12 +192,13 @@ export async function join(cx, tid) {
       .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op, win_amt)
         SELECT c.tid, a.id, a.name, c.fee, 'paid', ?4, ?3, MAX(0, c.fee - (a.coins - a.win_coins)) FROM challenges c, accounts a
         WHERE c.tid = ?1 AND a.id = ?2 AND c.state = 'open' AND c.deadline > ?4 AND a.closed = 0 AND a.coins >= c.fee
+          AND (?5 = 0 OR c.app = ?6)
           AND (SELECT COUNT(*) FROM entries x WHERE x.tid = ?1 AND x.st = 'paid') < c.total
           AND NOT EXISTS (SELECT 1 FROM entries y WHERE y.pid = ?2 AND y.st IN ('paid', 'in'))
         ON CONFLICT (tid, pid) DO UPDATE SET st = 'paid', amt = excluded.amt, name = excluded.name,
           joined = excluded.joined, op = excluded.op, held = 1, win_amt = excluded.win_amt, team = -1, beat = 0, vote = NULL, voted = 0, cheat = 0, prize = 0
         WHERE entries.st = 'left'`)
-      .bind(tid, acct.id, op, now),
+      .bind(tid, acct.id, op, now, sameApp ? 1 : 0, app),
     db
       .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2),
           win_coins = win_coins - (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
@@ -181,13 +210,15 @@ export async function join(cx, tid) {
       .bind(tid, acct.id, op, now),
     db
       .prepare(`SELECT a.coins, a.win_coins, (SELECT tid FROM entries WHERE pid = ?2 AND st IN ('paid', 'in')) AS active,
-          c.state, c.deadline, c.total, c.fee, (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid') AS paid
+          c.state, c.deadline, c.total, c.fee, c.app, (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid') AS paid
         FROM accounts a LEFT JOIN challenges c ON c.tid = ?1 WHERE a.id = ?2`)
       .bind(tid, acct.id),
   ]);
   const s = r[3].results[0];
   if (r[0].meta.changes === 1 || s.active === tid) return ok({ coins: s.coins, win_coins: s.win_coins }, now);
   if (s.state === null) throw new HttpError(404, 'none');
+  // ("error" besides "err": the field the Unity game's paid rooms were told to read)
+  if (sameApp && s.app !== app) throw new HttpError(409, 'other_app', { error: 'other_app' });
   if (s.active) throw new HttpError(409, 'busy');
   if (s.state !== 'open' || s.deadline <= now) throw new HttpError(409, 'state');
   if (s.paid >= s.total) throw new HttpError(409, 'full');

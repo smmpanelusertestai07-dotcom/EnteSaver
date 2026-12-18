@@ -31,7 +31,9 @@ POST /v1/diag
     scene   at most 32 of A-Z a-z 0-9 _
     kind    exception, crash, native, anr, oom, killed or start_fail
     hash    16 hex: the phone's grouping hash (the exception type and its top frames)
-    type    at most 80 characters          frames  at most 5 strings of at most 160
+    type    at most 80 characters          frames  at most 5 strings of at most 160 (a frame that
+                                           is an exception's line, "Type: message", "Caused by:",
+                                           "--->", is dropped: diag.js isExceptionLine)
     log     at most 50 strings of at most 200 (the game's last log lines)
     at      the phone's clock in ms (kept only in a sample; never trusted)
     count   1 to 1,000: the phone sends one report a day per hash, counting its repeats

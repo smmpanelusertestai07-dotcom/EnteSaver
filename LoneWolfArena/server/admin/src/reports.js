@@ -12,7 +12,7 @@ import { GATED, ID_RE, NEW_OP, PAGE, bad, change, cursorOf, newTok, opOf, page, 
 import { parseDetail } from './users.js';
 import { POOL_DAYS, matchesOf, sumOf } from '../../src/reportcheck.js';
 import { REPORT_REASONS } from '../../src/reports.js';
-import { flagsOf } from '../../match/src/core/anticheat.js';
+import { acRules, flagsOf } from '../../match/src/core/anticheat.js';
 
 export const BAN_DAYS = [1, 3, 7, 30, 0];   // a ban's length in days; 0: for good
 export const DETAIL_REPORTS = 100;          // one player's reports the page shows, the newest first
@@ -153,7 +153,8 @@ export async function report(cx) {
     waiting,
     check: c ? { at: c.at, verdict: c.verdict, matches: c.matches, detail: parseDetail(c.detail) } : null,
     shadow: rows.some((x) => (x.state === 'owner' || x.state === 'open') && x.why === 'shadow'),
-    matches: list.map((m) => ({ ...m, flags: flagsOf(m) })),
+    // the flags as wa-api counts them: the secret AC_RULES (the same on wa-admin and wa-api) over FLAG
+    matches: list.map((m) => ({ ...m, flags: flagsOf(m, acRules(cx.env.AC_RULES, (line) => console.error(`wa-admin: ${line}`)).FLAG) })),
     sums: sumOf(list),
     bans: {
       auto: r[4].results.map((x) => ({ ...x, holds: x.holds === 1 })),

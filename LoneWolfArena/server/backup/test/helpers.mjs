@@ -108,7 +108,7 @@ const CHECKED = {
   accounts: (i) => ({ closed: i % 2, blocked: (i >> 1) % 2, gift_block: i % 4 }),
   challenges: (i) => {
     const size = pick([1, 2, 4], i);
-    return { size, total: 2 * size, public: i % 2, pw: (i >> 1) % 2, state: pick(['open', 'started', 'done', 'refunded'], i) };
+    return { size, total: 2 * size, public: i % 2, pw: (i >> 1) % 2, state: pick(['open', 'started', 'done', 'refunded'], i), app: pick(['godot', 'unity'], i) };
   },
   entries: (i) => ({ st: pick(['paid', 'left', 'in', 'won', 'lost', 'refunded'], i), team: (i % 3) - 1, vote: i % 4 === 0 ? null : (i % 3) - 1, cheat: i % 2, held: (i >> 1) % 2 }),
   withdrawals: (i) => ({ state: pick(['requested', 'paid', 'rejected'], i), auto_return: i % 2 }),

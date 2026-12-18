@@ -15,6 +15,9 @@ MAX_ACCOUNTS = "100"   # the private test: at most this many accounts on the who
 # bytes in base64: the key of the per-IP counters' hash, src/iphash.js; README DEPLOY step 3).
 # REPORT_RULES (optional, JSON: what REPORT A PLAYER may decide by itself, src/reportcheck.js;
 # without it every report waits for the owner: README REPORTS).
+# Optional, THE HIDDEN NUMBERS (README): AC_RULES (the anti-cheat's flags, scores and breaker,
+# match/src/core/anticheat.js) and API_LIMITS (the request limits, src/limits.js); without them the
+# code's own values.
 # Optional, money v3 step 1 (README MONEY V3 STEP 1): REC_KEY and REC_KEY_OLD (the keyed recovery
 # codes, src/accounts.js), TRANZUPI_HOOK_TOKEN (the webhook's address token, the same as wa-pay's).
 # The match server (README MATCH SERVER): MATCH_TICKET_KEY, and MATCH_SERVER_KEY_CF and

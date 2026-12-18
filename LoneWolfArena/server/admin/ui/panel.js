@@ -2526,12 +2526,13 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
+    ['THE RELAY', ['relay_exact_subs', 'relay_replay_check']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
   const SET = {
@@ -2655,6 +2656,36 @@
       type: 'flag',
       what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
       old: SERVER_SIDE,
+    },
+    match_friends_only: {
+      title: 'FRIENDS ONLY IN MATCHMAKING',
+      type: 'flag',
+      what: 'Online quick matches follow each player\'s DUEL CHALLENGES FROM: FRIENDS meets only friends, NOBODY cannot search. Blocks always count.',
+      old: 'Only the new game sends it; older versions search as before.',
+    },
+    paid_same_app: {
+      title: 'PAID ROOMS: SAME APP ONLY',
+      type: 'flag',
+      what: 'A Unity phone cannot join a paid room made in the Godot game, nor the other way. Nothing is paid.',
+      old: 'Godot versions send no app: their rooms, and rooms made before this, count as the Godot game\'s.',
+    },
+    match_integrity_refuse: {
+      title: 'REFUSE RE-SIGNED GAMES',
+      type: 'flag',
+      what: 'A game not signed with our key gets no quick or custom seat and cannot make or join a paid room.',
+      old: 'Only builds that send the check can be refused; older versions play as before.',
+    },
+    relay_exact_subs: {
+      title: 'RELAY: NO WIDE LISTENING',
+      type: 'flag',
+      what: 'A phone may listen with a wildcard only as the games do: cards, room cards, its own letters.',
+      old: 'Every version from 1.12 to 1.14.1 listens only so: nothing changes for them.',
+    },
+    relay_replay_check: {
+      title: 'RELAY: NO REPEATED LOGIN',
+      type: 'flag',
+      what: 'A relay login whose signed time was used before, or is 5 minutes behind the newest, is refused.',
+      old: 'Every login of the games signs a new time: phones sign in as before.',
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];

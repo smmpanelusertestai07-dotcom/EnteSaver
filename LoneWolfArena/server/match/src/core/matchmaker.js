@@ -17,6 +17,16 @@
 // A seat is kept for KEEP_MS: an ask with the same q gets the same seat again (a lost answer, a
 // phone that asks for a fresh ticket); an ask with another q is a new search and gives it up.
 // Only phones of this server's protocol and numbers get a room (others: "version", update first).
+//
+// WHO MAY MEET WHOM (design MATCHMAKING: BLOCKS AND FRIENDS ONLY). An ask may carry the player's
+// block list (blocked: accounts) and, only while wa-api's runtime setting match_friends_only is on and
+// the player's DUEL CHALLENGES FROM is FRIENDS, his friends (friends: the only accounts he may
+// meet). Two players never get one quick room when either blocks the other, nor when either is
+// friends-only and the other is not his friend; the members of one group never count against each
+// other (they chose each other). A custom room never takes a player who blocks one of its members
+// or is blocked by one (DUEL CHALLENGES FROM never counts there, as in the Godot game). Paid rooms
+// follow their roster. The lists live only in the waiting entry of that search, in memory: never
+// written anywhere, never logged, gone with the entry. Old phones send none: nothing changes.
 import { MODE, PROTO } from './codec.js';
 import { NUMBERS_V } from './gen/weapons.js';
 
@@ -32,6 +42,9 @@ export const MM = {
   WAITING: 5000,             // players waiting at most, all buckets together
   SEATS: 100000,             // seats kept at most (the oldest go first)
   MADE: 10000,               // paid rooms remembered at most (the oldest go first)
+  BLOCKED_MAX: 50,           // accounts in an ask's block list (the games keep 50 blocks at most)
+  FRIENDS_MAX: 50,           // accounts in an ask's friends-only list (the games keep 50 friends at most)
+  STARTS: 8,                 // with lists in a bucket: the oldest groups a room is tried around, each ask
 };
 
 // players a side and sides of the quick modes (BR: every group its own side)
@@ -42,6 +55,30 @@ const Q = /^[A-Za-z0-9_-]{1,64}$/;
 const CODE = /^[0-9]{6}$/;
 const PAID_ROOM = /^t-[0-9a-f]{16}-[0-9a-f]{16}$/;   // t-<tid>-<16 random hex>: wa-api makes it as it binds the challenge
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+/** An ask's list of accounts (blocked, friends): undefined when it is not one, null when absent. */
+function accountList(v, max) {
+  if (v == null) return null;
+  if (!Array.isArray(v) || v.length > max || !v.every((x) => typeof x === 'string' && ACCOUNT.test(x))) return undefined;
+  return [...new Set(v)];
+}
+
+/**
+ * May x and y (waiting entries or custom room members: {account, blocked, friends}, each list a Set
+ * or null) play in one room? Not when either blocks the other, nor when either is friends-only and
+ * the other is not on his list.
+ */
+export function mayMeet(x, y) {
+  if (x.blocked?.has(y.account) || y.blocked?.has(x.account)) return false;
+  if (x.friends && !x.friends.has(y.account)) return false;
+  return !(y.friends && !y.friends.has(x.account));
+}
+
+const picky = (e) => !!(e.blocked || e.friends);
+// the lists as a waiting entry keeps them: no blocks is null; a friends-only list stays a Set even
+// when it is empty (friends-only with no friends: meets nobody)
+const blockSet = (list) => (list && list.length ? new Set(list) : null);
+const friendSet = (list) => (list ? new Set(list) : null);
 
 /**
  * An ask as wa-api sends it (JSON, host/sign.js) in the form ask() takes, or null when it is not
@@ -54,9 +91,12 @@ export function askOf(v) {
   const a = {
     account: v.account, name: text(v.name, 64), outfit: text(v.outfit, 64), q: '', mode: 0, proto: 0, numbers: 0,
     low: v.low === true, group: null, code: null, team: null, rules: null, start: v.start === true, paid: null,
-    leave: v.leave === true,
+    leave: v.leave === true, blocked: null, friends: null,
   };
   if (a.leave) return a;
+  a.blocked = accountList(v.blocked, MM.BLOCKED_MAX);
+  a.friends = accountList(v.friends, MM.FRIENDS_MAX);
+  if (a.blocked === undefined || a.friends === undefined) return null;
   if (typeof v.q !== 'string' || !Q.test(v.q)) return null;
   a.q = v.q;
   for (const k of ['mode', 'proto', 'numbers']) {
@@ -139,7 +179,8 @@ export class Matchmaker {
   /**
    * One ask (wa-api's, for one account): {account, name, outfit, q, mode, proto, numbers, low,
    * group: [accounts] | null, code: null | 'new' | 6 digits, team: 0 | 1 | null, rules, start,
-   * paid: {room, roster: [{account, team}], rules} | null, leave}.
+   * paid: {room, roster: [{account, team}], rules} | null, leave, blocked: [accounts] | null,
+   * friends: [accounts] | null (friends only: the only accounts it may meet)}.
    * -> a seat {ok, room, slot, team, mode} | {ok, wait, retry_ms, ...} | {ok: false, err}.
    */
   ask(a) {
@@ -204,6 +245,7 @@ export class Matchmaker {
       account: a.account, name: a.name ?? '', outfit: a.outfit ?? '', q: a.q ?? '',
       group: group.join(','), size: group.length, last: now,
       since: old && old.q === a.q && now - old.last < MM.STALE_MS ? old.since : now,
+      blocked: blockSet(a.blocked), friends: friendSet(a.friends),   // (this search's own, latest ask)
     });
     this.where.set(a.account, key);
     this._form(key, b, a, now);
@@ -212,19 +254,47 @@ export class Matchmaker {
     return { ok: true, wait: true, retry_ms: MM.POLL_MS, waiting: b.size };
   }
 
-  /** The groups of a bucket whose members all wait now, oldest first: [{members, since}]. */
+  /**
+   * The groups of a bucket whose members all wait now, oldest first: [{members, since, size,
+   * picky, at}] (picky: a member carries a block list or a friends-only list; at: its place).
+   */
   _units(b, now) {
     const byGroup = new Map();
     for (const e of b.values()) {
       if (now - e.last >= MM.STALE_MS) continue;
       let u = byGroup.get(e.group);
-      if (!u) byGroup.set(e.group, (u = { members: [], since: e.since, size: e.size }));
+      if (!u) byGroup.set(e.group, (u = { members: [], since: e.since, size: e.size, picky: false }));
       u.members.push(e);
       if (e.since < u.since) u.since = e.since;
+      if (picky(e)) u.picky = true;
     }
     const out = [];
     for (const u of byGroup.values()) if (u.members.length === u.size) out.push(u);
     out.sort((x, y) => x.since - y.since || (x.members[0].account < y.members[0].account ? -1 : 1));
+    out.forEach((u, i) => { u.at = i; });
+    return out;
+  }
+
+  /** May group u share a room with the groups taken (mayMeet for every member of u and of them)? */
+  _fits(u, taken, pickyTaken) {
+    if (!u.picky && !pickyTaken) return true;
+    for (const v of taken) for (const x of u.members) for (const y of v.members) if (!mayMeet(x, y)) return false;
+    return true;
+  }
+
+  /**
+   * The groups a room is tried around, in order: the oldest group; and when any group of the
+   * bucket carries a list (a room around the oldest may then be impossible: a block, a friends-only
+   * player without his friends there), the next oldest up to MM.STARTS and the asking player's own
+   * group, so a player nobody may meet never holds the others up, and each one is tried on its
+   * own asks whatever waits ahead of it.
+   */
+  _starts(units, a) {
+    if (!units.some((u) => u.picky)) return [0];
+    const out = [];
+    for (let i = 0; i < units.length && i < MM.STARTS; i++) out.push(i);
+    const mine = units.findIndex((u) => u.members.some((e) => e.account === a.account));
+    if (mine >= MM.STARTS) out.push(mine);
     return out;
   }
 
@@ -234,30 +304,66 @@ export class Matchmaker {
     if (units.length === 0) return;
     if (a.mode === MODE.BR) return this._formBr(key, b, units, a, now);
     const size = SHAPE[a.mode];
-    const sides = [[], []];
-    for (const u of units) {
-      const t = sides[0].length + u.size <= size ? 0 : sides[1].length + u.size <= size ? 1 : -1;
-      if (t < 0) continue;                           // (the oldest group always fits: it plays first)
-      sides[t].push(...u.members);
-      if (sides[0].length === size && sides[1].length === size) break;
+    for (const first of this._starts(units, a)) {
+      const sides = this._sides(units, first, size);
+      if (!sides) continue;
+      const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
+      const room = this.host.roomId(PREFIX.quick);
+      this._make({ id: room, mode: a.mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
+      this._seatAll(key, b, players, room, a.mode, now);
+      return;
     }
-    if (sides[0].length !== size || sides[1].length !== size) return;
-    const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
-    const room = this.host.roomId(PREFIX.quick);
-    this._make({ id: room, mode: a.mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
-    this._seatAll(key, b, players, room, a.mode, now);
+  }
+
+  /**
+   * Two full sides of `size` around the group units[first], then the others oldest first (a group
+   * goes to the first side it fits, never with one it may not meet); null when they do not fill.
+   * Each side's groups in the order they came, the side with the oldest group first (around the
+   * oldest group: exactly the order they were taken in).
+   */
+  _sides(units, first, size) {
+    const sides = [[], []];
+    const n = [0, 0];
+    const taken = [];
+    let pickyTaken = false;
+    for (let i = -1; i < units.length; i++) {
+      if (i === first) continue;
+      const u = units[i < 0 ? first : i];
+      const t = n[0] + u.size <= size ? 0 : n[1] + u.size <= size ? 1 : -1;
+      if (t < 0 || !this._fits(u, taken, pickyTaken)) continue;   // (the first group always fits: it plays first)
+      sides[t].push(u);
+      n[t] += u.size;
+      taken.push(u);
+      pickyTaken ||= u.picky;
+      if (n[0] === size && n[1] === size) {
+        const order = sides.map((s) => s.sort((x, y) => x.at - y.at));
+        if (order[1][0].at < order[0][0].at) order.reverse();
+        return order.map((s) => s.flatMap((x) => x.members));
+      }
+    }
+    return null;
   }
 
   _formBr(key, b, units, a, now) {
-    let total = 0;
-    const take = [];
-    for (const u of units) {
-      if (total + u.size > MM.BR_MAX) continue;
-      take.push(u);
-      total += u.size;
+    for (const first of this._starts(units, a)) {
+      let total = 0;
+      const take = [];
+      let pickyTaken = false;
+      for (let i = -1; i < units.length; i++) {
+        if (i === first) continue;
+        const u = units[i < 0 ? first : i];
+        if (total + u.size > MM.BR_MAX || !this._fits(u, take, pickyTaken)) continue;
+        take.push(u);
+        total += u.size;
+        pickyTaken ||= u.picky;
+      }
+      take.sort((x, y) => x.at - y.at);                              // its teams oldest first
+      const ready = total >= MM.BR_MAX || (take.length >= 2 && now - take[0].since >= MM.BR_WAIT_MS);
+      if (ready) return this._startBr(key, b, take, a, now);
     }
-    const ready = total >= MM.BR_MAX || (take.length >= 2 && now - take[0].since >= MM.BR_WAIT_MS);
-    if (!ready) return;
+  }
+
+  _startBr(key, b, take, a, now) {
     const players = [];
     take.forEach((u, team) => { for (const e of u.members) players.push({ account: e.account, q: e.q, team }); });
     players.forEach((p, slot) => { p.slot = slot; });
@@ -310,6 +416,9 @@ export class Matchmaker {
     const c = this.codes.get(a.code);
     if (!c || !this._prune(c, now)) return { ok: false, err: 'code' };
     if (!c.members.has(a.account)) {
+      // a room with a member he blocks or who blocks him: as if there were no such code
+      const me = { account: a.account, blocked: blockSet(a.blocked), friends: null };
+      for (const m of c.members.values()) if (!mayMeet(m, me)) return { ok: false, err: 'code' };
       this._leaveCodes(a.account);
       const t = a.team === 0 || a.team === 1 ? a.team : this._count(c, 0) <= this._count(c, 1) ? 0 : 1;
       if (this._count(c, t) >= MM.TEAM_MAX) return { ok: false, err: 'full' };
@@ -318,7 +427,11 @@ export class Matchmaker {
       const m = c.members.get(a.account);
       m.last = now;
       m.q = a.q ?? m.q;
+      m.blocked = blockSet(a.blocked);
       if ((a.team === 0 || a.team === 1) && a.team !== m.team && this._count(c, a.team) < MM.TEAM_MAX) m.team = a.team;
+      // a block made in the lobby: of two members who may not meet, the one who came later leaves
+      this._keepApart(c);
+      if (!c.members.has(a.account)) return { ok: false, err: 'code' };
     }
     if (a.start) {
       if (a.account !== c.owner) return { ok: false, err: 'owner' };
@@ -347,8 +460,27 @@ export class Matchmaker {
   }
 
   _member(c, a, team, now) {
-    c.members.set(a.account, { account: a.account, name: a.name ?? '', outfit: a.outfit ?? '', team, q: a.q ?? '', joined: now, last: now });
+    c.members.set(a.account, {
+      account: a.account, name: a.name ?? '', outfit: a.outfit ?? '', team, q: a.q ?? '', joined: now, last: now,
+      blocked: blockSet(a.blocked), friends: null,
+    });
     this.inCode.set(a.account, c.code);
+  }
+
+  /**
+   * Of the room's members, in the order they came (the owner first), each one who may not meet a
+   * member kept before him leaves the room (his next ask: "code").
+   */
+  _keepApart(c) {
+    const kept = [];
+    for (const m of [...c.members.values()]) {
+      if (kept.every((k) => mayMeet(k, m))) {
+        kept.push(m);
+        continue;
+      }
+      c.members.delete(m.account);
+      if (this.inCode.get(m.account) === c.code) this.inCode.delete(m.account);
+    }
   }
 
   _dropCode(c) {

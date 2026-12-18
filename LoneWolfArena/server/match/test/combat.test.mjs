@@ -9,7 +9,7 @@ import { World } from '../src/core/world.js';
 import { Mover, stepMove, setStance, CROUCH, PRONE } from '../src/core/motion.js';
 import * as C from '../src/core/combat.js';
 import { WEAPON_IDS, WEAPONS, FIGHTER, GRENADE, PLAYER, SHIELD } from '../src/core/gen/weapons.js';
-import { q } from '../src/core/codec.js';
+import { q, RECOIL_KEEP } from '../src/core/codec.js';
 import { meOf } from '../src/core/snapshot.js';
 
 const DT = 1 / 60;
@@ -121,18 +121,43 @@ test('weapon state: the magazine, the fire interval, the reload and the reserve 
   assert.ok(!fists.startReload());
 });
 
+test('YOUR STATE: a reload says 0 only once it is over (one with under 0.5 ms left ends on the next tick)', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0, 'sidearm');
+  a.current = C.SIDE;
+  const w = a.weapon();
+  assert.equal(w.def.id, 'sidearm');
+  w.ammo = 0;
+  assert.ok(w.startReload());
+  // the sidearm's 1.8 s in steps of 1/60 s: the 108th leaves a rounding's worth, the 109th ends it
+  let ticks = 0;
+  while (w.reloading && ticks < 200) {
+    const left = meOf(match, a, false).reload;
+    assert.ok(left >= 1, `tick ${ticks}: still reloading, YOUR STATE says ${left}`);
+    if (w.tick(DT)) break;
+    ticks++;
+  }
+  assert.ok(!w.reloading && w.ammo === w.def.mag, `reload over after ${ticks} ticks`);
+  assert.equal(meOf(match, a, false).reload, 0);
+  // a remainder under half a ms says 1, never 0
+  w.ammo = 0;
+  w.startReload();
+  w.reloadLeft = 1e-12;
+  assert.equal(meOf(match, a, false).reload, 1);
+});
+
 test('damage: falloff, zones, the pen through the armour, whole points', () => {
   const W = (name) => new C.WeaponState(id(name)).def;
   const shot = (name, zone, dist) => {
     const d = W(name);
     return C.hitPoints(C.damageAt(d, d.damage, dist) * C.zoneMult(d, zone, dist) * C.penMult(d, zone), zone);
   };
-  // AR: 54 a bullet, pen 0.04: the vest lets 52 % through, the helmet 56.8 %
-  assert.equal(shot('ar', C.ZONE.BODY, 10), 28);
-  assert.equal(shot('ar', C.ZONE.HEAD, 10), 80);
-  assert.equal(shot('ar', C.ZONE.LIMB, 10), 21);
-  assert.equal(shot('ar', C.ZONE.BODY, 79), 22);     // half way down the falloff: 43.2
-  assert.equal(shot('ar', C.ZONE.BODY, 200), 17);    // past the range: min_damage 32.4
+  // AR: 54 a bullet, pen 0.08: the vest lets 54 % through, the helmet 58.6 %; limbs count as the body
+  assert.equal(shot('ar', C.ZONE.BODY, 10), 29);     // 29.16
+  assert.equal(shot('ar', C.ZONE.HEAD, 10), 82);     // x 2.6: 82.27
+  assert.equal(shot('ar', C.ZONE.LIMB, 10), 29);     // limb_mult 1.0
+  assert.equal(shot('ar', C.ZONE.BODY, 79), 23);     // half way down the falloff: 43.2 -> 23.33
+  assert.equal(shot('ar', C.ZONE.BODY, 200), 17);    // past the range: min_damage 32.4 -> 17.5
   // the fists: 39 a punch, half through the vest (19.5 -> 20), x 1.5 on the head
   assert.equal(shot('fists', C.ZONE.BODY, 1), 20);
   assert.equal(shot('fists', C.ZONE.HEAD, 1), 32);
@@ -177,39 +202,39 @@ test('a shot: the room traces the camera\'s ray and takes the damage itself', ()
   aimAt(match, a, point(b, 'chest'));
   assert.ok(C.tryFire(match, a, -1, false));
   assert.equal(match.hits.length, 1);
-  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 28, flags: 0 });
-  assert.equal(b.hp, 172);
+  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 29, flags: 0 });
+  assert.equal(b.hp, 171);
   assert.equal(match.shots[0].what, C.WHAT.FIGHTER);
   assert.equal(a.weapon().ammo, 29);
   assert.equal(a.stats.hits, 1);
-  assert.equal(a.stats.damage, 28);
+  assert.equal(a.stats.damage, 29);
   assert.ok(!C.tryFire(match, a, -1, false), 'no second shot within the interval');
   ticks(match, 7, a);
   aimAt(match, a, point(b, 'chest'));
   assert.ok(C.tryFire(match, a, -1, false));
-  assert.equal(b.hp, 144);
-  // eight body hits take the 200 HP; the last says OUT
+  assert.equal(b.hp, 142);
+  // seven body hits (29 each) take the 200 HP; the last says OUT
   for (let i = 0; i < 20 && b.alive; i++) {
     ticks(match, 7, a);
     aimAt(match, a, point(b, 'chest'));
     C.tryFire(match, a, -1, false);
   }
   assert.ok(!b.alive);
-  assert.equal(match.hits.length, 8);
+  assert.equal(match.hits.length, 7);
   assert.equal(match.hits.at(-1).flags, C.HIT_FLAG.OUT);
   assert.equal(match.downs.length, 1);
   assert.equal(b.hp, 0);
   assert.equal(match.hits.reduce((s, h) => s + h.dmg, 0), 200, 'never more than the HP left');
 });
 
-test('a headshot: 80 through the helmet (AR at 10 m), counted as a headshot of its own', () => {
+test('a headshot: 82 through the helmet (AR at 10 m), counted as a headshot of its own', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0);
   const b = addFighter(match, 1, 0, -10, Math.PI);
   a.ads = true;
   aimAt(match, a, point(b, 'head'));
   assert.ok(C.tryFire(match, a, -1, false));
-  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.HEAD, dmg: 80, flags: 0 });
+  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.HEAD, dmg: 82, flags: 0 });
   assert.equal(a.stats.headshots, 1);
   assert.equal(a.stats.headFree, 1);
 });
@@ -359,21 +384,29 @@ test('the frag: thrown along the aim, it flies, lands and goes off with grenade.
   assert.ok(n >= 179 && n <= 181, `${n} ticks`);
   assert.ok(g.y > -0.01 && g.y < 0.3, `rests on the floor at ${g.y}`);
   assert.ok(g.z < -8, `went ${-g.z} m`);
-  // 2 m from a chest: 195 .. 78 at 5 m: 148.2, half through the vest: 74
+  // grenade.gd blast_at: 130 at the centre .. 60 from 5 m to RADIUS 6 m, x 1.5 (the vest stops only
+  // a quarter of a blast, weapons.gd blast_mult), then half through the vest as a body hit
+  assert.equal(C.BLAST_MULT, 1.5);
+  assert.equal(C.blastAt(0), 195);
+  assert.equal(C.blastAt(5), 90);
+  assert.equal(C.blastAt(GRENADE.RADIUS), 90);
+  assert.equal(C.blastAt(GRENADE.RADIUS + 0.01), 0);
+  assert.equal(C.hitPoints(C.blastAt(0), C.ZONE.BODY), 98, '97.5 through the vest at the centre, in whole points');
+  // 1 m from a chest: 116 x 1.5 = 174, half through the vest: 87
   const b = addFighter(match, 1, 10, 0, 0);
   const c = point(b, 'chest');
-  g.x = c.x + 2; g.y = c.y - 0.25; g.z = c.z;
+  g.x = c.x + 1; g.y = c.y - 0.25; g.z = c.z;
   C.explodeFrag(match, g);
-  assert.equal(b.hp, 200 - 74);
-  assert.deepEqual(match.hits.at(-1), { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 74, flags: 0 });
+  assert.equal(b.hp, 200 - 87);
+  assert.deepEqual(match.hits.at(-1), { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 87, flags: 0 });
   assert.deepEqual(match.blasts.at(-1), { x: g.x, y: g.y + 0.25, z: g.z, r: GRENADE.RADIUS, dmg: C.WALL_BLAST });
-  // 5.5 m: 78 x 0.5 = 39, half through the vest: 19.5 -> 20; past 6 m nothing
+  // 5.5 m: 60 x 1.5 = 90 (no fade-out to the edge any more), half through the vest: 45; past 6 m nothing
   g.x = c.x + 5.5;
   C.explodeFrag(match, g);
-  assert.equal(b.hp, 126 - 20);
+  assert.equal(b.hp, 113 - 45);
   g.x = c.x + 6.1;
   C.explodeFrag(match, g);
-  assert.equal(b.hp, 106);
+  assert.equal(b.hp, 68);
 });
 
 test('the frag does not hurt behind cover', () => {
@@ -447,8 +480,9 @@ test('recoil: the room keeps 80 % of the kick, then lets it settle', () => {
   const b = addFighter(match, 1, 0, -10, Math.PI);
   aimAt(match, a, point(b, 'chest'));
   assert.ok(C.tryFire(match, a, -1, false));
-  // AR 0.2 degrees x (1 + 0.03 x 1) at the hip, 1 - RECOIL_KEEP of it
-  assert.ok(Math.abs(a.recoilPitch - 0.2 * 1.03 * (1 - PLAYER.RECOIL_KEEP)) < 1e-12);
+  // AR 0.55 degrees x (1 + 0.03 x 1) at the hip, 1 - RECOIL_KEEP (the online phone's 0.2) of it
+  assert.equal(RECOIL_KEEP, 0.2);
+  assert.ok(Math.abs(a.recoilPitch - 0.55 * 1.03 * (1 - RECOIL_KEEP)) < 1e-12);
   assert.ok(Math.abs(a.recoilYaw) <= 0.1);
   ticks(match, 60, a);
   assert.ok(a.recoilPitch < 0.002, `${a.recoilPitch}`);
@@ -497,7 +531,7 @@ test('one drag headshot per flick: spent until the look pauses 0.1 s and rises a
   // player.gd _apply_recoil: the part of a shot's kick the phone keeps in its aim (degrees)
   const keptKick = () => {
     const w = a.weapon(), d = w.def;
-    return d.recoil_v * (1 + d.recoil_ramp * Math.min(w.burst, 14)) * PLAYER.RECOIL_KEEP;
+    return d.recoil_v * (1 + d.recoil_ramp * Math.min(w.burst, 14)) * RECOIL_KEEP;
   };
   // one tick as the room steps it: the look (flickStep: null when the room held the last input),
   // then FIRE with ASSIST; the phone adds the kept part of each kick to its aim (RECOIL)

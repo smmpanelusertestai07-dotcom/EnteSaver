@@ -100,16 +100,16 @@ class Window {
 
 /** A socket as the room sees it. */
 class Conn {
-  constructor(conn, now) {
+  constructor(conn, now, lim) {
     this.conn = conn;
     this.openedAt = now;
     this.lastRx = now;
     this.hello = false;          // its first message was a HELLO (admission may still be going on)
     this.player = null;          // admitted: the player it speaks for
     this.closed = false;
-    this.tokens = LIMITS.BUCKET_DEPTH;
+    this.tokens = lim.BUCKET_DEPTH;
     this.tokenAt = now;
-    this.drops = new Window(LIMITS.WINDOW_S);
+    this.drops = new Window(lim.WINDOW_S);
     this.dropped = 0;
     this.pingAt = now;
   }
@@ -117,7 +117,7 @@ class Conn {
 
 /** A slot of the match and the player who has it. */
 class Player {
-  constructor(p) {
+  constructor(p, lim) {
     this.slot = p.slot;
     this.team = p.team;
     this.account = p.account ?? '';
@@ -141,7 +141,7 @@ class Player {
     this.qflags = 0;
     this.queueAvg = 0;
     this.rtt = -1;               // ms, smoothed
-    this.bad = new Window(LIMITS.WINDOW_S);
+    this.bad = new Window(lim.WINDOW_S);
     this.counts = { missing: 0, late: 0, duplicate: 0, early: 0, impossible: 0, dropped: 0 };
     this.events = [];
   }
@@ -168,8 +168,10 @@ export class MatchRoom {
     this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;
     this.inputBatch = this.maxPlayers <= 8 ? 2 : 4;
     this.checkEvery = this.maxPlayers <= 8 ? 1 : Math.ceil(TICK_HZ / this.snapEvery / 5);
+    // THE HIDDEN NUMBERS (limits.js): the host's ROOM_LIMITS over LIMITS and MEASURE (none: the code's own)
+    this.lim = { ...LIMITS, ...(host.limits?.room ?? {}) };
     this.players = [];
-    for (const p of config.players) this.players[p.slot] = new Player(p);
+    for (const p of config.players) this.players[p.slot] = new Player(p, this.lim);
     this.slots = this.players.filter(Boolean);
     this.conns = new Map();
     this.nonces = new Map();                        // a ticket's nonce -> the slot it let in (Player.nonces: each slot's)
@@ -194,7 +196,7 @@ export class MatchRoom {
     // ANTI-CHEAT c: each player's aim measures, from what the room sees and its gun shots
     this._in = new Array(N).fill(null);
     this._input = (slot) => this._in[slot];
-    this.measures = new Measures(this.match, N, this.snapEvery * this.checkEvery, this.seenUntil, LIMITS.LINGER, this._input);
+    this.measures = new Measures(this.match, N, this.snapEvery * this.checkEvery, this.seenUntil, LIMITS.LINGER, this._input, host.limits?.measure);
     this.match.listener = this.measures;
     // PERSISTENCE
     this.saveTick = 0;                              // the next save is due at this tick
@@ -240,7 +242,7 @@ export class MatchRoom {
    */
   open(conn) {
     const now = this.host.now();
-    if (this.finished) return this._kick(new Conn(conn, now), this.closedKick, '');
+    if (this.finished) return this._kick(new Conn(conn, now, this.lim), this.closedKick, '');
     let waiting = 0, silent = null;
     for (const c of this.conns.values()) {        // (in the order they opened)
       if (c.player) continue;
@@ -248,10 +250,10 @@ export class MatchRoom {
       if (!silent && !c.hello) silent = c;
     }
     if (waiting >= this.maxPlayers + LIMITS.PENDING) {
-      if (!silent) return this._kick(new Conn(conn, now), KICK.ROOM_FULL, '');
+      if (!silent) return this._kick(new Conn(conn, now, this.lim), KICK.ROOM_FULL, '');
       this._kick(silent, KICK.ROOM_FULL, '');
     }
-    this.conns.set(conn, new Conn(conn, now));
+    this.conns.set(conn, new Conn(conn, now, this.lim));
   }
 
   /** A frame from a socket: bytes (Uint8Array / ArrayBuffer), or text (a string, or text true). */
@@ -271,7 +273,7 @@ export class MatchRoom {
       c.dropped++;
       if (c.player) c.player.counts.dropped++;
       const n = c.drops.add(now);
-      if (n >= LIMITS.FLOOD) this._kick(c, KICK.FLOOD, `${n} messages dropped in ${LIMITS.WINDOW_S} s`);
+      if (n >= this.lim.FLOOD) this._kick(c, KICK.FLOOD, `${n} messages dropped in ${this.lim.WINDOW_S} s`);
       return;
     }
     let msg;
@@ -764,7 +766,7 @@ export class MatchRoom {
   /** Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. */
   _badTick(p, now) {
     const n = p.bad.add(now);
-    if (n > LIMITS.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${LIMITS.WINDOW_S} s`);
+    if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
   }
 
   /** An input tick as the step reads it: clamped, its impossible values counted (LIMITS). */
@@ -781,7 +783,7 @@ export class MatchRoom {
     if (buttons & ~BTN_KNOWN) { bad = true; buttons &= BTN_KNOWN; }
     if (bad) {
       p.counts.impossible++;
-      if (p.counts.impossible > LIMITS.BAD_VALUES && p.conn) {
+      if (p.counts.impossible > this.lim.BAD_VALUES && p.conn) {
         this._kick(p.conn, KICK.IMPOSSIBLE, `${p.counts.impossible} input ticks with impossible values`);
       }
     }
@@ -847,7 +849,7 @@ export class MatchRoom {
   }
 
   _token(c, now) {
-    c.tokens = Math.min(LIMITS.BUCKET_DEPTH, c.tokens + ((now - c.tokenAt) * LIMITS.BUCKET_RATE) / 1000);
+    c.tokens = Math.min(this.lim.BUCKET_DEPTH, c.tokens + ((now - c.tokenAt) * this.lim.BUCKET_RATE) / 1000);
     c.tokenAt = now;
     if (c.tokens < 1) return false;
     c.tokens -= 1;

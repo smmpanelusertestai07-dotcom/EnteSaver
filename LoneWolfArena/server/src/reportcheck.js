@@ -47,15 +47,18 @@ const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const obj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const KINDS = ['R', 'S', 'H', 'A'];
 
-/** A share [a, b] (a of b events), never below one match's flag: [a, b] when it is at least the FLAG's. */
-function poolShare(v, kind) {
+/**
+ * A share [a, b] (a of b events), never below one match's flag: [a, b] when it is at least the flag's.
+ * flag: the live one (FLAG, or the secret AC_RULES' over it: anticheat.js acRules).
+ */
+function poolShare(v, kind, flag = FLAG) {
   if (!Array.isArray(v) || v.length !== 2 || !int(v[1], 1, 1e6) || !int(v[0], 0, v[1])) return null;
-  const [fa, fb] = FLAG[kind].share;
+  const [fa, fb] = flag[kind].share;
   return v[0] * fb >= fa * v[1] ? [v[0], v[1]] : [fa, fb];
 }
 
 /** The checked rules, or the name of the first field that is not usable. */
-function checked(j) {
+function checked(j, flag) {
   const r = {};
   const field = (name, ok) => {
     if (!ok) throw new Error(name);
@@ -82,12 +85,12 @@ function checked(j) {
   for (const K of KINDS) {
     const k = K.toLowerCase();
     field('min_events', int(j.min_events[k], 0, 1e6));
-    r.min_events[k] = Math.max(j.min_events[k], FLAG[K].n);
+    r.min_events[k] = Math.max(j.min_events[k], flag[K].n);
   }
   field('pool', obj(j.pool));
   r.pool = {};
   for (const K of KINDS) {
-    r.pool[K] = poolShare(j.pool[K], K);
+    r.pool[K] = poolShare(j.pool[K], K, flag);
     field('pool', r.pool[K] !== null);
   }
   const l = j.leave;
@@ -99,9 +102,10 @@ function checked(j) {
 /**
  * REPORT_RULES as the server uses it: {auto, shadow, day_max, ...the numbers above}, or {auto:
  * false, shadow: true, day_max, bad} when nothing is automatic (bad: the first unusable field's
- * name; '' when the secret is missing or auto is not true). Never throws.
+ * name; '' when the secret is missing or auto is not true). Never throws. flag: one match's flag as
+ * the referee counts it (FLAG, or AC_RULES' over it), which a pooled flag is never looser than.
  */
-export function rulesOf(text) {
+export function rulesOf(text, flag = FLAG) {
   let j = null;
   if (typeof text === 'string' && text.length <= 5120) {
     try {
@@ -114,20 +118,20 @@ export function rulesOf(text) {
   const day_max = int(j.day_max, 0, 1e6) ? j.day_max : DAY_MAX;
   if (j.auto !== true) return Object.freeze({ auto: false, shadow: true, day_max, bad: j.auto === undefined || j.auto === false ? '' : 'auto' });
   try {
-    return Object.freeze({ ...checked(j), auto: true, day_max, bad: '' });
+    return Object.freeze({ ...checked(j, flag), auto: true, day_max, bad: '' });
   } catch (e) {
     return Object.freeze({ auto: false, shadow: true, day_max, bad: e.message });
   }
 }
 
-let memo = null; // [text, rules]: a secret does not change while an isolate lives
+let memo = null; // [text, flag, rules]: a secret does not change while an isolate lives
 
 /** The rules of this text, worked out once per isolate (an unusable field is logged once, by name only). */
-export function parseRules(text) {
-  if (memo && memo[0] === text) return memo[1];
-  const rules = rulesOf(text);
+export function parseRules(text, flag = FLAG) {
+  if (memo && memo[0] === text && memo[1] === flag) return memo[2];
+  const rules = rulesOf(text, flag);
   if (rules.bad) console.error(`wa-api: REPORT_RULES is not used (${rules.bad}): every report waits for the owner`);
-  memo = [text, rules];
+  memo = [text, flag, rules];
   return rules;
 }
 

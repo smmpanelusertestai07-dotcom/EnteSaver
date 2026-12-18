@@ -12,7 +12,7 @@ import { missingSql, readAccount } from './auth.js';
 import { istDay, randomHex } from './util.js';
 
 const CH_SQL = `SELECT tid, host, host_name, name, code, fee, size, total, public, pw, rules, created, invited,
-  state, started, ended, deadline, pot, first_report, outcome FROM challenges WHERE tid = ?1`;
+  state, started, ended, deadline, pot, first_report, outcome, app FROM challenges WHERE tid = ?1`;
 
 // The entry `e` (an entries row of a challenge) is seated in the online referee's room its challenge
 // is bound to, and that room has not reported yet: his vote is the room's to give (src/match.js

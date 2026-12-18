@@ -207,7 +207,8 @@ SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every sn
      +42 u8  gun magazine          +43 u16 gun reserve (65535: endless)
      +45 u8  sidearm magazine      +46 u16 sidearm reserve
      +48 ms16 cooldown of the weapon in hand (until it may fire)
-     +50 ms16 reload left (0: not reloading)
+     +50 ms16 reload left (0: not reloading; a reload with under 0.5 ms left, which ends on the
+          next tick, says 1)
      +52 u16 bloom of the weapon in hand, 1/1000 degree
      +54 u8  burst (shots in the current burst: the recoil's ramp)
      +55 u8  med kits    +56 u8 walls    +57 u8 frags
@@ -468,7 +469,11 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   it are looked at (a standing body reaches its radius from its feet, a lying one 1.26 m), and
   with nothing touched nothing more is done.
 - None of it moves a body faster than a sprint: a nudge and the tick's move from a stop stay
-  within one tick of one. A knock with no room at hand is the one fall that may.
+  within one tick of one. A knock with no room at hand is the one fall that may. OPEN: a stance
+  change's nudge in the same tick as a push out of the map (a lying body's pads meeting the floor
+  it lands on: keepOut, as fighter.gd _keep_out_of_room) can go past that by the nudge (0.14 m in
+  one tick; test/hostile.test.mjs allows exactly that and no more). A fix changes the game's,
+  the room's and FighterMotion's body rules together.
 - test/collide.test.mjs (a stage of its own: a wall, a corner, a thin corner, a doorway, stairs, a
   crate, a shelf): every stance change, jumps and crawling next to each; fighters walking,
   crouching and crawling into each other head on and off centre, four into one spot, sprinting
@@ -566,7 +571,8 @@ COMBAT (all on the room)
   part of it through), rounded to whole points; never more than the HP left. Friendly fire is off
   (a fighter's own frag still hurts it).
 - RECOIL: each shot kicks recoil_v x (1 + recoil_ramp x min(burst, 14)) degrees (x 0.8 ADS, x 0.75
-  crouched, x 0.6 prone). RECOIL_KEEP (0.2) of it the phone adds to its own aim (the player pulls it
+  crouched, x 0.6 prone). RECOIL_KEEP (0.2, src/core/codec.js: a contract with the online phone,
+  not player.gd's offline RECOIL_KEEP) of it the phone adds to its own aim (the player pulls it
   down, so it is in the pitch the phone sends); the other 0.8, and a random sideways kick of up to
   recoil_h, the room adds to the shot itself and lets decay (x exp(-9 dt) a tick once 0.08 s have
   passed since the shot, exp(-3.5 dt) before). YOUR STATE carries the room's current value.
@@ -577,9 +583,11 @@ COMBAT (all on the room)
 - Frag: THROW starts it; it leaves the hand THROW_RELEASE (0.43 s) later from the eye + 0.6 m
   ahead + 0.25 m right at 17 m/s along the aim + 4 m/s up + half the fighter's own run; the room
   flies it (gravity 9.8, damping 0.1, a 0.07 m ball bouncing off the map and walls, 0.35 of its
-  speed back) and it goes off FUSE (3 s) after it left the hand: MAX_DAMAGE at the centre down to
-  EDGE_DAMAGE at 5 m, nothing past RADIUS 6 m or behind cover (a ray from 0.25 m above it to the
-  chest), and 250 to every shield wall within 6 m.
+  speed back) and it goes off FUSE (3 s) after it left the hand: grenade.gd blast_at, MAX_DAMAGE
+  (130) at the centre down to MIN_DAMAGE (60) at 5 m and on to RADIUS 6 m, x blast_mult (1.5: the
+  vest stops only VEST_EXPLOSION, a quarter, of a blast), as a body hit (so 97.5 at the centre and
+  45 at the edge through the vest); nothing past RADIUS or behind cover (a ray from 0.25 m above it
+  to the chest), and 250 to every shield wall within 6 m.
 - Shield wall: WALL raises one where quick_wall puts it (along the aim, wall_distance() ahead on
   the floor below): three panels on a bend, MAX_HP 600, gone after 45 s or at 0 HP; it blocks
   bullets, sight and movement.
@@ -628,9 +636,9 @@ AIM ASSIST
   then only as player.gd's _drag_head_dir allows it, judged on the room's own rig with the enemies
   where the shooter saw them (LAG COMPENSATION): an enemy whose chest is within the assist's reach
   (ASSIST.range_hip, 30 m) and whose head is in sight from the eye, with the crosshair level with
-  its column from DRAG_HEAD_REACH of the screen's height (0.03 of the field of view: FOV_HIP, or the
-  gun's ads_fov with ADS) under the head band up to the lip's top, and beside the column no more
-  than the head band + 0.15 m (plus 1 degree) or on the head. Then that shot goes to the head's
+  its column from DRAG_HEAD_REACH (0.06 m) under the head band (the top of the neck; never under
+  the chest) up to the lip's top, and beside the column no more than the head band + 0.15 m (plus
+  1 degree) or on the head. Then that shot goes to the head's
   centre with DRAG_HEAD_SPREAD (0.2) of its spread (a shotgun's DRAG_HEAD_PELLETS share of
   pellets); the rest of the pellets and every other shot are ordinary. Asked and honoured are
   counted per player.
@@ -717,15 +725,58 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
+  The body is at most 8 KB (8,192 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
+  SERVER.txt AUTH); past it 413 "big", read no further. The largest ask this contract allows, each
+  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked and
+  friends 50 ids each, integrity 79) and every character of outfit and rules written as a 6-byte
+  \u escape, is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
+  5,392. So a custom room's ask with both lists and a long rules text always reaches its checks
+  (at 4 KB it could get 413 first).
+  Every ask but leave may also carry who the player may meet (MATCHMAKING: BLOCKS AND FRIENDS
+  ONLY), each field optional; an old phone sends none and nothing changes for it:
+    blocked          the player's block list: a list of account ids (32 lowercase hex each), at
+                     most 50 (the games keep 50 blocks at most), a repeated id counted once
+    challenges_from  his DUEL CHALLENGES FROM, as the games keep it: 0 EVERYONE, 1 FRIENDS ONLY,
+                     2 NOBODY (absent: 0)
+    friends          his friends: a list of account ids as blocked, at most 50 (the games keep 50
+                     friends at most); read only with challenges_from 1
+  A field of another form is 400 bad, as any other. They are used for that ask only: never stored,
+  never logged (the matchmaker keeps them in memory with that search's waiting entry, which each
+  ask replaces, and drops them with it). Send them with every ask of a search: an ask without them
+  is a search without blocks. blocked counts in quick matches and custom rooms (never in a paid
+  room: its roster decides); challenges_from and friends only in quick matches, and only while the
+  runtime setting match_friends_only is on (off by default: the owner decides). Then 1 FRIENDS ONLY
+  meets only the accounts in friends (none listed: nobody), and 2 NOBODY is 403 "nobody": nobody can
+  be matched with him (the game says so and does not search: "DUEL CHALLENGES FROM IS NOBODY
+  (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.").
+  THE INTEGRITY REPORT (audit B1-B3). Every ask but leave may also carry "integrity", the game's own
+  check of itself: exactly "v1 sig=<ok|mismatch|unknown>" and at most 8 more " <name>=<0|1|?>"
+  (a name: 2 to 5 of a-z), 80 characters at most. sig=mismatch: the APK is not signed with the
+  game's own key (a rebuilt or re-signed game); the other names are the game's own checks (1 found,
+  0 not, ? not known). Anything else (another type, another form, longer) counts as absent: never a
+  400, since an old game sends none and another build may send another form. Only the sig is read;
+  the report is never stored, never logged and never sent to a match host. While the runtime setting
+  match_integrity_refuse is on (off by default: wa-admin SETTINGS > THE GAME > REFUSE RE-SIGNED
+  GAMES), an ask saying sig=mismatch is 403 "integrity" for a quick match or a custom room (checked
+  after the ban); ok, unknown and absent play as before. A paid room's ask is never refused for it:
+  its player paid the fee. The paid challenge's create and join take the same "integrity" field
+  instead (SERVER.txt POST /v1/t/create, /v1/t/<tid>/join): the same reading, the same switch, the
+  same 403 "integrity", given before any coin moves. So while the switch is on such a game cannot
+  make or join a paid challenge, and a player who paid always gets his seat (also one who paid
+  before the switch went on). A phone can lie: the switch only stops a re-signed game that reports
+  itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
   (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
-  0 for good>, level}, 403 player (not in that paid challenge), 403 owner (a start by a member),
-  404 none (no such challenge), 404 code, 409 version (another protocol or numbers: update), 409
-  state (the challenge is not started, past its deadline, or decided), 409 sides, 503 full, 503
-  match_off (no host for it, or it cannot be reached).
+  0 for good>, level}, 403 integrity (sig=mismatch while match_integrity_refuse is on; never a paid
+  room's ask), 403 nobody (DUEL CHALLENGES FROM is NOBODY while match_friends_only is on),
+  403 player (not in that paid challenge), 403 owner (a start by a member), 404 none (no such
+  challenge), 404 code (no such code, or a member blocks him or he blocks one), 409 version
+  (another protocol or numbers: update), 409 state (the challenge is not started, past its
+  deadline, or decided), 409 sides, 503 full, 503 match_off (no host for it, or it cannot be
+  reached).
 - On every ask wa-api reads the account's ban (match_actions) and the trust of it and of its group
   (match_trust: one read), the host's matchmaker gives the seat, and wa-api signs its ticket with
   the account's own name (accounts.name) and the outfit asked with. For a paid room it then keeps
@@ -762,6 +813,9 @@ MATCHMAKING
   answer; a fresh ticket for a reconnect); an ask with another q is a new search and gives the
   seat up; leave leaves the queue, the custom room and the seat.
 - Only phones of the server's own protocol and numbers get a room (others: "version": update).
+  Nothing else about the phone's build counts: not the version it said at hello (accounts.ver),
+  and never a versionCode (Godot 1.14.1 and the Unity builds both say 32). A group with a member of
+  other numbers is never made: that member gets "version", the others wait until they leave.
 - QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
   member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
   filled from the oldest on (a group too big for the room left on a side waits for the next room).
@@ -785,12 +839,23 @@ MATCHMAKING
   room) and the seats follow the roster (each side in account order), the same on every ask of
   every member; the room is made at the first ask (its object keeps its first make, so a second
   one after a restart changes nothing).
+- BLOCKS AND FRIENDS ONLY (the ask's blocked and friends: TICKETS). Two players never share a
+  quick room, as teammates or opponents, when either blocks the other, nor when either is friends
+  only and the other is not in his friends (the Godot game's NetMatch.allowed, both ways); the
+  members of one group never count against each other. A bucket where any waiting player carries a
+  list tries a room around each of its MM.STARTS (8) oldest groups and around the asking player's
+  own, so a player nobody may meet never holds the others up and every player is tried on his own
+  asks; without lists, the oldest group first as before. A custom room never takes a player who
+  blocks one of its members or is blocked by one (404 code, as if there were no such code), and a
+  block made in the lobby makes the later comer of the two leave it (the owner stays); DUEL
+  CHALLENGES FROM never counts there (as in the Godot game). Paid rooms follow their roster.
 - Slots: side 0 takes the even slots, side 1 the odd ones, the oldest first (a BR: its teams in
   order). Room ids: q-<24 random hex> for quick rooms and c-<...> for custom ones.
 - What wa-api gets back: a seat {ok, room, slot, team, mode}; a wait {ok, wait, retry_ms, and
   waiting or the lobby}; or {ok: false, err}: bad (not an ask, or no such mode), version, group (a
-  list without the account or too big), full, code (no such code, or gone), owner (a start by a
-  member), sides (a start with a side empty), player (not in the paid roster).
+  list without the account or too big), full, code (no such code, or gone, or a block between him
+  and a member), owner (a start by a member), sides (a start with a side empty), player (not in the
+  paid roster).
 - A host makes each room before it answers the ask that filled it (Cloudflare: on the room's
   object, make(config), tried twice; Node: in its process); a room that cannot be made gives its
   seats up (its players search again), and an ask for a seat in a room still being made gets a
@@ -1020,9 +1085,14 @@ b. Proven tampering closes the socket at once (KICK) and bans the account, when 
    Ban levels: an account's first automatic ban lasts 1 day, the second 7 days, the third and any
    later one is for good; tampering (b) and aim statistics (c) count together. The ticket endpoint
    refuses a banned account and says when the ban ends (TICKETS).
-   Breaker: when one reason bans more than 20 different accounts within one hour across the server,
-   that reason only kicks for the next 24 h and those bans are lifted: a broken game build makes
-   honest phones fail alike, cheaters do not arrive together. Automatic too, nothing to click.
+   Breaker: when one reason bans more than 20 different established accounts (made 3 days ago or
+   more, with a refereed match or more) within one hour across the server, or more than 100
+   accounts of any age, that reason only kicks for the next 24 h and those bans are lifted: a broken
+   game build makes honest phones fail alike, cheaters do not arrive together. New accounts made
+   only to trip it (each banned for one bad message) count only past the 100. Automatic too,
+   nothing to click. These numbers, the flags' and the scores' (c), and the room's LIMITS above
+   (bucket, FLOOD, BAD_TICKS, BAD_VALUES) and aim measures are only the code's own: the live ones
+   come from optional secrets (server README.txt THE HIDDEN NUMBERS: ROOM_LIMITS, AC_RULES).
 c. Aim help (an aimbot, a trigger bot): the look is the phone's own and no single shot proves
    anything, so the room measures each player's match from its own data (src/core/measures.js),
    and an account score decides, slowly and conservatively (src/core/anticheat.js). Only hits on

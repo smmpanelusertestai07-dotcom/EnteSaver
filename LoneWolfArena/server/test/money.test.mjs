@@ -86,7 +86,7 @@ describe('fees and refunds', () => {
       { ...page.body.t, now: 0 },
       {
         tid: r.body.tid, host: a.id, host_name: 'P1', name: 'ROOM', code: '000001', fee: 50, size: 2, paid: 1, total: 4, pw: true,
-        rules: '[3]', created: T0, invited: 0, state: 'open', started: 0, ended: 0, pot: 0, outcome: null, deadline: T0 + OPEN_MAX, now: 0,
+        rules: '[3]', created: T0, invited: 0, app: 'godot', state: 'open', started: 0, ended: 0, pot: 0, outcome: null, deadline: T0 + OPEN_MAX, now: 0,
       },
     );
     assert.deepEqual(page.body.players, [{ id: a.id, name: 'P1', team: -1, st: 'paid', prize: 0 }]);

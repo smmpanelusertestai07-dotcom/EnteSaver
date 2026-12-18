@@ -49,9 +49,11 @@ export class Measures {
    * (the room's snap_every x check_every); seenUntil: the room's per pair "sent until" ticks
    * (viewer x maxPlayers + target), linger: the ticks a pair stays sent after a clear line;
    * inputOf(slot): the input the room stepped for that slot on this tick (none: no phone input).
+   * measure: the numbers (MEASURE, or the host's ROOM_LIMITS over it: limits.js).
    */
-  constructor(match, maxPlayers, back, seenUntil, linger, inputOf = null) {
+  constructor(match, maxPlayers, back, seenUntil, linger, inputOf = null, measure = MEASURE) {
     const N = maxPlayers;
+    this.M = measure ?? MEASURE;
     this.match = match;
     this.inputOf = inputOf;                            // slot -> the input stepped now ({held}), or null
     this.N = N;
@@ -96,13 +98,13 @@ export class Measures {
     if (m.phase !== PHASE.FIGHT || v.team === t.team || !v.standing() || !t.standing()) return;
     const k = v.slot * this.N + t.slot;
     const until = this.seenUntil[k];
-    if (until >= 0 && n - (until - this.linger) <= MEASURE.ENC_GAP) return;
-    if (n - this.lastHit[k] <= MEASURE.ENC_GAP) return;
+    if (until >= 0 && n - (until - this.linger) <= this.M.ENC_GAP) return;
+    if (n - this.lastHit[k] <= this.M.ENC_GAP) return;
     const s0 = Math.max(n - this.back + 1, m.fightStart);
     if (!this._lookAt(v.slot, s0, _d)) return;
     C.poseAt(t, s0 < n ? s0 : -1, _pose);
     C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p);
-    if (offBody(_d, rig.ox, rig.oy, rig.oz, _p) <= MEASURE.ENC_OFF) return;
+    if (offBody(_d, rig.ox, rig.oy, rig.oz, _p, this.M.BODY_R) <= this.M.ENC_OFF) return;
     this.enc[k] = s0;
     this.c[v.slot * K + ENC]++;
   }
@@ -122,8 +124,8 @@ export class Measures {
       C.poseAt(o, view, _pose);
       C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p);
       const dx = _p.x - rig.ox, dy = _p.y - rig.oy, dz = _p.z - rig.oz, l = Math.hypot(dx, dy, dz);
-      if (l <= MEASURE.RANGE_M) continue;
-      if (angle(rig.dx, rig.dy, rig.dz, dx / l, dy / l, dz / l) > MEASURE.RANGE_CONE) continue;
+      if (l <= this.M.RANGE_M) continue;
+      if (angle(rig.dx, rig.dy, rig.dz, dx / l, dy / l, dz / l) > this.M.RANGE_CONE) continue;
       aimed++;
       if (tookFrom(tally, o.slot)) rangeHit = true;
     }
@@ -140,9 +142,9 @@ export class Measures {
       // R: the first hit of an open encounter (a held tick's shot waits for the phone's own)
       if (own && this.enc[k] >= 0) {
         const r = view - this.enc[k];
-        if (r <= MEASURE.REACT_WINDOW) {
+        if (r <= this.M.REACT_WINDOW) {
           c[base + R_N]++;
-          if (r < MEASURE.FAST) c[base + R_FAST]++;
+          if (r < this.M.FAST) c[base + R_FAST]++;
         }
         this.enc[k] = -1;
       }
@@ -163,11 +165,11 @@ export class Measures {
     for (let j = n; j >= n - 1; j--) {
       // (a held tick does not turn; the still window below holds the turn's start tick)
       if (!this._viewAt(f, j, n, ry, rp, _e) || !this._viewAt(f, j - 1, n, ry, rp, _s)) continue;
-      if (angle(_s.x, _s.y, _s.z, _e.x, _e.y, _e.z) <= MEASURE.SNAP_TURN) continue;
+      if (angle(_s.x, _s.y, _s.z, _e.x, _e.y, _e.z) <= this.M.SNAP_TURN) continue;
       const on = Math.min(toPoint(_e, rig.ox, rig.oy, rig.oz, _h), toPoint(_e, rig.ox, rig.oy, rig.oz, _p));
-      if (on >= MEASURE.SNAP_ON) continue;
-      if (offBody(_s, rig.ox, rig.oy, rig.oz, _p) <= MEASURE.SNAP_OFF) continue;
-      if (this._turned(f, j - 1, n) >= MEASURE.SNAP_STILL) continue;
+      if (on >= this.M.SNAP_ON) continue;
+      if (offBody(_s, rig.ox, rig.oy, rig.oz, _p, this.M.BODY_R) <= this.M.SNAP_OFF) continue;
+      if (this._turned(f, j - 1, n) >= this.M.SNAP_STILL) continue;
       return true;
     }
     return false;
@@ -176,8 +178,8 @@ export class Measures {
   /** How far f's look turned in all over the STILL_TICKS ticks up to tick j (any held tick: unknown). */
   _turned(f, j, n) {
     let sum = 0;
-    if (!this._viewAt(f, j - MEASURE.STILL_TICKS, n, 0, 0, _a)) return Infinity;
-    for (let i = j - MEASURE.STILL_TICKS + 1; i <= j; i++) {
+    if (!this._viewAt(f, j - this.M.STILL_TICKS, n, 0, 0, _a)) return Infinity;
+    for (let i = j - this.M.STILL_TICKS + 1; i <= j; i++) {
       if (!this._viewAt(f, i, n, 0, 0, _b) || this._heldAt(f.slot, i, n)) return Infinity;
       sum += angle(_a.x, _a.y, _a.z, _b.x, _b.y, _b.z);
       _a.x = _b.x; _a.y = _b.y; _a.z = _b.z;
@@ -253,9 +255,9 @@ function toPoint(d, ox, oy, oz, p) {
 }
 
 /** How far the direction d from o is off a body whose chest is p (less half its width). */
-function offBody(d, ox, oy, oz, p) {
+function offBody(d, ox, oy, oz, p, bodyR) {
   const l = Math.hypot(p.x - ox, p.y - oy, p.z - oz);
-  return toPoint(d, ox, oy, oz, p) - Math.atan2(MEASURE.BODY_R, Math.max(l, 1e-6));
+  return toPoint(d, ox, oy, oz, p) - Math.atan2(bodyR, Math.max(l, 1e-6));
 }
 
 function tookFrom(tally, slot) {

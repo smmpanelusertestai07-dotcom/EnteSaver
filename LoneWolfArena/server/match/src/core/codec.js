@@ -74,6 +74,11 @@ export const EV = {
   NOISE: 11,
 };
 
+// RECOIL: the share of each recoil kick the phone keeps in its own aim (the room adds the rest to
+// the shot). A contract with the online phone, not a game number: the Godot game's own player.gd
+// RECOIL_KEEP is its offline feel and may differ.
+export const RECOIL_KEEP = 0.2;
+
 export const MAX_INPUT_TICKS = 8;
 export const MAX_TICKET = 1024;
 export const MAX_NAME = 24;

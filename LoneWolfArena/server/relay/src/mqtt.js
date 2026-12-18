@@ -201,6 +201,24 @@ export function maySubscribe(me, filter) {
   return s[2] === 'u' ? s.length === 4 : s.length === 5;
 }
 
+// Whether a filter (okTopic already) has a wildcard ("+" or "#").
+export const hasWildcard = (filter) => filter.includes('+') || filter.includes('#');
+
+// THE GAMES' WILDCARDS (audit D1). The wildcard filters the released games subscribe to, the same in
+// every Godot version from 1.12.0 to 1.14.1 (scripts/cloud.gd) and in the Unity port: every player
+// card (p/+), every room card (rm/+), and the account's own friend requests, answers and chat lines
+// (fr|fa|fm/<me>/+). Every other filter the games use has no wildcard (the lobby, u/<me>, r/<room>,
+// g/<gid>, g/<gid>/v, c/<code>, gc/<2 letters>, mm/seek, mm/t<n>, mm/g<n>, rm/<me>). While the
+// runtime setting relay_exact_subs is on (off by default), a filter with any other wildcard is
+// refused (hub.js: SUBACK 0x80): nobody can listen to every match room (r/+), group (g/+, g/#),
+// code room (c/+), search (mm/+) or the like at once.
+export function gamesWildcard(me, filter) {
+  if (!hasWildcard(filter)) return true;
+  const s = filter.split('/');
+  if (s.length === 4 && CARDS.has(s[2]) && s[3] === '+') return true;
+  return s.length === 5 && LETTERS.has(s[2]) && s[3] === me && s[4] === '+';
+}
+
 // Whether account `me` may publish on a topic (okTopic already), retained or not; empty: the
 // payload is empty (a retained one: the delete of the stored copy).
 //   p/<id>, rm/<id>: only <id> itself;

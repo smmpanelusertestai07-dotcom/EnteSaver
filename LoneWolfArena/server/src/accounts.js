@@ -1,6 +1,7 @@
 // Accounts: status, hello (creates the account: the welcome bonus; daily coins), me, the lobby poll,
 // recovery.
-import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, NEW_ACCOUNTS_PER_IP, PK_MAX, START_COINS, returnCredit, testMode } from './config.js';
+import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, PK_MAX, START_COINS, returnCredit, testMode } from './config.js';
+import { apiLimits } from './limits.js';
 import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, missingSql, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
@@ -105,7 +106,7 @@ async function createAccount(cx, h, pk, name, ver) {
       db
         .prepare(`INSERT INTO ip_days (h, day, n, op) VALUES (?1, ?2, 1, ?3)
           ON CONFLICT (h) DO UPDATE SET n = n + 1, op = excluded.op WHERE ip_days.n < ?4`)
-        .bind(ipHash, istDay(now), op, NEW_ACCOUNTS_PER_IP),
+        .bind(ipHash, istDay(now), op, apiLimits(cx.env).NEW_ACCOUNTS_PER_IP),
       db
         .prepare(`INSERT INTO accounts (id, pk, name, ver, coins, last_ts, rate_win, rate_n, created, seen, daily_day, rec_hash, op)
           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?7, ?7, ?8, ?9, ?10 WHERE EXISTS (SELECT 1 FROM ip_days WHERE h = ?11 AND op = ?10)

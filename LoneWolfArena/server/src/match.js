@@ -20,9 +20,10 @@ import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, settleTid } from './settle.js';
 import { cfgOf } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
-import { BAN, REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
+import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
+import { acOf } from './limits.js';
 import { MODE } from '../match/src/core/codec.js';
-import { modeOfSides } from '../match/src/core/matchmaker.js';
+import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
 import { checkSigned, hostKey, roomPass, signedJson } from '../match/src/host/sign.js';
 import { outfitId, signTicket } from '../match/src/host/ticket.js';
@@ -30,6 +31,13 @@ import { outfitId, signTicket } from '../match/src/host/ticket.js';
 export const TICKET_PATH = '/v1/match/ticket';
 export const REPORT_PATH = '/v1/match/report';
 export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-player result row)
+// Bytes of one ticket ask (most other calls take MAX_BODY, 4,096: too few once both id lists are
+// full). The largest ask the contract allows (askOfBody: each field in its form at its longest,
+// both id lists at 50, and every character of the free texts, outfit 64 and rules 400, written as
+// a 6-byte \u escape) is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character)
+// at most 5,392. 8 KB holds either with room for an encoder's spacing, and what wa-api sends on to
+// a host stays well under the host's own cap on an ask (MAX_ASK, 16 KB).
+export const TICKET_MAX = 8 * 1024;
 const MM_PATH = '/v1/mm';
 const HOST_TIMEOUT_MS = 5000;
 const VOID = 2;                                   // RESULT reason
@@ -103,19 +111,66 @@ const REFUSED = {
   owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'],
 };
 
+// DUEL CHALLENGES FROM, as both games keep it (the setting challenges_from)
+export const CHALLENGES = Object.freeze({ EVERYONE: 0, FRIENDS: 1, NOBODY: 2 });
+
+/** An optional list of account ids (blocked, friends): null when absent, undefined when it is not one. */
+function idList(v, max) {
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v) || v.length > max || !v.every((x) => typeof x === 'string' && ID_RE.test(x))) return undefined;
+  return [...new Set(v)];
+}
+
+// THE INTEGRITY REPORT (audit B1-B3): optional on a ticket, the game's own check of itself: "v1
+// sig=<ok|mismatch|unknown>" and at most 8 more " <name>=<0|1|?>", 80 characters at most. Anything
+// else counts as absent (never 400: old games send none, and another build may send another form).
+// It is never stored, never logged and never sent to a match host. While the runtime setting
+// match_integrity_refuse is on (off by default), a ticket saying sig=mismatch (the game's APK is
+// not signed with the game's own key) is 403 "integrity" for a quick match or a custom room; a
+// leave is never refused, nor a paid room's seat (its fee is paid: a game that says sig=mismatch
+// is refused where a paid challenge is made or joined, src/challenges.js create and join, before
+// any coin moves).
+export const INTEGRITY_MAX = 80;
+const INTEGRITY_RE = /^v1 sig=(ok|mismatch|unknown)( [a-z]{2,5}=[01?]){0,8}$/;
+
+/** The integrity report's sig ('ok', 'mismatch' or 'unknown'), or null (absent, or of another form). */
+export function integrityOf(v) {
+  if (typeof v !== 'string' || v.length > INTEGRITY_MAX) return null;
+  const m = INTEGRITY_RE.exec(v);
+  return m ? m[1] : null;
+}
+
+/** 403 "integrity" for a report's sig (integrityOf) of 'mismatch' while match_integrity_refuse is on (cfg: the runtime settings). */
+export function refuseIntegrity(cfg, sig) {
+  if (sig === 'mismatch' && cfg.match_integrity_refuse === true) throw new HttpError(403, 'integrity');
+}
+
 // ------------------------------------------------------------ POST /v1/match/ticket
 
-/** The phone's ask, checked (null: 400 "bad"). */
+/**
+ * The phone's ask, checked (null: 400 "bad"). Besides the seat's fields, optional and only for
+ * this ask (never stored, never logged: design MATCH_SERVER.txt TICKETS): blocked (the player's
+ * block list), challenges_from (his DUEL CHALLENGES FROM: CHALLENGES) and friends (his friends);
+ * integrity (THE INTEGRITY REPORT: only its sig is kept, as sig).
+ */
 function askOfBody(b) {
   const a = {
     q: '', mode: 0, proto: 0, numbers: 0, group: null, outfit: '', code: null, team: null, rules: null, start: b.start === true,
-    tid: null, leave: b.leave === true,
+    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null, sig: null,
   };
   if (b.start !== undefined && typeof b.start !== 'boolean') return null;
   if (b.leave !== undefined && typeof b.leave !== 'boolean') return null;
   if (a.leave) return a;
   if (typeof b.q !== 'string' || !Q_RE.test(b.q) || !isInt(b.proto, 0, 0xffff) || !isInt(b.numbers, 0, 0xffff)) return null;
   Object.assign(a, { q: b.q, proto: b.proto, numbers: b.numbers });
+  a.sig = integrityOf(b.integrity);
+  a.blocked = idList(b.blocked, MM.BLOCKED_MAX);
+  a.friends = idList(b.friends, MM.FRIENDS_MAX);
+  if (a.blocked === undefined || a.friends === undefined) return null;
+  if (b.challenges_from !== undefined) {
+    if (!isInt(b.challenges_from, CHALLENGES.EVERYONE, CHALLENGES.NOBODY)) return null;
+    a.from = b.challenges_from;
+  }
   if (b.outfit !== undefined) {
     if (typeof b.outfit !== 'string' || b.outfit.length > 64) return null;
     a.outfit = outfitId(b.outfit);
@@ -242,10 +297,32 @@ async function seat(env, tid, account, now) {
   ]);
 }
 
+/**
+ * Who this ask may meet, as its host's matchmaker takes it (matchmaker.js mayMeet): {blocked?,
+ * friends?}. The block list always counts, in quick matches and custom rooms (never in a paid
+ * room: its roster decides). DUEL CHALLENGES FROM counts only in quick matches and only while the
+ * runtime setting match_friends_only is on: FRIENDS sends the friends (the only accounts he may
+ * meet; none sent: nobody), NOBODY is 403 "nobody" (nobody can be matched with him). Off (the
+ * default): the ask is the same as before.
+ */
+function meetingOf(a, cfg) {
+  const out = {};
+  if (a.tid) return out;
+  if (a.blocked && a.blocked.length) out.blocked = a.blocked;
+  if (a.code || cfg.match_friends_only !== true) return out;
+  if (a.from === CHALLENGES.NOBODY) throw new HttpError(403, 'nobody');
+  if (a.from === CHALLENGES.FRIENDS) out.friends = a.friends ?? [];
+  return out;
+}
+
 // POST /v1/match/ticket {q, mode, proto, numbers, group?, outfit?} (quick match) | {..., code:
 // "new" | "NNNNNN", team?, rules?, start?} (a custom room) | {..., tid} (a paid challenge's room) |
-// {leave: true}. -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
-// 403 "banned" {until, level, reason} (standingOf); 503 "match_off" (no host, or it cannot be reached).
+// {leave: true}; any of them but leave also {blocked?, challenges_from?, friends?} (meetingOf) and
+// {integrity?} (THE INTEGRITY REPORT).
+// -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
+// 403 "banned" {until, level, reason} (standingOf); 403 "integrity" (sig=mismatch while
+// match_integrity_refuse is on; never for a paid room's seat); 403 "nobody" (meetingOf); 503
+// "match_off" (no host, or it cannot be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -266,6 +343,11 @@ export async function ticket(cx) {
   const st = stand.results[0] ?? null;
   const ban = standingOf(st, owned.results[0] ?? null, nowS);
   if (ban) throw new HttpError(403, 'banned', ban);
+  const cfg = await cfgOf(cx);
+  // (a paid room's seat never: its player paid its fee; such a game is refused where a paid
+  // challenge is made or joined, before it pays)
+  if (!a.tid) refuseIntegrity(cfg, a.sig);
+  const meeting = meetingOf(a, cfg);
   let host;
   let mode = a.mode;
   let paid = null;
@@ -274,7 +356,7 @@ export async function ticket(cx) {
   if (!host) throw new HttpError(503, 'match_off');
   const out = await askHost(env, host, {
     account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1,
-    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid,
+    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid, ...meeting,
   }, now);
   if (out.ok !== true) {
     const [status, err] = REFUSED[out.err] ?? [503, 'match_off'];
@@ -342,23 +424,34 @@ export async function breakerOn(env, reason, now) {
   return until !== null && until > now;
 }
 
-// More than BAN.ACCOUNTS accounts banned for one reason within the hour: lift those bans, and
-// that reason only kicks for BAN.OFF_S (a broken build, not cheaters arriving together).
+// The anti-cheat's numbers: the secret AC_RULES over the code's own (src/limits.js acOf,
+// anticheat.js THE HIDDEN NUMBERS).
+
+// The breaker (anticheat.js BAN): more than BREAKER.ACCOUNTS established accounts (made MIN_AGE_D
+// days ago or more, with MIN_MATCHES refereed matches or more: match_trust.matches), or more than
+// ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans, and that
+// reason only kicks for OFF_S (a broken build, not cheaters arriving together). New accounts made to
+// trip it count only past ANY_ACCOUNTS. MIN_AGE_D and MIN_MATCHES both 0: every account counts.
 export async function checkBreaker(env, reason, now) {
   const db = env.DB;
-  const since = now - BAN.WINDOW_S * 1000;
-  const n = await db
-    .prepare('SELECT COUNT(DISTINCT account) AS n FROM match_actions WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2')
-    .bind(reason, since)
-    .first('n');
-  if (!breakerTrips(n)) return false;
+  const b = acOf(env).BREAKER;
+  const since = now - b.WINDOW_S * 1000;
+  const r = await db
+    .prepare(`SELECT COUNT(DISTINCT m.account) AS n,
+        COUNT(DISTINCT CASE WHEN a.created <= ?3 AND COALESCE(t.matches, 0) >= ?4 THEN m.account END) AS est
+      FROM match_actions m LEFT JOIN accounts a ON a.id = m.account LEFT JOIN match_trust t ON t.account = m.account
+      WHERE m.reason = ?1 AND m.level > 0 AND m.lifted = 0 AND m.at >= ?2`)
+    .bind(reason, since, now - Math.round(b.MIN_AGE_D * 86400000), b.MIN_MATCHES)
+    .first();
+  const est = b.MIN_AGE_D === 0 && b.MIN_MATCHES === 0 ? r.n : r.est;
+  if (!breakerTrips(est, r.n, b)) return false;
   await db.batch([
     db.prepare('UPDATE match_actions SET lifted = 1 WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2').bind(reason, since),
     db
       .prepare('INSERT INTO match_breaker (reason, until, at) VALUES (?1, ?2, ?3) ON CONFLICT (reason) DO UPDATE SET until = excluded.until, at = excluded.at')
-      .bind(reason, now + BAN.OFF_S * 1000, now),
+      .bind(reason, now + b.OFF_S * 1000, now),
   ]);
-  console.log(`wa-api: the anti-cheat breaker tripped for ${reason} (${n} accounts within the hour)`);
+  console.log(`wa-api: the anti-cheat breaker tripped for ${reason} (${est} established accounts, ${r.n} in all, within the window)`);
   return true;
 }
 
@@ -409,9 +502,10 @@ async function applyResult(env, id, host, r, now) {
   for (const x of rows.results) prev.set(x.account, x);
   const trust = [];
   const bans = [];
+  const ac = acOf(env);
   for (const p of r.players) {
-    const flags = flagsOf(p.measures);
-    const s = scoreMatch(prev.get(p.account), flags, p.joined && !p.left && r.reason !== VOID);
+    const flags = flagsOf(p.measures, ac.FLAG);
+    const s = scoreMatch(prev.get(p.account), flags, p.joined && !p.left && r.reason !== VOID, ac.SCORE);
     if (!s.changed) continue;
     trust.push({ a: p.account, t: s.t, k: s.k, low: s.low ? 1 : 0 });
     if (s.ban) bans.push({ account: p.account, flags });

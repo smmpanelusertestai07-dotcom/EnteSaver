@@ -40,7 +40,9 @@ export function meOf(m, f, fresh) {
     hand: f.current, gun: f.gunId,
     gunMag: u8(gun.ammo), gunReserve: gun.infinite() ? 65535 : Math.min(u16(gun.reserve), 65534),
     sideMag: u8(side.ammo), sideReserve: side.infinite() ? 65535 : Math.min(u16(side.reserve), 65534),
-    cooldown: q.ms16(w.cooldown), reload: w.reloading ? q.ms16(w.reloadLeft) : 0,
+    // reload: 0 only when not reloading (a reload with under 0.5 ms left, a sum of ticks' rounding,
+    // still ends on the next tick: 1)
+    cooldown: q.ms16(w.cooldown), reload: w.reloading ? Math.max(q.ms16(w.reloadLeft), 1) : 0,
     bloom: u16(w.bloom * 1000), burst: u8(w.burst),
     medkits: u8(f.medkits), walls: u8(f.walls), frags: u8(f.frags),
     heal: q.ms16(C.healLeft(f)), throw: q.ms16(f.throwLeft), revive: q.ms16(reviveDone),

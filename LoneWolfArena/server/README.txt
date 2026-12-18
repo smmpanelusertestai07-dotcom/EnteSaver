@@ -14,10 +14,12 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0015      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0017      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
-                             (MONEY SAFETY below). Each number once, from 0001 with no gap: a
+                             (MONEY SAFETY below), 0017_challenge_app.sql the app a paid
+                             challenge was made in (paid_same_app, SETTINGS below; it follows
+                             0016 of the money lane). Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
@@ -28,6 +30,7 @@ FILES
   src/challenges.js          the open list, create, the challenge page, join, leave, cancel,
                              invite, start, beat, result
   src/settle.js              the decision rule, refunds, payouts, the sweep
+  src/limits.js              API_LIMITS, the request limits' optional secret (THE HIDDEN NUMBERS)
   src/pay.js                 buy (TranzUPI), an order's state, the webhook, /v1/tx and its reasons
   src/withdraw.js            withdrawal requests (WINNING coins only, by an account that bought
                              coins: SERVER.txt POST /v1/withdraw)
@@ -341,6 +344,26 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               form (the log says so once).
     room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms (MATCH
                               SERVER below).
+    paid_same_app             PAID ROOMS: SAME APP ONLY: a join into a paid challenge made in the
+                              other app (the Unity game sends app "unity" on create and join; the
+                              Godot game sends none) is refused, 409 "other_app", and pays nothing
+                              (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
+                              migration 0017 (as the wa-api that reads it does).
+    relay_exact_subs          RELAY: NO WIDE LISTENING: a relay subscription with a wildcard other
+                              than the games' own (p/+, rm/+, fr|fa|fm/<me>/+) gets SUBACK 0x80
+                              (SERVER.txt THE RELAY, TOPICS). Every released version uses only
+                              those.
+    relay_replay_check        RELAY: NO REPEATED LOGIN: a relay login whose signed time was used
+                              before by that account, or is over 5 minutes older than its newest,
+                              gets CONNACK 5 (SERVER.txt THE RELAY, LOGIN).
+    match_integrity_refuse    REFUSE RE-SIGNED GAMES: a quick match's or custom room's ticket
+                              whose game reports "integrity": "v1 sig=mismatch ..." (its APK is
+                              not signed with the game's key) is refused, 403 "integrity" (design
+                              MATCH_SERVER.txt TICKETS: THE INTEGRITY REPORT), and so is the
+                              create or join of a paid challenge, before any coin moves
+                              (SERVER.txt /v1/t/create). A paid room's seat is never refused: its
+                              player paid. The report is never stored or logged; a game that
+                              sends none, or another form, plays as before.
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
   account, kept in place of the old one (which restores nothing any more); closed by maintenance as
   the other money calls are; a closed account gets 403 "closed". No game calls it yet.
@@ -722,6 +745,43 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   once every 30 s; when it cannot read it and knows no value yet, it asks for the pass). So wa-api
   and wa-match can be deployed in either order: with room_pass off every url works, and a url with
   its pass always does.
+
+  BLOCKS AND FRIENDS ONLY (design MATCH_SERVER.txt TICKETS and MATCHMAKING). A ticket ask may
+  carry the player's block list, his DUEL CHALLENGES FROM and his friends (each optional, at most 50
+  ids; used for that ask only, never stored or logged). Blocks always count: two players who block
+  each other never share a quick room, and a custom room refuses a joiner a member blocks or who
+  blocks a member. DUEL CHALLENGES FROM counts only in quick matches and only while the runtime
+  setting match_friends_only is on (off by default: SETTINGS > FRIENDS ONLY IN MATCHMAKING): FRIENDS
+  ONLY meets only friends, NOBODY gets 403 "nobody". Old games send none of it: nothing changes.
+
+  THE HIDDEN NUMBERS (owner decision 17 Dec, audit C1-C17). The anti-cheat's thresholds are in this
+  public repository, so a cheat could be tuned just inside them. Three optional JSON secrets (npx
+  wrangler secret put <NAME>; never in a wrangler.toml [vars] or a file) replace them; each key is
+  optional, and a key that is missing, of the wrong type or out of its range keeps the code's own
+  value (one log line names the keys not used, never a value). Without the secrets everything works
+  as before. Set live values DIFFERENT from the public ones, inside the ranges (where an honest phone
+  never trips them), after checking them on the cloud phones and in the local match stack:
+    ROOM_LIMITS  wa-match (and the Node host's environment): BUCKET_RATE, BUCKET_DEPTH, FLOOD,
+                 WINDOW_S, BAD_TICKS, BAD_VALUES and MEASURE {the aim measures, in ticks, degrees
+                 and metres} (match/src/core/limits.js has each key's range).
+    AC_RULES     wa-api, and the same on wa-admin (its REPORTS page shows the flags as wa-api counts
+                 them): FLAG {R, S, H, A: {n, share}}, SCORE {DECAY, LOW, BAN}, BREAKER {ACCOUNTS,
+                 ANY_ACCOUNTS, WINDOW_S, OFF_S, MIN_AGE_D, MIN_MATCHES} (match/src/core/anticheat.js).
+                 REPORT_RULES' pooled flags are never looser than AC_RULES' FLAG.
+    API_LIMITS   wa-api: RATE, RATE_WINDOW_S, NEW_ACCOUNTS_PER_IP (src/limits.js). The Godot game
+                 calls the same wa-api: a value under the public one is stricter for every phone.
+  The ban ladder (1 day, 7 days, for good) stays public: the Privacy Notice states it.
+  THE BREAKER (C13): it lifts the bans of one reason and makes that reason kick only for a day when
+  more than ACCOUNTS (20) ESTABLISHED accounts (made MIN_AGE_D, 3, days ago or more, with MIN_MATCHES,
+  1, refereed matches or more) are banned for it within WINDOW_S (an hour), or more than ANY_ACCOUNTS
+  (100) accounts of any age: a broken build, not cheaters. Before, 21 new accounts, each banned for one
+  bad message, tripped it. AC_RULES BREAKER {MIN_AGE_D: 0, MIN_MATCHES: 0} counts every account (the
+  old rule) with its own ACCOUNTS.
+  NO SECRET IN A WRANGLER.TOML (E3): test/wrangler_secrets.test.mjs reads every Worker's wrangler.toml
+  and fails when a [vars] table holds anything but the plain switches and addresses (TEST_MODE,
+  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL), when any
+  secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
+  is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml holds one.
 
   DEPLOY (the order: the database, wa-match, wa-api, then room_pass on)
     1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.
