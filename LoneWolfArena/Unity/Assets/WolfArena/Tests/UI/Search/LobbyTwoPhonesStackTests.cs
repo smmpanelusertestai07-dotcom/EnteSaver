@@ -17,6 +17,14 @@
 //   TOGETHER  after that match, PLAY AGAIN TOGETHER as the app does it (MatchmakeHooks.AgainTogether: the old room left,
 //             the group back in its lobbies, the leader's START pressed again): the group searches again with its
 //             accounts, B follows, and both are seated together in a new room
+//   PAID      a PAID CUSTOM ROOM with coins nobody paid for (POST /local/coins: a coin order's balance and ledger row), as
+//             the room screens drive it (RoomsFlow: CREATE with a fee, JOIN's ENTRY FEE, START), never shown (money stays
+//             off and hidden in the game; only this test drives it): A's challenge made with the room's ID, the room
+//             opened with its tid; B's fee paid (POST /v1/t/<tid>/join), then the room joined; A's START sends the roster
+//             (the host's fee, the pot) and the room's START (SocialRooms.Start: the paid ticket, the referee's result);
+//             B's ticket once the room's START reached it; both seated in the challenge's referee room; the match (the
+//             game's MatchClient on each seat) to its first fight; B leaves; the host's report settles it: the pot to A,
+//             as the game reads it (GET /v1/me, the results' line through RefereeResult, TRANSACTIONS: GET /v1/tx)
 // Ignored when nothing listens on the stack's port (the stack runs beside the run, never inside it):
 //   node Goldens/Match/local_match.mjs 47896 0
 //   LW_SERVER_URL=http://127.0.0.1:47896 uwrun test <worktree> editmode WolfArena.UI.Tests.LobbyTwoPhonesStackTests
@@ -56,6 +64,9 @@ namespace WolfArena.UI.Tests
             public FakeLobby Lobby;
             public LobbyOnline Online;
             public readonly List<MatchSearch> Made = new List<MatchSearch>();
+            /// The coins its account had before GiveCoins: the stack runs wa-api in TEST_MODE, whose new accounts get
+            /// START_COINS (a 'start' ledger row).
+            public long Start;
 
             /// The newest search of this side that holds a seat (null: none).
             public MatchSearch Seated()
@@ -97,6 +108,9 @@ namespace WolfArena.UI.Tests
         string api = "";
         readonly Stopwatch frames = Stopwatch.StartNew();
         double lastS;
+        bool apiPerPhone;                // each phone's frame runs with its own ServerApi as the game's (PAID)
+        NetFactory net;
+        MatchClient clientA, clientB;    // the phones' matches on their seats (PAID)
 
         static int StackPort()
         {
@@ -151,6 +165,12 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void TearDown()
         {
+            clientA?.Close();
+            clientB?.Close();
+            clientA = clientB = null;
+            net = null;
+            apiPerPhone = false;
+            RoomsHooks.ResetForTests();
             foreach (Side s in new[] { sideA, sideB })
             {
                 if (s == null)
@@ -206,7 +226,9 @@ namespace WolfArena.UI.Tests
         }
 
         // one frame as the app runs it, on the machine's time: the relay and the phones' Clouds, each phone's ServerApi
-        // and UnityHttp, then each lobby's search side (MatchmakeHooks.Step); the test's own calls
+        // and UnityHttp, then each lobby's search side (MatchmakeHooks.Step); the phones' matches; the test's own calls.
+        // PAID: each phone's frame with its own ServerApi as the game's (the paid room's code asks Services for it: one
+        // process, two phones)
         void Frame()
         {
             double now = frames.Elapsed.TotalSeconds;
@@ -215,10 +237,14 @@ namespace WolfArena.UI.Tests
             relay.Frame(dt);
             foreach (Side s in new[] { sideA, sideB })
             {
+                if (apiPerPhone)
+                    Services.Register(s.Api);
                 s.Api.Process(dt);
                 s.Http.Process(dt);
                 s.Online.Process(dt);
             }
+            clientA?.Frame(now * 1000.0);
+            clientB?.Frame(now * 1000.0);
             stackHttp.Process(dt);
         }
 
@@ -396,6 +422,231 @@ namespace WolfArena.UI.Tests
             sideB.Seated().Leave();
             yield return For(0.5);
         }
+
+        // ------------------------------------------------------------------------------------- PAID
+
+        /// The paid room's entry fee (one of wa-api's FEES) and the coins each phone is given first (on top of its
+        /// account's start coins: Side.Start).
+        const long Fee = 10;
+        const long Given = 100;
+
+        [UnityTest]
+        [Timeout(240000)]
+        public IEnumerator APaidRoomTakesTheFeesAtJoinAndStart_AndTheRefereesResultPaysThePotToTheWinner()
+        {
+            apiPerPhone = true;
+            net = new NetFactory();
+            RoomsHooks.TicketStart = sideA.Online.TicketStart;     // (App/MatchmakeHooks.cs: THE ONE TICKET HOOK)
+            yield return GiveCoins(sideA, Given);
+            yield return GiveCoins(sideB, Given);
+
+            // A's CREATE ROOM with a fee (RoomsFlow.CreatePaid): the room's ID drawn, the challenge made with it, then the
+            // room opened with that ID carrying the challenge's tid
+            string code = a.C.ReserveRoomCode();
+            ServerReply made = null;
+            sideA.Api.CreateChallenge(new GDict
+            {
+                { "code", code }, { "name", "E2E PAID" }, { "size", 2L }, { "fee", Fee }, { "rules", "" }, { "public", true }, { "pw", false },
+            }, r =>
+            {
+                made = r;
+                if (!r.Ok)
+                    return;
+                a.C.OpenRoom("", new GDict(), code, 2, true);
+                a.C.RoomTid = GV.Str(sideA.Api.Paid.Get("tid", ""));
+            });
+            yield return Until(() => made != null, () => "POST /v1/t/create answers");
+            Assert.That(made.Ok, Is.True, "the paid room made: " + made.Err);
+            string tid = a.C.RoomTid;
+            Assert.That(tid, Is.Not.Empty, "the room carries the challenge's tid");
+            Assert.That(sideA.Api.Coins, Is.EqualTo(sideA.Start + Given), "the host's fee is taken at START, not at CREATE");
+
+            // B's JOIN: the ENTRY FEE first (RoomsFlow.PayEntry: POST /v1/t/<tid>/join), then the room joined by its ID
+            ServerReply paid = null;
+            sideB.Api.JoinChallenge(new GDict
+            {
+                { "tid", tid }, { "fee", Fee }, { "code", code }, { "host", a.Id }, { "size", 2L }, { "name", "E2E PAID" },
+            }, r =>
+            {
+                paid = r;
+                if (r.Ok)
+                    b.C.JoinRoom(code, "");
+            });
+            yield return Until(() => paid != null, () => "POST /v1/t/<tid>/join answers");
+            Assert.That(paid.Ok, Is.True, "B's entry fee: " + paid.Err);
+            Assert.That(sideB.Api.Coins, Is.EqualTo(sideB.Start + Given - Fee), "B's fee is taken at JOIN");
+            yield return Until(() => b.C.JoinState == "in" && b.C.InRoom() && Members(a.C) == 2 && Members(b.C) == 2,
+                () => "B in A's room (B " + b.C.JoinState + ", members " + Members(a.C) + " / " + Members(b.C) + ")");
+            Assert.That(TeamOf(a.C, b.Id), Is.EqualTo(1L), "B on the other side");
+
+            // A's START (RoomsFlow.Start): the seated players to the server first (start_challenge: the host's fee, the pot),
+            // then the room's START (SocialRooms.Start: the paid room's ticket, RoomsHooks.StartMatch's referee, "gstart")
+            List<object> roster = ServerApi.RosterFrom((List<object>)a.C.Group["members"], 2);
+            ServerReply started = null;
+            sideA.Api.StartChallenge(roster, r => started = r);
+            yield return Until(() => started != null, () => "POST /v1/t/<tid>/start answers");
+            Assert.That(started.Ok, Is.True, "the server took the roster: " + started.Err);
+            Assert.That(GV.Int(started.Data.Get("pot", 0L)), Is.EqualTo(2 * Fee), "the pot");
+            Assert.That(sideA.Api.Coins, Is.EqualTo(sideA.Start + Given - Fee), "the host's fee is taken at START");
+            Assert.That(SocialRooms.Start(a.C, sideA.Api), Is.EqualTo(""), "the room's START");
+            Assert.That(sideA.Api.PaidResult, Is.InstanceOf<RefereeResult>(), "the match server decides: no phone votes");
+
+            // B's ticket once the room's START reached it (FollowPaidStart); both seated in the challenge's referee room
+            yield return Until(() => sideA.Lobby.Loads.Count > 0 && sideB.Lobby.Loads.Count > 0,
+                () => "both lobbies load the paid room's match (" + Searching() + ")");
+            Assert.That(sideA.Lobby.Loads, Is.EqualTo(new[] { true }));
+            Assert.That(sideB.Lobby.Loads, Is.EqualTo(new[] { true }));
+            MatchSeat seatA = sideA.Seat, seatB = sideB.Seat;
+            Assert.That(seatA, Is.Not.Null, "A's seat");
+            Assert.That(seatB, Is.Not.Null, "B's seat");
+            Assert.That(seatA.Room, Does.StartWith("t-" + tid + "-"), "the challenge's referee room");
+            Assert.That(seatB.Room, Is.EqualTo(seatA.Room));
+            Assert.That(seatA.Mode, Is.EqualTo((int)MatchMode.Solo), "one player a side: a 1 VS 1");
+            Assert.That(seatA.Team, Is.Not.EqualTo(seatB.Team));
+            Assert.That(sideB.Api.PaidResult, Is.InstanceOf<RefereeResult>());
+            Assert.That(sideA.Api.PaidMatchNow(), Is.True, "A's match is its challenge's (G1)");
+            Assert.That(sideB.Api.PaidMatchNow(), Is.True, "and B's");
+
+            // the match: both READY, its first fight, then B leaves: A's win by forfeit
+            clientA = Connect(seatA);
+            clientB = Connect(seatB);
+            yield return Until(() => clientA.View.HasRound && clientA.View.Phase == MatchPhase.Fight,
+                () => "the first fight (A " + clientA.View.Phase + ", B " + clientB.View.Phase + ")", 60.0);
+            clientB.Leave();
+            yield return Until(() => clientA.View.HasEnded, () => "the room's RESULT once B left");
+            Assert.That(clientA.View.End.Reason, Is.EqualTo(ResultReason.OtherSideLeft));
+            Assert.That(clientA.View.End.Won, Is.True);
+
+            // the host's report settles the challenge at once: the pot to the winner (wa-api's HOUSE_CUT 0)
+            GDict row = null;
+            double reportBy = frames.Elapsed.TotalSeconds + WaitS;
+            while (row == null)
+            {
+                Assert.That(frames.Elapsed.TotalSeconds, Is.LessThan(reportBy), "the host reports the room to wa-api");
+                Call rep = Ask("GET", "/local/report");
+                yield return Until(() => rep.Done, () => "GET /local/report answers");
+                row = ReportOf(Parse(rep, "/local/report"), seatA.Room);
+                if (row == null)
+                    yield return For(0.5);
+            }
+            Assert.That(GV.Int(row.Get("reason", -1L)), Is.EqualTo((long)ResultReason.OtherSideLeft), "RESULT_REASON.LEFT");
+            Assert.That(GV.Int(row.Get("winner", -1L)), Is.EqualTo((long)seatA.Team), "A's side won");
+            yield return Me(sideA);
+            yield return Me(sideB);
+            Assert.That(sideA.Api.Coins, Is.EqualTo(sideA.Start + Given - Fee + 2 * Fee), "the winner: its fee and the other's");
+            Assert.That(sideA.Api.WinCoins, Is.EqualTo(2 * Fee), "the prize is WINNING coins");
+            Assert.That(sideB.Api.Coins, Is.EqualTo(sideB.Start + Given - Fee), "the loser: its fee gone");
+            Assert.That(sideA.Api.Coins + sideB.Api.Coins, Is.EqualTo(sideA.Start + sideB.Start + 2 * Given), "no coin made or lost");
+
+            // the results' line (RefereeResult: what the server settled, GET /v1/t/<tid>)
+            var linesA = new List<string>();
+            var linesB = new List<string>();
+            sideA.Api.ReportResult(seatA.Team, false, linesA.Add);
+            sideB.Api.ReportResult(seatA.Team, false, linesB.Add);
+            yield return Until(() => linesA.Count > 1 && linesB.Count > 1,
+                () => "the results' lines (A " + string.Join(" | ", linesA) + "; B " + string.Join(" | ", linesB) + ")");
+            Assert.That(linesA[0], Is.EqualTo(ServerApi.WAITING_LINE));
+            Assert.That(linesA[linesA.Count - 1], Is.EqualTo(GStr.Format(ServerApi.WON_FMT, 2 * Fee)), "A's prize");
+            Assert.That(linesB[linesB.Count - 1], Is.EqualTo("ENTRY LOST"), "B's fee");
+
+            // TRANSACTIONS (GET /v1/tx): the coins given, the fee, the prize; each balance its moves' sum
+            bool txA = false, txB = false;
+            sideA.Api.FetchTx((ok, _) => txA = ok);
+            sideB.Api.FetchTx((ok, _) => txB = ok);
+            yield return Until(() => txA && txB, () => "GET /v1/tx answers");
+            Assert.That(Moves(sideA.Api.Tx, out long sumA), Is.EquivalentTo(Rows(sideA, "buy " + N(Given), "fee " + N(-Fee), "prize " + N(2 * Fee))));
+            Assert.That(Moves(sideB.Api.Tx, out long sumB), Is.EquivalentTo(Rows(sideB, "buy " + N(Given), "fee " + N(-Fee))));
+            Assert.That(sumA, Is.EqualTo(sideA.Api.Coins));
+            Assert.That(sumB, Is.EqualTo(sideB.Api.Coins));
+        }
+
+        static int Members(Cloud c) => c.Group.Get("members") is List<object> m ? m.Count : 0;
+
+        static long TeamOf(Cloud c, string id)
+        {
+            if (c.Group.Get("members") is List<object> m)
+            {
+                foreach (object o in m)
+                {
+                    if (o is GDict d && GV.Str(d.Get("id", "")) == id)
+                        return GV.Int(d.Get("team", -1L));
+                }
+            }
+            return -1;
+        }
+
+        // the phone's account (its first signed ask: the hello), given `coins` as a paid coin order leaves them (POST
+        // /local/coins), read back as the game reads it (GET /v1/me)
+        IEnumerator GiveCoins(Side s, long coins)
+        {
+            yield return Me(s);
+            s.Start = s.Api.Coins;
+            Assert.That(s.Start, Is.GreaterThanOrEqualTo(0), "a new account's coins");
+            Call c = Ask("POST", "/local/coins", GodotJson.Stringify(new GDict { { "account", s.P.Id }, { "coins", coins } }));
+            yield return Until(() => c.Done, () => "POST /local/coins answers");
+            Parse(c, "/local/coins");
+            yield return Me(s);
+            Assert.That(s.Api.Coins, Is.EqualTo(s.Start + coins), "the coins as the game reads them");
+        }
+
+        // a side's ledger rows as Moves gives them: its start coins' row (when its account got any), then `rows`
+        static List<string> Rows(Side s, params string[] rows)
+        {
+            var all = new List<string>();
+            if (s.Start > 0)
+                all.Add("start " + N(s.Start));
+            all.AddRange(rows);
+            return all;
+        }
+
+        IEnumerator Me(Side s)
+        {
+            ServerReply me = null;
+            s.Api.FetchMe(r => me = r);
+            yield return Until(() => me != null, () => "GET /v1/me answers");
+            Assert.That(me.Ok, Is.True, "GET /v1/me: " + me.Err);
+        }
+
+        // the game's MatchClient on a seat, READY at once
+        MatchClient Connect(MatchSeat seat)
+        {
+            var c = new MatchClient(net) { AllowLocalWs = true };
+            Assert.That(c.Begin(seat.Url, seat.Ticket, frames.Elapsed.TotalMilliseconds), Is.EqualTo(MatchConnect.Ok), "the seat's socket");
+            c.Ready(true);
+            return c;
+        }
+
+        // GET /local/report's row of `room` (null: not reported yet)
+        static GDict ReportOf(GDict report, string room)
+        {
+            if (report.Get("results") is List<object> rows)
+            {
+                foreach (object o in rows)
+                {
+                    if (o is GDict r && GV.Str(r.Get("room", "")) == room)
+                        return r;
+                }
+            }
+            return null;
+        }
+
+        // TRANSACTIONS' ledger rows as "kind d", and their sum
+        static List<string> Moves(List<object> tx, out long sum)
+        {
+            var moves = new List<string>();
+            sum = 0;
+            foreach (object o in tx)
+            {
+                if (!(o is GDict r))
+                    continue;
+                long d = GV.Int(r.Get("d", 0L));
+                moves.Add(GV.Str(r.Get("kind", "")) + " " + N(d));
+                sum += d;
+            }
+            return moves;
+        }
+
+        static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
 
         // both lobbies loaded the match of one room, A and B on one side, the stack's two seats on the other: that room
         static string Together(Side l, Side m, Call others, string what)

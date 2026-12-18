@@ -176,3 +176,11 @@ NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay
   (TicketStart); MatchSearch.Ask (every ticket ask), Searches.FailText (a search's end).
   Tests: Tests/Net.Protocol/Social/CloudAppsTests.cs (dotnet: two phones on the relay in memory, a room's join);
   Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode).
+NEW IN UNITY, no Godot source (lane sp-e2e): a paid CUSTOM ROOM end to end on the local match stack
+  Lane sp-e2e. Goldens/Match/local_match.mjs (the online lane's file) has POST /local/coins {account, coins} [sp-e2e]:
+  it gives an account coins as a paid coin order leaves them (server/test/helpers.mjs bought), so
+  Tests/UI/Search/LobbyTwoPhonesStackTests.cs (EditMode, two phones' lobbies on the stack) plays a paid CUSTOM ROOM
+  from CREATE ROOM with a fee to the referee's result: B's fee at JOIN, A's at START, the room t-<tid>-... seated on
+  two sides, the match played over the match host's sockets until B leaves, the room's report, A paid the pot as
+  DIAMONDS, RefereeResult's lines (+20 DIAMONDS WON, ENTRY LOST) and both ledgers (the stack's wa-api runs in
+  TEST_MODE: each new account's START_COINS come first). Paid stays hidden for players (W03): only tests drive it.
