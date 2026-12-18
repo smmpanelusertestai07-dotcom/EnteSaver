@@ -7,6 +7,11 @@
 #   textures               the 3D textures keep their phone import settings (texture_import.py)
 #   aim_lab_report         the aim lab's report gives each time to kill with its kills out of the
 #                          tries (tools/qa/aim_lab_report.py's doctest examples)
+#   manifest               the Android build's manifest checks (tools/qa/check_manifest.py: permissions
+#                          only from tools/permissions.txt, not debuggable, no backup, the backup rules)
+#                          on sample aapt2 dumps, the presets' permissions, and tools/apk_backup_rules.py's
+#                          rule files; with the engine's APK template and aapt2 at hand (CI has both) the
+#                          template patched as an export is, read back by aapt2
 #   tests/check.tscn       every script compiles with the autoloads present
 #   warnings               the same load with the debugger on (-d) reports no GDScript warning
 #   tests/run_tests.tscn   unit tests: damage/TTK, spread, weapon state, HUD layout, guard,
@@ -120,6 +125,7 @@ step() { # step <name> <command...>
 }
 step textures python3 tools/qa/texture_import.py --check
 step aim_lab_report env PYTHONDONTWRITEBYTECODE=1 python3 -m doctest tools/qa/aim_lab_report.py
+step manifest env PYTHONDONTWRITEBYTECODE=1 python3 tools/qa/test_check_manifest.py
 # A fresh checkout's first import can exit non-zero before the class cache exists; retry once.
 step import bash -c 'godot --headless --path . --import || godot --headless --path . --import'
 step compile godot --headless --path . res://tests/check.tscn

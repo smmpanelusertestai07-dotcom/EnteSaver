@@ -153,37 +153,41 @@ def _dos_time(date_time):
     return (h << 11) | (mi << 5) | (s // 2), ((max(y, 1980) - 1980) << 9) | (mo << 5) | d
 
 
-def rewrite_apk(src, dst):
-    """A copy of the APK with the widened manifest and without the old signature files.
+def _packed(data, method):
+    """(compressed bytes, method): deflated unless the entry was stored (resources.arsc must stay
+    uncompressed)."""
+    if method == zipfile.ZIP_STORED:
+        return data, zipfile.ZIP_STORED
+    packer = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return packer.compress(data) + packer.flush(), zipfile.ZIP_DEFLATED
 
-    Every other entry keeps its compressed bytes exactly as the export wrote them (nothing is
-    compressed again), so the copy differs from the export only in the manifest and the zip
-    headers, and an update from one to the other stays small."""
+
+def rewrite_apk(src, dst, edits=None, extra=()):
+    """A copy of the APK with some entries edited, some added, and without the old signature files.
+
+    edits: {entry name: function(bytes) -> bytes}, by default the manifest's configChanges; an
+    edited entry keeps its compression method. extra: (name, bytes) pairs, new entries (deflated)
+    after the others. Every other entry keeps its compressed bytes exactly as the export wrote them
+    (nothing is compressed again), so the copy differs from the export only in those entries and
+    the zip headers, and an update from one to the other stays small."""
+    if edits is None:
+        edits = {"AndroidManifest.xml": patch_compiled}
     central = []
     with zipfile.ZipFile(src) as zin, open(src, "rb") as f, open(dst, "wb") as out:
-        for info in zin.infolist():
-            name = info.filename
-            if name.startswith("META-INF/") and (
-                    name == "META-INF/MANIFEST.MF" or name.endswith((".SF", ".RSA", ".DSA", ".EC"))):
-                continue        # the old JAR signature: the APK is signed again after this
-            f.seek(info.header_offset)
-            head = f.read(30)
-            if head[:4] != b"PK\x03\x04":
-                raise ValueError("no local header for " + name)
-            name_len, extra_len = struct.unpack("<HH", head[26:30])
-            if name == "AndroidManifest.xml":
-                data = patch_compiled(zin.read(name))
-                packer = zlib.compressobj(9, zlib.DEFLATED, -15)
-                raw = packer.compress(data) + packer.flush()
-                crc, method, size = zlib.crc32(data) & 0xFFFFFFFF, zipfile.ZIP_DEFLATED, len(data)
-            else:
-                f.seek(info.header_offset + 30 + name_len + extra_len)
-                raw = f.read(info.compress_size)
-                crc, method, size = info.CRC, info.compress_type, info.file_size
+        infos = zin.infolist()
+        names = {info.filename for info in infos}
+        for name in edits:
+            if name not in names:
+                raise ValueError("the APK has no " + name)
+        for name, _data in extra:
+            if name in names:
+                raise ValueError("the APK already has " + name)
+
+        def put(info, raw, crc, method, size):
             if len(raw) >= 0xFFFFFFFF or size >= 0xFFFFFFFF:
-                raise ValueError("entry too large for this tool: " + name)
+                raise ValueError("entry too large for this tool: " + info.filename)
             flags = info.flag_bits & ~0x08      # the sizes go in the header: no data descriptor
-            encoded = name.encode("utf-8" if flags & 0x800 else "cp437")
+            encoded = info.filename.encode("utf-8" if flags & 0x800 else "cp437")
             dos_t, dos_d = _dos_time(info.date_time)
             offset = out.tell()
             out.write(struct.pack("<4sHHHHHIIIHH", b"PK\x03\x04", info.extract_version, flags, method,
@@ -194,6 +198,31 @@ def rewrite_apk(src, dst):
                                        (info.create_system << 8) | info.create_version, info.extract_version,
                                        flags, method, dos_t, dos_d, crc, len(raw), size, len(encoded), 0, 0, 0,
                                        info.internal_attr, info.external_attr, offset) + encoded)
+
+        for info in infos:
+            name = info.filename
+            if name.startswith("META-INF/") and (
+                    name == "META-INF/MANIFEST.MF" or name.endswith((".SF", ".RSA", ".DSA", ".EC"))):
+                continue        # the old JAR signature: the APK is signed again after this
+            f.seek(info.header_offset)
+            head = f.read(30)
+            if head[:4] != b"PK\x03\x04":
+                raise ValueError("no local header for " + name)
+            name_len, extra_len = struct.unpack("<HH", head[26:30])
+            if name in edits:
+                data = edits[name](zin.read(name))
+                raw, method = _packed(data, info.compress_type)
+                crc, size = zlib.crc32(data) & 0xFFFFFFFF, len(data)
+            else:
+                f.seek(info.header_offset + 30 + name_len + extra_len)
+                raw = f.read(info.compress_size)
+                crc, method, size = info.CRC, info.compress_type, info.file_size
+            put(info, raw, crc, method, size)
+        for name, data in extra:
+            info = zipfile.ZipInfo(name, infos[0].date_time if infos else (1980, 1, 1, 0, 0, 0))
+            info.create_system, info.create_version, info.extract_version = 0, 20, 20
+            raw, method = _packed(data, zipfile.ZIP_DEFLATED)
+            put(info, raw, zlib.crc32(data) & 0xFFFFFFFF, method, len(data))
         start = out.tell()
         for record in central:
             out.write(record)

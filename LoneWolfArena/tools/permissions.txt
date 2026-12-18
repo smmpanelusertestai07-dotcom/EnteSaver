@@ -1,0 +1,21 @@
+# The Android permissions the game may ask for, one per line: the only list. tools/build_apk.sh,
+# tools/qa/check_manifest.py and CI fail a build whose manifest asks for any other (location,
+# contacts, ...), and the run_checks step "manifest" fails when export_presets.cfg turns on one
+# that is not here.
+#   VIBRATE                        vibration
+#   INTERNET, ACCESS_NETWORK_STATE online play (Android needs INTERNET for any socket; the game's own
+#                                  relay only carries end-to-end encrypted match messages, scripts/cloud.gd)
+#   ACCESS_WIFI_STATE,             PLAY WITHOUT INTERNET finds the other phone on the same Wi-Fi or
+#   CHANGE_WIFI_MULTICAST_STATE    hotspot (scripts/lan.gd)
+#   RECORD_AUDIO                   voice chat (scripts/net_voice.gd): asked for only when the player
+#                                  turns MIC on, sent only while they speak or hold TALK
+# One more is allowed without a line here: <package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION, the
+# app's own signature permission that the androidx library brings into the App Bundle's manifest
+# (only apps signed with the game's key can hold it); the checks take it only with the app's own
+# package name and its <permission> declaration.
+android.permission.VIBRATE
+android.permission.INTERNET
+android.permission.ACCESS_NETWORK_STATE
+android.permission.ACCESS_WIFI_STATE
+android.permission.CHANGE_WIFI_MULTICAST_STATE
+android.permission.RECORD_AUDIO

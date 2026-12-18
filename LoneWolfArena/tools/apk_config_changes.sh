@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Widens the game screen's android:configChanges in an exported APK (tools/apk_config_changes.py
-# says which and why), then aligns the APK and signs it again with the same key.
+# says which and why) and adds the backup rules that keep every game file on the phone
+# (tools/apk_backup_rules.py), then aligns the APK and signs it again with the same key.
 #
 #   LW_KEY_PASS=<keystore password> tools/apk_config_changes.sh <apk> <keystore> <alias> [build-tools dir]
 #
@@ -18,11 +19,13 @@ trap 'rm -rf "$TMP"' EXIT
 # build-tools only know 4 KB pages (-p).
 PAGE=(-P 16)
 "$BT/zipalign" 2>&1 | grep -q -- "-P <pagesize" || PAGE=(-p)
-python3 "$HERE/apk_config_changes.py" apk "$APK" "$TMP/unsigned.apk"
+python3 "$HERE/apk_config_changes.py" apk "$APK" "$TMP/config.apk"
+python3 "$HERE/apk_backup_rules.py" apk "$TMP/config.apk" "$TMP/unsigned.apk"
 "$BT/zipalign" -f "${PAGE[@]}" 4 "$TMP/unsigned.apk" "$TMP/aligned.apk"
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" --ks-pass env:LW_KEY_PASS --key-pass env:LW_KEY_PASS \
   --v4-signing-enabled false --out "$TMP/signed.apk" "$TMP/aligned.apk"
 "$BT/apksigner" verify "$TMP/signed.apk"
 "$BT/zipalign" -c "${PAGE[@]}" 4 "$TMP/signed.apk" || { echo "ERROR: the signed APK is not aligned"; exit 1; }
 python3 "$HERE/apk_config_changes.py" check "$TMP/signed.apk"
+python3 "$HERE/apk_backup_rules.py" check "$TMP/signed.apk"
 mv "$TMP/signed.apk" "$APK"
