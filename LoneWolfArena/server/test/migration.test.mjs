@@ -643,3 +643,54 @@ test('gift rules: old rows get gift_block 0; 4 is refused; gift_backs refuses am
   assert.deepEqual(tx.filter((r) => r.kind === 'gift').map((r) => [r.d, r.reason]), [[-5, 'Gift to ALPHA']]);
   audit(env);
 });
+
+// PAID ROOMS ACROSS APPS (0017): a new column (challenges.app), on lived8() with every migration
+// before it, as the deploy applies them. Every row is kept, each challenge made before it reads as
+// the Godot game's ('godot': every create before it came from a Godot version), the column takes
+// 'godot' and 'unity' only, and the server reads the old rooms with it.
+const CHALLENGE_APP = MIGRATION_FILES.filter((f) => f >= '0017' && f < '0018');
+
+test('challenge app: old challenges get app godot; other values are refused; every other row and object as it was; the server reads the old rooms', async () => {
+  clock.set(T0);
+  assert.deepEqual(CHALLENGE_APP, ['0017_challenge_app.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < CHALLENGE_APP[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+  assert.ok(before.challenges.length >= 2, 'challenges from before');
+  audit(env);
+
+  for (const f of CHALLENGE_APP) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) {
+    const want = t === 'challenges' ? before[t].map((r) => ({ ...r, app: 'godot' })) : before[t];
+    assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), want, `${t}: every row kept`);
+  }
+  const tid = before.challenges[0].tid;
+  DB.db.exec('SAVEPOINT s');
+  for (const v of ['unity', 'godot']) DB.db.exec(`UPDATE challenges SET app = '${v}' WHERE tid = '${tid}'`);
+  for (const v of ["'web'", "'Unity'", "''", 'NULL', '1']) {
+    assert.throws(() => DB.db.exec(`UPDATE challenges SET app = ${v} WHERE tid = '${tid}'`), /CHECK|NOT NULL/, v);
+  }
+  DB.db.exec('ROLLBACK TO s');
+  DB.db.exec('RELEASE s');
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore.filter((x) => x.name !== 'challenges')) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.match(objectsAfter.find((x) => x.name === 'challenges').sql, /app TEXT NOT NULL DEFAULT 'godot' CHECK \(app IN \('godot', 'unity'\)\)/);
+  assert.deepEqual(objectsAfter.map((o) => o.name), objectsBefore.map((o) => o.name), 'no new table or index');
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(CHALLENGE_APP[0]).db), 'the same schema as a database made from nothing');
+  audit(env);
+
+  // the server on it: an old room's page says app godot
+  for (const t of before.challenges) {
+    const page = await get(env, c, `/v1/t/${t.tid}`);
+    assert.equal(page.status, 200, JSON.stringify(page.body));
+    assert.equal(page.body.t.app, 'godot', t.tid);
+  }
+  audit(env);
+});

@@ -25,7 +25,7 @@ describe('invites', () => {
     assert.deepEqual([inv.status, inv.body.ok], [200, true]);
     const seen = (await lobby(env, other)).body;
     assert.deepEqual(seen.invites, [
-      { tid, host: host.id, host_name: 'P1', name: 'FRIDAY CUP', code: '123456', fee: 20, size: 2, paid: 1, total: 4, pw: false, rules: '', created: T0, invited: T0 + 10 * SEC },
+      { tid, host: host.id, host_name: 'P1', name: 'FRIDAY CUP', code: '123456', fee: 20, size: 2, paid: 1, total: 4, pw: false, rules: '', created: T0, invited: T0 + 10 * SEC, app: 'godot' },
     ]);
     assert.deepEqual([seen.coins, seen.active], [200, '']);
     assert.deepEqual(await inviteIds(env, host), [], 'not the host\'s own');

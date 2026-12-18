@@ -14,10 +14,12 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0015      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0017      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
-                             (MONEY SAFETY below). Each number once, from 0001 with no gap: a
+                             (MONEY SAFETY below), 0017_challenge_app.sql the app a paid
+                             challenge was made in (paid_same_app, SETTINGS below; it follows
+                             0016 of the money lane). Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
@@ -341,6 +343,11 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               form (the log says so once).
     room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms (MATCH
                               SERVER below).
+    paid_same_app             PAID ROOMS: SAME APP ONLY: a join into a paid challenge made in the
+                              other app (the Unity game sends app "unity" on create and join; the
+                              Godot game sends none) is refused, 409 "other_app", and pays nothing
+                              (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
+                              migration 0017 (as the wa-api that reads it does).
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
   account, kept in place of the old one (which restores nothing any more); closed by maintenance as
   the other money calls are; a closed account gets 403 "closed". No game calls it yet.

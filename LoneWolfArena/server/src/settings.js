@@ -168,6 +168,9 @@ const SPEC = {
   // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
   // matches (FRIENDS: friends only; NOBODY: no search); off by default
   match_friends_only: [() => false, flag],
+  // paid challenges (challenges.js join): a join from another app than the challenge's (the Unity
+  // game, the Godot game) is refused, 409 "other_app"; off by default
+  paid_same_app: [() => false, flag],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
@@ -176,6 +179,7 @@ export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
 export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
+  'paid_same_app',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

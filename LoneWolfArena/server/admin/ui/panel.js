@@ -2526,7 +2526,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app']],
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
@@ -2661,6 +2661,12 @@
       type: 'flag',
       what: 'Online quick matches follow each player\'s DUEL CHALLENGES FROM: FRIENDS meets only friends, NOBODY cannot search. Blocks always count.',
       old: 'Only the new game sends it; older versions search as before.',
+    },
+    paid_same_app: {
+      title: 'PAID ROOMS: SAME APP ONLY',
+      type: 'flag',
+      what: 'A Unity phone cannot join a paid room made in the Godot game, nor the other way. Nothing is paid.',
+      old: 'Godot versions send no app: their rooms, and rooms made before this, count as the Godot game\'s.',
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
