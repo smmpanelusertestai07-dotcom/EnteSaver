@@ -196,7 +196,9 @@ namespace WolfArena.UI
 
         /// <summary>_paid_error: what the game's server said no with: NOT ENOUGH COINS, NOT AVAILABLE RIGHT NOW and why, or its words:
         /// on the page `kind` when it is the one open (its status line), else in a notice (over the lobby once the page closed:
-        /// RoomsEnv.Shown).</summary>
+        /// RoomsEnv.Shown). Not in Godot ([sp-coins], the paid rooms across apps: Tools/ported_from/unity_only.txt): a paid room
+        /// of the other version of the game (ServerApi.OTHER_APP) is always said in a PAID CHALLENGE popup, over the page that
+        /// asked too (whose status line says it under the popup).</summary>
         public void PaidError(string err, string kind)
         {
             if (err == "coins")
@@ -210,9 +212,10 @@ namespace WolfArena.UI
                 return;
             }
             string text = ServerApi.ErrText(!string.IsNullOrEmpty(err) ? err : "net");
-            if (Page == kind && env.Shown())
+            bool onPage = Page == kind && env.Shown();
+            if (onPage)
                 view.Note(text);
-            else
+            if (!onPage || err == ServerApi.OTHER_APP)  // [sp-coins] the other app's room: a popup over the page too
                 view.Notice("PAID CHALLENGE", text);
         }
 

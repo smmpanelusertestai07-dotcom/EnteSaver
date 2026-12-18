@@ -190,6 +190,10 @@ namespace WolfArena.Server
             ["code"] = "CODE NOT FOUND", ["self"] = "THIS IS YOUR OWN CODE", ["closed"] = "COINS MOVED TO ANOTHER PHONE",
             ["server_full"] = "SERVER IS FULL", ["maintenance"] = CLOSED_TEXT, ["off"] = CLOSED_TEXT, ["blocked"] = "ACCOUNT BLOCKED",
         };
+        /// [sp-coins] 409 "other_app" (OTHER_APP): the paid room is played on the other version of the game (Unity's or
+        /// Godot's app), which a paid room does not mix; ErrText says it (ERR_TEXT stays Godot's), RoomsFlow.PaidError in
+        /// a popup.
+        public const string OTHER_APP_TEXT = "THIS PAID ROOM IS PLAYED ON ANOTHER VERSION OF THE GAME. A PAID ROOM ONLY TAKES PLAYERS ON THE SAME VERSION: PICK ANOTHER ROOM OR CREATE YOUR OWN.";
         /// A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say (FullText:
         /// with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default).
         public const string SERVER_FULL_FMT = "SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
@@ -396,6 +400,8 @@ namespace WolfArena.Server
         {
             if (string.IsNullOrEmpty(err))
                 return "";
+            if (err == OTHER_APP)
+                return OTHER_APP_TEXT;              // [sp-coins] the paid rooms across apps (not in Godot's ERR_TEXT)
             return ERR_TEXT.TryGetValue(err, out string text) ? text : NO_ANSWER;
         }
 
