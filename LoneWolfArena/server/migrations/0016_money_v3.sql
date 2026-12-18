@@ -20,3 +20,7 @@ ALTER TABLE admin_users ADD COLUMN totp_new_at INTEGER NOT NULL DEFAULT 0;
 -- money v3 B16 (the runtime setting adult_only, off by default): when the player said in the game
 -- that he is 18 or older (POST /v1/adult; ms), 0 never.
 ALTER TABLE accounts ADD COLUMN adult INTEGER NOT NULL DEFAULT 0;
+
+-- money v3 B4 (admin/src/books.js creditOrder, CREDIT THIS ORDER): the admin who credited the order
+-- by hand ('' = credited by a payment check or webhook, or not credited).
+ALTER TABLE pay_orders ADD COLUMN credited_by TEXT NOT NULL DEFAULT '';

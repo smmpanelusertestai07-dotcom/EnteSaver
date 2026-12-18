@@ -12,6 +12,10 @@ import { istTime } from '../../src/util.js';
 
 export const COINS_MAX = 100000; // coins one ADD or MINUS may move
 
+// Why an admin cannot add DIAMONDS (money v3 B5; the BONUS TO ALL of home.js says the same).
+export const NO_DIAMONDS =
+  'ADD gives COINS (DEPOSIT) only. DIAMONDS come only from prizes: to give back a withdrawal, REJECT it; to give back a room\'s fees, FORCE REFUND it.';
+
 const stateOf = (a) => (a.closed ? (a.blocked ? 'blocked' : 'moved') : 'open');
 
 const SORTS = {
@@ -206,12 +210,17 @@ const CONFIRMED = '(a.name = ?6 COLLATE NOCASE OR substr(a.id, 1, 8) = lower(?6)
 //   -> {again, deposit, winning}. A ledger row (kind 'admin', note = the reason) the player reads as
 //   "Added by admin: <reason>" / "Removed by admin: <reason>". Never below zero in either wallet;
 //   not on an account a recovery closed (409 "moved"); 409 "low" {have}: not that many to take.
+//   ADD goes to DEPOSIT only (money v3 B5): WINNING (DIAMONDS, what a withdrawal pays out in
+//   rupees) comes only from prizes, so ADD to WINNING is refused, 400 "bad" {field: "wallet", why:
+//   "diamonds"}: a withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
+//   MINUS takes from either.
 export async function coins(cx) {
   const b = cx.body;
   const id = idOf(b.id);
   const op = opOf(b);
   if (b.action !== 'add' && b.action !== 'minus') throw bad('action', 'ADD or MINUS.');
   if (b.wallet !== 'deposit' && b.wallet !== 'winning') throw bad('wallet', 'DEPOSIT (COINS) or WINNING (DIAMONDS).');
+  if (b.action === 'add' && b.wallet === 'winning') throw new HttpError(400, 'bad', { field: 'wallet', why: 'diamonds', msg: NO_DIAMONDS });
   const amount = amountOf(b.amount, COINS_MAX);
   const reason = textOf(b.reason, 'reason', 1, 120);
   const d = b.action === 'add' ? amount : -amount;

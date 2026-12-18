@@ -386,6 +386,22 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
   The new wa-api reads accounts.adult only while adult_only is on and the version only while
   paid_min_version is set, so it works on a database without 0016 until then; apply 0016 first
   anyway (wa-admin's TWO-STEP LOGIN and POST /v1/adult need it).
+  WA-ADMIN (needs 0016: pay_orders.credited_by)
+    CREDIT THIS ORDER (B4; TRANSACTIONS > COIN ORDERS, POST orders/credit {oid, note, utr?}): for
+      an order the owner saw paid that no automatic check will credit: pending or failed, never
+      credited, and not open (made before ORDERS_WATCHED_FROM, or its checks ended unpaid). One
+      guarded batch credits it as a SUCCESS would now (src/pay.js credit: its coins and a 'buy'
+      row to the account it belongs to now, its price to BOUGHT) and closes it (state paid,
+      paid_at, closed_at, credited_by). Exactly once: a SUCCESS webhook that comes later finds it
+      paid and adds nothing; an order a webhook credited first is refused; two clicks or two
+      admins credit once. Each refusal is 409 "state" {why, msg}: paid (already credited, by the
+      payment service or by hand: by), orphan, less (less than one coin's price was paid), open
+      {until} (the cron still checks it: its coins come by themselves), gone (no account).
+      Never use ADD for an order: it would not close it.
+    ADD and BONUS TO ALL give COINS (DEPOSIT) only (B5): DIAMONDS (WINNING, what a withdrawal pays
+      out) come only from prizes. ADD to WINNING and a BONUS TO ALL in DIAMONDS answer 400 "bad"
+      {field: "wallet", why: "diamonds", msg}. MINUS still takes from either wallet. A
+      withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers

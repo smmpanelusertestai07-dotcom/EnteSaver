@@ -330,8 +330,9 @@ async function failed(env, o, now) {
 // life's link is never taken for an old one's (and for a buyer deleted after it moved on, the payment
 // is its new life's alone); an account counts only when its row is the life the link moved into
 // (made before the link). tools/fill_bought.sql (migration 0009) counts the same from the other end.
-const HOPS = `WITH RECURSIVE hop(id, at, n) AS (
-    SELECT ?4, ?3, 0
+// (pid, now: the SQL of the buyer's account and of the moment; ?4 and ?3 in credit's batch)
+const hopsSql = (pid, now) => `WITH RECURSIVE hop(id, at, n) AS (
+    SELECT ${pid}, ${now}, 0
     UNION ALL
     SELECT l.pid, l.at, hop.n + 1 FROM hop JOIN ledger l ON l.ref = hop.id AND l.kind = 'recover_in'
       WHERE hop.n < 32 AND NOT EXISTS (SELECT 1 FROM admin_log d WHERE d.action = 'delete' AND d.target = hop.id
@@ -340,12 +341,15 @@ const HOPS = `WITH RECURSIVE hop(id, at, n) AS (
 // call's now, while this call waited for TranzUPI, made the life the payment is for)
 const LIVES = 'FROM hop JOIN accounts a ON a.id = hop.id AND (a.created <= hop.at OR hop.n = 0)';
 // BOUGHT: every account of the chain (the withdraw rule's total, src/withdraw.js).
-const BOUGHT_CHAIN = `${HOPS} SELECT a.id ${LIVES}`;
+export const boughtChainSql = (pid, now) => `${hopsSql(pid, now)} SELECT a.id ${LIVES}`;
+const BOUGHT_CHAIN = boughtChainSql('?4', '?3');
 // HOME: the account the coins go to: the last account of the chain that is there, unless that one
 // moved on itself (the account it moved into is gone: deleted): then none, and the order is an
 // orphan. A blocked account is its own home (it keeps its coins), as for the admin panel's REJECT.
-const HOME = `${HOPS} SELECT id FROM (SELECT a.id, a.closed, a.moved_to ${LIVES} ORDER BY hop.n DESC LIMIT 1)
+// (The admin panel's CREDIT THIS ORDER credits the same way: admin/src/books.js creditOrder.)
+export const payHomeSql = (pid, now) => `${hopsSql(pid, now)} SELECT id FROM (SELECT a.id, a.closed, a.moved_to ${LIVES} ORDER BY hop.n DESC LIMIT 1)
   WHERE NOT (closed = 1 AND moved_to != '')`;
+const HOME = payHomeSql('?4', '?3');
 // (the coins and the buy row only where this batch made the order paid)
 const MINE = "EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND op = ?2 AND state = 'paid')";
 

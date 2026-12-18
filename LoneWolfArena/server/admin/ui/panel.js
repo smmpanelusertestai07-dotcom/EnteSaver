@@ -1453,16 +1453,13 @@
     );
   }
 
-  // BONUS TO ALL: amount, wallet, reason; REVIEW asks the server how many players get it and the
-  // total; YES gives it (the server pays only if the number of players is still the one shown).
+  // BONUS TO ALL: amount, reason; REVIEW asks the server how many players get it and the total; YES
+  // gives it (the server pays only if the number of players is still the one shown). COINS
+  // (DEPOSIT) only: DIAMONDS come only from prizes (money v3 B5; the server refuses them too).
   function bonusSheet(after) {
     const amount = numInput({ maxLength: 5, placeholder: 'e.g. 10', enterKeyHint: 'next' });
-    const fAmount = field('COINS FOR EACH PLAYER', amount, { hint: 'A whole number from 1 to 10,000.' });
-    const wallet = choice('WALLET', [['deposit', 'COINS', 'DEPOSIT: for entry fees', 'coin'], ['winning', 'DIAMONDS', 'WINNING: can be withdrawn', 'gem']], 'deposit');
-    // (the wallet comes first, and the amount's label names what it gives: COINS or DIAMONDS)
-    wallet.el.addEventListener('change', () => {
-      fAmount.querySelector('.field-label').textContent = `${wallet.value === 'winning' ? 'DIAMONDS' : 'COINS'} FOR EACH PLAYER`;
-    });
+    const fAmount = field('COINS FOR EACH PLAYER', amount, { hint: 'A whole number from 1 to 10,000. COINS only: DIAMONDS come only from prizes.' });
+    const wallet = { value: 'deposit' };
     const reason = textInput({ maxLength: 80, placeholder: 'e.g. Welcome bonus', enterKeyHint: 'done' });
     const fReason = field('REASON (PLAYERS READ IT)', reason, { hint: 'Players see “Bonus: <reason>” in their coin history.' });
     const once = h('input', { type: 'checkbox', checked: true });
@@ -1491,7 +1488,7 @@
     changeSheet({
       title: 'BONUS TO ALL',
       key: 'bonus',
-      fields: [wallet.el, fAmount, fReason, onceBox],
+      fields: [fAmount, fReason, onceBox],
       submit: 'REVIEW',
       focus: amount,
       async check() {
@@ -2032,6 +2029,8 @@
         const p = { id: a.id, action: what.value, wallet: wallet.value, amount: n, reason: r };
         const add = p.action === 'add';
         const gem = p.wallet === 'winning';
+        // (money v3 B5: the server refuses it too)
+        if (add && gem) throw new Problem('ADD gives COINS only: DIAMONDS come only from prizes. REJECT or FORCE REFUND gives them back.', wallet.el);
         const have = gem ? a.winning : a.deposit;
         const word = gem ? 'DIAMONDS' : 'COINS';
         if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${word}.`, fAmount);
@@ -2548,7 +2547,62 @@
       h('div.o-meta.meta', null, who(o.pid, o.name), h('span.dotsep', { text: `made ${when(o.created)}` }), o.paid_at ? h('span.dotsep', { text: `paid ${when(o.paid_at)}` }) : null),
       h('div.o-meta.meta', null, o.utr ? ['UTR ', h('span.mono', { text: o.utr }), h('span.dotsep')] : null, 'Order ', h('span.mono', { text: o.oid })),
       orphan && o.utr ? h('div.o-meta', null, copyBox(o.utr, 'the UTR')) : null,
+      o.credited_by ? h('div.o-meta.meta', null, icon('check'), h('span', { text: `Credited by hand by ${o.credited_by}` })) : null,
+      o.can_credit
+        ? h(
+            'div.o-meta',
+            null,
+            h('p.help', { text: o.by_hand ? 'Made before the automatic checks: if it was paid, credit it here (never with ADD).' : 'Its checks ended unpaid: if it was paid, credit it here (never with ADD).' }),
+            h('div.btns', null, button('CREDIT THIS ORDER', 'coin', 'btn-sm', () => creditSheet(o))),
+          )
+        : null,
     );
+  }
+
+  // CREDIT THIS ORDER (money v3 B4): the coins of an order the owner saw paid, once; the order closes
+  // so a late payment message adds nothing (the server checks it all again).
+  function creditSheet(o) {
+    const note = textInput({ maxLength: 120, placeholder: 'e.g. Seen paid in the payment dashboard', enterKeyHint: 'next' });
+    const fNote = field('HOW YOU KNOW IT WAS PAID', note, { hint: 'Kept in the audit log.' });
+    const utr = textInput({ maxLength: 30, placeholder: 'e.g. 412345678901', enterKeyHint: 'done' });
+    const fUtr = field('UTR (IF YOU HAVE IT)', utr, { hint: 'The bank reference: 6 to 30 letters and digits.' });
+    changeSheet({
+      title: 'CREDIT THIS ORDER',
+      oneStep: true,
+      key: `credit:${o.oid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', { cls: 'plus' }, icon('coin'), `+${num(o.coins)}`, h('small', { text: 'COINS (DEPOSIT)' })),
+          h('dl', null, h('dt', { text: 'ORDER' }), h('dd', { text: `${o.oid} · ${rupees(o.inr)}` }), h('dt', { text: 'PLAYER' }), h('dd', null, who(o.pid, o.name))),
+        ),
+        h('p.help', { text: 'Its COINS go to the player once and the order closes: a later payment message adds nothing.' }),
+      ],
+      fields: [fNote, fUtr],
+      submit: 'YES, CREDIT IT',
+      focus: note,
+      check() {
+        const t = note.value.trim();
+        if (!t) throw new Problem('Write how you know it was paid.', fNote);
+        const u = utr.value.trim();
+        if (u && !/^[0-9A-Za-z]{6,30}$/.test(u)) throw new Problem('The UTR: 6 to 30 letters and digits, or nothing.', fUtr);
+        return { payload: { oid: o.oid, note: t, utr: u }, sig: `${t}|${u}` };
+      },
+      run: (p, op) => api('POST', 'orders/credit', { ...p, op }),
+      fieldOf: { note: fNote, utr: fUtr },
+      conflict(e, sheet) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+        sheet.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(res) {
+        route(true);
+        return res.again ? 'Credited already: nothing more was added.' : `Credited: ${num(res.coins)} COINS to ${res.to_name || 'the player'}. The order is closed.`;
+      },
+    });
   }
 
   // ---------------------------------------------------------------- SETTINGS

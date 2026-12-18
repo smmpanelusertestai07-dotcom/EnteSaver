@@ -16,7 +16,7 @@ import { endSession, login, logout, logoutAll, me, passwordCheck, passwordSet, s
 import { bonusAll, bonusPreview, home } from './home.js';
 import { answer, bounced, claim, withdrawals } from './withdrawals.js';
 import { block, coins, remove, unblock, user, users } from './users.js';
-import { ledger, orders, refundUpi } from './books.js';
+import { creditOrder, ledger, orders, refundUpi } from './books.js';
 import { refundRoom, rooms } from './rooms.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
@@ -63,6 +63,7 @@ const API = new Map([
   ['GET ledger', [ledger]],
   ['GET orders', [orders]],
   ['POST orders/upi_refunded', [refundUpi]],
+  ['POST orders/credit', [creditOrder]],
   ['GET rooms', [rooms]],
   ['POST rooms/refund', [refundRoom]],
   ['GET settings', [getSettings]],

@@ -166,8 +166,12 @@ const ELIGIBLE = `closed = 0 AND (?6 = 0 OR NOT EXISTS (SELECT 1 FROM ledger l W
 function bonusOf(v) {
   const b = v;
   const amount = amountOf(typeof b.amount === 'string' && /^[0-9]{1,6}$/.test(b.amount) ? Number(b.amount) : b.amount, BONUS_MAX);
+  // (DEPOSIT only, money v3 B5: DIAMONDS come only from prizes; users.js NO_DIAMONDS)
   const wallet = b.wallet ?? 'deposit';
-  if (wallet !== 'deposit' && wallet !== 'winning') throw bad('wallet', 'DEPOSIT (COINS) or WINNING (DIAMONDS).');
+  if (wallet === 'winning') {
+    throw new HttpError(400, 'bad', { field: 'wallet', why: 'diamonds', msg: 'A bonus gives COINS (DEPOSIT) only. DIAMONDS come only from prizes.' });
+  }
+  if (wallet !== 'deposit') throw bad('wallet', 'DEPOSIT (COINS).');
   const reason = textOf(b.reason, 'reason', 1, 80);
   const once = b.once === true || b.once === '1' || b.once === 'true' ? 1 : 0;
   return { amount, wallet, reason, once };
