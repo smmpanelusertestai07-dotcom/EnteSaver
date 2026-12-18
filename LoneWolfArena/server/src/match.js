@@ -119,7 +119,10 @@ function idList(v, max) {
 // else counts as absent (never 400: old games send none, and another build may send another form).
 // It is never stored, never logged and never sent to a match host. While the runtime setting
 // match_integrity_refuse is on (off by default), a ticket saying sig=mismatch (the game's APK is
-// not signed with the game's own key) is 403 "integrity"; a leave is never refused.
+// not signed with the game's own key) is 403 "integrity" for a quick match or a custom room; a
+// leave is never refused, nor a paid room's seat (its fee is paid: a game that says sig=mismatch
+// is refused where a paid challenge is made or joined, src/challenges.js create and join, before
+// any coin moves).
 export const INTEGRITY_MAX = 80;
 const INTEGRITY_RE = /^v1 sig=(ok|mismatch|unknown)( [a-z]{2,5}=[01?]){0,8}$/;
 
@@ -128,6 +131,11 @@ export function integrityOf(v) {
   if (typeof v !== 'string' || v.length > INTEGRITY_MAX) return null;
   const m = INTEGRITY_RE.exec(v);
   return m ? m[1] : null;
+}
+
+/** 403 "integrity" for a report's sig (integrityOf) of 'mismatch' while match_integrity_refuse is on (cfg: the runtime settings). */
+export function refuseIntegrity(cfg, sig) {
+  if (sig === 'mismatch' && cfg.match_integrity_refuse === true) throw new HttpError(403, 'integrity');
 }
 
 // ------------------------------------------------------------ POST /v1/match/ticket
@@ -306,8 +314,8 @@ function meetingOf(a, cfg) {
 // {integrity?} (THE INTEGRITY REPORT).
 // -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
 // 403 "banned" {until, level, reason} (standingOf); 403 "integrity" (sig=mismatch while
-// match_integrity_refuse is on); 403 "nobody" (meetingOf); 503 "match_off" (no host, or it cannot be
-// reached).
+// match_integrity_refuse is on; never for a paid room's seat); 403 "nobody" (meetingOf); 503
+// "match_off" (no host, or it cannot be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -329,7 +337,9 @@ export async function ticket(cx) {
   const ban = standingOf(st, owned.results[0] ?? null, nowS);
   if (ban) throw new HttpError(403, 'banned', ban);
   const cfg = await cfgOf(cx);
-  if (a.sig === 'mismatch' && cfg.match_integrity_refuse === true) throw new HttpError(403, 'integrity');
+  // (a paid room's seat never: its player paid its fee; such a game is refused where a paid
+  // challenge is made or joined, before it pays)
+  if (!a.tid) refuseIntegrity(cfg, a.sig);
   const meeting = meetingOf(a, cfg);
   let host;
   let mode = a.mode;

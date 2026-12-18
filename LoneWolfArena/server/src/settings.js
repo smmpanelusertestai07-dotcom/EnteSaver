@@ -172,7 +172,8 @@ const SPEC = {
   // game, the Godot game) is refused, 409 "other_app"; off by default
   paid_same_app: [() => false, flag],
   // the match ticket (match.js THE INTEGRITY REPORT): a ticket whose game says sig=mismatch (an APK
-  // not signed with the game's key) is refused, 403 "integrity"; off by default
+  // not signed with the game's key) is refused, 403 "integrity", and so are its paid challenges'
+  // create and join, before any coin moves (challenges.js; a paid room's seat never); off by default
   match_integrity_refuse: [() => false, flag],
   // the relay (relay/src/hub.js): a filter with a wildcard the games never use is refused
   // (relay_exact_subs), and so is a login whose signed time was used before (relay_replay_check);

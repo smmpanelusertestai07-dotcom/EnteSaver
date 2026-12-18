@@ -11,7 +11,7 @@ import { INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, 
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
-import { votesInRoom } from './match.js';
+import { integrityOf, refuseIntegrity, votesInRoom } from './match.js';
 import { loadSnap, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
 import { ID_RE, cleanText, randomHex } from './util.js';
 
@@ -80,22 +80,33 @@ const flag = (v, dflt) => (v === undefined ? dflt : typeof v === 'boolean' ? v :
 const APPS = new Set(['godot', 'unity']);
 export const appOf = (v) => (v === undefined || v === null ? 'godot' : APPS.has(v) ? v : null);
 
-// POST /v1/t/create {code, name, size, fee, rules, public, pw, app?} -> {tid, coins, win_coins}. The
-// host needs the fee in coins but pays nothing now: the fee is taken at the start (a cancel before
-// that costs nothing). fee: one of the runtime setting `fees`. app: "unity" from the Unity game (none:
-// the Godot game), kept on the challenge. 409 "busy" (an active challenge already), 402 "coins".
+// THE INTEGRITY REPORT (src/match.js integrityOf, refuseIntegrity; design MATCH_SERVER.txt TICKETS):
+// a create or join may carry "integrity" as a match ticket does. While match_integrity_refuse is
+// on, one whose game says sig=mismatch is 403 "integrity" before any coin moves (before the account's
+// own challenge is settled, before the gate): such a game never pays into a paid room, and the seat
+// of a paid room is never refused for it (its player paid). Only the sig is read; the report is never
+// stored or logged.
+
+// POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?} -> {tid, coins,
+// win_coins}. The host needs the fee in coins but pays nothing now: the fee is taken at the start (a
+// cancel before that costs nothing). fee: one of the runtime setting `fees`. app: "unity" from the
+// Unity game (none: the Godot game), kept on the challenge. 403 "integrity" (THE INTEGRITY REPORT),
+// 409 "busy" (an active challenge already), 402 "coins".
 export async function create(cx) {
   const b = parseJson(cx.raw);
+  const cfg = await cfgOf(cx);
   const code = typeof b.code === 'string' && CODE_RE.test(b.code) ? b.code : null;
   const name = cleanText(b.name, 1, 24);
   const size = SIZES.includes(b.size) ? b.size : null;
-  const fee = (await cfgOf(cx)).fees.includes(b.fee) ? b.fee : null;
+  const fee = cfg.fees.includes(b.fee) ? b.fee : null;
   const rules = b.rules === undefined ? '' : cleanText(b.rules, 0, 300);
   const pub = flag(b.public, true);
   const pw = flag(b.pw, false);
   const app = appOf(b.app);
   if (code === null || name === null || size === null || fee === null || rules === null || pub === null || pw === null || app === null) throw bad();
-  const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
+  const me = await authenticate(cx);
+  refuseIntegrity(cfg, integrityOf(b.integrity));
+  const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active) throw new HttpError(409, 'busy');
   if (acct.coins < fee) throw new HttpError(402, 'coins');
   const db = cx.env.DB;
@@ -154,18 +165,23 @@ export async function getOne(cx, tid) {
   return ok(view(snap, acct.id), cx.now);
 }
 
-// POST /v1/t/<tid>/join {app?} -> {coins, win_coins}: pays the fee (DEPOSIT coins first, WINNING
-// coins for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins".
+// POST /v1/t/<tid>/join {app?, integrity?} -> {coins, win_coins}: pays the fee (DEPOSIT coins first,
+// WINNING coins for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins";
+// 403 "integrity" (THE INTEGRITY REPORT), before anything else of the challenge is read.
 // While the runtime setting paid_same_app is on, a join from another app than the challenge's
 // (app: "unity" from the Unity game, none from the Godot game) is 409 "other_app" and pays nothing:
 // the two games' matches never meet. Joining a challenge one is in already answers ok (a repeated
-// call changes nothing).
+// call changes nothing, and is never refused for its integrity report: he paid).
 export async function join(cx, tid) {
-  const app = appOf(parseJson(cx.raw).app);
+  const b = parseJson(cx.raw);
+  const app = appOf(b.app);
   if (app === null) throw bad();
-  const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
+  const me = await authenticate(cx);
+  const cfg = await cfgOf(cx);
+  if (me.active !== tid) refuseIntegrity(cfg, integrityOf(b.integrity));
+  const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active === tid) return ok({ coins: acct.coins, win_coins: acct.win_coins }, cx.now);
-  const sameApp = (await cfgOf(cx)).paid_same_app === true;
+  const sameApp = cfg.paid_same_app === true;
   const db = cx.env.DB;
   const op = randomHex(16);
   const now = cx.now;

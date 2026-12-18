@@ -266,12 +266,18 @@ GET  /v1/t/open                      -> {list: [CARD...] (open public challenges
      CARD = {tid, host, host_name, name, code, fee, size, paid (players who paid), total (2 x size),
              pw (bool), rules (text), created, invited (ms or 0), app ("godot" | "unity": the app
              the challenge was made in, PAID ROOMS ACROSS APPS below)}
-POST /v1/t/create {code, name, size, fee, rules, public, pw, app?}  [paid]
+POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?}  [paid]
                                      -> {tid, coins, win_coins}
      - code: the custom room's 6-digit ID; size 1 | 2 | 4 (players a side); fee: one of cfg.fees;
        name 1..24 chars; rules <= 300 chars (RoomRules.text).
      - app: "unity" from the Unity game; absent (every Godot version) or "godot": the Godot game.
        Kept on the challenge (challenges.app, migration 0017). Any other value: 400 "bad".
+     - integrity: the game's own check of itself, as on a match ticket (MATCH_SERVER.txt TICKETS,
+       THE INTEGRITY REPORT; another form counts as absent, never a 400). While the runtime setting
+       match_integrity_refuse is on (default OFF), sig=mismatch is 403 "integrity", given right
+       after the caller is checked: nothing is made and no coin moves. A paid room's seat is never
+       refused for it, so this check, and the join's, are where such a game is stopped before it
+       pays. Never stored, never logged.
      - Nothing is taken at create (the host's fee is taken at START), but the host must have the
        fee: 402 "coins". One active challenge per player (host or not): 409 "busy". It stays open
        at most OPEN_MAX (deadline = created + 20 min).
@@ -283,11 +289,15 @@ GET  /v1/t/<tid>                     -> {t: CARD + {state, started, ended, pot, 
      decided (why: votes | draw | split | novotes | noreport | nowinner | timeout | cancel |
      nostart).
      No such challenge: 404 "none" (also for every call below). A read settles it when due.
-POST /v1/t/<tid>/join {app?}  [paid] -> {coins, win_coins}  (pays the fee, DEPOSIT first; open only;
+POST /v1/t/<tid>/join {app?, integrity?}  [paid]
+                                     -> {coins, win_coins}  (pays the fee, DEPOSIT first; open only;
                                                            409 "full" when paid == total; 409 "busy";
                                                            402 "coins"; a repeat answers ok; one who
                                                            left may join again and pays again)
      - app: as on create (absent: the Godot game; another value: 400 "bad").
+     - integrity: as on create: while match_integrity_refuse is on, sig=mismatch is 403 "integrity"
+       before anything of the challenge is read (no entry, nothing paid, no ledger row); a member's
+       repeated join still answers ok (he paid).
      - PAID ROOMS ACROSS APPS: while the runtime setting paid_same_app is on (default OFF; wa-admin
        SETTINGS, THE GAME: PAID ROOMS: SAME APP ONLY), a join from another app than the
        challenge's is HTTP 409 with the body {"ok": false, "err": "other_app", "error":

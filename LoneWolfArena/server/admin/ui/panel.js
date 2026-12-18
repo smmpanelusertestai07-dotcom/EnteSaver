@@ -2672,7 +2672,7 @@
     match_integrity_refuse: {
       title: 'REFUSE RE-SIGNED GAMES',
       type: 'flag',
-      what: 'A phone whose game says its APK is not signed with our key gets no match seat (403 integrity).',
+      what: 'A game not signed with our key gets no quick or custom seat and cannot make or join a paid room.',
       old: 'Only builds that send the check can be refused; older versions play as before.',
     },
     relay_exact_subs: {

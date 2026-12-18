@@ -356,11 +356,14 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
     relay_replay_check        RELAY: NO REPEATED LOGIN: a relay login whose signed time was used
                               before by that account, or is over 5 minutes older than its newest,
                               gets CONNACK 5 (SERVER.txt THE RELAY, LOGIN).
-    match_integrity_refuse    REFUSE RE-SIGNED GAMES: a match ticket whose game reports
-                              "integrity": "v1 sig=mismatch ..." (its APK is not signed with the
-                              game's key) is refused, 403 "integrity" (design MATCH_SERVER.txt
-                              TICKETS: THE INTEGRITY REPORT). The report is never stored or logged;
-                              a game that sends none, or another form, plays as before.
+    match_integrity_refuse    REFUSE RE-SIGNED GAMES: a quick match's or custom room's ticket
+                              whose game reports "integrity": "v1 sig=mismatch ..." (its APK is
+                              not signed with the game's key) is refused, 403 "integrity" (design
+                              MATCH_SERVER.txt TICKETS: THE INTEGRITY REPORT), and so is the
+                              create or join of a paid challenge, before any coin moves
+                              (SERVER.txt /v1/t/create). A paid room's seat is never refused: its
+                              player paid. The report is never stored or logged; a game that
+                              sends none, or another form, plays as before.
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
   account, kept in place of the old one (which restores nothing any more); closed by maintenance as
   the other money calls are; a closed account gets 403 "closed". No game calls it yet.

@@ -750,16 +750,21 @@ TICKETS
   400, since an old game sends none and another build may send another form. Only the sig is read;
   the report is never stored, never logged and never sent to a match host. While the runtime setting
   match_integrity_refuse is on (off by default: wa-admin SETTINGS > THE GAME > REFUSE RE-SIGNED
-  GAMES), an ask saying sig=mismatch is 403 "integrity" (quick, custom and paid rooms alike; checked
-  after the ban); ok, unknown and absent play as before. A phone can lie: the switch only stops a
-  re-signed game that reports itself honestly, so it is one sign among others, never the only one.
+  GAMES), an ask saying sig=mismatch is 403 "integrity" for a quick match or a custom room (checked
+  after the ban); ok, unknown and absent play as before. A paid room's ask is never refused for it:
+  its player paid the fee. The paid challenge's create and join take the same "integrity" field
+  instead (SERVER.txt POST /v1/t/create, /v1/t/<tid>/join): the same reading, the same switch, the
+  same 403 "integrity", given before any coin moves. So while the switch is on such a game cannot
+  make or join a paid challenge, and a player who paid always gets his seat (also one who paid
+  before the switch went on). A phone can lie: the switch only stops a re-signed game that reports
+  itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
   (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
-  0 for good>, level}, 403 integrity (sig=mismatch while match_integrity_refuse is on), 403 nobody
-  (DUEL CHALLENGES FROM is NOBODY while match_friends_only is on),
+  0 for good>, level}, 403 integrity (sig=mismatch while match_integrity_refuse is on; never a paid
+  room's ask), 403 nobody (DUEL CHALLENGES FROM is NOBODY while match_friends_only is on),
   403 player (not in that paid challenge), 403 owner (a start by a member), 404 none (no such
   challenge), 404 code (no such code, or a member blocks him or he blocks one), 409 version
   (another protocol or numbers: update), 409 state (the challenge is not started, past its
