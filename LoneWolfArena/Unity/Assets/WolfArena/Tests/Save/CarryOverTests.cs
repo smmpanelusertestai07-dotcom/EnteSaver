@@ -2,8 +2,8 @@
 // wrote: Quarantine (a byte-for-byte copy to <path>.unreadable-<unix ms>, one per content however often the app
 // starts, the "[LoneWolf] unreadable" line, the line GameState.Unreadable shows; the original only read; a store or a
 // log that throws cannot stop the copy), Lines, MayWrite, and ReadJson (game.gd read_json with the quarantine; a store
-// that throws is a file that could not be read) against the Godot-made settings files of Goldens/Save/settings/
-// (make_save.gd, Godot 4.7.2, pin 19eeff1). EraseCopies against settings_account.gd erase_files' rule
+// that throws is a file that could not be read) against the Godot-made settings phones of Goldens/Save/settings_v12/
+// (make_settings_v12.gd, Godot 4.7.2 on the game at 1.14.1, on make_save.gd's phones of settings/ and its own). EraseCopies against settings_account.gd erase_files' rule
 // (GodotEraseFiles): DELETE MY DATA leaves no quarantine copy.
 using System;
 using System.Collections.Generic;
@@ -235,9 +235,10 @@ namespace WolfArena.Save.Tests
         [Test]
         public void MayWriteOnlyAVersionThisBuildKnows()
         {
+            Assert.That(CarryOver.MayWrite(12, GameState.SETTINGS_VERSION), Is.True);     // (1.14: settings v12) [sp-release]
             Assert.That(CarryOver.MayWrite(11, GameState.SETTINGS_VERSION), Is.True);
             Assert.That(CarryOver.MayWrite(1, GameState.SETTINGS_VERSION), Is.True);
-            Assert.That(CarryOver.MayWrite(12, GameState.SETTINGS_VERSION), Is.False);
+            Assert.That(CarryOver.MayWrite(13, GameState.SETTINGS_VERSION), Is.False);
             Assert.That(CarryOver.MayWrite(3, GameState.PROFILE_VERSION), Is.True);
             Assert.That(CarryOver.MayWrite(4, GameState.PROFILE_VERSION), Is.False);
             Assert.That(CarryOver.MayWrite(long.MaxValue, GameState.SETTINGS_VERSION), Is.False);

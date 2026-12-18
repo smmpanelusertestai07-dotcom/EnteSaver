@@ -164,7 +164,8 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # version's files migrated; saves cut short between write_json's renames): settings.json, profile.json (signed by
 # Guard keyed for make_save.gd's test device, "test-device-0001" and "dev") and hud_layout.json (GameState.WriteJson
 # of layouts in the HUD editor's form, and of one as read_json reads it), with their .bak and .tmp.
-# Goldens/Save/read_from_unity.gd (Godot 4.7.2; game.gd, guard.gd and hud_layout.gd at the pin 19eeff1) runs game.gd
+# Goldens/Save/read_from_unity.gd (Godot 4.7.2; game.gd, guard.gd and hud_layout.gd at the pin 19eeff1; since the
+# settings v12 port at 09a26717, the game at 1.14.1: sp-release, unity_only.txt) runs game.gd
 # _ready's loads on each phone (_apply_saved_settings(_load_json(SETTINGS_PATH)), _load_profile, _load_json(HUD_PATH)
 # and HudLayout.current()), then Godot's own saves of what it holds, into from_unity/read_by_godot.json.
 # Tests/Save/FromUnityTests (a golden suite): the folder is what this build writes, byte for byte, in both cultures;

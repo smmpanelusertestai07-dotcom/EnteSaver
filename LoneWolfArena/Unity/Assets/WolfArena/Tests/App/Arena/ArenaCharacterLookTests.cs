@@ -55,7 +55,7 @@ namespace WolfArena.App.Tests
         public void FreeTheClock()
         {
             Time.captureDeltaTime = 0f;
-            CharacterModel.SetOutlineColor((int)GV.Int(Arena.Setting("outline_color")));
+            CharacterModel.SetOutlineColor(0);              // the one red since 1.14 (settings v12 dropped outline_color) [sp-release]
         }
 
         static IEnumerator Frames(int n)
@@ -79,7 +79,8 @@ namespace WolfArena.App.Tests
             yield return null;
             CharacterModel bot = entry.Arena.Bot.Model;
             Assert.That(bot, Is.Not.Null, "the bot's character model");
-            Assert.That(GV.Truthy(Arena.Setting("enemy_outline")), Is.True, "ENEMY OUTLINE: on in a new install");
+            Assert.Throws<System.Collections.Generic.KeyNotFoundException>(() => Arena.Setting("enemy_outline"),
+                "ENEMY OUTLINE: no setting since 1.14 (settings v12): always on [sp-release]");
             Assert.That(bot.Outlined, Is.True, "the other side's fighter");
             Assert.That(model.Outlined, Is.False, "never the player's own");
             Material outline = CharacterModel.OutlineMaterial();

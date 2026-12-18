@@ -18,7 +18,7 @@ extends SceneTree
 ## HudLayout.current()))) writes the very bytes of the file it read. FromUnityTests holds that to what the
 ## Unity game held when it wrote each phone and to what the port reads from the same files.
 ##
-## Run it with Godot 4.7.2 on the data lane's worktree (its Godot files are the pin's), with the lane's own
+## Run it with Godot 4.7.2 on a worktree whose Godot files are the pin's (PIN), with the lane's own
 ## user folder (<scratch> is the lane's scratch folder: never write a machine path into a file here):
 ##   XDG_DATA_HOME=<scratch>/data/xdg godot --headless --path <worktree>/LoneWolfArena \
 ##       -s <worktree>/LoneWolfArena/Unity/Goldens/Save/read_from_unity.gd -- \
@@ -33,7 +33,9 @@ extends SceneTree
 ## .bak and .tmp in the run's user folder: that is why it stops unless XDG_DATA_HOME names an absolute
 ## folder of the run's own (as make_save.gd's _user_folder_problem).
 
-const PIN := "19eeff1"
+## The commit of the Godot files the phones were last read with: the game at 1.14.1 and later (settings v12, which the
+## Unity build writes since sp-release ported it; up to then make_save.gd's pin 19eeff1).
+const PIN := "09a26717"
 const TEST_ID := "test-device-0001"
 const TEST_SECRET := "dev"          # guard.gd's secret when a build has none of 32+ characters
 const FOLDER := "from_unity"

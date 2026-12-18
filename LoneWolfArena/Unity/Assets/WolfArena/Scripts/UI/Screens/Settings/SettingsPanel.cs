@@ -82,7 +82,7 @@ namespace WolfArena.UI
         /// INFORMATION's starts with damage_numbers (HITS, from the removed HIT FEEDBACK page). The rest of the v11 hit
         /// settings (hit_ring, enemy_outline, outline_color, hit_marker, hit_marker_color, headshot_color, hit_sound,
         /// damage_color, damage_style, damage_direction: game.gd 1.14's REMOVED_V12) are on no page: a settings file
-        /// that has them still loads (GameState keeps them until the data lane's settings v12 drops them).</summary>
+        /// that has them still loads, and GameState's settings v12 drops them there (GameState.REMOVED_V12). [sp-release]</summary>
         public static readonly ReadOnlyCollection<ReadOnlyCollection<string>> TAB_KEYS = Array.AsReadOnly(new[]
         {
             Array.AsReadOnly(new[] { "graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns" }),

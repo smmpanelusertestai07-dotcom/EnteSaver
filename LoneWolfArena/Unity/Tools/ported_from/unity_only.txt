@@ -142,6 +142,15 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   Tests/Net.Protocol/GodotPhoneTests.cs (dotnet: every setting, the whole profile with its signature verified, the
   same player id and public key, no file changed or quarantined) and Tests/Server/GodotPhoneTests.cs (dotnet: the
   recovery code, the coin order not finished, the bonus shown, for the same account).
+  THE UPDATE OVER THE GODOT GAME, its settings (ported, game.gd 1.14 commit 3935ea0f; not Unity-only, listed here for
+  the lane): the Godot game 1.14.1 writes settings_version 12, so GameState is version 12 too (SETTINGS_VERSION 12,
+  REMOVED_V12, DEFAULT_SETTINGS, BOOL_SETTINGS_R8 and SETTING_RANGES without the ten HIT FEEDBACK settings,
+  MigrateSettings erases them from an older file, LoadSettings keeps none as an unknown key); before, an updated
+  player's file was newer than the game, kept aside and read-only. Goldens/Save/make_settings_v12.gd (the game at
+  1.14.1) reads make_save.gd's 28 settings phones and three of its own into Goldens/Save/settings_v12/ (expected.json
+  in make_save.gd's form plus kept_keys, the texts written, constants.json). Tests/Save/SettingsTests,
+  GoldenRoundTripTests, SettingsConstantsTests, CarryOverTests, RunTestsSettingsTests take it; the reverse golden
+  (FromUnityTests: from_unity/ and read_by_godot.json) was made again and read with the game at 09a26717.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio

@@ -68,13 +68,15 @@ namespace WolfArena.Net.Protocol.Tests
         [Test]
         public void EverySettingComesOverAsTheGodotGameReadsIt()
         {
-            NeedSettingsOfTheGodotGame();
             GameState game = LoadAll();
             var settings = (GDict)expected["settings"];
             Assert.That(settings.Count, Is.GreaterThan(40), "the whole settings file");
             foreach (var setting in settings)
                 Assert.That(Text(game.Settings.Get(setting.Key)), Is.EqualTo(Text(setting.Value)), "settings." + setting.Key);
             Assert.That(game.SettingsReadOnly, Is.False, "read whole: the game may save it again");
+            game.PersistSettings();
+            Assert.That(files.Files["user://settings.json"], Is.EqualTo(written["user://settings.json"]),
+                "its next save writes the file as the Godot game wrote it (settings v12 both)");
         }
 
         [Test]
@@ -106,25 +108,12 @@ namespace WolfArena.Net.Protocol.Tests
         [Test]
         public void OpeningThePhoneChangesNoFileAndQuarantinesNothing()
         {
-            NeedSettingsOfTheGodotGame();
             GameState game = LoadAll();
             new Cloud(null, clock, files, game, null, log) { Restore = new FakeRestoreLink() }.PrepareIdentity();
             Assert.That(CarryOver.Lines(), Is.Empty, "no file the Unity game could not read");
             Assert.That(files.Files.Keys, Is.EquivalentTo(written.Keys), "no file made or deleted");
             foreach (var file in written)
                 Assert.That(files.Files[file.Key], Is.EqualTo(file.Value), file.Key + ": not a byte changed");
-        }
-
-        /// The settings file of the phone is settings_version 12 (game.gd SETTINGS_VERSION since 1.14: the ten HIT FEEDBACK
-        /// settings of REMOVED_V12 are gone). A game whose own version is lower keeps a copy of the file aside and reads the
-        /// settings read-only (CarryOver.MayWrite), so an updated player's later changes would never be saved: the two tests
-        /// that read the settings wait for GameState's settings v12, then run by themselves.
-        static void NeedSettingsOfTheGodotGame()
-        {
-            if (GameState.SETTINGS_VERSION < 12)
-                Assert.Ignore("TODO(settings v12): the phone's settings.json is settings_version 12 (game.gd 1.14, REMOVED_V12) and "
-                    + "GameState.SETTINGS_VERSION is " + GameState.SETTINGS_VERSION.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + ": it would keep a copy aside and read the settings read-only (lane sp-release ports v12 next)");
         }
 
         GameState LoadAll()

@@ -1,6 +1,6 @@
 {
 	"about": "What Godot 4.7.2 read, with the game's own code at the pin, on each phone of from_unity/ (the user:// files the Unity build left: Tests/Save/FromUnityTests.cs), as \"loaders\" says, with Guard keyed for \"test_unique_id\" and \"test_secret\". Per phone: \"given\" = its files (bytes, SHA-256); for each save \"read_from\" = the file read_json took (\"\" when none) and, when it took one, \"loaded\" = what Game holds after the loads ({\"value\", \"types\"}); the profile's \"verified\" = Guard.verify_dict's ok, \"signed_text\" = the text its signature is over, \"flags\" = Guard.flags after _load_profile; the HUD layout's \"uses_saved\" = HudLayout.current() takes it (\"_v\" is HudLayout.VERSION) and \"current\" = HudLayout.current(); \"saved_back_same\" = Godot's own save of what it holds writes the bytes of the file it read; \"unchanged\" = the loads left the phone's files as they were (game.gd saves over a profile whose signature fails).",
-	"pin": "19eeff1",
+	"pin": "09a26717",
 	"godot": "4.7.2-stable (official)",
 	"test_unique_id": "test-device-0001",
 	"test_secret": "dev",
@@ -17,19 +17,19 @@
 					"sha256": "d0da51cbd4e08b44613811b59bb949e39bee1fb37e1f64fce9b7c1532f41eb6e"
 				},
 				"settings.json": {
-					"bytes": 1849,
-					"sha256": "112e1d0754290274977da00f24ecd4237f3b1f3079c8204baadec03eaec6b4cb"
+					"bytes": 1630,
+					"sha256": "983332bf5bbc3db95ce90a197a133c8b0a60b184978399540078911f4d3c9639"
 				},
 				"settings.json.bak": {
-					"bytes": 1849,
-					"sha256": "c0bde67ee242508b43b6a07d13834028eb9f61bf44dae319f874dd718ac9a6fd"
+					"bytes": 1630,
+					"sha256": "b57484eafc282c508b43309a14d7d06d7ab26a2ab5d82851a7254842bd5ef1bd"
 				}
 			},
 			"settings": {
 				"read_from": "settings.json",
 				"loaded": {
 					"value": {
-						"settings_version": 11,
+						"settings_version": 12,
 						"mode": "training",
 						"graphics": 1,
 						"graphics_auto": true,
@@ -76,20 +76,10 @@
 						"direct_connect": true,
 						"paid_invites": true,
 						"wall_quick": true,
-						"hit_ring": false,
-						"enemy_outline": true,
 						"gunshot_alerts": true,
 						"kill_badges": true,
 						"damage_numbers": true,
 						"dynamic_crosshair": true,
-						"outline_color": 0,
-						"hit_marker": true,
-						"hit_marker_color": 0,
-						"headshot_color": 0,
-						"hit_sound": true,
-						"damage_color": 0,
-						"damage_style": 0,
-						"damage_direction": true,
 						"show_fps": false,
 						"sens_fire": 100
 					},
@@ -141,20 +131,10 @@
 						"direct_connect": "bool",
 						"paid_invites": "bool",
 						"wall_quick": "bool",
-						"hit_ring": "bool",
-						"enemy_outline": "bool",
 						"gunshot_alerts": "bool",
 						"kill_badges": "bool",
 						"damage_numbers": "bool",
 						"dynamic_crosshair": "bool",
-						"outline_color": "int",
-						"hit_marker": "bool",
-						"hit_marker_color": "int",
-						"headshot_color": "int",
-						"hit_sound": "bool",
-						"damage_color": "int",
-						"damage_style": "int",
-						"damage_direction": "bool",
 						"show_fps": "bool",
 						"sens_fire": "int"
 					}
@@ -310,19 +290,19 @@
 					"sha256": "5b9d59aa4aea48de41216eca4b41f6243385347824e1b31b40edda1fd62463db"
 				},
 				"settings.json.bak": {
-					"bytes": 1369,
-					"sha256": "d77a0a0c4a77ab001f9030b207a9b62ea3d103db46d9f3d5b6e1cba86c167a99"
+					"bytes": 1150,
+					"sha256": "401b615271dd83f4529404c08b56e4c0e0a691eb7269020f236521ea3b0dc9df"
 				},
 				"settings.json.tmp": {
-					"bytes": 1369,
-					"sha256": "1bf5e75794f15d7b9c5523653afc24933a389c520fb80db433348b6db6053911"
+					"bytes": 1150,
+					"sha256": "255caa35804c036527de78bca51c3287cb7b92295f4398511dfd2572efbead62"
 				}
 			},
 			"settings": {
 				"read_from": "settings.json.bak",
 				"loaded": {
 					"value": {
-						"settings_version": 11,
+						"settings_version": 12,
 						"mode": "training",
 						"graphics": 1,
 						"graphics_auto": true,
@@ -369,20 +349,10 @@
 						"direct_connect": true,
 						"paid_invites": true,
 						"wall_quick": true,
-						"hit_ring": false,
-						"enemy_outline": true,
 						"gunshot_alerts": true,
 						"kill_badges": true,
 						"damage_numbers": true,
 						"dynamic_crosshair": true,
-						"outline_color": 0,
-						"hit_marker": true,
-						"hit_marker_color": 0,
-						"headshot_color": 0,
-						"hit_sound": true,
-						"damage_color": 0,
-						"damage_style": 0,
-						"damage_direction": true,
 						"show_fps": false,
 						"sens_fire": 100
 					},
@@ -434,20 +404,10 @@
 						"direct_connect": "bool",
 						"paid_invites": "bool",
 						"wall_quick": "bool",
-						"hit_ring": "bool",
-						"enemy_outline": "bool",
 						"gunshot_alerts": "bool",
 						"kill_badges": "bool",
 						"damage_numbers": "bool",
 						"dynamic_crosshair": "bool",
-						"outline_color": "int",
-						"hit_marker": "bool",
-						"hit_marker_color": "int",
-						"headshot_color": "int",
-						"hit_sound": "bool",
-						"damage_color": "int",
-						"damage_style": "int",
-						"damage_direction": "bool",
 						"show_fps": "bool",
 						"sens_fire": "int"
 					}
@@ -1263,8 +1223,8 @@
 					"sha256": "907249d0150bf13896c8e753052bc7a1c530698f06ed5c3f9ef0694741c94426"
 				},
 				"settings.json": {
-					"bytes": 1546,
-					"sha256": "6ad37830beefe75ef1ff7084d83a31d7b8c92fc76a15f6e1ea7bcbfc916acef0"
+					"bytes": 1327,
+					"sha256": "2c9881d3dec16e9c1c19db00052ef9ba70c0e97927ea58a0d1725301d130e282"
 				},
 				"settings.json.bak": {
 					"bytes": 1501,
@@ -1275,7 +1235,7 @@
 				"read_from": "settings.json",
 				"loaded": {
 					"value": {
-						"settings_version": 11,
+						"settings_version": 12,
 						"mode": "training",
 						"graphics": 1,
 						"graphics_auto": true,
@@ -1322,20 +1282,10 @@
 						"direct_connect": true,
 						"paid_invites": true,
 						"wall_quick": true,
-						"hit_ring": false,
-						"enemy_outline": true,
 						"gunshot_alerts": true,
 						"kill_badges": true,
 						"damage_numbers": true,
 						"dynamic_crosshair": true,
-						"outline_color": 0,
-						"hit_marker": true,
-						"hit_marker_color": 0,
-						"headshot_color": 0,
-						"hit_sound": true,
-						"damage_color": 0,
-						"damage_style": 0,
-						"damage_direction": true,
 						"show_fps": false,
 						"sens_fire": 100
 					},
@@ -1387,20 +1337,10 @@
 						"direct_connect": "bool",
 						"paid_invites": "bool",
 						"wall_quick": "bool",
-						"hit_ring": "bool",
-						"enemy_outline": "bool",
 						"gunshot_alerts": "bool",
 						"kill_badges": "bool",
 						"damage_numbers": "bool",
 						"dynamic_crosshair": "bool",
-						"outline_color": "int",
-						"hit_marker": "bool",
-						"hit_marker_color": "int",
-						"headshot_color": "int",
-						"hit_sound": "bool",
-						"damage_color": "int",
-						"damage_style": "int",
-						"damage_direction": "bool",
 						"show_fps": "bool",
 						"sens_fire": "int"
 					}
@@ -1788,8 +1728,8 @@
 					"sha256": "ae0fc0cee4cb9e0b804ef967855eef6c8cf41fb5c6ce6a9404bf5a1eb4145aea"
 				},
 				"settings.json": {
-					"bytes": 1369,
-					"sha256": "562e942d80a4b079d459205e8d3490c5bcf3108fffbe5db75bb66f32cfab060d"
+					"bytes": 1150,
+					"sha256": "0e582ccb2db92ee4dc27dc51c4240175548ac767a320e8e7a064f85db51c3769"
 				},
 				"settings.json.bak": {
 					"bytes": 113,
@@ -1800,7 +1740,7 @@
 				"read_from": "settings.json",
 				"loaded": {
 					"value": {
-						"settings_version": 11,
+						"settings_version": 12,
 						"mode": "training",
 						"graphics": 1,
 						"graphics_auto": true,
@@ -1847,20 +1787,10 @@
 						"direct_connect": true,
 						"paid_invites": true,
 						"wall_quick": true,
-						"hit_ring": false,
-						"enemy_outline": true,
 						"gunshot_alerts": true,
 						"kill_badges": true,
 						"damage_numbers": true,
 						"dynamic_crosshair": true,
-						"outline_color": 0,
-						"hit_marker": true,
-						"hit_marker_color": 0,
-						"headshot_color": 0,
-						"hit_sound": true,
-						"damage_color": 0,
-						"damage_style": 0,
-						"damage_direction": true,
 						"show_fps": false,
 						"sens_fire": 100
 					},
@@ -1912,20 +1842,10 @@
 						"direct_connect": "bool",
 						"paid_invites": "bool",
 						"wall_quick": "bool",
-						"hit_ring": "bool",
-						"enemy_outline": "bool",
 						"gunshot_alerts": "bool",
 						"kill_badges": "bool",
 						"damage_numbers": "bool",
 						"dynamic_crosshair": "bool",
-						"outline_color": "int",
-						"hit_marker": "bool",
-						"hit_marker_color": "int",
-						"headshot_color": "int",
-						"hit_sound": "bool",
-						"damage_color": "int",
-						"damage_style": "int",
-						"damage_direction": "bool",
 						"show_fps": "bool",
 						"sens_fire": "int"
 					}
@@ -2745,15 +2665,15 @@
 					"sha256": "8e3ed45abfb3b57b6f44836b53aee2c35987d15146f0bc5fa93a6bf890350453"
 				},
 				"settings.json": {
-					"bytes": 1369,
-					"sha256": "46ea3355b58a6ce2ef630e3a3caf07a04ecc019b5331892571cd3daca8fe3829"
+					"bytes": 1150,
+					"sha256": "0dd73376b5d269dc22ab7b81ac4d1d4f373f338fb7f56f8caae71dc3320153c4"
 				}
 			},
 			"settings": {
 				"read_from": "settings.json",
 				"loaded": {
 					"value": {
-						"settings_version": 11,
+						"settings_version": 12,
 						"mode": "training",
 						"graphics": 1,
 						"graphics_auto": true,
@@ -2800,20 +2720,10 @@
 						"direct_connect": true,
 						"paid_invites": true,
 						"wall_quick": true,
-						"hit_ring": false,
-						"enemy_outline": true,
 						"gunshot_alerts": true,
 						"kill_badges": true,
 						"damage_numbers": true,
 						"dynamic_crosshair": true,
-						"outline_color": 0,
-						"hit_marker": true,
-						"hit_marker_color": 0,
-						"headshot_color": 0,
-						"hit_sound": true,
-						"damage_color": 0,
-						"damage_style": 0,
-						"damage_direction": true,
 						"show_fps": false,
 						"sens_fire": 100
 					},
@@ -2865,20 +2775,10 @@
 						"direct_connect": "bool",
 						"paid_invites": "bool",
 						"wall_quick": "bool",
-						"hit_ring": "bool",
-						"enemy_outline": "bool",
 						"gunshot_alerts": "bool",
 						"kill_badges": "bool",
 						"damage_numbers": "bool",
 						"dynamic_crosshair": "bool",
-						"outline_color": "int",
-						"hit_marker": "bool",
-						"hit_marker_color": "int",
-						"headshot_color": "int",
-						"hit_sound": "bool",
-						"damage_color": "int",
-						"damage_style": "int",
-						"damage_direction": "bool",
 						"show_fps": "bool",
 						"sens_fire": "int"
 					}
@@ -3026,19 +2926,19 @@
 					"sha256": "73c62b6686121328b62d911bb7c6be65ee7b4853610fb7842dd0bcd073c601f9"
 				},
 				"settings.json": {
-					"bytes": 1397,
-					"sha256": "8d8ab09b635b4b2429ca15e6ab4fa907a742217246feb844cc82fa7b54caba13"
+					"bytes": 1175,
+					"sha256": "6df118a01bd04e79cd0d13c30153e5173597264229767d05c6eeb18e3a48eb3a"
 				},
 				"settings.json.bak": {
-					"bytes": 1395,
-					"sha256": "bd5ee0cc13d9b8106d200a84ac932c7e3fe016dba428c41bbd4c7889bee81755"
+					"bytes": 1173,
+					"sha256": "4ac9445409dcba4d7f8bfd908212faa629f397467110e93160a9c59fd6316384"
 				}
 			},
 			"settings": {
 				"read_from": "settings.json",
 				"loaded": {
 					"value": {
-						"settings_version": 11,
+						"settings_version": 12,
 						"mode": "training",
 						"graphics": 3,
 						"graphics_auto": false,
@@ -3085,20 +2985,10 @@
 						"direct_connect": false,
 						"paid_invites": false,
 						"wall_quick": false,
-						"hit_ring": true,
-						"enemy_outline": false,
 						"gunshot_alerts": false,
 						"kill_badges": false,
 						"damage_numbers": false,
 						"dynamic_crosshair": false,
-						"outline_color": 4,
-						"hit_marker": false,
-						"hit_marker_color": 3,
-						"headshot_color": 2,
-						"hit_sound": false,
-						"damage_color": 1,
-						"damage_style": 1,
-						"damage_direction": false,
 						"show_fps": false,
 						"sens_fire": 100
 					},
@@ -3150,20 +3040,10 @@
 						"direct_connect": "bool",
 						"paid_invites": "bool",
 						"wall_quick": "bool",
-						"hit_ring": "bool",
-						"enemy_outline": "bool",
 						"gunshot_alerts": "bool",
 						"kill_badges": "bool",
 						"damage_numbers": "bool",
 						"dynamic_crosshair": "bool",
-						"outline_color": "int",
-						"hit_marker": "bool",
-						"hit_marker_color": "int",
-						"headshot_color": "int",
-						"hit_sound": "bool",
-						"damage_color": "int",
-						"damage_style": "int",
-						"damage_direction": "bool",
 						"show_fps": "bool",
 						"sens_fire": "int"
 					}
