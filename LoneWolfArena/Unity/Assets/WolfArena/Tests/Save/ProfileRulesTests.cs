@@ -268,7 +268,7 @@ namespace WolfArena.Save.Tests
             Assert.That(Json(gs.Profile), Is.EqualTo(Json(GameState.DefaultProfile())));
             Assert.That(SaveTables.BUNDLE_INFO_IDS[0], Is.EqualTo(GameState.DEFAULT_PROFILE["bundle"]));
             Assert.That(GameState.BANNERS[0], Is.EqualTo(GameState.DEFAULT_PROFILE["banner"]));
-            Assert.That(GameState.LOBBY_POSES[0] == "" && GameState.VICTORY_POSES[0] == "", "no pose chosen: random");
+            Assert.That(GameState.LOBBY_POSES[0] == "" && GameState.VICTORY_POSES[0] == "", "no pose chosen: the game's own");
             foreach (string k in GameState.PROFILE_COUNTERS)
                 Assert.That(GameState.DEFAULT_PROFILE[k], Is.EqualTo(0L), k);
             Assert.That(GameState.UNIX_MAX, Is.EqualTo(new DateTimeOffset(2100, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds()),

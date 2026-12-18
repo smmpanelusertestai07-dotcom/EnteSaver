@@ -18,7 +18,8 @@
 // always blends it as "screen"). It blurs the frame, which needs a post pass. It adds light only around what passes 1.05
 // in a channel (the lamps, the barriers, sunlit white): 1 to 3 bytes on the golden's patches from v = 2 up, a halo a few
 // pixels wide around the brightest. The renderer keeps the scene above 1.0 because the glow is on, so the tone map here
-// sees values above 1.0 as Godot's does.
+// sees values above 1.0 as Godot's does. [sp-lineup] Each level's glow and its values: Core.Rules ArenaLookRules (the
+// map's), LobbyLookRules (the lobby's); both from MEDIUM up.
 // HOW A PIXEL IS PUT TOGETHER (Goldens/World/blend_dump.json, Goldens/World/make_blend_dump.gd; MapBlendTests): Godot's
 // scene shader writes linear_to_srgb(fogged colour x exposure) into its 3D buffer (Encode) and the post pass tones the
 // buffer (Post). The sun, when it casts shadows (MEDIUM up), is drawn in an additive pass of its own that adds
@@ -27,6 +28,10 @@
 // (Mix, Add), which a per-fragment look cannot do: the port tones each fragment and URP blends the toned colours, up to
 // 58 bytes off Godot for a black half-alpha patch (WorldLook.hlsl: blends); the decals' alpha curve brings theirs to
 // within 10 (DECAL_ALPHA_CURVE). The exact fix, a post pass, is the integrator's decision.
+// [sp-lineup] THE LOBBY'S LOOK (LobbyLook: lobby.gd's stage environment) uses the same global values: whichever look
+// turned on last draws, and when it turns off, the other one, still on, draws again (Apply, Clear, LobbyTurnedOn,
+// LobbyTurnedOff; the shader warm-up's map can outlive the boot screen into the lobby, and an arena's map is built
+// before the lobby's scene has gone).
 // Ported from the Godot Engine (linear_to_srgb, srgb_to_linear and tonemap_filmic: drivers/gles3/shaders/tonemap_inc.glsl;
 // the post pass's order and adjustments: drivers/gles3/shaders/effects/post.glsl; fog_process's depth fog and the additive
 // light pass: drivers/gles3/shaders/scene.glsl; Color::srgb_to_linear: core/math/color.h; ProceduralSkyMaterial's sky:
@@ -102,6 +107,10 @@ namespace WolfArena.Game.World
         public static int Level { get; private set; } = 2;
 
         static int users;
+        // [sp-lineup] whether the lobby's look turned on after the map's (it draws: LobbyDraws), and the map's fill
+        // light_specular (SetFillSpecular; -1: none set), written again when the map's look draws again
+        static bool lobbyOver;
+        static float fillSpecular = -1f;
         static Shader skyShader;
         static Material skyMaterial;
         // the scene whose RenderSettings the look has (BindScene), and what that scene had before
@@ -253,12 +262,29 @@ namespace WolfArena.Game.World
         /// also when the look is on already.
         public static void Apply()
         {
+            bool lobbyDrew = LobbyDraws;     // [sp-lineup] a map built while the lobby's look draws draws over it
+            lobbyOver = false;
             if (users++ == 0)
                 TurnOn();
+            else if (lobbyDrew)
+                WriteGlobals();
             BindScene();
         }
 
         static void TurnOn()
+        {
+            WriteGlobals();
+            skyMaterial = new Material(SkyShader) { name = "WorldSky" };
+            skyMaterial.SetVector("_SkyTop", SKY_TOP_COLOR);
+            skyMaterial.SetVector("_SkyHorizon", SKY_HORIZON_COLOR);
+            skyMaterial.SetVector("_GroundHorizon", GROUND_HORIZON_COLOR);
+            skyMaterial.SetVector("_GroundBottom", GROUND_BOTTOM_COLOR);
+            skyMaterial.SetVector("_Curves", new Vector4(0.6f / SKY_CURVE, 0.6f / GROUND_CURVE, SKY_ENERGY, 0f));
+        }
+
+        /// The map's global shader values ([sp-lineup] also when the map's look draws again after the lobby's: no light
+        /// of a pass of its own but the sun, the fill's specular as MapBuilder set it).
+        static void WriteGlobals()
         {
             Vector3 fog = FogColor;
             Shader.SetGlobalVector(FogColorId, new Vector4(fog.x, fog.y, fog.z, 0f));
@@ -272,14 +298,10 @@ namespace WolfArena.Game.World
             Shader.SetGlobalVector(AmbientAboveId, AMBIENT_ABOVE_1);
             Shader.SetGlobalVector(AmbientAbove2Id, AMBIENT_ABOVE_2);
             Shader.SetGlobalFloat(LookOnId, 1f);
+            Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero);
+            if (fillSpecular >= 0f)
+                Shader.SetGlobalFloat(FillSpecularId, fillSpecular);
             SetPasses();
-
-            skyMaterial = new Material(SkyShader) { name = "WorldSky" };
-            skyMaterial.SetVector("_SkyTop", SKY_TOP_COLOR);
-            skyMaterial.SetVector("_SkyHorizon", SKY_HORIZON_COLOR);
-            skyMaterial.SetVector("_GroundHorizon", GROUND_HORIZON_COLOR);
-            skyMaterial.SetVector("_GroundBottom", GROUND_BOTTOM_COLOR);
-            skyMaterial.SetVector("_Curves", new Vector4(0.6f / SKY_CURVE, 0.6f / GROUND_CURVE, SKY_ENERGY, 0f));
         }
 
         /// The active scene's RenderSettings (Unity keeps them per scene) take the look's sky and URP's fog off, once per
@@ -304,7 +326,48 @@ namespace WolfArena.Game.World
         public static void SetLevel(int level)
         {
             Level = Mathf.Clamp(level, 0, 3);
-            SetPasses();
+            if (!LobbyDraws)                // [sp-lineup] the lobby's look draws its own (LobbyLook.SetLevel)
+                SetPasses();
+        }
+
+        /// [sp-lineup] The map's fill light's light_specular (MapBuilder.BuildEnvironment: _WorldFillSpecular), kept and
+        /// written again when the map's look draws again after the lobby's (whose lights have their own).
+        public static void SetFillSpecular(float specular)
+        {
+            fillSpecular = specular;
+            if (!LobbyDraws)
+                Shader.SetGlobalFloat(FillSpecularId, specular);
+        }
+
+        /// [sp-lineup] Whether the lobby's look draws: it is on, and no map's look turned on after it.
+        internal static bool LobbyDraws => LobbyLook.IsOn && (users == 0 || lobbyOver);
+
+        /// [sp-lineup] LobbyLook.Apply: the lobby's look draws, over a map's that is on.
+        internal static void LobbyTurnedOn()
+        {
+            lobbyOver = true;
+            LobbyLook.Write();
+        }
+
+        /// [sp-lineup] LobbyLook.Clear: a map's look still on draws again (if the lobby's drew over it), else the look
+        /// goes off.
+        internal static void LobbyTurnedOff()
+        {
+            bool drew = users == 0 || lobbyOver;
+            lobbyOver = false;
+            if (users == 0)
+                TurnOffGlobals();
+            else if (drew)
+                WriteGlobals();
+        }
+
+        /// No look: the world shaders draw the colour as it is.
+        static void TurnOffGlobals()
+        {
+            Shader.SetGlobalFloat(LookOnId, 0f);
+            Shader.SetGlobalVector(FogParamsId, Vector4.zero);
+            Shader.SetGlobalVector(FogColorId, Vector4.zero);           // [sp-lineup] (w: no exponential fog)
+            Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero); // [sp-lineup]
         }
 
         static void SetPasses() => Shader.SetGlobalVector(PassesId,
@@ -318,8 +381,17 @@ namespace WolfArena.Game.World
         {
             if (users == 0 || --users > 0)
                 return;
-            Shader.SetGlobalFloat(LookOnId, 0f);
-            Shader.SetGlobalVector(FogParamsId, Vector4.zero);
+            // [sp-lineup] the lobby's look, still on, draws again
+            if (LobbyLook.IsOn)
+            {
+                if (!lobbyOver)
+                    LobbyLook.Write();
+                lobbyOver = false;
+            }
+            else
+            {
+                TurnOffGlobals();
+            }
             if (sceneBound && SceneManager.GetActiveScene() == lookScene)
             {
                 if (RenderSettings.skybox == skyMaterial)

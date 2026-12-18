@@ -3,12 +3,14 @@
 // tween and _on_viewport_resized. LobbyEntry runs the tween and follows the screen's size each frame from the lobby's
 // start. STEP 2: _dress_stage (the aura of an outfit with one, lobby_aura.gd: Game/World/LobbyAura.cs, and the stage's
 // colours with it) and _apply_quality's aura.set_quality (LobbyAuraQuality).
-// TODO(lineup): what lobby.gd holds back while WARDROBE is open (the query: Wardrobe.IsOpenOn(lobby)): group_view hidden
-// (_process, 2407), the line-up held off (_sync_lineup, 2021: then LobbyAura.SetLineup follows _lineup_on) and no
-// re-frame of the camera on a group change (on_group_changed, 1954).
+// [sp-lineup] What lobby.gd holds back while WARDROBE is open (Wardrobe.IsOpenOn(lobby)): group_view hidden, the line-up
+// held off (LobbyAura.SetLineup follows _lineup_on) and no re-frame of the camera on a group change: the 2D lobby asks
+// the stage for each (UI/Screens/Lobby/Lobby.Lineup.cs: StepLineup, SyncLineup, FrameMainView); _main_view frames the
+// row while members stand beside the hero (MainView's `group`).
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using WolfArena.Game.World;
@@ -55,11 +57,14 @@ namespace WolfArena.App
         public static double CamX(double frac, double dist, double aspect) =>
             -(frac - 0.5) * 2.0 * Math.Tan(CAM_FOV * 0.5 * Math.PI / 180.0) * aspect * dist;
 
-        /// <summary>_main_view for the hero alone: (x, CAM_Y, CAM_DIST) looking at (x, CAM_LOOK_Y, 0), x =
+        /// <summary>_main_view: "the hero alone (CAM_*), or the line-up's frame (CAM_GROUP_*: further back, a little
+        /// higher, looking a little down, so the whole row and its plates stand clear of the bars)" while members stand
+        /// beside him (`group`: LineupRules.GroupView). Alone: (x, CAM_Y, CAM_DIST) looking at (x, CAM_LOOK_Y, 0), x =
         /// _cam_x(HERO_X) (0: the hero in the middle), in Godot's space.</summary>
-        public static (GVec3 pos, GVec3 look) MainView(double aspect)
+        public static (GVec3 pos, GVec3 look) MainView(double aspect, bool group = false)
         {
-            // TODO(lineup): the line-up's frame (CAM_GROUP_*, HERO_X_GROUP) while members stand beside the hero.
+            if (group)
+                return LineupRules.GroupView(aspect, CAM_FOV);
             float x = (float)CamX(Lobby.HERO_X, CAM_DIST, aspect);
             return (new GVec3(x, CAM_Y, CAM_DIST), new GVec3(x, CAM_LOOK_Y, 0f));
         }
@@ -86,7 +91,7 @@ namespace WolfArena.App
         public void MoveCamera(bool wardrobe)
         {
             CameraOnWardrobe = wardrobe;
-            var (pos, look) = wardrobe ? WardView(Aspect()) : MainView(Aspect());
+            var (pos, look) = wardrobe ? WardView(Aspect()) : MainView(Aspect(), MemberCount > 0);
             if (Camera != null)
             {
                 var t = Camera.transform;
@@ -117,7 +122,7 @@ namespace WolfArena.App
         /// camera at rest goes there at once.</summary>
         public void FollowViewport()
         {
-            var (pos, look) = CameraOnWardrobe ? WardView(Aspect()) : MainView(Aspect());
+            var (pos, look) = CameraOnWardrobe ? WardView(Aspect()) : MainView(Aspect(), MemberCount > 0);
             camToPos = GodotSpace.ToUnity(pos);
             camToLook = GodotSpace.ToUnity(look);
             if (camT >= 1.0 && Camera != null)
@@ -170,7 +175,7 @@ namespace WolfArena.App
                 var model = Hero as CharacterModel;
                 Aura = LobbyAura.Create(Hero.Root.transform, model != null ? model.Playback : null);
                 Aura.SetQuality(AuraGraphics(), AuraEffects());
-                Aura.SetLineup(false);      // TODO(lineup): lobby._lineup_on, while the group's line-up stands
+                Aura.SetLineup(lineupOn);   // (lobby._lineup_on: the wolf beside the hero while the row stands)
                 LobbyAuraQuality.Follow(Aura);
             }
             if (Aura != null)

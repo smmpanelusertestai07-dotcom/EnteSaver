@@ -34,7 +34,8 @@
 // Set by MapLook.Apply (Shader.SetGlobal*); zero until a map is built.
 float _WorldLookOn;          // 1 while a map's look is on
 float4 _WorldPasses;         // x: 1 when the sun has a pass of its own (it casts shadows), y: 1 when the 3D buffer clips at 1.0
-float4 _WorldFogColor;       // rgb: fog_light_color (linear) x fog_light_energy
+float4 _WorldFogColor;       // rgb: fog_light_color (linear) x fog_light_energy; w: [sp-lineup] the exponential fog's
+                             // density (FOG_MODE_EXPONENTIAL: the lobby's, LobbyLook), 0 for the depth fog (the map's)
 float4 _WorldFogParams;      // x: fog_depth_begin, y: 1 / (fog_depth_end - fog_depth_begin), z: fog_depth_curve, w: fog_density
 float4 _WorldTone;           // x: tonemap_exposure, y: 1 / filmic(tonemap_white), z: adjustment_brightness, w: unused
 float4 _WorldAdjust;         // x: adjustment_contrast, y: adjustment_saturation
@@ -77,9 +78,14 @@ float3 WorldFilmic(float3 x)
 // The depth fog (FOG_MODE_DEPTH): mix(colour, fog colour, pow(smoothstep(begin, end, distance), curve) x density), the
 // distance from the camera (Godot's length(vertex)). The scene shader does it before anything else of the look.
 // The depth fog's amount at positionWS: pow(smoothstep(begin, end, distance), curve) x density.
+// [sp-lineup] With _WorldFogColor.w set, the exponential fog (FOG_MODE_EXPONENTIAL, the lobby's: lobby.gd _build_stage)
+// instead: fog_process's 1 - exp(min(0, -distance x density)).
 float WorldFogAmount(float3 positionWS)
 {
-    float t = saturate((distance(positionWS, _WorldSpaceCameraPos) - _WorldFogParams.x) * _WorldFogParams.y);
+    float d = distance(positionWS, _WorldSpaceCameraPos);
+    if (_WorldFogColor.w > 0.0)
+        return 1.0 - exp(min(0.0, -d * _WorldFogColor.w));
+    float t = saturate((d - _WorldFogParams.x) * _WorldFogParams.y);
     return PositivePow(t * t * (3.0 - 2.0 * t), _WorldFogParams.z) * _WorldFogParams.w;
 }
 

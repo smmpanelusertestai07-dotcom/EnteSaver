@@ -4,7 +4,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -138,14 +137,9 @@ namespace WolfArena.Tour.Tests
                 && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and PROFILE, no ONLINE 1 VS 1");
             VisualElement strip = lobby.Q("ChatStrip");
             VisualElement addBtn = lobby.Q("AddFriendButton");
-            bool chat = strip != null || addBtn != null;
             Vector2 vs0 = Canvas();
-            const string stripWhat = "the chat strip sits on the bottom bar, ADD on the right edge";
-            if (chat)
-                Check(strip != null && bar != null && strip.worldBound.yMax <= bar.worldBound.yMin && addBtn != null
-                    && addBtn.worldBound.x > vs0.x * 0.9f, stripWhat);
-            else
-                Skip("lineup", stripWhat);     // TODO(lineup): the chat strip and ADD (lobby.gd _build_chat_strip, _build_add_button)
+            Check(strip != null && bar != null && strip.worldBound.yMax <= bar.worldBound.yMin && addBtn != null
+                && addBtn.worldBound.x > vs0.x * 0.9f, "the chat strip sits on the bottom bar, ADD on the right edge");
             Check(bar != null && bar.worldBound.x < vs0.x * 0.05f && bar.worldBound.yMax > vs0.y * 0.9f
                 && bar.worldBound.xMax < vs0.x * 0.5f, "the bar sits bottom-left");
             VisualElement pals = lobby.Q("FriendsButton");
@@ -168,16 +162,8 @@ namespace WolfArena.Tour.Tests
             TouchTarget(profBtn, "ProfileButton");
             TouchTarget(pals, "FriendsButton");
             TouchTarget(gear, "SettingsButton");
-            if (chat)
-            {
-                TouchTarget(strip, "ChatStrip");
-                TouchTarget(addBtn, "AddFriendButton");
-            }
-            else
-            {
-                Skip("lineup", "ChatStrip is a full touch target");
-                Skip("lineup", "AddFriendButton is a full touch target");
-            }
+            TouchTarget(strip, "ChatStrip");
+            TouchTarget(addBtn, "AddFriendButton");
         }
 
         void TouchTarget(VisualElement c, string nodeName)
@@ -188,8 +174,8 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>
         /// A drag on the character turns it: finger 1 from (0.42, 0.5) of the screen, 6 moves of 30 px to the right. The
-        /// lobby turns its hero from the app's touches (LobbyEntry's Input reads, lobby.gd _input), which scripted
-        /// fingers do not reach: the same finger is handed to the entry's own handlers for them (HeroFingers).
+        /// lobby turns its hero from the app's touches (LobbyEntry's HeroDrag reads Unity's Input, lobby.gd _input), which
+        /// scripted fingers do not reach: the same finger is handed to the entry's own drag and turn (HeroFingers).
         /// </summary>
         IEnumerator TourDrag()
         {
@@ -217,32 +203,29 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>
-        /// LobbyEntry's drag handlers for a touch (lobby.gd _input: InputEventScreenTouch / ScreenDrag), found by their
-        /// names (ByName): Begin(id, screen position, screen size) where a finger goes down, Move(screen position,
-        /// screen size) as it moves; the lift sets its dragId back to none, as its Update does for a touch that ends.
-        /// Positions are the window pixels the tour's fingers use, turned to Unity's screen pixels (y up).
+        /// LobbyEntry's drag for a touch (lobby.gd _input: InputEventScreenTouch / ScreenDrag), reached by their names
+        /// (ByName): its HeroDrag `drag` (Down where a finger goes down: the drag zone, nothing open over the lobby; Move
+        /// as it moves: how far across; Up as it lifts), which its Update feeds from Unity's Input, and its Turn(dx),
+        /// which turns the hero by that much (LobbyRules.TurnYaw), as its Update does. Positions are the window pixels
+        /// the tour's fingers use, turned to Unity's screen pixels (y up).
         /// </summary>
         sealed class HeroFingers
         {
             const int FINGER = 1;
-            const int NONE = -1;
 
             readonly LobbyEntry entry;
-            readonly Action<LobbyEntry, int, Vector2, Vector2> begin;
-            readonly Action<LobbyEntry, Vector2, Vector2> move;
-            readonly FieldInfo dragId;
+            readonly HeroDrag drag;
+            readonly Action<LobbyEntry, float> turn;
 
             HeroFingers(LobbyEntry entry)
             {
                 this.entry = entry;
-                begin = ByName.Method<Action<LobbyEntry, int, Vector2, Vector2>>(typeof(LobbyEntry), "Begin",
-                    typeof(int), typeof(Vector2), typeof(Vector2));
-                move = ByName.Method<Action<LobbyEntry, Vector2, Vector2>>(typeof(LobbyEntry), "Move", typeof(Vector2), typeof(Vector2));
-                dragId = ByName.Field(typeof(LobbyEntry), "dragId", typeof(int));
+                drag = (HeroDrag)ByName.Field(typeof(LobbyEntry), "drag", typeof(HeroDrag)).GetValue(entry);
+                turn = ByName.Method<Action<LobbyEntry, float>>(typeof(LobbyEntry), "Turn", typeof(float));
             }
 
-            /// <summary>The handlers of the lobby's entry, or null (`why` says why) when there is no lobby or its
-            /// handlers are gone.</summary>
+            /// <summary>The drag of the lobby's entry, or null (`why` says why) when there is no lobby or its members are
+            /// gone.</summary>
             public static HeroFingers Reach(LobbyEntry entry, out string why)
             {
                 why = "";
@@ -266,19 +249,11 @@ namespace WolfArena.Tour.Tests
 
             static Vector2 ToScreen(Vector2 window) => new Vector2(window.x, Screen.height - window.y);
 
-            public void Down(Vector2 window) => begin(entry, FINGER, ToScreen(window), ScreenSize);
+            public void Down(Vector2 window) => drag.Down(entry.View, FINGER, ToScreen(window), ScreenSize);
 
-            public void Move(Vector2 window)
-            {
-                if ((int)dragId.GetValue(entry) == FINGER)
-                    move(entry, ToScreen(window), ScreenSize);
-            }
+            public void Move(Vector2 window) => turn(entry, drag.Move(FINGER, ToScreen(window)));
 
-            public void Up()
-            {
-                if ((int)dragId.GetValue(entry) == FINGER)
-                    dragId.SetValue(entry, NONE);
-            }
+            public void Up() => drag.Up(FINGER);
         }
 
         /// <summary>Name edit from the pencil; a long name ends in "..." inside the player card.</summary>
@@ -304,8 +279,8 @@ namespace WolfArena.Tour.Tests
         /// <summary>
         /// The whole player card opens PROFILE (tests/shots_profile.gd tours it); back closes it. The players online:
         /// ADD opens FRIENDS on PLAYERS, FRIENDS on FRIENDS with the PLAYERS tab beside it. TODO(social): PROFILE
-        /// (lobby_profile.gd, LobbyHooks.OpenProfile) and the ONLINE window (lobby_friends.gd); TODO(lineup): ADD.
-        /// Without them the lobby opens stand-in pages, which this tour leaves alone.
+        /// (lobby_profile.gd, LobbyHooks.OpenProfile) and the ONLINE window (lobby_friends.gd). Without them the lobby
+        /// opens stand-in pages, which this tour leaves alone.
         /// </summary>
         IEnumerator TourProfileAndFriends()
         {
@@ -327,8 +302,22 @@ namespace WolfArena.Tour.Tests
                 Skip("social", "tapping the player card opens PROFILE");
                 Skip("social", "back closes PROFILE");
             }
-            Skip("lineup", "ADD opens FRIENDS on PLAYERS (the players online)");
-            SkipShot("lineup", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
+            if (LobbyHooks.OpenFriends != null && SocialHooks.Current != null)
+            {
+                yield return Tap(lobby.Q("AddFriendButton"));
+                yield return Settle(0.6);
+                VisualElement win = lobby.Dialogs.Modal;
+                Check(win != null && win.Q("Tab_online") != null && SocialHooks.Current.Friends.Kind == "online",
+                    "ADD opens FRIENDS on PLAYERS (the players online)");
+                yield return Shot("m04_online");
+                Back();
+                yield return Settle(0.4);
+            }
+            else
+            {
+                Skip("social", "ADD opens FRIENDS on PLAYERS (the players online)");
+                SkipShot("social", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
+            }
             Skip("social", "FRIENDS opens the ONLINE window on FRIENDS, its PLAYERS tab beside it");
             SkipShot("social", "m04b_friends", "the ONLINE window on FRIENDS");
             Skip("social", "back closes the ONLINE window");

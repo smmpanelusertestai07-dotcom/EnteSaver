@@ -17,8 +17,9 @@
 // linear with srgb_to_linear (WorldLook.hlsl WorldSrgbToLinear, as every Godot shader's); the masks have no
 // source_color hint, so their bytes are read as they are (Scripts/Editor/Import/AuraImport.cs imports them linear).
 // The blend is Godot's premultiplied one (src one, dst one minus src alpha: ALBEDO adds the blue, ALPHA dims what is
-// behind first); where the blend happens is URP's, not Godot's (WorldLook.hlsl says how much that shows). No fog and no
-// map look (fog_disabled; the lobby has no map), no shadows, no depth write. One material per quad, never batched
+// behind first); where the blend happens is URP's, not Godot's (WorldLook.hlsl says how much that shows). No fog
+// (fog_disabled), the stage's tone and adjustment while its look is on ([sp-lineup] LobbyLook), no shadows, no depth
+// write. One material per quad, never batched
 // (the vertex code reads the model's own matrix).
 // Ported from the Godot game's own shader (scripts/lobby_aura.gd).
 // A file in a Resources folder, so it ships (LobbyAura loads it by name).
@@ -177,7 +178,11 @@ Shader "WolfArena/Lobby Aura"
                 i *= lerp(flick, 1.0, smoothstep(0.6, 0.95, i));        // the white-hot parts hold, the flames flicker
                 float3 col = lerp(_Deep.rgb, _Mid.rgb, smoothstep(0.12, 0.57, i));
                 col = lerp(col, _Core.rgb, smoothstep(0.72, 1.0, i));
-                return float4(WorldSrgbToLinear(col * i * _Strength), clamp(i * _Dim, 0.0, 0.8));
+                float3 lit = WorldSrgbToLinear(col * i * _Strength);
+                // [sp-lineup] the stage's look (LobbyLook): Godot's post pass tones the aura with the rest (no fog)
+                if (_WorldLookOn > 0.5)
+                    lit = SRGBToLinear(WorldDisplay(lit));
+                return float4(lit, clamp(i * _Dim, 0.0, 0.8));
             }
             ENDHLSL
         }

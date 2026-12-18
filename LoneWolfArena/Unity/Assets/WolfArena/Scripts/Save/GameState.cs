@@ -220,9 +220,11 @@ namespace WolfArena.Save
             // (rounds), "kills", "damage", "headshots", "t" (unix time)}]; a DUO / SQUAD match also keeps "size" (2 |
             // 4), "bots" (how many fighters were bots) and "with" (the friend on this player's team, "" when none).
             "history", NoItems());
-        /// The poses WARDROBE offers (game.gd LOBBY_POSES: "" = the game's own (STAND TALL), "random" = a gesture now and then,
-        /// else a CharacterModel clip).
-        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });   // [sp-coins] F17: main's RANDOM
+        /// The poses WARDROBE offers. LOBBY POSE: "" the game's own, STAND TALL (up to 1.13 "" was a random gesture now and
+        /// then), "random" a random gesture now and then, else a gesture clip (WardrobeRules.LobbyPoseClip). VICTORY POSE:
+        /// "" the game's own choice, else a clip. An unknown value reads as "". [sp-lineup] "random" as game.gd has it
+        /// since 1.14.
+        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });
         public static readonly ReadOnlyCollection<string> VICTORY_POSES = Array.AsReadOnly(new[] { "", "victory", "victory_pose" });
         /// Lifetime counters (whole numbers, 0..COUNTER_MAX) and the ones kept per mode (in "modes").
         public static readonly ReadOnlyCollection<string> PROFILE_COUNTERS = Array.AsReadOnly(new[] {
