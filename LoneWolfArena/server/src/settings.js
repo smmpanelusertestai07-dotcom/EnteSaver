@@ -174,6 +174,11 @@ const SPEC = {
   // the match ticket (match.js THE INTEGRITY REPORT): a ticket whose game says sig=mismatch (an APK
   // not signed with the game's key) is refused, 403 "integrity"; off by default
   match_integrity_refuse: [() => false, flag],
+  // the relay (relay/src/hub.js): a filter with a wildcard the games never use is refused
+  // (relay_exact_subs), and so is a login whose signed time was used before (relay_replay_check);
+  // both off by default
+  relay_exact_subs: [() => false, flag],
+  relay_replay_check: [() => false, flag],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
@@ -182,7 +187,7 @@ export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
 export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
-  'paid_same_app', 'match_integrity_refuse',
+  'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

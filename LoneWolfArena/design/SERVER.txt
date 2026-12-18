@@ -868,6 +868,17 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   account, a bad signature, a time more than 12 h off (phones with a wrong clock still get in), or a
   database that does not answer. An account keeps its 3 newest connections (a fourth closes the
   oldest).
+  THE REPLAY CHECK (audit D3; only while the runtime setting relay_replay_check is on, off by
+  default: wa-admin SETTINGS > THE RELAY): a password signs in again for 12 h, so a copied one could
+  sign in as its account. With the check on, the hub keeps per account the time of its newest login
+  (its ts, but never later than the hub's clock: a phone whose clock runs ahead cannot shut its own
+  later logins out) and the ts of every login within 5 minutes of it (REPLAY_SLACK; table logins in
+  its own storage, dropped once the 12 h check refuses them anyway). CONNACK 5 for a ts used before
+  by that account, or one more than 5 minutes older than its newest. Each login of the game signs a
+  new ts (cloud.gd relay_password at the connect), so a phone's several sockets, CONNECTs that
+  arrive out of order and a phone whose estimate of the server's clock moved back a little all get
+  in. A phone whose own clock runs behind, signing in at its start before any wa-api answer gave
+  it the server's clock, is refused until one has (its tries go on as for any refusal).
 - TOPICS (relay/src/mqtt.js): everything is under "lonewolfarena/v1/", at most 200 characters, no
   NUL; a topic has no wildcard; in a filter "+" is a whole level and "#" the whole last level. The
   level after the root is the topic's class:
@@ -880,6 +891,19 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   A wildcard in the class level ("lonewolfarena/v1/#", "lonewolfarena/v1/+/...") is refused. A
   refused filter gets SUBACK 0x80 (the other filters of the same SUBSCRIBE are granted); a refused
   publish is dropped without a word.
+  THE GAMES' FILTERS, read from each released version's scripts/cloud.gd (1.12.0 e738395c..6c947f86,
+  1.13.0 d37104a3..f875a992, 1.14.0 fc3a8b7f..fa14bb31, 1.14.1; the same set in all, and in the
+  Unity port): lobby, u/<me>, r/<room>, g/<gid>, g/<gid>/v, c/<room code>, c/<away code>, gc/<the
+  group code's first 2 characters>, mm/seek, mm/t<team>, mm/g<size>, rm/<me> (its own room card),
+  and the only wildcards: p/+ (every player card), rm/+ (every room card), fr/<me>/+, fa/<me>/+,
+  fm/<me>/+. NO WIDE LISTENING (audit D1; only while the runtime setting relay_exact_subs is on, off
+  by default: wa-admin SETTINGS > THE RELAY): any other filter with a wildcard gets SUBACK 0x80
+  (r/+, g/+, g/<gid>/#, c/+, gc/+, mm/+, lobby/#, p/#, ...: one socket hearing every match room,
+  group, code room or search at once); exact filters as before (relay/src/mqtt.js gamesWildcard).
+  WHO TALKS TO THIS RELAY: the code of Godot 1.12.0 and 1.13.0, and of 1.14.0 before lane/net was
+  merged (ab0fb966, 5 Dec), connects to public MQTT brokers (cloud.gd BROKERS), not to wa-relay;
+  1.14.0 built after it, 1.14.1 and the Unity port sign in here. Neither relay check touches the
+  phones on public brokers.
 - RETAINED: only on p/, rm/, fr/, fa/, fm/ as above; an empty retained publish deletes the stored
   copy; at most 8 KB a message, 128 kept per writer and 5000 in all (past those a message is passed
   on but not kept). A new subscription gets the stored messages it matches, flagged retained.

@@ -73,12 +73,20 @@ function listOf(v, n, max) {
   return out.includes(null) ? null : out;
 }
 
+// A frame that is an exception's line, not a place in the code (audit D5): "Type: message",
+// "Caused by: ...", "---> Inner: ...", "--- End of ... ---", "Rethrow as ...". Its message can hold
+// anything (a name, a number the player typed) and frames get only the code rules of the scrub
+// (scrubCode), so such a frame is dropped, never stored.
+const EXCEPTION_LINE = /^\s*(?:-{2,}|Caused by\b|Rethrow as\b|[A-Za-z_][A-Za-z0-9_.`+<>[\],]*:(?:\s|$))/;
+export const isExceptionLine = (s) => EXCEPTION_LINE.test(s);
+
 // The report a body holds, its strings scrubbed and cut to their sizes again (a mark can be a
 // little longer than what it stands for), or 400 "bad" {field}: the first field that is wrong.
 //   v 1; app "unity"; ver "1.15.0" (2 to 4 numbers); code the versionCode 1..1000000; os <= 24;
 //   api the Android SDK level 0..99; model <= 40 of A-Z a-z 0-9 space . _ ( ) + -; gfx <= 24; mem
 //   MB 0..65536; scene <= 32 of A-Z a-z 0-9 _; kind (KINDS); hash 16 hex; type <= 80; frames <= 5
-//   strings <= 160; log <= 50 strings <= 200; at the phone's ms; count 1..1000 (the phone sends one
+//   strings <= 160 (an exception's line among them is dropped: isExceptionLine); log <= 50 strings
+//   <= 200; at the phone's ms; count 1..1000 (the phone sends one
 //   report a day per hash, counting its repeats); reason <= 200 (optional).
 export function reportOf(b) {
   if (b.v !== 1) throw bad('v');
@@ -109,7 +117,7 @@ export function reportOf(b) {
   if (reason === null) throw bad('reason');
   const code = (s, max) => cut(scrubCode(s), max);
   const all = (s, max) => cut(scrub(s), max);
-  const f = frames.map((s) => code(s, 160));
+  const f = frames.filter((s) => !isExceptionLine(s)).map((s) => code(s, 160));
   return {
     ver: b.ver, code: b.code, os: all(os, 24), api: b.api, model: code(model, 40), gfx: all(gfx, 24), mem: b.mem,
     scene: code(scene, 32), kind: b.kind, hash: b.hash, type: code(type, 80), frames: f, top: f[0] ?? '',

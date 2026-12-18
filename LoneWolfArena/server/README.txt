@@ -349,6 +349,13 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               Godot game sends none) is refused, 409 "other_app", and pays nothing
                               (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
                               migration 0017 (as the wa-api that reads it does).
+    relay_exact_subs          RELAY: NO WIDE LISTENING: a relay subscription with a wildcard other
+                              than the games' own (p/+, rm/+, fr|fa|fm/<me>/+) gets SUBACK 0x80
+                              (SERVER.txt THE RELAY, TOPICS). Every released version uses only
+                              those.
+    relay_replay_check        RELAY: NO REPEATED LOGIN: a relay login whose signed time was used
+                              before by that account, or is over 5 minutes older than its newest,
+                              gets CONNACK 5 (SERVER.txt THE RELAY, LOGIN).
     match_integrity_refuse    REFUSE RE-SIGNED GAMES: a match ticket whose game reports
                               "integrity": "v1 sig=mismatch ..." (its APK is not signed with the
                               game's key) is refused, 403 "integrity" (design MATCH_SERVER.txt

@@ -2,7 +2,7 @@
 // (the DB binding of their wrangler.toml), and D1 has no rights per table: what keeps them from the
 // money tables is their code alone. This test reads their sources (src/ of each, every file) and
 // fails on any SQL write that is not one they make today:
-//   wa-relay  its Durable Object's own SQLite (retained, budget): nothing in D1
+//   wa-relay  its Durable Object's own SQLite (retained, budget, logins): nothing in D1
 //   wa-match  its room objects' own SQLite (kv) and the Node host's own file (rooms, outbox): nothing in D1
 //   wa-dl     the one D1 table it owns (downloads), by its one INSERT
 // and on any other way to D1: the binding is used only as DB.prepare('<one literal statement>') (a
@@ -29,7 +29,7 @@ const SERVER = fileURLToPath(new URL('../../', import.meta.url));
 // What each Worker writes today, and where. local: tables of its own SQLite (a Durable Object's, the
 // Node host's file), never the game's database; d1: tables of the game's database -> the verbs.
 const WORKERS = {
-  'wa-relay': { dir: 'relay', local: ['retained', 'budget'], d1: {} },
+  'wa-relay': { dir: 'relay', local: ['retained', 'budget', 'logins'], d1: {} },
   'wa-match': { dir: 'match', local: ['kv', 'rooms', 'outbox'], d1: {} },
   'wa-dl': { dir: 'dl', local: [], d1: { downloads: ['INSERT'] } },
 };
@@ -886,6 +886,8 @@ describe('the running Workers send the game\'s database reads only', () => {
     const env = makeEnv();
     const [a, b, c] = await players(env, 3, 'G');
     setCfg(env, 'chat_keep_h', 2);
+    setCfg(env, 'relay_exact_subs', true); // the relay's two checks on: their paths too
+    setCfg(env, 'relay_replay_check', true);
     const g = guard(env.DB.db, []); // wa-relay writes no table of the game's database
     const schema = g.schema();
     const rec = recorder(env.DB);

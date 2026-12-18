@@ -2532,6 +2532,7 @@
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
+    ['THE RELAY', ['relay_exact_subs', 'relay_replay_check']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
   const SET = {
@@ -2673,6 +2674,18 @@
       type: 'flag',
       what: 'A phone whose game says its APK is not signed with our key gets no match seat (403 integrity).',
       old: 'Only builds that send the check can be refused; older versions play as before.',
+    },
+    relay_exact_subs: {
+      title: 'RELAY: NO WIDE LISTENING',
+      type: 'flag',
+      what: 'A phone may listen with a wildcard only as the games do: cards, room cards, its own letters.',
+      old: 'Every version from 1.12 to 1.14.1 listens only so: nothing changes for them.',
+    },
+    relay_replay_check: {
+      title: 'RELAY: NO REPEATED LOGIN',
+      type: 'flag',
+      what: 'A relay login whose signed time was used before, or is 5 minutes behind the newest, is refused.',
+      old: 'Every login of the games signs a new time: phones sign in as before.',
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
