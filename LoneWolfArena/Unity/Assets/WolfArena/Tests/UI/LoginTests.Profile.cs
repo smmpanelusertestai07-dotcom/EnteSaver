@@ -87,7 +87,13 @@ namespace WolfArena.UI.Tests
             Assert.That(GameState.NAME_MAX, Is.EqualTo(Golden.I(g["NAME_MAX"])));
             Assert.That(GameState.BANNERS, Is.EqualTo(Golden.List(g["BANNERS"]).ConvertAll(x => (string)x)));
             Assert.That(GameState.AVATAR_ART, Is.EqualTo(Golden.List(g["AVATAR_ART"]).ConvertAll(x => (string)x)));
-            Assert.That(game.AvatarIds(), Is.EqualTo(Golden.List(g["avatar_ids"]).ConvertAll(x => (string)x)), "Game.avatar_ids()");
+            // [sp-coins] F17: the golden's list and the outfits main added after it (character_model.gd BUNDLE_INFO's blaze,
+            // phantom, strike), whose portraits are profile pictures too
+            var avatars = Golden.List(g["avatar_ids"]).ConvertAll(x => (string)x);
+            foreach (string added in new[] { "blaze", "phantom", "strike" })
+                if (!avatars.Contains(added))
+                    avatars.Add(added);
+            Assert.That(game.AvatarIds(), Is.EqualTo(avatars), "Game.avatar_ids()");
             Assert.That(GV.Str(GameState.DEFAULT_PROFILE["avatar"]), Is.EqualTo((string)g["DEFAULT_PROFILE.avatar"]));
             Assert.That(GV.Str(GameState.DEFAULT_PROFILE["banner"]), Is.EqualTo((string)g["DEFAULT_PROFILE.banner"]));
         }
@@ -143,7 +149,28 @@ namespace WolfArena.UI.Tests
             Assert.That(view.childCount, Is.EqualTo(Golden.I(t["children"])), key + ": the screen's children");
             Assert.That((bool)t["fade_last"], Is.True);
             Assert.That(view[view.childCount - 1], Is.SameAs(view.Fade), key + ": the Fade last");
-            ScreenTree.AssertNode(view.ProfileStep, WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key);
+            ScreenTree.AssertNode(view.ProfileStep, WithMainsOutfits(WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key), key);
+        }
+
+        /// <summary>[sp-coins] F17: the golden step's grid of pictures (made at the pin) with a tile for each outfit main added after
+        /// it (Game.avatar_ids()'s blaze, phantom and strike: _build_profile makes theirs as every outfit's, after NIGHT ALPHA's),
+        /// until the golden is made again at main. Changes the copy `step` (WithThePortsLeftColumn's).</summary>
+        static Dictionary<string, object> WithMainsOutfits(Dictionary<string, object> step, string what)
+        {
+            var box = Golden.Obj(Golden.List(step["children"])[2]);
+            var left = Golden.Obj(Golden.List(box["children"])[1]);
+            var pics = Golden.Obj(Golden.List(left["children"])[5]);
+            Assert.That((string)pics["name"], Is.EqualTo("Avatars"), what);
+            var tiles = Golden.List(pics["children"]);
+            var wolf = Golden.Obj(tiles[tiles.Count - 1]);
+            Assert.That((string)wolf["name"], Is.EqualTo("Avatar_wolf"), what + ": the pin's last picture (a new golden: drop WithMainsOutfits)");
+            foreach (string id in new[] { "blaze", "phantom", "strike" })
+            {
+                var tile = (Dictionary<string, object>)Copy(wolf);
+                tile["name"] = "Avatar_" + id;
+                tiles.Add(tile);
+            }
+            return step;
         }
 
         /// <summary>
@@ -174,7 +201,24 @@ namespace WolfArena.UI.Tests
         public void EveryPictureAndCardIdGivesLoginGdsArt()
         {
             var art = Golden.Obj(P()["art"]);
-            Assert.That(art.Count, Is.EqualTo(game.AvatarIds().Count + 1 + GameState.BANNERS.Count + 1), "every id and an unknown one of each");
+            // [sp-coins] F17: the golden's pictures are the pin's; the three outfits main added after it are checked as it checks
+            // every outfit's portrait (PORTRAIT_CROP of the outfit's own bundle picture, as NIGHT ALPHA's), until a new golden
+            string[] mains = { "blaze", "phantom", "strike" };
+            Assert.That(art.ContainsKey("avatar blaze"), Is.False, "the pin's golden (a new golden: drop the three here)");
+            Assert.That(art.Count, Is.EqualTo(game.AvatarIds().Count - mains.Length + 1 + GameState.BANNERS.Count + 1), "every id and an unknown one of each");
+            var wolfArt = Golden.Obj(art["avatar wolf"]);
+            var crop = Golden.List(wolfArt["region"]);
+            var cropSize = Golden.List(wolfArt["texture_size"]);
+            foreach (string id in mains)
+            {
+                var portrait = Login.AvatarTexture(id);
+                Assert.That(portrait, Is.Not.Null, id + " has its art");
+                var atlas = new Dictionary<string, object>(Golden.Obj(wolfArt["atlas"])) { ["path"] = "assets/ui/bundle_" + id + ".png" };
+                UiKitTests.AssertTexture(portrait.texture, atlas, id + "'s atlas");
+                Assert.That(Login.RegionOf(portrait), Is.EqualTo(new Rect(Golden.F(crop[0]), Golden.F(crop[1]), Golden.F(crop[2]), Golden.F(crop[3]))),
+                    id + ": the head and shoulders");
+                Assert.That(portrait.rect.size, Is.EqualTo(new Vector2(Golden.F(cropSize[0]), Golden.F(cropSize[1]))), id + " texture_size");
+            }
             foreach (var pair in art)
             {
                 string[] kv = pair.Key.Split(' ');

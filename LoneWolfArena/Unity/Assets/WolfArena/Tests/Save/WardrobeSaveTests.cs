@@ -1,8 +1,8 @@
 // Wardrobe lane: tests/menus_unit.gd _poses on main (63d87e2; the file's last commit there 65f9cbc) and tests/bundle_unit.gd's
 // wardrobe check that each outfit's portrait is a profile picture too (f706aaf), on the profile as GameState keeps it
-// (engine-free: Tools/dotnet_test.sh runs them). What main has and GameState not yet (the data lane's catch-up:
-// "random" in LOBBY_POSES, the outfits blaze, phantom and strike in SaveTables.BUNDLE_INFO_IDS) is checked once it
-// is there and reported as ignored until then (TODO(data)). WARDROBE's own lists are WardrobeRulesTests' (EditMode).
+// (engine-free: Tools/dotnet_test.sh runs them), "random" in LOBBY_POSES and the outfits blaze, phantom and strike in
+// SaveTables.BUNDLE_INFO_IDS included (the data lane's catch-up, done by unity/sp-coins F17). WARDROBE's own lists are
+// WardrobeRulesTests' (EditMode).
 using System.Collections.Generic;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -70,10 +70,8 @@ namespace WolfArena.Save.Tests
         [Test]
         public void RandomIsAKnownLobbyPose()
         {
-            // menus_unit.gd _poses: "random" is kept as the others (game.gd LOBBY_POSES since RANDOM, 1.14)
-            if (!GameState.LOBBY_POSES.Contains("random"))
-                Assert.Ignore("TODO(data): waits for game.gd's LOBBY_POSES as main has it in GameState.LOBBY_POSES "
-                    + "(\"\", \"random\", \"lobby_hip\", \"lobby_shift\", \"lobby_look\"): until then a saved RANDOM reads as STAND TALL at the next load");
+            // menus_unit.gd _poses: "random" is kept as the others (game.gd LOBBY_POSES since RANDOM, 1.14; [sp-coins] F17: a
+            // saved RANDOM no longer reads as STAND TALL at the next load)
             Assert.That(GameState.LOBBY_POSES, Is.EqualTo(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" }), "game.gd LOBBY_POSES");
             GameState game = new Autoload().Game;
             game.Profile["lobby_pose"] = "random";
@@ -102,10 +100,10 @@ namespace WolfArena.Save.Tests
                 game.SanitizeProfile();
                 Assert.That(Text(game.Profile["bundle"], id), "the profile keeps the outfit (" + id + ")");
             }
-            Assert.That(missing, Has.No.Member("default"), "the starter at least");
-            if (missing.Count > 0)
-                Assert.Ignore("TODO(data): waits for character_model.gd BUNDLE_INFO's ids as main has them in SaveTables.BUNDLE_INFO_IDS (missing: "
-                    + string.Join(", ", missing) + "): until then their portraits are no profile pictures and a saved one reads as ROOKIE");
+            // [sp-coins] F17: every outfit of main (BLAZE RUNNER, VOID PHANTOM and GOLD STRIKE too): a saved one no longer
+            // reads as ROOKIE at the next load, and its portrait is a profile picture
+            Assert.That(missing, Is.Empty, "character_model.gd BUNDLE_INFO's ids in SaveTables.BUNDLE_INFO_IDS");
+            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(CharacterBundles.Ids), "in the wardrobe's order");
         }
     }
 }

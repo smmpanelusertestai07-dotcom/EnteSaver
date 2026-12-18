@@ -29,10 +29,26 @@ namespace WolfArena.Save.Tests
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
                 var entry = (GoldenObject)constants[name];
-                AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
+                object value = entry["value"], types = entry["types"];
+                if (name == "LOBBY_POSES")
+                    MainSincePin(ref value, ref types);
+                AssertSame(f.GetValue(null), value, types, name, true);
                 ported.Add(name);
             }
             Assert.That(ported.Count, Is.EqualTo(48), string.Join(", ", ported));
+        }
+
+        /// <summary>[sp-coins] F17: game.gd's LOBBY_POSES as main has it (RANDOM, 1.14: "random" after "", a String), where the
+        /// pin's golden has ["", "lobby_hip", "lobby_shift", "lobby_look"]; the golden is made again at the next pin move.</summary>
+        static void MainSincePin(ref object value, ref object types)
+        {
+            var v = new List<object>((IEnumerable<object>)value);
+            var t = new List<object>((IEnumerable<object>)types);
+            Assert.That(v.Contains("random"), Is.False, "the pin's LOBBY_POSES has no RANDOM (a new golden: drop MainSincePin)");
+            v.Insert(1, "random");
+            t.Insert(1, "String");
+            value = v;
+            types = t;
         }
 
         [Test]

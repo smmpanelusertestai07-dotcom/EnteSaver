@@ -26,7 +26,7 @@ namespace WolfArena.Core.Rules
         /// id (an older one, or this one hearing a newer one) shows ROOKIE: bundle_info() falls back to the first
         /// entry. (The rest of each entry, its name, rarity, text and aura, is the world lane's CharacterModel.)
         public static readonly ReadOnlyCollection<string> BUNDLE_INFO_IDS =
-            Array.AsReadOnly(new[] { "default", "desert", "neon", "shadow", "royal", "wolf" });
+            Array.AsReadOnly(new[] { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" });   // [sp-coins] F17: main's 9
 
         /// CharacterModel.bundle_info(id).id: `id` when an outfit has exactly that id (Godot's == on Strings:
         /// ordinal, case and spaces count), else the first outfit's, "default". GameState._sanitize_profile keeps a

@@ -172,8 +172,8 @@ namespace WolfArena.UI
 
         /// <summary>
         /// game.gd LOBBY_POSES: what WARDROBE > LOBBY POSE offers, "" the game's own (STAND TALL), "random" a gesture now
-        /// and then. TODO(data): GameState.LOBBY_POSES has no "random" yet (game.gd since STAND TALL, 1.14), so the
-        /// profile check at the next load turns a saved RANDOM into STAND TALL.
+        /// and then. GameState.LOBBY_POSES is the same list ([sp-coins] F17), so the profile check at the next load
+        /// keeps a saved RANDOM.
         /// </summary>
         public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });
 

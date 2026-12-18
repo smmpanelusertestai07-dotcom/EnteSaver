@@ -222,11 +222,16 @@ namespace WolfArena.Save.Tests
         public void AvatarIdsAreTheEmblemTheDrawnOnesAndEveryOutfit()
         {
             var golden = (GoldenObject)((GoldenObject)GoldenJson.Load("Save", "game_constants.json"))["avatar_ids()"];
+            // [sp-coins] F17: the pin's list and the three outfits main added after it (character_model.gd BUNDLE_INFO's blaze,
+            // phantom, strike: their portraits are profile pictures too)
+            var want = new List<object>((IEnumerable<object>)golden["value"]);
+            Assert.That(want, Has.No.Member("blaze"), "the pin's golden (a new golden: drop the three below)");
+            want.AddRange(new object[] { "blaze", "phantom", "strike" });
             var gs = new GameState(new MemoryFiles(), null, null, null);
             List<string> ids = gs.AvatarIds();
-            Assert.That(ids, Is.EqualTo(golden["value"]));
+            Assert.That(ids, Is.EqualTo(want));
             ids.Clear();
-            Assert.That(gs.AvatarIds(), Is.EqualTo(golden["value"]), "a new list each call: a caller's change stays its own");
+            Assert.That(gs.AvatarIds(), Is.EqualTo(want), "a new list each call: a caller's change stays its own");
             Assert.That(gs.AvatarIds()[0], Is.EqualTo(GameState.DEFAULT_PROFILE["avatar"]));
             Assert.That(gs.AvatarIds().GetRange(1, GameState.AVATAR_ART.Count), Is.EqualTo(GameState.AVATAR_ART));
             Assert.That(gs.AvatarIds().GetRange(1 + GameState.AVATAR_ART.Count, SaveTables.BUNDLE_INFO_IDS.Count),
