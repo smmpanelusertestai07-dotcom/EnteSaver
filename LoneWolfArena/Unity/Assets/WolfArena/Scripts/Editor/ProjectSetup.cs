@@ -46,6 +46,25 @@ namespace WolfArena.EditorTools
         public const int MinSdk = 25;
         public const int TargetSdk = 36;
 
+        /// <summary>
+        /// How the game turns between its two landscapes: as the phone's auto-rotate setting allows (Unity's User:
+        /// userLandscape), as the Godot game. Its APK (1.13.0, aapt2 dump xmltree) asks for screenOrientation 11,
+        /// userLandscape: Godot 4.7.2 exports project.godot's window/handheld/orientation 4 (sensor landscape) so. With
+        /// auto-rotate off the game keeps the phone's usual landscape instead of turning over in the player's hands
+        /// (Unity's Sensor, sensorLandscape, turns whatever the setting says).
+        /// </summary>
+        public const AndroidAutoRotationBehavior AutoRotation = AndroidAutoRotationBehavior.User;
+
+        /// <summary>
+        /// Split screen and resizable windows off (resizeableActivity false; the mobile lane): the HUD, the sticks and
+        /// every screen are laid out for a whole landscape screen, and a window half a phone's size (often taller than
+        /// wide: Android ignores the orientation in split screen) would put the buttons over each other. Android 7 to
+        /// 16 then keep the game full screen on phones, and letterbox it on tablets and unfolded foldables (a game is
+        /// exempt from Android 16's large-screen resizing: android:appCategory="game"). The Godot game's activity is
+        /// resizable (Godot's display/window/size/resizable default); its canvas stretches to any window.
+        /// </summary>
+        public const bool NoSplitScreen = true;
+
         public const string SettingsDir = "Assets/WolfArena/Settings/URP";
         public const string RendererPath = SettingsDir + "/WolfArena_Renderer.asset";
         public const string ScenesDir = "Assets/WolfArena/Scenes";
@@ -157,8 +176,13 @@ namespace WolfArena.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            // The sensor turns it (Godot's sensorLandscape), whatever the phone's rotation lock says.
-            PlayerSettings.Android.autoRotationBehavior = AndroidAutoRotationBehavior.Sensor;
+            // The sensor turns it between the two landscapes as the phone's auto-rotate setting allows: the Godot
+            // game's APK asks for userLandscape (screenOrientation 11: Godot 4.7.2 exports orientation 4 so); with
+            // auto-rotate off it keeps the phone's usual landscape (the mobile lane; AutoRotation's comment).
+            PlayerSettings.Android.autoRotationBehavior = AutoRotation;
+            // No split screen and no resizable window: the HUD, the sticks and every screen are made for a whole
+            // landscape screen (the mobile lane; NoSplitScreen's comment).
+            PlayerSettings.Android.resizeableActivity = !NoSplitScreen;
             // The system chooses where it installs (the Godot APK's installLocation="auto"); no app backup:
             // AndroidManifestSetup (the Godot APK's allowBackup="false").
             PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
@@ -611,8 +635,11 @@ namespace WolfArena.EditorTools
                 && !PlayerSettings.allowedAutorotateToPortrait && !PlayerSettings.allowedAutorotateToPortraitUpsideDown
                 && PlayerSettings.allowedAutorotateToLandscapeLeft && PlayerSettings.allowedAutorotateToLandscapeRight,
                 "orientation must be landscape only (either way up)");
-            Expect(PlayerSettings.Android.autoRotationBehavior == AndroidAutoRotationBehavior.Sensor,
-                "Android rotation must follow the sensor (sensorLandscape, as the Godot game)");
+            Expect(PlayerSettings.Android.autoRotationBehavior == AutoRotation,
+                "Android rotation must follow the sensor as the phone's auto-rotate setting allows (userLandscape, as the "
+                + "Godot game's APK)");
+            Expect(PlayerSettings.Android.resizeableActivity == !NoSplitScreen,
+                "Android split screen must be off (resizeableActivity false: the screens are made for a whole landscape screen)");
             Expect(PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
