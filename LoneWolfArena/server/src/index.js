@@ -1,12 +1,13 @@
 // Wolf Arena server (LoneWolfArena/design/SERVER.txt): one Cloudflare Worker + one D1 database.
 // fetch: the JSON API under /v1; scheduled: the sweep (wrangler.toml [triggers]).
-import { hello, lobby, me, recover, status } from './accounts.js';
+import { adult, hello, lobby, me, recover, status } from './accounts.js';
 import { gift, giftLimits } from './gift.js';
 import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
+import { NOTES_CRON, notesList, notesRead, sweepNotes } from './notify.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_MAX, TICKET_PATH, report, ticket } from './match.js';
 import { REPORTS_BODY, REPORTS_PATH, REPORTS_SEND_PATH, myReports, sendReport, sweepReports } from './reports.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
@@ -22,7 +23,7 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 //                 closed while `maintenance` has a text (503 "maintenance" {msg}) and by its own
 //                 switch features.<gate> = false (403 "off" {what});
 //   'money'       closed by `maintenance` only.
-// Never closed: status, hello, every read, a challenge's leave and cancel (they give fees back),
+// Never closed: status, hello, adult, every read, a challenge's leave and cancel (they give fees back),
 // a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to its
 // end), an order's state (a payment made is always credited), the restore calls, the payment
 // webhook, the cron and the match server's two calls (src/match.js: a ticket, a host's report;
@@ -30,8 +31,11 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],
+  ['/v1/adult', ['POST', adult]],
   ['/v1/me', ['GET', me]],
   ['/v1/lobby', ['GET', lobby]],
+  ['/v1/notes', ['GET', notesList]],
+  ['/v1/notes/read', ['POST', notesRead]],
   ['/v1/t/open', ['GET', openList]],
   ['/v1/t/create', ['POST', create, 'paid']],
   ['/v1/recover', ['POST', recover, 'money']],
@@ -104,6 +108,7 @@ async function handle(req, env, now) {
     raw: NO_BODY,
     bodyHash: EMPTY_SHA256,
     cfg: null, // the runtime settings, once this call asked for them (settings.js cfgOf)
+    gate, // the route's gate ('' none): auth.js authenticate applies the owner's account rules to it
   };
   if (gate) await closed(cx, gate);
   if (method !== 'GET') {
@@ -146,6 +151,16 @@ export default {
   // neither a gateway that does not answer nor a failure in one part keeps the others from running
   // (whatever is left is done by the next run).
   async scheduled(controller, env) {
+    // the notes cron (its own schedule, wrangler.toml): the INBOX's upkeep only (src/notify.js)
+    if (controller?.cron === NOTES_CRON) {
+      try {
+        const n = await sweepNotes(env, Date.now());
+        if (n.expired || n.deleted) console.log(`wa-api notes: ${n.expired} alerts given up, ${n.deleted} rows deleted${n.cleaned ? ', the day done' : ''}`);
+      } catch (e) {
+        console.error('wa-api notes: the cleanup failed:', e && e.message ? e.message : String(e));
+      }
+      return;
+    }
     try {
       const r = await sweep(env, Date.now());
       if (r.due || r.pruned) console.log(`wa-api sweep: ${r.settled}/${r.due} settled, ${r.failed} failed, ${r.pruned} ip rows pruned`);

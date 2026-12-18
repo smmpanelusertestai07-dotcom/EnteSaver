@@ -33,6 +33,7 @@ import { authenticate, closedError } from './auth.js';
 import { DAY, IST_OFFSET } from './config.js';
 import { HOUR, NEVER, allowSql, giftEdges, heldSql, movedSql, sendableOf } from './giftrules.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
+import { noteRows } from './notify.js';
 import { cfgOf } from './settings.js';
 import { ID_RE, istDay, randomHex, statement } from './util.js';
 
@@ -85,7 +86,8 @@ const READ = `SELECT ${SENDER(SKIP)}, r.closed AS rclosed, r.gift_block AS rbloc
 // is n = (SELECT MAX(n) FROM ledger WHERE pid = ?4). It must never fail (no CHECK or UNIQUE it
 // could break): a failing statement rolls the whole gift back. In P, ?1..?8 keep their meaning;
 // ?9..?12 are the gift rules' own.
-const after = (db, cfg, P) => []; // (db, cfg, P: what a statement here is made with)
+const after = (db, cfg, P) =>
+  noteRows(db, cfg, { kind: 'gift', from: 'accounts s JOIN accounts r ON r.id = ?4', where: 's.id = ?1 AND s.op = ?2', params: P, pid: 'r.id', ref: '?7', num: '?3', at: P[7] });
 
 // The sender alone (GET /v1/gift/limits): ?1, ?5 and ?10 as in a gift's P.
 const LIMITS = `SELECT ${SENDER('0')} FROM accounts s WHERE s.id = ?1`;

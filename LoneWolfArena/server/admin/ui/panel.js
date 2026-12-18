@@ -241,6 +241,10 @@
         return `Too many wrong passwords. Wait ${plural(Math.max(1, Math.ceil((b.wait || 60) / 60)), 'minute', 'minutes')}, then try again.`;
       case 'login':
         return 'Wrong name or password.';
+      case 'code':
+        return 'Type the 6-digit code from your authenticator app.';
+      case 'reauth':
+        return 'Type your password again first.';
       case 'big':
         return 'Too much text.';
       case 'gone':
@@ -1002,7 +1006,12 @@
     const btn = h('button.btn.btn-primary.btn-block', { type: 'submit', text: 'LOG IN' });
     const fName = field('NAME', name);
     const fPw = field('PASSWORD', pw, { box: h('div.pw', null, pw, eye) });
-    const form = h('form.form', { noValidate: true }, fName, fPw, msg.el, btn);
+    // TWO-STEP LOGIN: the code box shows once the server asks for it (the right password of an
+    // admin who turned two-step login on); the password stays typed and goes again with the code.
+    const code = numInput({ autocomplete: 'one-time-code', maxLength: 7, id: 'login-code', enterKeyHint: 'go' });
+    const fCode = field('CODE FROM YOUR APP', code, { hint: 'The 6 digits your authenticator app shows now.' });
+    fCode.hidden = true;
+    const form = h('form.form', { noValidate: true }, fName, fPw, fCode, msg.el, btn);
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (btn.disabled) return;
@@ -1017,18 +1026,35 @@
         pw.focus();
         return;
       }
+      if (!fCode.hidden && !code.value.trim()) {
+        fCode.setErr('Type the code from your app.');
+        code.focus();
+        return;
+      }
       btn.disabled = true;
       btn.classList.add('busy');
+      const sent = { name: name.value.trim(), password: pw.value };
+      if (!fCode.hidden) sent.code = code.value.trim();
       try {
-        const r = await api('POST', 'login', { name: name.value.trim(), password: pw.value });
+        const r = await api('POST', 'login', sent);
         pw.value = '';
+        code.value = '';
         state.user = r.user;
         await start();
       } catch (e) {
-        pw.value = '';
-        msg.bad(loadErr(e, 'press LOG IN again'));
         btn.disabled = false;
         btn.classList.remove('busy');
+        code.value = '';
+        if (e instanceof ApiError && e.status === 401 && e.body.err === 'code') {
+          fCode.hidden = false;
+          if (e.body.wrong) fCode.setErr(errText(e));
+          else msg.info(errText(e));
+          code.focus();
+          return;
+        }
+        pw.value = '';
+        fCode.hidden = true;
+        msg.bad(loadErr(e, 'press LOG IN again'));
         (name.value ? pw : name).focus();
       }
     });
@@ -1237,6 +1263,7 @@
     ['paid', 'PAID ROOMS', 'Rooms with an entry fee and a prize'],
     ['withdraw', 'WITHDRAWALS', 'Players can ask for their diamonds as rupees'],
     ['gift', 'GIFTS', 'Players can send coins to each other'],
+    ['direct_strangers', 'DIRECT WITH STRANGERS', 'A free match goes phone to phone with players who are not friends'],
   ];
 
   function stat(href, label, ico, value, sub, extra) {
@@ -1426,16 +1453,13 @@
     );
   }
 
-  // BONUS TO ALL: amount, wallet, reason; REVIEW asks the server how many players get it and the
-  // total; YES gives it (the server pays only if the number of players is still the one shown).
+  // BONUS TO ALL: amount, reason; REVIEW asks the server how many players get it and the total; YES
+  // gives it (the server pays only if the number of players is still the one shown). COINS
+  // (DEPOSIT) only: DIAMONDS come only from prizes (money v3 B5; the server refuses them too).
   function bonusSheet(after) {
     const amount = numInput({ maxLength: 5, placeholder: 'e.g. 10', enterKeyHint: 'next' });
-    const fAmount = field('COINS FOR EACH PLAYER', amount, { hint: 'A whole number from 1 to 10,000.' });
-    const wallet = choice('WALLET', [['deposit', 'COINS', 'DEPOSIT: for entry fees', 'coin'], ['winning', 'DIAMONDS', 'WINNING: can be withdrawn', 'gem']], 'deposit');
-    // (the wallet comes first, and the amount's label names what it gives: COINS or DIAMONDS)
-    wallet.el.addEventListener('change', () => {
-      fAmount.querySelector('.field-label').textContent = `${wallet.value === 'winning' ? 'DIAMONDS' : 'COINS'} FOR EACH PLAYER`;
-    });
+    const fAmount = field('COINS FOR EACH PLAYER', amount, { hint: 'A whole number from 1 to 10,000. COINS only: DIAMONDS come only from prizes.' });
+    const wallet = { value: 'deposit' };
     const reason = textInput({ maxLength: 80, placeholder: 'e.g. Welcome bonus', enterKeyHint: 'done' });
     const fReason = field('REASON (PLAYERS READ IT)', reason, { hint: 'Players see “Bonus: <reason>” in their coin history.' });
     const once = h('input', { type: 'checkbox', checked: true });
@@ -1464,7 +1488,7 @@
     changeSheet({
       title: 'BONUS TO ALL',
       key: 'bonus',
-      fields: [wallet.el, fAmount, fReason, onceBox],
+      fields: [fAmount, fReason, onceBox],
       submit: 'REVIEW',
       focus: amount,
       async check() {
@@ -1475,6 +1499,10 @@
         const ask = { amount: a, wallet: wallet.value, reason: r, once: once.checked };
         const p = await api('GET', 'bonus/preview', { amount: a, wallet: ask.wallet, reason: r, once: ask.once ? 1 : 0 });
         if (p.count < 1) throw new Problem('No player would get it: they all got this bonus already.');
+        // (the panel's daily limit of added COINS, admin/src/mint.js: null when there is none)
+        if (p.mint_left !== null && p.mint_left !== undefined && p.total > p.mint_left) {
+          throw new Problem(`Over the daily limit of added COINS: ${num(p.mint_left)} left in these 24 hours.`);
+        }
         return { payload: { ...ask, expect: p.count }, sig: JSON.stringify(ask), review: review(ask, p.count, p.total), yes: 'YES, GIVE IT' };
       },
       run: (p, op) => api('POST', 'bonus', { ...p, op }),
@@ -1535,6 +1563,16 @@
     view.show(seg, lede, list, more);
   }
 
+  // A review mark of a withdrawal request in words (admin/src/collusion.js: a sign that two
+  // accounts may play for each other; the owner looks before paying, nothing is held back).
+  function markText(m, w) {
+    if (m === 'same_loser' && w.loser) return `${w.loser.name} lost to them ${plural(w.loser.n, 'time', 'times')} in ${GIFTS_SEEN_D} days`;
+    if (m === 'gift_loser') return `Got ${num(w.gifts_losers)} coins as gifts from players who lost to them`;
+    if (m === 'free_coins') return `${Math.round((w.won_free * 100) / Math.max(1, w.won))}% of their wins came from players who never bought coins`;
+    if (m === 'new_upi') return 'A new UPI ID: not the one of their first withdrawal';
+    return m;
+  }
+
   // One request: the rupees to pay, the player, the UPI id to pay to, PAID / REJECT (or the answer).
   // ctx: the page's counts, kept right after an answer (null on a player's page).
   function wdRow(w, ctx) {
@@ -1564,6 +1602,8 @@
           w.won > 0
             ? h('div.meta', null, `Won ${num(w.won)} coins in ${GIFTS_SEEN_D} days. `, `In those rooms, players who never bought coins paid ${num(w.won_free)} coins.`)
             : null,
+          // (its review marks, GET withdrawals: things to look at before paying; they hold nothing back)
+          w.marks && w.marks.length ? h('div.meta', null, badge('CHECK', 'warm'), ' ', w.marks.map((m) => markText(m, w)).join(' · ')) : null,
         ),
       );
       let end;
@@ -2005,6 +2045,8 @@
         const p = { id: a.id, action: what.value, wallet: wallet.value, amount: n, reason: r };
         const add = p.action === 'add';
         const gem = p.wallet === 'winning';
+        // (money v3 B5: the server refuses it too)
+        if (add && gem) throw new Problem('ADD gives COINS only: DIAMONDS come only from prizes. REJECT or FORCE REFUND gives them back.', wallet.el);
         const have = gem ? a.winning : a.deposit;
         const word = gem ? 'DIAMONDS' : 'COINS';
         if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${word}.`, fAmount);
@@ -2521,7 +2563,160 @@
       h('div.o-meta.meta', null, who(o.pid, o.name), h('span.dotsep', { text: `made ${when(o.created)}` }), o.paid_at ? h('span.dotsep', { text: `paid ${when(o.paid_at)}` }) : null),
       h('div.o-meta.meta', null, o.utr ? ['UTR ', h('span.mono', { text: o.utr }), h('span.dotsep')] : null, 'Order ', h('span.mono', { text: o.oid })),
       orphan && o.utr ? h('div.o-meta', null, copyBox(o.utr, 'the UTR')) : null,
+      o.credited_by
+        ? h('div.o-meta.meta', null, icon('check'), h('span', { text: o.settled ? `Settled with an ADD: closed by ${o.credited_by}` : `Credited by hand by ${o.credited_by}` }))
+        : null,
+      o.can_credit && o.adds && o.adds.n > 0 ? addsWarn(o) : null,
+      o.can_credit
+        ? h(
+            'div.o-meta',
+            null,
+            h('p.help', {
+              text: o.by_hand
+                ? 'Made before the automatic checks: if it was paid and not settled yet, credit it here (never ADD).'
+                : 'Its checks ended unpaid: if it was paid and not settled yet, credit it here (never ADD).',
+            }),
+            h(
+              'div.btns',
+              null,
+              button('CREDIT THIS ORDER', 'coin', 'btn-sm', () => creditSheet(o)),
+              o.can_settle ? button('SETTLED WITH ADD', 'check', 'btn-sm', () => settledSheet(o)) : null,
+            ),
+          )
+        : null,
     );
+  }
+
+  // The coins added to an order's player by hand since it was made (the server's adds: {n, list}):
+  // one of them may be how the order was settled before CREDIT THIS ORDER existed.
+  const addsLines = (o) =>
+    o.adds.list.map((a) =>
+      h('li', null, h('b', { text: `+${num(a.coins)} COINS` }), h('span.dotsep', { text: when(a.at) }), a.by ? h('span.dotsep', { text: `by ${a.by}` }) : null, a.note ? h('span.dotsep', { text: `“${a.note}”` }) : null),
+    );
+  const addsHead = (o) =>
+    `Coins were added to this player by hand ${o.adds.n === 1 ? 'once' : `${num(o.adds.n)} times`} since this order was made${o.adds.n > o.adds.list.length ? ` (the newest ${o.adds.list.length} below)` : ''}:`;
+  function addsWarn(o) {
+    return h(
+      'div.warn-line',
+      null,
+      icon('alert'),
+      h(
+        'div',
+        null,
+        h('span', { text: addsHead(o) }),
+        h('ul.adds', null, addsLines(o)),
+        h('span', { text: 'If one was for this order, it is settled: press SETTLED WITH ADD, never CREDIT THIS ORDER.' }),
+      ),
+    );
+  }
+
+  // CREDIT THIS ORDER (money v3 B4): the coins of an order the owner saw paid, once; the order closes
+  // so a late payment message adds nothing (the server checks it all again).
+  function creditSheet(o) {
+    const note = textInput({ maxLength: 120, placeholder: 'e.g. Seen paid in the payment dashboard', enterKeyHint: 'next' });
+    const fNote = field('HOW YOU KNOW IT WAS PAID', note, { hint: 'Kept in the audit log.' });
+    const utr = textInput({ maxLength: 30, placeholder: 'e.g. 412345678901', enterKeyHint: 'done' });
+    const fUtr = field('UTR (IF YOU HAVE IT)', utr, { hint: 'The bank reference: 6 to 30 letters and digits. One payment credits one order.' });
+    // ADDs since the order: the owner says none of them settled it (the server checks the count)
+    const adds = o.adds ? o.adds.n : 0;
+    const none = h('input', { type: 'checkbox' });
+    const fNone = adds
+      ? group('THE ADDS SINCE THIS ORDER', [
+          h('p.help', { text: addsHead(o) }),
+          h('ul.adds', null, addsLines(o)),
+          h('label.check', null, none, h('span', null, 'None of these ADDs was for this order', h('small', { text: 'If one was, CANCEL and press SETTLED WITH ADD instead.' }))),
+        ])
+      : null;
+    changeSheet({
+      title: 'CREDIT THIS ORDER',
+      oneStep: true,
+      key: `credit:${o.oid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', { cls: 'plus' }, icon('coin'), `+${num(o.coins)}`, h('small', { text: 'COINS (DEPOSIT)' })),
+          h('dl', null, h('dt', { text: 'ORDER' }), h('dd', { text: `${o.oid} · ${rupees(o.inr)}` }), h('dt', { text: 'PLAYER' }), h('dd', null, who(o.pid, o.name))),
+        ),
+        h('p.help', { text: 'Its COINS go to the player once and the order closes: a later payment message adds nothing.' }),
+      ],
+      fields: [fNone, fNote, fUtr],
+      submit: 'YES, CREDIT IT',
+      focus: note,
+      check() {
+        if (adds && !none.checked) throw new Problem('Say that none of these ADDs was for this order, or press SETTLED WITH ADD instead.', fNone);
+        const t = note.value.trim();
+        if (!t) throw new Problem('Write how you know it was paid.', fNote);
+        const u = utr.value.trim();
+        if (u && !/^[0-9A-Za-z]{6,30}$/.test(u)) throw new Problem('The UTR: 6 to 30 letters and digits, or nothing.', fUtr);
+        return { payload: { oid: o.oid, note: t, utr: u, adds }, sig: `${t}|${u}|${adds}` };
+      },
+      run: (p, op) => api('POST', 'orders/credit', { ...p, op }),
+      fieldOf: { note: fNote, utr: fUtr },
+      conflict(e, sheet) {
+        if (!(e instanceof ApiError) || e.status !== 409) return false;
+        if (e.body.err === 'utr') {
+          // (the UTR is on another order: fix it here, nothing was credited)
+          fUtr.setErr(errText(e));
+          utr.focus();
+          return true;
+        }
+        if (e.body.err !== 'state' && e.body.err !== 'adds') return false;
+        sheet.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(res) {
+        route(true);
+        return res.again ? 'Credited already: nothing more was added.' : `Credited: ${num(res.coins)} COINS to ${res.to_name || 'the player'}. The order is closed.`;
+      },
+    });
+  }
+
+  // SETTLED WITH ADD (money v3 B4): an order the owner already settled with an ADD closes as paid,
+  // with no coins now, so neither CREDIT THIS ORDER nor a late payment message adds them again.
+  function settledSheet(o) {
+    const note = textInput({ maxLength: 120, placeholder: 'e.g. Settled with the ADD of 4 Dec', enterKeyHint: 'done' });
+    const fNote = field('WHICH ADD SETTLED IT', note, { hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'SETTLED WITH ADD',
+      oneStep: true,
+      key: `settled:${o.oid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', null, icon('check'), 'NO COINS NOW', h('small', { text: 'THE ADD GAVE THEM' })),
+          h('dl', null, h('dt', { text: 'ORDER' }), h('dd', { text: `${o.oid} · ${rupees(o.inr)} · ${num(o.coins)} COINS` }), h('dt', { text: 'PLAYER' }), h('dd', null, who(o.pid, o.name))),
+        ),
+        h('p.help', { text: addsHead(o) }),
+        h('ul.adds', null, addsLines(o)),
+        h('p.help', { text: 'The order closes as paid. No coins move now; its price counts toward BOUGHT.' }),
+        h('p.help', { text: 'A later payment message for it adds nothing.' }),
+      ],
+      fields: [fNote],
+      submit: 'YES, CLOSE IT',
+      focus: note,
+      check() {
+        const t = note.value.trim();
+        if (!t) throw new Problem('Write which ADD settled it.', fNote);
+        return { payload: { oid: o.oid, note: t }, sig: t };
+      },
+      run: (p, op) => api('POST', 'orders/settled', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict(e, sheet) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+        sheet.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(res) {
+        route(true);
+        return res.again ? 'Closed already: nothing changed.' : 'Closed as settled with the ADD: a later payment message adds nothing.';
+      },
+    });
   }
 
   // ---------------------------------------------------------------- SETTINGS
@@ -2530,9 +2725,11 @@
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
+    ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names', 'buy_day_max_inr']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check']],
+    ['INBOX', ['notes']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
   const SET = {
@@ -2650,6 +2847,42 @@
       type: 'flag',
       what: 'New and renewed recovery codes are stored with the key REC_KEY. Keep a copy: it can never change.',
       old: SERVER_SIDE,
+    },
+    paid_min_version: {
+      title: 'PAID ROOMS NEED VERSION',
+      type: 'text',
+      max: 19,
+      what: 'Paid rooms only for this game version or newer, such as 1.14.1. Empty: every version.',
+      empty: 'Empty: every version',
+      old: 'The server checks the version each phone gave; older phones get UPDATE NEEDED.',
+    },
+    adult_only: {
+      title: '18+ FOR MONEY',
+      type: 'flag',
+      what: 'Paid rooms, BUY and WITHDRAW only for players who said in the game they are 18 or older.',
+      old: 'Turn on only once the games ask the 18+ question; until then every player is refused.',
+    },
+    buy_day_max_inr: {
+      title: 'DAILY SPENDING LIMIT',
+      type: 'int',
+      min: 0,
+      max: 100000,
+      unit: 'rupees',
+      zero: 'no limit',
+      what: 'The most rupees one player can spend on coins in 24 hours (paid and open orders). 0: no limit.',
+      old: 'Every game version: past it the game says TOO MANY ORDERS TODAY until the 24 hours pass.',
+    },
+    notes: {
+      title: 'INBOX MESSAGES',
+      type: 'flag',
+      what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
+      old: 'Turn off at once on any money error: coin moves then run exactly as before.',
+    },
+    reserved_names: {
+      title: 'RESERVED NAMES',
+      type: 'flag',
+      what: 'Names with admin, support, official, staff, owner or wolf arena, also look-alikes, are refused.',
+      old: 'A player with such a name cannot go online until he picks another name.',
     },
     room_pass: {
       title: 'ROOM PASS',
@@ -2955,7 +3188,7 @@
 
   // ---------------------------------------------------------------- ADMIN
   async function pageAdmin(view) {
-    const [me, ss] = await Promise.all([api('GET', 'me'), api('GET', 'sessions')]);
+    const [me, ss, tf] = await Promise.all([api('GET', 'me'), api('GET', 'sessions'), api('GET', 'totp')]);
     if (!view.live()) return;
     state.expires = me.expires;
     const everywhere = button('LOG OUT EVERYWHERE', 'logout', 'btn-soft-bad', logoutAllSheet);
@@ -2977,6 +3210,7 @@
             ]),
             h('div.btns', null, button('LOG OUT', 'logout', '', logOut), h('a.btn', { href: '#/log' }, icon('log'), 'AUDIT LOG')),
           ),
+          totpCard(tf),
           passwordCard(),
         ),
         h(
@@ -3038,6 +3272,130 @@
         loggedOut('You are logged out everywhere.');
         return null;
       },
+    });
+  }
+
+  // TWO-STEP LOGIN (GET totp): on or off, TURN ON / TURN OFF. Both ask for the password again.
+  function totpCard(t) {
+    let text = 'Not set up on the server yet (the secret ADMIN_TOTP_KEY).';
+    if (t.on) text = t.ready ? 'Every login asks for the code from your authenticator app after the password.' : 'Codes cannot be checked now: the server has no usable ADMIN_TOTP_KEY.';
+    else if (t.ready) text = 'Turn it on: every login then also asks for a code from an app on your phone.';
+    let act = null;
+    if (t.on && t.ready) act = button('TURN OFF', 'power', 'btn-soft-bad', totpOffSheet);
+    else if (!t.on && t.ready) act = button('TURN ON', 'lock', 'btn-primary', totpOnSheet);
+    return card(
+      'TWO-STEP LOGIN',
+      'lock',
+      kv([['STATE', t.on ? `ON since ${when(t.at)}` : 'OFF']]),
+      h('p.help', { text }),
+      act ? h('div.btns', null, act) : null,
+    );
+  }
+
+  // TURN ON: the password again (POST password/check), then the new key (POST totp/start, shown
+  // this once), then the first code from the app (POST totp/on).
+  function totpOnSheet() {
+    const s = openSheet('TURN ON TWO-STEP LOGIN');
+    const msg = msgBox();
+    const cancel = h('button.btn.btn-ghost', { type: 'button', text: 'CANCEL' });
+    cancel.addEventListener('click', () => s.close());
+    const pw = pwInput('current-password');
+    const fPw = field('YOUR PASSWORD', pw);
+    const code = numInput({ autocomplete: 'one-time-code', maxLength: 7, enterKeyHint: 'go' });
+    const fCode = field('CODE FROM THE APP', code, { hint: 'The 6 digits the app shows for Wolf Arena Admin.' });
+    let next = h('button.btn.btn-primary', { type: 'submit', text: 'NEXT' });
+    let stage = 1;
+    s.body.replaceChildren(h('p.help', { text: 'First your password, then a key for your authenticator app.' }), fPw, msg.el);
+    s.foot.replaceChildren(cancel, next);
+    pw.focus();
+    s.form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (s.busy) return;
+      msg.clear();
+      if (stage === 1) {
+        if (!pw.value) return fPw.setErr('Type your password.');
+        s.setBusy(true, next);
+        try {
+          await api('POST', 'password/check', { password: pw.value });
+          const k = await api('POST', 'totp/start', {});
+          pw.value = '';
+          stage = 2;
+          next = h('button.btn.btn-primary', { type: 'submit', text: 'TURN ON' });
+          s.body.replaceChildren(
+            h('p.help', { text: 'In your authenticator app: add an account, enter a setup key.' }),
+            kv([
+              ['ACCOUNT', 'Wolf Arena Admin'],
+              ['KEY (TIME BASED)', copyBox(k.key, 'the key')],
+              ['OR THIS LINK', copyBox(k.uri, 'the link')],
+            ]),
+            h('p.help', { text: 'The key shows only this once: add it to the app now.' }),
+            fCode,
+            msg.el,
+          );
+          s.foot.replaceChildren(cancel, next);
+          code.focus();
+        } catch (e) {
+          if (!isAuthEnd(e)) fPw.setErr(errText(e));
+        } finally {
+          s.setBusy(false, next);
+        }
+        return undefined;
+      }
+      if (!code.value.trim()) return fCode.setErr('Type the code from the app.');
+      s.setBusy(true, next);
+      try {
+        await api('POST', 'totp/on', { code: code.value.trim() });
+        s.close(true);
+        toast('Two-step login is on. Every login now asks for a code.');
+        route(true);
+      } catch (e) {
+        code.value = '';
+        if (!isAuthEnd(e)) fCode.setErr(errText(e));
+        s.setBusy(false, next);
+      }
+      return undefined;
+    });
+  }
+
+  // TURN OFF: the password again and a code from the app (POST password/check, POST totp/off).
+  function totpOffSheet() {
+    const s = openSheet('TURN OFF TWO-STEP LOGIN', { danger: true });
+    const msg = msgBox();
+    const cancel = h('button.btn.btn-ghost', { type: 'button', text: 'CANCEL' });
+    cancel.addEventListener('click', () => s.close());
+    const pw = pwInput('current-password');
+    const fPw = field('YOUR PASSWORD', pw);
+    const code = numInput({ autocomplete: 'one-time-code', maxLength: 7, enterKeyHint: 'go' });
+    const fCode = field('CODE FROM THE APP', code);
+    const yes = h('button.btn.btn-danger', { type: 'submit', text: 'YES, TURN OFF' });
+    s.body.replaceChildren(h('p.help', { text: 'Then the password alone logs in again.' }), fPw, fCode, msg.el);
+    s.foot.replaceChildren(cancel, yes);
+    pw.focus();
+    s.form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (s.busy) return undefined;
+      msg.clear();
+      if (!pw.value) return fPw.setErr('Type your password.');
+      if (!code.value.trim()) return fCode.setErr('Type the code from the app.');
+      s.setBusy(true, yes);
+      try {
+        await api('POST', 'password/check', { password: pw.value });
+      } catch (e) {
+        s.setBusy(false, yes);
+        if (!isAuthEnd(e)) fPw.setErr(errText(e));
+        return undefined;
+      }
+      try {
+        await api('POST', 'totp/off', { code: code.value.trim() });
+        s.close(true);
+        toast('Two-step login is off.');
+        route(true);
+      } catch (e) {
+        code.value = '';
+        s.setBusy(false, yes);
+        if (!isAuthEnd(e)) fCode.setErr(errText(e));
+      }
+      return undefined;
     });
   }
 
@@ -3104,6 +3462,11 @@
     ['setting', 'Setting changed'],
     ['setting_reset', 'Setting reset'],
     ['password', 'Password changed'],
+    ['totp_setup', 'Two-step login: new key shown'],
+    ['totp_on', 'Two-step login ON'],
+    ['totp_off', 'Two-step login OFF'],
+    ['totp_void', 'Two-step login reset'],
+    ['code_wrong', 'Wrong login code'],
     ['login', 'Logged in'],
     ['logout', 'Logged out'],
     ['logout_all', 'Logged out everywhere'],
@@ -3129,6 +3492,11 @@
     setting: ['settings', 'info'],
     setting_reset: ['settings', 'info'],
     password: ['key', 'info'],
+    totp_setup: ['lock', 'info'],
+    totp_on: ['lock', 'good'],
+    totp_off: ['unlock', 'bad'],
+    totp_void: ['unlock', 'bad'],
+    code_wrong: ['alert', 'bad'],
     login: ['lock', ''],
     logout: ['logout', ''],
     logout_all: ['logout', 'bad'],

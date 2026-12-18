@@ -1,6 +1,6 @@
-// PAID ROOMS ACROSS APPS (SERVER.txt /v1/t/create and join, migration 0017): a paid challenge
+// PAID ROOMS ACROSS APPS (SERVER.txt /v1/t/create and join, migration 0019): a paid challenge
 // keeps the app it was made in (app "unity" from the Unity game; a create without it comes from the
-// Godot game, every version, as every challenge made before 0017 did). While the runtime setting
+// Godot game, every version, as every challenge made before 0019 did). While the runtime setting
 // paid_same_app is on (it is off by default), a join from the other app is refused with 409
 // {"err": "other_app", "error": "other_app"} and pays nothing; with it off every join goes as before.
 import assert from 'node:assert/strict';
@@ -150,11 +150,11 @@ describe('paid rooms across apps', () => {
     audit(env);
   });
 
-  test('rooms made before the change (an open room in the database when 0017 is applied) are the Godot game\'s: Godot joins go on, a Unity join is refused only while the switch is on', async () => {
+  test('rooms made before the change (an open room in the database when 0019 is applied) are the Godot game\'s: Godot joins go on, a Unity join is refused only while the switch is on', async () => {
     clock.set(T0);
-    const BEFORE = MIGRATION_FILES.filter((f) => f < '0017');
-    const APP = MIGRATION_FILES.filter((f) => f >= '0017' && f < '0018');
-    assert.deepEqual(APP, ['0017_challenge_app.sql'], 'the migration this test is about');
+    const BEFORE = MIGRATION_FILES.filter((f) => f < '0019');
+    const APP = MIGRATION_FILES.filter((f) => f >= '0019' && f < '0020');
+    assert.deepEqual(APP, ['0019_challenge_app.sql'], 'the migration this test is about');
     const DB = new D1Shim();
     for (const f of BEFORE) DB.db.exec(migrationSql(f));
     const env = { DB, TEST_MODE: 'true', IP_KEY };

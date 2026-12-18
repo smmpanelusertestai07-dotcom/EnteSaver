@@ -13,6 +13,7 @@ import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
 import { integrityOf, refuseIntegrity, votesInRoom } from './match.js';
 import { loadSnap, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
+import { noteRows } from './notify.js';
 import { ID_RE, cleanText, randomHex } from './util.js';
 
 const PAID = new Set(['paid', 'in', 'won', 'lost']);
@@ -370,6 +371,7 @@ export async function start(cx, tid) {
   if (hostOwes(snap.entries.find((e) => e.pid === acct.id)) && acct.coins < c.fee) throw new HttpError(402, 'coins');
 
   const db = cx.env.DB;
+  const cfg = await cfgOf(cx); // (the INBOX's switch: notify.js)
   const op = randomHex(16);
   const now = cx.now;
   const n = roster.length;
@@ -408,7 +410,9 @@ export async function start(cx, tid) {
         WHERE e.tid = ?1 AND e.pid = ?3 AND e.op = ?2`)
       .bind(tid, op, acct.id, now),
     // the paid players left out of the roster (still 'paid' now): their fee back
-    ...refundTail(db, tid, op, now, "('paid')"),
+    ...refundTail(db, tid, op, now, "('paid')", { cfg, kind: 'room_out' }),
+    // the INBOX: room_start to the roster but the host, as its entries UPDATE (before the last)
+    ...noteRows(db, cfg, { kind: 'room_start', from: 'entries e', where: `e.tid = ?1 AND e.st = 'in' AND e.pid <> ?4 AND ${gate}`, params: params.slice(0, 4), pid: 'e.pid', ref: 'e.tid', at: now }),
     coinsOf(db, acct.id),
   ]);
   const mine = r[r.length - 1].results[0];

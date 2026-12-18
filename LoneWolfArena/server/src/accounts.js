@@ -6,6 +6,8 @@ import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, missingSql, readAccount
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
+import { reservedIn } from './names.js';
+import { inboxOf, inboxStatement, noteRows, notesOn, verOf } from './notify.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
@@ -40,6 +42,10 @@ export async function hello(cx) {
   const key = await keyFor(id, b.pk);
   if (!key) throw bad(); // not an RSA-2048 public key in the game's PEM form
   if (!(await verifySig(key, signedText(cx, h.tsText), h.sig))) throw new HttpError(401, 'sig');
+  // (money v3 B18, while the runtime setting reserved_names is on: a name of the game's team is
+  // refused, for a new account and an old one alike; nothing is written)
+  const reserved = (await cfgOf(cx)).reserved_names ? reservedIn(name) : '';
+  if (reserved) throw new HttpError(400, 'name', { why: 'reserved', msg: `Names with "${reserved}" are kept for the game's team. Choose another name.` });
   if (!acct) return createAccount(cx, h, b.pk, name, ver);
 
   await take(cx, h, acct);
@@ -64,6 +70,22 @@ export async function hello(cx) {
     { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0, update_url },
     now
   );
+}
+
+// POST /v1/adult {adult: true} -> {adult}: the player said in the game that he is 18 or older (money
+// v3 B16): accounts.adult becomes the moment of the first such call (later ones change nothing) and
+// is answered. While the runtime setting adult_only is on, paid rooms, BUY and WITHDRAW need it
+// (auth.js accountGate). Never closed: a statement about the player, no money.
+export async function adult(cx) {
+  const b = parseJson(cx.raw);
+  if (b.adult !== true) throw bad();
+  const acct = await authenticate(cx);
+  const db = cx.env.DB;
+  const r = await db.batch([
+    db.prepare('UPDATE accounts SET adult = ?2 WHERE id = ?1 AND adult = 0').bind(acct.id, cx.now),
+    db.prepare('SELECT adult FROM accounts WHERE id = ?1').bind(acct.id),
+  ]);
+  return ok({ adult: r[1].results[0]?.adult ?? 0 }, cx.now);
 }
 
 // The accounts that count against the runtime setting max_accounts: every account row, closed ones
@@ -114,7 +136,7 @@ async function createAccount(cx, h, pk, name, ver) {
         .bind(h.id, pk, name, ver, start + bonus, h.ts, now, istDay(now), recHash, op, ipHash, cap),
       db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'start', '', created, ?3 ${made} AND ?3 > 0`).bind(h.id, op, start),
       db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'bonus', '', created, coins ${made} AND ?3 > 0`).bind(h.id, op, bonus),
-      ...creditOnReturn(db, h.id, op, now, returnCredit(cx.env)),
+      ...creditOnReturn(db, h.id, op, now, returnCredit(cx.env), await cfgOf(cx)),
       db.prepare(`SELECT coins, bought_paise ${made}`).bind(h.id, op),
     ]);
   } catch (e) {
@@ -156,10 +178,21 @@ export async function lobby(cx) {
   const since = s === null ? 0 : Number(s);
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
-  const [a, inv] = await db.batch([db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)]);
+  // the INBOX's count, only while `notes` is on (src/notify.js): off, the batch is its two statements
+  const inbox = notesOn(await cfgOf(cx));
+  const stmts = [db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)];
+  if (inbox) stmts.push(inboxStatement(db, acct.id, cx.now, verOf(cx.url.searchParams.get('v'))));
+  const [a, inv, box] = await db.batch(stmts);
   const mine = a.results[0];
   return ok(
-    { coins: mine.coins, win_coins: mine.win_coins, bought: rupeesOf(mine.bought_paise), active: mine.active || '', invites: inv.results.map((c) => card(c)) },
+    {
+      coins: mine.coins,
+      win_coins: mine.win_coins,
+      bought: rupeesOf(mine.bought_paise),
+      active: mine.active || '',
+      invites: inv.results.map((c) => card(c)),
+      ...(inbox ? { inbox: inboxOf(box.results[0]) } : {}),
+    },
     cx.now
   );
 }
@@ -260,6 +293,8 @@ export async function recover(cx) {
       .bind(old.id, op, acct.id, now),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
+    // moved_away to the old account, as its recover_out row (INBOX; before the last statement)
+    ...noteRows(db, await cfgOf(cx), { kind: 'moved_away', from: 'accounts', where: 'id = ?1 AND op = ?2', params: [old.id, op, acct.id, now], pid: 'id', at: now }),
     // the caller's wallets, and the take-back when this batch wrote it (still the newest row)
     db
       .prepare(`SELECT coins, win_coins, bought_paise, COALESCE((SELECT -d FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)

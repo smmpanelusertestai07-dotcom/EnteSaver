@@ -223,7 +223,13 @@ describe('ADD and MINUS coins', () => {
     assert.deepEqual(l1, { n: l1.n, d: 50, w: 0, ref: `L${log1.n}`, bal: 50, note: 'Diwali gift', at: T0 + MIN });
     assert.deepEqual(log1.detail, { name: 'Coins', wallet: 'deposit', amount: 50, deposit: { before: 0, after: 50 }, winning: { before: 0, after: 0 } });
     assert.deepEqual([log1.target, log1.reason, log1.user], [a.id, 'Diwali gift', 'owner']);
-    assert.deepEqual((await coinsCall(b, a.id, 'add', 'winning', 30, 'tournament prize')).body, { ok: true, again: false, deposit: 50, winning: 30 });
+    // ADD to WINNING is refused (money v3 B5: DIAMONDS come only from prizes); nothing changes
+    const gem = await coinsCall(b, a.id, 'add', 'winning', 30, 'tournament prize');
+    assert.deepEqual([gem.status, gem.body.err, gem.body.field, gem.body.why], [400, 'bad', 'wallet', 'diamonds']);
+    assert.match(gem.body.msg, /DIAMONDS come only from prizes/);
+    assert.deepEqual(wallet(env, a), { coins: 50, win_coins: 0, deposit: 50 });
+    assert.equal(logRows(env, 'coins_add').length, 1);
+    give(env, a, 0, 30); // (30 DIAMONDS won as prizes)
     assert.deepEqual((await coinsCall(b, a.id, 'minus', 'winning', 10, 'prize by mistake')).body, { ok: true, again: false, deposit: 50, winning: 20 });
     assert.deepEqual(wallet(env, a), { coins: 70, win_coins: 20, deposit: 50 });
     const low = await coinsCall(b, a.id, 'minus', 'deposit', 51, 'too much');
@@ -235,7 +241,7 @@ describe('ADD and MINUS coins', () => {
     assert.deepEqual(tx, [
       [-50, 0, 'Removed by admin: all of it'],
       [-10, -10, 'Removed by admin: prize by mistake'],
-      [30, 30, 'Added by admin: tournament prize'],
+      [30, 30, 'Added by admin: test'],
       [50, 0, 'Added by admin: Diwali gift'],
     ]);
     // the same op again: answered, nothing moves twice
@@ -244,9 +250,9 @@ describe('ADD and MINUS coins', () => {
     const again = await coinsCall(b, a.id, 'add', 'deposit', 7, 'once', op);
     assert.deepEqual(again.body, { ok: true, again: true, deposit: 7, winning: 20 });
     assert.equal(q(env, "SELECT COUNT(*) AS n FROM ledger WHERE note = 'once'")[0].n, 1);
-    const twice = await Promise.all([1, 2].map(() => coinsCall(b, a.id, 'add', 'winning', 4, 'race', 'same-op-for-a-race-01')));
+    const twice = await Promise.all([1, 2].map(() => coinsCall(b, a.id, 'add', 'deposit', 4, 'race', 'same-op-for-a-race-01')));
     assert.deepEqual(twice.map((x) => x.body.again).sort(), [false, true]);
-    assert.equal(wallet(env, a).win_coins, 24);
+    assert.deepEqual(wallet(env, a), { coins: 31, win_coins: 20, deposit: 11 });
     audit(env);
   });
 
@@ -984,13 +990,13 @@ test('set to the default settings, a new account still gets its welcome bonus af
 });
 
 describe('BOUGHT (the withdraw rule)', () => {
-  test('the user page and the queue show what the player bought; ADD coins (even WINNING) is no purchase; a restore carries it; a phone a DELETE let start again has none', async () => {
+  test('the user page and the queue show what the player bought; ADD coins (and prize DIAMONDS) are no purchase; a restore carries it; a phone a DELETE let start again has none', async () => {
     const env = freshEnv({ signup_bonus: 0 }); // otherwise the owner's defaults: a withdrawal needs Rs 10 bought
     env.TRANZUPI_KEY = 'k-test';
     const b = await loggedIn(env);
     const page = async (p) => (await b.get('user', { id: p.id })).body.account.bought_inr;
     const z = await player(env, 'Zed');
-    assert.equal((await coinsCall(b, z.id, 'add', 'winning', 200, 'prize by hand')).status, 200);
+    give(env, z, 0, 200); // (DIAMONDS won as prizes: an admin cannot ADD them, money v3 B5)
     assert.equal((await coinsCall(b, z.id, 'add', 'deposit', 50, 'sorry')).status, 200);
     assert.equal(await page(z), '0.00');
     const zw = await post(env, z, '/v1/withdraw', { upi: 'zed@ybl', amount: 100 });
@@ -1005,7 +1011,7 @@ describe('BOUGHT (the withdraw rule)', () => {
     const n = await player(env, 'Neo');
     assert.equal((await post(env, n, '/v1/recover', { code: a.recovery })).status, 200);
     assert.deepEqual([await page(n), await page(a)], ['60.00', '60.00']);
-    assert.equal((await coinsCall(b, n.id, 'add', 'winning', 100, 'test')).status, 200);
+    give(env, n, 0, 100); // (DIAMONDS won as prizes)
     const nw = await post(env, n, '/v1/withdraw', { upi: 'neo@ybl', amount: 100 });
     assert.equal(nw.status, 200, JSON.stringify(nw.body));
     assert.deepEqual((await b.get('withdrawals')).body.list.map((x) => [x.name, x.bought_inr]), [['Neo', '60.00']]);
@@ -1017,7 +1023,7 @@ describe('BOUGHT (the withdraw rule)', () => {
     clock.add(MIN);
     assert.equal((await hello(env, n)).body.fresh, true);
     assert.deepEqual([await page(n), (await get(env, n, '/v1/me')).body.bought], ['0.00', 0]);
-    assert.equal((await coinsCall(b, n.id, 'add', 'winning', 100, 'test')).status, 200);
+    give(env, n, 0, 100); // (DIAMONDS won as prizes)
     const again = await post(env, n, '/v1/withdraw', { upi: 'neo@ybl', amount: 100 });
     assert.deepEqual([again.status, again.body.err, again.body.bought], [402, 'buy', 0]);
     audit(env);
@@ -1065,7 +1071,7 @@ describe('BOUGHT (the withdraw rule)', () => {
       assert.equal((await b.get('user', { id: last.id })).body.account.bought_inr, '60.00');
       // the rule at Rs 60: Last may withdraw, Other (Mid's new account restored into it) may not
       setCfg(env, 'withdraw_min_bought', 60);
-      for (const p of [last, other]) assert.equal((await coinsCall(b, p.id, 'add', 'winning', 100, 'test')).status, 200);
+      for (const p of [last, other]) give(env, p, 0, 100); // (DIAMONDS won as prizes)
       const lw = await post(env, last, '/v1/withdraw', { upi: 'last@ybl', amount: 100 });
       assert.deepEqual([lw.status, lw.body.bought], [200, 60], JSON.stringify(lw.body));
       const ow = await post(env, other, '/v1/withdraw', { upi: 'other@ybl', amount: 100 });

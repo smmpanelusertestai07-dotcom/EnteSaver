@@ -14,12 +14,17 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0017      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0019      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
-                             (MONEY SAFETY below), 0017_challenge_app.sql the app a paid
-                             challenge was made in (paid_same_app, SETTINGS below; it follows
-                             0016 of the money lane). Each number once, from 0001 with no gap: a
+                             (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
+                             STEP 2 below (two-step login, accounts.adult,
+                             pay_orders.credited_by), 0017_order_settled.sql pay_orders.settled
+                             (SETTLED WITH ADD, MONEY V3 STEP 2), 0018_notify.sql the INBOX's
+                             tables (THE INBOX below; unused while the setting notes is off),
+                             0019_challenge_app.sql the app a paid challenge was made in
+                             (paid_same_app, SETTINGS below).
+                             Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
@@ -27,6 +32,7 @@ FILES
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
   src/auth.js                signatures, timestamps, the rate limit, the key cache
   src/accounts.js            status, hello (the welcome bonus), me, lobby, recover
+  src/names.js               the reserved names (reserved_names: MONEY V3 STEP 2 below)
   src/challenges.js          the open list, create, the challenge page, join, leave, cancel,
                              invite, start, beat, result
   src/settle.js              the decision rule, refunds, payouts, the sweep
@@ -43,6 +49,9 @@ FILES
                              all that the per-IP counters (new accounts, restore look-ups) keep
   src/reports.js             REPORT A PLAYER (REPORTS below): its two routes, what the server
                              decides by itself, the hourly upkeep
+  src/notify.js              THE INBOX (below): the texts, the note statements the coin moves
+                             carry while the setting notes is on, GET /v1/notes, POST
+                             /v1/notes/read, the lobby's count, the notes cron's upkeep
   src/reportcheck.js         the automatic check: the secret REPORT_RULES, the pooled numbers of a
                              player's refereed matches, the verdict
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
@@ -56,7 +65,9 @@ FILES
                              admin/wrangler.toml (the D1 binding, and the DIAG and BACKUP blocks
                              commented out until those databases exist; no secret in it); src/ the
                              router and the API (app.js, http.js: the private link, the headers,
-                             CSRF; session.js, password.js: logging in; db.js: the guarded change;
+                             CSRF; session.js, password.js, totp.js: logging in; db.js: the
+                             guarded change; mint.js, collusion.js: the mint limit and the review
+                             marks (MONEY V3 STEP 2 below);
                              home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
                              log.js, reports.js, crashes.js, gifts.js: the pages); ui/ the page
                              itself (index.html, panel.css, panel.js, icon.svg, served by the
@@ -99,6 +110,9 @@ FILES
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
   tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
                              DEPLOY)
+  DEPLOY_MONEY_V3.txt        the money v3 deploy list for the owner's yes: the Workers, the
+                             migrations, the secret names, the switches and their values, the
+                             order, the way back, and what is not in it
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
@@ -348,7 +362,7 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               other app (the Unity game sends app "unity" on create and join; the
                               Godot game sends none) is refused, 409 "other_app", and pays nothing
                               (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
-                              migration 0017 (as the wa-api that reads it does).
+                              migration 0019 (as the wa-api that reads it does).
     relay_exact_subs          RELAY: NO WIDE LISTENING: a relay subscription with a wildcard other
                               than the games' own (p/+, rm/+, fr|fa|fm/<me>/+) gets SUBACK 0x80
                               (SERVER.txt THE RELAY, TOPICS). Every released version uses only
@@ -372,6 +386,140 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
   before its migration; it was 500 "server"; one log line, with the error's message only), and to
   a withdrawal while the settings cannot be read at all (no request is taken on the defaults).
   The games show the message and try again.
+
+MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on the owner's go)
+  Every rule here is off by default: with the settings as they are after the deploy, every call
+  answers as before (test/owner_rules.test.mjs). Turning one on is the owner's own decision, in the
+  admin panel's SETTINGS > OWNER RULES (or SWITCHES), within about 30 s; turning it off undoes it.
+  SETTINGS
+    features.direct_strangers  SWITCHES > DIRECT WITH STRANGERS (ON by default, as before): a free
+                              match's direct path (phone to phone) also with players who are not
+                              friends. The games obey it (Godot 1.14.1 and Unity read
+                              cfg.features.direct_strangers); it closes no call of the server.
+    paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
+                              such as 1.14.1. A paid room's create, join, invite and start refuse a
+                              game whose last hello gave an older version: 403 "update" {what:
+                              "paid", msg, update_url}. Leave, cancel, beat and result never do (a
+                              room under way ends as before). A version code or no version counts
+                              as older.
+    adult_only                18+ FOR MONEY (off): paid rooms, BUY and WITHDRAW refuse a player who
+                              never said in the game that he is 18 or older: 403 "adult" {what,
+                              msg}. Turn it on only once the games ask that question and send it.
+    reserved_names            RESERVED NAMES (off; not shown in /v1/status): hello refuses a name
+                              that holds admin, support, official, staff, owner or wolf arena, in
+                              any case and through look-alikes (src/names.js): 400 "name" {why:
+                              "reserved", msg}. A new account is not made; an old one keeps its old
+                              name and cannot go online until the player picks another.
+    buy_day_max_inr           DAILY SPENDING LIMIT (0 by default: no limit): the most rupees one
+                              player's coin orders of the last 24 hours may come to, counting the
+                              paid ones and those still open (pending or failed, not closed), the
+                              new one included. BUY past it: 429 "slow" {why: "spend", limit, msg}
+                              before TranzUPI is asked; two BUYs at once are counted again inside
+                              the order's INSERT, so they cannot pass it together (the refused order
+                              is kept closed at once, as for ORDERS_PER_DAY). Every game version
+                              shows TOO MANY ORDERS TODAY.
+  POST /v1/adult {"adult": true} -> {adult}: the player's "I am 18 or older" (accounts.adult = the
+  moment of the first call; a later call changes nothing); signed like every call, never closed.
+  The new wa-api reads accounts.adult only while adult_only is on and the version only while
+  paid_min_version is set, so it works on a database without 0016 until then; apply 0016 first
+  anyway (wa-admin's TWO-STEP LOGIN and POST /v1/adult need it).
+  WA-ADMIN (needs 0016: pay_orders.credited_by, and 0017: pay_orders.settled)
+    CREDIT THIS ORDER (B4; TRANSACTIONS > COIN ORDERS, POST orders/credit {oid, note, utr?, adds?}):
+      for an order the owner saw paid that no automatic check will credit: pending or failed, never
+      credited, and not open (made before ORDERS_WATCHED_FROM, or its checks ended unpaid). One
+      guarded batch credits it as a SUCCESS would now (src/pay.js credit: its coins and a 'buy'
+      row to the account it belongs to now, its price to BOUGHT) and closes it (state paid,
+      paid_at, closed_at, credited_by). Exactly once: a SUCCESS webhook that comes later finds it
+      paid and adds nothing; an order a webhook credited first is refused; two clicks or two
+      admins credit once. Each refusal is 409 "state" {why, msg}: paid (already credited, by the
+      payment service or by hand: by; or closed with SETTLED WITH ADD), orphan, less (less than
+      one coin's price was paid), open {until} (the cron still checks it: its coins come by
+      themselves), gone (no account). Two more checks inside the same batch:
+      - THE ADDS SINCE THE ORDER: before CREDIT THIS ORDER, an old order was settled with an ADD,
+        which leaves the order pending or failed. ORDERS lists, under every order it may credit,
+        the coins added to that player by hand since the order was made (each ADD: coins, when, by
+        whom, its reason; on every account of the player's chain of RESTORE COINS), and the sheet
+        asks the admin to say that none of them was for this order. The count he saw goes with the
+        click (adds) and must still be the count: else 409 "adds" {adds: {n, list}, msg} and
+        nothing is credited.
+      - THE UTR: a UTR typed must be on no other order (one bank payment credits one order): else
+        409 "utr" {field: "utr", oid: the other order, msg}.
+      Never use ADD for an order: it would not close it.
+    SETTLED WITH ADD (B4; the same page, POST orders/settled {oid, note}): for an order CREDIT THIS
+      ORDER may take that the owner already settled with an ADD (there must be an ADD since the
+      order was made: else 409 "state" {why: "no_adds"}). One guarded batch closes it as paid with
+      no coins and no 'buy' row (the ADD gave them; they stay coins that cannot be sent as a gift,
+      as every ADD's), paid_at and closed_at now, credited_by the admin, settled 1, and adds its
+      price to BOUGHT (the player did pay it: tools/fill_bought.sql counts every paid order). A
+      SUCCESS webhook that comes later adds nothing, and CREDIT THIS ORDER refuses it (why "paid").
+    ADD and BONUS TO ALL give COINS (DEPOSIT) only (B5): DIAMONDS (WINNING, what a withdrawal pays
+      out) come only from prizes. ADD to WINNING and a BONUS TO ALL in DIAMONDS answer 400 "bad"
+      {field: "wallet", why: "diamonds", msg}. MINUS still takes from either wallet. A
+      withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
+    THE MINT LIMIT (M12; admin/src/mint.js; the wa-admin secret ADMIN_MINT_DAY_MAX, none = no
+      limit, as before): the most COINS the panel may create in any 24 hours, all admins together:
+      ADD, BONUS TO ALL (its total) and CREDIT THIS ORDER (its coins), each with its reason (the
+      audit row's). Counted from those audit rows inside each change's own batch (its gate), so two
+      at once never pass it together. Past it, nothing changes: 409 "mint" {why, limit, used, left,
+      msg}; the BONUS preview gives mint_left and the panel stops before the confirm. MINUS, REJECT,
+      BOUNCED, FORCE REFUND, recoveries and RESTORE COINS never count and are never refused by it.
+      A secret that is not a whole number refuses those three with 503 "mint_cfg" until the owner
+      fixes it (a mistake must not pass for no limit).
+    REVIEW MARKS in WITHDRAWALS (M12; admin/src/collusion.js; the wa-admin secret COLLUSION_RULES,
+      JSON, none = the defaults): signs, in data the game keeps anyway, that two accounts may play
+      for each other, worked out when the list is read from the player's last 30 days on this
+      account; a CHECK line under the request. They only ask the owner to look: nothing is held,
+      refused or moved. same_loser (one player lost at least 3 of the paid rooms whose prize it
+      took), gift_loser (at least 1 coin of gifts from players who lost such rooms), free_coins (at
+      least 50 % of its wins, and at least 100 coins, were the fees of players who never bought
+      coins; off unless both are met), new_upi (the UPI ID is not the one of its first withdrawal
+      in this life of the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct,
+      free_min, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
+      its default and the log names it once. No IP address or device is stored for them.
+    THE AUDIT LOG keeps a UPI ID masked (B8; admin/src/db.js UPI_MASKED): the first 2 characters,
+      "***@" and the bank's handle ("pl***@okaxis") in the rows of CLAIM, PAID, REJECT and BOUNCED
+      (rows written before this deploy keep what they have). The withdrawal itself keeps the
+      whole ID: the owner pays to it.
+  WA-API (B8): a coin order tells TranzUPI a random word of that order alone as remark1, no longer
+    the player's account id (src/pay.js buy); the order id is what the owner looks up in ORDERS.
+
+THE INBOX (NOTES step N1a: wa-api src/notify.js, migration 0018_notify.sql; the runtime setting
+notes, OFF by default; deployed only on the owner's go)
+  What it is: a list of short messages to one player about his own money, kept 30 days, that the
+  game shows on an INBOX page (the games' INBOX page is not built yet: it is the next client step).
+  Each message is written by the same batch that made the coin move it tells of, with that move's
+  own FROM and WHERE, so it exists exactly when the move does; a refused or repeated move writes
+  none. Messages to everybody (note_casts) come from the panel's NOTIFY page.
+  The switch: notes (SETTINGS, INBOX MESSAGES). Off: no batch touches the INBOX's tables (every
+  coin move is exactly as before), GET /v1/lobby has no `inbox`, and GET /v1/notes and POST
+  /v1/notes/read answer 404 "off". wa-admin refuses to turn it on (409 notes_table) until
+  migration 0018 is applied. On a money error, turn it off: wa-api follows within 30 s.
+  Which moves write one (kind: to whom), each as the move's ledger statement has it:
+    a coin order paid (paid: the account the coins went to; paid_short when what came was less
+    than one coin's price; paid_back when CREDIT_ON_RETURN credits an old order at a hello); a
+    room's fee back (room_refund: every player but a host who closed his own room; room_out: a
+    paid player left out at START); a room started (room_start: the roster but the host); a room
+    won or lost (room_won with the prize, room_lost); a withdrawal the cron returned late
+    (wd_late); a gift (gift: the receiver); a recovery (moved_away: the old account). The admin's
+    moves: below (ADMIN PANEL, NOTIFY). test/notify_hooks.test.mjs proves each, and that with
+    notes off every batch is exactly the one without the INBOX; test/notes_modes.test.mjs runs
+    the money tests again with notes on and with the tables dropped.
+  GET /v1/notes?v=<version code> (signed): {notes, unread, n, c, keep_days}: the newest 50 messages
+    of the caller's account since it was made, and the messages to everybody showing now for that
+    version code (none with a version bound when v is missing); each {id, kind, title, body, go,
+    at, read}. unread stops at 10 (the game shows "9+").
+  POST /v1/notes/read {n, c} (signed): everything up to n (the newest message number seen) and c
+    (the newest message to everybody, by its time) is read: one row written whatever the count,
+    never past the newest message nor now. -> {unread}.
+  GET /v1/lobby?v=..: adds inbox {unread, n, c} while notes is on; its count reads a bounded
+    number of rows (the lobby polls every 20 s).
+  The notes cron (wrangler.toml's second schedule, minutes 3, 8, .. 58): from 04:00 IST once a
+    day, deletes messages older than 30 days, messages to everybody gone for 30 days, phones not
+    seen for 60 days or of accounts closed for 7, and rows of a player with no account; at most
+    500 rows per statement, so a backlog goes on in the next run. It runs whatever notes says,
+    and does nothing without the tables.
+  Not in this step (N1b): phone alerts. push_devices stays empty, every message is written with
+    push 2 (no alert), and nothing is sent anywhere.
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
@@ -439,6 +587,46 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
       To remove one: npx wrangler d1 execute wolf-arena --remote --command
       "DELETE FROM admin_users WHERE name = '<name>'" (its sessions stop working at once).
 
+  TWO-STEP LOGIN (admin/src/totp.js; migration 0016_money_v3.sql before this wa-admin)
+    A code from an authenticator app after the password. It is OFF for every admin until that
+    admin turns it on himself: until then his login is the name and the password, as before, so
+    the deploy never locks anybody out. It needs one more Worker secret, ADMIN_TOTP_KEY (32 random
+    bytes in base64; without it the ADMIN page says "Not set up on the server yet"):
+      node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+        prints one; then, in LoneWolfArena/server/admin,
+      npx wrangler secret put ADMIN_TOTP_KEY
+        and paste it when asked. It is for the server only: nobody needs to keep it (a new one is
+        the reset below).
+    TURN ON (ADMIN page, TWO-STEP LOGIN): the password again, then the panel shows a setup key ONCE
+    (32 letters and digits, and an otpauth:// link for the apps that take one). Add it to an
+    authenticator app (any app for time-based codes: RFC 6238, SHA-1, 6 digits, 30 seconds), then
+    type the code the app shows (within 10 minutes). From the next login on, the code is asked
+    after a right password. The database keeps the key only sealed (AES-256-GCM under
+    ADMIN_TOTP_KEY, bound to the admin's name); no answer, log or audit row shows it again.
+    THE CODE: 6 digits; the code of the 30 seconds before or after works too (a phone's clock a
+    little off); each code logs in once (the same code again, even at once from another browser, is
+    refused). A wrong code counts as a wrong password in the login guard (SECURITY below: 5 from
+    an IP lock it for 15 minutes) and writes the audit row "Wrong login code"; a right password
+    without a code is not counted.
+    TURN OFF: the password again and a code from the app.
+    A LOST PHONE (the owner's reset; only somebody who can change the Worker's secrets): set a NEW
+    ADMIN_TOTP_KEY as above. Every key stored before was sealed with the old one, so the next right
+    password of each admin who had two-step login on logs in without a code, turns it off for him
+    and writes the audit row "Two-step login reset"; he then turns it on again with a new key.
+    Deleting ADMIN_TOTP_KEY, or setting a damaged one, is no reset: an admin who has two-step login
+    on is then refused (503 "totp_key") until a usable key is set. There is no other way around
+    it: no backup code, no master code, no switch in the panel or the API. A new password
+    (FIRST ADMIN USER above: make_admin.mjs) leaves two-step login as it was.
+    The API (the session cookie, the headers of the API above):
+      GET  /<ADMIN_PATH>/api/totp -> {on, at, ready, setup}
+      POST /<ADMIN_PATH>/api/totp/start {} -> {key, uri, until} (after POST password/check
+           {"password"}, within 5 minutes; 503 "totp_key" without a usable key)
+      POST /<ADMIN_PATH>/api/totp/on {"code"} and POST /<ADMIN_PATH>/api/totp/off {"code"} (both
+           after password/check too)
+      POST /<ADMIN_PATH>/api/login {"name", "password", "code"}: 401 "code" {msg} when the code
+           is needed, {wrong: true, msg} when it was wrong.
+    admin/test/totp.test.mjs runs all of this on a fixed clock.
+
   CHECK (once deployed; nothing here changes anything)
     - https://wa-admin.wolfarena.workers.dev/ and any other path: 404 "Not found".
     - https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/ : the LOG IN page; curl -sI on it shows
@@ -499,7 +687,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
       password from an IP locks that IP for 15 minutes; the 30th within the hour locks every login
       for 15 minutes, and for as long as 30 are within the hour (429, with Retry-After). A new
       ADMIN_PATH starts the guard afresh (THE PRIVATE LINK above). "No such user" and "wrong
-      password" get the same answer after the same work. An IP is kept only as a keyed hash.
+      password" get the same answer after the same work. An IP is kept only as a keyed hash. A
+      wrong code of TWO-STEP LOGIN (above) counts as a wrong password.
     - CSRF: every API call needs the header X-WA-Admin: 1; a change is a POST with JSON and the
       panel's own Origin; a GET never changes anything. Every answer carries the CSP (the page's
       own scripts, styles, fonts, images and calls only; never framed), nosniff, DENY,

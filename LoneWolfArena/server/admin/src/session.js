@@ -17,9 +17,16 @@
 //   ADMIN_PATH (the answer to a leaked one) starts it afresh and ends a lockout at once.
 // - "No such user" and "wrong password" get the same answer after the same work (a derivation with
 //   a stand-in salt, the same writes).
+// - TWO-STEP LOGIN (totp.js): once an admin turned it on, the right password alone opens nothing:
+//   the login asks for the code (401 "code"; that password check is then not a failure), and a
+//   wrong code counts exactly as a wrong password does (its row stays a failure, the same locks).
+//   Turning it on and off needs the password typed again (REAUTH_MAX) and a code, both guarded the
+//   same way. Without a usable ADMIN_TOTP_KEY its admins are refused (503 "totp_key"): only a new
+//   usable key resets it (totp.js).
 import { HttpError, ok } from './http.js';
 import { stmt } from './db.js';
 import { ITER, NAME_RE, PW_MAX, derive, makeHash, passwordProblem, sameHex, usable } from './password.js';
+import { SETUP_MAX, base32, codeOf, matchStep, newSecret, otpauthUri, seal, totpKey, unseal } from './totp.js';
 import { MINUTE } from '../../src/config.js';
 import { sha256Hex, toHex, utf8 } from '../../src/util.js';
 
@@ -109,8 +116,9 @@ const FREE_AT = `SELECT MAX(t) AS until FROM (SELECT until AS t ${LOCKS}
   UNION ALL SELECT at + ?5 FROM (SELECT at ${PATH_ROWS} ORDER BY at DESC LIMIT 1 OFFSET ?11))`;
 
 // Reserves one password check: writes its admin_fails row (the rows older than an hour and the
-// ended locks dropped first) only where the guard has room, all in one batch. Throws 429 "slow"
-// {wait: the seconds until a check could run} when there is none: then nothing is checked.
+// ended locks dropped first) only where the guard has room, all in one batch, and returns the row's
+// n. Throws 429 "slow" {wait: the seconds until a check could run} when there is none: then nothing
+// is checked.
 async function reserve(cx, g) {
   const db = cx.env.DB;
   const P = guardParams(cx.now, g);
@@ -122,7 +130,7 @@ async function reserve(cx, g) {
       RETURNING n`, P),
     stmt(db, FREE_AT, P),
   ]);
-  if (r[2].results.length === 1) return;
+  if (r[2].results.length === 1) return r[2].results[0].n;
   const until = r[3].results[0]?.until ?? cx.now + LOCK;
   throw new HttpError(429, 'slow', { wait: Math.max(1, Math.ceil((until - cx.now) / 1000)) });
 }
@@ -155,15 +163,51 @@ async function check(cx, name, password) {
 }
 
 // One guarded password check: the reservation, then the check; a wrong password is counted and
-// thrown as `wrong`. Returns the guard's keys when the password is right (`cleared` them).
+// thrown as `wrong`. Returns the guard's keys when the password is right (`cleared` them), with n,
+// the check's own row.
 async function guarded(cx, name, password, wrong) {
   const g = await guardOf(cx);
-  await reserve(cx, g);
+  const n = await reserve(cx, g);
   if (!(await check(cx, name, password))) {
     await failed(cx, g);
     throw wrong;
   }
-  return g;
+  return { ...g, n };
+}
+
+// An admin's two-step login now: {state: 'off'}; {state: 'on', secret, step, sealed}; or {state:
+// 'void', sealed}: a secret is kept but does not open with the ADMIN_TOTP_KEY of now (the owner's
+// reset, totp.js), so the next right password turns it off.
+async function secondOf(cx, name) {
+  const u = await cx.env.DB.prepare('SELECT totp, totp_step FROM admin_users WHERE name = ?1').bind(name).first();
+  if (!u || !u.totp) return { state: 'off' };
+  const key = await totpKey(cx.env);
+  // (no usable ADMIN_TOTP_KEY at all: no code can be checked, and that is no reset: only a new
+  // usable key is one, so a deleted or damaged secret never lets the password alone in)
+  if (!key) return { state: 'nokey' };
+  const secret = await unseal(key, name, u.totp);
+  return secret ? { state: 'on', secret, step: u.totp_step, sealed: u.totp } : { state: 'void', sealed: u.totp };
+}
+
+const NOKEY_MSG = 'Two-step login cannot be checked now: the server has no usable ADMIN_TOTP_KEY.';
+
+// The step of a right code, taken in the database before anything else is done (?1 name, ?2 the
+// sealed secret it was checked with, ?3 the step): of two requests with the same code, one gets it.
+async function takeStep(db, name, sealed, step) {
+  if (step === null) return false;
+  const r = await db.prepare('UPDATE admin_users SET totp_step = ?3 WHERE name = ?1 AND totp = ?2 AND totp_step < ?3').bind(name, sealed, step).run();
+  return r.meta.changes === 1;
+}
+
+const CODE_MSG = 'Type the 6-digit code from your authenticator app.';
+const WRONG_CODE_MSG = 'Wrong code. Type the code the app shows now.';
+
+// A code given with a request: its 6 digits, null when none was given; 400 "bad" for another shape.
+function typedCode(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const c = codeOf(v);
+  if (c === null) throw new HttpError(400, 'bad', { field: 'code', msg: 'The code: the 6 digits the app shows.' });
+  return c;
 }
 
 const passwordShape = (v) => typeof v === 'string' && v.length > 0 && v.length <= PW_MAX * 2;
@@ -189,16 +233,47 @@ async function opened(cx, user, ip) {
 const logRow = (db, now, user, action, target, detail) =>
   db.prepare('INSERT INTO admin_log (at, user, action, target, detail) VALUES (?1, ?2, ?3, ?4, ?5)').bind(now, user, action, target, JSON.stringify(detail));
 
-// POST login {name, password} -> {user} and the cookie. 401 "login" (no such user or a wrong
-// password, alike), 429 "slow" {wait}, 400 "bad".
+// POST login {name, password, code?} -> {user} and the cookie. 401 "login" (no such user or a wrong
+// password, alike), 429 "slow" {wait}, 400 "bad". With two-step login on: 401 "code" {msg} when the
+// password is right and the code is missing (nothing counted: the page asks for the code and sends
+// all three again), 401 "code" {wrong: true, msg} when the code is wrong or was taken before
+// (counted as a wrong password, and the audit row "code_wrong": somebody has the password). A
+// kept secret that no longer opens (the owner's reset, totp.js) turns two-step login off for this
+// admin at its next right password (the audit row "totp_void").
 export async function login(cx) {
   const b = cx.body;
   if (typeof b.name !== 'string' || b.name.length > 64 || !passwordShape(b.password)) throw new HttpError(400, 'bad');
+  const code = typedCode(b.code);
   const name = b.name.trim().toLowerCase();
   const g = await guarded(cx, name, b.password, new HttpError(401, 'login'));
   const db = cx.env.DB;
+  const second = await secondOf(cx, name);
+  const before = [];
+  if (second.state === 'on') {
+    if (code === null) {
+      await db.prepare('DELETE FROM admin_fails WHERE n = ?1').bind(g.n).run();
+      throw new HttpError(401, 'code', { msg: CODE_MSG });
+    }
+    if (!(await takeStep(db, name, second.sealed, await matchStep(second.secret, code, cx.now, second.step)))) {
+      await failed(cx, g);
+      await logRow(db, cx.now, name, 'code_wrong', name, { agent: agentOf(cx.req.headers.get('user-agent')) }).run();
+      throw new HttpError(401, 'code', { wrong: true, msg: WRONG_CODE_MSG });
+    }
+  } else if (second.state === 'nokey') {
+    await db.prepare('DELETE FROM admin_fails WHERE n = ?1').bind(g.n).run();
+    throw new HttpError(503, 'totp_key', { msg: NOKEY_MSG });
+  } else if (second.state === 'void') {
+    before.push(
+      db
+        .prepare(`INSERT INTO admin_log (at, user, action, target, detail) SELECT ?3, ?1, 'totp_void', ?1, '{}'
+          WHERE EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp = ?2)`)
+        .bind(name, second.sealed, cx.now),
+      db.prepare("UPDATE admin_users SET totp = '', totp_at = 0, totp_step = 0 WHERE name = ?1 AND totp = ?2").bind(name, second.sealed),
+    );
+  }
   const s = await opened(cx, name, g.ip);
-  await db.batch([...s.statements, ...cleared(db, g), logRow(db, cx.now, name, 'login', name, { agent: s.agent })]);
+  const detail = second.state === 'on' ? { agent: s.agent, code: true } : { agent: s.agent };
+  await db.batch([...before, ...s.statements, ...cleared(db, g), logRow(db, cx.now, name, 'login', name, detail)]);
   return ok({ user: name }, { 'set-cookie': s.cookie });
 }
 
@@ -307,4 +382,132 @@ export async function passwordSet(cx) {
     logRow(db, cx.now, cx.session.user, 'password', cx.session.user, { agent: s.agent }),
   ]);
   return ok({}, { 'set-cookie': s.cookie });
+}
+
+// ---- TWO-STEP LOGIN: turning it on and off (totp.js) ---------------------------------------------
+
+// Turning it on or off needs the password typed again within REAUTH_MAX (POST password/check), so a
+// stolen session alone can neither take the owner's login nor drop its second factor.
+function reauthed(cx) {
+  if (cx.session.reauth < cx.now - REAUTH_MAX) throw new HttpError(403, 'reauth', { msg: 'Type your password again first.' });
+}
+
+// One guarded code check (?1 the admin, ?2 the sealed secret, ?3 the step a right code took): the
+// guard's reservation, then the code; a wrong one is counted as a wrong password. -> the guard's
+// keys (`cleared` them on success) and the step, or throws 401 "code" {wrong, msg}.
+async function guardedCode(cx, secret, code, last) {
+  const g = await guardOf(cx);
+  await reserve(cx, g);
+  const step = await matchStep(secret, code, cx.now, last);
+  if (step === null) {
+    await failed(cx, g);
+    throw new HttpError(401, 'code', { wrong: true, msg: WRONG_CODE_MSG });
+  }
+  return { g, step };
+}
+
+// GET totp -> {on, at, ready, setup}: whether this admin's two-step login is on and since when (0:
+// off), whether the server can turn it on (ready: ADMIN_TOTP_KEY is set and usable), and whether a
+// secret being set up waits for its first code (setup: until when, 0 none).
+export async function totpState(cx) {
+  const u = await cx.env.DB.prepare('SELECT totp, totp_at, totp_new, totp_new_at FROM admin_users WHERE name = ?1').bind(cx.session.user).first();
+  const key = await totpKey(cx.env);
+  // (on without a usable key: still on, as the login sees it; a key that does not open it: a reset)
+  const on = !!u && u.totp !== '' && (!key || (await unseal(key, cx.session.user, u.totp)) !== null);
+  const setup = u && u.totp_new !== '' && u.totp_new_at > cx.now - SETUP_MAX ? u.totp_new_at + SETUP_MAX : 0;
+  return ok({ on, at: on ? u.totp_at : 0, ready: key !== null, setup });
+}
+
+const ON_MSG = 'Two-step login is on already.';
+
+// POST totp/start {} -> {key, uri, until}: a new secret for this admin, shown this once (key: the
+// setup key in groups of 4, uri: the otpauth:// link), kept only encrypted until a code made from it
+// comes within SETUP_MAX (POST totp/on). Another start replaces it. 503 "totp_key" while the
+// server has no usable ADMIN_TOTP_KEY; 409 "on" when two-step login is on already; 403 "reauth".
+// The secret being set up is written only while two-step login is still as this call read it (off,
+// or a kept secret the key of now does not open): a start that races this admin's own TURN ON never
+// leaves a setup next to the secret in use (totpOn checks the same).
+export async function totpStart(cx) {
+  reauthed(cx);
+  const key = await totpKey(cx.env);
+  if (!key) throw new HttpError(503, 'totp_key', { msg: 'Two-step login is not set up on the server yet (the secret ADMIN_TOTP_KEY).' });
+  const name = cx.session.user;
+  const second = await secondOf(cx, name);
+  if (second.state === 'on') throw new HttpError(409, 'on', { msg: ON_MSG });
+  const was = second.sealed ?? '';
+  const secret = newSecret();
+  const sealed = await seal(key, name, secret);
+  const db = cx.env.DB;
+  const r = await db.batch([
+    db.prepare('UPDATE admin_users SET totp_new = ?2, totp_new_at = ?3 WHERE name = ?1 AND totp = ?4').bind(name, sealed, cx.now, was),
+    db
+      .prepare(`INSERT INTO admin_log (at, user, action, target, detail) SELECT ?2, ?1, 'totp_setup', ?1, '{}'
+        WHERE EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp_new = ?3)`)
+      .bind(name, cx.now, sealed),
+  ]);
+  if (r[0].meta.changes !== 1) throw new HttpError(409, 'on', { msg: ON_MSG });
+  const b32 = base32(secret);
+  return ok({ key: b32.match(/.{1,4}/g).join(' '), uri: otpauthUri(name, b32), until: cx.now + SETUP_MAX });
+}
+
+// POST totp/on {code}: the first code from the secret being set up turns two-step login on (that
+// code's step is taken: it does not log in again). From the next login on, the code is asked after
+// the password. 409 "setup" when no secret waits (none, or older than SETUP_MAX: start again);
+// 401 "code" {wrong} (counted as a wrong password); 403 "reauth"; 503 "totp_key".
+export async function totpOn(cx) {
+  reauthed(cx);
+  const code = typedCode(cx.body.code);
+  if (code === null) throw new HttpError(400, 'bad', { field: 'code', msg: CODE_MSG });
+  const key = await totpKey(cx.env);
+  if (!key) throw new HttpError(503, 'totp_key', { msg: 'Two-step login is not set up on the server yet (the secret ADMIN_TOTP_KEY).' });
+  const name = cx.session.user;
+  const db = cx.env.DB;
+  const u = await db.prepare('SELECT totp, totp_new, totp_new_at FROM admin_users WHERE name = ?1').bind(name).first();
+  // (a secret in use is never replaced by a setup: TURN OFF with a code of it comes first)
+  if (u && u.totp !== '' && (await unseal(key, name, u.totp)) !== null) throw new HttpError(409, 'on', { msg: ON_MSG });
+  const secret = u && u.totp_new_at > cx.now - SETUP_MAX ? await unseal(key, name, u.totp_new) : null;
+  if (!secret) throw new HttpError(409, 'setup', { msg: 'The setup has ended. Press TURN ON again for a new key.' });
+  const { g, step } = await guardedCode(cx, secret, code, 0);
+  // (?5: two-step login as read above, off or a kept secret the key of now does not open)
+  const r = await db.batch([
+    db
+      .prepare(`INSERT INTO admin_log (at, user, action, target, detail) SELECT ?3, ?1, 'totp_on', ?1, '{}'
+        WHERE EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp_new = ?2 AND totp = ?4)`)
+      .bind(name, u.totp_new, cx.now, u.totp),
+    db
+      .prepare("UPDATE admin_users SET totp = totp_new, totp_at = ?3, totp_step = ?4, totp_new = '', totp_new_at = 0 WHERE name = ?1 AND totp_new = ?2 AND totp = ?5")
+      .bind(name, u.totp_new, cx.now, step, u.totp),
+    ...cleared(db, g),
+  ]);
+  if (r[1].meta.changes !== 1) {
+    const now = await db.prepare('SELECT totp FROM admin_users WHERE name = ?1').bind(name).first();
+    if (now && now.totp !== u.totp) throw new HttpError(409, 'on', { msg: ON_MSG });
+    throw new HttpError(409, 'setup', { msg: 'The setup has ended. Press TURN ON again for a new key.' });
+  }
+  return ok({ on: true, at: cx.now });
+}
+
+// POST totp/off {code}: a code of the secret in use turns two-step login off (the password alone
+// logs in again). 409 "off" when it is off; 401 "code" {wrong} (counted); 403 "reauth". A lost phone:
+// the owner's reset (totp.js), not this.
+export async function totpOff(cx) {
+  reauthed(cx);
+  const code = typedCode(cx.body.code);
+  if (code === null) throw new HttpError(400, 'bad', { field: 'code', msg: CODE_MSG });
+  const name = cx.session.user;
+  const second = await secondOf(cx, name);
+  if (second.state === 'nokey') throw new HttpError(503, 'totp_key', { msg: NOKEY_MSG });
+  if (second.state !== 'on') throw new HttpError(409, 'off', { msg: 'Two-step login is off.' });
+  const { g, step } = await guardedCode(cx, second.secret, code, second.step);
+  const db = cx.env.DB;
+  if (!(await takeStep(db, name, second.sealed, step))) throw new HttpError(401, 'code', { wrong: true, msg: WRONG_CODE_MSG });
+  await db.batch([
+    db
+      .prepare(`INSERT INTO admin_log (at, user, action, target, detail) SELECT ?3, ?1, 'totp_off', ?1, '{}'
+        WHERE EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp = ?2)`)
+      .bind(name, second.sealed, cx.now),
+    db.prepare("UPDATE admin_users SET totp = '', totp_at = 0, totp_step = 0 WHERE name = ?1 AND totp = ?2").bind(name, second.sealed),
+    ...cleared(db, g),
+  ]);
+  return ok({ on: false });
 }

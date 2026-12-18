@@ -49,6 +49,22 @@ const flag = (v) => (typeof v === 'boolean' ? yes(v) : no('true or false'));
 const VER_NAME_RE = /^\d{1,4}(\.\d{1,4}){1,3}$/;
 const verName = (v) => (v === '' || (typeof v === 'string' && VER_NAME_RE.test(v)) ? yes(v) : no('a version name such as 1.14.1, or nothing'));
 
+// Whether the version a game gave at hello (accounts.ver: "1.14.1", or a version code, or "") is
+// `min` or newer, number by number ("1.14" = "1.14.0"). min '' : any game. Anything that is not a
+// version name (a code, nothing) is older than every min.
+export function verAtLeast(ver, min) {
+  if (min === '') return true;
+  if (typeof ver !== 'string' || !VER_NAME_RE.test(ver)) return false;
+  const a = ver.split('.').map(Number);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 4; i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x !== y) return x > y;
+  }
+  return true;
+}
+
 // 1..LIST_MAX different whole numbers from 1 to hi, kept in rising order.
 function amounts(v, hi) {
   if (!Array.isArray(v) || v.length < 1 || v.length > LIST_MAX || !v.every((x) => whole(x, 1, hi)) || new Set(v).size !== v.length) {
@@ -88,7 +104,9 @@ function packs(v) {
   return yes(Object.freeze(out));
 }
 
-export const FEATURES = Object.freeze(['buy', 'paid', 'withdraw', 'gift']);
+// direct_strangers: a free match's direct path (phone to phone) also with players who are not
+// friends; the game obeys it (it is no gate of a call: index.js ROUTES never names it).
+export const FEATURES = Object.freeze(['buy', 'paid', 'withdraw', 'gift', 'direct_strangers']);
 
 // The switches: each one given must be true or false; one left out is on. Other names are ignored
 // (a row written by a newer server never turns a switch of this one back on).
@@ -144,7 +162,7 @@ const SPEC = {
   fees: [() => FEES, (v) => amounts(v, AMOUNT_MAX)],
   packs: [() => PACKS, packs],
   withdraw_amounts: [() => WITHDRAW_AMOUNTS, (v) => amounts(v, AMOUNT_MAX)],
-  features: [() => Object.freeze({ buy: true, paid: true, withdraw: true, gift: true }), features],
+  features: [() => Object.freeze({ buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true }), features],
   notice: [() => '', text],
   maintenance: [() => '', text],
   min_version_code: [() => 0, range(0, VERSION_MAX)],
@@ -180,6 +198,21 @@ const SPEC = {
   // both off by default
   relay_exact_subs: [() => false, flag],
   relay_replay_check: [() => false, flag],
+  // money v3's owner rules, all off by default (auth.js accountGate, accounts.js hello): paid rooms
+  // only for games of at least this version name ('' every game); paid rooms, BUY and WITHDRAW only
+  // for players who said in the game that they are 18 or older (POST /v1/adult); the team's names
+  // (names.js) refused at hello
+  paid_min_version: [() => '', verName],
+  adult_only: [() => false, flag],
+  reserved_names: [() => false, flag],
+  // money v3 B19, off by default (pay.js SPEND_OK): the most rupees one player's coin orders of the
+  // last 24 hours may come to (those paid and those still open), this one included; 0: no limit
+  buy_day_max_inr: [() => 0, range(0, INR_MAX)],
+  // NOTES N1a, off by default (notify.js): on, each coin move also writes a message to the INBOX of
+  // the player it reached, in the same batch; off, every batch is exactly as without the INBOX,
+  // GET /v1/lobby has no `inbox`, and the INBOX's endpoints answer 404 "off". Needs migration 0018
+  // (wa-admin refuses to turn it on while the notes table is missing).
+  notes: [() => false, flag],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
@@ -189,6 +222,7 @@ export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
+  'reserved_names',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

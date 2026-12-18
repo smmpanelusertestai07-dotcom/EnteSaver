@@ -55,7 +55,8 @@ import {
   returnCredit,
 } from './config.js';
 import { HttpError, bad, ok, parseJson, readBody } from './http.js';
-import { INR_MAX, cfgOf } from './settings.js';
+import { noteRows } from './notify.js';
+import { INR_MAX, cfgOf, settings } from './settings.js';
 import { randomHex, rupeesOf, toHex, utf8 } from './util.js';
 import { withdrawalView } from './withdraw.js';
 
@@ -139,11 +140,25 @@ export const byHand = (o) => (o.state === 'pending' || o.state === 'failed') && 
 // The day's ORDERS_PER_DAY is read first (no order is made past it) and counted again inside the
 // order's INSERT, so two calls at once cannot both pass it: an order refused there is stored closed
 // at once like one without a QR (kept for the books; a payment its webhook still brings is credited
-// as for any closed order) and answered 429 "slow" instead of its QR.
+// as for any closed order) and answered 429 "slow" instead of its QR. The player's daily spending
+// limit (the runtime setting buy_day_max_inr, money v3 B19; 0 = none, the default) is read and
+// counted the same way: past it, 429 "slow" {why: "spend", limit, msg}.
 const PAGE_GAME = /^1\.12(\.|$)/;
 
-// What else a new order must pass to be kept open, as SQL over the INSERT's binds: nothing yet.
-const SPEND_OK = '1';
+// The paise of this account's orders of the last DAY that count against buy_day_max_inr: paid, or
+// still open (pending or failed and not closed: a payment may still come). An order closed unpaid
+// (its checks ended, or it was never shown) counts no more. pid, since: the SQL of the account and
+// of the moment the day starts.
+const spentSql = (pid, since) => `COALESCE((SELECT SUM(CAST(ROUND(CAST(s.inr AS REAL) * 100) AS INTEGER)) FROM pay_orders s
+  WHERE s.pid = ${pid} AND s.created > ${since} AND s.created >= (SELECT created FROM accounts WHERE id = ${pid})
+    AND (s.state = 'paid' OR (s.state IN ('pending', 'failed') AND s.closed_at = 0))), 0)`;
+
+// What else a new order must pass to be kept open, as SQL over the INSERT's binds: the daily
+// spending limit (?14 its paise, 0 = none; ?15 this order's paise).
+const SPEND_OK = `(?14 = 0 OR ${spentSql('?2', '?8 - ?12')} + ?15 <= ?14)`;
+
+const spendErr = (limit) =>
+  new HttpError(429, 'slow', { why: 'spend', limit, msg: `Your coin purchases have a limit of Rs ${limit} a day. Try again later.` });
 
 export async function buy(cx) {
   const b = parseJson(cx.raw);
@@ -155,19 +170,23 @@ export async function buy(cx) {
   const now = cx.now;
   // (only this account's own orders: after an admin DELETE the same phone's new account has the
   // same id, and the old one's orders stay for the books)
+  const limit = (await cfgOf(cx)).buy_day_max_inr;
   const n = await db
-    .prepare(`SELECT COUNT(*) AS n, (SELECT ver FROM accounts WHERE id = ?1) AS ver FROM pay_orders
+    .prepare(`SELECT COUNT(*) AS n, (SELECT ver FROM accounts WHERE id = ?1) AS ver, ${spentSql('?1', '?2')} AS spent FROM pay_orders
       WHERE pid = ?1 AND created > ?2 AND created >= (SELECT created FROM accounts WHERE id = ?1) AND closed_at != created`)
     .bind(acct.id, now - DAY)
     .first();
   if (Number(n.n) >= ORDERS_PER_DAY) throw new HttpError(429, 'slow');
+  if (limit > 0 && Number(n.spent) + paise(pack.inr) > limit * 100) throw spendErr(limit);
   const oid = 'WA' + randomHex(12).toUpperCase();
   const vkey = randomHex(16);
   const until = Date.now() + BUY_WAIT; // (both calls together)
+  // (remark1: a random word of this order alone, money v3 B8: TranzUPI is never told the player's
+  // account id; the order id is what the owner looks up in ORDERS)
   const j = await gateway(
     cx.env,
     '/api/create-order',
-    { amount: pack.inr, order_id: oid, redirect_url: SELF_URL + '/v1/pay/done', remark1: acct.id, remark2: pack.id, verify_key: vkey },
+    { amount: pack.inr, order_id: oid, redirect_url: SELF_URL + '/v1/pay/done', remark1: randomHex(16), remark2: pack.id, verify_key: vkey },
     BUY_WAIT
   );
   const url = String(j?.result?.payment_url || '');
@@ -191,12 +210,19 @@ export async function buy(cx) {
            AND ${SPEND_OK} AS ok) k
        RETURNING closed_at`
     )
-    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, now + ttl * 1000, now + ORDER_CHECKS[0], shown ? 1 : 0, DAY, ORDERS_PER_DAY)
+    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, now + ttl * 1000, now + ORDER_CHECKS[0], shown ? 1 : 0, DAY, ORDERS_PER_DAY,
+      limit * 100, paise(pack.inr))
     .first();
   if (!shown) throw new HttpError(502, 'pay');
   if (Number(kept.closed_at) !== 0) {
     console.warn(`wa-api pay: ${oid}: order closed at once: daily cap`);
-    throw new HttpError(429, 'slow');
+    // (which cap: the count is read again; the decision was the INSERT's)
+    const c = await db
+      .prepare(`SELECT COUNT(*) AS n FROM pay_orders
+        WHERE pid = ?1 AND created > ?2 AND created >= (SELECT created FROM accounts WHERE id = ?1) AND closed_at != created`)
+      .bind(acct.id, now - DAY)
+      .first();
+    throw Number(c.n) >= ORDERS_PER_DAY || limit === 0 ? new HttpError(429, 'slow') : spendErr(limit);
   }
   return ok({ oid, pack: pack.id, coins: pack.coins, inr: pack.inr, qr_svg: qr, ttl, pay_url: url }, now);
 }
@@ -307,8 +333,9 @@ async function failed(env, o, now) {
 // life's link is never taken for an old one's (and for a buyer deleted after it moved on, the payment
 // is its new life's alone); an account counts only when its row is the life the link moved into
 // (made before the link). tools/fill_bought.sql (migration 0009) counts the same from the other end.
-const HOPS = `WITH RECURSIVE hop(id, at, n) AS (
-    SELECT ?4, ?3, 0
+// (pid, now: the SQL of the buyer's account and of the moment; ?4 and ?3 in credit's batch)
+const hopsSql = (pid, now) => `WITH RECURSIVE hop(id, at, n) AS (
+    SELECT ${pid}, ${now}, 0
     UNION ALL
     SELECT l.pid, l.at, hop.n + 1 FROM hop JOIN ledger l ON l.ref = hop.id AND l.kind = 'recover_in'
       WHERE hop.n < 32 AND NOT EXISTS (SELECT 1 FROM admin_log d WHERE d.action = 'delete' AND d.target = hop.id
@@ -317,12 +344,15 @@ const HOPS = `WITH RECURSIVE hop(id, at, n) AS (
 // call's now, while this call waited for TranzUPI, made the life the payment is for)
 const LIVES = 'FROM hop JOIN accounts a ON a.id = hop.id AND (a.created <= hop.at OR hop.n = 0)';
 // BOUGHT: every account of the chain (the withdraw rule's total, src/withdraw.js).
-const BOUGHT_CHAIN = `${HOPS} SELECT a.id ${LIVES}`;
+export const boughtChainSql = (pid, now) => `${hopsSql(pid, now)} SELECT a.id ${LIVES}`;
+const BOUGHT_CHAIN = boughtChainSql('?4', '?3');
 // HOME: the account the coins go to: the last account of the chain that is there, unless that one
 // moved on itself (the account it moved into is gone: deleted): then none, and the order is an
 // orphan. A blocked account is its own home (it keeps its coins), as for the admin panel's REJECT.
-const HOME = `${HOPS} SELECT id FROM (SELECT a.id, a.closed, a.moved_to ${LIVES} ORDER BY hop.n DESC LIMIT 1)
+// (The admin panel's CREDIT THIS ORDER credits the same way: admin/src/books.js creditOrder.)
+export const payHomeSql = (pid, now) => `${hopsSql(pid, now)} SELECT id FROM (SELECT a.id, a.closed, a.moved_to ${LIVES} ORDER BY hop.n DESC LIMIT 1)
   WHERE NOT (closed = 1 AND moved_to != '')`;
+const HOME = payHomeSql('?4', '?3');
 // (the coins and the buy row only where this batch made the order paid)
 const MINE = "EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND op = ?2 AND state = 'paid')";
 
@@ -346,6 +376,8 @@ async function credit(env, o, now, w) {
   const same = w.paise === asked;
   const coins = same ? askedCoins : Math.floor((w.paise * askedCoins) / asked);
   const inr = same ? askedInr : inrOf(w.paise);
+  // the INBOX (notify.js; nothing while the setting notes is off)
+  const cfg = await settings(env, now);
   if (coins < 1) {
     console.error(`wa-api pay: ${o.oid}: paid less than one coin's price; closed without coins`);
     const r = await db.batch([
@@ -354,6 +386,18 @@ async function credit(env, o, now, w) {
           WHERE oid = ?1 AND state IN ('pending', 'failed') AND paid_at = 0`)
         .bind(o.oid, now, w.utr, inr, askedInr, askedCoins),
       db.prepare('SELECT state, paid_at FROM pay_orders WHERE oid = ?1').bind(o.oid),
+      // paid_short to the order's HOME, when this batch closed it (r[1] is read: appended last)
+      ...noteRows(db, cfg, {
+        kind: 'paid_short',
+        from: 'accounts',
+        where: `id = (${payHomeSql('?3', '?2')})
+          AND EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND paid_at = ?2 AND closed_at = ?2 AND state IN ('pending', 'failed'))
+          AND NOT EXISTS (SELECT 1 FROM notes x WHERE x.pid = accounts.id AND x.kind = 'paid_short' AND x.ref = ?1)`,
+        params: [o.oid, now, o.pid],
+        pid: 'id',
+        ref: '?1',
+        at: now,
+      }),
     ]);
     const x = r[1].results[0];
     return x && x.paid_at > 0 && (x.state === 'pending' || x.state === 'failed') ? 'closed' : (x?.state ?? o.state);
@@ -377,6 +421,8 @@ async function credit(env, o, now, w) {
         SELECT id, ?5, 0, 'buy', ?1, (SELECT paid_at FROM pay_orders WHERE oid = ?1), coins FROM accounts WHERE id = (${HOME}) AND ${MINE}`)
       .bind(...head, coins),
     db.prepare(`UPDATE accounts SET bought_paise = bought_paise + ?5 WHERE id IN (${BOUGHT_CHAIN}) AND ${MINE}`).bind(...head, w.paise),
+    // paid to the HOME, as its ledger row (the last statement is read: this goes before it)
+    ...noteRows(db, cfg, { kind: 'paid', from: 'accounts', where: `id = (${HOME}) AND ${MINE}`, params: [...head, coins], pid: 'id', ref: '?1', num: '?5', at: now }),
     db.prepare('SELECT state FROM pay_orders WHERE oid = ?1').bind(o.oid),
   ]);
   return r.at(-1).results[0]?.state ?? 'paid'; // (made so by this batch or an earlier one)
@@ -405,7 +451,7 @@ const PAISE_SQL = 'CAST(ROUND(CAST(o.inr AS REAL) * 100) AS INTEGER)';
 // ('upi_refunded', admin/src/books.js refundUpi) never; the mark and this batch at the same moment:
 // one wins, as both need the order 'orphan'. An order of another id (one that moved into the
 // account deleted, through RESTORE COINS) stays an orphan, as credit's HOME has it.
-export function creditOnReturn(db, id, op, now, on) {
+export function creditOnReturn(db, id, op, now, on, cfg = null) {
   if (!on) return [];
   const made = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)';
   const mine = "o.pid = ?1 AND o.op = ?2 AND o.state = 'paid'";
@@ -424,6 +470,17 @@ export function creditOnReturn(db, id, op, now, on) {
           bought_paise = bought_paise + (SELECT SUM(${PAISE_SQL}) FROM pay_orders o WHERE ${mine})
         WHERE id = ?1 AND op = ?2 AND EXISTS (SELECT 1 FROM pay_orders o WHERE ${mine})`)
       .bind(id, op),
+    // paid_back (INBOX), gated as the accounts UPDATE: never with no order credited, so it can
+    // never write a NULL and fail the hello
+    ...noteRows(db, cfg, {
+      kind: 'paid_back',
+      from: 'accounts a',
+      where: `a.id = ?1 AND a.op = ?2 AND EXISTS (SELECT 1 FROM pay_orders o WHERE ${mine})`,
+      params: [id, op, now],
+      pid: 'a.id',
+      num: `(SELECT SUM(o.coins) FROM pay_orders o WHERE ${mine})`,
+      at: now,
+    }),
   ];
 }
 

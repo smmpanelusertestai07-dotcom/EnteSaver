@@ -9,11 +9,12 @@
 // only from the admin who claimed it. BOUNCED gives back the diamonds of a paid request whose
 // payment the bank returned (bounced below).
 import { HttpError, ok } from './http.js';
-import { GATED, HOME, NEW_OP, PAGE, UPI_SHOWN, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
+import { GATED, HOME, NEW_OP, PAGE, UPI_MASKED, UPI_SHOWN, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
 import { CLAIM_WAIT, DAY, WITHDRAW_WAIT } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
 import { BACK_NOTES, untilOf } from '../../src/withdraw.js';
+import { collusionRules, marksOf } from './collusion.js';
 
 const STATES = ['requested', 'paid', 'rejected'];
 
@@ -61,7 +62,10 @@ export const courseOf = (w) => ({
 // null when it is deleted): gifts_in, gifts_from (the coins it got as gifts, from how many
 // players); won (its paid-room prizes); won_free (in the rooms of those prizes, the entry fees of
 // the players who lost and never bought coins: bought_paise 0, which follows RESTORE COINS; a
-// player deleted since is not counted).
+// player deleted since is not counted). And its review marks (money v3 M12, collusion.js; they
+// never hold or refuse anything): marks, the words that apply (same_loser, gift_loser, free_coins,
+// new_upi); loser {pid, name, n}: the player who lost the most of those rooms (null: none);
+// gifts_losers: the coins it got as gifts from players who lost those rooms.
 export async function withdrawals(cx) {
   const s = cx.url.searchParams;
   const state = s.get('state') || 'requested';
@@ -73,7 +77,10 @@ export async function withdrawals(cx) {
   if (after) w.add(up ? '(w.created > $1 OR (w.created = $1 AND w.wid > $2))' : '(w.created < $1 OR (w.created = $1 AND w.wid < $2))', after.n, after.key);
   const dir = up ? 'ASC' : 'DESC';
   const db = cx.env.DB;
-  const seen = `l.pid = w.pid AND l.at >= MAX(?${w.params.length + 1}, a.created)`; // (bound after the filter's values)
+  const since = `MAX(?${w.params.length + 1}, a.created)`; // (bound after the filter's values)
+  const seen = `l.pid = w.pid AND l.at >= ${since}`;
+  // (the rooms whose prize it took and who lost them: o)
+  const lost = `FROM ledger l JOIN entries o ON o.tid = l.ref AND o.st = 'lost' AND o.pid != w.pid WHERE ${seen} AND l.kind = 'prize'`;
   const [l, c] = await db.batch([
     db
       .prepare(`SELECT w.wid, w.pid, a.name, a.closed, a.blocked, a.bought_paise, ${UPI_SHOWN('w')} AS upi, w.amount, w.state, w.created,
@@ -83,19 +90,27 @@ export async function withdrawals(cx) {
           CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(l.d), 0) FROM ledger l WHERE ${seen} AND l.kind = 'prize') END AS won,
           CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(o.amt), 0) FROM ledger l
             JOIN entries o ON o.tid = l.ref AND o.st = 'lost' JOIN accounts oa ON oa.id = o.pid
-            WHERE ${seen} AND l.kind = 'prize' AND oa.bought_paise = 0) END AS won_free
+            WHERE ${seen} AND l.kind = 'prize' AND oa.bought_paise = 0) END AS won_free,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT json_object('pid', o.pid, 'name', MAX(o.name), 'n', COUNT(*)) ${lost}
+            GROUP BY o.pid ORDER BY COUNT(*) DESC, o.pid LIMIT 1) END AS loser,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(g.d), 0) FROM ledger g WHERE g.pid = w.pid AND g.at >= ${since}
+            AND g.kind = 'gift' AND g.d > 0 AND EXISTS (SELECT 1 ${lost} AND o.pid = g.ref)) END AS gifts_losers,
+          CASE WHEN a.id IS NULL OR w.upi = '' THEN NULL ELSE (SELECT lower(f.upi) != lower(w.upi) FROM withdrawals f
+            WHERE f.pid = w.pid AND f.created >= a.created AND f.upi != '' ORDER BY f.created, f.wid LIMIT 1) END AS new_upi
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid WHERE ${w.sql} ORDER BY w.created ${dir}, w.wid ${dir} LIMIT ${PAGE + 1}`)
       .bind(...w.params, cx.now - GIFTS_SEEN_D * DAY),
     db.prepare('SELECT state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS coins FROM withdrawals GROUP BY state'),
   ]);
   const counts = Object.fromEntries(STATES.map((k) => [k, { n: 0, coins: 0 }]));
   for (const r of c.results) if (counts[r.state]) counts[r.state] = { n: r.n, coins: r.coins };
+  const rules = collusionRules(cx.env);
   const p = page(
-    l.results.map((x) => ({
+    l.results.map((r) => ({ ...r, loser: r.loser ? JSON.parse(r.loser) : null })).map((x) => ({
       wid: x.wid, pid: x.pid, name: x.name ?? null, player: x.name === null ? 'deleted' : x.closed ? (x.blocked ? 'blocked' : 'moved') : 'open',
       upi: x.upi, amount: x.amount, state: x.state, created: x.created, done_at: x.done_at, note: x.note, by: x.by,
       bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise), ...courseOf(x),
       gifts_in: x.gifts_in, gifts_from: x.gifts_from, won: x.won, won_free: x.won_free,
+      marks: marksOf(x, rules), loser: x.loser, gifts_losers: x.gifts_losers,
     })),
     (x) => `${x.created}.${x.wid}`,
   );
@@ -160,7 +175,7 @@ export async function claim(cx) {
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
-        SELECT ?3, ?4, 'withdrawal_claimed', w.wid, json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+        SELECT ?3, ?4, 'withdrawal_claimed', w.wid, json_object('player', w.pid, 'name', a.name, 'upi', ${UPI_MASKED('w.upi')}, 'amount', w.amount,
             'until', json_object('before', ${UNTIL_SQL}, 'after', CASE WHEN w.auto_return = 1 THEN max(${UNTIL_SQL}, ?3 + ?7) ELSE 0 END)), '', ?1, ?2
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid
         WHERE w.wid = ?5 AND w.state = 'requested' AND (w.claimed_at = 0 OR w.claimed_at <= ?3 - ?7) AND ${NEW_OP}`, P),
@@ -212,7 +227,7 @@ export async function answer(cx) {
         FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, CASE ?6 WHEN 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_rejected' END, w.wid,
-            json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+            json_object('player', w.pid, 'name', a.name, 'upi', ${UPI_MASKED('w.upi')}, 'amount', w.amount,
               'state', json_object('before', w.state, 'after', ?6),
               'back_to', CASE WHEN ${BACK} THEN h.id END,
               'winning', CASE WHEN ${BACK} THEN json_object('before', h.win_coins, 'after', h.win_coins + w.amount) END), ?7, ?1, ?2
@@ -289,7 +304,7 @@ export async function bounced(cx) {
         FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'withdrawal_bounced', w.wid,
-            json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+            json_object('player', w.pid, 'name', a.name, 'upi', ${UPI_MASKED('w.upi')}, 'amount', w.amount,
               'paid', json_object('by', w.by, 'at', w.done_at, 'note', w.note),
               'state', json_object('before', w.state, 'after', 'rejected'),
               'back_to', h.id, 'winning', json_object('before', h.win_coins, 'after', h.win_coins + w.amount)), ?6, ?1, ?2

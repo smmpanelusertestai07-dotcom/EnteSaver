@@ -136,6 +136,7 @@ describe('the orders', () => {
       oid: 'WA00000000000000000000000C', pid: z.id, name: 'Zed', pack: 'c100', coins: 100, inr: '50.00', utr: 'UTR123', created: now - 90 * MIN, paid_at: now - 89 * MIN,
       state: 'paid', refunded_at: 0, refunded_by: '', orphan_at: 0, return_credit: 0,
       asked_inr: '', asked_coins: 0, open: false, next_check: 0, by_hand: false, closed_at: 0, reason: 'Payment received: 100 coins added.',
+      credited_by: '', settled: false, can_credit: false, adds: null, can_settle: false,
     });
     assert.deepEqual([r.body.list[5].refunded_at, r.body.list[5].refunded_by], [now - 20 * MIN, 'owner'], 'REFUNDED BY UPI: when and by whom');
     assert.ok(!r.text.includes('secret-verify-key') && !r.text.includes('pay.example'), 'never the verify key or the payment page');
@@ -290,7 +291,7 @@ test('HOME: the numbers at a glance', async () => {
     // DEPOSIT: Asha 40 - her 10 fee, Zed 30 (a host pays at START); WINNING: Asha 200 - 100 asked for;
     // escrow: Asha's fee in the open room and the running room's pot
     deposit: 30 + 30, winning: 100, escrow: 10 + 20, withdrawals: { n: 1, coins: 100 }, orders_today: { n: 2, inr: '65.50' },
-    orphans: { n: 1, inr: '100.00' }, rooms: { open: 1, running: 1 }, maintenance: '', notice: '', features: { buy: true, paid: true, withdraw: true, gift: true },
+    orphans: { n: 1, inr: '100.00' }, rooms: { open: 1, running: 1 }, maintenance: '', notice: '', features: { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true },
     // the download site's counter (admin/test/home.test.mjs): nothing downloaded here
     downloads: { today: { started: 0, done: 0 }, week: { started: 0, done: 0 }, all: { started: 0, done: 0 }, builds: [] },
     // the backup and crash databases (admin/test/home_backup.test.mjs): not bound here

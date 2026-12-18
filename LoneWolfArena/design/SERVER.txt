@@ -271,7 +271,7 @@ POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?}  
      - code: the custom room's 6-digit ID; size 1 | 2 | 4 (players a side); fee: one of cfg.fees;
        name 1..24 chars; rules <= 300 chars (RoomRules.text).
      - app: "unity" from the Unity game; absent (every Godot version) or "godot": the Godot game.
-       Kept on the challenge (challenges.app, migration 0017). Any other value: 400 "bad".
+       Kept on the challenge (challenges.app, migration 0019). Any other value: 400 "bad".
      - integrity: the game's own check of itself, as on a match ticket (MATCH_SERVER.txt TICKETS,
        THE INTEGRITY REPORT; another form counts as absent, never a 400). While the runtime setting
        match_integrity_refuse is on (default OFF), sig=mismatch is 403 "integrity", given right
@@ -304,7 +304,7 @@ POST /v1/t/<tid>/join {app?, integrity?}  [paid]
        "other_app"} and pays nothing (no entry, no ledger row): a Unity phone never pays into a
        Godot room, nor the other way, whose match it could not play. A member's repeated join
        still answers ok; 404 "none" comes first, then "other_app", then busy / state / full /
-       coins. Off, every join goes as before, from either app. Challenges made before 0017 read
+       coins. Off, every join goes as before, from either app. Challenges made before 0019 read
        as "godot" (every create before it came from a Godot version). The Unity game reads "err"
        like every other answer; "error" carries the same word for the Unity paid rooms contract.
 POST /v1/t/<tid>/leave {}            -> {coins, win_coins}  (open only: the fee comes back, each part
@@ -778,7 +778,7 @@ TABLES (migrations/0001..0013, applied in order; D1 runs each file as one batch)
                bought_paise (0009)
   challenges   tid, host, host_name, name, code, fee, size, total, public, pw, rules, created,
                invited, state, started, ended, deadline, pot, first_report, outcome, op,
-               app ('godot' | 'unity', default 'godot': the app it was made in; 0017)
+               app ('godot' | 'unity', default 'godot': the app it was made in; 0019)
   entries      (tid, pid), name, amt, win_amt, held, st, team, joined, beat, vote, voted, cheat,
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
