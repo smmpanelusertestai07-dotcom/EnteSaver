@@ -35,12 +35,14 @@ namespace WolfArena.App.Tests
         /// ServerApi's, DeviceRestore's state, the crash reports' choice and running marker, Cloud's identity key and
         /// session file (also as a test run's role names them: LW_NET_ROLE, an Editor's or a Godot debug build's), and the
         /// key store's note of an account whose key is in the phone's key store (IdentityKeys.NotePath of the key file's
-        /// path). EveryFileTheGamesCodeNamesIsOneThisTestKnows holds the game's code to this list.
+        /// path), and the match server's seat an app closed in a match comes back to (MatchResume.PATH: a .json at the
+        /// top of user://, so EraseAll's extensions take it). EveryFileTheGamesCodeNamesIsOneThisTestKnows holds the
+        /// game's code to this list.
         static readonly string[] Saves =
         {
             GameState.SETTINGS_PATH, GameState.PROFILE_PATH, GameState.HUD_PATH, NetChat.CHAT_PATH,
             ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, DeviceRestore.STATE_PATH,
-            DiagPrefs.PATH, DiagLog.MARKER,
+            DiagPrefs.PATH, DiagLog.MARKER, MatchResume.PATH,
             "user://net_identity.key", "user://net_identity_host.key", "user://match_resume.bin", "user://match_resume_host.bin",
             "user://net_identity_keystore.json", "user://net_identity_host_keystore.json",
         };
