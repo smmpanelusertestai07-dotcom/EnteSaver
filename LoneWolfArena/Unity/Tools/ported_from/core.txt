@@ -7,7 +7,8 @@
 project.godot 2e3ed58 a37fd19
   application/config/version ("1.14.1" since owner decision (c), 17 Dec): Core/BuildInfo.cs Version. physics/common/physics_ticks_per_second 60 and
   max_physics_steps_per_frame 6: Editor/ProjectSetup.cs (fixed timestep 1/60 s, at most 0.1 s a frame).
-  window/handheld/orientation 4 (sensor landscape): ProjectSetup.ApplyPlayer. window/size 1280 x 720 with
+  window/handheld/orientation 4 (sensor landscape; Godot 4.7.2's APK asks userLandscape, which follows the phone's
+  auto-rotate setting): ProjectSetup.ApplyPlayer (AutoRotation, User). window/size 1280 x 720 with
   stretch canvas_items and aspect expand: App/DebugOverlay.cs's CanvasScaler. application/boot_splash
   (bg_color, show_image, image, stretch_mode 0 = Disabled; use_filter by default): App/Bootstrap.cs (its screen,
   the scene camera's clear colour) and Editor/BootSplashImport.cs. rendering/environment/defaults/
@@ -15,7 +16,8 @@ project.godot 2e3ed58 a37fd19
   Palette.ClearColor). run/main_scene (scenes/loading.tscn): the bootstrap hands over to Loading once a scene
   flow is registered (Bootstrap.NextScene).
   Godot 4.7.2's defaults the file leaves as they are (a headless probe): display/window/energy_saving/
-  keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep); physics/3d/default_gravity 9.8
+  keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep; the mobile lane's PhoneHost lets a
+  menu left alone 5 minutes sleep: Tools/ported_from/unity_only.txt); physics/3d/default_gravity 9.8
   -> ProjectSetup.Gravity; ray and shape queries with collide_with_areas false -> ProjectSetup.QueriesHitTriggers
   (Game/Layers.cs says how to port a query); default_linear_damp and default_angular_damp 0.1 -> noted in
   Layers.cs and AGENTS.txt for the arena lane's grenade.

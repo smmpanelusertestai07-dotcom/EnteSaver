@@ -109,7 +109,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// game.gd Game.match_notice: what the lobby says as it opens after a match that ended before its result ([title,
-        /// line]; [] for none). TODO(lan): the lobby shows it once and clears it (GameState has no such member).
+        /// line]; [] for none), the app's one (the server match's ends say theirs here too: OnlineEnd.MatchNotice). The
+        /// lobby shows it once and empties it as it opens (GameScenes.TakePendingNotice: lobby_friends.gd on_lobby_ready).
         /// </summary>
         public static List<object> MatchNotice { get; set; } = new List<object>();
 

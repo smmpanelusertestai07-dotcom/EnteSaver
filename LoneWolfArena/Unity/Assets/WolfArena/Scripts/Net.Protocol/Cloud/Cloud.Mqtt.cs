@@ -637,7 +637,9 @@ namespace WolfArena.Net.Protocol
             }
             else if (Room != "" && topic == ROOT + "/r/" + Room)
             {
-                // (_on_room(payload): the match room's own traffic is not ported, OWNER CHANGE)
+                // (_on_room(payload): the match room's own traffic is not ported, OWNER CHANGE; only the match server's
+                // room code an accepted challenge's phone waits for: Cloud.MatchCodes.cs)
+                OnMatchRoomCode(payload);
                 if (InMatchTalk())
                     OnRoom(payload);                  // [sp-talk] a match's talk room (Cloud.MatchTalk.cs)
             }

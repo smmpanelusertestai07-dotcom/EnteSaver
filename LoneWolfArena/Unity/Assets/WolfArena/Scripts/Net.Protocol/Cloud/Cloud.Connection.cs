@@ -467,7 +467,10 @@ namespace WolfArena.Net.Protocol
             }
             // (bool(get(k, false)): Get's default null is false as Godot's false is, and boxes nothing each frame)
             bool quick = GV.Truthy(Outgoing.Get("quick")) && !GV.Truthy(Outgoing.Get("took"));
-            if (!Outgoing.IsEmpty() && !InSession && now - GV.Int(Outgoing["t"]) > (quick ? QUICK_TIMEOUT_MS : INVITE_TIMEOUT_MS))
+            // (unity/sp-start: an accepted challenge held for the lobby's room ticket waits for the ticket's end instead:
+            // Cloud.MatchCodes.cs HoldChallenge)
+            if (!Outgoing.IsEmpty() && !InSession && !GV.Truthy(Outgoing.Get("held"))
+                && now - GV.Int(Outgoing["t"]) > (quick ? QUICK_TIMEOUT_MS : INVITE_TIMEOUT_MS))
             {
                 string who = GV.Str(Outgoing["name"]);
                 CancelInvite();

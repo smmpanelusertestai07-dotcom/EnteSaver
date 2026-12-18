@@ -27,6 +27,7 @@ namespace WolfArena.App
             Pump.Ensure();
             RegisterPlatform();     // data:   IClock, ILog, IFileStore, IPlatform (Android JNI), the first-run
                                     //         snapshot of the Godot files (PLAN 2.5 rule a) before anything writes
+            RegisterMobile();       // mobile: IPhoneLife, IPhoneControls (the phone's pause, network, calls, heat)
             RegisterData();         // data:   Guard, GameState (loads the Godot files; quarantine, never overwrite)
             RegisterServer();       // server: IHttp (UnityHttp), ServerApi (IServerLink), DeviceRestore (IRestoreLink)
             RegisterNet();          // relay:  INetFactory, Cloud (lazy, like Game.cloud_service(); gets IServerLink
@@ -40,6 +41,7 @@ namespace WolfArena.App
         public static void ResetForTests() => started = false;
 
         static partial void RegisterPlatform();
+        static partial void RegisterMobile();
         static partial void RegisterData();
         static partial void RegisterServer();
         static partial void RegisterNet();
