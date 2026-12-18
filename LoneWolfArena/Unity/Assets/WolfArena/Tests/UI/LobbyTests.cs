@@ -1301,7 +1301,6 @@ namespace WolfArena.UI.Tests
             };
             int quits = 0;
             view.QuitGame = () => quits++;
-            Assert.That(view.ProfileOpen(), Is.True);
             view.GoBack();
             Assert.That(closes, Is.EqualTo(1), "back closes PROFILE");
             Assert.That(view.Dialogs.Modal, Is.Null, "and asks nothing");
@@ -1321,9 +1320,14 @@ namespace WolfArena.UI.Tests
             Assert.That(closes, Is.EqualTo(2), "PROFILE under it stays");
             Assert.That(quits, Is.EqualTo(0));
 
-            // only one of the two hooks set (no social screens): no PROFILE to close
+            // only one of the two hooks set (no social screens): no PROFILE to close, back asks before quitting
             LobbyHooks.CloseProfile = null;
-            Assert.That(view.ProfileOpen(), Is.False);
+            Assert.That(open, Is.True);
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "no PROFILE to close: back asks before quitting");
+            Assert.That(closes, Is.EqualTo(2));
+            Button(view.Dialogs.Modal, "QuitCancel").EmitPressed();
+            Assert.That(quits, Is.EqualTo(0));
         }
 
         [Test]
@@ -1347,6 +1351,92 @@ namespace WolfArena.UI.Tests
             view.GoBack();
             Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "then it asks before quitting");
             Assert.That(quits, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// The menus tour's walk through the lobby's SETTINGS (Tests/Tour/Shots/MenusTour.Settings.cs, after
+        /// tests/shots_menus.gd) with its three Android backs, each a Lobby.GoBack with the lobby's search layer kept
+        /// over the panel as every frame keeps it: back answers EXTREME's question and keeps the panel and the graphics
+        /// as they were; back closes the Privacy Notice, not the panel; back with nothing over the panel saves and
+        /// closes it and asks nothing (settings_panel.gd _notification: the question, then the page, then the panel).
+        /// The tour reaches these backs only where SETTINGS opens from the gear in a tour run; this walk holds them
+        /// wherever the lobby is built.
+        /// </summary>
+        [Test]
+        public void TheMenusToursThreeBacksInTheLobbysSettings()
+        {
+            var view = Make();
+            int quits = 0;
+            view.QuitGame = () => quits++;
+            view.SettingsButton.EmitPressed();
+            Frames(view, 0.6);
+            SettingsPanel sp = view.FindSettings();
+            Assert.That(sp, Is.Not.Null, "settings opens from the gear");
+            Assert.That(view.IndexOf(view.SearchLayer), Is.GreaterThan(view.IndexOf(sp)), "the search layer is over the panel");
+
+            // DISPLAY: HIGH, then EXTREME, which asks first (it can heat the phone)
+            Button(sp, "Menu_DISPLAY").EmitPressed();
+            Frames(view, 0.4);
+            ((UiButton)sp.GraphicsChoice[3]).EmitPressed();
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "tapping HIGH sets graphics 2");
+            ((UiButton)sp.GraphicsChoice[4]).EmitPressed();
+            Frames(view, 0.4);
+            Assert.That(sp.Q("Confirm"), Is.Not.Null, "EXTREME asks before it applies");
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "EXTREME asks before it applies");
+            view.GoBack();
+            Frames(view, 0.4);
+            Assert.That(view.FindSettings(), Is.SameAs(sp), "back closes the question and keeps the settings open");
+            Assert.That(sp.Q("Confirm"), Is.Null, "back closes the question and keeps the settings open");
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "back closes the question: EXTREME not applied");
+            Assert.That(view.Dialogs.Modal, Is.Null, "no quit question over the panel");
+
+            // ACCOUNT: the Privacy Notice opens over the settings
+            Button(sp, "Menu_ACCOUNT").EmitPressed();
+            Frames(view, 0.4);
+            Assert.That(sp.Q("PlayerIdValue"), Is.Not.Null, "ACCOUNT: the player ID");
+            Button(sp, "PrivacyLink").EmitPressed();
+            Frames(view, 0.5);
+            Assert.That(UiKit.Child(sp, "Sheet")?.Q("DocScroll"), Is.Not.Null, "the Privacy Notice opens over the settings");
+            view.GoBack();
+            Frames(view, 0.4);
+            Assert.That(UiKit.Child(sp, "Sheet"), Is.Null, "back closes the Privacy Notice, not the settings");
+            Assert.That(view.FindSettings(), Is.SameAs(sp), "back closes the Privacy Notice, not the settings");
+            Assert.That(view.Dialogs.Modal, Is.Null, "no quit question over the panel");
+
+            // DELETE MY DATA's question and its CANCEL, HOW TO PLAY and its X, as the tour goes on
+            Button(sp, "DeleteData").EmitPressed();
+            Frames(view, 0.4);
+            Button(sp, "ConfirmCancel").EmitPressed();
+            Assert.That(sp.Q("Confirm"), Is.Null, "CANCEL closes the question");
+            ((UiButton)UiKit.Child(sp, "HowToPlay")).EmitPressed();
+            Frames(view, 0.6);
+            VisualElement page = UiKit.Child(sp, "Sheet");
+            Assert.That(page?.Q("HowToModes"), Is.Not.Null, "HOW TO PLAY opens over the settings");
+            Button(page, "Close").EmitPressed();
+            Frames(view, 0.3);
+            Assert.That(UiKit.Child(sp, "Sheet"), Is.Null, "the page's X closes HOW TO PLAY");
+
+            // back with nothing over the panel: saved and closed, and nothing else
+            bool closed = false;
+            sp.Closed += () => closed = true;
+            files.Files.Remove(GameState.SETTINGS_PATH);
+            view.GoBack();
+            Frames(view, 0.4);
+            Assert.That(closed && view.FindSettings() == null && view.Dialogs.Modal == null, Is.True,
+                "back saves and closes the settings (and nothing else)");
+            Assert.That(files.Exists(GameState.SETTINGS_PATH), Is.True, "back saves the settings as they close");
+            Assert.That(quits, Is.EqualTo(0));
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal?.name, Is.EqualTo("QuitDialog"), "then back asks before quitting");
+            Button(view.Dialogs.Modal, "QuitCancel").EmitPressed();
+            Assert.That(quits, Is.EqualTo(0));
+        }
+
+        /// <summary>The lobby's frames for `seconds` (the tour's Settle): its layers kept on top, the panel run.</summary>
+        static void Frames(Lobby view, double seconds)
+        {
+            for (double t = 0.0; t < seconds; t += 1.0 / 60.0)
+                view.Process(1.0 / 60.0);
         }
     }
 

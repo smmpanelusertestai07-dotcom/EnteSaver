@@ -109,7 +109,7 @@ namespace WolfArena.UI.Tests
             view.QuitGame = () => quits++;
             view.OpenProfile();
             Assert.That(social.Profile.Layer, Is.Not.Null);
-            Assert.That(view.ProfileOpen(), Is.True);
+            Assert.That(SocialOnLobby.ProfileOpen(view), Is.True);
             Assert.That(SocialOnLobby.ProfileOpen(new Lobby()), Is.False, "another lobby has no PROFILE open");
             view.GoBack();
             Assert.That(social.Profile.Layer, Is.Null, "back closes PROFILE");

@@ -1072,7 +1072,7 @@ namespace WolfArena.UI
                 Dialogs.Back();
             else if (Dialogs.SizeBox != null)
                 Dialogs.CloseSizeBox();
-            else if (ProfileOpen())
+            else if (ProfileToClose())
                 LobbyHooks.CloseProfile(this);      // profile_ui.close()
             else if (Wardrobe.IsOpenOn(this))
                 Wardrobe.Find(this).Close();        // _close_wardrobe
@@ -1082,9 +1082,11 @@ namespace WolfArena.UI
                 Dialogs.ConfirmQuit();
         }
 
-        /// <summary>lobby.gd's `profile_ui.layer`: PROFILE (the social lane's page, LobbyHooks.ProfileOpen) is open over
-        /// this lobby.</summary>
-        public bool ProfileOpen() => LobbyHooks.ProfileOpen != null && LobbyHooks.CloseProfile != null && LobbyHooks.ProfileOpen(this);
+        /// <summary>lobby.gd's `profile_ui.layer` for Android back: PROFILE (the social lane's page) is open over this lobby
+        /// and the social screens can close it (LobbyHooks.ProfileOpen and CloseProfile, both set by App's
+        /// SocialIntegration). Private and named apart from the rooms lane's public Lobby.ProfileOpen (its node "Profile"
+        /// on the lobby, for lobby_bare), so the two lanes' lobbies merge into one that compiles.</summary>
+        bool ProfileToClose() => LobbyHooks.ProfileOpen != null && LobbyHooks.CloseProfile != null && LobbyHooks.ProfileOpen(this);
 
         /// <summary>True until the first frame ran (tests).</summary>
         public bool BeforeFirstFrame => firstFrame;

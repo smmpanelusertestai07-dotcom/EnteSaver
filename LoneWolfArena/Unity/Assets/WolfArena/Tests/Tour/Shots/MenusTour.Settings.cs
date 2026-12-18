@@ -8,6 +8,8 @@
 // opens, its match card, notices and asks are marked as those since sp-fixnow R6-2). Should a back open the quit dialog
 // over the panel again, the three checks of a back here fail as they are; the tour says so (MenusRules.StrayQuit), taps
 // the dialog's CANCEL and does with a tap what that back should have done, so it goes on where the Godot tour goes on.
+// The same walk and its three backs, without a tour run (where SETTINGS opens from the gear or not): the EditMode test
+// LobbyTests.TheMenusToursThreeBacksInTheLobbysSettings.
 using System;
 using System.Collections;
 using System.Collections.Generic;
