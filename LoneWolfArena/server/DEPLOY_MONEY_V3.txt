@@ -1,0 +1,185 @@
+MONEY V3 DEPLOY LIST (wa-api, wa-pay, wa-admin; D1 migrations 0014, 0015, 0016)
+For the owner's yes or no (plan step S16). Nothing in this file is deployed. Nothing here is run
+until the owner approves this exact list; an unclear answer is not a yes. Secret NAMES only: no
+value of any secret is written here or anywhere else in this repository.
+The details of each part are in README.txt (MONEY V3 STEP 1, MONEY V3 STEP 2, ADMIN PANEL, REPORTS,
+MONEY SAFETY); this file is the list and the order.
+
+0. WHAT IS LIVE TODAY, AND WHAT THIS LIST CHANGES
+  Live (from the deploy records of 15 Dec 2026; read again in the preflight below):
+    wa-api    money v2 (the server code of commit 50e2852). Secrets IP_KEY, TRANZUPI_KEY.
+    wa-admin  money v2: the private path (ADMIN_PATH) and a password; no two-step login.
+    wa-pay    the TranzUPI pay page and webhook, from before money v2.
+    D1 wolf-arena  migrations 0001 to 0013.
+    wa-diag, wa-backup, wa-match: not deployed.
+  This list deploys the server code of this tree for those three Workers: money v3 step 1, money v3
+  step 2, the gift rules and REPORT A PLAYER, with every new rule switched off (section 5). If the
+  preflight finds anything live that is not as above, stop: the list is made again.
+
+1. PREFLIGHT (read only; in LoneWolfArena/server, with a Cloudflare login)
+  npm test                                          all pass
+  npx wrangler deployments list                     in server/, pay/ and admin/: note each Worker's
+                                                    current version id (the way back, section 8)
+  npx wrangler d1 migrations list wolf-arena --remote
+                                                    must list 0014, 0015 and 0016 as not applied,
+                                                    and nothing else
+  npx wrangler secret list                          in server/, pay/ and admin/: the names only
+  npx wrangler d1 time-travel info wolf-arena       note the bookmark (the database is never rolled
+                                                    back by the deploy; this is only a record)
+  The admin panel: no paid room under way (ROOMS), and the numbers of HOME noted for the watch.
+  Run tools/check_bought.sql as README.txt DEPLOY step 3 says (read only): it must say off 0.
+
+2. D1 MIGRATIONS (one command, in LoneWolfArena/server)
+  npx wrangler d1 migrations apply wolf-arena --remote
+  It applies, in order, the files the database has not had:
+    0014_reports.sql     new tables only (REPORT A PLAYER).
+    0015_gift_rules.sql  accounts.gift_block, the table gift_backs and gift indexes.
+    0016_money_v3.sql    admin_users: totp, totp_at, totp_step, totp_new, totp_new_at;
+                         accounts.adult; pay_orders.credited_by.
+  Each one only adds tables or columns with a default: the running v2 Workers work on with them.
+  They must come before the new Workers: without 0015 the new wa-api answers 503 "maintenance" to
+  gifts and recoveries, and without 0016 the new wa-admin logs nobody in (its login reads the
+  two-step columns) and CREDIT THIS ORDER fails.
+  wa-pay's own migrations (pay/migrations, its table d1_migrations_pay) have nothing new.
+  If another lane's migration takes the number 0016 first, the integrator renumbers this file
+  before any deploy (an applied migration is never edited or renumbered).
+
+3. SECRETS (npx wrangler secret put <NAME> in the Worker's folder; never in a file, [vars], a chat
+   or the shell history. A random value that nobody needs to keep goes straight from node to
+   wrangler, as README.txt DEPLOY step 3 shows for IP_KEY.)
+  wa-api (LoneWolfArena/server)
+    IP_KEY, TRANZUPI_KEY     already set: keep them.
+    REC_KEY                  NEW, recommended now: 32 random bytes in base64. The owner keeps a copy
+                             (password manager) before putting it in. Used only once recovery_keyed
+                             is on (section 5); it must never change or go away after that.
+    REPORT_RULES             optional JSON (README.txt REPORTS). Unset: every report waits for the
+                             owner and nothing is automatic.
+    TRANZUPI_HOOK_TOKEN      optional, NOT in this deploy unless the owner asks: it must be set on
+                             wa-api and wa-pay and changed in TranzUPI's dashboard at the same time.
+    REC_KEY_OLD              not now (only after a REC_KEY is ever replaced).
+    MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE
+                             not now: wa-match is not deployed.
+  wa-pay (LoneWolfArena/server/pay)
+    TRANZUPI_HOOK_TOKEN      only together with wa-api's (above).
+    PAY_WEBHOOK_SECRET       not now: no other payment service is connected.
+  wa-admin (LoneWolfArena/server/admin)
+    ADMIN_PATH               already set: keep it.
+    ADMIN_TOTP_KEY           NEW, needed for TWO-STEP LOGIN: 32 random bytes in base64, made fresh
+                             at the deploy, kept by nobody (a new one is the owner's reset).
+    ADMIN_MINT_DAY_MAX       NEW, optional: a whole number, the most COINS the panel may add in any
+                             24 hours (ADD, BONUS TO ALL, CREDIT THIS ORDER, all admins together).
+                             Unset: no limit, as today. The number is the owner's choice.
+    COLLUSION_RULES          NEW, optional JSON: the thresholds of the review marks in WITHDRAWALS.
+                             Unset: the code's defaults {"same_loser": 3, "gift_loser": 1,
+                             "free_pct": 50, "free_min": 100, "new_upi": 1}.
+
+4. WORKERS, in this order (in each folder: npx wrangler deploy)
+  a. wa-api    LoneWolfArena/server       after 2 and 3. Its [vars] stay TEST_MODE "false" and
+                                          MAX_ACCOUNTS "100"; the cron stays every 5 minutes.
+  b. wa-pay    LoneWolfArena/server/pay   the webhook refuses a body over 8 KB, takes another
+                                          payment service's call only when it is signed, and
+                                          takes the optional address token.
+  c. wa-admin  LoneWolfArena/server/admin after 0016. Its DIAG and BACKUP blocks stay commented out
+                                          (wa-diag and wa-backup are not deployed).
+  All three: preview URLs off, Workers Logs on without invocation logs (no URL, header or IP kept).
+
+5. SWITCHES AND THEIR VALUES AFTER THE DEPLOY
+  The deploy writes no setting: every setting that exists today keeps its value, and each new one
+  is at its default below (a setting with no row in the table config has its default). With these
+  values every call of the money rules of step 2 answers as before (test/owner_rules.test.mjs).
+  New settings (admin panel SETTINGS; each takes effect within about 30 s, no deploy):
+    features.direct_strangers  on    (as today: a free match's direct path also with strangers)
+    paid_min_version           ""    (every game version may play paid rooms)
+    adult_only                 off   (no 18+ answer is asked for)
+    reserved_names             off   (no name is refused)
+    buy_day_max_inr            0     (no daily spending limit)
+    withdraw_restore_wait_h    0     (no wait after RESTORE COINS)
+    recovery_keyed             off   (recovery codes kept as before)
+    room_pass                  off   (no match server yet)
+    gift_hold_h                0     (the gift rules: gift stays on, every new limit off)
+    gift_min_age_d             0
+    gift_restore_wait_h        0
+    gift_receive_max           0
+  Kept as they are today: the switches features.buy, features.paid, features.withdraw and
+  features.gift (on in the records of 15 Dec), and the values of fees, packs, withdraw_amounts,
+  gift_amounts, gift_daily_max, withdraw_min_bought, signup_bonus, max_accounts, min_version_code,
+  notice, maintenance, update_url and chat_keep_h.
+  Each later change is the owner's own decision, one at a time:
+    recovery_keyed on          after REC_KEY is set.
+    paid_min_version 1.14.1    some days after 1.14.1 is published (the owner's timing).
+    adult_only on              only after the games ask "18 or older" and send it (POST /v1/adult).
+    reserved_names on          once the games show the refusal and let the player pick a name.
+    buy_day_max_inr, gift_hold_h, gift_min_age_d, gift_restore_wait_h, gift_receive_max
+                               figures of the owner's choice.
+
+6. CHECKS RIGHT AFTER (read only; no live account is made)
+  - GET https://wa-api.wolfarena.workers.dev/v1/status answers 200; its cfg shows paid_min_version
+    "", adult_only false, buy_day_max_inr 0 and features.direct_strangers true.
+  - tools/check_bought.sql again: off 0.
+  - The admin panel: the password alone logs in (two-step login is off until turned on); HOME,
+    ORDERS, WITHDRAWALS and SETTINGS open; ADMIN > TWO-STEP LOGIN offers TURN ON (ADMIN_TOTP_KEY is
+    set; without it the page says it is not set up on the server yet).
+  - Workers Logs: one event of each Worker carries no request URL, headers or IP.
+  - A 20-minute watch by a separate agent, read only: every balance still equals the sum of its
+    ledger rows, the open orders, the ledger counts, the paid rooms.
+  Then the owner turns on TWO-STEP LOGIN (README.txt ADMIN PANEL, TWO-STEP LOGIN): ADMIN page >
+  TWO-STEP LOGIN > the password again > add the setup key to an authenticator app (time-based
+  codes, 6 digits) > type the code it shows. From the next login on, the code is asked after the
+  password. A lost phone: the owner sets a new ADMIN_TOTP_KEY (the same command as above).
+
+7. WHAT CHANGES AT ONCE (with every switch as in section 5)
+  For players: the new calls of step 1 and step 2 (README.txt MONEY V3 STEP 1 and 2) and REPORT A
+  PLAYER, with every new limit off. A gift can send only coins the player bought on this account
+  (not the welcome bonus, admin coins, prizes or restored coins: README.txt MONEY SAFETY); this
+  rule has no switch. TranzUPI is told a random word of each order as its remark, no longer the
+  player's account id.
+  For the owner (wa-admin):
+    - ADD and BONUS TO ALL give COINS (DEPOSIT) only: ADD to DIAMONDS (WINNING) is refused.
+      DIAMONDS come only from prizes; MINUS still takes from either wallet.
+    - CREDIT THIS ORDER in ORDERS: an order the owner saw paid, which no automatic check will
+      credit, is credited once and closed; a late payment message adds nothing more. Use it, never
+      ADD, for such an order. An old order the owner already settled with ADD must NOT be credited
+      again with it (the panel cannot know that an ADD was for that order).
+    - WITHDRAWALS shows CHECK lines (review marks) under a request: they only ask the owner to look;
+      nothing is held or refused by them.
+    - The audit log keeps a UPI ID masked in its new rows (the withdrawal keeps the whole ID).
+    - TWO-STEP LOGIN can be turned on (section 6); the mint limit acts only once
+      ADMIN_MINT_DAY_MAX is set.
+
+8. THE WAY BACK
+  Workers only, the last deployed first: wa-admin, then wa-pay, then wa-api, each with
+  npx wrangler rollback (in its folder; the version ids noted in the preflight). The database is
+  never rolled back: 0014 to 0016 only add tables and columns with defaults, which the v2
+  Workers' statements never name.
+  After a wa-admin rollback the login is the password alone again (v2 never reads the two-step
+  columns), and the new pages are gone until the redeploy. An order credited by hand stays paid:
+  every v2 payment check credits only an order that is pending or failed with no paid time, so it
+  is never credited twice.
+
+9. NOT IN THIS DEPLOY, AND WHY
+  - Paid result review and DISPUTE (B14): not built. Its detailed rules are kept outside this
+    repository; it changes how paid results are settled and needs both games to show "under
+    review". Its switch comes with it, off.
+  - A player's own ERASE of his account (B17): not built. The owner's decision is that no data is
+    deleted; it also needs the privacy and terms wording.
+  - Notes to players (the in-game INBOX, N1a) behind the setting notes: not built yet. Its design
+    has it come after this deploy is live, as a deploy of its own (a migration, wa-api and
+    wa-admin) with notes off: nothing sent or stored until the owner turns it on.
+  - Moving an account to a new phone key by a signed call (B6 key move): not built. The recovery
+    code already moves an account to a new phone, and the games would need a new screen; planned
+    for a later money version. The rest of B6 (the wait after RESTORE COINS, new recovery codes,
+    keyed codes) is in this deploy, switched off.
+  - Blanking old UPI IDs and payment references after a keep-time, and deleting old payment
+    messages (the B8 cleanup): not built. The owner's decision keeps all data, and no keep-time is
+    chosen. B8's masking of UPI IDs in the audit log and the random order remark are in.
+  - Backup codes for two-step login: none by design; the reset is a new ADMIN_TOTP_KEY.
+  - wa-diag and wa-backup: their own deploys, each on the owner's go (diag/README.txt,
+    backup/README.txt). wa-relay, wa-match, wa-dl and wa-qa are not part of this list.
+
+10. THE OWNER'S CHOICES
+  - ADMIN_MINT_DAY_MAX: a number of COINS a day, or no limit.
+  - COLLUSION_RULES: the defaults above, or other thresholds.
+  - REC_KEY in this deploy (recommended), and when recovery_keyed goes on.
+  - TRANZUPI_HOOK_TOKEN now or later.
+  - Later, each on its own: buy_day_max_inr, the gift rules' figures, the date for
+    paid_min_version, adult_only and reserved_names once the games are ready.
