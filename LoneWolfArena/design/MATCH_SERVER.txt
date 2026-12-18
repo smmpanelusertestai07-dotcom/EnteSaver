@@ -616,7 +616,10 @@ Two runtime settings of the owner (wa-api's src/settings.js, rows of the game's 
 admin panel's ONLINE MATCHES), both off by default. The Cloudflare host's room object reads them
 once for its room (as the room is made, or made again after a restart) and takes no socket before
 it knows them; with no database, or a read that fails, both are off. The Worker reads neither (its
-one read stays room_pass). The Node host has neither: it never measures a join and counts nothing.
+one read stays room_pass). The Node host has neither: it never measures a join and counts nothing,
+so a paid room is measured only on the Cloudflare host (wa-api makes paid rooms there while
+MATCH_CF_URL and the MATCH binding are set; with the Node host alone, or a battle royale, a paid
+room's join is not measured).
 - net_stats (true / false; default false): the round trips are counted by the Cloudflare data
   centre each phone came through (its colo code: three capital letters, an airport's), the day and
   a bucket, into D1 net_stats (migration 0016). Nothing of a player is kept: no address, account,
