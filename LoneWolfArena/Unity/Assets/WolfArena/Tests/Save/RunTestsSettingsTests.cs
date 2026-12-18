@@ -74,9 +74,10 @@ namespace WolfArena.Save.Tests
             // white) beside crosshair_scale().
             GameState game = new Autoload().Game;
             var d = GameState.DEFAULT_SETTINGS;
-            Assert.That(GameState.SETTINGS_VERSION == 11 && Int(d["settings_version"], 11), "settings version 11 (version 8: LEFT FIRE while aiming, "
+            // (run_tests.gd 1.14.1: version 12, ported by sp-release)
+            Assert.That(GameState.SETTINGS_VERSION == 12 && Int(d["settings_version"], 12), "settings version 12 (version 8: LEFT FIRE while aiming, "
                 + "tests/hud_feedback_unit.gd; version 9: the reference's sensitivity scale; version 10: PAID CHALLENGE INVITES, "
-                + "tests/server_unit.gd; version 11: HIT FEEDBACK, tests/hit_feedback_unit.gd)");
+                + "tests/server_unit.gd; version 11: HIT FEEDBACK; version 12: its settings gone, one fixed look, tests/hit_feedback_unit.gd)");
             Assert.That(Text(d["mode"], "training") && Bool(d["graphics_auto"], true) && Int(d["graphics"], 1) && Int(d["fps"], 60)
                 && Int(d["sens_general"], 65) && Int(d["sens_reddot"], 85) && Int(d["sens_2x"], 65) && Int(d["sens_sniper"], 75)
                 && Int(d["sens_freelook"], 65) && Int(d["difficulty"], 1) && Int(d["vol_sfx"], 90) && Int(d["vol_music"], 45)

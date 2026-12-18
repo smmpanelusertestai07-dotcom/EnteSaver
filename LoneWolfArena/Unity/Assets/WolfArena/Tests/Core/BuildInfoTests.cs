@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -10,7 +11,8 @@ namespace WolfArena.Core.Tests
         [Test]
         public void VersionIsTheGodotGamesVersion()
         {
-            // project.godot application/config/version and export_presets.cfg version/code (1.14.1, 32).
+            // project.godot application/config/version and export_presets.cfg version/code (1.14.1, 32): what the game
+            // reports to the server in every build, the release too (the owner's decision (c) of 17 Dec).
             Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"));
             Assert.That(BuildInfo.VersionCode, Is.EqualTo(32));
         }
@@ -18,20 +20,145 @@ namespace WolfArena.Core.Tests
         [Test]
         public void VersionIsThreeNumbers()
         {
-            Assert.That(Regex.IsMatch(BuildInfo.Version, @"^\d+\.\d+\.\d+$"), Is.True, BuildInfo.Version);
+            Assert.That(Regex.IsMatch(BuildInfo.Version, @"^[0-9]+\.[0-9]+\.[0-9]+$"), Is.True, BuildInfo.Version);
         }
 
         [Test]
         public void TheUnityTestAppNumbersItsOwnBuilds()
         {
-            // Build n: version code 1000 + n (above every Godot version code), name "<Version>-unity.<n>".
-            Assert.That(BuildInfo.UnityBuild, Is.EqualTo(1));
-            Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(1001));
-            Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(1000 + BuildInfo.UnityBuild));
+            // Build n: version code 1000 + n (above every code a release may carry), name "<Version>-unity.<n>".
+            // UNITY-TEST-1 went out as 1001: the next test build is 2.
+            Assert.That(BuildInfo.UnityBuild, Is.EqualTo(2));
+            Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(1002));
+            Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(BuildInfo.TestCodeBase + BuildInfo.UnityBuild));
             Assert.That(BuildInfo.UnityVersionCode, Is.GreaterThan(BuildInfo.VersionCode));
-            Assert.That(BuildInfo.UnityVersionName, Is.EqualTo("1.14.1-unity.1"));
+            Assert.That(BuildInfo.UnityVersionName, Is.EqualTo("1.14.1-unity.2"));
             Assert.That(BuildInfo.UnityVersionName,
                 Is.EqualTo(BuildInfo.Version + "-unity." + BuildInfo.UnityBuild.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        [Test]
+        public void TheNextTestBuildIsAboveEveryCodeATestBuildWentOutWith()
+        {
+            // 31 (an early test APK of 1.14.0) and 1001 (UNITY-TEST-1, "1.14.0-unity.1"); a build that goes out adds its
+            // code there, and this test then wants UnityBuild one higher.
+            Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(1001));
+            Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(31));
+            foreach (int issued in BuildInfo.IssuedTestCodes)
+                Assert.That(BuildInfo.UnityVersionCode, Is.GreaterThan(issued), "a test code that went out: " + issued);
+        }
+
+        [Test]
+        public void TheGodotGamesReleasesAreInTheTable()
+        {
+            // export_presets.cfg in git: one code more with each release, 1.14.1 = 32 the last (the export presets' today:
+            // Tools/check_project.py holds the last line to them).
+            var codes = new HashSet<int>();
+            int last = 0;
+            foreach (var shipped in BuildInfo.GodotReleases)
+            {
+                Assert.That(shipped.Code, Is.GreaterThan(last), "the codes go up: " + shipped.Name);
+                Assert.That(codes.Add(shipped.Code), Is.True, "one line a code: " + shipped.Code);
+                Assert.That(Regex.IsMatch(shipped.Name, @"^[0-9]+(\.[0-9]+){1,3}$"), Is.True, "a plain version: " + shipped.Name);
+                last = shipped.Code;
+            }
+            Assert.That(BuildInfo.GodotReleases[0].Name, Is.EqualTo("1.0.0"));
+            Assert.That(BuildInfo.GodotReleases[0].Code, Is.EqualTo(1));
+            var lastLine = BuildInfo.GodotReleases[BuildInfo.GodotReleases.Length - 1];
+            Assert.That(lastLine.Name, Is.EqualTo("1.14.1"));
+            Assert.That(lastLine.Code, Is.EqualTo(32));
+            Assert.That(lastLine.Code, Is.EqualTo(BuildInfo.VersionCode), "the Godot game's version code today");
+            Assert.That(lastLine.Name, Is.EqualTo(BuildInfo.Version), "the Godot game's version today");
+            Assert.That(Find("1.13.0"), Is.EqualTo(30), "the players' version on 4 Dec");
+            Assert.That(Find("1.8.0"), Is.EqualTo(21));
+            Assert.That(BuildInfo.UnityReleases, Is.Empty, "no Unity release went out yet");
+            Assert.That(BuildInfo.HighestRelease().Code, Is.EqualTo(32));
+            Assert.That(BuildInfo.HighestRelease().Name, Is.EqualTo("1.14.1"));
+        }
+
+        static int Find(string name)
+        {
+            foreach (var shipped in BuildInfo.GodotReleases)
+            {
+                if (shipped.Name == name)
+                    return shipped.Code;
+            }
+            return -1;
+        }
+
+        [Test]
+        public void AReleaseCodeIsAboveEveryGodotCodeAndBelowTheTestBuilds()
+        {
+            Assert.That(BuildInfo.ReleaseCodeProblem(33), Is.Null, "the first code above the Godot game's 1.14.1");
+            Assert.That(BuildInfo.ReleaseCodeProblem(100), Is.Null);
+            Assert.That(BuildInfo.ReleaseCodeProblem(BuildInfo.TestCodeBase), Is.Null, "1000, the last a release may take");
+            foreach (int code in new[] { 32, 31, 30, 1, 0, -1, -33, int.MinValue })
+            {
+                string why = BuildInfo.ReleaseCodeProblem(code);
+                Assert.That(why, Is.Not.Null, "refused: " + code);
+                Assert.That(why, Does.Contain("at or below 32 (1.14.1"), code.ToString(CultureInfo.InvariantCulture));
+            }
+            foreach (int code in new[] { 1001, 1002, BuildInfo.UnityVersionCode, 2100000000, int.MaxValue })
+            {
+                string why = BuildInfo.ReleaseCodeProblem(code);
+                Assert.That(why, Is.Not.Null, "refused: " + code);
+                Assert.That(why, Does.Contain("test builds'"), code.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
+        [Test]
+        public void NoTwoBuildsOfTheGameShareACode()
+        {
+            // The Godot game's codes (1 to 32), the release codes (33 to 1000) and the test builds' (1001 up) never meet:
+            // every code a release may take is free of every Godot code and every code a test build went out with, and
+            // the next test build's code is no release's.
+            var godot = new HashSet<int>();
+            foreach (var shipped in BuildInfo.GodotReleases)
+                godot.Add(shipped.Code);
+            for (int code = -5; code <= BuildInfo.TestCodeBase + 50; code++)
+            {
+                if (BuildInfo.ReleaseCodeProblem(code) != null)
+                    continue;
+                Assert.That(godot.Contains(code), Is.False, "a release code that a Godot release had: " + code);
+                Assert.That(System.Array.IndexOf(BuildInfo.IssuedTestCodes, code), Is.EqualTo(-1), "a test build's code: " + code);
+                Assert.That(code, Is.Not.EqualTo(BuildInfo.UnityVersionCode));
+                Assert.That(code, Is.InRange(33, BuildInfo.TestCodeBase));
+            }
+            Assert.That(BuildInfo.ReleaseCodeProblem(BuildInfo.UnityVersionCode), Is.Not.Null, "the next test build's code is no release's");
+            Assert.That(System.Array.IndexOf(BuildInfo.IssuedTestCodes, BuildInfo.UnityVersionCode), Is.EqualTo(-1),
+                "the next test build's code went out with no build before");
+            Assert.That(godot.Contains(BuildInfo.UnityVersionCode), Is.False);
+        }
+
+        [Test]
+        public void AReleaseNameIsAPlainVersionNotBelowTheLastRelease()
+        {
+            foreach (string name in new[] { "1.14.1", "1.15.0", "1.15", "2.0.0", "1.14.1.1", "1.100.0", "9999.9999.9999.9999" })
+                Assert.That(BuildInfo.ReleaseNameProblem(name), Is.Null, name);
+            foreach (string name in new[] { "1.14.0", "1.13.0", "1.0.0", "0.99", "1.14" })
+                Assert.That(BuildInfo.ReleaseNameProblem(name), Does.Contain("is lower than 1.14.1"), name);
+            foreach (string name in new[] { null, "", "1", "1.15.0-unity.2", BuildInfo.UnityVersionName, " 1.15.0", "1.15.0 ",
+                         "1..15", "1.15.", ".1.15", "1.15.0.0.0", "01.15.0", "1.015.0", "1.15.00", "1.15.a", "v1.15.0",
+                         "1,15,0", "1.15.0\n", "1.\u0661\u0665.0", "1.15.10000" })
+                Assert.That(BuildInfo.ReleaseNameProblem(name), Does.Contain("is not 2 to 4 numbers"), name ?? "(null)");
+        }
+
+        [Test]
+        public void AReleaseCodeIsReadAsPlainDigits()
+        {
+            Assert.That(BuildInfo.TryParseVersionCode("33", out int code), Is.True);
+            Assert.That(code, Is.EqualTo(33));
+            Assert.That(BuildInfo.TryParseVersionCode("1000", out code), Is.True);
+            Assert.That(code, Is.EqualTo(1000));
+            Assert.That(BuildInfo.TryParseVersionCode("9999999", out code), Is.True);
+            Assert.That(code, Is.EqualTo(9999999));
+            // (no sign, space, leading zero, other digits, exponent or separator; at most 7 digits)
+            foreach (string text in new[] { null, "", "0", "033", "+33", "-33", " 33", "33 ", "3 3", "3e1", "33.0", "1,000",
+                         "1.000", "\u0663\u0663", "\uff13\uff13", "10000000", "0x21" })
+            {
+                Assert.That(BuildInfo.TryParseVersionCode(text, out code), Is.False, text ?? "(null)");
+                Assert.That(code, Is.EqualTo(0));
+            }
         }
 
         [Test]
@@ -46,6 +173,70 @@ namespace WolfArena.Core.Tests
             Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena "), Is.False);
             Assert.That(BuildInfo.IsReleasePackage(""), Is.False);
             Assert.That(BuildInfo.IsReleasePackage(null), Is.False);
+        }
+
+        [Test]
+        public void TheLiveWritesSwitchIsOneDefine()
+        {
+            // ServerConfig's #if (Tools/check_project.py holds the two to the same name, and refuses it anywhere but the
+            // release mode's build): the Server tests check that no run of theirs has it.
+            Assert.That(BuildInfo.LiveWritesDefine, Is.EqualTo("WA_LIVE_WRITES"));
+        }
+
+        // THE LIVE-TEST BUILD (sp-release): its define, its marker, and the test accounts it may carry
+
+        const string A = "0123456789abcdef0123456789abcdef";
+        const string B = "fedcba9876543210fedcba9876543210";
+        const string C = "00000000000000000000000000000000";
+        const string D = "ffffffffffffffffffffffffffffffff";
+
+        [Test]
+        public void TheLiveTestBuildIsOneDefineAndAMarker()
+        {
+            Assert.That(BuildInfo.LiveTestDefine, Is.EqualTo("WA_LIVE_TEST"));
+            Assert.That(BuildInfo.LiveTestDefine, Is.Not.EqualTo(BuildInfo.LiveWritesDefine));
+            Assert.That(BuildInfo.LiveTestSuffix, Is.EqualTo("-LIVETEST"), "what wa-dl's pack step looks for, and Tools/build_apk.sh");
+            Assert.That(BuildInfo.LiveTestBanner, Is.EqualTo("TEST BUILD - NOT FOR PLAYERS"));
+            Assert.That(BuildInfo.LiveTestAccountsResource, Is.EqualTo("LiveTestAccounts"), "Tools/check_project.py's LIVE_TEST_ACCOUNTS");
+            Assert.That(BuildInfo.LiveTestMaxAccounts, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void AnAccountIdIs32LowerCaseHexDigits()
+        {
+            foreach (string id in new[] { A, B, C, D })
+                Assert.That(BuildInfo.IsAccountId(id), Is.True, id);
+            foreach (string id in new[] { null, "", A.Substring(1), A + "0", "0123456789ABCDEF0123456789abcdef", "0123456789abcdef0123456789abcdeg",
+                         " " + A.Substring(1), "0123456789abcdef-123456789abcdef", "\u0660123456789abcdef0123456789abcdef" })
+                Assert.That(BuildInfo.IsAccountId(id), Is.False, id ?? "null");
+        }
+
+        [Test]
+        public void ALiveTestBuildNamesOneToFourTestAccounts()
+        {
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A, out string[] ids), Is.Null);
+            Assert.That(ids, Is.EqualTo(new[] { A }));
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + "," + B, out ids), Is.Null);
+            Assert.That(ids, Is.EqualTo(new[] { A, B }));
+            Assert.That(BuildInfo.LiveTestAccountsProblem(" " + B + "\r\n" + A + "\t,\n", out ids), Is.Null, "commas, spaces, tabs, line breaks");
+            Assert.That(ids, Is.EqualTo(new[] { B, A }), "in their order");
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + "," + A + "," + B, out ids), Is.Null);
+            Assert.That(ids, Is.EqualTo(new[] { A, B }), "one named twice counts once");
+            Assert.That(BuildInfo.LiveTestAccountsProblem(string.Join(",", A, B, C, D), out ids), Is.Null);
+            Assert.That(ids, Has.Length.EqualTo(4));
+
+            Assert.That(BuildInfo.LiveTestAccountsProblem(string.Join(",", A, B, C, D, "1111111111111111111111111111111a"), out ids),
+                Is.EqualTo("a live-test build names 1 to 4 test accounts, not 5"));
+            Assert.That(ids, Is.Empty);
+            foreach (string none in new[] { null, "", " ", ",,", "\n" })
+            {
+                Assert.That(BuildInfo.LiveTestAccountsProblem(none, out ids), Is.EqualTo("a live-test build names 1 to 4 test accounts, not 0"));
+                Assert.That(ids, Is.Empty);
+            }
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + ",0123456789ABCDEF0123456789abcdef", out ids),
+                Is.EqualTo("not an account id (32 lower-case hex digits): 0123456789ABCDEF0123456789abcdef"));
+            Assert.That(ids, Is.Empty, "one bad id: none");
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + ";" + B, out ids), Does.StartWith("not an account id"), "a semicolon is no separator");
         }
     }
 }

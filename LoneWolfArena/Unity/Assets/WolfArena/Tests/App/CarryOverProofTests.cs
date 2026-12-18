@@ -79,7 +79,8 @@ namespace WolfArena.App.Tests
                     "WolfArena.Save.Tests.SettingsTests.EveryGoldenSettingsFileLoadsAsGodotReadsIt",
                     "WolfArena.Save.Tests.GoldenRoundTripTests.EverySettingsTextGodotWroteReadsAsItsPhoneAndIsWrittenBackByteForByte",
                 },
-                Goldens = new[] { "Save/settings/expected.json", "Save/settings/changed.json" }, Maker = "Save/make_save.gd",
+                // (settings v12, game.gd 1.14: make_settings_v12.gd on make_save.gd's phones and its own) [sp-release]
+                Goldens = new[] { "Save/settings_v12/expected.json", "Save/settings_v12/changed.json" }, Maker = "Save/make_settings_v12.gd",
                 QuarantineTests = new[] { "WolfArena.Save.Tests.SettingsTests.ASettingsFileThatDoesNotReadIsQuarantinedReadOnlyAndNeverWritten" },
             },
             new Proof
@@ -233,7 +234,7 @@ namespace WolfArena.App.Tests
                 },
                 Goldens = new[]
                 {
-                    "Save/settings/bak_only.bak.json", "Save/settings/broken_with_bak.bak.json", "Save/settings/two_saves.bak.json",
+                    "Save/settings/bak_only.bak.json", "Save/settings/broken_with_bak.bak.json", "Save/settings_v12/two_saves.bak.json",
                     "Save/profile/bak_only.bak.json", "Save/profile/broken_with_bak.bak.json",
                 },
                 Maker = "Save/make_save.gd",

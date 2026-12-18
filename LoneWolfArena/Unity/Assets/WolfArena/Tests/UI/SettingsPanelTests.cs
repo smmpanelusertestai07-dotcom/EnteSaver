@@ -201,7 +201,7 @@ namespace WolfArena.UI.Tests
         const int HIT_FEEDBACK_PAGE = 9;
 
         /// <summary>game.gd 1.14 REMOVED_V12: the hit settings of v11 that no page shows any more (the hit look is fixed).
-        /// GameState (the data lane's) keeps them until its settings v12.</summary>
+        /// GameState's settings v12 dropped them too (GameState.REMOVED_V12) [sp-release].</summary>
         static readonly string[] REMOVED_V12 =
         {
             "hit_ring", "enemy_outline", "outline_color", "hit_marker", "hit_marker_color", "headshot_color", "hit_sound",
@@ -398,7 +398,14 @@ namespace WolfArena.UI.Tests
         {
             var ctx = Context();
             var defaults = Golden.Obj(ctx["DEFAULT_SETTINGS"]);
-            Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(defaults.Keys), "DEFAULT_SETTINGS' keys");
+            // (the golden's are v11's: settings v12 has them without the fixed hit look's ten, REMOVED_V12; the whole of
+            // v12's DEFAULT_SETTINGS is game.gd 1.14's: SettingsConstantsTests) [sp-release]
+            var v12Keys = new List<string>();
+            foreach (string k in defaults.Keys)
+                if (Array.IndexOf(REMOVED_V12, k) < 0)
+                    v12Keys.Add(k);
+            Assert.That(GameState.REMOVED_V12, Is.EquivalentTo(REMOVED_V12), "GameState.REMOVED_V12 is game.gd 1.14's");
+            Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(v12Keys), "DEFAULT_SETTINGS' keys (v11's without REMOVED_V12)");
             AssertStrings(GameState.GRAPHICS_NAMES, ctx["GRAPHICS_NAMES"], "GRAPHICS_NAMES");
             var fps = Golden.List(ctx["FPS_OPTIONS"]);
             Assert.That(GameState.FPS_OPTIONS.Count, Is.EqualTo(fps.Count), "FPS_OPTIONS");

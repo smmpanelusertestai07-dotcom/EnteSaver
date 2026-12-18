@@ -519,8 +519,9 @@ namespace WolfArena.UI
             consent.AddChild(Plain(" and the "));
             consent.AddChild(Link("Privacy Notice", "PrivacyLink", () => OpenDoc("PRIVACY NOTICE", PrivacySections())));
             col.AddChild(consent);
-            // The version, small in the top-left corner on a little dark plate (the only screen that shows it).
-            var ver = UiKit.Label("v" + BuildInfo.Version, 14, new Color(1f, 1f, 1f, 0.9f), "semi");
+            // The version, small in the top-left corner on a little dark plate (the only screen that shows it). In the
+            // live-test build it ends in its marker, BuildInfo.LiveTestSuffix (LiveTestBuild.Label) [sp-release].
+            var ver = UiKit.Label("v" + LiveTestBuild.Label(BuildInfo.Version), 14, new Color(1f, 1f, 1f, 0.9f), "semi");
             ver.name = "Version";
             var plate = new StyleBoxFlat
             {

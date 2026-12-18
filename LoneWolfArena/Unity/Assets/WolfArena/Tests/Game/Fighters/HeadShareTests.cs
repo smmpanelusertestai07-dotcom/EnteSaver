@@ -264,7 +264,7 @@ namespace WolfArena.Game.Tests
                 + N(lo * 100.0, "F0") + "-" + N(hi * 100.0, "F0") + " %)");
         }
 
-        // --- _check_head_fit and _dress: TODO(chars) ----------------------------------------------------------------
+        // --- _check_head_fit and _dress: TODO(zones) ----------------------------------------------------------------
 
         // The head's hit zone fits the head the mesh has, in every outfit (CharacterModel.BUNDLE_INFO; _dress puts each on
         // the bot and builds its zones again): the skin and hair skinned to the head bone (or an outfit's body of its own,
@@ -272,7 +272,8 @@ namespace WolfArena.Game.Tests
         // (head_fit), reach from the chin to the crown; the zone's sphere ends within FIT_END_M (0.02 m) of both
         // (fits_ends) and is at most FIT_SPARE_M (0.04 m) wider than the head on either side (fits_width). The meshes and
         // their bones are the character models' (the chars lane).
-        [Test, Ignore("TODO(chars): head_share_check.gd _check_head_fit and _dress need the character models' meshes and bones")]
+        [Test, Ignore("TODO(zones): head_share_check.gd _check_head_fit and _dress test where the head's zone sits on each outfit's "
+            + "head bone, which lane sp-zones is redoing (HitZone, CharacterModel: fighter.gd _update_hitboxes); ported on top of it")]
         public void TheHeadZoneFitsTheHeadOfEveryOutfit()
         {
         }

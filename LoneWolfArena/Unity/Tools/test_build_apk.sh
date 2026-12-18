@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests Tools/build_apk.sh without Unity and without the game's key: its release signing, the signature,
-# APK and contents checks, and the package guards, on a debug APK that `uwrun apk` made, with a throwaway
+# APK and contents checks, the package guards and the release's version (--version-code and --version-name
+# against the project's BuildInfo.cs), on a debug APK that `uwrun apk` made, with a throwaway
 # key made here (the key folder in env.sh is never read). A stand-in for uwrun hands the script that APK,
 # so the whole script runs too: it also looks, while the build runs, for any copy of the release keys where
 # build_apk.sh works or delivers (the keys must reach uwrun on a pipe alone), and <out.apk> in a git work
@@ -60,17 +61,76 @@ FP="$(key_fingerprint "$KS" "$PASS" lonewolf)"
   || { echo "FAILED: key_fingerprint"; FAILS=$((FAILS + 1)); }
 expect fail "a wrong password reads no fingerprint" key_fingerprint "$KS" "$WORK/wrong.pass" lonewolf
 
-# The package guards.
-expect fail "--release refuses the test package" package_allowed 1 com.lonewolf.arena.unity
-expect fail "the real game's package needs --release" package_allowed 0 com.lonewolf.arena
-expect 0 "a test build of the test package" package_allowed 0 com.lonewolf.arena.unity
-expect 0 "a release build of the real package" package_allowed 1 com.lonewolf.arena
+# The package guards: a project always holds the test app's package, for a test build and for the release alike
+# (the release's package is the release mode's, for its one build: BuildTools, ReleaseMode).
+expect 0 "a test build of the test app's project" package_allowed 0 com.lonewolf.arena.unity
+expect 0 "the release of the test app's project (ReleaseMode makes that build com.lonewolf.arena)" package_allowed 1 com.lonewolf.arena.unity
+expect fail "a project that holds the real game's package is refused for the release" package_allowed 1 com.lonewolf.arena
+said "  ... saying why" "the real game's package: a project never does"
+expect fail "  ... and for a test build (a debug-key build of it would block the real game's install)" package_allowed 0 com.lonewolf.arena
+expect fail "a project of any other package is refused" package_allowed 0 com.lonewolf.arena.unity.goldens
+
+# The release's version: the project's BuildInfo.cs (the versions the game went out with, and the rules of
+# ReleaseCodeProblem and ReleaseNameProblem, which ReleaseMode applies again in the Editor).
+BI="$here/../$BUILD_INFO"
+expect 0 "a release above the last Godot release (1.14.1, versionCode 32)" release_version_problem 33 1.15.0 "$BI"
+expect 0 "  ... the same name with a higher code" release_version_problem 34 1.14.1 "$BI"
+expect 0 "  ... up to versionCode 1000" release_version_problem 1000 2.0 "$BI"
+expect fail "a release code at the last Godot release's is refused" release_version_problem 32 1.15.0 "$BI"
+said "  ... saying why" "at or below 32 (1.14.1"
+expect fail "  ... and one below it" release_version_problem 1 1.15.0 "$BI"
+expect fail "a release code among the test builds' (1000 + n) is refused" release_version_problem 1001 1.15.0 "$BI"
+said "  ... saying why" "the test builds' (1000 + n)"
+expect fail "a release code that is not plain digits is refused (a leading zero)" release_version_problem 033 1.15.0 "$BI"
+expect fail "  ... (a letter)" release_version_problem 34x 1.15.0 "$BI"
+expect fail "  ... (more than 7 digits)" release_version_problem 12345678 1.15.0 "$BI"
+expect fail "a release name below the last release's is refused" release_version_problem 33 1.14.0 "$BI"
+said "  ... saying why" "lower than 1.14.1"
+expect fail "  ... and a shorter one below it" release_version_problem 33 1.14 "$BI"
+expect fail "a release name with a suffix is refused" release_version_problem 33 1.15.0-unity.1 "$BI"
+expect fail "  ... and one of a single number" release_version_problem 33 2 "$BI"
+expect fail "  ... and one with a leading zero" release_version_problem 33 1.015.0 "$BI"
+python3 -I - "$BI" "$WORK/BuildInfo.cs" << 'PY'
+import sys
+text = open(sys.argv[1], encoding="utf-8").read()
+empty = "ShippedVersion[] UnityReleases = { };"
+assert empty in text, "BuildInfo.UnityReleases is not empty"
+open(sys.argv[2], "w", encoding="utf-8").write(text.replace(
+    empty, "ShippedVersion[] UnityReleases =\n        {\n            new ShippedVersion(\"1.15.0\", 33), // the first\n        };"))
+PY
+expect fail "a Unity release in BuildInfo.UnityReleases raises the floor of the code" release_version_problem 33 1.15.0 "$WORK/BuildInfo.cs"
+said "  ... saying why" "at or below 33 (1.15.0"
+expect fail "  ... and of the name" release_version_problem 34 1.14.1 "$WORK/BuildInfo.cs"
+expect 0 "  ... and the next release goes above it" release_version_problem 34 1.15.1 "$WORK/BuildInfo.cs"
+expect fail "no BuildInfo.cs: nothing is decided" release_version_problem 33 1.15.0 "$WORK/none/BuildInfo.cs"
+
+# The version the APK carries (the release: the one ReleaseMode stamped from --version-code and --version-name).
+DEBUG_VERSION="$("$BT/aapt" dump badging "$APK" | sed -n "s/^package: name='[^']*' versionCode='\([0-9]*\)' versionName='\([^']*\)' .*/\1 \2/p")"
+expect 0 "the version check reads the APK's versionCode and version name" check_version "$APK" "${DEBUG_VERSION%% *}" "${DEBUG_VERSION#* }"
+expect fail "  ... and refuses another code" check_version "$APK" 99999 "${DEBUG_VERSION#* }"
+said "  ... saying so" "the APK's version is not code 99999"
+expect fail "  ... or another name" check_version "$APK" "${DEBUG_VERSION%% *}" 9.9.9
 
 # The checks on the debug APK.
 expect 0 "the debug APK carries Unity's debug key" check_signature "$APK" ""
 expect fail "the debug APK is not the release key" check_signature "$APK" "$FP"
 expect 0 "the debug APK passes the APK checks" check_apk "$APK" com.lonewolf.arena.unity
 expect fail "the APK check wants the expected package" check_apk "$APK" com.lonewolf.arena
+# [sp-release] The update keeps the Godot game's home-screen icons (LauncherAliasSetup): the one launcher entry is its
+# alias, read from the manifest's tree as aapt prints it (changed here as a manifest without the step would be).
+"$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > "$WORK/tree.txt"
+expect 0 "the APK's one launcher entry is the Godot game's alias" launcher_problem "$WORK/tree.txt"
+said "  ... over Unity's activity" "launcher entry: com.godot.game.GodotAppLauncher -> com.unity3d.player.UnityPlayerGameActivity"
+sed 's/"com\.godot\.game\.GodotAppLauncher"/"com.example.OtherLauncher"/g' "$WORK/tree.txt" > "$WORK/tree_name.txt"
+expect fail "  ... a launcher of another name is refused" launcher_problem "$WORK/tree_name.txt"
+said "  ... saying which" "activity-alias com.example.OtherLauncher"
+sed 's/android:exported(0x01010010)=(type 0x12)0xffffffff/android:exported(0x01010010)=(type 0x12)0x0/' "$WORK/tree.txt" > "$WORK/tree_hidden.txt"
+expect fail "  ... an alias that is not exported is refused" launcher_problem "$WORK/tree_hidden.txt"
+grep -v '"android.intent.category.DEFAULT"' "$WORK/tree.txt" > "$WORK/tree_nodefault.txt"
+expect fail "  ... and one without the Godot alias's category DEFAULT" launcher_problem "$WORK/tree_nodefault.txt"
+sed 's/targetActivity(0x01010202)="[^"]*" (Raw: "[^"]*")/targetActivity(0x01010202)="com.example.Later" (Raw: "com.example.Later")/' \
+  "$WORK/tree.txt" > "$WORK/tree_target.txt"
+expect fail "  ... and one whose target is not an activity declared before it" launcher_problem "$WORK/tree_target.txt"
 expect 0 "every part of the APK is named in Licences.txt" check_contents "$APK" "$LICENCES" "$WORK"
 grep -v "In the APK: kotlin\.\* kotlinx\.coroutines\.\*" "$LICENCES" > "$WORK/no_kotlin.txt"
 expect fail "a Java library missing from Licences.txt fails the build" check_contents "$APK" "$WORK/no_kotlin.txt" "$WORK"
@@ -196,6 +256,7 @@ expect 0 "the debug APK is no debuggable build" check_not_debuggable "$APK"
 cat > "$WORK/uwrun" << 'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
+echo "version ${WA_RELEASE_VERSION_CODE-unset} ${WA_RELEASE_VERSION_NAME-unset}" >> "$STUB_LOG"
 [ -n "${UW_RELEASE_KEYS:-}" ] && echo "a keys file was named (UW_RELEASE_KEYS)" >> "$STUB_LOG"
 if [ -n "${UW_RELEASE_KEYS_FD:-}" ]; then
   fd="$UW_RELEASE_KEYS_FD"
@@ -243,6 +304,8 @@ grep -q "^apk $here/\.\. $WORK/tmp/build_apk\.[A-Za-z0-9]*/unity\.apk\$" "$STUB_
   || { echo "FAILED: the build folder is not a temporary one: $(head -1 "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
 nothing_left "and its build folder is gone"
 grep -qx "no keys" "$STUB_LOG" && echo "ok:   ... and gave uwrun no keys" || { echo "FAILED: a debug build got keys"; FAILS=$((FAILS + 1)); }
+grep -qx "version unset unset" "$STUB_LOG" && echo "ok:   ... nor a release version (a test build: ReleaseMode's test app and code)" \
+  || { echo "FAILED: a debug build got a release version: $(grep '^version' "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
 
 # <out.apk> in a git work tree is refused unless git ignores the path (an APK is never committed; a release APK
 # holds the save secret), as uwrun shot refuses a PNG there.
@@ -271,30 +334,54 @@ BUILD_TMP="$WORK/tmp"
 WA_FAST=1 script fail "build_apk.sh refuses WA_FAST (it is the full build)" "$here/.." "$WORK/out/fast.apk"
 said "  ... saying where a fast test APK comes from" "a fast test APK is \`uwrun apk <worktree> <out.apk> fast\`"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
-WA_FAST=1 script fail "build_apk.sh --release refuses WA_FAST" --release "$here/.." "$WORK/out/rel.apk"
+# The release: --release with the release's version (above every code the game went out with), all checked
+# before the key folder is read or anything is built; a version from the environment is refused.
+REL=(--release --version-code 33 --version-name 1.15.0)
+WA_FAST=1 script fail "build_apk.sh --release refuses WA_FAST" "${REL[@]}" "$here/.." "$WORK/out/rel.apk"
 said "  ... saying why" "a release build is never a fast build"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before the key folder is read or anything is built" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
 WA_FAST=0 script 0 "build_apk.sh with WA_FAST=0 builds as without it" "$here/.." "$WORK/out/game.apk"
 grep -q "^apk " "$STUB_LOG" && ! grep -q " fast$" "$STUB_LOG" && echo "ok:   ... a full build" || { echo "FAILED: $(head -1 "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
 : > "$STUB_LOG"
-script fail "build_apk.sh --release refuses the test package" --release "$here/.." "$WORK/out/rel.apk"
-said "  ... saying why" "only for com.lonewolf.arena"
+script fail "build_apk.sh --release needs the release's version code and name" --release "$here/.." "$WORK/out/rel.apk"
+said "  ... saying which" "--release needs --version-code <n> and --version-name <x.y.z>"
+script fail "  ... both of them" --release --version-code 33 "$here/.." "$WORK/out/rel.apk"
+script fail "a version is only for the release" --version-code 33 --version-name 1.15.0 "$here/.." "$WORK/out/rel.apk"
+said "  ... saying so" "--version-code is only for the release"
+script fail "build_apk.sh --release refuses a code at or below the last Godot release's" --release --version-code 32 \
+  --version-name 1.15.0 "$here/.." "$WORK/out/rel.apk"
+said "  ... saying why" "at or below 32 (1.14.1"
+script fail "  ... and a name below the last release's" --release --version-code 33 --version-name 1.14.0 "$here/.." "$WORK/out/rel.apk"
+said "  ... saying why" "lower than 1.14.1"
+WA_RELEASE_VERSION_CODE=33 script fail "build_apk.sh refuses a release version from the environment" "$here/.." "$WORK/out/game.apk"
+said "  ... saying why" "WA_RELEASE_VERSION_CODE or WA_RELEASE_VERSION_NAME is set"
+WA_RELEASE_VERSION_NAME="" script fail "  ... even an empty one, and with --release" "${REL[@]}" "$here/.." "$WORK/out/rel.apk"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... all before the key folder is read or anything is built" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+# A project that holds the real game's package is refused, the release and a test build alike.
+mkdir -p "$WORK/realproj/ProjectSettings" "$WORK/realproj/Assets/WolfArena"
+touch "$WORK/realproj/ProjectSettings/ProjectVersion.txt"
+cp "$LICENCES" "$WORK/realproj/Assets/WolfArena/Licences.txt"
+printf 'PlayerSettings:\n  applicationIdentifier:\n    Android: com.lonewolf.arena\n  buildNumber:\n' \
+  > "$WORK/realproj/ProjectSettings/ProjectSettings.asset"
+script fail "build_apk.sh --release refuses a project that holds the real game's package" "${REL[@]}" "$WORK/realproj" "$WORK/out/rel.apk"
+said "  ... saying why" "the real game's package: a project never does"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
-# A project that claims the real package but builds the test one: the keys must have a declaring half and a
+# The test app's project, whose stand-in build stays the test app: the keys must have a declaring half and a
 # save secret of 32+ characters before anything is built; then the APK is checked before signing.
-mkdir -p "$WORK/proj/ProjectSettings" "$WORK/proj/Assets/WolfArena/Scripts/App"
+mkdir -p "$WORK/proj/ProjectSettings" "$WORK/proj/Assets/WolfArena/Scripts/App" "$WORK/proj/$(dirname "$BUILD_INFO")"
 touch "$WORK/proj/ProjectSettings/ProjectVersion.txt"
 cp "$LICENCES" "$WORK/proj/Assets/WolfArena/Licences.txt"
-printf 'PlayerSettings:\n  applicationIdentifier:\n    Android: com.lonewolf.arena\n  buildNumber:\n' \
+cp "$BI" "$WORK/proj/$BUILD_INFO"
+printf 'PlayerSettings:\n  applicationIdentifier:\n    Android: com.lonewolf.arena.unity\n  buildNumber:\n' \
   > "$WORK/proj/ProjectSettings/ProjectSettings.asset"
 : > "$STUB_LOG"
-script fail "build_apk.sh --release needs the keys' declaring half (the data lane's BuildKeys.cs)" --release "$WORK/proj" "$WORK/out/rel.apk"
+script fail "build_apk.sh --release needs the keys' declaring half (the data lane's BuildKeys.cs)" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
 said "  ... saying which" "static partial void Release(ref string saveSecret, ref string[] signers);"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
 printf '%s\n' "$DECLARING" > "$WORK/proj/Assets/WolfArena/Scripts/App/BuildKeys.cs"
 cp -p "$WORK/keys/save_secret" "$WORK/save_secret.kept"
 cp -p "$WORK/short_secret" "$WORK/keys/save_secret"
-script fail "build_apk.sh --release stops at a save secret shorter than 32 characters" --release "$WORK/proj" "$WORK/out/rel.apk"
+script fail "build_apk.sh --release stops at a save secret shorter than 32 characters" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
 said "  ... saying why" "shorter than 32 characters"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
 cp -p "$WORK/save_secret.kept" "$WORK/keys/save_secret"
@@ -302,8 +389,11 @@ release_keys_text "$SECRET" "$FP" > "$WORK/keys.expected"
 # (<out.apk> in a git work tree that ignores it: the keys must never be there, nor beside it, nor in the build
 # folder, while uwrun waits and builds)
 : > "$STUB_LOG"
-script fail "build_apk.sh --release signs only an APK of com.lonewolf.arena" --release "$WORK/proj" "$WORK/repo/rel.apk"
+script fail "build_apk.sh --release signs only an APK of com.lonewolf.arena" "${REL[@]}" "$WORK/proj" "$WORK/repo/rel.apk"
 said "  ... saying why" "not signed"
+grep -qx "version 33 1.15.0" "$STUB_LOG" \
+  && echo "ok:   ... uwrun was given the release's version with the keys (WA_RELEASE_VERSION_CODE and WA_RELEASE_VERSION_NAME)" \
+  || { echo "FAILED: uwrun was not given the release's version: $(grep '^version' "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
 [ ! -e "$WORK/repo/rel.apk" ] && echo "ok:   ... and delivers nothing" || { echo "FAILED: an APK was delivered"; FAILS=$((FAILS + 1)); }
 grep -qxF "keys pipe $(sha256sum < "$WORK/keys.expected" | cut -c1-64)" "$STUB_LOG" \
   && echo "ok:   ... uwrun was given the keys on a pipe: the save secret and the release certificate" \
@@ -315,7 +405,8 @@ grep -qx "leaks none" "$STUB_LOG" \
 [ -z "$(find "$WORK/out" "$WORK/repo" "$WORK/tmp" -name 'BuildKeys.Release.cs*')" ] && ! grep -rqaF -- "$SECRET" "$WORK/repo" "$WORK/tmp" \
   && echo "ok:   ... nor after it" || { echo "FAILED: the keys are left after the build"; FAILS=$((FAILS + 1)); }
 nothing_left "and its build folder is gone"
-script fail "build_apk.sh refuses a debug build of the real package" "$WORK/proj" "$WORK/out/dbg.apk"
+script fail "build_apk.sh refuses a test build of a project that holds the real game's package" "$WORK/realproj" "$WORK/out/dbg.apk"
+said "  ... saying why" "the real game's package: a project never does"
 
 if grep -qF -- "$(cat "$PASS")" "$WORK/all.txt"; then
   echo "FAILED: the key's password appeared in the output"

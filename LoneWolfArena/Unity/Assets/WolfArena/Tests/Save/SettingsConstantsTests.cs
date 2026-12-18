@@ -2,7 +2,8 @@
 // make_save.gd with Godot 4.7.2: each value with its Godot types, in the file's order). GameState holds each under its
 // Godot name, unchangeable (a const, or a static readonly read-only collection), with Godot's types (ints as long)
 // and, for dictionaries, Godot's key order (the profile's too: DEFAULT_PROFILE's dictionaries and lists, read-only all
-// the way down).
+// the way down). The settings constants settings v12 changed (game.gd 1.14) are checked against
+// Goldens/Save/settings_v12/constants.json (make_settings_v12.gd, the game at 1.14.1) instead. [sp-release]
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,11 +16,20 @@ namespace WolfArena.Save.Tests
 {
     public class SettingsConstantsTests
     {
+        /// game.gd's settings constants as settings v12 (1.14) has them, past the pin: Goldens/Save/settings_v12/
+        /// constants.json (make_settings_v12.gd) holds them, the list v12 added (REMOVED_V12) and two it kept, each
+        /// checked there with the same types (TheSettingsConstantsAreGameGdsAtVersion12). [sp-release]
+        static readonly string[] SettingsV12 = { "SETTINGS_VERSION", "DEFAULT_SETTINGS", "BOOL_SETTINGS_R8", "SETTING_RANGES" };
+
+        static GoldenObject V12Constants =>
+            (GoldenObject)((GoldenObject)GoldenJson.Load("Save", "settings_v12/constants.json"))["constants"];
+
         [Test]
         public void EveryConstantOfGameGdIsAGameStateMemberWithGodotsValueAndTypes()
         {
             var golden = (GoldenObject)GoldenJson.Load("Save", "game_constants.json");
             Assert.That(golden["pin"], Is.EqualTo("19eeff1"));
+            var v12 = V12Constants;
             var constants = (GoldenObject)golden["constants"];
             Assert.That(constants.Keys.Count, Is.EqualTo(48));
             var ported = new List<string>();
@@ -28,7 +38,7 @@ namespace WolfArena.Save.Tests
                 FieldInfo f = typeof(GameState).GetField(name, BindingFlags.Public | BindingFlags.Static);
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
-                var entry = (GoldenObject)constants[name];
+                var entry = (GoldenObject)(Array.IndexOf(SettingsV12, name) >= 0 ? v12[name] : constants[name]);
                 object value = entry["value"], types = entry["types"];
                 if (name == "LOBBY_POSES")
                     MainSincePin(ref value, ref types);
@@ -52,6 +62,30 @@ namespace WolfArena.Save.Tests
         }
 
         [Test]
+        public void TheSettingsConstantsAreGameGdsAtVersion12()
+        {
+            var golden = (GoldenObject)GoldenJson.Load("Save", "settings_v12/constants.json");
+            Assert.That(golden["game_version"], Is.EqualTo("1.14.1"));
+            var constants = (GoldenObject)golden["constants"];
+            Assert.That(constants.Keys, Is.EqualTo(new[] { "SETTINGS_VERSION", "DEFAULT_SETTINGS", "BOOL_SETTINGS_R8", "REMOVED_V12",
+                "SETTING_RANGES", "FIXED_SETTINGS", "BOOL_SETTINGS" }));
+            foreach (string name in constants.Keys)
+            {
+                FieldInfo f = typeof(GameState).GetField(name, BindingFlags.Public | BindingFlags.Static);
+                Assert.That(f, Is.Not.Null, "GameState." + name);
+                Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
+                var entry = (GoldenObject)constants[name];
+                AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
+            }
+            Assert.That(GameState.SETTINGS_VERSION, Is.EqualTo(12));
+            foreach (string k in GameState.REMOVED_V12)
+            {
+                Assert.That(GameState.DEFAULT_SETTINGS.ContainsKey(k) || GameState.SETTING_RANGES.ContainsKey(k)
+                    || GameState.BOOL_SETTINGS_R8.Contains(k) || GameState.BOOL_SETTINGS.Contains(k), Is.False, k + " is no setting");
+            }
+        }
+
+        [Test]
         public void TheDefaultsLieInsideTheirRangesAndTheRangesInsideTheirTables()
         {
             foreach (KeyValuePair<string, System.Collections.ObjectModel.ReadOnlyCollection<long>> e in GameState.SETTING_RANGES)
@@ -70,12 +104,8 @@ namespace WolfArena.Save.Tests
             Assert.That(SaveTables.PICKABLE, Does.Contain(GameState.DEFAULT_SETTINGS["last_pick"]));
             Assert.That(GameState.MODE_NAMES.ContainsKey((string)GameState.DEFAULT_SETTINGS["mode"]), Is.True);
             Assert.That(GameState.DEFAULT_SETTINGS["settings_version"], Is.EqualTo((long)GameState.SETTINGS_VERSION));
-            // A clamped colour or style setting always indexes inside its table (PLAN 2.5e).
-            Assert.That(GameState.SETTING_RANGES["outline_color"][1], Is.EqualTo(SaveTables.OUTLINE_COLORS.Count - 1));
-            Assert.That(GameState.SETTING_RANGES["hit_marker_color"][1], Is.EqualTo(SaveTables.MARKER_COLORS.Count - 1));
-            Assert.That(GameState.SETTING_RANGES["headshot_color"][1], Is.EqualTo(SaveTables.HEAD_COLORS.Count - 1));
-            Assert.That(GameState.SETTING_RANGES["damage_color"][1], Is.EqualTo(SaveTables.DAMAGE_COLORS.Count - 1));
-            Assert.That(GameState.SETTING_RANGES["damage_style"][1], Is.EqualTo(Math.Max(SaveTables.DMG_FLOAT, SaveTables.DMG_STACK)));
+            // A clamped setting always indexes inside its table (PLAN 2.5e). (v12 dropped the hit look's colour and style
+            // settings and their ranges: REMOVED_V12.) [sp-release]
             Assert.That(GameState.SETTING_RANGES["left_fire"][1], Is.EqualTo(SaveTables.LEFT_FIRE_OFF));
             Assert.That(GameState.SETTING_RANGES["graphics"][1], Is.EqualTo(GameState.GRAPHICS_NAMES.Count - 1));
             Assert.That(GameState.SETTING_RANGES["difficulty"][1], Is.EqualTo(GameState.DIFFICULTY_NAMES.Count - 1));

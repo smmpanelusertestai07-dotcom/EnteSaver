@@ -1,7 +1,8 @@
 // scripts/server_api.gd at the pin 19eeff1: the node (_notification, _process, _lobby_shown; _ready's
 // PROCESS_MODE_ALWAYS is App's Pump, which runs Process every frame) and the queue (request, request_signed,
 // drop_queued, _pump, _send, _send_signed, _http, _on_reply, _close, shut_err, _answer). Not in Godot: the gate of
-// ServerConfig.LiveWrites (PLAN 2.6) where a call would leave this build (MayLeave).
+// ServerConfig.LiveWrites (PLAN 2.6) where a call would leave this build (MayLeave), with a live-test build's rules
+// (ServerConfig.MaySendCall: LiveTestBuild) [sp-release].
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -53,6 +54,7 @@ namespace WolfArena.Server
         internal GDict Unsure = new GDict();
         bool settleAsk;                              // (_settle_ask) /v1/me soon: the ledger says what that restore did
         bool liveOffSaid;                            // the LiveWrites line is in the log
+        readonly HashSet<string> liveTestSaid = new HashSet<string>(StringComparer.Ordinal);   // (a live-test build's refusals logged) [sp-release]
         readonly List<Action> deferred = new List<Action>();
         readonly List<TreeTimer> timers = new List<TreeTimer>();
         double frameDelta;                           // the last Process's delta (its frame's end: the next Process)
@@ -334,13 +336,24 @@ namespace WolfArena.Server
         }
 
         /// ServerConfig.LiveWrites' gate (PLAN 2.6): whether this call may leave this build (ServerConfig.MaySend:
-        /// any call while LiveWrites is on or to a test server, else only GET /v1/status). One that may not is
-        /// answered "net" at once, as when the server cannot be reached; the first one says so in the log.
+        /// any call while LiveWrites is on or to a test server, else only GET /v1/status; a live-test build's
+        /// rules read the call's body and the phone's account too: ServerConfig.MaySendCall, LiveTestBuild
+        /// [sp-release]). One that may not is answered "net" at once, as when the server cannot be reached; the first
+        /// one says so in the log (in a live-test build, the first of each call, with its reason).
         bool MayLeave(Job job)
         {
-            if (ServerConfig.MaySend(job.Method, job.Path, BaseUrl()))
+            string baseUrl = BaseUrl();
+            string account = Cloud?.MyId ?? "";
+            if (ServerConfig.MaySendCall(job.Method, job.Path, baseUrl, job.Body as GDict, account))
                 return true;
-            if (!liveOffSaid)
+            bool liveTest = ServerConfig.LiveTest;
+            if (liveTest)
+            {
+                string why = LiveTestBuild.Refusal(job.Method, job.Path, job.Body as GDict, account);
+                if (liveTestSaid.Add(job.Method + " " + job.Path))
+                    log?.Print("[LoneWolf] server: " + LiveTestBuild.Banner + ": not sent, answered \"net\": " + why);
+            }
+            else if (!liveOffSaid)
             {
                 liveOffSaid = true;
                 log?.Print("[LoneWolf] server: live writes off in this build: only GET " + STATUS_PATH + " goes to the live server, every other call is answered \"net\"");

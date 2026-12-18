@@ -26,9 +26,11 @@ namespace WolfArena.EditorTools.Tests
         [Test]
         public void TheTestAppNumbersItsBuilds()
         {
-            // versionCode 1000 + n and "1.14.1-unity.n" (PLAN 4, core STEP 2a); minSdk 25, the test package.
-            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo("1.14.1-unity.1"));
-            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(1001));
+            // versionCode 1000 + n and "1.14.1-unity.n" (PLAN 4, core STEP 2a); minSdk 25, the test package. The stored
+            // version is a test build's (`uwrun setup` stores BuildInfo.UnityVersionName / UnityVersionCode); each APK build
+            // stamps its own (ReleaseMode, ReleaseModeTests). [sp-release]
+            Assert.That(PlayerSettings.bundleVersion, Does.StartWith("1.14.1-unity."));
+            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.GreaterThan(BuildInfo.TestCodeBase));
             Assert.That((int)PlayerSettings.Android.minSdkVersion, Is.EqualTo(25));
             Assert.That(PlayerSettings.GetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android), Is.EqualTo("com.lonewolf.arena.unity"));
         }
