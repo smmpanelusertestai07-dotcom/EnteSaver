@@ -60,6 +60,9 @@ if awk -v want="name=\"$PRESET\"" '/^\[/ {on = 0} $0 == want {on = 1} on && /^cu
   exit 1
 fi
 
+# Every Android preset asks only for the permissions in tools/permissions.txt and allows no backup.
+python3 tools/qa/check_manifest.py presets export_presets.cfg
+
 if [ -z "${LW_KEYSTORE:-}" ]; then
   mkdir -p "$HOME/.lonewolf"
   chmod 700 "$HOME/.lonewolf"
@@ -155,6 +158,8 @@ open(p, "w").write(t[:i] + add + t[i:])
 PY
   # More Android setting changes ride out without the game closing (tools/apk_config_changes.py).
   python3 tools/apk_config_changes.py manifest android/build/src/main/AndroidManifest.xml
+  # No game file leaves the phone in a backup or a device-to-device transfer (tools/apk_backup_rules.py).
+  python3 tools/apk_backup_rules.py gradle android/build
   # No Gradle daemon left behind (it would idle with more than a gigabyte of memory).
   export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false"
 fi
@@ -167,7 +172,6 @@ test -s "$OUT"
 
 # Checks: signature, permissions, size. Each tool's whole output is captured first:
 # with pipefail, "tool | grep -q" fails when grep stops reading early (the tool gets SIGPIPE).
-PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 if [ "$AAB" = 1 ]; then
   # A bundle is signed as a jar (the upload key); phones get APKs Play signs.
   CERT="$(keytool -printcert -jarfile "$OUT" 2>/dev/null)"
@@ -180,17 +184,17 @@ if [ "$AAB" = 1 ]; then
     echo "ERROR: the bundle carries a plain build key file"; exit 1
   fi
   grep -q "base/lib/arm64-v8a/libgodot_android.so" <<< "$FILES" || { echo "ERROR: no 64-bit library in the bundle"; exit 1; }
+  for f in wa_backup_rules wa_data_extraction_rules; do
+    grep -q "base/res/xml/$f.xml" <<< "$FILES" || { echo "ERROR: the bundle lacks its backup rules (res/xml/$f.xml)"; exit 1; }
+  done
   TOOL="${LW_BUNDLETOOL:-$HOME/.cache/lonewolf/bundletool.jar}"
   if [ -f "$TOOL" ]; then
     java -jar "$TOOL" validate --bundle="$OUT" > /dev/null
     MANIFEST="$(java -jar "$TOOL" dump manifest --bundle="$OUT")"
     grep -oE '(package|android:versionCode|android:versionName|android:minSdkVersion|android:targetSdkVersion)="[^"]*"' <<< "$MANIFEST" | sort -u | tr '\n' ' '; echo
-    PERMS="$(grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<< "$MANIFEST" | sed 's/.*android:name="//; s/"$//' | sort -u)"
-    echo "$PERMS"
-    EXTRA="$(grep -vxE "$PERMS_OK" <<< "$PERMS" || true)"
-    if [ -n "$EXTRA" ]; then
-      echo "ERROR: the bundle requests unexpected permissions: $EXTRA"; exit 1
-    fi
+    grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<< "$MANIFEST" | sed 's/.*android:name="//; s/"$//' | sort -u || true
+    # Only the permissions in tools/permissions.txt, not debuggable, no backup, and the backup rules.
+    python3 tools/qa/check_manifest.py manifest <(printf '%s\n' "$MANIFEST")
     for f in microphone wifi; do
       grep -qE "<uses-feature[^>]*android.hardware.$f\"[^>]*android:required=\"false\"|<uses-feature[^>]*android:required=\"false\"[^>]*android.hardware.$f\"" <<< "$MANIFEST" \
         || { echo "ERROR: the bundle does not declare android.hardware.$f as optional"; exit 1; }
@@ -201,7 +205,7 @@ if [ "$AAB" = 1 ]; then
     echo "$CFG"
     grep -qE 'fontScale|0x5000ffff' <<< "$CFG" \
       || { echo "ERROR: the bundle's game screen does not ride out font-size changes (configChanges)"; exit 1; }
-    echo "bundle manifest, permissions, optional features, setting changes and 16 KB alignment: ok"
+    echo "bundle manifest, permissions, backup rules, optional features, setting changes and 16 KB alignment: ok"
   else
     echo "NOTE: no bundletool at $TOOL: the bundle's manifest and permissions were not checked"
   fi
@@ -210,8 +214,8 @@ if [ "$AAB" = 1 ]; then
 fi
 BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 # More Android setting changes ride out without the game closing (tools/apk_config_changes.py says
-# which and why): the exported APK's manifest gets them, then it is aligned and signed again with
-# the same key.
+# which and why) and the backup rules keep every game file on the phone (tools/apk_backup_rules.py):
+# the exported APK gets both, then it is aligned and signed again with the same key.
 LW_KEY_PASS="$LW_KEY_PASS" tools/apk_config_changes.sh "$OUT" "$LW_KEYSTORE" "$LW_KEY_ALIAS" "$BT"
 CERTS="$("$BT/apksigner" verify --print-certs "$OUT" 2>/dev/null)"
 grep -E "Signer #1 certificate (DN|SHA-256)" <<< "$CERTS"
@@ -226,17 +230,8 @@ if grep -qE "build_(signer|secret)\.txt|build_keys\.gd$" <<< "$FILES"; then
 fi
 BADGING="$("$BT/aapt" dump badging "$OUT")"
 grep -E "^package:|uses-permission|sdkVersion|native-code" <<< "$BADGING"
-# Permissions: vibration, and online play (Android needs INTERNET for any socket; the game's own
-# relay only carries end-to-end encrypted match messages, scripts/cloud.gd) with the network state,
-# and the microphone (RECORD_AUDIO) for voice chat (scripts/net_voice.gd: asked for only when the player
-# turns MIC on, run only with MIC on in a match, group or room, sent only while they speak or hold
-# TALK), and the Wi-Fi state and multicast for
-# PLAY WITHOUT INTERNET (scripts/lan.gd finds the other phone on the same Wi-Fi or hotspot).
-# The androidx receiver permission comes with the engine's manifest. Anything else (location, ...)
-# fails the build; CI checks the same list.
-PERMS="$(grep -oE "uses-permission: name='[^']+'" <<< "$BADGING" | sed "s/.*name='//; s/'\$//" | sort -u)"
-EXTRA="$(grep -vxE "$PERMS_OK" <<< "$PERMS" || true)"
-if [ -n "$EXTRA" ]; then
-  echo "ERROR: the APK requests unexpected permissions: $EXTRA"; exit 1
-fi
+# Permissions only from tools/permissions.txt (which says why each), not debuggable, no backup, and
+# the backup rules that keep every game file on the phone (tools/apk_backup_rules.py): anything
+# else (location, ...) fails the build; CI checks the same.
+python3 tools/qa/check_manifest.py apk "$OUT" "$BT/aapt2"
 ls -la "$OUT"

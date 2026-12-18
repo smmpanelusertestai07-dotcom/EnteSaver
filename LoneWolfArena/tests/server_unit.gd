@@ -55,6 +55,7 @@ var answers: Array = []        # [code, Dictionary] for the next requests, in or
 var hold := false              # the next requests wait for _release (a slow network): their callbacks in held
 var held: Array = []
 var cloud: Cloud               # this phone's identity in the tests (a key of its own)
+var _kept_match: Array = []    # Game.online / Game.session before _match_on (_match_back)
 const RECOVERY_TEST := "user://server_unit_recovery.json"
 const CODE := "ABCD-EFGH-JKLM"
 const ORDER_TEST := "user://server_unit_order.json"
@@ -155,6 +156,22 @@ func _api(shown := false, cfg := false) -> ServerApi:
 	hold = false
 	held.clear()
 	return api
+
+
+## The paid room's own match on now (G1, ServerApi.paid_match_now): Game.online, and Game.session the
+## client's identity (`cloud`, the relay's Cloud here) until _match_back. The challenge must be bound.
+func _match_on() -> void:
+	if _kept_match.is_empty():
+		_kept_match = [Game.online, Game.session]
+	Game.online = true
+	Game.session = cloud
+
+
+func _match_back() -> void:
+	if not _kept_match.is_empty():
+		Game.online = bool(_kept_match[0])
+		Game.session = _kept_match[1]
+		_kept_match = []
 
 
 static func _headers(req: Dictionary) -> Dictionary:
@@ -539,12 +556,14 @@ func _calls() -> void:
 		and ServerApi.beat_ends(false, {}, "state") and ServerApi.beat_ends(false, {}, "player") and not ServerApi.beat_ends(false, {}, "net")
 		and not ServerApi.beat_ends(false, {}, "slow"), "server: the beats end once the challenge is no longer started")
 	sent.clear()
-	api.paid = {"tid": "b1", "role": "player", "code": "1", "fee": 5, "started": true, "started_ms": Time.get_ticks_msec()}
+	api.paid = {"tid": "b1", "role": "player", "code": "1", "fee": 5, "started": true, "started_ms": Time.get_ticks_msec(), "bound": true}
 	answers = [[200, {"ok": true, "state": "started"}], [200, {"ok": true, "state": "refunded"}]]
+	_match_on()
 	api._beat_t = 0.0
 	api._beat(0.1)
 	api._beat(ServerApi.BEAT_S)
 	api._beat(ServerApi.BEAT_S)
+	_match_back()
 	_check(sent.size() == 2 and String(sent[0].path).ends_with("/v1/t/b1/beat") and bool(api.paid.get("beat_over", false)),
 		"server: /beat every BEAT_S while started, none once it is not")
 	api.free()
@@ -580,9 +599,10 @@ func _outcome() -> void:
 	_check(ServerApi.outcome_line("started", {}, "paid", me, 20) == ServerApi.WAITING_LINE and ServerApi.outcome_line("", {}, "", me, 20) == ServerApi.WAITING_LINE
 		and ServerApi.WAITING_LINE == "WAITING FOR THE RESULT...", "server: WAITING FOR THE RESULT... while it is not decided")
 	var api := _api()
-	api.paid = {"tid": "t5", "fee": 20, "role": "player", "code": "1", "started": true, "team": 1}
+	api.paid = {"tid": "t5", "fee": 20, "role": "player", "code": "1", "started": true, "team": 1, "bound": true}
 	var lines := []
 	answers = [[200, {"ok": true, "settled": true, "outcome": won, "coins": 240}]]
+	_match_on()
 	api.report_result(1, false, func(x: String) -> void: lines.append(x))
 	var body: Variant = JSON.parse_string(String(sent[0].body)) if not sent.is_empty() else null
 	_check(String(sent[0].path).ends_with("/v1/t/t5/result") and body is Dictionary and int((body as Dictionary).win_team) == 1
@@ -595,9 +615,10 @@ func _outcome() -> void:
 	_check(sent.size() == 2 and lines.size() == 2, "server: one report a match")
 	lines.clear()
 	sent.clear()
-	api.paid = {"tid": "t6", "fee": 20, "role": "player", "code": "1", "started": true, "team": 0}
+	api.paid = {"tid": "t6", "fee": 20, "role": "player", "code": "1", "started": true, "team": 0, "bound": true}
 	answers = [[200, {"ok": true, "settled": true, "outcome": won, "coins": 240}], [200, page.merged({"ok": true})]]
 	api.report_result(0, false, func(x: String) -> void: lines.append(x))
+	_match_back()
 	_check(lines == [ServerApi.WAITING_LINE, "+40 DIAMONDS WON", "+41 DIAMONDS WON"], "server: then the line with this player's own prize (%s)" % str(lines))
 	lines.clear()
 	api._read_outcome("t5", 20, me, 0, func(x: String) -> void: lines.append(x))
@@ -925,7 +946,10 @@ func _wallets() -> void:
 	api.start_challenge([{"id": "a", "team": 0}, {"id": "b", "team": 1}])
 	_check(api.coins == 10 and api.win_coins == 10 and api.deposit_coins == 0, "wallets: a fee of 40 from 20 coins and 30 diamonds: 20 coins, then 20 diamonds")
 	answers = [[200, {"ok": true, "settled": true, "outcome": {"win_team": 0, "prize_each": 80, "winners": [cloud.my_id, "q"]}, "coins": 90}]]
+	api.paid.bound = true                # (the paid room's own match: G1)
+	_match_on()
 	api.report_result(0, false, func(_x: String) -> void: pass)
+	_match_back()
 	_check(api.coins == 90 and api.win_coins == 90 and api.deposit_coins == 0, "wallets: a prize goes to the diamonds (WINNING)")
 	api.paid = {"tid": "j2", "role": "player", "fee": 20, "code": "2", "size": 1, "started": false}
 	api._poll_t = 50.0

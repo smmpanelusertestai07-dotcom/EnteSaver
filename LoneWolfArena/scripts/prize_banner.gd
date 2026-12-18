@@ -1,7 +1,8 @@
 class_name PrizeBanner
 extends Control
 ## The PAID CUSTOM match's prize banner (the HUD's child, only while this phone's match is a paid
-## challenge: ServerApi.result_due): top centre under the score bar, small, never under a finger
+## challenge's own: ServerApi.result_due and paid_match_now, never a bot or PLAY WITHOUT INTERNET
+## match): top centre under the score bar, small, never under a finger
 ## (mouse ignored) and clear of the crosshair, the minimap and the kill feed. A gold trophy (drawn
 ## here: draw_trophy) that glints and pulses every GLINT_S, "PRIZE" with our gem and the prize in
 ## DIAMONDS counting up from 0 when the match starts (COUNT_S), "ENTRY n" with our coin (the fee
@@ -27,10 +28,13 @@ var info := {}                       # numbers() of the challenge shown
 var _prize_w := -1.0                 # the width of "PRIZE" (measured once)
 
 
-## Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's).
+## Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's). It starts
+## hidden: a new HUD is drawn once before the banner's first _process, and a Control starts visible,
+## so any match (a bot's, PLAY WITHOUT INTERNET) showed an empty "PRIZE 0 · ENTRY 0" for a frame (G1).
 static func attach(on: Control) -> PrizeBanner:
 	var b := PrizeBanner.new()
 	b.name = "PrizeBanner"
+	b.visible = false
 	b.hud = on
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS     # (the gem)
@@ -69,7 +73,7 @@ static func counted(to: int, t: float) -> int:
 
 
 func _process(delta: float) -> void:
-	var on := force or Server.result_due()
+	var on := force or (Server.result_due() and Server.paid_match_now())     # (G1: the paid room's own match only)
 	if on and not force:
 		info = numbers(Server.paid)
 	visible = on and not info.is_empty() and int(info.get("fee", 0)) > 0
