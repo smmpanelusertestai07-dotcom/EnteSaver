@@ -1,13 +1,18 @@
 class_name LobbyLan
 extends RefCounted
 ## The ONLINE window's tab PLAY WITHOUT INTERNET (Tab_local, scripts/lan.gd): two phones on the same
-## Wi-Fi, or one phone's hotspot that the other joins. HOST shows a pairing code and waits; JOIN
-## lists the hosts it finds, a tap on one asks for its code (CONNECT). The match is LONE WOLF, the
-## same flow and results as online, marked LOCAL. LobbyFriends makes it (LobbyFriends.lan) and
-## builds the tab through build(), status_text() and fill(); the Lan's signals are listened to from
-## the first time the tab opens until the lobby leaves (on_lobby_exit).
-## Node names: LanHost, LanJoin, LanStop, LanCode, LanHost_<n> (a found host's row), LanCodeField,
-## LanConnect, LanAddress.
+## Wi-Fi, or one phone's hotspot that the other joins. HOST shows a pairing code and this phone's
+## #TAG and waits; JOIN lists the hosts it finds with their #TAG (one of another version as UPDATE
+## NEEDED, which cannot be picked), a tap on one asks for its code (CONNECT) and says which #TAG the
+## host's screen shows. A good code asks the host first: "<NAME> #<TAG> WANTS TO PLAY" with ACCEPT
+## and NO, while the guest waits showing its own #TAG; nobody plays without the host's OK, and the
+## players compare the two tags to check that their phones are paired with each other. The match is
+## LONE WOLF, the same flow and results as online, marked LOCAL. LobbyFriends makes it
+## (LobbyFriends.lan) and builds the tab through build(), status_text() and fill(); the Lan's signals
+## are listened to from the first time the tab opens until the lobby leaves (on_lobby_exit).
+## Node names: LanHost, LanJoin, LanStop, LanCode, LanTag (the host's own #TAG), LanAsk (who asks),
+## LanAccept, LanDecline, LanHost_<n> (a found host's row: JOIN, or UPDATE NEEDED and disabled),
+## LanUpdate_<n> (which phone needs the update), LanCodeField, LanCheckTag, LanConnect, LanAddress.
 
 var friends: LobbyFriends
 var lobby: Lobby
@@ -30,6 +35,7 @@ func service() -> Lan:
 		_connected = true
 		lan.hosts_changed.connect(_redraw)
 		lan.code_changed.connect(_redraw)
+		lan.ask_changed.connect(_on_ask_changed)
 		lan.pair_failed.connect(_on_pair_failed)
 		lan.invite_failed.connect(_on_invite_failed)
 		lan.session_started.connect(_on_session)
@@ -43,14 +49,14 @@ func on_lobby_exit() -> void:
 	if lan == null:
 		friends = null
 		return
-	if not lan.in_session:
-		lan._leave_room()
-	lan.stop()
-	for sig in ["hosts_changed", "code_changed", "pair_failed", "invite_failed", "session_started", "session_ended"]:
+	for sig in ["hosts_changed", "code_changed", "ask_changed", "pair_failed", "invite_failed", "session_started", "session_ended"]:
 		for c: Dictionary in lan.get_signal_connection_list(sig):
 			if (c.callable as Callable).get_object() == self:
 				lan.disconnect(sig, c.callable)
 	_connected = false
+	if not lan.in_session:
+		lan._leave_room()
+	lan.stop()                      # (after the signals: a guest still asking is told, nothing redrawn here)
 	friends = null                  # (LobbyFriends holds this one: no reference cycle left behind)
 
 
@@ -92,6 +98,9 @@ func build(v: VBoxContainer) -> void:
 			c.name = "LanCode"
 			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(c)
+			var tg := UI.label("YOUR TAG  #%s" % lan.my_tag(), 20, UI.TEXT_DIM, "bold")
+			tg.name = "LanTag"
+			row.add_child(tg)
 		else:
 			var t := UI.label("GAMES ON THIS NETWORK", 22, UI.TEXT, "heavy")
 			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -104,11 +113,32 @@ func build(v: VBoxContainer) -> void:
 			_redraw())
 		row.add_child(s)
 	v.add_child(row)
-	if lan.role == "host":
-		var tell := UI.label("Tell the other player this code. They tap JOIN, pick %s and type it." % String(Game.profile.name), 17, UI.TEXT_DIM, "semi")
+	if lan.role == "host" and not lan.asking.is_empty():
+		# A guest typed the right code: it plays only with this player's OK (NO by itself after
+		# Lan.ACCEPT_WAIT_MS). Its #TAG is the one its own screen shows.
+		var who: Dictionary = lan.asking.who
+		var ask := HBoxContainer.new()
+		ask.add_theme_constant_override("separation", 12)
+		var q := UI.label("%s  #%s WANTS TO PLAY" % [String(who.name), Cloud.friend_code(String(who.id))], 22, UI.ACCENT, "heavy")
+		q.name = "LanAsk"
+		q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ask.add_child(q)
+		var yes := UI.button("ACCEPT", 20, "primary", Vector2(170, 56))
+		yes.name = "LanAccept"
+		yes.pressed.connect(func() -> void: service().answer_guest(true))
+		ask.add_child(yes)
+		var no := UI.button("NO", 20, "dark", Vector2(120, 56))
+		no.name = "LanDecline"
+		no.pressed.connect(func() -> void: service().answer_guest(false))
+		ask.add_child(no)
+		v.add_child(ask)
+	elif lan.role == "host":
+		var tell := UI.label("Tell the other player this code. They tap JOIN, pick %s #%s and type it." % [String(Game.profile.name), lan.my_tag()],
+			17, UI.TEXT_DIM, "semi")
 		tell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(tell)
-	if lan.role == "join" and _picked != "" and lan.hosts.has(_picked):
+	if lan.role == "join" and _picked != "" and lan.hosts.has(_picked) and not lan.hosts[_picked].get("update", false):
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", 10)
 		var le: LineEdit = friends._text_field("%s'S CODE" % String(lan.hosts[_picked].name), Lan.CODE_DIGITS, true)
@@ -123,23 +153,46 @@ func build(v: VBoxContainer) -> void:
 		le.text_submitted.connect(func(_t: String) -> void: go_on.call())
 		r.add_child(go)
 		v.add_child(r)
+		var chk := UI.label("CHECK: %s'S SCREEN SHOWS #%s" % [String(lan.hosts[_picked].name), Cloud.friend_code(_picked)], 17, UI.TEXT_DIM, "semi")
+		chk.name = "LanCheckTag"
+		chk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(chk)
 
 
 ## The status line under the tabs.
 func status_text() -> String:
-	var lan := Game.lan
+	return line_for(Game.lan, note)
+
+
+## The status line for `lan` (null: not used yet) and the tab's `last_note` (what went wrong last).
+static func line_for(lan: Lan, last_note: String) -> String:
 	if lan == null:
-		return note
+		return last_note
 	if lan.paired_with() != "":
-		return "CONNECTING TO %s..." % lan.paired_with() if not lan.is_host else "%s IS JOINING..." % lan.paired_with()
-	if note != "":
-		return note
+		if lan.is_host:
+			return "%s IS JOINING..." % lan.paired_with()
+		if lan.waiting_accept:
+			return "WAITING FOR %s TO ACCEPT...  YOUR TAG #%s" % [lan.paired_with(), lan.my_tag()]
+		return "CONNECTING TO %s..." % lan.paired_with()
+	if lan.role == "host" and not lan.asking.is_empty():
+		return "ACCEPT OR NO? NO BY ITSELF IN %d S" % lan.ask_left_s()
+	if lan.role == "host" and lan.lock_left_s() > 0:
+		return ("SOMEONE TYPED A WRONG CODE %d TIMES. NEW CODE BELOW; NEW TRIES IN %d S. "
+			+ "IF IT KEEPS HAPPENING, USE A PHONE'S HOTSPOT") % [Lan.MAX_TRIES, lan.lock_left_s()]
+	if last_note != "":
+		return last_note
 	if lan.getting_ready():
 		return "GETTING READY..."
 	if lan.role == "host":
+		if lan.other_version_looking():
+			return "A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE."
 		return "WAITING FOR THE OTHER PHONE..."
 	if lan.role == "join":
-		return "LOOKING FOR GAMES..." if lan.hosts.is_empty() else "TAP A GAME, THEN TYPE ITS CODE"
+		if lan.hosts.is_empty():
+			return "LOOKING FOR GAMES..."
+		if lan.hosts.values().all(func(h: Dictionary) -> bool: return h.get("update", false)):
+			return "UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"
+		return "TAP A GAME, THEN TYPE ITS CODE"
 	return "PLAY WITHOUT INTERNET"
 
 
@@ -150,11 +203,12 @@ func signature() -> String:
 		return "none"
 	var s := "%s|%s|%s|%s|%s" % [lan.role, lan.code, _picked, lan.paired_with(), lan.getting_ready()]
 	for id in lan.hosts:
-		s += "|%s:%s" % [id, lan.hosts[id].name]
+		s += "|%s:%s:%s" % [id, lan.hosts[id].name, lan.hosts[id].get("update", false)]
 	return s
 
 
-## JOIN's list: every host found, a tap picks it (its code is typed above).
+## JOIN's list: every host found, a tap picks it (its code is typed above). A host of another
+## version of the game is listed too, as UPDATE NEEDED (it cannot be picked), with which phone needs it.
 func fill(list: VBoxContainer) -> void:
 	var lan := Game.lan
 	if lan == null or lan.role != "join":
@@ -162,21 +216,41 @@ func fill(list: VBoxContainer) -> void:
 	var i := 0
 	for id: String in lan.hosts:
 		var h: Dictionary = lan.hosts[id]
+		var old: bool = h.get("update", false)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
-		var t := UI.label("%s   #%s" % [String(h.name), Cloud.friend_code(id)], 22, UI.TEXT, "bold")
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(t)
-		var b := UI.button("PICKED" if id == _picked else "JOIN", 19, "dark" if id == _picked else "primary", Vector2(170, 56))
-		b.name = "LanHost_%d" % i
-		b.pressed.connect(func() -> void:
-			_picked = id
-			_code_draft = ""
-			note = ""
-			_redraw())
-		row.add_child(b)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(UI.label("%s   #%s" % [String(h.name), Cloud.friend_code(id)], 22, UI.TEXT_DIM if old else UI.TEXT, "bold"))
+		if old:
+			var why := UI.label(update_text(h, lan.proto), 16, UI.TEXT_DIM, "semi")
+			why.name = "LanUpdate_%d" % i
+			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			col.add_child(why)
+		row.add_child(col)
+		if old:
+			var u := UI.button("UPDATE NEEDED", 17, "dark", Vector2(210, 56))
+			u.name = "LanHost_%d" % i
+			u.disabled = true
+			row.add_child(u)
+		else:
+			var b := UI.button("PICKED" if id == _picked else "JOIN", 19, "dark" if id == _picked else "primary", Vector2(170, 56))
+			b.name = "LanHost_%d" % i
+			b.pressed.connect(func() -> void:
+				_picked = id
+				_code_draft = ""
+				note = ""
+				_redraw())
+			row.add_child(b)
 		list.add_child(row)
 		i += 1
+
+
+## A listed host of another version (another Lan.PROTOCOL than `mine`): which phone needs the update.
+static func update_text(h: Dictionary, mine: int) -> String:
+	var ver := String(h.get("v", ""))
+	var shown := " (%s)" % ver if ver != "" else ""
+	return ("NEWER GAME%s: UPDATE THIS PHONE" if int(h.get("proto", 0)) > mine else "OLDER GAME%s: UPDATE THAT PHONE") % shown
 
 
 func _connect_to(text: String) -> void:
@@ -196,8 +270,26 @@ func _redraw() -> void:
 
 
 func _on_pair_failed(why: String) -> void:
-	note = {"code": "WRONG CODE: ASK FOR IT AGAIN", "busy": "THAT GAME IS BUSY"}.get(why, "THE OTHER PHONE WENT AWAY")
+	var host_name := Game.lan.refused_by if Game.lan and Game.lan.refused_by != "" else "THE HOST"
+	note = {"code": "WRONG CODE: ASK FOR IT AGAIN", "busy": "THAT GAME IS BUSY", "declined": "%s SAID NO" % host_name,
+		"slow": "%s DID NOT ACCEPT IN TIME: TRY AGAIN" % host_name}.get(why, "THE OTHER PHONE WENT AWAY")
 	_code_draft = ""
+	_redraw()
+
+
+## HOST: a guest asks to play (the ACCEPT prompt is drawn) or that ask is over: why, when it was
+## not this player's tap.
+func _on_ask_changed() -> void:
+	var lan := Game.lan
+	if lan and lan.asking.is_empty():
+		var who := String(lan.last_ask.get("name", "PLAYER"))
+		match String(lan.last_ask.get("why", "")):
+			"slow":
+				note = "NO ANSWER IN TIME: %s CAN ASK AGAIN" % who
+			"gone":
+				note = "%s STOPPED ASKING" % who
+	else:
+		note = ""
 	_redraw()
 
 

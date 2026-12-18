@@ -544,9 +544,10 @@ func _online_guard() -> void:
 	# The local network and the QUICK MATCH search: the older build's never meet this one's.
 	var lan := Lan.new()
 	lan.my_id = "lan-phone"
-	_check(Lan.PROTOCOL == 3 and lan.is_seek(JSON.stringify({"lw": 3, "t": "seek", "id": "someone"}).to_utf8_buffer())
-		and not lan.is_seek(JSON.stringify({"lw": 2, "t": "seek", "id": "someone"}).to_utf8_buffer()),
-		"PLAY WITHOUT INTERNET: protocol 3, a protocol 2 phone (the numbers before) is not answered")
+	_check(Lan.PROTOCOL == 4 and lan.is_seek(JSON.stringify({"lw": 4, "t": "seek", "n": "0123456789abcdef"}).to_utf8_buffer())
+		and not lan.is_seek(JSON.stringify({"lw": 2, "t": "seek", "id": "someone"}).to_utf8_buffer())
+		and not lan.is_seek(JSON.stringify({"lw": 3, "t": "seek", "id": "someone"}).to_utf8_buffer()),
+		"PLAY WITHOUT INTERNET: protocol 4, a protocol 2 or 3 phone (the numbers before, no ACCEPT) is not answered")
 	lan.free()
 	_check(Cloud.SEEK_KIND == "seek3" and Cloud.GSEEK_KIND == "gseek3",
 		"QUICK MATCH searches under kinds the builds with the numbers before (seek2 / gseek2) do not hear")
