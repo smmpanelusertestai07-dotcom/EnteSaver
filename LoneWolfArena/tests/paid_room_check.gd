@@ -17,6 +17,11 @@ extends Node
 ##   exactly one /result (the host's side won, as each copy says it), the results' outcome line
 ##   (the host +20 DIAMONDS WON, the player ENTRY LOST);
 ## - back in the lobby the played challenge is forgotten: nothing holds a bot or LAN match.
+## LW_PAID_SIZE=2 (the step "paid_duo"): the same with a DUO room, the host BLUE and the player
+## ORANGE. Its START is the room's all-human DUO (Cloud.session_multi: the room's players only, no
+## bots, here one a side), so room_match_of reads the other half of its rules: the host's side the
+## match it leads from the room (session_host_id), the player's the leader's "gstart" that marked
+## its join started. The player goes down in the zone: the host's side wins.
 ## Prints "PAID ROOM CHECK DONE bad=N".
 
 const TID := "PAIDROOMCHECK0001"
@@ -29,6 +34,7 @@ const ROOM_NAME := "PAID CHECK"
 var bad := 0
 var at: Node
 var is_host := false
+var size := 1                    # the room's team size (LW_PAID_SIZE: 1 SOLO, 2 DUO)
 var other := ""                  # the other copy's player id
 var _host_id := ""
 var _code := ""                  # the room's ID (the player learns it from the host's room card)
@@ -44,6 +50,8 @@ var _look_t := 0.0
 func run(autotest: Node) -> int:
 	at = autotest
 	is_host = OS.get_environment("LW_NET_ROLE") == "host"
+	size = 2 if OS.get_environment("LW_PAID_SIZE") == "2" else 1
+	at.log_line("paid room check: %s, %s room" % ["host" if is_host else "player", "DUO" if size == 2 else "SOLO"])
 	Server.transport = _fake
 	Server.paid_changed.connect(_on_paid)
 	Server.hello()
@@ -75,13 +83,17 @@ func run(autotest: Node) -> int:
 	if _bound_in != "Lobby" or not bool(Server.paid.get("bound", false)) or not bool(Server.paid.get("started", false)) \
 			or String(Server.paid.get("tid", "")) != TID or not Server.paid_match_now():
 		_fail("the room's match is not the paid challenge's on this copy (bound in \"%s\": %s)" % [_bound_in, str(Server.paid)])
+	if (arena is TeamArenaNet) != (size > 1) or cloud.session_multi != (size > 1):
+		_fail("the room's match is not its size's (team arena %s, all-human session %s)" % [arena is TeamArenaNet, cloud.session_multi])
 	if int(arena.get("rounds_to_win")) != 1:
 		_fail("the paid room's rules did not reach this copy's match (rounds to win %d)" % int(arena.get("rounds_to_win")))
 	await at.wait_for_phase(arena, 1, 60.0)
 	if not is_instance_valid(arena) or arena.get("phase") != 1:
 		return _done("the room's match never reached its fight")
 	await at.wait(1.5)
-	if is_host:
+	if arena is TeamArenaNet:
+		await _team_fight(arena as TeamArenaNet)
+	elif is_host:
 		await _shoot_down(arena, arena.get("player") as Fighter, arena.get("bot") as Fighter)
 	if not await _until(func() -> bool: return is_instance_valid(arena) and bool(arena.get("_result_shown")), 40.0):
 		return _done("the room's match did not end")
@@ -95,14 +107,14 @@ func run(autotest: Node) -> int:
 	return _done("")
 
 
-## The host: CREATE PAID (the room's draft: SOLO, the fee, its rules), the room open with the
-## challenge's tid, the player in, then START on the room's page.
+## The host: CREATE PAID (the room's draft: SOLO or DUO, the fee, its rules), the room open with
+## the challenge's tid, the player in (a DUO room's: on ORANGE), then START on the room's page.
 func _host_room(lobby: Lobby, cloud: Cloud) -> bool:
 	var lf := lobby.friends
-	lf.room_draft.size = 1
+	lf.room_draft.size = size
 	lf.room_draft.fee = FEE
 	lf.room_draft.name = ROOM_NAME
-	lf.room_draft.rules = RoomRules.classic(1).merged(RULES, true)
+	lf.room_draft.rules = RoomRules.classic(size).merged(RULES, true)
 	lf.create_page(true)
 	await at.wait(0.8)
 	var make := lobby.dialogs.modal.find_child("RoomCreate", true, false) as Button if lobby.dialogs.modal else null
@@ -117,9 +129,13 @@ func _host_room(lobby: Lobby, cloud: Cloud) -> bool:
 	if Server.room_paid(cloud).is_empty() or String(Server.paid.get("role", "")) != "host" or _count("/v1/t/create") != 1:
 		_fail("the host's challenge is not its room's before START (%s)" % str(Server.paid))
 	at.log_line("paid room %s open with challenge %s" % [_code, cloud.room_tid])
-	if not await _until(func() -> bool: return String(cloud.room_guest.get("id", "")) == other, 60.0):
-		_fail("the player never came into the paid room (%s)" % str(cloud.room_guest))
+	if not await _until(func() -> bool: return _side_of(cloud, other) >= 0 if size > 1 else String(cloud.room_guest.get("id", "")) == other, 60.0):
+		_fail("the player never came into the paid room (%s, %s)" % [str(cloud.room_guest), str(cloud.group_members())])
 		return false
+	if size > 1:
+		at.log_line("DUO room's sides: the host %d, the player %d" % [_side_of(cloud, cloud.my_id), _side_of(cloud, other)])
+		if _side_of(cloud, cloud.my_id) != 0 or _side_of(cloud, other) != 1:
+			_fail("the player did not come into the DUO room on ORANGE, the host on BLUE")
 	await at.wait(1.0)
 	var start: Array = [null]
 	if not await _until(func() -> bool:
@@ -286,8 +302,8 @@ func _answer(path: String) -> Array:
 
 ## The host's paid room as the server lists it (one place paid: the host's).
 func _card() -> Dictionary:
-	return {"tid": TID, "host": _host_id, "host_name": "HOST", "name": ROOM_NAME, "code": _code, "fee": FEE, "size": 1, "paid": 1,
-		"pw": false, "created": Cloud.unix_ms(), "rules": ""}
+	return {"tid": TID, "host": _host_id, "host_name": "HOST", "name": ROOM_NAME, "code": _code, "fee": FEE, "size": size,
+		"total": 2 * size, "paid": 1, "pw": false, "created": Cloud.unix_ms(), "rules": ""}
 
 
 func _outcome() -> Dictionary:
@@ -310,6 +326,30 @@ func _shoot_down(arena: Node, shooter: Fighter, target: Fighter) -> void:
 			return
 		target.take_damage(hit, "head", shooter, shooter.global_position)
 		await at.wait(maxf(float(d.interval), 0.12))
+
+
+## DUO: the room's all-human match holds its players only (TeamArena.link_roster: no bots), one a
+## side here. The player goes down in the zone (as tests/team_direct_check.gd ends its match):
+## ORANGE is out and the host's side wins the only round.
+func _team_fight(arena: TeamArenaNet) -> void:
+	if arena.slots.size() != 2 or arena.members(0).size() != 1 or arena.members(1).size() != 1:
+		_fail("the DUO room's match is not its two players, one a side (%d fighters)" % arena.slots.size())
+	if is_host:
+		return
+	var me: Fighter = arena.player
+	var n := 0
+	while me.alive and n < 20:
+		n += 1
+		me.take_damage(100.0, "body", null, me.global_position, "zone")
+		await at.wait(0.2)
+
+
+## The side (0 BLUE, 1 ORANGE) of the member `id` in the room's group, -1 when it is not in it.
+func _side_of(cloud: Cloud, id: String) -> int:
+	for m: Dictionary in cloud.group_members():
+		if String(m.id) == id:
+			return int(m.team)
+	return -1
 
 
 ## Waits (game time) until cond() is true or `seconds` pass; returns whether it came true.

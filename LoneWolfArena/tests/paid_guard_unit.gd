@@ -22,7 +22,7 @@ extends RefCounted
 ##   a local or bot result sends no /result while a paid challenge started; the room's own match does.
 ## The Cloud states here are built by hand (_host_room, _room_match_starts); the same bind through
 ## the lobby's and Cloud's own flows, two copies over the mock relay, is tests/paid_room_check.gd
-## (tools/qa/run_checks.sh's step "paid_room").
+## (tools/qa/run_checks.sh's steps "paid_room", and "paid_duo" for a DUO room).
 
 var t: Node
 var sent: Array = []           # the recorder's requests: {method, path, body}
