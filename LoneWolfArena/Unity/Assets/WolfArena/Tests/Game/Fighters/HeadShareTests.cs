@@ -12,13 +12,16 @@
 //   amount is; a flick gives at most one drag headshot and bursts after a flick to the head stay off it (_check_drags)
 // - small flicks in the middle of a burst fire no drag headshot, a right-sized one fires exactly one (_check_flick_bursts)
 // - close up held FIRE never leaves the body (_check_near)
+// - a body lying down, side-on, its head toward the player and away: held FIRE with no drag never takes the climb under 0
+//   nor the aim's line under the chest, and the shots hit (_check_prone, _place_prone; [sp-zones] its zones on the
+//   lying character model's bones, the model drawn every frame: FighterBase.PlaceZonesOnBones)
 // - each bot level shooting at the player (standing, then strafing) puts its level's share of its hits on the head
 //   (_check_bots, BOT_HEAD)
 // The player's and the bot's generators are seeded (SEED, the drags' own 20261203, 7 + level) and the clock is the
 // fixture's, so each case draws the same numbers every run (Godot's frames move with the machine's load; these do not).
 // The look's drags are in screen heights on Godot's 1280 x 720 view (ViewHeight; the look's rates are per screen height).
-// TODO(chars): the head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) and a lying body
-// (_check_prone, _place_prone) need the character models: Ignore'd stubs below.
+// TODO(chars): the head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) needs the character
+// models' meshes: an Ignore'd stub below.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -28,6 +31,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Save;
+using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game.Tests
 {
@@ -73,10 +77,20 @@ namespace WolfArena.Game.Tests
         const double FlickGunMax = 0.2;                 // one gun's own share with the flicks
         const int FlickRightBursts = 3;                 // bursts per gun: FIRE held FlickHoldS, then one right-sized flick
         const float ViewHeight = 720f;                  // get_viewport().get_visible_rect().size.y (the project's 1280 x 720)
+        const float ProneM = 10f;                       // [sp-zones] PRONE_M: how far the lying body is
+        static readonly string[] ProneGuns = { "smg", "ar", "ak" };
+        const double ProneLowM = 0.02;                  // the hold keeps it within a few mm; a climb under 0 took it 5-16 cm under
+        const double ProneHitMin = 0.95;
+        // _place_prone's angles from straight ahead (deg), in the order it tries them
+        static readonly double[] ProneAngles = { 0.0, 12.0, -12.0, 25.0, -25.0, 40.0, -40.0, 60.0, -60.0, 90.0, -90.0, 135.0, -135.0, 180.0 };
 
         const double DegToRad = Math.PI / 180.0;       // (Player's)
 
         static string N(double v, string format = "F1") => v.ToString(format, CultureInfo.InvariantCulture);
+
+        // [sp-zones] the bot's character model drawn every frame too (its AnimationTree, then its skeleton: its zones on
+        // the bones, FighterBase.PlaceZonesOnBones); off (the other checks): the stand-in's zones (StandInSkeleton)
+        bool drawBot;
 
         // One physics tick (the player, then the bot, as Godot's tree has them) and one frame (player.gd _process: the
         // climb's recovery and the camera)
@@ -87,6 +101,13 @@ namespace WolfArena.Game.Tests
             p.SpringTick();
             b.Tick();
             p.Draw(1f, (float)Dt);
+            if (drawBot)
+            {
+                CharacterModel m = b.Model;
+                m.Animate((float)Dt);
+                m.EvaluateGraph();
+                m.UpdateSkeleton();
+            }
         }
 
         // at.wait(s): the frames of `s` game seconds
@@ -748,15 +769,122 @@ namespace WolfArena.Game.Tests
             Assert.That(share, Is.LessThanOrEqualTo(NearHeadMax), N(share * 100.0) + " % of the hits on the head (want at most 2 %)");
         }
 
-        // --- _check_prone: TODO(chars) -------------------------------------------------------------------------------
+        // --- _check_prone ------------------------------------------------------------------------------------------
+
+        // _ray_hits: aimed at `point` (twice, a frame after each), the crosshair's ray (Player._shot_ray) meets `b` first;
+        // `first` names what it meets ("" when it is `b`)
+        bool RayHits(Player p, Bot b, Vector3 point, out string first)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                AimAt(p, point);
+                Frame(p, b);
+            }
+            Physics.SyncTransforms();                   // (as a shot does: the zones moved since the last physics step)
+            p.ShotRay(out Vector3 start, out Vector3 fwd);
+            if (!p.Trace(start, fwd, 60f, Layers.HitscanMask, out RaycastHit hit))
+            {
+                first = "nothing";
+                return false;
+            }
+            first = HitZone.OwnerOf(hit.collider) == b ? "" : hit.collider.name;
+            return first == "";
+        }
+
+        // _place_prone: the bot lying down about PRONE_M ahead (each of PRONE_ANGLES from straight ahead in turn; the
+        // greybox has no navigation mesh, so closest_nav_point's answer is the point itself), its head toward the player,
+        // away or side-on (`facing`: the yaw that faces the player, and PI or PI / 2 more), 0.8 s to lie down, where the
+        // player's eye and the crosshair's ray see its chest and its head. "" when placed, else why not at each angle.
+        string PlaceProne(Player p, Bot b, string facing)
+        {
+            var why = new List<string>();
+            double ahead = map.SpawnAYaw;                // (p.aim_yaw: the player at spawn A looks into the hall)
+            foreach (double ang in ProneAngles)
+            {
+                b.TakeStance(MotionStance.Stand);
+                double t = ahead + ang * DegToRad;
+                b.Place(map.SpawnA + new Vector3((float)-Math.Sin(t), 0f, (float)Math.Cos(t)) * ProneM);
+                Wait(p, b, 0.25);
+                Vector3 toP = map.SpawnA - b.transform.localPosition;
+                b.AimYaw = Math.Atan2(-toP.x, toP.z) + (facing == "away" ? Math.PI : facing == "side" ? Math.PI * 0.5 : 0.0);
+                if (!b.TakeStance(MotionStance.Prone))
+                {
+                    why.Add(N(ang, "F0") + " deg: no room to lie down");
+                    continue;
+                }
+                Wait(p, b, 0.8);
+                Vector3 chest = b.ChestPosition(), head = b.HeadPosition();
+                string no = !p.CanSee(chest) ? "the eye does not see its chest " + chest.ToString("F2")
+                    : !p.CanSee(head) ? "the eye does not see its head " + head.ToString("F2")
+                    : !RayHits(p, b, chest, out string first) ? "the crosshair's ray meets " + first + " first" : "";
+                if (no == "")
+                {
+                    Debug.Log("WolfArena test: HEAD PRONE placed the target lying " + facing + " "
+                        + N(Vector3.Distance(map.SpawnA, b.transform.localPosition)) + " m away, " + N(ang, "F0")
+                        + " deg from straight ahead" + (why.Count > 0 ? " (" + string.Join("; ", why) + ")" : ""));
+                    return "";
+                }
+                why.Add(N(ang, "F0") + " deg: " + no);
+            }
+            b.TakeStance(MotionStance.Stand);
+            return string.Join("; ", why);
+        }
 
         // A body lying down (prone, as every knocked fighter lies) PRONE_M (10 m) away, side-on, its head toward the player
-        // and away (_place_prone): FIRE held on it with no drag (smg, ar, ak, bursts of 1 s) never takes the climb under 0,
-        // never the aim's line more than PRONE_LOW_M (0.02 m) under the chest, and at least PRONE_HIT_MIN (95 %) of the
-        // shots hit. Its zones are the lying model's bones: the character models (the chars lane).
-        [Test, Ignore("TODO(chars): head_share_check.gd _check_prone needs a lying character model's hit zones")]
-        public void HeldFireOnABodyLyingDownNeverPullsTheLineUnderTheChest()
+        // and away (_place_prone): FIRE held on it with no drag (smg, ar, ak, three bursts of 1 s each) never takes the climb
+        // under 0, never the aim's line more than PRONE_LOW_M (0.02 m) under the chest, and at least PRONE_HIT_MIN (95 %)
+        // of the shots hit. [sp-zones] Its zones are the lying character model's bones (the model drawn every frame); one
+        // case per facing (the check's rows), each on a fresh arena with the player's generator seeded as the check does.
+        [TestCase("side")]
+        [TestCase("toward")]
+        [TestCase("away")]
+        public void HeldFireOnABodyLyingDownNeverPullsTheLineUnderTheChest(string facing)
         {
+            Player p = arena.Player;
+            Bot b = Target(ProneM);
+            Assert.That(b.Model, Is.Not.Null, "the bot drawn as the character model");
+            drawBot = true;
+            string why = PlaceProne(p, b, facing);
+            Assert.That(why, Is.Empty, "found a spot " + N(ProneM, "F0") + " m ahead for a body lying " + facing + " in clear view");
+            Assert.That(b.ZonesOnBones, Is.True, "the lying model's zones");
+            float dist = Vector3.Distance(p.transform.position, b.transform.position);
+            p.SeedRng(SEED);
+            int shots = 0, hits = 0;
+            double climbMin = double.PositiveInfinity;
+            double low = double.PositiveInfinity;      // the aim's line over the chest at its lowest (m at the chest)
+            foreach (string gun in ProneGuns)
+            {
+                p.SetLoadout(gun);
+                Wait(p, b, 0.4);
+                int s0 = p.Stats.Shots, h0 = p.Stats.Hits;
+                for (int i = 0; i < 3; i++)
+                {
+                    ReadyShot(p, b);
+                    p.SetFiring(true);
+                    for (double t = 0.0; t < 1.0; t += Dt)
+                    {
+                        Frame(p, b);
+                        climbMin = Math.Min(climbMin, p.Recoil.Pitch);
+                        AimCamera(p);
+                        p.Rig.CameraRay(out Vector3 camera, out _);
+                        Vector3 chest = b.ChestPosition();
+                        low = Math.Min(low, (p.AimPitch - AimPitchFor(p, chest, camera)) * Vector3.Distance(camera, chest));
+                    }
+                    p.SetFiring(false);
+                    Wait(p, b, 0.35);
+                }
+                shots += p.Stats.Shots - s0;
+                hits += p.Stats.Hits - h0;
+            }
+            Debug.Log("WolfArena test: HEAD PRONE (no drag): " + facing + " " + N(dist) + " m: " + hits + " of " + shots
+                + " shots hit, the climb at least " + N(climbMin, "+0.00;-0.00") + " deg, the line at least "
+                + N(low, "+0.000;-0.000") + " m from the chest");
+            Assert.That(climbMin, Is.GreaterThanOrEqualTo(-1e-4), "the climb never under 0");
+            Assert.That(low, Is.GreaterThanOrEqualTo(-ProneLowM), "the aim's line never more than " + N(ProneLowM, "F2")
+                + " m under the chest");
+            Assert.That(shots, Is.GreaterThanOrEqualTo(40), "at least 40 shots");
+            Assert.That(hits, Is.GreaterThanOrEqualTo(ProneHitMin * shots), "at least " + N(ProneHitMin * 100.0, "F0")
+                + " % of the shots hit");
         }
     }
 }
