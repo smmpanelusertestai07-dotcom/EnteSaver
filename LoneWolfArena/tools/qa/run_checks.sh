@@ -70,6 +70,10 @@
 #   tests/room_check.gd    friends (request, accept) and a custom room (password, rules, host START) online;
 #                          both back in the room after its match; a player who quits the room's next match
 #                          waits for its host on its results (45 s) and is let back in
+#   tests/paid_room_check.gd the paid guard's bind end to end (G1): a PAID CUSTOM room between two copies,
+#                          the game's server a fake on each (no coin is real): CREATE PAID, the player's JOIN and
+#                          its fee, the host's START; the match is the challenge's on both (bound in the lobby),
+#                          each sends /beat, exactly one /result and shows the prize banner and the outcome line
 #   tests/room_full_check.gd THREE copies: a full SOLO room says ROOM IS FULL to a third player; the host's KICK
 #                          puts the guest out (not let in again when it asks once more); the third takes the place
 #   tests/quick_check.gd   QUICK MATCH: a lone search never pairs with itself and CANCEL stops it; two
@@ -184,6 +188,14 @@ if [ "${1:-}" != "quick" ]; then
     LW_NET_ROLE=host timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/room_host.txt"
+  # tests/paid_room_check.gd: a PAID CUSTOM room's match between two copies over the mock relay, the game's server a
+  # fake inside each copy (nothing leaves the machine). Each copy keeps its own data folder. Mock port 47838.
+  step paid_room bash -c 'LW_MOCK_S=230 timeout 230 godot --headless -s res://tests/mqtt_mock.gd -- 47838 > "$0.mock" 2>&1 & m=$!
+    sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47838 LW_ROUNDS_TO_WIN=1; d="$XDG_DATA_HOME"
+    XDG_DATA_HOME="$d/paid_host" LW_NET_ROLE=host timeout 200 godot --headless --path . -- --autotest=script:res://tests/paid_room_check.gd > "$0" 2>&1 &
+    h=$!; XDG_DATA_HOME="$d/paid_guest" LW_NET_ROLE=guest timeout 200 godot --headless --path . -- --autotest=script:res://tests/paid_room_check.gd; g=$?
+    wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"
+    [ $g -eq 0 ] && [ $r -eq 0 ] && grep -q "PAID ROOM CHECK DONE bad=0" "$0"' "$LOGS/paid_room_host.txt"
   # tests/room_full_check.gd: three copies (host, guest, third) over the mock relay. Mock port 47819.
   step room_full bash -c 'LW_MOCK_S=150 timeout 150 godot --headless -s res://tests/mqtt_mock.gd -- 47819 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47819

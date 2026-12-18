@@ -20,6 +20,9 @@ extends RefCounted
 ## - local_match_why: in a paid room before START, or its START gone and its result due;
 ## - the regression through the real results screen and prize banner (the autoload Server):
 ##   a local or bot result sends no /result while a paid challenge started; the room's own match does.
+## The Cloud states here are built by hand (_host_room, _room_match_starts); the same bind through
+## the lobby's and Cloud's own flows, two copies over the mock relay, is tests/paid_room_check.gd
+## (tools/qa/run_checks.sh's step "paid_room").
 
 var t: Node
 var sent: Array = []           # the recorder's requests: {method, path, body}
