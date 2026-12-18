@@ -536,6 +536,11 @@ namespace WolfArena.UI
                 CoinsPage.UpdatePanel(l.Dialogs);
                 return;
             }
+            if (string.Equals(err, "banned", StringComparison.Ordinal))
+            {
+                BanNotice.ShowOver(l.Root, t.Search.BanUntil, t.Search.BanLevel, t.Search.BanReason);   // why, until when
+                return;
+            }
             if (why.Length != 0)
                 l.Dialogs.Notice(title, why);
         }

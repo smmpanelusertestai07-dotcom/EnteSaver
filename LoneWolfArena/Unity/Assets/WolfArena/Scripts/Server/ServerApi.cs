@@ -18,6 +18,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using WolfArena.Core;
 using WolfArena.Save;
 
@@ -199,6 +200,12 @@ namespace WolfArena.Server
         public const string SERVER_FULL_FMT = "SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
         public const string SERVER_FULL_TEXT = "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
         public const string NO_ANSWER = "SERVER NOT REACHABLE";
+        /// The Unity game's own (sp-fixnow, S18 W04): Cloudflare's answer once the free plan's daily request cap is
+        /// reached (100,000 a day for every Worker together) is its Error 1027 page, not the server's JSON, until the
+        /// next 00:00 UTC (05:30 IST). Godot reads that page as no answer ("net"), so players blame their own network;
+        /// this game answers the call DAY_CAP_ERR (never a code of the server's) and says DAY_CAP_TEXT.
+        public const string DAY_CAP_ERR = "daycap";
+        public const string DAY_CAP_TEXT = "SERVERS BUSY UNTIL 05:30 IST";
         /// The results screen's outcome line while the server has not decided, and after the last read.
         public const string WAITING_LINE = "WAITING FOR THE RESULT...";
         public const string LATER_LINE = "THE RESULT WILL SHOW ON THE COINS PAGE";
@@ -343,6 +350,7 @@ namespace WolfArena.Server
         public bool Closed { get; private set; }             // 403 "closed": this account's coins went to another phone (no more calls)
         public bool AccountBlocked { get; private set; }     // 403 "blocked": the admin panel blocked it (closed too; asked again now and then)
         public bool Full { get; private set; }               // 403 "server_full": no account made for this phone (nothing signed sent this run)
+        public bool DayCapped { get; private set; }          // the latest answer was Cloudflare's daily cap page (DAY_CAP_ERR)
         public bool Fresh { get; private set; }              // this run's hello made the account (its welcome coins)
         /// The server's clock minus this phone's (ms), from the "now" of every answer.
         public long ServerOffset { get; private set; }
@@ -402,8 +410,21 @@ namespace WolfArena.Server
                 return "";
             if (err == OTHER_APP)
                 return OTHER_APP_TEXT;              // [sp-coins] the paid rooms across apps (not in Godot's ERR_TEXT)
+            if (err == DAY_CAP_ERR)
+                return DAY_CAP_TEXT;
             return ERR_TEXT.TryGetValue(err, out string text) ? text : NO_ANSWER;
         }
+
+        /// NO_ANSWER, or DAY_CAP_TEXT while the latest answer was Cloudflare's daily cap page (DayCapped).
+        public string NoAnswerText() => DayCapped ? DAY_CAP_TEXT : NO_ANSWER;
+
+        // Cloudflare's Error 1027 as a client gets it: "error code: 1027" (text) or its HTML page ("Error 1027", the
+        // cf-error-code span)
+        static readonly Regex dayCapPage = new Regex(@"\berror(\s+code)?\s*:?\s*1027\b|cf-error-code[^>]*>\s*1027\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// Whether a reply's text is Cloudflare's daily cap page (Error 1027) and not an answer of the server.
+        public static bool IsDayCapPage(string text) => !string.IsNullOrEmpty(text) && dayCapPage.IsMatch(text);
 
         /// The signed headers of a request (X-WA-Id, X-WA-Ts, X-WA-Sig; a POST's Content-Type), its time taken now
         /// (NextTs over Cloud.unix_ms(): the clock's UnixMs).

@@ -36,14 +36,14 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void BundleInfoIdsAreCharacterModelsInTheWardrobesOrder()
         {
-            // [sp-coins] F17: the pin's six and the three outfits main added after it (character_model.gd BUNDLE_INFO's blaze,
-            // phantom and strike, in its order), until the golden is made again at main
-            var want = new List<object>((IEnumerable<object>)Golden["CharacterModel.BUNDLE_INFO.id"]);
-            Assert.That(want, Has.No.Member("blaze"), "the pin's golden (a new golden: drop the three below)");
-            want.AddRange(new object[] { "blaze", "phantom", "strike" });
-            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(want));
-            foreach (string id in new[] { "blaze", "phantom", "strike" })
-                Assert.That(SaveTables.BundleInfoId(id), Is.EqualTo(id), "bundle_info(\"" + id + "\").id keeps main's outfit");
+            // The pin's six first, in its order; then the three the Godot game added after the pin (BLAZE RUNNER, VOID
+            // PHANTOM, GOLD STRIKE), as Goldens/Save/wardrobe_save.json has all nine (make_wardrobe_save.gd, at the later
+            // commit whose wardrobe the port keeps; Save.Tests' WardrobeSaveTests checks the rest of it).
+            var pin = (List<object>)Golden["CharacterModel.BUNDLE_INFO.id"];
+            Assert.That(new List<string>(SaveTables.BUNDLE_INFO_IDS).GetRange(0, pin.Count), Is.EqualTo(pin), "the pin's");
+            var later = (GoldenObject)GoldenJson.Load("Save", "wardrobe_save.json");
+            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(later["CharacterModel.BUNDLE_INFO.id"]), "at " + later["pin"]);
+            Assert.That(SaveTables.BUNDLE_INFO_IDS.Count, Is.EqualTo(9));
         }
 
         [Test]

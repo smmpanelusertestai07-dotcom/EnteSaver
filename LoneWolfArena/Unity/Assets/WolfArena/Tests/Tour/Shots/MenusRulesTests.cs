@@ -1,6 +1,6 @@
 // The tours lane (STEP 2): the MENUS tour's engine-free half (MenusRules: tests/shots_menus.gd main 8dca1cd): its PNG
 // names in the Godot tour's order, its lines, the results it builds (_sample, the stub scoreboard's rows), the picture
-// help's steps, the honour cases, and the texts and numbers its checks compare. NUnit, WolfArena.Core only.
+// help's checks, the honour cases, and the texts and numbers its checks compare. NUnit, WolfArena.Core only.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -61,17 +61,17 @@ namespace WolfArena.Tour.Tests
             Assert.That(MenusRules.IsDoneLine("ok   MENUS TOUR DONE fails=0", out _), Is.False);
             Assert.That(MenusRules.IsDoneLine(null, out _), Is.False);
 
-            string skip = MenusRules.Skipped("wardrobe", "wardrobe lists Bundle_royal");
-            Assert.That(skip, Is.EqualTo("skipped: TODO(wardrobe) wardrobe lists Bundle_royal"));
+            string skip = MenusRules.Skipped("lineup", "ADD opens FRIENDS on PLAYERS (the players online)");
+            Assert.That(skip, Is.EqualTo("skipped: TODO(lineup) ADD opens FRIENDS on PLAYERS (the players online)"));
             Assert.That(MenusRules.IsSkip(skip, out string lane), Is.True);
-            Assert.That(lane, Is.EqualTo("wardrobe"));
-            string shot = MenusRules.SkippedShot("smallui", "m04_how_to_play", "HOW TO PLAY");
-            Assert.That(shot, Is.EqualTo("skipped: TODO(smallui) m04_how_to_play.png: HOW TO PLAY"));
+            Assert.That(lane, Is.EqualTo("lineup"));
+            string shot = MenusRules.SkippedShot("matchmake", "m02d_lone_wolf_start", "the QUICK MATCH search tab");
+            Assert.That(shot, Is.EqualTo("skipped: TODO(matchmake) m02d_lone_wolf_start.png: the QUICK MATCH search tab"));
             Assert.That(MenusRules.IsSkip(shot, out lane), Is.True);
-            Assert.That(lane, Is.EqualTo("smallui"));
+            Assert.That(lane, Is.EqualTo("matchmake"));
             Assert.That(MenusRules.IsSkip("skipped: TODO() x", out _), Is.False);
             Assert.That(MenusRules.IsSkip("FAIL skipped: TODO(a) b", out _), Is.False);
-            Assert.That(MenusRules.LANES, Is.EquivalentTo(new[] { "smallui", "wardrobe", "social", "lineup", "matchmake", "duelnet" }));
+            Assert.That(MenusRules.LANES, Is.EquivalentTo(new[] { "lineup", "matchmake", "duelnet" }));
 
             Assert.That(MenusRules.NO_RENDERER, Does.StartWith(MenusRules.NO_RENDERER_PREFIX));
             Assert.That(MenusRules.NoRenderer("x"), Is.EqualTo("menus: no renderer: not checked: x"));
@@ -102,27 +102,19 @@ namespace WolfArena.Tour.Tests
         }
 
         [Test]
-        public void ThePictureHelpsStepsAreTheGodotToursChecksAndPngs()
+        public void ThePictureHelpsChecksAreTheGodotToursWords()
         {
-            List<(string what, string shot)> steps = MenusRules.HelpSteps("lonewolf", 4);
-            Assert.That(steps.Select(s => s.what), Is.EqualTo(new[]
-            {
-                "the ? opens lonewolf's picture help on page 1 of 4 (the mode is not picked)",
-                "4 page dots; no page before the first",
-                "the picture help's page 1",
-                "lonewolf help: page 2 by a swipe",
-                "the picture help's page 2",
-                "lonewolf help: page 3 by its dot",
-                "the picture help's page 3",
-                "lonewolf help: page 4 by the arrow",
-                "the picture help's page 4",
-                "no page after the last",
-                "the back arrow turns back a page",
-            }));
-            Assert.That(steps.Where(s => s.shot != null).Select(s => s.shot), Is.EqualTo(new[]
-            {
-                "m02h_help_lonewolf_1", "m02h_help_lonewolf_2", "m02h_help_lonewolf_3", "m02h_help_lonewolf_4",
-            }));
+            // (tests/shots_menus.gd _tour_mode_help, for LONE WOLF's four pages: page 2 by a swipe, 3 by its dot, 4 by
+            // the arrow, a PNG after each)
+            Assert.That(MenusRules.HelpOpens("lonewolf", 4),
+                Is.EqualTo("the ? opens lonewolf's picture help on page 1 of 4 (the mode is not picked)"));
+            Assert.That(MenusRules.HelpDots(4), Is.EqualTo("4 page dots; no page before the first"));
+            Assert.That(new[] { MenusRules.HelpTurned("lonewolf", 1), MenusRules.HelpTurned("lonewolf", 2), MenusRules.HelpTurned("training", 3) },
+                Is.EqualTo(new[] { "lonewolf help: page 2 by a swipe", "lonewolf help: page 3 by its dot", "training help: page 4 by the arrow" }));
+            Assert.That(MenusRules.HELP_LAST, Is.EqualTo("no page after the last"));
+            Assert.That(MenusRules.HELP_BACK, Is.EqualTo("the back arrow turns back a page"));
+            Assert.That(Enumerable.Range(1, MenusRules.HELP_PAGES).Select(p => MenusRules.HelpShot("lonewolf", p)),
+                Is.EqualTo(new[] { "m02h_help_lonewolf_1", "m02h_help_lonewolf_2", "m02h_help_lonewolf_3", "m02h_help_lonewolf_4" }));
         }
 
         [Test]

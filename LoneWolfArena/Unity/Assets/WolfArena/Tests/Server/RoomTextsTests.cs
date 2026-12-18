@@ -513,6 +513,15 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.ClassLine(-1, false, ""), Is.EqualTo(""));
             Assert.That(RoomTexts.ShareRoom("123456", true, "9999"), Is.EqualTo("JOIN MY CUSTOM ROOM! ROOM ID: 123456 PASSWORD: 9999"));
             Assert.That(RoomTexts.ShareRoom("123456", false, "9999"), Is.EqualTo("JOIN MY CUSTOM ROOM! ROOM ID: 123456"));
+            // the share sheet's invite (not at the pin): the same, then the server's download page when it named one
+            const string page = "https://downloads.example.invalid/get";
+            Assert.That(RoomTexts.InviteText("123456", true, "9999", page),
+                Is.EqualTo("JOIN MY CUSTOM ROOM! ROOM ID: 123456 PASSWORD: 9999 GET THE GAME: " + page));
+            Assert.That(RoomTexts.InviteText("123456", false, "9999", page), Is.EqualTo("JOIN MY CUSTOM ROOM! ROOM ID: 123456 GET THE GAME: " + page));
+            Assert.That(RoomTexts.InviteText("123456", true, "", ""), Is.EqualTo("JOIN MY CUSTOM ROOM! ROOM ID: 123456"), "no page: COPY's text");
+            Assert.That(RoomTexts.InviteText("123456", true, "", null), Is.EqualTo("JOIN MY CUSTOM ROOM! ROOM ID: 123456"));
+            Assert.That(RoomTexts.InviteText("123456", true, "9999", page), Does.Not.Contain("COIN").And.Not.Contain("PRIZE")
+                .And.Not.Contain("MONEY").And.Not.Contain("\u20B9"), "an invite is not an advert");
             Assert.That(RoomTexts.HostedLine(true), Is.EqualTo("LISTED IN CUSTOM ROOM: WAITING FOR PLAYERS"));
             Assert.That(RoomTexts.StartCoinsText(20), Is.EqualTo("YOU NEED 20 COINS TO START THIS MATCH: ADD COINS ON THE COINS PAGE, THEN START. THE ROOM STAYS OPEN."));
             Assert.That(RoomTexts.UnpaidText("WHY", "ANN, BOB"), Is.EqualTo("WHY: ANN, BOB. THEY PAY THE ENTRY FEE (THE ENTRY CHIP AT THE TOP OF THEIR ROOM) OR LEAVE THE ROOM."));

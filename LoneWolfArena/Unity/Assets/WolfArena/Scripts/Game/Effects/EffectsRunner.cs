@@ -56,6 +56,9 @@ namespace WolfArena.Game
             public Action Done;                   // the callback after the tweeners, or null
             public bool Finished;
             internal bool Started, TweenersDone;
+
+            /// Tween.kill(): it steps no more and its callback never runs (process_tweens drops it).
+            public void Kill() => Finished = true;
         }
 
         readonly List<Timed> timed = new List<Timed>();
@@ -73,8 +76,10 @@ namespace WolfArena.Game
         internal Vector3[] HoleVerts;
         internal Vector3[] HoleNormals;
 
-        // the hit splash's sprites (effects.gd's static _splash, _splash_next)
+        // the hit splash's sprites (effects.gd's static _splash, _splash_next) and each one's last tween (its
+        // "splash_tween" meta: hit_splash kills it when the sprite is taken again)
         internal readonly List<GameObject> Splash = new List<GameObject>();
+        internal readonly Dictionary<GameObject, Tween> SplashTweens = new Dictionary<GameObject, Tween>();
         internal int SplashNext;
 
         /// The nodes it frees after a time, the bursts and tweens it steps (tests).

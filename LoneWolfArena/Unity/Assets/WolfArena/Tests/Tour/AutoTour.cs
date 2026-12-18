@@ -303,7 +303,7 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>An empty scene of its own as the only one loaded (the test runner's objects live on in
-        /// DontDestroyOnLoad, as with any single load).</summary>
+        /// DontDestroyOnLoad, as with any single load: KeepRunner).</summary>
         static IEnumerator ClearStage(string name)
         {
             stages += 1;
@@ -318,9 +318,33 @@ namespace WolfArena.Tour.Tests
             }
             foreach (Scene s in others)
             {
+                KeepRunner(s);
                 AsyncOperation unload = SceneManager.UnloadSceneAsync(s);
                 if (unload != null)
                     yield return unload;
+            }
+        }
+
+        /// <summary>The Test Framework's PlayMode runner (PlaymodeTestsController.kPlaymodeTestControllerName, a name it
+        /// keeps for other tools).</summary>
+        public const string TEST_RUNNER = "Code-based tests runner";
+
+        /// <summary>
+        /// sp-fixnow R6-2: what a single load keeps of scene `s` goes to DontDestroyOnLoad before `s` is unloaded: its
+        /// HideFlags.DontSave roots and the test runner. A run starts in the Test Framework's own scene, the runner
+        /// (whose coroutine runs the test) a DontSave root there: a single load keeps it, an unload destroys it. So a
+        /// tour run first in its PlayMode run (no single load before it) stopped at its first ClearStage and the test
+        /// never ended (a filtered run of MenusTourTests or ShotToursTests till uwrun's time limit).
+        /// </summary>
+        internal static void KeepRunner(Scene s)
+        {
+            if (!s.IsValid() || !s.isLoaded)
+                return;
+            foreach (GameObject root in s.GetRootGameObjects())
+            {
+                if ((root.hideFlags & HideFlags.DontSave) == HideFlags.DontSave
+                    || string.Equals(root.name, TEST_RUNNER, StringComparison.Ordinal))
+                    Object.DontDestroyOnLoad(root);
             }
         }
 

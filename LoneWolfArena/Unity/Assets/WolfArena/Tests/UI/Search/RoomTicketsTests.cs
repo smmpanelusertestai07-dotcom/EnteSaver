@@ -16,6 +16,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.TestTools.Constraints;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Game.Online;
@@ -46,6 +47,7 @@ namespace WolfArena.UI.Tests
             Services.Reset();
             Searches.ResetForTests();
             RoomTickets.ResetForTests();
+            BanNotice.ResetForTests();
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
             audio = new FakeAudio();
@@ -66,6 +68,7 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void TearDown()
         {
+            BanNotice.ResetForTests();
             RoomTickets.ResetForTests();
             RoomsHooks.ResetForTests();
             Searches.ResetForTests();
@@ -372,6 +375,26 @@ namespace WolfArena.UI.Tests
             desk.Fail("code");
             Assert.That(lobby.Dialogs.Modal, Is.Null, "as _multi_abort: nothing said");
             Assert.That(ended, Is.EqualTo(new[] { "group | " }));
+        }
+
+        [Test]
+        public void ABannedRoomPlayerSeesTheBanNoticeAndTheRoomHearsTheShortLine()
+        {
+            cloud = NewCloud();
+            Group(cloud, "b", 2, 1, 0);
+            online.Attach(lobby);
+            RoomTickets.Join("group", CODE);
+            var d = new GDict();
+            d["until"] = 0L;
+            d["level"] = 3L;
+            d["reason"] = "tamper";
+            desk.Fail("banned", d);
+            BanNotice n = BanNotice.Current;
+            Assert.That(n, Is.Not.Null, "the ban notice, also where a room's end is silent");
+            Assert.That((n.UntilS, n.Level, n.Reason), Is.EqualTo((0L, 3L, "tamper")));
+            Assert.That(lobby.Root.Q<BanNotice>(), Is.SameAs(n));
+            Assert.That(lobby.Dialogs.Modal, Is.Null, "no second notice under it");
+            Assert.That(ended, Is.EqualTo(new[] { "group | " + Searches.BannedText(0L) }), "the room's page: the short line");
         }
 
         // ------------------------------------------------------------------------------------- the DUEL, a challenge

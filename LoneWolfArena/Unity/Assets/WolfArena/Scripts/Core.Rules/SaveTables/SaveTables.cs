@@ -25,8 +25,11 @@ namespace WolfArena.Core.Rules
         /// The ids of CharacterModel.BUNDLE_INFO: the outfits in the wardrobe's order. A game that does not know an
         /// id (an older one, or this one hearing a newer one) shows ROOKIE: bundle_info() falls back to the first
         /// entry. (The rest of each entry, its name, rarity, text and aura, is the world lane's CharacterModel.)
-        public static readonly ReadOnlyCollection<string> BUNDLE_INFO_IDS =
-            Array.AsReadOnly(new[] { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" });   // [sp-coins] F17: main's 9
+        /// BLAZE RUNNER, VOID PHANTOM and GOLD STRIKE came after the pin: Goldens/Save/wardrobe_save.json
+        /// (make_wardrobe_save.gd, at the commit whose wardrobe the port keeps) holds all nine; save_tables.json keeps
+        /// the pin's six, the first six here. Without them a saved one read as ROOKIE at the next start.
+        public static readonly ReadOnlyCollection<string> BUNDLE_INFO_IDS = Array.AsReadOnly(new[] {
+            "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" });
 
         /// CharacterModel.bundle_info(id).id: `id` when an outfit has exactly that id (Godot's == on Strings:
         /// ordinal, case and spaces count), else the first outfit's, "default". GameState._sanitize_profile keeps a

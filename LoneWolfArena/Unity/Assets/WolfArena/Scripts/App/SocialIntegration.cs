@@ -36,6 +36,8 @@ namespace WolfArena.App
             LobbyHooks.BackInLobby += OnBackInLobby;
             LobbyHooks.OpenFriends = SocialOnLobby.OpenFriends;
             LobbyHooks.OpenProfile = SocialOnLobby.OpenProfile;
+            LobbyHooks.ProfileOpen = SocialOnLobby.ProfileOpen;         // Android back over PROFILE (Lobby.GoBack)
+            LobbyHooks.CloseProfile = SocialOnLobby.CloseProfile;
             PillFx.Toast = Toast;
             Pump.Add(Step);
         }

@@ -1,4 +1,5 @@
-// World lane: scripts/effects.gd at the pin 19eeff1 (lanes/world.txt STEP 3): the game's light-weight visual effects,
+// World lane: scripts/effects.gd at the pin 19eeff1 (lanes/world.txt STEP 3), with its four fixes up to 524c5cd (16bbdca:
+// sp-fixnow, Tools/ported_from/world.txt): the game's light-weight visual effects,
 // "everything created on demand and freeing itself, but the bullet holes: one MultiMesh per scene holds them all (one
 // draw call), the oldest overwritten, each cleared after HOLE_LIFE_S". Mirror names (effects.gd func x -> X); Godot's
 // numbers stay in the code, in Godot space (right-handed, +Y up, -Z forward), converted where a Unity Transform or
@@ -10,8 +11,8 @@
 //   _free_after             EffectsRunner.FreeAfter (game time: it waits while the game is paused)
 //   _mat(...)               Mat: one material per Godot key (the same key text), the WorldEffect shader
 //   _box, _quad             Box, Quad: one Godot BoxMesh / QuadMesh per size
-//   CPUParticles3D (_burst) EffectBurst: Godot's simulation on the CPU, one mesh per burst; AddBurst: add_child's
-//                           first update at once, from the parent's origin (Godot's: the header of make_fx_frames.gd)
+//   CPUParticles3D (_burst) EffectBurst: Godot's simulation on the CPU, one mesh per burst; AddBurst: the first update
+//                           at once, from where the burst stands (Godot's: the header of make_fx_frames.gd)
 //   the holes' MultiMesh    one mesh of MAX_HOLES quads (one draw call), its vertices rewritten when a hole comes or goes
 //   _hole_material          the WorldMap shader (MapMaterials.Standard) with the texture drawn here, byte for byte
 //   OmniLight3D             a URP point light with Godot's colour, energy (intensity) and range, no shadows. URP's
@@ -31,9 +32,10 @@
 // Goldens/World/fx_frames_60.json and fx_frames_30.json (make_fx_frames.gd) hold when each shows, frame by frame, made
 // where the game makes it (in a physics step: FixedUpdate; or in a frame's process: Update):
 // Tests/Game/World/EffectFramesTests.cs replays them.
-// GODOT BUGS PORTED AS THEY ARE (BRIEF rule 7; the lane's report lists them): every burst is drawn from the current
-// scene's origin, not from `pos` (AddBurst says why); a hit splash reusing a sprite whose tween still runs is hidden
-// when the older tween ends (HitSplash).
+// GODOT'S FIXES PORTED (effects.gd after the pin): a burst emits only once it stands at `pos` (5406d55: before it, every
+// burst was drawn from the current scene's origin: AddBurst), a hit splash taken again from the pool drops its old
+// tween (cba9c5a, 16bbdca: before it, the older tween's end hid the new splash: HitSplash), and the explosion's ball
+// fades on the phones too (7305756: Explosion).
 // Engine routines the port computes as Godot does: Color::to_html (core/math/color.cpp: ToHtml), Image::set_pixel's
 // 8-bit conversion and the RGBA8 mipmaps of Image::generate_mipmaps (core/io/image.cpp: HoleTextureBytes), a
 // CPUParticles3D's first update when it is added (scene/3d/cpu_particles_3d.cpp: AddBurst); the tracer's and the
@@ -377,21 +379,19 @@ namespace WolfArena.Game
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
             var b = new EffectBurst(parent.transform, GodotVec.ToGodot(pos), GodotVec.ToGodot(normal), Mat(color), n,
-                speed * 0.5f, speed, new Vector3(size, size, size * 3.0f), life, gravity,
-                GodotVec.ToGodot(parent.transform.position));
+                speed * 0.5f, speed, new Vector3(size, size, size * 3.0f), life, gravity, GodotVec.ToGodot(pos));
             AddBurst(parent, b);
             return b;
         }
 
-        /// _burst()'s parent.add_child(p), global_position, emitting = true and _free_after(p, life + 0.2). A
-        /// CPUParticles3D emits from its constructor on, so add_child gives it its first update at once
-        /// (CPUParticles3D::_notification's NOTIFICATION_ENTER_TREE: CPUParticles3D::_update_internal with
-        /// get_process_delta_time(): during a physics step the last frame's delta, ProcessDelta; during the process the
-        /// frame's own), and that first update emits the particles where the node is then: at its parent's origin,
-        /// before global_position moves it (b.GodotEmittedAt; Godot draws every burst from the current scene's origin:
-        /// a bug of effects.gd, ported as it is). "emitting = true" then changes nothing. The frame's process steps a
-        /// burst made in a physics step once more (it is drawn 2 steps old, as Godot's) and passes one made in it by (1
-        /// step old): SkipTick. Godot: Goldens/World/fx_frames_*.json "probes" and "place".
+        /// _burst()'s emitting = false, parent.add_child(p), global_position, emitting = true and _free_after(p, life +
+        /// 0.2) (effects.gd _burst, 5406d55: "Not emitting until it stands at pos"). Once placed, emitting = true gives
+        /// the burst its first update at once (CPUParticles3D::set_emitting at time 0: CPUParticles3D::_update_internal
+        /// with get_process_delta_time(): during a physics step the last frame's delta, ProcessDelta; during the process
+        /// the frame's own), and that first update emits the particles where the node stands: at `pos`
+        /// (b.GodotEmittedAt). The frame's process steps a burst made in a physics step once more (it is drawn 2 steps
+        /// old, as Godot's) and passes one made in it by (1 step old): SkipTick. Godot: Goldens/World/fx_frames_*.json
+        /// "probes" and "place".
         public static void AddBurst(EffectsRunner parent, EffectBurst b)
         {
             parent.Add(b);
@@ -707,10 +707,10 @@ namespace WolfArena.Game
         /// turn: grows and fades in SPLASH_LIFE s, drawn over the body so it reads at range). Godot's tween on a sprite
         /// takes its start scale and alpha at its first step and sets only the scale and the modulate's alpha
         /// ("modulate:a"). A splash on a sprite whose tween still runs (more than SPLASH_POOL splashes within
-        /// SPLASH_LIFE: the pellets of a blast) adds a second tween without stopping the first: the two run oldest
-        /// first, so the newer one starts from what the older one wrote in that frame and writes last; the colour is
-        /// the newer call's; and the older one's hide() hides the sprite when it ends, while the newer one still runs
-        /// (Godot's behaviour, ported as it is: Goldens/World/fx_frames_*.json "splash").
+        /// SPLASH_LIFE: the pellets of a blast) first kills that tween (effects.gd hit_splash, cba9c5a and 16bbdca: "A
+        /// reused splash's last tween may still run: killed, or the two fight over its scale and alpha and the old one's
+        /// end hides the new splash early"; its "splash_tween" meta is EffectsRunner.SplashTweens): the old one writes
+        /// nothing more and its hide() never runs. Goldens/World/fx_frames_*.json "splash".
         public static void HitSplash(Component ctx, Vector3 pos, bool headshot = false)
         {
             EffectsRunner parent = Scene(ctx);
@@ -731,6 +731,8 @@ namespace WolfArena.Game
                 sp = parent.Splash[parent.SplashNext % parent.Splash.Count];
                 parent.SplashNext++;
             }
+            if (parent.SplashTweens.TryGetValue(sp, out EffectsRunner.Tween old))
+                old.Kill();
             sp.transform.localPosition = pos;
             // rotation.z = randf() * TAU (the billboard draws no roll)
             sp.transform.localRotation = Quaternion.AngleAxis(-Randf() * 360f, Vector3.forward);
@@ -739,7 +741,7 @@ namespace WolfArena.Game
             sp.transform.localScale = Vector3.one * (0.5f * k);
             SetModulate(sp, headshot ? new Color(1.0f, 0.12f, 0.08f, 0.95f) : new Color(0.92f, 0.1f, 0.08f, 0.9f));
             float s0 = 0f, a0 = 0f, s1 = 1.15f * k;
-            parent.Add(new EffectsRunner.Tween
+            parent.SplashTweens[sp] = parent.Add(new EffectsRunner.Tween
             {
                 Node = sp, Length = SPLASH_LIFE,
                 Start = () =>
@@ -877,10 +879,11 @@ namespace WolfArena.Game
         }
 
         /// explosion(): a fireball (three bursts and a ball growing to 7 times in 0.25 s) and from HIGH up a light fading
-        /// in 0.4 s. The ball's tween also runs its transparency from 0 to 1, which the game's renderer does not draw
-        /// (the Compatibility renderer leaves GeometryInstance3D.transparency out: Goldens/World/fx_dump.json's frame
-        /// shows the ball at transparency 0.5 as at 0), so on the phones the ball keeps its material's alpha (0.7)
-        /// while it grows and then goes: so does the port.
+        /// in 0.4 s. The ball fades with its growth by the alpha of its own copy of the effects' material, 0.7 to 0
+        /// (effects.gd explosion, 7305756: "GeometryInstance3D.transparency is not drawn by the Compatibility renderer
+        /// (the phones')", which its tween ran before: Goldens/World/fx_dump.json's frame shows it). Here the ball's own
+        /// modulate (Godot's albedo_color:a over the shared material's 0.7: the same alpha drawn, 0.7 x (1 - t), with no
+        /// material to copy and free).
         public static void Explosion(Component ctx, Vector3 pos)
         {
             EffectsRunner parent = Scene(ctx);
@@ -894,7 +897,11 @@ namespace WolfArena.Game
             parent.Add(new EffectsRunner.Tween
             {
                 Node = ball, Length = 0.25,
-                Apply = t => ball.transform.localScale = Vector3.one * (1f + 6f * t),
+                Apply = t =>
+                {
+                    ball.transform.localScale = Vector3.one * (1f + 6f * t);
+                    SetModulate(ball, new Color(1f, 1f, 1f, 1f - t));      // the alpha 0.7 x (1 - t)
+                },
                 Done = () => Free(ball),
             });
             if (LightsEnabled)

@@ -325,8 +325,88 @@ namespace WolfArena.UI.Hud
             return w > 0.0 && h > 0.0 ? w * h : 0.0;
         }
 
-        Texture2D Glyph(string id) =>
+        Texture2D Glyph(string id) => GlyphOf(id);
+
+        static Texture2D GlyphOf(string id) =>
             HudDraw.Tex(GLYPHS.TryGetValue(id, out string g) ? g : "", GLYPH_FALLBACK.TryGetValue(id, out string f) ? f : "");
+
+        /// <summary>
+        /// settings_panel.gd draw_layout(ci, r): "The player's own HUD layout (HudLayout.current(): their saved places,
+        /// sizes and see-through) drawn into `r` as if it were the screen, with the HUD's own drawing (HudDraw): the
+        /// round buttons with their glyphs, the stick, the weapon panel's slots and the minimap's square; the buttons the
+        /// settings turn off (HUD.button_enabled; SPRINT under the run mode DRAG) are left out." The first in ORDER is
+        /// drawn last (on top); a picture has no camera cutout (HudLayout.Inset is ZERO while it draws, then back). SETTINGS'
+        /// HUD page draws it in its MY HUD tile (SettingsPanel.DrawLayout, which App's SmalluiHooks sets to this).
+        /// `game`: the registered GameState when null (its HudLayout and settings; none: the default layout, every button).
+        /// Run at the tile's repaints only (the resolved layout is made then).
+        /// </summary>
+        public static void DrawLayout(ICanvas2D ci, Rect r, GameState game = null)
+        {
+            game ??= Services.TryGet<GameState>(out var g) ? g : null;
+            var vs = new GVec2(r.width, r.height);
+            var origin = new Vector2(r.x, r.y);
+            GVec2 savedInset = HudLayout.Inset;
+            HudLayout.Inset = GVec2.ZERO;
+            try
+            {
+                GDict lay = HudLayout.Current(game != null ? game.HudLayout : new GDict());
+                long runMode = TryGetSetting(game, "run_mode", out object rm) ? GV.Int(rm) : 2L;
+                for (int i = HudLayout.ORDER.Count - 1; i >= 0; i--)
+                {
+                    string id = HudLayout.ORDER[i];
+                    if (!ButtonEnabled(id, game) || (id == "sprint" && runMode == 1))
+                        continue;
+                    if (!(lay.Get(id) is GDict w))
+                        continue;
+                    double o = Opacity(w);
+                    Vector2 c = origin + V(HudLayout.Center(w, vs));
+                    double rad = HudLayout.Radius(w, vs);
+                    switch (HudLayout.Kind(id))
+                    {
+                        case "panel":
+                        {
+                            Rect main = R(HudLayout.WeaponMain(w, vs));
+                            main.position += origin;
+                            HudDraw.SlotRect(ci, main, main.height * 0.25, new Color(0f, 0f, 0f, (float)(0.5 * o)));
+                            HudDraw.Icon(ci, HudDraw.Tex("weapon_ar"), main.center, new Vector2(main.width * 0.5f, main.height * 0.7f),
+                                new Color(1f, 1f, 1f, (float)(0.9 * o)));
+                            for (int k = 0; k < 3; k++)                 // HudLayout.weapon_slots(w, vs)
+                            {
+                                Rect sr = R(HudLayout.WeaponSlot(w, vs, k));
+                                sr.position += origin;
+                                HudDraw.SlotRect(ci, sr, sr.height * 0.25, new Color(0f, 0f, 0f, (float)(0.42 * o)));
+                            }
+                            break;
+                        }
+                        case "square":
+                        {
+                            Rect m = R(HudLayout.MinimapRect(w, vs));
+                            m.position += origin;
+                            ci.DrawRect(m, new Color(0.05f, 0.06f, 0.07f, (float)(0.6 * o)));
+                            ci.DrawRect(m, new Color(1f, 1f, 1f, (float)(0.45 * o)), false, 1.5f);
+                            HudDraw.Icon(ci, HudDraw.Tex("v_chevron"), m.center, m.size * 0.2f, A(UiKit.ACCENT, o));
+                            break;
+                        }
+                        case "joy":
+                            HudDraw.Disk(ci, c, rad, new Color(0f, 0f, 0f, (float)(0.22 * o)));
+                            HudDraw.Ring(ci, c, rad, new Color(1f, 1f, 1f, (float)(0.5 * o)), 2.0);
+                            HudDraw.Disk(ci, c, rad * 0.4, new Color(1f, 1f, 1f, (float)(0.45 * o)));
+                            break;
+                        default:
+                            if (id == "settings")
+                                HudDraw.GlyphButton(ci, c, rad, GlyphOf(id), o);
+                            else
+                                HudDraw.Button(ci, c, rad, GlyphOf(id), o, false, false, true,
+                                    GLYPH_SCALE.TryGetValue(id, out double gs) ? gs : 0.62);
+                            break;
+                    }
+                }
+            }
+            finally
+            {
+                HudLayout.Inset = savedInset;
+            }
+        }
 
         void DrawControls(ICanvas2D ci, GVec2 vs)
         {

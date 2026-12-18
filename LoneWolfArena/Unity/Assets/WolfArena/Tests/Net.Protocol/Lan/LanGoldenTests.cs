@@ -3,8 +3,8 @@
 // find and pair with each other: the constants, what the local match changes of Cloud, the pairing keys, the texts the
 // pairing signs, the room keys, the frames, the host's beacons byte for byte, every datagram read_beacon and is_seek
 // were given, and Godot's host's answer (with its room keys) to every pairing message of Godot's guest.
-// The outfits main added (blaze among them: character_model.gd's BUNDLES at main) are read as Godot reads them, in
-// every case of read_beacon and check_pair with the rest; their own test names them too.
+// The outfits main added after SaveTables' first table (blaze, phantom, strike: SaveTables has them since the wardrobe
+// save fix) are in every row and have a test of their own.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -285,8 +285,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         [Test]
         public void TheOutfitsMainAddedAreReadAsGodot()
         {
-            // (character_model.gd's BUNDLES at main: SaveTables.BUNDLE_INFO_IDS has them, so a beacon or a pairing message
-            // with BLAZE RUNNER keeps it and never reads it as "default")
+            Assert.That(LanGolden.OutfitKnown("blaze"), "SaveTables.BUNDLE_INFO_IDS has the outfits main added (blaze, phantom, strike)");
             Lan host = NewLan("key1_private");
             int beacons = 0, pairs = 0;
             foreach (List<object> r in LanGolden.Rows("read_beacon"))

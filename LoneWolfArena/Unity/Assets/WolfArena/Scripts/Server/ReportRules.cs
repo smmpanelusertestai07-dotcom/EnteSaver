@@ -123,6 +123,8 @@ namespace WolfArena.Server
         public const string GONE_TEXT = "THIS PLAYER NO LONGER EXISTS.";
         public const string PAUSED_TEXT = "REPORTS ARE PAUSED. TRY AGAIN LATER.";
         public const string NO_INTERNET_TEXT = "NO INTERNET: YOUR REPORT WAS NOT SENT.";
+        /// Cloudflare's daily cap page (ServerApi.DAY_CAP_ERR: until 05:30 IST).
+        public const string BUSY_TEXT = ServerApi.DAY_CAP_TEXT + ": YOUR REPORT WAS NOT SENT.";
         /// Any other refusal (the server being worked on, too many requests, a closed account ...).
         public const string NOT_SENT_TEXT = "YOUR REPORT WAS NOT SENT. TRY AGAIN LATER.";
 
@@ -326,6 +328,8 @@ namespace WolfArena.Server
                 return PAUSED_TEXT;
             if (a.Code == 0 && a.Err == "net")
                 return NO_INTERNET_TEXT;
+            if (a.Err == ServerApi.DAY_CAP_ERR)
+                return BUSY_TEXT;
             return NOT_SENT_TEXT;
         }
 

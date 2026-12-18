@@ -3,11 +3,13 @@
 // HIGH / DEFAULT sensitivity presets, RESET's question, SOUND, ACCOUNT with the Privacy Notice and DELETE MY DATA's
 // question), HOW TO PLAY from the settings, and back to close them.
 //
-// Android back in the lobby does not reach an open SETTINGS panel on this base: Lobby.GoBack hands back to the panel
-// only while nothing visible comes after it (SettingsPanel.Covered), and the lobby keeps its search layer (always
-// shown, taking no touches) on top of whatever it opens, so back opens the quit dialog over the panel instead. The
-// three checks of a back here then fail as they are; the tour says so (MenusRules.StrayQuit), taps the dialog's CANCEL
-// and does with a tap what that back should have done, so it goes on where the Godot tour goes on.
+// Android back in the lobby reaches an open SETTINGS panel: Lobby.GoBack hands back to the panel while nothing visible
+// comes after it but the lobby's own layers (SettingsPanel.Covered; the search layer the lobby keeps on top of what it
+// opens, its match card, notices and asks are marked as those since sp-fixnow R6-2). Should a back open the quit dialog
+// over the panel again, the three checks of a back here fail as they are; the tour says so (MenusRules.StrayQuit), taps
+// the dialog's CANCEL and does with a tap what that back should have done, so it goes on where the Godot tour goes on.
+// The same walk and its three backs, without a tour run (where SETTINGS opens from the gear or not): the EditMode test
+// LobbyTests.TheMenusToursThreeBacksInTheLobbysSettings.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -127,28 +129,19 @@ namespace WolfArena.Tour.Tests
             yield return AfterStrayQuit("the SETTINGS' X", () => UiKit.Child(sp, "Close"));
         }
 
-        /// <summary>HOW TO PLAY under the tabs: a page with MODES on top; its X closes it. TODO(smallui): its content
-        /// (how_to_play.gd, LobbyHooks.HelpContent): until it is in, the page is empty: its check and PNG are skipped,
-        /// its X is checked.</summary>
+        /// <summary>HOW TO PLAY under the tabs: a page with MODES on top; its X closes it. Its content is how_to_play.gd's
+        /// page (the smallui lane's HowToPlay.Page(), SettingsPanel.OpenHelp; sp-fixnow R6-2: no longer skipped as
+        /// TODO(smallui)).</summary>
         IEnumerator TourHowToPlay(SettingsPanel sp)
         {
-            string modesWhat = GStr.Format("HOW TO PLAY (SETTINGS) explains both modes and first to %d", (long)GameState.ROUNDS_TO_WIN);
             yield return Tap(UiKit.Child(sp, "HowToPlay"));
             yield return Settle(0.6);
+            yield return Shot("m04_how_to_play");
             VisualElement page = UiKit.Child(sp, "Sheet");
             VisualElement modesRow = page?.Q("HowToModes");
-            if (modesRow != null)
-            {
-                yield return Shot("m04_how_to_play");
-                Check(modesRow.childCount == GameState.MODE_NAMES.Count && FindLabel(page, MenusRules.TRAINING_NAME) != null
-                    && FindLabel(page, MenusRules.LONE_WOLF_NAME) != null
-                    && FindLabel(page, MenusRules.FirstTo(GameState.ROUNDS_TO_WIN)) != null, modesWhat);
-            }
-            else
-            {
-                SkipShot("smallui", "m04_how_to_play", "HOW TO PLAY from the SETTINGS, MODES on top");
-                Skip("smallui", modesWhat);
-            }
+            Check(modesRow != null && modesRow.childCount == GameState.MODE_NAMES.Count && FindLabel(page, MenusRules.TRAINING_NAME) != null
+                && FindLabel(page, MenusRules.LONE_WOLF_NAME) != null && FindLabel(page, MenusRules.FirstTo(GameState.ROUNDS_TO_WIN)) != null,
+                GStr.Format("HOW TO PLAY (SETTINGS) explains both modes and first to %d", (long)GameState.ROUNDS_TO_WIN));
             if (page != null)
             {
                 yield return Tap(page.Q("Close"));

@@ -713,6 +713,19 @@ namespace WolfArena.Server
             return t;
         }
 
+        // ---------------------------------------------------------------- the share sheet (not at the pin: NOTES 11.05)
+
+        /// <summary>The room page's SHARE (a phone's share sheet: WhatsApp and every other app that takes a text).</summary>
+        public const string SHARE = "SHARE";
+        /// <summary>The share sheet's title.</summary>
+        public const string SHARE_TITLE = "INVITE YOUR FRIENDS";
+
+        /// <summary>What SHARE sends: ShareRoom's text, then where to get the game when the server named its download page
+        /// (cfg update_url, which ServerApi.CleanUrl keeps on the game's own download site; "" adds nothing). Never a word
+        /// about coins or prizes: an invite is not an advert.</summary>
+        public static string InviteText(string code, bool host, string pin, string downloadLink) =>
+            ShareRoom(code, host, pin) + (string.IsNullOrEmpty(downloadLink) ? "" : " GET THE GAME: " + downloadLink);
+
         /// <summary>RoomPage.start_coins_text: what START says when the host no longer has its own fee (402 "coins").</summary>
         public static string StartCoinsText(long fee) =>
             GStr.Format("YOU NEED %d COINS TO START THIS MATCH: ADD COINS ON THE COINS PAGE, THEN START. THE ROOM STAYS OPEN.", fee);

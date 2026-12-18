@@ -251,6 +251,7 @@ scripts/device_restore.gd 19eeff1 93d2704
   IRestoreLink, which Cloud.Restore takes in RegisterNet (the relay lane's: Cloud drives it as cloud.gd does);
   ServerHost.ResetForTests resets it (a derivation still running waited for). Its id is asked of the phone when it
   is first needed (enabled: phone_id), as Godot's DeviceRestore.new() leaves it "?".
+scripts/device_restore.gd 524c5cd d933fd0   sp-fixnow (R6-2, WELCOME BACK on restore): `var notice` is Core's IRestoreNotice.Notice (Scripts/Core/Services/Services.cs: an interface of its own beside IRestoreLink, so no IRestoreLink stand-in needs it; DeviceRestore.Notice, set by settled and _take_late, cleared by reset), so the login (login.gd _welcome_back) and the lobby (lobby_friends.gd _say_welcome_back) read and clear it through Cloud.Restore
 engine:core/os/time.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   Time.get_datetime_dict_from_unix_time as ist_text uses it (proleptic Gregorian, years past 9999):
   ServerApi.DatetimeFromUnixTime (ServerApi.Texts.cs)

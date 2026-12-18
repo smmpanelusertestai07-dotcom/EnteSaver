@@ -134,6 +134,22 @@ namespace WolfArena.UI
                 LobbyHooks.StubPage(lobby, "PROFILE");
         }
 
+        /// <summary>LobbyHooks.ProfileOpen: lobby.gd's `profile_ui.layer`, PROFILE open over `lobby` (the social screens'
+        /// page, SocialProfile.Layer, inside that lobby).</summary>
+        public static bool ProfileOpen(Lobby lobby)
+        {
+            VisualElement layer = SocialHooks.Current?.Profile.Layer;
+            return layer != null && lobby != null && lobby.Contains(layer);
+        }
+
+        /// <summary>LobbyHooks.CloseProfile: `profile_ui.close()` for Android back (lobby.gd _notification): PROFILE
+        /// closes and the lobby's own controls come back.</summary>
+        public static void CloseProfile(Lobby lobby)
+        {
+            if (ProfileOpen(lobby))
+                SocialHooks.Current.Profile.Close();
+        }
+
         /// <summary>lobby_friends.gd open(kind) for the kinds other lanes build: the CUSTOM ROOM pages ("rooms", "room":
         /// LobbyHooks.OpenRooms when set) and PLAY WITHOUT INTERNET ("local": LobbyHooks.OpenLocal when set, the lan
         /// lane's page); a stand-in page until they are in. Not as Godot (OWNER CHANGE 15 Dec): "local" opens nothing

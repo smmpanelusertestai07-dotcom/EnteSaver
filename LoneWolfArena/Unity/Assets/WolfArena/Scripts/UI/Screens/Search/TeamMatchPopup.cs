@@ -256,16 +256,25 @@ namespace WolfArena.UI
                 status.text = online ? GStr.Format(GROUP_SEARCHING, c.SearchFound, c.SearchNeeded) : QuickSearch.CONNECTING;
         }
 
-        // the search ended without a seat: an old version UPDATE NEEDED, else NO MATCH with why
+        // the search ended without a seat: an old version UPDATE NEEDED, else NO MATCH with why (a ban: the short line,
+        // and the ban notice over the lobby saying why and until when)
         void OnFailed()
         {
-            string err = Bots.Search.Err;
+            MatchSearch s = Bots.Search;
+            string err = s.Err;
             if (string.Equals(err, "version", StringComparison.Ordinal) && lobby?.Dialogs != null)
             {
                 CoinsPage.UpdatePanel(lobby.Dialogs);
                 return;
             }
-            End(string.Equals(err, "banned", StringComparison.Ordinal) ? Searches.BannedText(Bots.Search.BanUntil) : Searches.FailText(err));
+            if (string.Equals(err, "banned", StringComparison.Ordinal))
+            {
+                End(Searches.BannedText(s.BanUntil));
+                if (lobby != null)
+                    BanNotice.ShowOver(lobby.Root, s.BanUntil, s.BanLevel, s.BanReason);
+                return;
+            }
+            End(Searches.FailText(err));
         }
 
         /// _build: SEARCHING..., the time searched, BOTS IN 0:nn, the note, CANCEL (nothing when this popup is open).

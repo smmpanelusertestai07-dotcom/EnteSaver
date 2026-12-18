@@ -138,10 +138,11 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>
-        /// Android back opens the in-match menu: the settings straight away (and they stay open), QUIT MATCH in their tab
-        /// column, the match paused; HUD, EDIT CUSTOM HUD and its editor, back twice; then the HUD gear opens them and
-        /// their X closes them. TODO(smallui): the HUD hidden under them and the editor over the match (the pause
-        /// menu's HUD part): until it is in, those checks and the editor's PNG are skipped.
+        /// Android back opens the in-match menu: the settings straight away (and they stay open), the match's HUD hidden
+        /// under them, QUIT MATCH in their tab column, the match paused; HUD, EDIT CUSTOM HUD and its editor over the
+        /// match, back twice; then the HUD gear opens them and their X closes them. The HUD's hiding and the editor over
+        /// the match are the smallui lane's (App/SmalluiHooks: PauseMenu.HudShown and ShowHud, HudEditor.NewHud;
+        /// sp-fixnow R6-2: no longer skipped as TODO(smallui)).
         /// </summary>
         IEnumerator TourInMatch()
         {
@@ -156,11 +157,7 @@ namespace WolfArena.Tour.Tests
             SettingsPanel psp = pm?.Settings;
             Check(pm != null && pm.panel != null && arena.Paused && psp != null, "back in a match opens the settings at once and keeps them open");
             HUD hud = arena.Hud as HUD;
-            const string hiddenWhat = "the match HUD is hidden under the in-match settings";
-            if (hud != null && hud.Visible)
-                Skip("smallui", hiddenWhat);
-            else
-                Check(hud != null, hiddenWhat);
+            Check(hud != null && !hud.Visible, "the match HUD is hidden under the in-match settings");
             Button quit = psp?.Q<Button>("Quit");
             Check(quit != null && quit.text == MenusRules.QUIT_MATCH && quit.worldBound.xMax <= SettingsPanel.MENU_W + 1f
                 && quit.layout.height >= UiKit.TOUCH_MIN, "QUIT MATCH sits in the settings' tab column");
@@ -172,26 +169,16 @@ namespace WolfArena.Tour.Tests
                 yield return Settle(0.4);
                 yield return Shot("m15_pause_settings");
                 VisualElement edit = psp.Q("EditHud");
-                if (edit != null)
-                {
-                    Check(psp.Q("EditHudNote") == null, "in a match EDIT CUSTOM HUD is there");
-                    // EDIT CUSTOM HUD opens the editor over the match; back closes it to the settings.
-                    yield return Tap(edit);
-                    yield return Settle(0.6);
-                    Check(pm.Q("HudEditor") != null && arena.Paused && AutoTour.CurrentArena() == arena,
-                        "EDIT CUSTOM HUD opens the editor over the paused match");
-                    yield return Shot("m15b_pause_hud_editor");
-                    Back();
-                    yield return Settle(0.4);
-                    Check(pm.Q("HudEditor") == null && psp.panel != null, "back closes the editor, the settings stay");
-                }
-                else
-                {
-                    Skip("smallui", "in a match EDIT CUSTOM HUD is there");
-                    Skip("smallui", "EDIT CUSTOM HUD opens the editor over the paused match");
-                    SkipShot("smallui", "m15b_pause_hud_editor", "the HUD editor over the paused match");
-                    Skip("smallui", "back closes the editor, the settings stay");
-                }
+                Check(edit != null && psp.Q("EditHudNote") == null, "in a match EDIT CUSTOM HUD is there");
+                // EDIT CUSTOM HUD opens the editor over the match; back closes it to the settings.
+                yield return Tap(edit);
+                yield return Settle(0.6);
+                Check(pm.Q("HudEditor") != null && arena.Paused && AutoTour.CurrentArena() == arena,
+                    "EDIT CUSTOM HUD opens the editor over the paused match");
+                yield return Shot("m15b_pause_hud_editor");
+                Back();
+                yield return Settle(0.4);
+                Check(pm.Q("HudEditor") == null && psp.panel != null, "back closes the editor, the settings stay");
                 Back();
                 yield return Settle(0.4);
                 Check(FindPauseMenu() == null && !arena.Paused && hud != null && hud.Visible,

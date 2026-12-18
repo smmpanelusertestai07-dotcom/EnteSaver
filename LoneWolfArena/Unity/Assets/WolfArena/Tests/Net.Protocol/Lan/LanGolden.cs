@@ -92,6 +92,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 lan.Cloud.UseKey(Key(key));
             return lan;
         }
+
+        /// Whether SaveTables knows an outfit main has (main's blaze, phantom and strike came after its first table).
+        internal static bool OutfitKnown(string id) => SaveTables.BundleInfoId(id) == id;
     }
 
     /// A connection that keeps what is put on it (StreamPeerTCP.put_data).

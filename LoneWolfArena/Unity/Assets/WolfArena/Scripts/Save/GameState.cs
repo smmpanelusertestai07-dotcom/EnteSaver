@@ -218,10 +218,12 @@ namespace WolfArena.Save
             // (rounds), "kills", "damage", "headshots", "t" (unix time)}]; a DUO / SQUAD match also keeps "size" (2 |
             // 4), "bots" (how many fighters were bots) and "with" (the friend on this player's team, "" when none).
             "history", NoItems());
-        /// The poses WARDROBE offers. LOBBY POSE: "" the game's own, STAND TALL (up to 1.13 "" was a random gesture now and
-        /// then), "random" a random gesture now and then, else a gesture clip (WardrobeRules.LobbyPoseClip). VICTORY POSE:
-        /// "" the game's own choice, else a clip. An unknown value reads as "". [sp-lineup] "random" as game.gd has it
-        /// since 1.14.
+        /// The poses WARDROBE offers. LOBBY POSE: "" the game's own, STAND TALL (CharacterModel.STANCE; up to 1.13 "" was a
+        /// random gesture now and then, so every player who never chose stands tall now), "random" a random gesture now
+        /// and then, else a gesture clip (WardrobeRules.LobbyPoseClip: game.gd lobby_pose_clip). VICTORY POSE: "" the
+        /// game's own choice, else a clip. An unknown value reads as "" (an older game reads "random" so). game.gd
+        /// LOBBY_POSES past the pin (RANDOM, 1.14): Goldens/Save/wardrobe_save.json (make_wardrobe_save.gd) holds it, and
+        /// _sanitize_profile and a signed profile that keep it; game_constants.json keeps the pin's list.
         public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });
         public static readonly ReadOnlyCollection<string> VICTORY_POSES = Array.AsReadOnly(new[] { "", "victory", "victory_pose" });
         /// Lifetime counters (whole numbers, 0..COUNTER_MAX) and the ones kept per mode (in "modes").

@@ -4,7 +4,8 @@
 // both when there is one (NewHud, else the arena's ArenaEntry.NewHud: the HUD lane's HUD, as team_arena_net.gd keeps
 // arena.gd's HUD.new()), and the screens over the match (OnlineScreens: flow's PauseMenu, as arena.gd's pause_layer holds
 // it online, hiding the match's HUD while it is open: pause_menu.gd _hide_match_hud). TeamArenaNetEntry calls Attach
-// once, in its Start, after its own OnlineControls (one line, append-only).
+// once, in its Start, after its own OnlineControls (one line, append-only). The match's effects are warmed up once as it
+// is attached (arena.gd _ready's Effects.warm_up(self), which team_arena_net.gd keeps: Arena.WarmUpEffects).
 // QUIT MATCH (PauseMenu: the record first, arena.gd record_left, then out) leaves the room (OnlineMatch.Quit, also while
 // the line is lost) and the scene at once, as pause_menu.gd _quit_now does (Game.goto_lobby): game.gd's team_match
 // cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TeamArenaNetEntry's own way back).
@@ -165,6 +166,7 @@ namespace WolfArena.App
                     stand.Session = null;        // (the HUD's touch controls drive the player now; the switch stays on)
             }
             arena.Bind();
+            Arena.WarmUpEffects?.Invoke(arena);  // sp-fixnow: Effects.warm_up(self) (team_arena_net.gd keeps arena.gd _ready's)
             return arena;
         }
 

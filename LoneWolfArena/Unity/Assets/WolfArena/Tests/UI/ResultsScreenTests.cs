@@ -61,7 +61,7 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void DropTheServices()
         {
-            ResultsScreen.HeroFactory = () => new CapsuleHeroView();
+            ResultsScreen.HeroFactory = () => new ModelHeroView();
             CarryOver.ResetForTests();
             Services.Reset();
             fonts.Dispose();
@@ -651,6 +651,86 @@ namespace WolfArena.UI.Tests
             {
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
             }
+        }
+
+        // ---------------------------------------------------------------- the hero (results_screen.gd _build_hero_view)
+
+        /// <summary>A hero that writes down what the screen asks of it.</summary>
+        sealed class FakeHero : IHeroView
+        {
+            public readonly List<string> Calls = new List<string>();
+            public void Show(VisualElement box, bool victory, string bundle, string victoryClip) =>
+                Calls.Add((box != null ? box.name : "no box") + "|" + (victory ? "victory" : "calm") + "|" + bundle + "|" + victoryClip);
+            public void SetActive(bool on) => Calls.Add(on ? "on" : "off");
+            public void Dispose() => Calls.Add("disposed");
+        }
+
+        [Test]
+        public void TheVictoryClipIsTheWardrobesPoseOrTheGamesOwn()
+        {
+            var p = new GDict();
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory_pose"), "no pose chosen: the game's own");
+            p["victory_pose"] = "";
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory_pose"), "\"\" = the game's own choice");
+            p["victory_pose"] = "victory";
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory"));
+            p["victory_pose"] = "victory_pose";
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory_pose"));
+            p["victory_pose"] = "dance";
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory_pose"), "not a VICTORY_POSES clip");
+            p["victory_pose"] = "VICTORY";
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory_pose"), "compared as written");
+            p["victory_pose"] = 1L;
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory_pose"));
+            p["victory_pose"] = null;
+            Assert.That(ResultsScreen.VictoryClip(p), Is.EqualTo("victory_pose"), "String(null) is \"<null>\"");
+            Assert.That(ResultsScreen.VictoryClip(null), Is.EqualTo("victory_pose"));
+        }
+
+        [Test]
+        public void TheHeroWearsTheProfilesOutfitInTheWardrobesVictoryPose()
+        {
+            game.Profile["bundle"] = "desert";
+            game.Profile["victory_pose"] = "victory";
+            var won = new FakeHero();
+            ResultsScreen.HeroFactory = () => won;
+            var s = Open(Result(true));
+            Assert.That(won.Calls, Is.EqualTo(new[] { "HeroView|victory|desert|victory", "on" }), "filmed while page 1 shows");
+            Assert.That(s.Q<VisualElement>("Page1").Q<VisualElement>("HeroView"), Is.Not.Null, "the hero's box is on page 1");
+            game.Profile["victory_pose"] = "";
+            var lost = new FakeHero();
+            ResultsScreen.HeroFactory = () => lost;
+            Open(Result(false));
+            Assert.That(lost.Calls, Is.EqualTo(new[] { "HeroView|calm|desert|victory_pose", "on" }), "a defeat stands calm");
+            var drawn = new FakeHero();
+            ResultsScreen.HeroFactory = () => drawn;
+            Open(Result(false, true));
+            Assert.That(drawn.Calls, Is.EqualTo(new[] { "HeroView|calm|desert|victory_pose", "on" }), "so does a draw");
+            s.ShowPage(2);
+            Assert.That(won.Calls[won.Calls.Count - 1], Is.EqualTo("off"), "page 2: the hero is not filmed");
+        }
+
+        [Test]
+        public void TheModelHeroKeepsGodotsStageAndMakesNothingOutsidePlay()
+        {
+            Assert.That(ModelHeroView.MODEL_YAW, Is.EqualTo(Mathf.PI - 0.15f), "faces the camera, a little turned");
+            Assert.That(GodotSpace.YawToUnityDeg(ModelHeroView.MODEL_YAW), Is.EqualTo(-171.4056f).Within(1e-3f));
+            Assert.That(ModelHeroView.KEY_ENERGY, Is.EqualTo(1.25f));
+            Assert.That(ModelHeroView.KEY_FROM, Is.EqualTo(new Vector3(2f, 3f, 3f)));
+            Assert.That(ModelHeroView.RIM_ENERGY, Is.EqualTo(3f));
+            Assert.That(ModelHeroView.RIM_RANGE, Is.EqualTo(6f));
+            Assert.That(ModelHeroView.DISC_ALPHA, Is.EqualTo(0.45f));
+            Assert.That(CapsuleHeroView.FOV, Is.EqualTo(36f));
+            Assert.That(CapsuleHeroView.DISC_RADIUS, Is.EqualTo(0.62f));
+            var hero = new ModelHeroView();
+            var box = new VisualElement { name = "HeroView" };
+            hero.Show(box, true, "default", "victory_pose");      // (edit mode: no stage, no picture)
+            Assert.That(hero.Root, Is.Null);
+            Assert.That(hero.Target, Is.Null);
+            Assert.That(hero.Model, Is.Null);
+            hero.SetActive(false);
+            hero.Dispose();
+            hero.Dispose();
         }
 
         // ---------------------------------------------------------------- the match's end to its results

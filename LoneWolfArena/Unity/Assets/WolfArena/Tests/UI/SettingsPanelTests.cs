@@ -2057,6 +2057,31 @@ namespace WolfArena.UI.Tests
             Assert.That(changes, Is.EqualTo(2));
         }
 
+        /// <summary>settings_panel.gd _process: "The HUD page's picture follows a layout saved while it shows (the editor
+        /// over a match)": a Game.hud_layout that is not the one it was drawn with (is_same: the HUD editor's save, DELETE
+        /// MY DATA's {}) draws it again, once; with no picture nothing is drawn.</summary>
+        [Test]
+        public void TheHudPictureFollowsALayoutSavedWhileItShows()
+        {
+            var p = Open();
+            p.ShowTab(6);
+            Assert.That(p.HudTile, Is.Not.Null);
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(0), "drawn with the layout it has");
+            game.SaveHudLayout(HudLayout.ToSave(HudLayout.Current(new GDict())));
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(1), "a save: drawn again");
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(1), "once");
+            game.HudLayout = new GDict();
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(2), "DELETE MY DATA's");
+            p.ShowTab(0);
+            game.HudLayout = new GDict();
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(2), "no picture: nothing to draw");
+        }
+
         /// <summary>make_ui.gd's hud_tile_draw: the HUD page's tile drawn at its size (the page opened on a 1280 x 720
         /// screen): the arena picture under the tab, draw_layout into it, the yellow frame, the MY HUD tab.</summary>
         [Test]
@@ -2647,6 +2672,17 @@ namespace WolfArena.UI.Tests
             UiLayout.SetVisible(popup, false);
             Assert.That(p.Covered(), Is.False, "a hidden one does not cover it");
             popup.RemoveFromHierarchy();
+            // a Godot CanvasLayer kept as a later child (the lobby's SearchLayer) is no Control on top of it
+            var layer = new VisualElement { name = "SearchLayer" };
+            UiLayout.MarkCanvasLayer(layer);
+            lobby.Add(layer);
+            Assert.That(UiLayout.IsCanvasLayer(layer) && !UiLayout.IsCanvasLayer(popup), Is.True);
+            Assert.That(p.Covered(), Is.False, "a canvas layer covers no panel");
+            UiLayout.SetVisible(popup, true);
+            lobby.Add(popup);
+            Assert.That(p.Covered(), Is.True, "a popup still does, the layer before or after it");
+            popup.RemoveFromHierarchy();
+            layer.RemoveFromHierarchy();
             // a task that must not be left halfway (DELETE MY DATA)
             p.Busy = true;
             p.GoBack();

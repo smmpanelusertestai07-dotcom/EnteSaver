@@ -35,6 +35,7 @@ namespace WolfArena.UI.Tests
         {
             Services.Reset();
             Searches.ResetForTests();
+            BanNotice.ResetForTests();
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
             audio = new FakeAudio();
@@ -50,6 +51,7 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void TearDown()
         {
+            BanNotice.ResetForTests();
             Searches.ResetForTests();
             Services.Reset();
             fonts.Dispose();
@@ -272,16 +274,39 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void ABanSaysUntilWhen()
+        public void ABanShowsTheBanNoticeWhyAndUntilWhen()
         {
             online.Start(lobby, "team_search", 2);
             var d = new GDict();
             d["until"] = 1796000000L;
             d["level"] = 1L;
+            d["reason"] = "aim";
             desk.Fail("banned", d);
-            Assert.That(Notice(), Is.EqualTo(Searches.BannedText(1796000000L)));
-            Assert.That(lobby.Texts(), Does.Contain("LONE WOLF DUO"));
+            BanNotice n = BanNotice.Current;
+            Assert.That(n, Is.Not.Null, "the ban notice");
+            Assert.That((n.UntilS, n.Level, n.Reason), Is.EqualTo((1796000000L, 1L, "aim")));
+            Assert.That(lobby.Root.Q<BanNotice>(), Is.SameAs(n), "over the lobby (the fake's root is in no document)");
+            Assert.That(n.Why.text, Is.EqualTo(BanWords.Why("aim")));
+            Assert.That(n.Until.text, Is.EqualTo(BanWords.Until(1796000000L)));
+            Assert.That(Notice(), Is.Null, "no second notice under it");
+            Assert.That(lobby.Dialogs.Modal, Is.Null);
             Assert.That(online.SearchKind(), Is.EqualTo(""));
+            Assert.That(BanNotice.Back(), Is.True, "Android back closes it");
+            Assert.That(lobby.Root.Q<BanNotice>(), Is.Null);
+        }
+
+        [Test]
+        public void AQuickMatchBanShowsTheNoticeToo()
+        {
+            online.Start(lobby, "quick", 1);
+            var d = new GDict();
+            d["until"] = 0L;
+            d["level"] = 4L;
+            desk.Fail("banned", d);
+            Assert.That(BanNotice.Current, Is.Not.Null);
+            Assert.That(BanNotice.Current.Until.text, Is.EqualTo(BanWords.FOR_GOOD));
+            Assert.That(BanNotice.Current.Why.text, Is.EqualTo(BanWords.RULES_LINE), "no reason: the rules line");
+            Assert.That(Notice(), Is.Null);
         }
 
         [Test]

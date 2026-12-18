@@ -1319,10 +1319,8 @@ namespace WolfArena.Game.Online
                 wallsRoot.SetParent(transform, false);
             }
             var forward = GodotSpace.ToUnity(new GVec3((float)-Math.Sin(e.Yaw), 0f, (float)-Math.Cos(e.Yaw)));
-            ShieldWall w = ShieldWall.Place(wallsRoot, world, U(e.X, e.Y, e.Z), forward);
+            ShieldWall w = ShieldWall.Place(wallsRoot, world, U(e.X, e.Y, e.Z), forward);     // its foam: its own _announce
             walls[e.Id] = w;
-            // TODO(arena): shield_wall.gd _announce's foam, while ShieldWall does not draw it itself
-            Effects.ShieldForm(this, w.transform);
             Wear(w, e.Hp);
         }
 
@@ -1355,10 +1353,7 @@ namespace WolfArena.Game.Online
             double down = w.Hp - hp;
             if (down <= 0.0)
                 return;
-            Vector3 at = w.transform.position;
-            w.TakeBullet(down);
-            if (w.Queued)
-                Effects.ShieldBreak(this, at);       // TODO(arena): shield_wall.gd _break's shards, as for the foam
+            w.TakeBullet(down);              // at 0 its own _break: the shards and the sound
         }
 
         /// WALL_GONE: the room's (its HP or its 45 s ran out), a new round's or an expired one: the wall goes.

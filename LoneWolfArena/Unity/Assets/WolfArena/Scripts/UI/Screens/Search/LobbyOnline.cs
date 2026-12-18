@@ -661,7 +661,8 @@ namespace WolfArena.UI
         }
 
         /// A search that ended without a seat: an old version UPDATE NEEDED (lobby_coins.gd update_panel), a ban the
-        /// notice saying until when, the rest why (new texts: the Godot game had no match server).
+        /// ban notice (why, until when: BanNotice over the lobby), the rest why (new texts: the Godot game had no match
+        /// server).
         void OnFailed(MatchSearch s, string title)
         {
             if (team != null && team.Search == s)
@@ -677,7 +678,12 @@ namespace WolfArena.UI
                 CoinsPage.UpdatePanel(l.Dialogs);
                 return;
             }
-            l.Dialogs.Notice(title, string.Equals(s.Err, "banned", StringComparison.Ordinal) ? Searches.BannedText(s.BanUntil) : Searches.FailText(s.Err));
+            if (string.Equals(s.Err, "banned", StringComparison.Ordinal))
+            {
+                BanNotice.ShowOver(l.Root, s.BanUntil, s.BanLevel, s.BanReason);
+                return;
+            }
+            l.Dialogs.Notice(title, Searches.FailText(s.Err));
         }
 
         // a group search ended (a seat, or an error): PLAYERS n/N gone, the leader's group "idle" with its roster sent at

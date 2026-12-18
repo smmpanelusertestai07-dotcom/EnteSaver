@@ -198,6 +198,7 @@ namespace WolfArena.UI
         void BuildSearchLayer()
         {
             SearchLayer = new VisualElement { name = "SearchLayer", pickingMode = PickingMode.Ignore };
+            UiLayout.MarkCanvasLayer(SearchLayer);      // (Godot's CanvasLayer: no Control over SETTINGS: SettingsPanel.Covered)
             UiKit.FullRect(SearchLayer);
             Add(SearchLayer);
             searchHolder = new VisualElement { name = "SearchHolder", pickingMode = PickingMode.Ignore };
@@ -1113,10 +1114,13 @@ namespace WolfArena.UI
         /// <summary>
         /// Android back (NOTIFICATION_WM_GO_BACK_REQUEST): "closes the top-most layer (settings, the TEAM box, a popup:
         /// its own way back, PROFILE, the wardrobe); with nothing open it cancels a running search (the search tab's X),
-        /// else asks before quitting; while START's match loading runs it does nothing."
+        /// else asks before quitting; while START's match loading runs it does nothing." The port's own: a ban notice
+        /// (BanNotice, over the lobby's UI document) is the top-most layer and closes first.
         /// </summary>
         public void GoBack()
         {
+            if (BanNotice.Back())
+                return;
             if (StartButton == null || StartButton.Disabled)
                 return;                     // the match is loading
             var sp = FindSettings();
@@ -1129,6 +1133,8 @@ namespace WolfArena.UI
                 Dialogs.Back();
             else if (Dialogs.SizeBox != null)
                 Dialogs.CloseSizeBox();
+            else if (ProfileToClose())
+                LobbyHooks.CloseProfile(this);      // profile_ui.close()
             else if (Wardrobe.IsOpenOn(this))
                 Wardrobe.Find(this).Close();        // _close_wardrobe
             else if (SearchKind().Length != 0 && Search != null && Search.OnCancel != null)
@@ -1136,6 +1142,12 @@ namespace WolfArena.UI
             else
                 Dialogs.ConfirmQuit();
         }
+
+        /// <summary>lobby.gd's `profile_ui.layer` for Android back: PROFILE (the social lane's page) is open over this lobby
+        /// and the social screens can close it (LobbyHooks.ProfileOpen and CloseProfile, both set by App's
+        /// SocialIntegration). Private and named apart from the rooms lane's public Lobby.ProfileOpen (its node "Profile"
+        /// on the lobby, for lobby_bare), so the two lanes' lobbies merge into one that compiles.</summary>
+        bool ProfileToClose() => LobbyHooks.ProfileOpen != null && LobbyHooks.CloseProfile != null && LobbyHooks.ProfileOpen(this);
 
         /// <summary>True until the first frame ran (tests).</summary>
         public bool BeforeFirstFrame => firstFrame;

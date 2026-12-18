@@ -327,10 +327,17 @@ namespace WolfArena.Server
             Http(req, (code, text) =>
             {
                 Busy = false;
-                GDict data = text != "" && GodotJson.TryParse(text, out object parsed, out _, out _) && parsed is GDict d ? d : new GDict();
+                GDict data = new GDict();
+                bool ours = false;
+                if (text != "" && GodotJson.TryParse(text, out object parsed, out _, out _) && parsed is GDict d)
+                {
+                    data = d;
+                    ours = true;
+                }
                 bool ok = code == 200 && data.Get("ok") is bool yes && yes;
                 string err = data.Get("err") is string e ? e : "";
-                Answer(job, ok, data, ok ? "" : (err != "" ? err : "net"), code);
+                DayCapped = !ours && IsDayCapPage(text);
+                Answer(job, ok, data, ok ? "" : (err != "" ? err : (DayCapped ? DAY_CAP_ERR : "net")), code);
                 Pump();
             });
         }
@@ -393,6 +400,7 @@ namespace WolfArena.Server
             object parsed = text != "" ? GodotJson.ParseString(text) : null;
             if (parsed is GDict d)
                 data = d;
+            DayCapped = !(parsed is GDict) && IsDayCapPage(text);    // (Cloudflare's page, not ours: DAY_CAP_ERR below)
             object now = data.Get("now");
             if (IsNum(now))
                 ServerOffset = GV.Int(now) - clock.UnixMs;
@@ -421,7 +429,7 @@ namespace WolfArena.Server
                     ClosedNow(false, "", data.Get("what") is string what ? what : "");
                 else if (!ok && code == 400 && err == "bad" && Has(CFG_BAD_PATHS, job.Path))
                     CfgSoon();                       // (a fee, pack or amount the owner may have taken away)
-                Answer(job, ok, data, ok ? "" : (err != "" ? err : "net"), code);
+                Answer(job, ok, data, ok ? "" : (err != "" ? err : (DayCapped ? DAY_CAP_ERR : "net")), code);
             }
             Pump();
         }
