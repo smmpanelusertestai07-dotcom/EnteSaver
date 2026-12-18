@@ -300,24 +300,41 @@ static func read_json(b: PackedByteArray) -> Dictionary:
 	return j.data as Dictionary
 
 
-## A JSON text's strings (skipped) and the number-like runs between them.
-static var _num_rx: RegEx = null
-
-
 ## Whether every number outside the strings of a JSON text is one the engine reads without a word:
 ## at most 24 characters and an exponent of at most two digits (the engine warns "Exponent too high"
 ## for 1e999 or a 600-digit number as it reads it). The game's own messages carry only small whole
-## numbers; a string (a key, an id, a code) may hold any digits.
+## numbers; a string (a key, an id, a code) may hold any digits. One pass from left to right, so a
+## stranger's packet costs no more than its length whatever it holds (a search that started again
+## at every quote of a string never closed cost the square of it): a string runs to its closing
+## quote (a backslash takes the next character with it; one never closed runs to the end, and the
+## parse refuses it); a run of 0-9 + - . e E outside the strings is a number, and its exponent is
+## what follows its first e, less the signs right after that e.
 static func _numbers_tame(text: String) -> bool:
-	if _num_rx == null:
-		_num_rx = RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)*\"|[-+0-9.eE]+")
-	for m: RegExMatch in _num_rx.search_all(text):
-		var s := m.get_string()
-		if s.begins_with("\""):
-			continue
-		var e := s.findn("e")
-		if s.length() > 24 or (e >= 0 and s.substr(e + 1).lstrip("+-").length() > 2):
-			return false
+	var in_string := false
+	var escaped := false
+	var run := 0                           # the number being read: its characters so far
+	var exponent := -1                     # its exponent's (-1: no e yet)
+	for c: int in text.to_ascii_buffer():
+		if in_string:
+			if escaped:
+				escaped = false
+			elif c == 0x5C:                # \
+				escaped = true
+			elif c == 0x22:                # "
+				in_string = false
+		elif (c >= 0x30 and c <= 0x39) or c == 0x2B or c == 0x2D or c == 0x2E or c == 0x45 or c == 0x65:     # 0-9 + - . E e
+			run += 1
+			if exponent < 0:
+				if c == 0x45 or c == 0x65:
+					exponent = 0
+			elif exponent > 0 or (c != 0x2B and c != 0x2D):
+				exponent += 1
+			if run > 24 or exponent > 2:
+				return false
+		else:
+			run = 0
+			exponent = -1
+			in_string = c == 0x22
 	return true
 
 
@@ -864,9 +881,9 @@ func _poll_tcp() -> void:
 
 
 ## A frame from the other phone: a room message, or (the guest) the host's plain answer to the
-## pairing: "wait" (its player is asked: wait up to ACCEPT_WAIT_MS and a little, not JOIN_TIMEOUT_MS;
-## only the first one counts, so a host cannot keep this phone waiting), "ok" (let in: the room
-## handshake then has JOIN_TIMEOUT_MS) or "no" with why.
+## pairing: "wait" (its player is asked: wait up to ACCEPT_WAIT_MS and a little, not JOIN_TIMEOUT_MS),
+## "ok" (let in: the room handshake then has JOIN_TIMEOUT_MS) or "no" with why. Only the first "wait"
+## and the first "ok" count, so a host cannot keep this phone waiting by saying them again.
 func _on_frame(f: PackedByteArray) -> void:
 	if f[0] == 1:
 		if _room != "":
@@ -877,10 +894,11 @@ func _on_frame(f: PackedByteArray) -> void:
 	var d := read_json(f)
 	match _kind(d):
 		"ok":
-			_ok = true
-			waiting_accept = false
-			if _accept_ms > 0:
-				_accept_ms = Time.get_ticks_msec()
+			if not _ok:
+				_ok = true
+				waiting_accept = false
+				if _accept_ms > 0:
+					_accept_ms = Time.get_ticks_msec()
 		"wait":
 			if not _ok and _room != "" and not waiting_accept:
 				waiting_accept = true

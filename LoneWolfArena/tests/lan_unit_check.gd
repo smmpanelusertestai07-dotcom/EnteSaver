@@ -4,13 +4,15 @@ extends RefCounted
 ## field, its key of the one form this game writes; a JOIN's question with a random number made for
 ## each search, never the player id; a host of another protocol listed as UPDATE NEEDED and never
 ## joined; a JOIN of another protocol noticed by the host, not answered); everything read from the
-## network without a sound (junk prints nothing); the optional features (caps); pairing (the right
+## network without a sound (junk prints nothing) and in one pass (a frame whose string never closes
+## costs no more than its length); the optional features (caps); pairing (the right
 ## code gives both phones the same room keys; a wrong code, a changed field, someone else's key or
 ## signature, a key of another form, an old nonce and a blocked player are refused; one try a
 ## second; MAX_TRIES wrong codes change the code and no try counts for LOCK_MS); the host's ACCEPT
 ## over real connections on this machine (the guest waits in the one asking slot past PAIR_WAIT_MS,
 ## a second guest is busy, no answer in time, NO, a guest that gives up, ACCEPT and the room over
-## the same connection; the exact frames); the send queue (a phone that takes nothing ends the
+## the same connection; the exact frames; a host that says "ok" again and again cannot keep the
+## guest waiting); the send queue (a phone that takes nothing ends the
 ## match as connection lost and never holds this one); the room on top (Cloud's encrypted
 ## messages: tampered and replayed ones dropped), the drop rules a match keeps (silence = "left",
 ## away = "connection lost"); and a match without internet kept out of RECENT.
@@ -33,9 +35,11 @@ static func run(runner: Node) -> void:
 	var third_key := c.generate_rsa(2048)
 	me._discovery(host_key, guest_key)
 	me._quiet(host_key)
+	me._unclosed()
 	me._caps()
 	me._pairing(host_key, guest_key)
 	me._accept(host_key, guest_key, third_key)
+	me._ok_once(host_key, guest_key)
 	me._recent()
 	Game.profile = saved_profile
 	Game.last_result = saved_result
@@ -303,6 +307,56 @@ func _quiet(key: CryptoKey) -> void:
 		and Lan.read_json("{\"a\":-12.5e+10,\"b\":\"0123456789012345678901234567890123\"}".to_utf8_buffer()).size() == 2,
 		"strings with any digits and plain numbers still read")
 	h.free()
+
+
+## A frame as long as a pairing frame may be (Cloud.MAX_MESSAGE) that opens a string and never
+## closes it, full of escaped quotes: dropped without a sound, and as fast as the same frame with
+## its string closed (the number check reads a text once, from left to right; a search that started
+## again at every quote took about 50 ms for it, hundreds of times the closed one). And the check's
+## answers: digits in a string are no number, an escaped quote ends no string, an escaped backslash
+## before a quote does, the signs right after an e are not its digits, a number has at most 24
+## characters and two exponent digits.
+func _unclosed() -> void:
+	var unclosed := ("{\"" + "\\\"".repeat(2047)).to_ascii_buffer()
+	var closed := ("{\"" + "\\\"".repeat(2045) + "\":1}").to_ascii_buffer()
+	var reports := Reports.new()
+	OS.add_logger(reports)
+	var dropped := true
+	var read := true
+	var slow := 1 << 40                     # the best of 5 reads, in microseconds
+	var fast := 1 << 40
+	for i in 5:
+		var t0 := Time.get_ticks_usec()
+		dropped = Lan.read_json(unclosed).is_empty() and dropped
+		var t1 := Time.get_ticks_usec()
+		read = Lan.read_json(closed).size() == 1 and read
+		var t2 := Time.get_ticks_usec()
+		slow = mini(slow, t1 - t0)
+		fast = mini(fast, t2 - t1)
+	var heard := reports.n
+	printerr("lan_unit_check: a line the logger must hear (its own control)")
+	OS.remove_logger(reports)
+	_check(unclosed.size() == Cloud.MAX_MESSAGE and closed.size() == Cloud.MAX_MESSAGE and dropped and read and heard == 0
+		and reports.n == 1 and slow <= 8 * fast + 2000,
+		"a %d-byte frame whose string never closes is dropped quietly and as fast as the same one closed (%d us, closed %d us; %d lines: %s)"
+		% [unclosed.size(), slow, fast, heard, str(reports.seen)])
+	var answers := {
+		"{\"lw\":4,\"t\":\"seek\",\"n\":\"1e999\"}": true,
+		"{\"lw\":1e999}": false,
+		"{\"a\":\"x\\\",1e999\"}": true,
+		"{\"a\":\"x\\\\\",\"b\":1e999}": false,
+		"{\"a\":-12.5e+10,\"b\":1E-02,\"c\":1e+-+99}": true,
+		"{\"a\":1e+100}": false,
+		"{\"a\":1e5e5}": false,
+		"{\"a\":%s}" % "1".repeat(24): true,
+		"{\"a\":%s}" % "1".repeat(25): false,
+		"{\"a\":true,\"b\":false,\"c\":null}": true,
+	}
+	var wrong: Array[String] = []
+	for text: String in answers:
+		if Lan._numbers_tame(text) != answers[text]:
+			wrong.append(text)
+	_check(wrong.is_empty(), "the number check's answers (wrong: %s)" % str(wrong))
 
 
 func _caps() -> void:
@@ -580,6 +634,48 @@ func _accept(host_key: CryptoKey, guest_key: CryptoKey, third_key: CryptoKey) ->
 	h.free()
 	g.free()
 	third.free()
+
+
+## A host that lets the guest in ("ok") and then says "ok" again and again without ever starting the
+## match: only its first "ok" counts (as only the first "wait"), so the guest still gives up
+## JOIN_TIMEOUT_MS after it (Cloud._tick_room): a host cannot keep this phone waiting.
+func _ok_once(host_key: CryptoKey, guest_key: CryptoKey) -> void:
+	Game.profile.name = "WIFI WOLF"
+	var h := _host(host_key)
+	var port := TCPServer.new()             # (the host's game port: it takes the connection and never answers)
+	if port.listen(0, "127.0.0.1") != OK:
+		_check(false, "a game port on this machine for the repeated \"ok\" check")
+		h.free()
+		return
+	h._server_port = port.get_local_port()
+	var listed := Lan.read_beacon(JSON.stringify(h.beacon()).to_utf8_buffer())
+	listed["ip"] = "127.0.0.1"
+	Game.profile.name = "GUEST WOLF"
+	var g := _guest(guest_key)
+	g.role = "join"
+	g.hosts[h.my_id] = listed
+	var gave_up: Array[String] = []
+	g.invite_failed.connect(func(who: String) -> void: gave_up.append(who))
+	var ok := "{\"t\":\"ok\"}".to_utf8_buffer()
+	var joined := g.join(h.my_id, h.code)
+	g._on_frame("{\"t\":\"wait\"}".to_utf8_buffer())
+	g._on_frame(ok)
+	var first := g._accept_ms
+	var let_in := g._ok and not g.waiting_accept and absi(first - Time.get_ticks_msec()) < 3000
+	var moved := 0                          # how far a later "ok" moved the give-up clock (ms)
+	for i in 3:
+		OS.delay_msec(20)
+		g._on_frame(ok)
+		moved = maxi(moved, g._accept_ms - first)
+	g._tick_room(0.0, first + Cloud.JOIN_TIMEOUT_MS)
+	var waits := g._room != "" and gave_up.is_empty()
+	g._tick_room(0.0, first + Cloud.JOIN_TIMEOUT_MS + 1)
+	_check(joined and let_in and moved == 0 and waits and g._room == "" and gave_up == ["WIFI WOLF"],
+		"a host that says \"ok\" again and again cannot keep the guest waiting: it gives up %d s after the first (moved %d ms, gave up: %s)"
+		% [Cloud.JOIN_TIMEOUT_MS / 1000, moved, str(gave_up)])
+	g.free()
+	h.free()
+	port.stop()
 
 
 ## S6: a match without internet stays in HISTORY only; RECENT lists the online opponents.
