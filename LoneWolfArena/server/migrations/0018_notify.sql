@@ -46,8 +46,9 @@ CREATE TABLE push_devices (
 CREATE INDEX push_devices_pid ON push_devices (pid);
 CREATE INDEX push_devices_seen ON push_devices (seen);
 
--- note_prefs: per player, the newest personal note (read_n) and message to everybody (cast_read)
--- read; news: alerts for news (N1b); cast_day: the IST day of the last cast alert (N1b).
+-- note_prefs: per player, the newest note read (read_n: its n) and the newest message to everybody
+-- read (cast_read: its `at`, the time it began to show: one set for later gets its id when it is
+-- made); news: alerts for news (N1b); cast_day: the IST day of the last cast alert (N1b).
 CREATE TABLE note_prefs (
   pid TEXT PRIMARY KEY,
   news INTEGER NOT NULL DEFAULT 0 CHECK (news IN (0, 1)),

@@ -6,6 +6,7 @@ import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
 import { reservedIn } from './names.js';
+import { inboxOf, inboxStatement, notesOn, verOf } from './notify.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
@@ -176,10 +177,21 @@ export async function lobby(cx) {
   const since = s === null ? 0 : Number(s);
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
-  const [a, inv] = await db.batch([db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)]);
+  // the INBOX's count, only while `notes` is on (src/notify.js): off, the batch is its two statements
+  const inbox = notesOn(await cfgOf(cx));
+  const stmts = [db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)];
+  if (inbox) stmts.push(inboxStatement(db, acct.id, cx.now, verOf(cx.url.searchParams.get('v'))));
+  const [a, inv, box] = await db.batch(stmts);
   const mine = a.results[0];
   return ok(
-    { coins: mine.coins, win_coins: mine.win_coins, bought: rupeesOf(mine.bought_paise), active: mine.active || '', invites: inv.results.map((c) => card(c)) },
+    {
+      coins: mine.coins,
+      win_coins: mine.win_coins,
+      bought: rupeesOf(mine.bought_paise),
+      active: mine.active || '',
+      invites: inv.results.map((c) => card(c)),
+      ...(inbox ? { inbox: inboxOf(box.results[0]) } : {}),
+    },
     cx.now
   );
 }

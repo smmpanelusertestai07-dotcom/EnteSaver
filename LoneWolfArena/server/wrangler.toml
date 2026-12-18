@@ -32,9 +32,10 @@ migrations_dir = "migrations"
 
 # The sweep: open challenges past OPEN_MAX are refunded, started ones past their deadline or
 # REPORT_WAIT are decided, and the per-IP account counters older than two days are deleted; once
-# an hour, the reports' upkeep (README REPORTS).
+# an hour, the reports' upkeep (README REPORTS). The second schedule is the notes cron (README THE
+# INBOX, src/notify.js NOTES_CRON: the same string): the INBOX's upkeep only.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["*/5 * * * *", "3,8,13,18,23,28,33,38,43,48,53,58 * * * *"]
 
 # Workers Logs: what the code writes (never a key, a signature, a recovery code, a UPI ID or an IP).
 # No invocation logs: those would keep every request's URL, headers and IP.

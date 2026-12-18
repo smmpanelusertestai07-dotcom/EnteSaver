@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { NOTES_CRON } from '../src/notify.js';
 
 const tomlOf = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -39,7 +40,9 @@ test('wa-api turns logs on without invocation logs', () => {
   assert.deepEqual(more, [], 'nothing else turned on (traces, sampling, other destinations)');
   // the Worker's own keys stay above the tables (a key after [observability] would belong to it)
   for (const k of ['name', 'main', 'compatibility_date', 'workers_dev', 'preview_urls']) assert.ok(k in API, `${k}: top level`);
-  assert.deepEqual(API['triggers.crons'], '["*/5 * * * *"]', 'the cron stays in [triggers]');
+  // the 5-minute cron (the money parts), and the notes cron (src/notify.js: its schedule is how
+  // scheduled() tells them apart)
+  assert.deepEqual(API['triggers.crons'], `["*/5 * * * *", "${NOTES_CRON}"]`, 'the crons stay in [triggers]');
 });
 
 const PAY = tomlKeys(tomlOf('../pay/wrangler.toml'));

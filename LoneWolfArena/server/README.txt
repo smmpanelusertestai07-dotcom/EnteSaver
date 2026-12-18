@@ -46,6 +46,9 @@ FILES
                              all that the per-IP counters (new accounts, restore look-ups) keep
   src/reports.js             REPORT A PLAYER (REPORTS below): its two routes, what the server
                              decides by itself, the hourly upkeep
+  src/notify.js              THE INBOX (below): the texts, the note statements the coin moves
+                             carry while the setting notes is on, GET /v1/notes, POST
+                             /v1/notes/read, the lobby's count, the notes cron's upkeep
   src/reportcheck.js         the automatic check: the secret REPORT_RULES, the pooled numbers of a
                              player's refereed matches, the verdict
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
@@ -456,6 +459,34 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       whole ID: the owner pays to it.
   WA-API (B8): a coin order tells TranzUPI a random word of that order alone as remark1, no longer
     the player's account id (src/pay.js buy); the order id is what the owner looks up in ORDERS.
+
+THE INBOX (NOTES step N1a: wa-api src/notify.js, migration 0018_notify.sql; the runtime setting
+notes, OFF by default; deployed only on the owner's go)
+  What it is: a list of short messages to one player about his own money, kept 30 days, that the
+  game shows on an INBOX page (the games' INBOX page is not built yet: it is the next client step).
+  Each message is written by the same batch that made the coin move it tells of, with that move's
+  own FROM and WHERE, so it exists exactly when the move does; a refused or repeated move writes
+  none. Messages to everybody (note_casts) come from the panel's NOTIFY page.
+  The switch: notes (SETTINGS, INBOX MESSAGES). Off: no batch touches the INBOX's tables (every
+  coin move is exactly as before), GET /v1/lobby has no `inbox`, and GET /v1/notes and POST
+  /v1/notes/read answer 404 "off". wa-admin refuses to turn it on (409 notes_table) until
+  migration 0018 is applied. On a money error, turn it off: wa-api follows within 30 s.
+  GET /v1/notes?v=<version code> (signed): {notes, unread, n, c, keep_days}: the newest 50 messages
+    of the caller's account since it was made, and the messages to everybody showing now for that
+    version code (none with a version bound when v is missing); each {id, kind, title, body, go,
+    at, read}. unread stops at 10 (the game shows "9+").
+  POST /v1/notes/read {n, c} (signed): everything up to n (the newest message number seen) and c
+    (the newest message to everybody, by its time) is read: one row written whatever the count,
+    never past the newest message nor now. -> {unread}.
+  GET /v1/lobby?v=..: adds inbox {unread, n, c} while notes is on; its count reads a bounded
+    number of rows (the lobby polls every 20 s).
+  The notes cron (wrangler.toml's second schedule, minutes 3, 8, .. 58): from 04:00 IST once a
+    day, deletes messages older than 30 days, messages to everybody gone for 30 days, phones not
+    seen for 60 days or of accounts closed for 7, and rows of a player with no account; at most
+    500 rows per statement, so a backlog goes on in the next run. It runs whatever notes says,
+    and does nothing without the tables.
+  Not in this step (N1b): phone alerts. push_devices stays empty, every message is written with
+    push 2 (no alert), and nothing is sent anywhere.
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
