@@ -1,8 +1,8 @@
 // netarena lane, tests only: Assets/WolfArena/Tests/Game.Online/OnlineTalkTests.cs (PlayMode, WolfArena.Game.Online.Tests).
-// OnlineTalk, the talk of a match on the match server, with a stand-in for the Cloud's relay match room (IMatchTalkRoom,
-// TODO(lan): the test's room keeps what it was told and answers as the test says), over an OnlineArenaView whose
-// MatchSession's client hears the room's word from the test (WELCOME and ROSTER put into its MatchView by hand), and the
-// HUD's session (OnlineNetView) on top. As cloud.gd and hud_net.gd run the talk in a match:
+// OnlineTalk, the talk of a match on the match server, with a stand-in for the Cloud's relay match room (IMatchTalkRoom;
+// [sp-talk] the game's is CloudTalkRoom: the test's room keeps what it was told and answers as the test says), over an
+// OnlineArenaView whose MatchSession's client hears the room's word from the test (WELCOME and ROSTER put into its
+// MatchView by hand), and the HUD's session (OnlineNetView) on top. As cloud.gd and hud_net.gd run the talk in a match:
 // - no room, or out of it: cloud.gd's answers out of a session (every send "OFF", no mates, no markers);
 // - the room entered once, at the match's WELCOME and only with the seat's server room: its name and keys from the
 //   server room's id (known answers: HMAC-SHA256 under the id), a team's size, the seats as session_roster's
@@ -116,7 +116,7 @@ namespace WolfArena.Game.Online.Tests
         [Test]
         public void NoRoomOrNoneEnteredAnswersAsCloudGdOutOfASession()
         {
-            talk.Room = null;                       // none registered (the Cloud's is TODO(lan))
+            talk.Room = null;                       // none registered (the game's: CloudTalkRoom, [sp-talk])
             serverRoom = RoomA;
             Duo();
             talk.Step();
@@ -502,7 +502,7 @@ namespace WolfArena.Game.Online.Tests
                 UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "1000 frames");
         }
 
-        // ------------------------------------------------------------------ the stand-in room (TODO(lan): the Cloud's)
+        // ------------------------------------------------------------------ the stand-in room ([sp-talk] the game's: CloudTalkRoom)
 
         sealed class TalkRoom : IMatchTalkRoom
         {

@@ -66,11 +66,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   Tests: Tests/Core.Rules/Net/TalkPulseTests.cs, Tests/Net.Protocol/Relay/NetVoiceTalkTests.cs (dotnet);
   Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
   TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats, ATeammatesVoiceIdComesFromTheMatchTalkRoomOnly (PlayMode).
-  Not yet: a teammate's row on the team list and the voice popup's player rows light up only once lan's match talk
-  room (IMatchTalkRoom, TODO(lan)) is registered: until then OnlineTalk hears no seat's id. hud_net.gd
-  _draw_speaking's rows of a GROUP voice (voice_buttons.gd channel_players' "group" branch: the group's members
-  while no match session is open) wait for the HUD's link (IHudNetLink, the hud lane's contract) to carry the
-  group's members; HudNet.ChannelPlayers lists only a match session's players.
+  [sp-talk] Done since: the match talk room (IMatchTalkRoom) is the game's Cloud's (Game/Online/CloudTalkRoom.cs,
+  registered by App/TalkHooks.cs), so a teammate's row on the team list and the voice popup's player rows light up
+  with the ids it hears; the GROUP voice's rows (voice_buttons.gd channel_players' "group" branch) come through the
+  voice's IHudVoiceChannel (HudNet.Talk.cs). See the sp-talk block below.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android build (the sp-secure lane)
   Scripts/Editor/SecurityManifestSetup.cs (Unity's post-generate step after AndroidManifestSetup and LanManifestSetup:
   no file of the game in a backup or a device-to-device transfer, res/xml rule files for Android 6 to 11 and 12 up, the
@@ -127,7 +126,23 @@ NEW IN UNITY, no Godot source (OWNER CHANGE of 5 Dec 22:40, the match server; sp
   MultiReset), Cloud.Connection.cs (no absence, silence end, keep-alive or quiet-link reconnect in a talk room;
   CheckMembers, TickMatchTalk), Cloud.MatchRoom.Talk.cs (TalkToAll), Cloud.GroupVoice.cs (VoiceMate, VoiceMates),
   NetVoice.cs (Channel, SessionCloud, SendMode), Game/Online/OnlineTalk.cs (its notes).
-  Tests: Tests/Net.Protocol/Social/CloudMatchTalkTests.cs (dotnet).
+  OnlineTalk's seats mark this phone's own ("me"), so the Cloud claims its seat even before the match view knows its id.
+  A seat claim makes the member's pair key at once (MkKeyFor), so what this phone sends from then on carries the
+  member's tag and a TEAM line sent before its next "mk" waits in the member's hold instead of being dropped there.
+  A seat LEFT for good on the match server's ROSTER (a KICKed cheater's too) is no mate for the GROUP key any more: the
+  teammates left make theirs again (VkMateIds, TalkRosterBuild), so the one put out cannot open the team's talk.
+  team_line_mates in the room counts with nothing made (TeamLineMatesInRoom: the match HUD's frame).
+  THE MATCH HUD (Scripts/UI.Hud/HudNet.Talk.cs, lines marked [sp-talk] in HudNet.cs and HudNet.Panels.cs; the voice's
+  optional contract Scripts/Game/Contracts/HudVoiceChannel.cs IHudVoiceChannel, NetVoice's HubView): while the match's
+  talk does not reach every player (TalkToAll false: an online match's talk room with STRANGERS off) what would reach
+  everyone is HIDDEN, not greyed: the chat's ALL tab (the channel kept on TEAM, the hint MESSAGE TO YOUR TEAM), the
+  bubble's TEAM / ALL switch and its STICK tab, MIC MODE's ALL (the GROUP item shown chosen for a saved ALL); with no
+  teammate either (an online 1 vs 1) the chat, mute, speaker, mic, talk and quick chat buttons too.
+  Tests: Tests/Net.Protocol/Social/CloudMatchTalkTests.cs (dotnet); Tests/UI.Hud/HudTalkTests.cs
+  OnTheGroupChannelAGroupMatesRowListsAndBuzzes, OnTheMatchChannelTheMatchsSeatsListAndBuzz,
+  WhileTalkWithStrangersIsOffTheHudHidesWhatReachesEveryone (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
+  TheSeatsIdsComeThroughTheCloudsTalkRoom (PlayMode: OnlineTalk over CloudTalkRoom over three Clouds on MemRelay, the
+  team list's voice ids, the results' opponent id, the TEAM line to the HUD's session).
   Not yet: a player of the match can claim a seat whose phone never claims it (needs_integrator: the ROSTER names
   each seat's account, from its ticket, and a claim must match it), and contest any seat; the room's keys come from
   the server room's id (the lowest live seat's new random keys wrapped in each seat's card key: before STRANGERS goes

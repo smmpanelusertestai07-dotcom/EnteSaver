@@ -210,7 +210,8 @@ namespace WolfArena.Game.Online
             r.Enter(MatchTalkKeys.Room(server), MatchTalkKeys.Aes(server), MatchTalkKeys.Mac(server), TeamSize(v.Mode), Seats(v));
         }
 
-        // session_roster's dictionaries for the match's seats (made on a WELCOME or a ROSTER only)
+        // session_roster's dictionaries for the match's seats (made on a WELCOME or a ROSTER only); [sp-talk] "me" marks this
+        // phone's own seat (the room claims it with the Cloud's id even when the HUD's session had none yet)
         List<object> Seats(MatchView v)
         {
             var seats = new List<object>(v.RosterCount);
@@ -222,6 +223,7 @@ namespace WolfArena.Game.Online
                 {
                     { "slot", (long)p.Slot }, { "id", p.Slot == v.Slot ? me : ids[p.Slot] ?? "" }, { "name", p.Name ?? "" },
                     { "bundle", p.Outfit ?? "" }, { "team", (long)p.Team }, { "left", (p.Flags & RosterFlags.Left) != 0 },
+                    { "me", p.Slot == v.Slot },     // [sp-talk] this phone's seat, whatever id the Cloud has by then
                 });
             }
             return seats;

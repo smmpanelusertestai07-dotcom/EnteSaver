@@ -2,21 +2,36 @@
 // Cloud.MatchTalk.cs, a match's talk room, as three phones play it through a relay in memory (MemRelay, frame by frame on
 // one clock; golden TEST KEYS 1 to 3, no account ever uses them): a 2 vs 2 on the match server whose fourth seat's phone
 // never comes. Seats: 0 ALPHA (team 0), 1 CHARLIE (team 1), 2 BRAVO (team 0), 3 nobody (team 1). Held: each phone learns
-// the others' ids on their seats (the seat claims), the TEAM lines, markers and GROUP voice reach the teammate only,
-// talk to everyone stays off while TalkReach.STRANGERS is (owner question Q15), a packet under another member's id is
-// dropped (the pair keys' tags, S-07), a seat two ids claim gives neither (and the GROUP key of the team it was on is
-// made again), a quiet room is neither ended nor kept busy,
-// leaving ends this phone's session only, a seat LEFT is no teammate more, and NetVoice's channel is "match" in it.
+// the others' ids on their seats (the seat claims), the TEAM lines, markers and GROUP voice reach the teammate only (the
+// first TEAM line too, sent before the pair keys came), talk to everyone stays off while TalkReach.STRANGERS is (owner
+// question Q15), a packet under another member's id is dropped (the pair keys' tags, S-07), a seat two ids claim gives
+// neither (and the GROUP key of the team it was on is made again), a quiet room is neither ended nor kept busy, what the
+// match HUD reads every frame makes nothing, leaving ends this phone's session only, a seat LEFT is no teammate more (in
+// a SQUAD of three: a teammate the match server put out cannot open the team's talk any more), the match room topic's
+// two handlers ignore each other's messages, and NetVoice's channel is "match" in it.
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
 using WolfArena.Core.Rules.Net;
 using WolfArena.Save;
 
+// (the online match's tests play the talk room's phones on MemRelay: Tests/Game.Online/OnlineTeamViewTests.cs)
+[assembly: InternalsVisibleTo("WolfArena.Game.Online.Tests")]
+
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    /// For the online match's tests (WolfArena.Game.Online.Tests, which does not reference WolfArena.Save): the carry-over
+    /// cleared, and a MemRelay phone's game state as the app's (Services: game.gd is_player_id for the results' ids).
+    internal static class TalkPhones
+    {
+        internal static void Fresh() => CarryOver.ResetForTests();
+
+        internal static void UseGameOf(MemRelay.Phone p) => Services.Register(p.Game);
+    }
+
     public class CloudMatchTalkTests
     {
         const string TalkRoom = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -138,7 +153,10 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public void TeamLinesMarkersAndTeamVoiceReachTheTeammateOnly()
         {
             Match m = Enter();
+            // the first TEAM line goes before ALPHA's pair key reached BRAVO: it waits there for the key, then counts
+            Assert.That(((GDict)m.B.C.Mk()["kin"]).Has(m.A.Id), Is.False, "(sent before ALPHA's next \"mk\")");
             Assert.That(m.A.C.SendChat("PUSH LEFT", true), Is.EqualTo(""));
+            m.R.Until(() => m.Chat.Count > 0, 0.016, 120);
             m.R.Run(0.3);
             Assert.That(m.Chat, Is.EqualTo(new[] { "B:A:team:PUSH LEFT" }), "the TEAM line: BRAVO only");
 
@@ -207,9 +225,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public void ASeatTwoIdsClaimGivesNeither()
         {
             Match m = Enter(false);
-            Cloud.KeyTextsStrict = false;            // (two quick keys of 1024 bits for the claimers)
-            CryptoKey x = GCrypto.GenerateRsa(1024);
-            CryptoKey y = GCrypto.GenerateRsa(1024);
+            CryptoKey x = TestKeys.Get(0);           // (two more players' keys: 2048 bits, as verify_signed takes)
+            CryptoKey y = TestKeys.Get(1);
             Claim(m, x, 3, 8000000000000L);
             m.R.Run(0.3);
             string idX = GStr.Left(GStr.Sha256Text(x.SaveToString(true)), 32);
@@ -265,6 +282,39 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         [Test]
+        public void WhatTheMatchHudReadsEveryFrameMakesNothing()
+        {
+            Match m = Enter();
+            m.R.Run(31.0);                            // (past the first 30 s: no claims or pair keys due any more)
+            Cloud a = m.A.C;
+            var markers = new List<KeyValuePair<string, GVec3>>();
+            long sum = 0;
+            void Frame()
+            {
+                long now = m.R.Clock.TicksMs;
+                a.TickMatchTalk(now);
+                a.CheckMembers(now);
+                sum += a.InMatchTalk() ? 1 : 0;
+                for (long s = 0; s < 4; s++)
+                    sum += a.MatchTalkIdOf(s).Length;
+                sum += a.VoiceMate(m.B.Id) ? 1 : 0;
+                sum += a.VoiceMates();
+                (long mates, long takers) = a.TeamLineMates();
+                sum += mates + takers;
+                a.LiveMarkers(now, markers);
+                sum += markers.Count;
+            }
+            for (int i = 0; i < 50; i++)
+                Frame();                              // (warm: the first calls' own costs)
+            Assert.That(a.TeamLineMates(), Is.EqualTo((1L, 1L)), "BRAVO takes TEAM lines");
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+                Frame();
+            long made = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(made, Is.EqualTo(0L), "1000 frames of the HUD's reads (" + sum + ")");
+        }
+
+        [Test]
         public void LeavingEndsThisPhonesSessionOnly()
         {
             Match m = Enter();
@@ -287,6 +337,145 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.A.C.VoiceMates(), Is.EqualTo(0));
             Assert.That(m.A.C.SendChat("ANYONE?", true), Is.EqualTo("NO TEAM"));
             Assert.That(m.A.C.MatchTalkIdOf(2), Is.EqualTo(m.B.Id), "its id stays known (the results' REPORT, ADD FRIEND)");
+        }
+
+        /// A SQUAD of three on one side (seats 0 to 2, team 0; seat 3 the other side's), this phone's id on its own seat;
+        /// `charlieLeft`: CHARLIE's seat (1) LEFT for good, as the match server's ROSTER says it after a KICK.
+        static List<object> SquadSeats(string me, long mine, bool charlieLeft = false)
+        {
+            var seats = new List<object>();
+            string[] names = { "ALPHA", "CHARLIE", "BRAVO", "DELTA" };
+            for (long s = 0; s < 4; s++)
+            {
+                seats.Add(new GDict
+                {
+                    { "slot", s }, { "id", s == mine ? me : "" }, { "name", names[s] }, { "bundle", "default" },
+                    { "team", s < 3 ? 0L : 1L }, { "left", s == 1 && charlieLeft },
+                });
+            }
+            return seats;
+        }
+
+        [Test]
+        public void ATeammatePutOutCannotOpenTheTeamsTalkAnyMore()
+        {
+            var m = new Match { R = new MemRelay() };
+            m.A = m.R.Add("A", 1, "ALPHA");
+            m.C = m.R.Add("C", 3, "CHARLIE");
+            m.B = m.R.Add("B", 2, "BRAVO");
+            m.R.Online();
+            foreach (MemRelay.Phone p in m.R.Phones)
+            {
+                m.Listen(p);
+                p.C.EnterMatchTalk(TalkRoom, Aes, Mac, 3, SquadSeats(p.Id, m.SlotOf(p)));
+            }
+            m.R.Until(m.AllKnown, 0.016, 600);
+            m.R.Until(() => m.A.C.TeamLineMates() == (2L, 2L) && m.B.C.TeamLineMates() == (2L, 2L)
+                && m.C.C.TeamLineMates() == (2L, 2L), 0.016, 600);
+            Assert.That(m.C.C.SendChat("GO B SITE", true), Is.EqualTo(""));
+            m.R.Until(() => m.Chat.Count == 2, 0.016, 200);
+            Assert.That(m.Chat, Is.EquivalentTo(new[] { "A:C:team:GO B SITE", "B:C:team:GO B SITE" }), "one team of three");
+            var keyBefore = (byte[])m.A.C.Vk["raw"];
+
+            // the match server KICKs CHARLIE (a cheat): its seat is LEFT on the next ROSTER; its phone stays in the room
+            m.A.C.MatchTalkRoster(SquadSeats(m.A.Id, 0, charlieLeft: true));
+            m.B.C.MatchTalkRoster(SquadSeats(m.B.Id, 2, charlieLeft: true));
+            Assert.That(GCrypto.ConstantTimeCompare(keyBefore, m.A.C.Vk["raw"] as byte[]), Is.False, "ALPHA's GROUP key: made again");
+            Assert.That(m.A.C.VoiceMates(), Is.EqualTo(1L), "BRAVO only");
+            m.R.Until(() => m.A.C.TeamLineMates() == (1L, 1L) && m.B.C.TeamLineMates() == (1L, 1L), 0.016, 200);
+            m.Chat.Clear();
+            m.R.Run(2.1);
+            Assert.That(m.A.C.SendChat("NEW PLAN", true), Is.EqualTo(""));
+            m.A.C.SendVoice(VoiceFrame(), true);
+            m.R.Run(1.0);
+            Assert.That(m.Chat, Is.EqualTo(new[] { "B:A:team:NEW PLAN" }), "CHARLIE cannot open the TEAM line");
+            Assert.That(m.Voice.FindAll(v => v.StartsWith("C:", StringComparison.Ordinal)), Is.Empty, "nor the team's voice");
+            Assert.That(m.Voice, Does.Contain("B:A:mate"));
+            Assert.That(m.A.C.MatchTalkIdOf(1), Is.EqualTo(m.C.Id), "its id stays known (REPORT)");
+            m.C.C.SendChat("STILL HERE", true);
+            m.R.Run(1.0);
+            Assert.That(m.Chat.Count, Is.EqualTo(1), "nor is CHARLIE heard");
+        }
+
+        // ---------------------------------------------------------------- the match room topic's two handlers
+
+        // The match room topic (ROOT/r/<room>) has two handlers on the online Cloud (Cloud.Mqtt.cs): sp-start's
+        // OnMatchRoomCode (an accepted challenge's code, out of a session) and this lane's OnRoom (a match's talk room,
+        // only while InMatchTalk). Each one ignores the other's messages.
+
+        [Test]
+        public void InATalkRoomNoMatchCodeOrByeReachesTheLobby()
+        {
+            var heard = new List<string>();
+            var gone = new List<string>();
+            Action<Cloud, string, string, string> onHeard = (c, kind, code, from) => heard.Add(kind + ":" + code);
+            Action<Cloud, string, string> onLeft = (c, room, name) => gone.Add(room);
+            CodeRelay.ResetForTests();
+            CodeRelay.CodeHeard += onHeard;
+            CodeRelay.ChallengeLeft += onLeft;
+            try
+            {
+                Match m = Enter();
+                // CHARLIE, a member of the room, sends what an accepted challenge's room carries: a code, then "bye"
+                m.C.C.RoomSend(new GDict { ["k"] = CodeRelay.ROOM_KIND, ["code"] = "123456" });
+                m.R.Run(0.3);
+                m.C.C.RoomSend(new GDict { ["k"] = "ev", ["e"] = "bye", ["d"] = new List<object>() });
+                m.R.Run(0.3);
+                Assert.That(heard, Is.Empty, "no lobby hears a code in a talk room");
+                Assert.That(gone, Is.Empty, "a bye in a talk room tells no lobby OPPONENT LEFT");
+                foreach (MemRelay.Phone p in m.R.Phones)
+                {
+                    Assert.That(p.C.InSession && p.C.InMatchTalk(), Is.True, p.Name + " stays in the talk room");
+                    Assert.That(p.C.Room, Is.EqualTo(TalkRoom));
+                }
+                Assert.That(m.A.C.SendChat("STILL TALKING", true), Is.EqualTo(""));
+                m.R.Run(0.3);
+                Assert.That(m.Chat, Is.EqualTo(new[] { "B:A:team:STILL TALKING" }), "the talk goes on");
+            }
+            finally
+            {
+                CodeRelay.ResetForTests();
+            }
+        }
+
+        [Test]
+        public void InAChallengesRoomTheTalkTakesNothingAndTheCodeStillComes()
+        {
+            var heard = new List<string>();
+            ChallengePhones.Fresh();
+            try
+            {
+                CodeRelay.CodeHeard += (c, kind, code, from) => heard.Add((c.MyId) + ":" + kind + ":" + code);
+                (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = ChallengePhones.TwoPhones();
+                var chat = new List<string>();
+                b.C.ChatFrom += (text, from, team) => chat.Add(text);
+                ChallengePhones.Challenge(r, a, b);
+                r.Run(2.0);
+                b.C.Answer(true);
+                r.Until(() => b.C.AcceptMs > 0 && a.C.Room != "" && a.C.Room == b.C.Room, 0.016, 200);
+                string room = b.C.Room;
+                // the challenger sends talk room kinds in the challenge's room: a seat claim, a TEAM line, an ALL line
+                a.C.Publish(Cloud.ROOT + "/r/" + room, a.C.RoomPacket(new GDict
+                {
+                    ["k"] = MatchTalkRoom.SEAT, ["s"] = 0L, ["pk"] = a.C.PkPem, ["has"] = new List<object>(), ["sg"] = "x",
+                }));
+                a.C.Publish(Cloud.ROOT + "/r/" + room, a.C.RoomPacket(new GDict { ["k"] = "tc", ["s"] = "AAAA" }));
+                a.C.Publish(Cloud.ROOT + "/r/" + room, a.C.RoomPacket(new GDict { ["k"] = "chat", ["x"] = "HELLO" }));
+                r.Run(0.3);
+                Assert.That(b.C.InMatchTalk() || b.C.SessionMulti || b.C.InSession, Is.False, "no talk room, no session");
+                Assert.That(b.C.Multi.IsEmpty(), Is.True, "the talk room's handler took nothing");
+                Assert.That(chat, Is.Empty);
+                Assert.That(b.C.AcceptMs, Is.GreaterThan(0L), "B still waits for its code");
+                // the challenger's code: the code handler takes it as before
+                a.C.HoldChallenge();
+                Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.True);
+                r.Until(() => heard.Count > 0, 0.016, 100);
+                Assert.That(heard, Is.EqualTo(new[] { b.Id + ":challenge:123456" }));
+            }
+            finally
+            {
+                ChallengePhones.Forget();
+            }
         }
 
         [Test]

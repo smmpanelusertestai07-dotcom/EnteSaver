@@ -32,8 +32,14 @@
 // whose id is claimed and not contested, as cloud.gd's dictionaries {"slot", "id", "name", "bundle", "team", "left"}.
 // WHO HEARS WHAT: Core.Rules' TalkReach. While STRANGERS is off (until the owner answers Q15) nothing goes to everyone
 // or is taken from anyone: no "chat", "qc", "stk" or "vo"; the team's kinds, sealed under each sender's GROUP key, stay.
-// Per frame (TickMatchTalk) nothing is allocated but a claim or a pair-key message as one goes out.
-// Tests: CloudMatchTalkTests (four phones on MemRelay: ids, TEAM lines, markers, voice, strangers, forgeries, restarts).
+// A seat LEFT for good (the ROSTER; a KICK puts a cheater's seat there too) is no mate for the GROUP key: the teammates
+// left make theirs again, so the one put out cannot open the team's talk. A claim makes the claimer's pair key at once
+// (MkKeyFor): every packet this phone sends from then on carries its tag (one sent before the next "mk" waits in the
+// claimer's hold, where an untagged one would be dropped as another member's speaking in this phone's name).
+// Per frame (TickMatchTalk, CheckMembers and the HUD's reads: MatchTalkIdOf, VoiceMate, VoiceMates, TeamLineMates)
+// nothing is allocated but a claim or a pair-key message as one goes out.
+// Tests: CloudMatchTalkTests (three phones on MemRelay: ids, TEAM lines, markers, voice, strangers, forgeries, contested
+// seats, a seat LEFT and a teammate put out, the frame's reads, the match room topic's two handlers).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -164,7 +170,8 @@ namespace WolfArena.Net.Protocol
         }
 
         /// The match's seats again (a ROSTER): who sits where, and who LEFT for good (_multi.left); the session's roster
-        /// made again from them and the claims heard.
+        /// made again from them and the claims heard. This phone's seat: the one marked "me" (OnlineTalk), or the one
+        /// with its id.
         public void MatchTalkRoster(List<object> seats)
         {
             if (!InMatchTalk())
@@ -178,8 +185,8 @@ namespace WolfArena.Net.Protocol
                     if (!(o is GDict e) || !GV.IsNum(e.Get("slot")))
                         continue;
                     kept.Add(e.Duplicate());
-                    if (MyId != "" && GV.Str(e.Get("id", "")) == MyId)
-                        mine = GV.Int(e["slot"]);
+                    if (GV.Truthy(e.Get("me", false)) || (MyId != "" && GV.Str(e.Get("id", "")) == MyId))
+                        mine = GV.Int(e["slot"]);       // (OnlineTalk's "me": this phone's seat, its id or not)
                 }
             }
             Multi["seats"] = kept;
@@ -210,6 +217,27 @@ namespace WolfArena.Net.Protocol
             return "";
         }
 
+        /// voice_buttons.gd channel_players' "group" branch: group_members() without this phone's own entry ("me"), each
+        /// (id, name) in the group's order, into `into` (cleared first). No dictionary is made (GroupMembers makes one per
+        /// member): NetVoice.GroupMates, which the match HUD asks every frame.
+        public void GroupMatesInto(List<KeyValuePair<string, string>> into)
+        {
+            if (into == null)
+                return;
+            into.Clear();
+            if (Group.IsEmpty() || !(Group.Get("members") is List<object> members))
+                return;
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (!(members[i] is GDict m))
+                    continue;
+                string id = GV.Str(m.Get("id", ""));
+                if (id == MyId)
+                    continue;                         // (not bool(m.me))
+                into.Add(new KeyValuePair<string, string>(id, GV.Str(m.Get("name", ""))));
+            }
+        }
+
         /// (_multi_reset) The all-human session's fields, cleared. [The group's status ("starting", "in_match" back to
         /// "idle"): Godot's for its relay match; a match on the match server is the lobby's to follow (sp-start).]
         internal void MultiReset()
@@ -236,8 +264,9 @@ namespace WolfArena.Net.Protocol
         }
 
         /// session_roster again: this phone's seat and every seat with a claimed id that is not contested; _multi.ids
-        /// (id -> slot) and _multi.left with it. A teammate no more (its seat contested): this phone's GROUP key is made
-        /// again for the teammates left (_vk_sync), so the one that lost the seat cannot open what comes next.
+        /// (id -> slot) and _multi.left with it. A teammate no more (its seat contested, or LEFT for good on the match
+        /// server's ROSTER, which a KICK puts there too): this phone's GROUP key is made again for the teammates left
+        /// (_vk_sync), so the one that lost the seat, or a cheater the match server put out, cannot open what comes next.
         void TalkRosterBuild()
         {
             var roster = new List<object>();
@@ -266,9 +295,9 @@ namespace WolfArena.Net.Protocol
             {
                 foreach (string id in given.Keys())
                 {
-                    if (!VoiceMate(id))
+                    if (!VoiceMate(id) || left.Has(id))
                     {
-                        VkSync();                     // (fresh: a teammate is one no more)
+                        VkSync();                     // (fresh: a teammate is one no more, or LEFT for good: a KICK too)
                         break;
                     }
                 }
@@ -375,7 +404,8 @@ namespace WolfArena.Net.Protocol
             claims[key] = f;
             GDict mk = Mk();
             ((GDict)mk["pk"])[f] = pem;               // (its key, proven: the pair keys and the hold know it signs)
-            mk["dirty"] = true;                       // (a pair key for it goes in this phone's next "mk")
+            MkKeyFor(mk, f);                          // (this phone's pair key for it, made now: what goes out is tagged for it)
+            mk["dirty"] = true;                       // (and goes in this phone's next "mk")
             string ch = VkChannel();
             if (GV.Str(Vpks.Get("ch", "")) != ch)
                 Vpks = new GDict { ["ch"] = ch };
@@ -605,24 +635,36 @@ namespace WolfArena.Net.Protocol
         internal void MkSend()
         {
             GDict mk = Mk();
-            var kout = (GDict)mk["kout"];
             var kw = (GDict)mk["kw"];
             foreach (object slot in (List<object>)mk["order"])
             {
                 string id = OrderId(slot);            // (Godot's sorted ids: the seats' members here)
-                if (id == "" || id == MyId || kw.Has(id))
-                    continue;
-                string pem = MkMemberPk(id);
-                var pub = new CryptoKey();
-                if (pem == "" || pub.LoadFromString(pem, true) != CryptoKey.OK)
-                    continue;
-                byte[] k = GCrypto.GenerateRandomBytes(32);
-                kout[id] = k;
-                kw[id] = GStr.Base64(GCrypto.Encrypt(pub, k));
+                if (id != "" && id != MyId)
+                    MkKeyFor(mk, id);
             }
             long n = Seq + 1;                         // (the counter _room_packet gives it)
             GDict w = kw.Duplicate();
             RoomSend(new GDict { ["k"] = "mk", ["pk"] = PkPem, ["w"] = w, ["mn"] = n, ["sg"] = Sign(MkText(Room, MyId, n, w)) });
+        }
+
+        /// (_mk_send's loop, one member) This phone's pair key for member `id` and its wrap under the member's key, made
+        /// once per member and match; false while the member's key is not known. [Unity only: also called as a seat claim
+        /// makes the member known (TalkSeatOn), so every packet this phone sends from then on carries the member's tag:
+        /// one sent before this phone's next "mk" waits in the member's hold for it (MultiHold) and counts, where a
+        /// packet with no tag for it would be dropped there as another member's speaking in this phone's name.]
+        bool MkKeyFor(GDict mk, string id)
+        {
+            var kw = (GDict)mk["kw"];
+            if (kw.Has(id))
+                return true;
+            string pem = MkMemberPk(id);
+            var pub = new CryptoKey();
+            if (pem == "" || pub.LoadFromString(pem, true) != CryptoKey.OK)
+                return false;
+            byte[] k = GCrypto.GenerateRandomBytes(32);
+            ((GDict)mk["kout"])[id] = k;
+            kw[id] = GStr.Base64(GCrypto.Encrypt(pub, k));
+            return true;
         }
 
         /// (_mk_member_pk) A member's public key as this phone knows it: from its own "mk" (or its seat claim), its voice

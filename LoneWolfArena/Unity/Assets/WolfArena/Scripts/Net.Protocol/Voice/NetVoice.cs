@@ -429,9 +429,9 @@ namespace WolfArena.Net.Protocol
 
         /// Where the voice goes now: "match" (Game.session in a session), "group" (the lobby group or
         /// custom room this phone is in, with someone else in it), "" (nowhere: the microphone stays off).
-        /// [C#: Game.session is GameSession (a PLAY WITHOUT INTERNET match's Cloud). Game.cloud in a session (Godot's
-        /// Game.session online: "match") gives no channel: the online match's voice is not ported (OWNER CHANGE, see
-        /// the header).]
+        /// [C#: Game.session is GameSession (a PLAY WITHOUT INTERNET match's Cloud), or [sp-talk] Game.cloud in a match's
+        /// talk room (Godot's Game.session online: "match"; Cloud.MatchTalk.cs). Game.cloud in any other session gives no
+        /// channel: the 1 vs 1 relay session is not ported (OWNER CHANGE, see the header).]
         public string Channel()
         {
             Cloud s = GameSession?.Invoke();

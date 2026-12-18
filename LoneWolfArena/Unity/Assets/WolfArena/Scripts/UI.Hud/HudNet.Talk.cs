@@ -8,6 +8,8 @@
 //    every player, what would reach everyone is hidden, not greyed: the chat's ALL tab and the bubble's TEAM / ALL switch
 //    (the chat's channel stays TEAM), the stickers (Godot sends them to everyone), and with no teammate to talk to the
 //    chat, quick chat, mute and voice buttons too.
+// Wired in HudNet.cs (Shown, ChannelPlayers, SetChannel, Tick) and HudNet.Panels.cs (the chat panel's tabs and hint, the
+// bubble's STICK tab and TEAM / ALL switch, MIC MODE's ALL), each line marked [sp-talk].
 // Allocates nothing per frame: the group's members go through one list of its own.
 using System.Collections.Generic;
 using WolfArena.Game;
@@ -33,10 +35,7 @@ namespace WolfArena.UI.Hud
                 return true;
             vc.GroupMates(groupMates);
             for (int i = 0; i < groupMates.Count; i++)
-            {
-                if (groupMates[i].Key != "")
-                    into.Add(new ChannelPlayer { Id = groupMates[i].Key, Name = groupMates[i].Value });
-            }
+                into.Add(new ChannelPlayer { Id = groupMates[i].Key, Name = groupMates[i].Value });     // (every member but "me")
             return true;
         }
 
