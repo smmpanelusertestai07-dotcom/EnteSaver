@@ -203,6 +203,19 @@ namespace WolfArena.EditorTools.Tests
         }
 
         [Test]
+        public void TheGameTurnsAsThePhonesAutoRotateAllowsAndNeverSplits()
+        {
+            // The mobile lane: the Godot game's APK asks for userLandscape (both landscapes, as the phone's auto-rotate
+            // setting allows); no split screen (the screens are made for a whole landscape screen).
+            Assert.That(ProjectSetup.AutoRotation, Is.EqualTo(AndroidAutoRotationBehavior.User));
+            Assert.That(ProjectSetup.NoSplitScreen, Is.True);
+            Assert.That(PlayerSettings.Android.autoRotationBehavior, Is.EqualTo(AndroidAutoRotationBehavior.User));
+            Assert.That(PlayerSettings.Android.resizeableActivity, Is.False);
+            Assert.That(PlayerSettings.allowedAutorotateToLandscapeLeft && PlayerSettings.allowedAutorotateToLandscapeRight, Is.True);
+            Assert.That(PlayerSettings.allowedAutorotateToPortrait || PlayerSettings.allowedAutorotateToPortraitUpsideDown, Is.False);
+        }
+
+        [Test]
         public void UnityNeverHoldsASigningKey()
         {
             // Unity would write them in plain text into the build slot and Gradle's caches.

@@ -15,9 +15,10 @@
 // with both sides holding one, or after JOIN_S (Cloud.JOIN_TIMEOUT_MS: an all-human match's host starts with those who
 // joined) with both sides holding one; else it gives up ("nobody"). A player's ticket asks with the code and its team
 // until the owner's START seats it (the matchmaker answers the seat to its next ask).
-// TODO(social): the code reaches the room's players in social's messages: CodeReady fires on the owner's phone once the
-// match server made the room (a group's "gstart", a SOLO room's challenge "rc", a group DUEL's "gd", an accepted
-// challenge), and the players' phones call RoomTickets.Join with it. Until then a free room's players cannot be seated.
+// THE CODE TO THE PLAYERS: an accepted challenge's, the group's DUEL's and the group's own match's go from the owner's
+// phone in the Cloud's messages (unity/sp-start: Net.Protocol Cloud.MatchCodes.cs, UI LobbyOnline.Codes.cs), and the
+// players' phones call Join with it. TODO(social): a custom room's code (CodeReady on the owner's phone: a DUO / SQUAD
+// room's "gstart", a SOLO room's challenge "rc"); until then a free room's players cannot be seated.
 // The room screens hear Ended (UI/Screens/Rooms/RoomsHost.cs TicketEnded: a START that did not go after all gives its
 // START button back; the notice is shown over the lobby). Lobby() (the players the match server has in the room) is the
 // match server's own list: the room page shows the room's players as the Godot game's does (the room's group).
@@ -85,7 +86,8 @@ namespace WolfArena.UI
         /// The rules the owner's "new" sent (the room's on the match server; {} none).
         public GDict Rules => rules;
 
-        /// The owner's room has its code (TODO(social): sent to its players).
+        /// The owner's room has its code (sent to its players: a challenge's, a DUEL's and a group's by LobbyOnline.Codes.cs;
+        /// TODO(social) a custom room's).
         public event Action<RoomTicket> CodeReady;
         /// A seat came: the lobby loads the match.
         public event Action<RoomTicket> Found;
@@ -317,21 +319,23 @@ namespace WolfArena.UI
         /// The app's lobby search side (App/MatchmakeHooks.cs).
         public static LobbyOnline Online;
 
-        /// The room this phone made has its code (kind, code). TODO(social): the code goes to the room's players.
+        /// The room this phone made has its code (kind, code). TODO(social): a custom room's code goes to its players (an
+        /// accepted challenge's, a DUEL's and a group's go already: LobbyOnline.Codes.cs).
         public static event Action<string, string> CodeReady;
 
         /// A room ticket ended without a seat (kind, the notice's text; "" when nothing is said): the room page gives its
         /// START back (RoomsHost.TicketEnded, as room_page.gd follow_status does once the room's status is ok again).
         public static event Action<string, string> Ended;
 
-        /// The owner's phone sent this room's code (TODO(social): from "gstart", "rc", "gd" or the challenge's answer):
-        /// this phone asks for its place, `team` 0 or 1 (-1: its place in the room or group; a duel's and a challenge's
-        /// other side is 1), `other` the owner's name for the notices. "" when it asks, else why not.
+        /// The owner's phone sent this room's code (an accepted challenge's, a DUEL's, a group's: CodeRelay.CodeHeard,
+        /// LobbyOnline.CodeHeard; TODO(social): a custom room's, from "gstart" or "rc"): this phone asks for its place,
+        /// `team` 0 or 1 (-1: its place in the room or group; a duel's and a challenge's other side is 1), `other` the
+        /// owner's name for the notices. "" when it asks, else why not.
         public static string Join(string kind, string code, int team = -1, string other = "") =>
             Online != null ? Online.JoinRoom(kind, code, team, other) : NOT_READY;
 
-        /// The player this phone challenged accepted (TODO(social): Cloud's invite answer): the challenger's room, the
-        /// other player on team 1. "" when it goes, else why not.
+        /// The player this phone challenged accepted (the Cloud's "acc": CodeRelay.ChallengeTaken,
+        /// LobbyOnline.ChallengeTaken): the challenger's room, the other player on team 1. "" when it goes, else why not.
         public static string Challenge(string other) => Online != null ? Online.StartChallenge(other) : NOT_READY;
 
         /// The players the match server has in the running room ({code, owner, members: [{name, team, owner}]}; {}
@@ -500,6 +504,7 @@ namespace WolfArena.UI
             }
             if (t.Kind == "duel")
                 duelWith = "";                           // (taken: no DUEL_NOT_TAKEN after its match)
+            GroupSeat = t.Kind == "group" || t.Kind == "duel" ? t.Search : null;   // (unity/sp-start: PLAY AGAIN TOGETHER's)
             Searches.Hand(t.Search);
             ForgetRoom();
             UiKit.Play("match_found", FOUND_DB);

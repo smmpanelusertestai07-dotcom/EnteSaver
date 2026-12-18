@@ -66,6 +66,31 @@ namespace WolfArena.Game.Online.Tests
             session = new GameObject("Match session (test)").AddComponent<MatchSession>();
             session.Clock = () => now;
             session.AllowLocalWs = true;
+            // the loopback room's run is a stand-in of its own (LoopbackRoom.RunSpeed at once, no map): the capsule is
+            // drawn on its YOUR STATE as it is (the prediction, the room's own step on the map, is
+            // MatchPredictionGoldenTests' and MatchOwnFighterPredictionTests')
+            session.Predict = false;
+        }
+
+        [Test]
+        public void TheGamesSessionPredictsThePlayersOwnFighterOnTheMap()
+        {
+            var fresh = new GameObject("Match session (predicting)").AddComponent<MatchSession>();
+            try
+            {
+                Assert.That(fresh.Predict, Is.True, "the game's default");
+                Assert.That(fresh.Begin(new LoopbackNet(), "", ""), Is.EqualTo(MatchConnect.BadUrl));
+                MatchPrediction p = fresh.Client.Own.Prediction;
+                Assert.That(p, Is.Not.Null, "the own fighter is predicted");
+                Assert.That(p.OnTheMap, Is.True);
+                Assert.That(p.Predicting, Is.False, "nothing to predict from yet");
+                Assert.That(session.Begin(new LoopbackNet(), "", ""), Is.EqualTo(MatchConnect.BadUrl));
+                Assert.That(session.Client.Own.Prediction, Is.Null, "a test's session that turned it off");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(fresh.gameObject);
+            }
         }
 
         [TearDown]
