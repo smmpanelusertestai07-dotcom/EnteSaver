@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
 import { SETTINGS_RETRY, SETTINGS_TTL } from '../src/config.js';
-import { HIDDEN, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
+import { HIDDEN, RTT_CAP_MAX_MS, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
 import {
   MIN,
   Player,
@@ -74,6 +74,8 @@ describe('checkSetting: every key', () => {
       'withdraw_restore_wait_h',
       'recovery_keyed',
       'room_pass',
+      'net_stats',
+      'paid_rtt_cap_ms',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -221,6 +223,23 @@ describe('checkSetting: every key', () => {
     }
     const d = defaults({});
     assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass], [0, false, false]);
+  });
+
+  test('net_stats: true or false; paid_rtt_cap_ms: whole ms from 0 (off) to 1000, as wa-match takes them (both off by default)', async () => {
+    good('net_stats', true);
+    good('net_stats', false);
+    for (const v of [1, 0, 'true', null, [], {}]) badValue('net_stats', v);
+    for (const v of [0, 1, 150, 1000]) good('paid_rtt_cap_ms', v);
+    for (const v of [-1, 1001, 150.5, '150', null, true, [150], NaN]) badValue('paid_rtt_cap_ms', v);
+    const d = defaults({});
+    assert.deepEqual([d.net_stats, d.paid_rtt_cap_ms], [false, 0]);
+    // wa-match reads the rows itself (match/src/cf/net.js): every value wa-api takes means the same there
+    const { NET, capOf } = await import('../match/src/core/netcheck.js');
+    const { netOfRows } = await import('../match/src/cf/net.js');
+    assert.equal(NET.CAP_MAX_MS, RTT_CAP_MAX_MS);
+    for (const v of [0, 1, 150, 1000]) assert.equal(capOf(v), v);
+    assert.equal(capOf(RTT_CAP_MAX_MS + 1), 0);
+    assert.deepEqual(netOfRows([{ k: 'net_stats', v: 'true' }, { k: 'paid_rtt_cap_ms', v: '150' }]), { stats: true, cap: 150 });
   });
 
   test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought, the gift rules', () => {
@@ -387,7 +406,7 @@ describe('the loader', () => {
   test('/v1/status never shows a HIDDEN key even when its row is set', async () => {
     assert.deepEqual([...HIDDEN], [
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
-      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'net_stats', 'paid_rtt_cap_ms',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);

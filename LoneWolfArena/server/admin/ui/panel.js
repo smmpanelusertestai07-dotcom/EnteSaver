@@ -2532,6 +2532,7 @@
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
+    ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
   const SET = {
@@ -2654,6 +2655,22 @@
       title: 'ROOM PASS',
       type: 'flag',
       what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
+      old: SERVER_SIDE,
+    },
+    net_stats: {
+      title: 'ROUND-TRIP COUNTS',
+      type: 'flag',
+      what: 'wa-match counts round trips by Cloudflare data centre and day. Nothing of a player is kept.',
+      old: SERVER_SIDE,
+    },
+    paid_rtt_cap_ms: {
+      title: 'PAID ROOM LAG LIMIT',
+      type: 'int',
+      min: 0,
+      max: 1000,
+      unit: 'ms',
+      zero: 'off',
+      what: 'A paid room lets a player in only if its round trip is at most this. 0: off. Planned: 150.',
       old: SERVER_SIDE,
     },
   };

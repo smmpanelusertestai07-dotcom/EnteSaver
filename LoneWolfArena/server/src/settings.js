@@ -40,6 +40,7 @@ export const BONUS_MAX = 10000; // coins of the welcome bonus
 export const GIFT_WAIT_MAX_H = 720; // hours of a gift wait (gift_hold_h, gift_restore_wait_h)
 export const GIFT_AGE_MAX_D = 365; // days an account waits before it can send gifts
 export const RESTORE_WAIT_MAX_H = 720; // hours withdrawals can wait after RESTORE COINS
+export const RTT_CAP_MAX_MS = 1000; // the paid rooms' cap on a join's round trip (wa-match: core/netcheck.js CAP_MAX_MS)
 
 const yes = (value) => ({ ok: true, value });
 const no = (err) => ({ ok: false, err });
@@ -165,6 +166,10 @@ const SPEC = {
   withdraw_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
   recovery_keyed: [() => false, flag],
   room_pass: [() => false, flag],
+  // the match server's round trips, read by wa-match itself (design/MATCH_SERVER.txt ROUND TRIPS):
+  // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
+  net_stats: [() => false, flag],
+  paid_rtt_cap_ms: [() => 0, range(0, RTT_CAP_MAX_MS)],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
@@ -172,7 +177,7 @@ export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
 // The settings GET /v1/status does not list (the server applies them all the same).
 export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
-  'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+  'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'net_stats', 'paid_rtt_cap_ms',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

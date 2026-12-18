@@ -348,6 +348,13 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               form (the log says so once).
     room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms (MATCH
                               SERVER below).
+    net_stats                 ROUND-TRIP COUNTS (ONLINE MATCHES): wa-match counts the round trips
+                              of its sockets by day, Cloudflare data centre, kind and bucket into
+                              the table net_stats (migration 0016); nothing of a player is kept.
+    paid_rtt_cap_ms           PAID ROOM LAG LIMIT (0 to 1000 ms; 0 off, planned 150): a paid
+                              room's first join of a slot gets in only once the room measured its
+                              round trip within it, else KICK 17 SLOW_LINE (not a ban). Both:
+                              design/MATCH_SERVER.txt ROUND TRIPS.
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
   account, kept in place of the old one (which restores nothing any more); closed by maintenance as
   the other money calls are; a closed account gets 403 "closed". No game calls it yet.
