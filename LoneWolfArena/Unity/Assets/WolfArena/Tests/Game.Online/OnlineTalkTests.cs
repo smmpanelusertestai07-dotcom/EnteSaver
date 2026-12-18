@@ -190,6 +190,26 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void TheRoomIsEnteredOnlyOnceTheSeatsAreKnown()
+        {
+            // [sp-talk] the match server sends the ROSTER right after the WELCOME, but a frame can come between the two: the
+            // talk room waits for the seats (entered with none, its pair keys' layout would have none: review R2-1)
+            serverRoom = RoomA;
+            Welcome(MatchMode.Duo);
+            talk.Step();
+            Assert.That(room.Enters, Is.EqualTo(0), "the WELCOME alone: no seats yet");
+            Assert.That(talk.InSession, Is.False);
+            AssertOff("before the seats");
+            RosterOf((0, 0, "WOLF", "default", On), (1, 0, "MATE", "fox", On), (2, 1, "FOE1", "default", On),
+                (3, 1, "FOE2", "default", On));
+            talk.Step();
+            Assert.That(room.Enters, Is.EqualTo(1), "the ROSTER came: entered");
+            Assert.That(room.Seats.Count, Is.EqualTo(4), "with the match's four seats");
+            Assert.That(Seat(room, 0).Get("me"), Is.EqualTo(true), "this phone's own seat marked");
+            Assert.That(room.Rosters, Is.EqualTo(0), "the seats went with the entry");
+        }
+
+        [Test]
         public void TheKeysAreTheServerRoomIdsAndAnotherIdsAreOthers()
         {
             Assert.That(MatchTalkKeys.Room(RoomA), Is.EqualTo(MatchTalkKeys.Room(RoomA)));

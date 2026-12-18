@@ -8,7 +8,9 @@
 // neither (and the GROUP key of the team it was on is made again), a quiet room is neither ended nor kept busy, what the
 // match HUD reads every frame makes nothing, leaving ends this phone's session only, a seat LEFT is no teammate more (in
 // a SQUAD of three: a teammate the match server put out cannot open the team's talk any more), the match room topic's
-// two handlers ignore each other's messages, and NetVoice's channel is "match" in it.
+// two handlers ignore each other's messages, and NetVoice's channel is "match" in it. The order things arrive in (review
+// round 1): seats that come a frame after the entry, and a SQUAD's late joiner whose teammate's GROUP key comes before
+// that teammate's claim.
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -395,6 +397,86 @@ namespace WolfArena.Net.Protocol.Tests.Social
             m.C.C.SendChat("STILL HERE", true);
             m.R.Run(1.0);
             Assert.That(m.Chat.Count, Is.EqualTo(1), "nor is CHARLIE heard");
+        }
+
+        // ---------------------------------------------------------------- the order things arrive in (review round 1)
+
+        static Match Phones()
+        {
+            var m = new Match { R = new MemRelay() };
+            m.A = m.R.Add("A", 1, "ALPHA");
+            m.C = m.R.Add("C", 3, "CHARLIE");
+            m.B = m.R.Add("B", 2, "BRAVO");
+            m.R.Online();
+            foreach (MemRelay.Phone p in m.R.Phones)
+                m.Listen(p);
+            return m;
+        }
+
+        /// R2-1: the match server sends WELCOME and ROSTER as two messages, and a phone can read them in two frames. ALPHA
+        /// enters with no seat (and its pair keys made meanwhile), its seats a frame later: it says nothing before them, and
+        /// once they came its tags' layout is the match's four seats and the TEAM lines go both ways.
+        [Test]
+        public void SeatsThatComeAfterTheEntryStillTalkBothWays()
+        {
+            Match m = Phones();
+            m.A.C.EnterMatchTalk(TalkRoom, Aes, Mac, 2, new List<object>());
+            m.A.C.Mk();                               // (any read of the pair keys makes them: here before the seats)
+            m.R.Run(0.5);
+            Assert.That(m.A.SaidOn(Topic), Is.Empty, "no seat of its own known: no claim, no pair keys");
+            Assert.That(GV.Truthy(m.A.C.Multi["claim_dirty"]), Is.True, "its claim stays due");
+            m.A.C.MatchTalkRoster(Seats(m.A.Id, 0));
+            Assert.That(((List<object>)m.A.C.Mk()["order"]).Count, Is.EqualTo(4), "the tags' layout: the match's four seats");
+            m.C.C.EnterMatchTalk(TalkRoom, Aes, Mac, 2, Seats(m.C.Id, 1));
+            m.B.C.EnterMatchTalk(TalkRoom, Aes, Mac, 2, Seats(m.B.Id, 2));
+            m.R.Until(m.AllKnown, 0.016, 600);
+            m.R.Until(m.TeamReady, 0.016, 600);
+            m.R.Until(() => ((GDict)m.B.C.Mk()["kin"]).Has(m.A.Id) && ((GDict)m.A.C.Mk()["kin"]).Has(m.B.Id), 0.016, 600);
+            Assert.That(m.B.C.SendChat("PUSH LEFT", true), Is.EqualTo(""));
+            m.R.Run(2.1);
+            Assert.That(m.A.C.SendChat("ROGER", true), Is.EqualTo(""));
+            m.R.Run(1.0);
+            Assert.That(m.Chat, Is.EquivalentTo(new[] { "A:B:team:PUSH LEFT", "B:A:team:ROGER" }), "both ways, tagged and taken");
+            m.A.C.MatchTalkRoster(new List<object>());
+            Assert.That(m.A.C.MatchTalkIdOf(2), Is.EqualTo(m.B.Id), "a seat list with no seat (no ROSTER says that) changes nothing");
+        }
+
+        /// R2-2: a SQUAD's late joiner. ALPHA and CHARLIE (seats 0 and 1) sit in the room long before BRAVO (seat 2), all three
+        /// on one team; BRAVO enters `sinceMs` after CHARLIE's last claim, so CHARLIE's claim answer waits (CLAIM_ANSWER_MS)
+        /// while its GROUP key goes at once and can reach BRAVO before CHARLIE's claim (dropped there: nobody's packet counts
+        /// before its claim). BRAVO still gets both teammates' GROUP keys: it says "vp" as it learns each one.
+        [TestCase(60)]
+        [TestCase(150)]
+        [TestCase(250)]
+        [TestCase(350)]
+        [TestCase(600)]
+        public void ALateJoinerGetsEveryTeammatesGroupKey(int sinceMs)
+        {
+            Match m = Phones();
+            m.A.C.EnterMatchTalk(TalkRoom, Aes, Mac, 3, SquadSeats(m.A.Id, 0));
+            m.R.Run(20.0);
+            m.C.C.EnterMatchTalk(TalkRoom, Aes, Mac, 3, SquadSeats(m.C.Id, 1));
+            m.R.Run(19.0);
+            for (int frames = 0; ; frames++)
+            {
+                long since = m.R.Clock.TicksMs - GV.Int(m.C.C.Multi["claim_t"]);
+                if (since >= sinceMs && since < sinceMs + 16)
+                    break;
+                Assert.That(frames, Is.LessThan(400), "CHARLIE's claims' phase");
+                m.R.Frame();
+            }
+            m.B.C.EnterMatchTalk(TalkRoom, Aes, Mac, 3, SquadSeats(m.B.Id, 2));
+            m.R.Until(m.AllKnown, 0.016, 900);
+            m.R.Until(() => m.B.C.TeamLineMates() == (2L, 2L) && m.A.C.TeamLineMates() == (2L, 2L)
+                && m.C.C.TeamLineMates() == (2L, 2L), 0.016, 600);
+            Assert.That(m.B.C.Vkeys.Has(m.A.Id) && m.B.C.Vkeys.Has(m.C.Id), Is.True, "BRAVO holds both teammates' GROUP keys");
+            m.R.Run(2.1);
+            Assert.That(m.C.C.SendChat("ROTATE B", true), Is.EqualTo(""));
+            m.R.Run(1.0);
+            Assert.That(m.Chat, Is.EquivalentTo(new[] { "A:C:team:ROTATE B", "B:C:team:ROTATE B" }), "CHARLIE's TEAM line: both");
+            m.C.C.SendVoice(VoiceFrame(), true);
+            m.R.Run(0.3);
+            Assert.That(m.Voice, Is.EquivalentTo(new[] { "A:C:mate", "B:C:mate" }), "and its team voice");
         }
 
         // ---------------------------------------------------------------- the match room topic's two handlers

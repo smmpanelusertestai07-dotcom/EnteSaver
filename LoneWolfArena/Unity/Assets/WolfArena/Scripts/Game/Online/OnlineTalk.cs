@@ -19,7 +19,7 @@
 // servers) know: the relay sees a hash of it, never the id; the team lines are end to end on top (GROUP keys). Those
 // keys only open the room: Godot's match room keys are random and reach each player wrapped in its card key (cloud.gd
 // _mm_offer's "gmatch"), so the Cloud's side re-keys the same way once the seats' ids are told (see IMatchTalkRoom).
-// HOW IT RUNS (NetarenaHooks puts it on the match): the room entered at the match's WELCOME (cloud.gd _multi_enter and
+// HOW IT RUNS (NetarenaHooks puts it on the match): the room entered at the match's WELCOME and first ROSTER (cloud.gd _multi_enter and
 // _multi_start: the name, the keys, a team's size and the seats as session_roster's dictionaries {"slot", "id", "name",
 // "bundle", "team", "left"}: this phone's own id on its seat, on the others the ids the room heard, "" before), the seats
 // again on each ROSTER (a seat LEFT for good: _multi.left), kept through a RECONNECT (the same server room), left for
@@ -165,7 +165,7 @@ namespace WolfArena.Game.Online
 
         void Update() => Step();
 
-        /// The frame: the room entered at the match's WELCOME, the seats again on a ROSTER, the ids heard on them.
+        /// The frame: the room entered at the match's WELCOME and first ROSTER, the seats again on a ROSTER, the ids heard on them.
         public void Step()
         {
             if (done)
@@ -182,8 +182,9 @@ namespace WolfArena.Game.Online
                 return;                          // (before the WELCOME, or a RECONNECT's new socket: the room stays)
             if (entered.Length == 0)
             {
-                if (server.Length == 0)
-                    return;
+                if (server.Length == 0 || v.RosterCount == 0)
+                    return;                      // [sp-talk] (the seats come with the first ROSTER: the match server sends it
+                                                 // right after the WELCOME, but a frame can come between the two)
                 Enter(r, a, v, server);
             }
             else if (a.RosterVersion != seatsVersion)

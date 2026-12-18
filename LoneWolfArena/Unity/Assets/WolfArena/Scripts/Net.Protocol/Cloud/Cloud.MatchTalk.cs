@@ -20,13 +20,21 @@
 // the ids come from the phones: each one CLAIMS its own seat in the room, {"k": "seat", "s": slot, "pk": its public
 // key, "has": the seats whose ids it holds, "sg": its signature over SeatText}, signed with its identity key (the id
 // is the hash of that key: nobody claims with another's id). A seat claimed by two ids is CONTESTED: neither counts,
-// and this phone's GROUP key is made again for the teammates left (a liar only ever loses that seat's id). Claims go
-// out as the room is entered, every CLAIM_EVERY_MS while some live seat's id is missing in the first CLAIM_FOR_MS, once
+// and this phone's GROUP key is made again for the teammates left. Claims go out once this phone's seat is known (its
+// first ROSTER), every CLAIM_EVERY_MS while some live seat's id is missing in the first CLAIM_FOR_MS from then, once
 // after every new link to the relay, and as an answer (CLAIM_ANSWER_MS at most) to a claim whose "has" lacks this
-// phone's seat. The pair keys' tags are laid out by SEAT (the match server's seats, the same list on every phone from
-// the WELCOME on), not by Godot's sorted ids (learnt one by one here). [What a claim cannot prove is the seat: a player
-// of the match could claim a seat whose phone never claims it. needs_integrator: the match server's ROSTER names each
-// seat's account (its ticket's "p"); then a claim must match it.] The counter starts
+// phone's seat. The pair keys' tags are laid out by SEAT (the match server's seats: every ROSTER lists the match's
+// fixed seats, so the layout is the same on every phone once its first ROSTER came; an entry before it, a WELCOME read
+// a frame earlier, says and tags nothing until then), not by Godot's sorted ids (learnt one by one here).
+// WHAT A CLAIM CANNOT PROVE is the seat: every player of the match, on either team, can make the room's name and keys
+// from the server room id, so a cheat can (a) claim a seat before its own phone does: that team's phones take it for a
+// teammate and give it their GROUP keys (it reads their TEAM lines and markers and hears their team voice), or (b)
+// claim an honest player's seat after it: the seat is CONTESTED for the rest of the match, so that honest player drops
+// out of its team's talk (its teammates' GROUP keys are made again without it) and its id is gone from the seat (no
+// REPORT, ADD FRIEND or RECENT for it). needs_integrator: the match server's ROSTER names each seat's account (its
+// ticket's "p"); then a claim must match it and neither (a) nor (b) works. Each phone's GROUP key reaches a teammate
+// whatever order the claims and keys arrive in: a phone that learns a new teammate says its "vp" (TalkAskKeys), and the
+// teammate gives its GROUP key again, now to a phone that knows it. The counter starts
 // at the wall clock's ms, so a phone back in the room after an app restart counts on past its old counters (Godot's
 // session file kept the counter instead). The session's roster (session_roster) holds this phone's seat and each seat
 // whose id is claimed and not contested, as cloud.gd's dictionaries {"slot", "id", "name", "bundle", "team", "left"}.
@@ -80,6 +88,19 @@ namespace WolfArena.Net.Protocol
         /// <summary>A slot as a dictionary key (GV.Str of the number), with no new string for the 256 a byte holds.</summary>
         internal static string SlotKey(long slot) => slot >= 0 && slot < 256 ? slotKeys[slot] : GV.Str(slot);
 
+        /// <summary>Whether two layouts list the same slots in the same order (null: none).</summary>
+        internal static bool SameOrder(List<object> a, List<object> b)
+        {
+            if (a == null || b == null || a.Count != b.Count)
+                return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (GV.Int(a[i]) != GV.Int(b[i]))
+                    return false;
+            }
+            return true;
+        }
+
         /// <summary>The seats' slots, each once, in order: the pair keys' tags' layout.</summary>
         internal static List<object> SlotOrder(List<object> seats)
         {
@@ -129,7 +150,8 @@ namespace WolfArena.Net.Protocol
                 ["joined"] = new GDict(), ["left"] = new GDict(), ["state_t"] = new GDict(), ["t0"] = now,
                 // (the talk room's own, see the file's head)
                 ["talk"] = true, ["seats"] = new List<object>(), ["claims"] = new GDict(), ["contested"] = new GDict(),
-                ["mine"] = -1L, ["claim_t"] = -100000L, ["claim_dirty"] = true,
+                ["mine"] = -1L, ["seat_t"] = -1L, ["claim_t"] = -100000L, ["claim_dirty"] = true, ["vp_due"] = false,
+                ["vp_t"] = -100000L,
             };
             Opponent = new GDict();
             Room = room ?? "";
@@ -189,10 +211,19 @@ namespace WolfArena.Net.Protocol
                         mine = GV.Int(e["slot"]);       // (OnlineTalk's "me": this phone's seat, its id or not)
                 }
             }
+            if (kept.Count == 0 && Multi.Get("seats") is List<object> had && had.Count > 0)
+                return;                                 // (no seat at all: no ROSTER of the match server says that)
             Multi["seats"] = kept;
             Multi["mine"] = mine;
-            if (!(Multi.Get("mk") is GDict))
-                Multi["order"] = MatchTalkRoom.SlotOrder(kept);     // (the tags' layout: every seat, by slot; fixed once the pair keys exist)
+            if (mine >= 0 && GV.Int(Multi.Get("seat_t", MatchTalkRoom.NoSlot)) < 0)
+                Multi["seat_t"] = clock.TicksMs;        // (this phone's seat known: its claims go from now)
+            // the tags' layout: every seat, by slot. It follows the seats until they are there (an entry before the first
+            // ROSTER had none: a layout fixed empty then tagged nothing and took no tag, for the whole match); every ROSTER
+            // lists the same fixed seats to every phone, so it moves at most once, from none to the match's seats
+            List<object> order = MatchTalkRoom.SlotOrder(kept);
+            Multi["order"] = order;
+            if (Multi.Get("mk") is GDict mk && !MatchTalkRoom.SameOrder(mk.Get("order") as List<object>, order))
+                mk["order"] = order;
             TalkRosterBuild();
         }
 
@@ -328,10 +359,10 @@ namespace WolfArena.Net.Protocol
         void SendSeatClaim(long now)
         {
             long mine = GV.Int(Multi.Get("mine", MatchTalkRoom.NoSlot));
+            if (mine < 0 || Key == null || MyId == "" || PkPem == "")
+                return;                               // (nothing to claim yet: it stays due)
             Multi["claim_t"] = now;
             Multi["claim_dirty"] = false;
-            if (mine < 0 || Key == null || MyId == "" || PkPem == "")
-                return;
             var has = new List<object>();
             foreach (string key in ((GDict)Multi["claims"]).Keys())
                 has.Add(GV.Int(key));
@@ -418,7 +449,12 @@ namespace WolfArena.Net.Protocol
                 Multi["claim_dirty"] = true;          // (a new member that does not have this phone's claim yet)
             TalkRosterBuild();
             if (VoiceMate(f))
+            {
+                GDict keyBefore = Vk;
                 VkSync();                             // (a teammate gets this phone's GROUP key: TEAM lines open at once)
+                if (ReferenceEquals(keyBefore, Vk))
+                    Multi["vp_due"] = true;           // (no new GROUP key, so no "vp" went: TalkAskKeys says it)
+            }
             return true;
         }
 
@@ -441,12 +477,29 @@ namespace WolfArena.Net.Protocol
         {
             if (!InSession || !InMatchTalk())
                 return;
+            long seatT = GV.Int(Multi.Get("seat_t", MatchTalkRoom.NoSlot));
+            if (seatT < 0 || GV.Int(Multi.Get("mine", MatchTalkRoom.NoSlot)) < 0)
+                return;                               // (this phone's seat not known yet: nothing to claim, nothing to tag)
             long since = now - GV.Int(Multi.Get("claim_t", MatchTalkRoom.NoSlot));
             bool dirty = Multi.Get("claim_dirty") is bool cd && cd;
             if ((dirty && since >= MatchTalkRoom.CLAIM_ANSWER_MS)
-                || (since >= MatchTalkRoom.CLAIM_EVERY_MS && now - GV.Int(Multi["t0"]) <= MatchTalkRoom.CLAIM_FOR_MS && TalkAsks()))
+                || (since >= MatchTalkRoom.CLAIM_EVERY_MS && now - seatT <= MatchTalkRoom.CLAIM_FOR_MS && TalkAsks()))
                 SendSeatClaim(now);
+            TalkAskKeys(now);
             MkTick(now);
+        }
+
+        /// A new teammate learnt (its seat claim) while this phone's GROUP key stayed: this phone's "vp" (at most one every
+        /// CLAIM_ANSWER_MS), so the teammate gives its GROUP key again (_vk_on: "vp" erases what it gave). The one it gave
+        /// as this phone's claim reached it can have come before the teammate's own claim here, which drops it (OnMulti:
+        /// nobody's packet counts before its claim), and nothing would give it again. Godot knows every id at _multi_start.
+        void TalkAskKeys(long now)
+        {
+            if (!(Multi.Get("vp_due") is bool due) || !due || now - GV.Int(Multi.Get("vp_t", MatchTalkRoom.NoSlot)) < MatchTalkRoom.CLAIM_ANSWER_MS)
+                return;
+            Multi["vp_due"] = false;
+            Multi["vp_t"] = now;
+            VkOut(new GDict { ["k"] = "vp", ["pk"] = PkPem });
         }
 
         /// (_check_members) Every frame in an all-human match. The talk room's part: a member's held packets once its
