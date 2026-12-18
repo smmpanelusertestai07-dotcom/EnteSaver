@@ -6,6 +6,7 @@ import { GATED, HEX_RE, ID_RE, NEW_OP, OID_RE, PAGE, UPI_SHOWN, bad, change, cur
 import { boughtChainSql, byHand, isOpen, orderReason, payHomeSql, reasonOf, watchEnd } from '../../src/pay.js';
 import { DAY, IST_OFFSET, ORDERS_WATCHED_FROM } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
+import { mintLimit, mintOk, overMint } from './mint.js';
 
 // A WHERE clause built from parts; a part writes $1, $2 ... for its own values.
 export class Where {
@@ -269,7 +270,8 @@ const UTR_RE = /^[0-9A-Za-z]{6,30}$/;
 // why, msg}: why "paid" (credited already: by the payment service, or by hand: by), "orphan" (paid
 // after its player was deleted: refund by UPI), "less" (less than one coin's price was paid: it was
 // closed without coins), "open" {until} (the server still checks it: its coins come by themselves
-// if it was paid), "gone" (the player's account is gone); 404 "none".
+// if it was paid), "gone" (the player's account is gone); 409 "mint" {why, limit, used, left}: its
+// coins would pass the panel's daily limit of added COINS (mint.js); 404 "none".
 export async function creditOrder(cx) {
   const b = cx.body;
   if (typeof b.oid !== 'string' || !OID_RE.test(b.oid)) throw bad('oid', 'No such order.');
@@ -280,10 +282,11 @@ export async function creditOrder(cx) {
   const db = cx.env.DB;
   const o = await db.prepare('SELECT oid, pid, coins, inr FROM pay_orders WHERE oid = ?1').bind(b.oid).first();
   if (!o) throw new HttpError(404, 'none', { msg: 'No such order.' });
+  const limit = mintLimit(cx.env);
   const tok = newTok();
   // ?5 oid, ?6 note, ?7 utr, ?8 config ORDERS_WATCHED_FROM, ?9 the order's account, ?10 its coins,
-  // ?11 its price in paise (as tools/fill_bought.sql rounds it)
-  const P = [op, tok, cx.now, cx.session.user, o.oid, note, utr, ORDERS_WATCHED_FROM, o.pid, o.coins, Math.round(Number(o.inr) * 100)];
+  // ?11 its price in paise (as tools/fill_bought.sql rounds it), ?12 the mint limit (0: none)
+  const P = [op, tok, cx.now, cx.session.user, o.oid, note, utr, ORDERS_WATCHED_FROM, o.pid, o.coins, Math.round(Number(o.inr) * 100), limit];
   const home = payHomeSql('?9', '?3');
   const res = await change(
     db,
@@ -293,7 +296,7 @@ export async function creditOrder(cx) {
             'inr', o.inr, 'coins', o.coins, 'utr', CASE WHEN ?7 != '' THEN ?7 ELSE o.utr END,
             'state', json_object('before', o.state, 'after', 'paid')), ?6, ?1, ?2
         FROM pay_orders o WHERE o.oid = ?5 AND o.state IN ('pending', 'failed') AND o.paid_at = 0
-          AND (o.created < ?8 OR o.closed_at > 0) AND EXISTS (${home}) AND ${NEW_OP}`, P),
+          AND (o.created < ?8 OR o.closed_at > 0) AND EXISTS (${home}) AND ${mintOk('?12', 'o.coins')} AND ${NEW_OP}`, P),
       stmt(db, `UPDATE pay_orders SET state = 'paid', paid_at = ?3, op = ?2, credited_by = ?4, next_check = 0, misses = 0,
           closed_at = CASE WHEN closed_at = 0 THEN ?3 ELSE closed_at END, utr = CASE WHEN ?7 != '' THEN ?7 ELSE utr END
         WHERE oid = ?5 AND state IN ('pending', 'failed') AND paid_at = 0 AND ${GATED}`, P),
@@ -308,13 +311,21 @@ export async function creditOrder(cx) {
     .prepare('SELECT state, created, paid_at, closed_at, next_check, failed_at, credited_by FROM pay_orders WHERE oid = ?1')
     .bind(o.oid)
     .first();
-  if (res.state === 'no') throw creditRefused(x, cx.now);
+  if (res.state === 'no') {
+    const why = creditRefused(x, cx.now);
+    if (why) throw why;
+    // (creditable as it stands: the account it would go to is gone, or the limit is passed)
+    const home = await stmt(db, `SELECT EXISTS (${payHomeSql('?1', '?2')}) AS ok`, [o.pid, cx.now]).first();
+    const over = home.ok ? await overMint(db, cx.now, limit, o.coins) : null;
+    throw over ?? gone(x);
+  }
   // (where the coins went, as the audit row says)
   const to = (await db.prepare("SELECT json_extract(detail, '$.to') AS id, json_extract(detail, '$.name') AS name FROM admin_log WHERE op = ?1").bind(op).first()) ?? {};
   return ok({ again: res.state === 'again', state: x.state, coins: o.coins, to: to.id ?? null, to_name: to.name ?? null, credited_by: x.credited_by });
 }
 
-// Why CREDIT THIS ORDER changed nothing (x: the order as it is now): 409 "state" {state, why, msg}.
+// Why CREDIT THIS ORDER changed nothing, as far as the order itself tells (x: the order as it is
+// now): 409 "state" {state, why, msg}; null when the order is still one it may take.
 function creditRefused(x, now) {
   const no = (why, msg, more = {}) => new HttpError(409, 'state', { state: x.state, why, ...more, msg });
   if (x.state === 'paid') {
@@ -330,5 +341,9 @@ function creditRefused(x, now) {
     const until = watchEnd(x);
     return no('open', `The server still checks this order with the payment service${until > now ? ` until about ${istTime(until)}` : ''}: if it was paid, its coins come by themselves. Try again after that.`, { until });
   }
-  return no('gone', "The player's account is gone (deleted): no coins can be added. Refund the payment by UPI.");
+  return null;
 }
+
+// ... and the account it would go to is gone (deleted, or moved into one deleted since).
+const gone = (x) =>
+  new HttpError(409, 'state', { state: x.state, why: 'gone', msg: "The player's account is gone (deleted): no coins can be added. Refund the payment by UPI." });

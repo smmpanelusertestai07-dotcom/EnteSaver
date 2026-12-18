@@ -2,6 +2,7 @@
 // the actions: ADD / MINUS coins, BLOCK, UNBLOCK, DELETE. Every action is a guarded change (db.js).
 import { HttpError, ok } from './http.js';
 import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, UPI_SHOWN, amountOf, bad, change, cursorOf, idRange, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
+import { mintLimit, mintOk, overMint } from './mint.js';
 import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
 import { courseOf } from './withdrawals.js';
 import { waitsForAnswer, watchEnd } from '../../src/pay.js';
@@ -213,7 +214,8 @@ const CONFIRMED = '(a.name = ?6 COLLATE NOCASE OR substr(a.id, 1, 8) = lower(?6)
 //   ADD goes to DEPOSIT only (money v3 B5): WINNING (DIAMONDS, what a withdrawal pays out in
 //   rupees) comes only from prizes, so ADD to WINNING is refused, 400 "bad" {field: "wallet", why:
 //   "diamonds"}: a withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
-//   MINUS takes from either.
+//   MINUS takes from either. An ADD counts toward the panel's daily limit of added COINS (mint.js:
+//   409 "mint" {why, limit, used, left} past it; MINUS never does).
 export async function coins(cx) {
   const b = cx.body;
   const id = idOf(b.id);
@@ -226,10 +228,12 @@ export async function coins(cx) {
   const d = b.action === 'add' ? amount : -amount;
   const w = b.wallet === 'winning' ? d : 0;
   const action = b.action === 'add' ? 'coins_add' : 'coins_minus';
+  const made = b.action === 'add' ? amount : 0; // (the coins this change creates)
+  const limit = made ? mintLimit(cx.env) : 0;
   const tok = newTok();
   const db = cx.env.DB;
-  // ?5 id, ?6 d, ?7 w, ?8 reason, ?9 wallet, ?10 action
-  const P = [op, tok, cx.now, cx.session.user, id, d, w, reason, b.wallet, action];
+  // ?5 id, ?6 d, ?7 w, ?8 reason, ?9 wallet, ?10 action, ?11 the mint limit (0: none), ?12 made
+  const P = [op, tok, cx.now, cx.session.user, id, d, w, reason, b.wallet, action, limit, made];
   const res = await change(
     db,
     [
@@ -238,7 +242,7 @@ export async function coins(cx) {
             'deposit', json_object('before', a.coins - a.win_coins, 'after', a.coins - a.win_coins + ?6 - ?7),
             'winning', json_object('before', a.win_coins, 'after', a.win_coins + ?7)), ?8, ?1, ?2
         FROM accounts a WHERE a.id = ?5 AND (a.closed = 0 OR a.blocked = 1)
-          AND a.win_coins + ?7 >= 0 AND (a.coins + ?6) - (a.win_coins + ?7) >= 0 AND ${NEW_OP}`, P),
+          AND a.win_coins + ?7 >= 0 AND (a.coins + ?6) - (a.win_coins + ?7) >= 0 AND ${mintOk('?11', '?12')} AND ${NEW_OP}`, P),
       stmt(db, `UPDATE accounts SET coins = coins + ?6, win_coins = win_coins + ?7 WHERE id = ?5 AND ${GATED}`, P),
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT id, ?6, ?7, 'admin', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?8 FROM accounts WHERE id = ?5 AND ${GATED}`, P),
@@ -248,6 +252,8 @@ export async function coins(cx) {
   const a = await whyNot(db, id);
   if (res.state === 'no') {
     if (a.closed && !a.blocked) throw new HttpError(409, 'moved', { msg: 'This player moved to a new phone: change the coins on the new account.' });
+    const over = await overMint(db, cx.now, limit, made);
+    if (over) throw over;
     const have = b.wallet === 'winning' ? a.win_coins : a.coins - a.win_coins;
     throw new HttpError(409, 'low', { have, msg: `This player has only ${have} ${b.wallet === 'winning' ? 'DIAMONDS' : 'COINS'}.` });
   }

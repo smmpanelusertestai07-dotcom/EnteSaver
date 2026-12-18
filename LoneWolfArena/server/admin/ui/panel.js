@@ -1499,6 +1499,10 @@
         const ask = { amount: a, wallet: wallet.value, reason: r, once: once.checked };
         const p = await api('GET', 'bonus/preview', { amount: a, wallet: ask.wallet, reason: r, once: ask.once ? 1 : 0 });
         if (p.count < 1) throw new Problem('No player would get it: they all got this bonus already.');
+        // (the panel's daily limit of added COINS, admin/src/mint.js: null when there is none)
+        if (p.mint_left !== null && p.mint_left !== undefined && p.total > p.mint_left) {
+          throw new Problem(`Over the daily limit of added COINS: ${num(p.mint_left)} left in these 24 hours.`);
+        }
         return { payload: { ...ask, expect: p.count }, sig: JSON.stringify(ask), review: review(ask, p.count, p.total), yes: 'YES, GIVE IT' };
       },
       run: (p, op) => api('POST', 'bonus', { ...p, op }),
@@ -1559,6 +1563,16 @@
     view.show(seg, lede, list, more);
   }
 
+  // A review mark of a withdrawal request in words (admin/src/collusion.js: a sign that two
+  // accounts may play for each other; the owner looks before paying, nothing is held back).
+  function markText(m, w) {
+    if (m === 'same_loser' && w.loser) return `${w.loser.name} lost to them ${plural(w.loser.n, 'time', 'times')} in ${GIFTS_SEEN_D} days`;
+    if (m === 'gift_loser') return `Got ${num(w.gifts_losers)} coins as gifts from players who lost to them`;
+    if (m === 'free_coins') return `${Math.round((w.won_free * 100) / Math.max(1, w.won))}% of their wins came from players who never bought coins`;
+    if (m === 'new_upi') return 'A new UPI ID: not the one of their first withdrawal';
+    return m;
+  }
+
   // One request: the rupees to pay, the player, the UPI id to pay to, PAID / REJECT (or the answer).
   // ctx: the page's counts, kept right after an answer (null on a player's page).
   function wdRow(w, ctx) {
@@ -1588,6 +1602,8 @@
           w.won > 0
             ? h('div.meta', null, `Won ${num(w.won)} coins in ${GIFTS_SEEN_D} days. `, `In those rooms, players who never bought coins paid ${num(w.won_free)} coins.`)
             : null,
+          // (its review marks, GET withdrawals: things to look at before paying; they hold nothing back)
+          w.marks && w.marks.length ? h('div.meta', null, badge('CHECK', 'warm'), ' ', w.marks.map((m) => markText(m, w)).join(' · ')) : null,
         ),
       );
       let end;

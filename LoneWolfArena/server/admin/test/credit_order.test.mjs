@@ -187,4 +187,31 @@ describe('CREDIT THIS ORDER', () => {
       gw.restore();
     }
   });
+
+  test("its coins count toward the panel's daily limit of added COINS (ADMIN_MINT_DAY_MAX, admin/src/mint.js)", async () => {
+    const { env, gw, p, owner } = await setup('Dev');
+    try {
+      env.ADMIN_MINT_DAY_MAX = '15';
+      const [one, two] = [await oldOrder(env, p), await oldOrder(env, p)];
+      const credit = (oid) => owner.post('orders/credit', { oid, note: 'Paid: seen in the payment dashboard', op: newOp() });
+      assert.equal((await credit(one)).status, 200);
+      const r = await credit(two);
+      assert.deepEqual([r.status, r.body.err, r.body.why, r.body.limit, r.body.used, r.body.left], [409, 'mint', 'mint', 15, 10, 5]);
+      assert.deepEqual([order(env, two).state, order(env, two).credited_by], ['failed', ''], 'nothing changed');
+      assert.equal(wallet(env, p).deposit, 10);
+      // ... and so do ADDs: 5 left
+      const add = (amount) => owner.post('user/coins', { id: p.id, action: 'add', wallet: 'deposit', amount, reason: 'goodwill', op: newOp() });
+      assert.equal((await add(6)).status, 409);
+      assert.equal((await add(5)).status, 200);
+      // a day later the order can be credited
+      clock.add(DAY);
+      await owner.login();
+      assert.equal((await credit(two)).status, 200);
+      assert.equal(wallet(env, p).deposit, 25);
+      audit(env);
+      assert.deepEqual(boughtDrift(env), []);
+    } finally {
+      gw.restore();
+    }
+  });
 });

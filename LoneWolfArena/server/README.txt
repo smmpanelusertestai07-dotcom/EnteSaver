@@ -402,6 +402,26 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       out) come only from prizes. ADD to WINNING and a BONUS TO ALL in DIAMONDS answer 400 "bad"
       {field: "wallet", why: "diamonds", msg}. MINUS still takes from either wallet. A
       withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
+    THE MINT LIMIT (M12; admin/src/mint.js; the wa-admin secret ADMIN_MINT_DAY_MAX, none = no
+      limit, as before): the most COINS the panel may create in any 24 hours, all admins together:
+      ADD, BONUS TO ALL (its total) and CREDIT THIS ORDER (its coins), each with its reason (the
+      audit row's). Counted from those audit rows inside each change's own batch (its gate), so two
+      at once never pass it together. Past it, nothing changes: 409 "mint" {why, limit, used, left,
+      msg}; the BONUS preview gives mint_left and the panel stops before the confirm. MINUS, REJECT,
+      BOUNCED, FORCE REFUND, recoveries and RESTORE COINS never count and are never refused by it.
+      A secret that is not a whole number refuses those three with 503 "mint_cfg" until the owner
+      fixes it (a mistake must not pass for no limit).
+    REVIEW MARKS in WITHDRAWALS (M12; admin/src/collusion.js; the wa-admin secret COLLUSION_RULES,
+      JSON, none = the defaults): signs, in data the game keeps anyway, that two accounts may play
+      for each other, worked out when the list is read from the player's last 30 days on this
+      account; a CHECK line under the request. They only ask the owner to look: nothing is held,
+      refused or moved. same_loser (one player lost at least 3 of the paid rooms whose prize it
+      took), gift_loser (at least 1 coin of gifts from players who lost such rooms), free_coins (at
+      least 50 % of its wins, and at least 100 coins, were the fees of players who never bought
+      coins; off unless both are met), new_upi (the UPI ID is not the one of its first withdrawal
+      in this life of the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct,
+      free_min, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
+      its default and the log names it once. No IP address or device is stored for them.
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
