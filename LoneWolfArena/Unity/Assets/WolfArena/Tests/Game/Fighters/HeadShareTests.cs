@@ -17,8 +17,10 @@
 // The player's and the bot's generators are seeded (SEED, the drags' own 20261203, 7 + level) and the clock is the
 // fixture's, so each case draws the same numbers every run (Godot's frames move with the machine's load; these do not).
 // The look's drags are in screen heights on Godot's 1280 x 720 view (ViewHeight; the look's rates are per screen height).
-// TODO(chars): the head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) and a lying body
-// (_check_prone, _place_prone) need the character models: Ignore'd stubs below.
+// TODO(zones): the head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) and a lying body
+// (_check_prone, _place_prone): Ignore'd stubs below. [sp-release] Their reason today: the character models are in
+// (Resources/Art/character), and where each zone sits on a model's bones (fighter.gd _update_hitboxes and
+// _build_hitboxes: HitZone, CharacterModel) is being redone by lane sp-zones; these port on top of that.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -234,7 +236,7 @@ namespace WolfArena.Game.Tests
                 + N(lo * 100.0, "F0") + "-" + N(hi * 100.0, "F0") + " %)");
         }
 
-        // --- _check_head_fit and _dress: TODO(chars) ----------------------------------------------------------------
+        // --- _check_head_fit and _dress: TODO(zones) ----------------------------------------------------------------
 
         // The head's hit zone fits the head the mesh has, in every outfit (CharacterModel.BUNDLE_INFO; _dress puts each on
         // the bot and builds its zones again): the skin and hair skinned to the head bone (or an outfit's body of its own,
@@ -242,7 +244,8 @@ namespace WolfArena.Game.Tests
         // (head_fit), reach from the chin to the crown; the zone's sphere ends within FIT_END_M (0.02 m) of both
         // (fits_ends) and is at most FIT_SPARE_M (0.04 m) wider than the head on either side (fits_width). The meshes and
         // their bones are the character models' (the chars lane).
-        [Test, Ignore("TODO(chars): head_share_check.gd _check_head_fit and _dress need the character models' meshes and bones")]
+        [Test, Ignore("TODO(zones): head_share_check.gd _check_head_fit and _dress test where the head's zone sits on each outfit's "
+            + "head bone, which lane sp-zones is redoing (HitZone, CharacterModel: fighter.gd _update_hitboxes); ported on top of it")]
         public void TheHeadZoneFitsTheHeadOfEveryOutfit()
         {
         }
@@ -748,13 +751,14 @@ namespace WolfArena.Game.Tests
             Assert.That(share, Is.LessThanOrEqualTo(NearHeadMax), N(share * 100.0) + " % of the hits on the head (want at most 2 %)");
         }
 
-        // --- _check_prone: TODO(chars) -------------------------------------------------------------------------------
+        // --- _check_prone: TODO(zones) -------------------------------------------------------------------------------
 
         // A body lying down (prone, as every knocked fighter lies) PRONE_M (10 m) away, side-on, its head toward the player
         // and away (_place_prone): FIRE held on it with no drag (smg, ar, ak, bursts of 1 s) never takes the climb under 0,
         // never the aim's line more than PRONE_LOW_M (0.02 m) under the chest, and at least PRONE_HIT_MIN (95 %) of the
         // shots hit. Its zones are the lying model's bones: the character models (the chars lane).
-        [Test, Ignore("TODO(chars): head_share_check.gd _check_prone needs a lying character model's hit zones")]
+        [Test, Ignore("TODO(zones): head_share_check.gd _check_prone tests a lying body's zones on its bones, which lanes sp-zones "
+            + "(HitZone, CharacterModel) and sp-body (prone rules) are redoing; ported on top of them")]
         public void HeldFireOnABodyLyingDownNeverPullsTheLineUnderTheChest()
         {
         }

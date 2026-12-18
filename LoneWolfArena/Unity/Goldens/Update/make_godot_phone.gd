@@ -7,7 +7,10 @@ extends SceneTree
 ## never sent to any server), the account's recovery code, a coin order not finished and the welcome bonus shown
 ## (server_api.gd's files: the coins themselves are on the server, held by that key). In phone.json: what the
 ## Godot game reads back from those files with its own readers, and the SHA-256 of each file and of the sources.
-## (The key file is kept as phone/net_identity.key.txt: the repository never holds a file named as a key file.)
+## (The key file is kept as phone/net_identity.key.txt, its first line TEST KEY FOR GOLDENS ONLY, as every golden key
+## file of the repository starts: the repository never holds a file named as a key file, and its scans let a private
+## key through only after that line. The tests drop the line when they put the file into user://; phone.json's
+## SHA-256 of net_identity.key is the file's as the game wrote it, without the line.)
 ## Everything goes through the game's own code (autoload/game.gd, autoload/guard.gd, scripts/cloud.gd,
 ## scripts/server_api.gd) with Guard's key set for a fixed test device, as Goldens/Save/make_save.gd does:
 ##   Guard._hmac_key = ("lw-arena|%s|%s" % [TEST_ID, TEST_SECRET]).sha256_buffer()
@@ -38,6 +41,8 @@ const FILES := ["settings.json", "settings.json.bak", "profile.json", "profile.j
 const NOT_AT_START := ["profile.json", "net_identity.key", "server_recovery.json", "server_last_order.json",
 	"server_bonus.json"]
 const SOURCES := ["autoload/game.gd", "autoload/guard.gd", "scripts/cloud.gd", "scripts/server_api.gd"]
+## The first line of the key file as phone/ keeps it (Goldens/Crypto/make_crypto.gd's KEY_HEAD): not part of the key.
+const KEY_HEAD := "TEST KEY FOR GOLDENS ONLY\n"
 
 var fails := 0
 
@@ -159,6 +164,8 @@ func _main() -> void:
 		_check(listed.has(name), "the game wrote " + name)
 		var bytes := FileAccess.get_file_as_bytes("user://" + name)
 		var f := FileAccess.open(out.path_join("phone").path_join(_stored_name(name)), FileAccess.WRITE)
+		if name.ends_with(".key"):
+			f.store_buffer(KEY_HEAD.to_utf8_buffer())
 		f.store_buffer(bytes)
 		f.close()
 		sums[name] = _sha256(bytes)
@@ -167,7 +174,7 @@ func _main() -> void:
 		sources[path] = _sha256(FileAccess.get_file_as_bytes("res://" + path))
 	var expected := {
 		"about": "phone/ is user:// as the Godot game 1.14.1 wrote it for a test player (make_godot_phone.gd); "
-			+ "(net_identity.key as net_identity.key.txt); this file is what the game read back from it with its own readers: the settings and the profile as "
+			+ "(net_identity.key as net_identity.key.txt, after a first line TEST KEY FOR GOLDENS ONLY); this file is what the game read back from it with its own readers: the settings and the profile as "
 			+ "game.gd holds them after loading (profile_verified: its signature verified with the test device's "
 			+ "key), the identity's player id and public key (cloud.gd _use_key), the recovery code, the orders "
 			+ "kept_orders gives at orders_now_ms and the bonus bonus_seen finds; files: each file's SHA-256; "
@@ -209,7 +216,7 @@ func _user_folder_problem() -> String:
 
 
 ## The name a file of user:// is kept under in phone/: its own, but a key file's is <name>.txt (the repository never
-## holds a file named as the game's key file: LoneWolfArena/.gitignore's net_identity*.key).
+## holds a file named as the game's key file: LoneWolfArena/.gitignore's net_identity*.key), after the KEY_HEAD line.
 func _stored_name(name: String) -> String:
 	return name + ".txt" if name.ends_with(".key") else name
 

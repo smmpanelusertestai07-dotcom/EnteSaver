@@ -1,5 +1,5 @@
 {
-	"about": "phone/ is user:// as the Godot game 1.14.1 wrote it for a test player (make_godot_phone.gd); (net_identity.key as net_identity.key.txt); this file is what the game read back from it with its own readers: the settings and the profile as game.gd holds them after loading (profile_verified: its signature verified with the test device's key), the identity's player id and public key (cloud.gd _use_key), the recovery code, the orders kept_orders gives at orders_now_ms and the bonus bonus_seen finds; files: each file's SHA-256; sources: the SHA-256 of the game's code that wrote and read them.",
+	"about": "phone/ is user:// as the Godot game 1.14.1 wrote it for a test player (make_godot_phone.gd); (net_identity.key as net_identity.key.txt, after a first line TEST KEY FOR GOLDENS ONLY); this file is what the game read back from it with its own readers: the settings and the profile as game.gd holds them after loading (profile_verified: its signature verified with the test device's key), the identity's player id and public key (cloud.gd _use_key), the recovery code, the orders kept_orders gives at orders_now_ms and the bonus bonus_seen finds; files: each file's SHA-256; sources: the SHA-256 of the game's code that wrote and read them.",
 	"bonus": {
 		"at": 1780000300000,
 		"id": "ff97ca4291dfa1eb5d74f533aa281be7"

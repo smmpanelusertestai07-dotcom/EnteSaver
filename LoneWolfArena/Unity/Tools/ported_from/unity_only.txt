@@ -137,9 +137,10 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   THE UPDATE OVER THE GODOT GAME, a phone's files: Goldens/Update/make_godot_phone.gd runs the Godot game 1.14.1's own
   code (game.gd save_settings and save_profile with Guard's key for a test device, cloud.gd _make_key, _use_key and its
   key file, server_api.gd keep_recovery, keep_order and the bonus file) without a network and keeps the user:// it
-  wrote in Goldens/Update/phone/ (the key file as net_identity.key.txt) and what the game read back in phone.json.
-  Tests: Tests/Net.Protocol/GodotPhoneTests.cs (dotnet: every setting, the whole profile with its signature verified,
-  the same player id and public key, no file changed or quarantined) and Tests/Server/GodotPhoneTests.cs (dotnet: the
+  wrote in Goldens/Update/phone/ (the key file as net_identity.key.txt after a first line TEST KEY FOR GOLDENS ONLY,
+  which the tests drop) and what the game read back in phone.json. Golden suites (the goldens APK runs them too):
+  Tests/Net.Protocol/GodotPhoneTests.cs (dotnet: every setting, the whole profile with its signature verified, the
+  same player id and public key, no file changed or quarantined) and Tests/Server/GodotPhoneTests.cs (dotnet: the
   recovery code, the coin order not finished, the bonus shown, for the same account).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time

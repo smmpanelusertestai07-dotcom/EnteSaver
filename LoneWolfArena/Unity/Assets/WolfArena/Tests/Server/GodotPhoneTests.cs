@@ -5,6 +5,7 @@
 // recovery code kept until the player taps I SAVED IT, a coin order not finished (the COINS page and the app's start
 // still ask the server about it, so a payment made and left still counts), and the welcome bonus already shown (not
 // shown twice). The Unity release that updates the game reads each of them for the same account, and changes none.
+// [Category("Golden")]: it reads Goldens/Update and writes nothing but MemoryFiles (the goldens APK runs it too).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,6 +16,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class GodotPhoneTests
     {
         static readonly string[] AccountFiles = { "server_recovery.json", "server_last_order.json", "server_bonus.json" };
