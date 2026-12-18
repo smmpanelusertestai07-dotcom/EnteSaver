@@ -24,7 +24,9 @@
 // NOT HERE YET: the body rules (design BODIES, bodies.js, which the sp-body lane ports to Core.Rules): the room keeps
 // fighters apart and out of the map around its step (a stance's room, the lying body's pads, the pushes). Here a stance
 // change needs only the head-room ray, a lying body lies along the aim and turns toward it unblocked (bodies.js
-// turnProne's first try), and nothing pushes: where the room's body rules move the fighter (bodies.js counts each push:
+// turnProne's first try: BodyYaw, which the step's own ProneYaw follows), FighterMotion steps without its body rules
+// (BodiesOn false: motion.js stepMove, which leaves the lying body as it lies; their state at FighterMotion.Spawn's
+// neutral values), and nothing pushes: where the room's body rules move the fighter (bodies.js counts each push:
 // a touch of another fighter, a pad against a wall, a stance with no room) the next snapshot corrects it, smoothed
 // (MatchOwnFighter). Nor what a press starts that the room alone can place or time (WALL's wall is a box in the room's
 // world; THROW; a revive; a heal's end): YOUR STATE brings those. Goldens/Match/predict_vectors.json (made by the room's
@@ -147,6 +149,7 @@ namespace WolfArena.Net.Protocol.Match
             cargo = cargoCage;
             barriersOn = cargo && MapWorld.BarriersOn(world);
             for (int i = 0; i < numbers.Length; i++) numbers[i] = MatchGunNumbers.Of(Weapons.Def(MatchProtocol.WeaponIds[i]));
+            BodyRulesOff(ref m);
             Reset();
         }
 
@@ -165,7 +168,7 @@ namespace WolfArena.Net.Protocol.Match
         public bool Predicting => predicting;
         public uint Seq => at;
         public ref readonly FighterMotionState State => ref m;
-        /// The way the lying body lies (radians, Godot's yaw), as the prediction turned it.
+        /// The way the lying body lies (radians, Godot's yaw), as the prediction turned it (State.ProneYaw is the same).
         public double BodyYaw => bodyYaw;
         /// The weapon in hand after Seq as the prediction has it (combat.js WeaponState): its kit index (MatchKit), its
         /// cooldown and reload left (s), whether it reloads, its magazine (-1: none); and whether a med kit goes on.
@@ -356,6 +359,32 @@ namespace WolfArena.Net.Protocol.Match
             wantHand = me.MovedByRoom ? (byte)me.Hand : want.Hand;
             m.AimYaw = MatchQuant.YawOf16(want.Yaw);
             bodyYaw = made ? bodyYawAt[i] : m.AimYaw;
+            BodyRulesOff(ref m);
+            m.ProneYaw = bodyYaw;
+        }
+
+        // FighterMotion's body rules (BodiesOn: the room's bodies.js, not here yet, the file's head) off, and their state as
+        // FighterMotion.Spawn leaves it: no body among the world's, the lying body turning toward the aim (ProneGoalYaw NaN)
+        // and lying level on a flat floor, the drawn body on the feet; and no basis yet (the node's identity, turned to the
+        // aim in the first step: YOUR STATE carries none, nor does the room's motion.js), so a replay is YOUR STATE's and
+        // its ticks' alone. The way the body lies is the prediction's own (bodyYaw: m.ProneYaw follows it).
+        static void BodyRulesOff(ref FighterMotionState s)
+        {
+            s.BodyId = 0;
+            s.BodiesOn = false;
+            s.BodyFacesLie = false;
+            s.BodyTurn = 0.0;
+            s.ProneGoalYaw = double.NaN;
+            s.ProneTilt = default;
+            s.FloorN = new GVec3(0f, 1f, 0f);
+            s.EaseOff = default;
+            s.EaseFrom = default;
+            s.EaseT = 1.0;
+            s.Nudged = default;
+            s.StanceRefused = false;
+            s.BasisYaw = 0f;
+            s.BasisSx = 0f;
+            s.BasisSz = 0f;
         }
 
         // rules.js _fighterStep for a living fighter with this tick's input (predict.test.mjs Prediction.step), then
@@ -395,9 +424,11 @@ namespace WolfArena.Net.Protocol.Match
                 else if (!Infinite && magOf[hand] <= 0 && !reloading) StartReload();
             }
             TickWeapon(dt);
-            // 3. the movement (bodies.js moveBody without the body rules: the file's head)
+            // 3. the movement (bodies.js moveBody without the body rules: the file's head); the step's lying body lies
+            // the way this one turned it (FighterMotion leaves it as it lies without BodiesOn)
             m.FiringRecently = since < FireMoveTicks;
             TurnProne(dt);
+            m.ProneYaw = bodyYaw;
             m = FighterMotion.Step(m, world);
             if (m.OnWall || m.OnCeiling) WallSteps++;
             int i = Slot(seq);
