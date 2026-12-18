@@ -2,10 +2,13 @@
 // match room reaches every player of the match (cloud.gd send_chat, send_quick, send_sticker and send_voice to everyone:
 // the other team and a 1 vs 1's opponent too). The owner holds that part back until he answers question Q15 (talk with
 // strangers: players who are neither teammates nor group mates, and a 1 vs 1's opponent). Until then STRANGERS is false
-// and the match's talk reaches only the player's own team, end to end under each sender's GROUP key: TEAM chat lines
-// ("tc"), team quick phrases ("tq"), map markers ("tm") and team voice ("vg"). Nothing goes to everyone: no ALL chat line
-// ("chat"), no quick phrase to all ("qc"), no sticker ("stk", which Godot only ever sends to all) and no voice to all
-// ("vo": the MIC's ALL sends to the team instead), and nothing of those kinds is taken from anyone. The players' ids
+// and the match's talk reaches the player's own team, end to end under each sender's GROUP key: TEAM chat lines ("tc"),
+// team quick phrases ("tq"), map markers ("tm") and team voice ("vg"). Talk to everyone (an ALL chat line, a quick phrase
+// to all, a sticker, which Godot only ever sends to all, and voice on ALL) goes only while NO STRANGER PLAYS (a team match
+// whose every other player is a teammate or a group mate: friends in a custom room), sealed end to end under each
+// sender's ALL key (Net.Protocol's Cloud.MatchTalk.All.cs: "ac", "ao"); while one plays it is off and hidden (the MIC's
+// ALL sends to the team instead). Godot's plain kinds ("chat", "qc", "stk", "vo", under the room's keys alone) are never
+// sent or taken while STRANGERS is off. The players' ids
 // still go to every seat as in Godot (public lobby data: the results' ADD FRIEND and REPORT need the opponent's): they
 // are no talk.
 // BEFORE THIS GOES ON: the talk room's keys come from the server match's room id, which the servers know too; the room

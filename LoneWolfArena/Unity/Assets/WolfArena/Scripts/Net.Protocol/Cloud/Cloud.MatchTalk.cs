@@ -9,7 +9,8 @@
 //                                 carries all of that); no session_started (the match is up already: a listening lobby
 //                                 or results screen would load a 1 vs 1)
 //   _on_multi, _multi_take        OnMulti, MultiTake: the talk's kinds only ("chat", "tc", "qc", "tq", "stk", "tm",
-//                                 "vp", "vk", "vo", "vg"); "join", "joined", "ka", "pi", "po", "st", "dh", "dc" and "ev"
+//                                 "vp", "vk", "vo", "vg"; Unity's "ac", "ao" and "ak": Cloud.MatchTalk.All.cs); "join",
+//                                 "joined", "ka", "pi", "po", "st", "dh", "dc" and "ev"
 //                                 (a "bye" too: the match server's ROSTER says who LEFT) are not this room's
 //   _on_multi_voice               OnMultiVoice
 //   the pair keys (S-07)          Mk, MkText, MkBody, MkTick, MkSend, MkMemberPk, MkOn, MkTag, MkTagOk, MultiHold,
@@ -38,8 +39,9 @@
 // at the wall clock's ms, so a phone back in the room after an app restart counts on past its old counters (Godot's
 // session file kept the counter instead). The session's roster (session_roster) holds this phone's seat and each seat
 // whose id is claimed and not contested, as cloud.gd's dictionaries {"slot", "id", "name", "bundle", "team", "left"}.
-// WHO HEARS WHAT: Core.Rules' TalkReach. While STRANGERS is off (until the owner answers Q15) nothing goes to everyone
-// or is taken from anyone: no "chat", "qc", "stk" or "vo"; the team's kinds, sealed under each sender's GROUP key, stay.
+// WHO HEARS WHAT: Core.Rules' TalkReach. While STRANGERS is off (until the owner answers Q15) no plain "chat", "qc", "stk"
+// or "vo" goes out or is taken; the team's kinds, sealed under each sender's GROUP key, stay; talk to everyone goes only
+// while no stranger plays, sealed under each sender's ALL key (Cloud.MatchTalk.All.cs).
 // A seat LEFT for good (the ROSTER; a KICK puts a cheater's seat there too) is no mate for the GROUP key: the teammates
 // left make theirs again, so the one put out cannot open the team's talk. A claim makes the claimer's pair key at once
 // (MkKeyFor): every packet this phone sends from then on carries its tag (one sent before the next "mk" waits in the
@@ -188,6 +190,7 @@ namespace WolfArena.Net.Protocol
             InMatchUnix = clock.UnixTime;
             // (_save_resume(): no session file: the match server keeps the match; _pairs_begin(): no direct paths)
             DeclineWaiting();
+            AkReset();                                // (talk to everyone: Cloud.MatchTalk.All.cs)
             MatchTalkRoster(seats);
         }
 
@@ -277,6 +280,7 @@ namespace WolfArena.Net.Protocol
             SessionRoster = new List<object>();
             SessionHostId = "";
             Multi = new GDict();
+            AkReset();
         }
 
         // ---------------------------------------------------------------- the seats' ids (Unity only)
@@ -322,6 +326,7 @@ namespace WolfArena.Net.Protocol
                     left[id] = true;
             }
             SessionRoster = roster;
+            AkRosterChanged();                        // (and this phone's ALL key: Cloud.MatchTalk.All.cs)
             if (Vk.Get("mates") is GDict given && !given.IsEmpty() && GV.Str(Vk.Get("ch", "")) == VkChannel())
             {
                 foreach (string id in given.Keys())
@@ -455,6 +460,10 @@ namespace WolfArena.Net.Protocol
                 if (ReferenceEquals(keyBefore, Vk))
                     Multi["vp_due"] = true;           // (no new GROUP key, so no "vp" went: TalkAskKeys says it)
             }
+            else if (GroupHas(f))
+            {
+                Multi["vp_due"] = true;               // (a group mate on the other team: its ALL key again, Cloud.MatchTalk.All.cs)
+            }
             return true;
         }
 
@@ -486,6 +495,7 @@ namespace WolfArena.Net.Protocol
                 || (since >= MatchTalkRoom.CLAIM_EVERY_MS && now - seatT <= MatchTalkRoom.CLAIM_FOR_MS && TalkAsks()))
                 SendSeatClaim(now);
             TalkAskKeys(now);
+            AkTick(now);                              // (talk to everyone with no stranger: Cloud.MatchTalk.All.cs)
             MkTick(now);
         }
 
@@ -564,12 +574,24 @@ namespace WolfArena.Net.Protocol
             string kind = TalkKind(d, GV.Str(d.Get("k", "")));
             if (!IsLoadKind(kind))
                 ((GDict)Multi["live"])[f] = now;
-            bool strangers = TalkToAll();             // (TalkReach: off until Q15)
+            bool strangers = !AllSealed();            // (TalkReach: plain talk to everyone off until Q15)
+            bool sealedAll = false;
+            if (kind == "ac")
+            {
+                // talk to everyone with no stranger playing, sealed under the sender's ALL key (Cloud.MatchTalk.All.cs):
+                // the "chat" packet Godot would have sent, as Godot takes it
+                GDict line = AllLine(d, f);
+                if (line == null)
+                    return;
+                d = line;
+                kind = TalkKind(d, "chat");
+                sealedAll = true;
+            }
             switch (kind)
             {
                 case "qc":
                 case "stk":
-                    if (strangers && InSession)       // (to everyone: strangers' talk, TalkReach)
+                    if ((strangers || sealedAll) && InSession)   // (to everyone: TalkReach)
                         OnTalk(d, f);
                     break;
                 case "tq":
@@ -580,9 +602,9 @@ namespace WolfArena.Net.Protocol
                 case "chat":
                 case "tc":
                 {
-                    // ALL (not while strangers' talk is off), or a TEAM line ("tc": only a teammate's, opened with its
-                    // GROUP key).
-                    if (kind == "chat" && !strangers)
+                    // ALL (plain: not while strangers' talk is off; sealed "ac": with no stranger playing), or a TEAM line
+                    // ("tc": only a teammate's, opened with its GROUP key).
+                    if (kind == "chat" && !strangers && !sealedAll)
                         return;
                     object x = kind == "chat" ? d.Get("x") : TeamLineOpen(d.Get("s"), f);
                     if (InSession && x is string text && ChatOn() && Bucket("c" + f, 1.0 / NetChat.RATE_S, 2.0))
@@ -600,28 +622,37 @@ namespace WolfArena.Net.Protocol
                 case "vk":
                     if (InSession)
                         VkOn(d, f);
+                    if (kind == "vp")
+                        AkAsked(f);                   // (and this phone's ALL key goes to it again)
+                    break;
+                case "ak":
+                    if (InSession)
+                        AkOn(d, f);
                     break;
                 case "vo":
                 case "vg":
+                case "ao":
                     OnMultiVoice(d, f);
                     break;
                 // ("join", "joined", "ka", "pi", "po", "st", "dh", "dc", "ev": the match server's, not the talk room's)
             }
         }
 
-        /// (_on_multi_voice) A member's voice frame: "vo" to everyone (not while strangers' talk is off), "vg" to the
+        /// (_on_multi_voice) A member's voice frame: "vo" to everyone (not while strangers' talk is off; "ao" sealed with no
+        /// stranger playing: Cloud.MatchTalk.All.cs), "vg" to the
         /// sender's team only (under its GROUP key); with the SPEAKER on, never from a blocked player, at most
         /// NetVoice.MAX_FRAMES_S a second from one member, each a frame NetVoice can play.
         internal void OnMultiVoice(GDict d, string f)
         {
             string kind = GV.Str(d.Get("k", ""));
-            bool strangers = TalkToAll();
+            bool strangers = !AllSealed();
             if (kind == "vo" && !strangers)
                 return;
+            bool all = kind == "vo" || kind == "ao";  // ("ao": to everyone with no stranger playing, sealed: Cloud.MatchTalk.All.cs)
             bool mate = VoiceMate(f);
-            object a = kind == "vo" ? d.Get("au", d.Get("a")) : VkB64(d.Get("s"), f, mate);
-            if (InSession && (kind == "vo" || kind == "vg") && a is string text && GStr.Length(text) <= NetVoice.MAX_B64
-                && SpeakerModeNow() != NetVoice.OFF && (kind == "vo" || mate) && !(game != null && game.IsBlocked(f))
+            object a = kind == "vo" ? d.Get("au", d.Get("a")) : kind == "ao" ? AllFrame(d, f) : VkB64(d.Get("s"), f, mate);
+            if (InSession && (all || kind == "vg") && a is string text && GStr.Length(text) <= NetVoice.MAX_B64
+                && SpeakerModeNow() != NetVoice.OFF && (all || mate) && !(game != null && game.IsBlocked(f))
                 && Bucket("v" + f, NetVoice.MAX_FRAMES_S, NetVoice.MAX_FRAMES_S))
             {
                 byte[] frame = GStr.FromBase64(text);
@@ -849,7 +880,7 @@ namespace WolfArena.Net.Protocol
         internal bool MultiHold(GDict d, string f, long n)
         {
             string k = GV.Str(d.Get("k", ""));
-            if (!InSession || !IsHoldKind(k) || (k == "ev" && GV.Str(d.Get("e", "")) == "bye")
+            if (!InSession || !(IsHoldKind(k) || k == "ac") || (k == "ev" && GV.Str(d.Get("e", "")) == "bye")
                 || (Multi.Get("hold_done") is GDict done && done.Has(f)))
                 return false;
             if (!((GDict)Mk()["pk"]).Has(f) && MemberKey(f) == ""

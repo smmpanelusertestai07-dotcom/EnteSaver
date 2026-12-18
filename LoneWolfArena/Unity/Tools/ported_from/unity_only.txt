@@ -162,6 +162,13 @@ NEW IN UNITY, no Godot source (OWNER CHANGE of 5 Dec 22:40, the match server; sp
   Scripts/Core.Rules/Net/TalkReach.cs: STRANGERS, the one switch for talk with strangers (ALL chat, quick phrases and
   stickers to everyone, voice on ALL), off until the owner answers Q15: the Cloud's send and receive (TalkToAll)
   and NetVoice (the mic on ALL reaches the teammates only: SendMode) read it.
+  Scripts/Net.Protocol/Cloud/Cloud.MatchTalk.All.cs: talk to everyone while STRANGERS is off goes only while no
+  stranger plays (NoStrangerInTalk: a team match, every other seat a claimed teammate or group mate; an unknown or
+  contested seat counts as a stranger's), sealed under each sender's random ALL key ("ac" lines, quick phrases and
+  stickers; "ao" voice), which goes RSA-wrapped to each player ("ak") as the GROUP key does, again on a "vp", new once
+  a holder is LEFT for good or a stranger is seen; taken only from a teammate or a group mate while this phone sees no
+  stranger either; Godot's plain "chat", "qc", "stk" and "vo" stay off. Cloud.MatchRoom.Talk.cs's TalkToAll and send
+  paths call it ([sp-talk] lines).
   Scripts/Game/Online/CloudTalkRoom.cs (OnlineTalk's IMatchTalkRoom over the game's Cloud) and App/TalkHooks.cs (its
   registration before the first scene). Marked [sp-talk] in other lanes' files: Cloud.MatchRoom.cs (RoomSend,
   RoomPacket, OnRoom), Cloud.Mqtt.cs (the room's packets, TalkLinked on a CONNACK), Cloud.RoomCrypto.cs (EndSession's
@@ -180,8 +187,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE of 5 Dec 22:40, the match server; sp
   everyone is HIDDEN, not greyed: the chat's ALL tab (the channel kept on TEAM, the hint MESSAGE TO YOUR TEAM), the
   bubble's TEAM / ALL switch and its STICK tab, MIC MODE's ALL (the GROUP item shown chosen for a saved ALL); with no
   teammate either (an online 1 vs 1) the chat, mute, speaker, mic, talk and quick chat buttons too.
-  Tests: Tests/Net.Protocol/Social/CloudMatchTalkTests.cs (dotnet; with SeatsThatComeAfterTheEntryStillTalkBothWays and
-  ALateJoinerGetsEveryTeammatesGroupKey); Tests/Game.Online/OnlineTalkTests.cs TheRoomIsEnteredOnlyOnceTheSeatsAreKnown
+  Tests: Tests/Net.Protocol/Social/CloudMatchTalkTests.cs (dotnet; with SeatsThatComeAfterTheEntryStillTalkBothWays,
+  ALateJoinerGetsEveryTeammatesGroupKey, WithNoStrangerTalkToEveryoneReachesEveryPlayerSealed,
+  AStrangerInTheMatchKeepsTalkToEveryoneOff and AOneVsOneKeepsTalkToEveryoneOffWithAGroupMate); Tests/Game.Online/OnlineTalkTests.cs TheRoomIsEnteredOnlyOnceTheSeatsAreKnown
   (PlayMode); Tests/UI.Hud/HudTalkTests.cs
   OnTheGroupChannelAGroupMatesRowListsAndBuzzes, OnTheMatchChannelTheMatchsSeatsListAndBuzz,
   WhileTalkWithStrangersIsOffTheHudHidesWhatReachesEveryone (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs

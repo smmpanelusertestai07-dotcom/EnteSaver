@@ -10,7 +10,8 @@
 // a SQUAD of three: a teammate the match server put out cannot open the team's talk any more), the match room topic's
 // two handlers ignore each other's messages, and NetVoice's channel is "match" in it. The order things arrive in (review
 // round 1): seats that come a frame after the entry, and a SQUAD's late joiner whose teammate's GROUP key comes before
-// that teammate's claim.
+// that teammate's claim. Talk to everyone while strangers' talk is off: with no stranger playing it reaches every player,
+// sealed under each sender's ALL key; one stranger (or one seat nobody is known on) keeps it off, and a 1 vs 1 always.
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -301,6 +302,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                     sum += a.MatchTalkIdOf(s).Length;
                 sum += a.VoiceMate(m.B.Id) ? 1 : 0;
                 sum += a.VoiceMates();
+                sum += a.TalkToAll() ? 1 : 0;
                 (long mates, long takers) = a.TeamLineMates();
                 sum += mates + takers;
                 a.LiveMarkers(now, markers);
@@ -477,6 +479,154 @@ namespace WolfArena.Net.Protocol.Tests.Social
             m.C.C.SendVoice(VoiceFrame(), true);
             m.R.Run(0.3);
             Assert.That(m.Voice, Is.EquivalentTo(new[] { "A:C:mate", "B:C:mate" }), "and its team voice");
+        }
+
+        // ---------------------------------------------------------------- talk to everyone with no stranger (Cloud.MatchTalk.All.cs)
+
+        /// A custom room's 2 vs 1 (a team's size 2): ALPHA and BRAVO (seats 0 and 2) on team 0, CHARLIE (seat 1) on team 1.
+        static List<object> TwoVsOne(string me, long mine)
+        {
+            var seats = new List<object>();
+            string[] names = { "ALPHA", "CHARLIE", "BRAVO" };
+            for (long s = 0; s < 3; s++)
+            {
+                seats.Add(new GDict
+                {
+                    { "slot", s }, { "id", s == mine ? me : "" }, { "name", names[s] }, { "bundle", "default" },
+                    { "team", s == 1 ? 1L : 0L }, { "left", false },
+                });
+            }
+            return seats;
+        }
+
+        /// `p`'s lobby group as its own phone sees it: `members`, the first one leading.
+        static void InGroup(MemRelay.Phone p, params MemRelay.Phone[] members)
+        {
+            var list = new List<object>();
+            foreach (MemRelay.Phone q in members)
+                list.Add(new GDict { ["id"] = q.Id, ["name"] = q.Name });
+            p.C.Group = new GDict { ["members"] = list, ["leader"] = members[0].Id };
+        }
+
+        // the kinds `p` sent in the talk room, opened with the room's keys
+        static List<string> KindsSaid(MemRelay.Phone p, MemRelay.Phone reader)
+        {
+            var kinds = new List<string>();
+            foreach ((string topic, byte[] payload, bool _) in p.Said)
+            {
+                if (topic == Topic)
+                    kinds.Add(GV.Str(reader.C.Unseal(payload, Aes, Mac).Get("k", "")));
+            }
+            return kinds;
+        }
+
+        [Test]
+        public void WithNoStrangerTalkToEveryoneReachesEveryPlayerSealed()
+        {
+            Match m = Phones();
+            foreach (MemRelay.Phone p in m.R.Phones)
+                InGroup(p, m.A, m.C, m.B);           // (one group: CHARLIE, on the other team, is a group mate)
+            var stickers = new List<string>();
+            m.C.C.StickerFrom += (id, from) => stickers.Add("C:" + m.Name(from) + ":" + id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            foreach (MemRelay.Phone p in m.R.Phones)
+                p.C.EnterMatchTalk(TalkRoom, Aes, Mac, 2, TwoVsOne(p.Id, m.SlotOf(p)));
+            m.R.Until(m.AllKnown, 0.016, 600);
+            m.R.Until(() => m.R.Phones.TrueForAll(p => p.C.TalkToAll() && p.C.Akeys.Count == 2), 0.016, 600);
+            m.R.Run(0.5);
+            Assert.That(m.A.C.SendChat("GG ALL"), Is.EqualTo(""));
+            m.R.Run(0.5);
+            Assert.That(m.Chat, Is.EquivalentTo(new[] { "B:A:all:GG ALL", "C:A:all:GG ALL" }),
+                "everyone: the teammate and the group mate on the other team");
+            m.R.Run(2.1);
+            Assert.That(m.A.C.SendQuick(1), Is.EqualTo(""));
+            m.R.Run(0.5);
+            Assert.That(m.Chat.Count, Is.EqualTo(4), "a quick phrase to everyone");
+            Assert.That(m.B.C.SendSticker(0), Is.EqualTo(""));
+            m.R.Run(0.5);
+            Assert.That(stickers, Is.EqualTo(new[] { "C:B:0" }), "a sticker");
+            m.A.C.SendVoice(VoiceFrame());
+            m.R.Run(0.3);
+            Assert.That(m.Voice, Is.EquivalentTo(new[] { "B:A:mate", "C:A:all" }), "voice on ALL");
+            List<string> kinds = KindsSaid(m.A, m.B);
+            Assert.That(kinds, Does.Contain("ac").And.Contain("ao").And.Contain("ak"));
+            Assert.That(kinds, Does.Not.Contain("chat").And.Not.Contain("vo"), "nothing to everyone under the room's keys alone");
+
+            m.R.Run(31.0);                            // (the HUD's frame: nothing made)
+            Cloud a = m.A.C;
+            long sum = 0;
+            for (int i = 0; i < 50; i++)
+                sum += a.TalkToAll() && a.NoStrangerInTalk() ? 1 : 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+            {
+                a.TickMatchTalk(m.R.Clock.TicksMs + i * 16L);
+                sum += a.TalkToAll() && a.NoStrangerInTalk() ? 1 : 0;
+            }
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "1000 frames (" + sum + ")");
+        }
+
+        [Test]
+        public void AStrangerInTheMatchKeepsTalkToEveryoneOff()
+        {
+            Match m = Phones();
+            InGroup(m.A, m.A, m.B);
+            InGroup(m.B, m.A, m.B);
+            InGroup(m.C, m.A, m.C, m.B);             // (CHARLIE's phone counts everyone a group mate; to ALPHA and BRAVO it is a stranger)
+            foreach (MemRelay.Phone p in m.R.Phones)
+                p.C.EnterMatchTalk(TalkRoom, Aes, Mac, 2, TwoVsOne(p.Id, m.SlotOf(p)));
+            m.R.Until(m.AllKnown, 0.016, 600);
+            m.R.Until(m.TeamReady, 0.016, 600);
+            m.R.Until(() => m.C.C.TalkToAll() && m.C.C.Ak.Get("given") is GDict given && given.Count == 2, 0.016, 600);
+            m.R.Run(1.0);
+            Assert.That(m.A.C.TalkToAll() || m.B.C.TalkToAll(), Is.False, "CHARLIE is a stranger to ALPHA and BRAVO");
+            Assert.That(m.A.C.SendChat("HI ALL"), Is.EqualTo("OFF"));
+            Assert.That(m.A.C.SendQuick(1), Is.EqualTo("OFF"));
+            Assert.That(m.A.C.SendSticker(0), Is.EqualTo("OFF"));
+            Assert.That(m.C.C.Akeys.Count, Is.EqualTo(0), "no ALL key goes to a stranger");
+            Assert.That(m.A.C.Akeys.Has(m.C.Id) || m.B.C.Akeys.Has(m.C.Id), Is.False, "nor is a stranger's taken");
+            Assert.That(m.C.C.SendChat("GG EZ"), Is.EqualTo(""), "(CHARLIE's own phone sends it)");
+            m.C.C.SendVoice(VoiceFrame());
+            m.R.Run(1.0);
+            Assert.That(m.Chat, Is.Empty, "nobody takes a stranger's talk to everyone");
+            Assert.That(m.Voice, Is.Empty);
+            m.R.Run(2.1);
+            Assert.That(m.A.C.SendChat("PUSH", true), Is.EqualTo(""), "TEAM lines go on");
+            m.R.Run(0.5);
+            Assert.That(m.Chat, Is.EqualTo(new[] { "B:A:team:PUSH" }));
+
+            // one seat with no id (its phone never came) is a stranger's too, whoever the others are
+            Match n = Enter();
+            foreach (MemRelay.Phone p in n.R.Phones)
+                InGroup(p, n.A, n.C, n.B);
+            n.R.Run(1.0);
+            Assert.That(n.A.C.TalkToAll() || n.B.C.TalkToAll() || n.C.C.TalkToAll(), Is.False, "seat 3: nobody known");
+            Assert.That(n.A.C.SendChat("HI ALL"), Is.EqualTo("OFF"));
+        }
+
+        [Test]
+        public void AOneVsOneKeepsTalkToEveryoneOffWithAGroupMate()
+        {
+            Match m = Phones();
+            InGroup(m.A, m.A, m.C);
+            InGroup(m.C, m.A, m.C);
+            var duel = new List<object>[2];
+            for (int i = 0; i < 2; i++)
+            {
+                MemRelay.Phone p = i == 0 ? m.A : m.C;
+                duel[i] = new List<object>
+                {
+                    new GDict { { "slot", 0L }, { "id", i == 0 ? p.Id : "" }, { "name", "ALPHA" }, { "team", 0L }, { "left", false } },
+                    new GDict { { "slot", 1L }, { "id", i == 1 ? p.Id : "" }, { "name", "CHARLIE" }, { "team", 1L }, { "left", false } },
+                };
+            }
+            m.A.C.EnterMatchTalk(TalkRoom, Aes, Mac, 1, duel[0]);
+            m.C.C.EnterMatchTalk(TalkRoom, Aes, Mac, 1, duel[1]);
+            m.R.Until(() => m.A.C.MatchTalkIdOf(1) == m.C.Id && m.C.C.MatchTalkIdOf(0) == m.A.Id, 0.016, 600);
+            m.R.Run(1.0);
+            Assert.That(m.A.C.TalkToAll() || m.C.C.TalkToAll(), Is.False, "a 1 vs 1's opponent is a stranger, a group mate too");
+            Assert.That(m.A.C.SendChat("GL HF"), Is.EqualTo("OFF"));
+            Assert.That(m.C.C.SendSticker(0), Is.EqualTo("OFF"));
+            Assert.That(m.A.C.Akeys.Count + m.C.C.Akeys.Count, Is.EqualTo(0), "no ALL key at all");
         }
 
         // ---------------------------------------------------------------- the match room topic's two handlers
