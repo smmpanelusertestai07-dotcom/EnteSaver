@@ -115,6 +115,10 @@ namespace WolfArena.UI
         /// <summary>The element called `name` anywhere under the screen (null when there is none).</summary>
         public VisualElement Find(string name) => this.Q<VisualElement>(name);
 
+        /// <summary>Page 1's hero (HeroFactory's; null before Setup, after the screen left, or without a factory): the
+        /// results tour asks it for the character model (tests/shots_results.gd: HeroModel is a CharacterModel).</summary>
+        public IHeroView Hero => hero;
+
         /// <summary>setup(result): builds the screen. `arena` is the match behind (its scoreboard and rematch calls), or null.</summary>
         public void Setup(GDict r, Arena arenaBehind, Vector2 canvas)
         {

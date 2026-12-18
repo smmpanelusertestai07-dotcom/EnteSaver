@@ -1488,6 +1488,10 @@ namespace WolfArena.UI
         /// <summary>How often Process drew the HUD page's picture again for a layout saved while it showed (tests).</summary>
         public int HudTileRedraws { get; private set; }
 
+        /// <summary>(_hud_seen) the layout the HUD page's picture was drawn with last: GameState.HudLayout itself once
+        /// Process has seen a save (tests/shots_settings.gd: is_same(sp._hud_seen, Game.hud_layout)).</summary>
+        public GDict HudSeen => hudSeen;
+
         /// <summary>
         /// draw_layout(ci, r): "The player's own HUD layout (HudLayout.current(): their saved places, sizes and
         /// see-through) drawn into `r` as if it were the screen, with the HUD's own drawing (HudDraw): the round buttons
