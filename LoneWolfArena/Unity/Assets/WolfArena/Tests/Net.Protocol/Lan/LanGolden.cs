@@ -92,9 +92,6 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 lan.Cloud.UseKey(Key(key));
             return lan;
         }
-
-        /// The outfits main has that SaveTables does not have yet (the data lane's table: TODO(data)).
-        internal static bool OutfitKnown(string id) => SaveTables.BundleInfoId(id) == id;
     }
 
     /// A connection that keeps what is put on it (StreamPeerTCP.put_data).
