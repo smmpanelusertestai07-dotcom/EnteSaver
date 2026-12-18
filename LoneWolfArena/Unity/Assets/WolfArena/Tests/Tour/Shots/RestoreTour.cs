@@ -30,6 +30,7 @@ using WolfArena.App;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
 using WolfArena.Net;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
 using WolfArena.UI;
